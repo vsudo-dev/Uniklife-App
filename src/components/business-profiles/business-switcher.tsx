@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Building2, Check, ChevronDown, Plus, Settings2 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
@@ -29,6 +30,51 @@ export function BusinessSwitcher({
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<MyBusiness[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
+
+  /* The panel is portaled to <body> so it escapes the sidebar's backdrop-blur
+     stacking context and overflow — otherwise it renders *under* the main
+     header bar. Position is computed from the trigger rect, with viewport
+     collision handling (flip up when there's no room below). */
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; width: number; up: boolean } | null>(
+    null,
+  );
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const el = triggerRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const width = Math.min(288, Math.max(r.width, 240)); // 288px = 18rem
+      const gap = 6;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      let left = r.left;
+      if (left + width > vw - 8) left = vw - 8 - width; // clamp to right edge
+      if (left < 8) left = 8;
+      const estimated = 340; // approx panel height for flip decision
+      const up = r.bottom + gap + estimated > vh - 8 && r.top - gap - estimated > 8;
+      setPos({ top: up ? r.top - gap : r.bottom + gap, left, width, up });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true); // capture: any scrolling ancestor
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
+
+  // Close on Escape while open.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
 
   useEffect(() => {
     let active = true;
@@ -67,6 +113,7 @@ export function BusinessSwitcher({
   return (
     <div className={cn("relative", className)}>
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
         className={cn(
@@ -108,18 +155,27 @@ export function BusinessSwitcher({
         {!compact && <ChevronDown className="size-3.5 shrink-0 text-ink-3" />}
       </button>
 
-      {open && (
-        <>
-          <button
-            type="button"
-            className="fixed inset-0 z-40 cursor-default"
-            aria-label="Close"
-            onClick={() => setOpen(false)}
-          />
-          <div
-            className="absolute top-full left-0 z-50 mt-1.5 w-[min(100vw-2rem,18rem)] rounded-[14px] border border-line bg-card p-1.5 shadow-lift"
-            role="listbox"
-          >
+      {open && pos && typeof document !== "undefined" &&
+        createPortal(
+          <>
+            <button
+              type="button"
+              className="fixed inset-0 z-[70] cursor-default"
+              aria-label="Close"
+              onClick={() => setOpen(false)}
+            />
+            <div
+              style={{
+                position: "fixed",
+                top: pos.top,
+                left: pos.left,
+                width: pos.width,
+                transform: pos.up ? "translateY(-100%)" : undefined,
+                maxHeight: "min(24rem, calc(100vh - 1rem))",
+              }}
+              className="z-[71] overflow-y-auto overscroll-contain rounded-[14px] border border-line bg-card p-1.5 shadow-lift scrollbar-thin"
+              role="listbox"
+            >
             <p className="px-2.5 py-1.5 text-[10px] font-bold tracking-wide text-ink-3 uppercase">
               {stayOnManage ? "Your businesses" : "Switch business"}
             </p>
@@ -183,9 +239,10 @@ export function BusinessSwitcher({
                 <Settings2 className="size-3.5 text-ink-3" /> Manage businesses
               </button>
             )}
-          </div>
-        </>
-      )}
+            </div>
+          </>,
+          document.body,
+        )}
     </div>
   );
 }
