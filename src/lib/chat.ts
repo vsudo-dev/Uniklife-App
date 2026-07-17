@@ -1,0 +1,620 @@
+"use client";
+
+/**
+ * Real-time 1:1 messaging — Supabase messages + Realtime (WhatsApp-style).
+ * Optimistic send, live insert fan-out, conversation list sync.
+ */
+
+import type { ChatMessage, Person } from "@/lib/mock";
+import { supabase } from "@/lib/supabase/client";
+
+type Row = Record<string, unknown>;
+const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
+const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
+
+export type LiveConv = {
+  id: string;
+  peer: Person & { id: string };
+  last: string;
+  time: string;
+  unread: number;
+  lastMessageAt: string | null;
+};
+
+function clockFromIso(iso?: string | null): string {
+  if (!iso) return "";
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const now = Date.now();
+    const diff = now - d.getTime();
+    if (diff < 60_000) return "now";
+    if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m`;
+    if (diff < 86_400_000) {
+      return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+    return d.toLocaleDateString([], { month: "short", day: "numeric" });
+  } catch {
+    return "";
+  }
+}
+
+function bodyPreview(kind: string, body: Row): string {
+  if (kind === "text") return s(body.text, "");
+  if (kind === "quote") return `Quotation ${s(body.ref)}`;
+  if (kind === "invoice") return `Invoice ${s(body.ref)}`;
+  if (kind === "meeting") return `Meeting · ${s(body.title)}`;
+  if (kind === "product") return `Product · ${s(body.title)}`;
+  if (kind === "card") return "Business card";
+  if (kind === "location") return `Location · ${s(body.place)}`;
+  if (kind === "ai") return "AI note";
+  return "Message";
+}
+
+export function mapDbMessage(row: Row, myUserId: string): ChatMessage {
+  const kind = s(row.kind, "text") as ChatMessage["kind"];
+  const body = (row.body && typeof row.body === "object" ? row.body : {}) as Row;
+  const from: "me" | "them" = s(row.sender_id) === myUserId ? "me" : "them";
+  const time = clockFromIso(s(row.created_at)) || "now";
+  const base = {
+    id: s(row.id),
+    from,
+    time,
+    status: "sent" as const,
+    senderId: s(row.sender_id) || undefined,
+    createdAt: s(row.created_at) || undefined,
+  };
+
+  switch (kind) {
+    case "quote":
+      return {
+        ...base,
+        kind: "quote",
+        ref: s(body.ref),
+        item: s(body.item),
+        terms: s(body.terms),
+        total: s(body.total),
+        lead: s(body.lead),
+      };
+    case "invoice":
+      return {
+        ...base,
+        kind: "invoice",
+        ref: s(body.ref),
+        item: s(body.item),
+        total: s(body.total),
+        due: s(body.due),
+      };
+    case "meeting":
+      return {
+        ...base,
+        kind: "meeting",
+        title: s(body.title),
+        when: s(body.when),
+        mode: s(body.mode),
+      };
+    case "product":
+      return {
+        ...base,
+        kind: "product",
+        title: s(body.title),
+        price: s(body.price),
+        seller: s(body.seller),
+      };
+    case "card":
+      return {
+        ...base,
+        kind: "card",
+        name: s(body.name),
+        company: s(body.company),
+        role: s(body.role),
+      };
+    case "location":
+      return {
+        ...base,
+        kind: "location",
+        place: s(body.place),
+        city: s(body.city),
+      };
+    case "ai":
+      return { ...base, kind: "ai", text: s(body.text) };
+    default:
+      return { ...base, kind: "text", text: s(body.text) };
+  }
+}
+
+function messageBody(msg: ChatMessage): Record<string, unknown> {
+  switch (msg.kind) {
+    case "text":
+    case "ai":
+      return { text: msg.text };
+    case "quote":
+      return { ref: msg.ref, item: msg.item, terms: msg.terms, total: msg.total, lead: msg.lead };
+    case "invoice":
+      return { ref: msg.ref, item: msg.item, total: msg.total, due: msg.due };
+    case "meeting":
+      return { title: msg.title, when: msg.when, mode: msg.mode };
+    case "product":
+      return { title: msg.title, price: msg.price, seller: msg.seller };
+    case "card":
+      return { name: msg.name, company: msg.company, role: msg.role };
+    case "location":
+      return { place: msg.place, city: msg.city };
+    default:
+      return {};
+  }
+}
+
+export async function loadMyConversations(): Promise<{
+  convs: LiveConv[];
+  error?: string;
+}> {
+  if (!supabase) return { convs: [], error: "Supabase not configured" };
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) return { convs: [] };
+
+  const { data: parts, error } = await supabase
+    .from("conversation_participants")
+    .select("conversation_id, unread_count, conversation:conversations(id, last_message, last_message_at, is_group, title)")
+    .eq("user_id", uid);
+  if (error) return { convs: [], error: error.message };
+
+  const convIds = (parts ?? [])
+    .map((p) => s((p as Row).conversation_id))
+    .filter(Boolean);
+  if (!convIds.length) return { convs: [] };
+
+  // Peers in each conversation
+  const { data: allParts } = await supabase
+    .from("conversation_participants")
+    .select("conversation_id, user_id")
+    .in("conversation_id", convIds);
+
+  const peerIdByConv = new Map<string, string>();
+  for (const raw of allParts ?? []) {
+    const r = raw as Row;
+    const cid = s(r.conversation_id);
+    const u = s(r.user_id);
+    if (u && u !== uid) peerIdByConv.set(cid, u);
+  }
+
+  const peerIds = [...new Set(peerIdByConv.values())];
+  const { data: profiles } = peerIds.length
+    ? await supabase
+        .from("profiles")
+        .select("id, name, role, company, city, avatar_url, verified, trust_score")
+        .in("id", peerIds)
+    : { data: [] as Row[] };
+
+  const profileMap = new Map((profiles ?? []).map((p) => [s((p as Row).id), p as Row]));
+
+  const convs: LiveConv[] = [];
+  for (const raw of parts ?? []) {
+    const r = raw as Row;
+    const c = (r.conversation ?? {}) as Row;
+    const id = s(c.id) || s(r.conversation_id);
+    if (!id) continue;
+    const peerId = peerIdByConv.get(id) || "";
+    const pr = peerId ? profileMap.get(peerId) : undefined;
+    const peerAvatar = s(pr?.avatar_url).trim();
+    const peer: Person & { id: string } = {
+      id: peerId,
+      name: s(pr?.name, s(c.title, "Chat")),
+      role: s(pr?.role),
+      company: s(pr?.company),
+      city: s(pr?.city),
+      verified: pr?.verified === true,
+      trust: n(pr?.trust_score) || undefined,
+      avatarUrl: peerAvatar || undefined,
+    };
+    convs.push({
+      id,
+      peer,
+      last: s(c.last_message, "Start the conversation"),
+      time: clockFromIso(s(c.last_message_at)) || "",
+      unread: n(r.unread_count),
+      lastMessageAt: c.last_message_at ? s(c.last_message_at) : null,
+    });
+  }
+
+  convs.sort((a, b) => {
+    const ta = a.lastMessageAt ? new Date(a.lastMessageAt).getTime() : 0;
+    const tb = b.lastMessageAt ? new Date(b.lastMessageAt).getTime() : 0;
+    return tb - ta;
+  });
+
+  return { convs };
+}
+
+export async function loadMessages(
+  conversationId: string,
+  myUserId: string,
+  limit = 80,
+): Promise<{ messages: ChatMessage[]; error?: string }> {
+  if (!supabase) return { messages: [], error: "Supabase not configured" };
+  const { data, error } = await supabase
+    .from("messages")
+    .select("id, conversation_id, sender_id, kind, body, created_at")
+    .eq("conversation_id", conversationId)
+    .order("created_at", { ascending: true })
+    .limit(limit);
+  if (error) return { messages: [], error: error.message };
+  return {
+    messages: (data ?? []).map((r) => mapDbMessage(r as Row, myUserId)),
+  };
+}
+
+export async function markConversationRead(conversationId: string): Promise<void> {
+  if (!supabase) return;
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) return;
+  await supabase
+    .from("conversation_participants")
+    .update({ unread_count: 0, last_read_at: new Date().toISOString() })
+    .eq("conversation_id", conversationId)
+    .eq("user_id", uid);
+}
+
+/** Create or reuse a 1:1 conversation with peerUserId. */
+export async function ensureDmConversation(peerUserId: string): Promise<{
+  conversationId?: string;
+  error?: string;
+}> {
+  if (!supabase) return { error: "Supabase not configured" };
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) return { error: "Sign in to message" };
+  if (peerUserId === uid) return { error: "Cannot message yourself" };
+  if (!/^[0-9a-f-]{36}$/i.test(peerUserId)) {
+    return { error: "Invalid user — open their Unikbiz profile to message" };
+  }
+
+  // Preferred path: security-definer RPC (bypasses INSERT…RETURNING RLS trap)
+  const { data: rpcId, error: rpcErr } = await supabase.rpc("create_or_get_dm", {
+    peer_id: peerUserId,
+  });
+  if (!rpcErr && rpcId) {
+    return { conversationId: s(rpcId) };
+  }
+
+  // Fallback: find existing DM client-side
+  const { data: myParts } = await supabase
+    .from("conversation_participants")
+    .select("conversation_id")
+    .eq("user_id", uid);
+  const myConvIds = (myParts ?? []).map((p) => s((p as Row).conversation_id)).filter(Boolean);
+
+  if (myConvIds.length) {
+    const { data: peerParts } = await supabase
+      .from("conversation_participants")
+      .select("conversation_id, conversations!inner(is_group)")
+      .eq("user_id", peerUserId)
+      .in("conversation_id", myConvIds);
+    const hit = (peerParts ?? []).find((p) => {
+      const c = (p as Row).conversations as Row | null;
+      return c && c.is_group !== true;
+    });
+    if (hit) return { conversationId: s((hit as Row).conversation_id) };
+  }
+
+  // Fallback create: client-generated UUID + no RETURNING select
+  // (INSERT…RETURNING fails RLS until you're a participant — proven on remote)
+  const cid =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `${Date.now().toString(16)}-xxxx-4xxx-yxxx-xxxxxxxxxxxx`.replace(/[xy]/g, (ch) => {
+          const r = (Math.random() * 16) | 0;
+          const v = ch === "x" ? r : (r & 0x3) | 0x8;
+          return v.toString(16);
+        });
+
+  const { error: cErr } = await supabase.from("conversations").insert({
+    id: cid,
+    is_group: false,
+    last_message: "Start the conversation",
+  });
+  if (cErr) {
+    return {
+      error:
+        rpcErr?.message ||
+        cErr.message ||
+        "Could not create chat",
+    };
+  }
+
+  // Self first (required for peer insert policy)
+  const { error: p1 } = await supabase.from("conversation_participants").insert({
+    conversation_id: cid,
+    user_id: uid,
+    unread_count: 0,
+  });
+  if (p1) return { error: p1.message };
+
+  const { error: p2 } = await supabase.from("conversation_participants").insert({
+    conversation_id: cid,
+    user_id: peerUserId,
+    unread_count: 0,
+  });
+  if (p2) return { error: p2.message };
+
+  return { conversationId: cid };
+}
+
+export async function findProfileByName(name: string): Promise<{
+  profile?: {
+    id: string;
+    name: string;
+    role: string;
+    company: string;
+    city: string;
+    avatarUrl?: string;
+  };
+  error?: string;
+}> {
+  if (!supabase || !name.trim()) return { error: "Missing name" };
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, name, role, company, city, avatar_url")
+    .ilike("name", name.trim())
+    .limit(5);
+  if (error) return { error: error.message };
+  const exact = (data ?? []).find(
+    (p) => s((p as Row).name).toLowerCase() === name.trim().toLowerCase(),
+  );
+  const row = (exact || (data ?? [])[0]) as Row | undefined;
+  if (!row) return { error: "No Unikbiz user with that name" };
+  const av = s(row.avatar_url).trim();
+  return {
+    profile: {
+      id: s(row.id),
+      name: s(row.name),
+      role: s(row.role),
+      company: s(row.company),
+      city: s(row.city),
+      avatarUrl: av || undefined,
+    },
+  };
+}
+
+export async function findProfileById(id: string): Promise<{
+  profile?: {
+    id: string;
+    name: string;
+    role: string;
+    company: string;
+    city: string;
+    avatarUrl?: string;
+  };
+}> {
+  if (!supabase || !id) return {};
+  const { data } = await supabase
+    .from("profiles")
+    .select("id, name, role, company, city, avatar_url")
+    .eq("id", id)
+    .maybeSingle();
+  if (!data) return {};
+  const row = data as Row;
+  const av = s(row.avatar_url).trim();
+  return {
+    profile: {
+      id: s(row.id),
+      name: s(row.name),
+      role: s(row.role),
+      company: s(row.company),
+      city: s(row.city),
+      avatarUrl: av || undefined,
+    },
+  };
+}
+
+/** Persist a chat message (caller already applied optimistic UI). */
+export async function insertMessageRemote(input: {
+  conversationId: string;
+  message: ChatMessage;
+}): Promise<{ id?: string; createdAt?: string; error?: string }> {
+  if (!supabase) return { error: "Supabase not configured" };
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) return { error: "Sign in to send" };
+  if (!/^[0-9a-f-]{36}$/i.test(input.conversationId)) {
+    return { error: "Chat is still opening — try again in a moment" };
+  }
+
+  const body = messageBody(input.message);
+  const kind = input.message.kind || "text";
+
+  // Preferred: security-definer RPC (stable under RLS)
+  const { data: rpcRow, error: rpcErr } = await supabase.rpc("send_chat_message", {
+    p_conversation_id: input.conversationId,
+    p_kind: kind,
+    p_body: body,
+  });
+  if (!rpcErr && rpcRow) {
+    const row = (Array.isArray(rpcRow) ? rpcRow[0] : rpcRow) as Row;
+    if (row?.id) {
+      return { id: s(row.id), createdAt: s(row.created_at) };
+    }
+  }
+
+  // Fallback direct insert + select (works once user is a participant)
+  const { data, error } = await supabase
+    .from("messages")
+    .insert({
+      conversation_id: input.conversationId,
+      sender_id: uid,
+      kind,
+      body,
+    })
+    .select("id, created_at")
+    .single();
+
+  if (error || !data) {
+    return { error: error?.message || rpcErr?.message || "Send failed" };
+  }
+  return { id: s((data as Row).id), createdAt: s((data as Row).created_at) };
+}
+
+export type MessageInsertPayload = {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  kind: string;
+  body: Record<string, unknown>;
+  created_at: string;
+};
+
+/**
+ * Realtime channel helper.
+ * Never reuse a name after subscribe() — supabase-js returns the old channel and
+ * throws if you call .on() again. Always use a unique name + drop the prior instance.
+ */
+type RealtimeChannel = ReturnType<NonNullable<typeof supabase>["channel"]>;
+
+let globalMsgsChannel: RealtimeChannel | null = null;
+let globalMsgsHandler: ((row: MessageInsertPayload) => void) | null = null;
+let globalConvListChannel: RealtimeChannel | null = null;
+let globalConvListHandler: (() => void) | null = null;
+let channelSeq = 0;
+
+function nextChannelName(prefix: string): string {
+  channelSeq += 1;
+  return `${prefix}-${channelSeq}-${Date.now().toString(36)}`;
+}
+
+function hardRemoveChannel(ch: RealtimeChannel | null) {
+  if (!ch || !supabase) return;
+  try {
+    void supabase.removeChannel(ch);
+  } catch {
+    /* already closed */
+  }
+}
+
+/** Subscribe to new messages (optionally scoped to one conversation). */
+export function subscribeToMessages(
+  onInsert: (row: MessageInsertPayload) => void,
+  conversationId?: string,
+): () => void {
+  if (!supabase) return () => {};
+
+  // Scoped conversation: always a fresh unique channel (short-lived)
+  if (conversationId) {
+    const name = nextChannelName(`msgs-${conversationId.slice(0, 8)}`);
+    const channel = supabase.channel(name);
+    channel.on(
+      "postgres_changes",
+      {
+        event: "INSERT",
+        schema: "public",
+        table: "messages",
+        filter: `conversation_id=eq.${conversationId}`,
+      },
+      (payload) => {
+        const n = payload.new as Row;
+        onInsert({
+          id: s(n.id),
+          conversation_id: s(n.conversation_id),
+          sender_id: s(n.sender_id),
+          kind: s(n.kind, "text"),
+          body: (n.body && typeof n.body === "object" ? n.body : {}) as Record<string, unknown>,
+          created_at: s(n.created_at),
+        });
+      },
+    );
+    channel.subscribe();
+    return () => hardRemoveChannel(channel);
+  }
+
+  // Global bus: swap handler if already live — never re-bind .on() after subscribe
+  globalMsgsHandler = onInsert;
+  if (globalMsgsChannel) {
+    return () => {
+      if (globalMsgsHandler === onInsert) globalMsgsHandler = null;
+    };
+  }
+
+  hardRemoveChannel(globalMsgsChannel);
+  const channel = supabase.channel(nextChannelName("msgs-all"));
+  channel.on(
+    "postgres_changes",
+    {
+      event: "INSERT",
+      schema: "public",
+      table: "messages",
+    },
+    (payload) => {
+      const handler = globalMsgsHandler;
+      if (!handler) return;
+      const n = payload.new as Row;
+      handler({
+        id: s(n.id),
+        conversation_id: s(n.conversation_id),
+        sender_id: s(n.sender_id),
+        kind: s(n.kind, "text"),
+        body: (n.body && typeof n.body === "object" ? n.body : {}) as Record<string, unknown>,
+        created_at: s(n.created_at),
+      });
+    },
+  );
+  channel.subscribe();
+  globalMsgsChannel = channel;
+
+  return () => {
+    if (globalMsgsHandler === onInsert) globalMsgsHandler = null;
+    // Only tear down the bus when explicitly closed by messaging teardown
+    if (globalMsgsChannel === channel) {
+      hardRemoveChannel(channel);
+      globalMsgsChannel = null;
+    }
+  };
+}
+
+/** Force-close the global message bus (auth logout / full rehydrate). */
+export function resetMessageSubscriptions() {
+  hardRemoveChannel(globalMsgsChannel);
+  globalMsgsChannel = null;
+  globalMsgsHandler = null;
+  hardRemoveChannel(globalConvListChannel);
+  globalConvListChannel = null;
+  globalConvListHandler = null;
+}
+
+export function subscribeToConversationList(onChange: () => void): () => void {
+  if (!supabase) return () => {};
+
+  globalConvListHandler = onChange;
+  if (globalConvListChannel) {
+    return () => {
+      if (globalConvListHandler === onChange) globalConvListHandler = null;
+    };
+  }
+
+  const channel = supabase.channel(nextChannelName("conv-list"));
+  channel
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "conversations" },
+      () => globalConvListHandler?.(),
+    )
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "conversation_participants" },
+      () => globalConvListHandler?.(),
+    );
+  channel.subscribe();
+  globalConvListChannel = channel;
+
+  return () => {
+    if (globalConvListHandler === onChange) globalConvListHandler = null;
+    if (globalConvListChannel === channel) {
+      hardRemoveChannel(channel);
+      globalConvListChannel = null;
+    }
+  };
+}
+
+export function previewFromMessage(msg: ChatMessage): string {
+  return bodyPreview(msg.kind, messageBody(msg) as Row);
+}

@@ -1,0 +1,61 @@
+"use client";
+
+import Link from "next/link";
+import { Avatar } from "@/components/ui/avatar";
+import { Verified } from "@/components/ui/badge";
+import { ConnectButton } from "@/components/actions/buttons";
+import { slugify } from "@/lib/entities";
+import type { Person } from "@/lib/mock";
+
+/* A person + a connect action. `row` for rails, `card` for grids. */
+export function PersonCard({
+  person,
+  variant = "card",
+}: {
+  person: Person;
+  variant?: "card" | "row";
+}) {
+  const href = `/profile/${slugify(person.name)}`;
+
+  if (variant === "row") {
+    return (
+      <div className="flex items-center gap-2.5">
+        <Link href={href} className="rounded-full focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none">
+          <Avatar name={person.name} src={person.avatarUrl} size={38} />
+        </Link>
+        <span className="min-w-0 flex-1">
+          <Link href={href} className="flex items-center gap-1 text-[13px] font-semibold transition hover:text-brand">
+            <span className="truncate">{person.name}</span>
+            {person.verified && <Verified className="size-3.5" />}
+          </Link>
+          <span className="block truncate text-[11px] text-ink-3">
+            {person.company}
+            {person.mutuals ? ` · ${person.mutuals} mutual` : ""}
+          </span>
+        </span>
+        <ConnectButton name={person.name} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="card card-hover flex flex-col items-center p-4 text-center">
+      <Link href={href} className="rounded-full focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none">
+        <Avatar name={person.name} src={person.avatarUrl} size={56} />
+      </Link>
+      <Link href={href} className="mt-2.5 flex items-center gap-1 text-[13px] font-bold transition hover:text-brand">
+        {person.name}
+        {person.verified && <Verified className="size-3.5" />}
+      </Link>
+      <p className="mt-0.5 text-[11px] leading-snug text-ink-3">
+        {person.role}, {person.company}
+      </p>
+      {person.mutuals ? (
+        <p className="mt-0.5 text-[11px] text-ink-3">{person.mutuals} mutual connections</p>
+      ) : null}
+      <div className="mt-3.5 w-full">
+        <ConnectButton name={person.name} full />
+      </div>
+    </div>
+  );
+}

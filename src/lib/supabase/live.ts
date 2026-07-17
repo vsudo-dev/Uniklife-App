@@ -1,0 +1,957 @@
+"use client";
+
+/* ---------------------------------------------------------------------------
+   Live data layer — pulls public content tables from Supabase into the
+   client store and keeps them fresh over Realtime.
+
+   Design:
+   • Events / communities map from cloud rows only (no seed title merges).
+   • Other mappers may still use seed for presentation extras where needed.
+   • If the schema isn't applied yet, the first fetch fails and content stays
+     empty until cloud is available.
+   • Writes stay optimistic where needed; reads are live.
+--------------------------------------------------------------------------- */
+
+import {
+  courses as seedCourses,
+  products as seedProducts,
+  type Business,
+  type Community,
+  type Course,
+  type EventItem,
+  type Notice,
+  type Person,
+  type Product,
+  type Rfq,
+} from "../mock";
+import {
+  applyRemote,
+  applyRemoteFeedPromo,
+  applySessionBusiness,
+  applySessionProfile,
+  clearSessionIdentity,
+  setAuthUser,
+  setCurrency,
+  setLocale,
+  setNativeLang,
+  setPlan,
+  hydrateMessaging,
+  type FeedPost,
+} from "../store";
+import { loadUserSubscription } from "../monetization";
+import type { PlanId } from "../plans";
+import { supabase } from "./client";
+import { parseBusinessHours } from "../business-hours";
+
+type Row = Record<string, unknown>;
+const s = (v: unknown, fallback = "") => (typeof v === "string" ? v : fallback);
+const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
+
+const GRADS = [
+  "from-emerald-500/25 to-teal-500/25",
+  "from-sky-500/25 to-indigo-500/25",
+  "from-amber-500/25 to-orange-600/25",
+  "from-pink-500/25 to-rose-500/25",
+  "from-violet-500/25 to-fuchsia-500/25",
+  "from-cyan-500/25 to-blue-500/25",
+];
+
+function kFmt(v: number): string {
+  if (v >= 1000) {
+    const k = v / 1000;
+    return `${k % 1 === 0 ? k : k.toFixed(1)}k`;
+  }
+  return `${v}`;
+}
+
+const rupees = (v: number) => `₹${v.toLocaleString("en-IN")}`;
+
+/* ------------------------------ row mappers ------------------------------ */
+
+function mapBusinesses(rows: Row[]): Business[] {
+  return rows.map((r) => {
+    const latRaw = r.lat;
+    const lngRaw = r.lng;
+    const lat =
+      typeof latRaw === "number" && Number.isFinite(latRaw)
+        ? latRaw
+        : latRaw != null && latRaw !== ""
+          ? Number(latRaw)
+          : 0;
+    const lng =
+      typeof lngRaw === "number" && Number.isFinite(lngRaw)
+        ? lngRaw
+        : lngRaw != null && lngRaw !== ""
+          ? Number(lngRaw)
+          : 0;
+    const hours =
+      r.hours && typeof r.hours === "object" ? parseBusinessHours(r.hours) : undefined;
+    return {
+      id: s(r.id) || s(r.slug),
+      slug: s(r.slug) || undefined,
+      ownerId: s(r.owner_id) || undefined,
+      name: s(r.name),
+      category: s(r.category),
+      city: s(r.city),
+      rating: n(r.rating),
+      reviews: n(r.review_count),
+      response: s(r.response_time, "—"),
+      years: n(r.years),
+      gst: r.gst === true,
+      exporter: r.exporter === true,
+      blurb: s(r.blurb),
+      lat: Number.isFinite(lat) ? lat : 0,
+      lng: Number.isFinite(lng) ? lng : 0,
+      logoUrl: s(r.logo_url) || undefined,
+      address: s(r.address) || undefined,
+      hours,
+      phone: s(r.phone) || undefined,
+      email: s(r.email) || undefined,
+      website: s(r.website) || undefined,
+      verified: r.verified === true || r.gst === true,
+      trustScore: n(r.trust_score) || undefined,
+    };
+  });
+}
+
+function mapProducts(rows: Row[], sellerNames: Map<string, string>): Product[] {
+  return rows.map((r, i) => {
+    const base = seedProducts.find((p) => p.title === r.title);
+    return {
+      id: s(r.id), // real Postgres uuid — used as the key for joins/registrations/etc.
+      title: s(r.title),
+      price: rupees(n(r.price)),
+      unit: s(r.unit),
+      moq: s(r.moq),
+      seller: sellerNames.get(s(r.business_id)) ?? base?.seller ?? "Verified seller",
+      city: s(r.city),
+      rating: n(r.rating),
+      response: s(r.response_time, base?.response ?? "~1 hr"),
+      grad: base?.grad ?? GRADS[i % GRADS.length],
+      icon: (s(r.icon) || base?.icon || "box") as Product["icon"],
+    };
+  });
+}
+
+const MEMBERSHIP: Record<string, Community["membership"]> = {
+  public: "Public",
+  approval_required: "Approval Required",
+  invite_only: "Invite Only",
+  paid: "Paid",
+};
+
+function mapCommunities(rows: Row[]): Community[] {
+  return rows.map((r, i) => {
+    const slug = s(r.slug) || s(r.id);
+    // Never merge seed/mock communities by name — that polluted real rows
+    // (e.g. "Hyderabad" picking up "Hyderabad Business Network" demo copy).
+    return {
+      id: s(r.id),
+      slug,
+      name: s(r.name),
+      members: kFmt(n(r.member_count)),
+      category: s(r.category, "Community"),
+      activity: s(r.activity) || undefined,
+      grad: GRADS[i % GRADS.length],
+      type: s(r.type, "Industry"),
+      blurb: s(r.blurb),
+      trust: n(r.trust_score) || undefined,
+      online: r.online_count != null ? kFmt(n(r.online_count)) : undefined,
+      founded: s(r.founded) || undefined,
+      location: s(r.location) || undefined,
+      membership: MEMBERSHIP[s(r.membership)] ?? "Public",
+      avatarUrl: s(r.avatar_url) || undefined,
+      coverUrl: s(r.cover_url) || undefined,
+      ownerId: s(r.owner_id) || undefined,
+    };
+  });
+}
+
+function mapCourses(rows: Row[]): Course[] {
+  return rows.map((r, i) => {
+    const base = seedCourses.find((c) => c.title === r.title);
+    const price = n(r.price);
+    return {
+      id: s(r.id), // real Postgres uuid — used as the key for joins/registrations/etc.
+      title: s(r.title),
+      mentor: s(r.mentor_name, base?.mentor ?? "Mentor"),
+      duration: s(r.duration, base?.duration ?? ""),
+      level: s(r.level, base?.level ?? ""),
+      price: r.is_free === true || price === 0 ? "Free" : rupees(price),
+      rating: n(r.rating),
+      learners: kFmt(n(r.learner_count)),
+      grad: base?.grad ?? GRADS[i % GRADS.length],
+    };
+  });
+}
+
+function mapEvents(rows: Row[]): EventItem[] {
+  // Live cloud rows only — never fill blanks from seed/mock events.
+  return rows.map((r) => {
+    const at = r.starts_at ? new Date(s(r.starts_at)) : null;
+    const valid = at && !Number.isNaN(at.getTime()) ? at : null;
+    return {
+      id: s(r.id),
+      slug: s(r.slug) || s(r.id),
+      day: valid ? String(valid.getDate()).padStart(2, "0") : "—",
+      month: valid ? valid.toLocaleString("en-US", { month: "short" }) : "",
+      title: s(r.title),
+      host: s(r.host_name, "Host"),
+      hostId: s(r.host_id) || undefined,
+      mode: (s(r.mode) || "In-person") as EventItem["mode"],
+      city: s(r.city) || undefined,
+      attendees: n(r.attendee_count).toLocaleString("en-IN"),
+      attendeeCount: n(r.attendee_count),
+      time:
+        s(r.event_time) ||
+        (valid
+          ? valid.toLocaleString("en-US", { hour: "numeric", minute: "2-digit", hour12: true })
+          : undefined),
+      timezone: s(r.timezone) || "IST",
+      venue: s(r.venue) || undefined,
+      price: s(r.price) || "Free",
+      capacity: s(r.capacity) || undefined,
+      seatsLeft: s(r.seats_left) || undefined,
+      category: s(r.category) || undefined,
+      about: s(r.description) || undefined,
+      startsAt: r.starts_at ? s(r.starts_at) : undefined,
+      coverUrl: s(r.cover_url) || undefined,
+      logoUrl: s(r.logo_url) || undefined,
+      gallery: Array.isArray(r.gallery)
+        ? (r.gallery as { url?: string; label?: string }[])
+            .filter((g) => g && typeof g.url === "string" && g.url)
+            .map((g) => ({ url: String(g.url), label: g.label ? String(g.label) : undefined }))
+        : undefined,
+      sponsors: Array.isArray(r.sponsors)
+        ? (r.sponsors as Record<string, unknown>[])
+            .filter((p) => p && typeof p.name === "string" && p.name)
+            .map((p) => ({
+              name: String(p.name),
+              tier: p.tier ? String(p.tier) : undefined,
+              blurb: p.blurb ? String(p.blurb) : undefined,
+              logoUrl: p.logo_url || p.logoUrl ? String(p.logo_url || p.logoUrl) : undefined,
+              website: p.website ? String(p.website) : undefined,
+            }))
+        : undefined,
+      partners: Array.isArray(r.partners)
+        ? (r.partners as Record<string, unknown>[])
+            .filter((p) => p && typeof p.name === "string" && p.name)
+            .map((p) => ({
+              name: String(p.name),
+              tier: p.tier ? String(p.tier) : undefined,
+              blurb: p.blurb ? String(p.blurb) : undefined,
+              logoUrl: p.logo_url || p.logoUrl ? String(p.logo_url || p.logoUrl) : undefined,
+              website: p.website ? String(p.website) : undefined,
+            }))
+        : undefined,
+      adminStatus:
+        r.admin_status === "pending" ||
+        r.admin_status === "suspended" ||
+        r.admin_status === "rejected"
+          ? r.admin_status
+          : "active",
+      adminNote: s(r.admin_note) || undefined,
+    };
+  });
+}
+
+function closesLabel(closesAt: unknown): string {
+  if (!closesAt) return "Open";
+  const closes = new Date(s(closesAt));
+  if (Number.isNaN(closes.getTime())) return "Open";
+  const days = Math.max(0, Math.ceil((closes.getTime() - Date.now()) / 86400000));
+  if (days === 0) return "Closing today";
+  if (days === 1) return "1 day left";
+  return `${days} days left`;
+}
+
+function mapRfqs(rows: Row[]): Rfq[] {
+  return rows.map((r) => ({
+    id: s(r.id),
+    title: s(r.title),
+    category: s(r.category) || "General",
+    city: s(r.city),
+    budget: s(r.budget) || "—",
+    quotes: n(r.quote_count),
+    closes: closesLabel(r.closes_at),
+    quantity: s(r.quantity) || undefined,
+  }));
+}
+
+/** Build feed RFQ attachment from a joined rfqs row (or plain fields). */
+export function rfqAttachmentFromRow(r: Row | null | undefined): {
+  type: "rfq";
+  qty: string;
+  budget: string;
+  city: string;
+  responses: number;
+  rfqId?: string;
+  category?: string;
+  closes?: string;
+} | null {
+  if (!r || typeof r !== "object") return null;
+  const id = s(r.id) || s(r.rfq_id);
+  return {
+    type: "rfq",
+    qty: s(r.quantity) || s(r.qty) || "—",
+    budget: s(r.budget) || "—",
+    city: s(r.city) || "",
+    responses: n(r.quote_count ?? r.responses),
+    rfqId: id || undefined,
+    category: s(r.category) || undefined,
+    closes: r.closes_at ? closesLabel(r.closes_at) : s(r.closes) || undefined,
+  };
+}
+
+function relTime(iso: string): string {
+  if (!iso) return "now";
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return "now";
+  const mins = Math.max(0, Math.floor((Date.now() - t) / 60000));
+  if (mins < 1) return "now";
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h`;
+  const days = Math.floor(hrs / 24);
+  if (days < 30) return `${days}d`;
+  return new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+const POST_KINDS = new Set(["update", "question", "requirement", "achievement", "poll"]);
+
+function mapPosts(
+  rows: Row[],
+  commentMap?: Map<string, FeedPost["commentList"]>,
+  /** Cloud RFQ rows keyed by id — attaches qty/budget/city onto requirement posts */
+  rfqById?: Map<string, Row>,
+): FeedPost[] {
+  return rows
+    .filter((r) => POST_KINDS.has(s(r.kind)))
+    .map((r) => {
+      const a = (r.author ?? {}) as Row;
+      const authorAvatar = s(a.avatar_url).trim();
+      const author: Person = {
+        name: s(a.name, "Member"),
+        role: s(a.role),
+        company: s(a.company),
+        city: s(a.city),
+        verified: a.verified === true,
+        trust: n(a.trust_score) || undefined,
+        avatarUrl: authorAvatar || undefined,
+      };
+      const mediaRows = Array.isArray(r.media)
+        ? [...(r.media as Row[])].sort((x, y) => n(x.position) - n(y.position))
+        : [];
+      const mediaItems = mediaRows
+        .filter((m) => s(m.url))
+        .map((m) => {
+          const kindRaw = s(m.kind, "image");
+          const url = s(m.url);
+          const isGif = url.toLowerCase().includes(".gif") || s(m.label).toLowerCase().includes("gif");
+          return {
+            id: s(m.id),
+            kind: (isGif ? "gif" : kindRaw === "video" ? "video" : kindRaw === "doc" ? "doc" : "image") as
+              | "image"
+              | "video"
+              | "gif"
+              | "doc",
+            url,
+            label: s(m.label) || undefined,
+          };
+        });
+      const id = s(r.id);
+      const commentList = commentMap?.get(id) ?? [];
+      const kind = s(r.kind) as FeedPost["kind"];
+      const linkedRfqId = s(r.rfq_id);
+      const rfqRow =
+        (linkedRfqId && rfqById?.get(linkedRfqId)) ||
+        (() => {
+          const raw = r.rfq ?? r.rfqs;
+          return (Array.isArray(raw) ? raw[0] : raw) as Row | undefined;
+        })();
+      const rfqAtt = kind === "requirement" ? rfqAttachmentFromRow(rfqRow) : null;
+
+      let attachment: FeedPost["attachment"] = undefined;
+      if (rfqAtt) {
+        attachment = rfqAtt;
+      } else if (kind === "requirement" && linkedRfqId) {
+        // RFQ row missing from map — still expose id so UI can recover
+        attachment = {
+          type: "rfq",
+          qty: "—",
+          budget: "—",
+          city: "",
+          responses: 0,
+          rfqId: linkedRfqId,
+        };
+      } else if (mediaItems.length > 0) {
+        attachment = {
+          type: "media" as const,
+          label: mediaItems[0].label || "Media",
+          grad: GRADS[n(r.like_count) % GRADS.length],
+          items: mediaItems,
+        };
+      }
+
+      return {
+        id,
+        author,
+        authorId: s(r.author_id) || undefined,
+        time: relTime(s(r.created_at)),
+        kind,
+        text: s(r.text),
+        likes: n(r.like_count),
+        comments: Math.max(n(r.comment_count), commentList.length),
+        shares: n(r.share_count),
+        liked: false,
+        saved: false,
+        visibility: (s(r.visibility) || "public") as FeedPost["visibility"],
+        commentList,
+        attachment,
+        editedAt: s(r.edited_at) || null,
+      };
+    });
+}
+
+function mapSuggestions(rows: Row[], excludeId: string | null): Person[] {
+  return rows
+    .filter((r) => s(r.id) !== excludeId && s(r.handle) !== "venu-kalyan")
+    .slice(0, 12)
+    .map((r) => {
+      const avatar = s(r.avatar_url).trim();
+      return {
+        name: s(r.name),
+        role: s(r.role),
+        company: s(r.company),
+        city: s(r.city),
+        verified: r.verified === true,
+        trust: n(r.trust_score) || undefined,
+        avatarUrl: avatar || undefined,
+      };
+    });
+}
+
+type StoreNotice = Notice & { read: boolean };
+
+function mapNotices(rows: Row[]): StoreNotice[] {
+  return rows.map((r) => {
+    const actor = (r.actor ?? null) as Row | null;
+    const actions = (Array.isArray(r.actions) ? r.actions : []).filter(
+      (a): a is NonNullable<Notice["actions"]>[number] => typeof a === "string",
+    );
+    return {
+      id: s(r.id),
+      type: s(r.type, "system") as Notice["type"],
+      text: s(r.text),
+      time: relTime(s(r.created_at)),
+      actor: actor ? s(actor.name) || undefined : undefined,
+      actions: actions.length ? actions : undefined,
+      priority: (s(r.priority) || undefined) as Notice["priority"],
+      count: typeof r.count === "number" ? r.count : undefined,
+      read: r.read === true,
+    };
+  });
+}
+
+/* ------------------------------ fetch + sync ----------------------------- */
+
+async function refetchAll(): Promise<boolean> {
+  const sb = supabase;
+  if (!sb) return false;
+  try {
+    const { data: sess } = await sb.auth.getSession();
+    const userId = sess.session?.user.id ?? null;
+
+    // Fetch slices independently — one failing query must NOT wipe communities etc.
+    const [
+      biz,
+      products,
+      communitiesRaw,
+      courses,
+      events,
+      rfqs,
+      posts,
+      profiles,
+      notices,
+      promo,
+    ] = await Promise.all([
+      sb.from("businesses").select("*").order("created_at", { ascending: true }),
+      sb.from("products").select("*").is("deleted_at", null).order("created_at", { ascending: true }),
+      // Prefer soft-delete filter; fall back if column/query fails
+      sb
+        .from("communities")
+        .select("*")
+        .is("deleted_at", null)
+        .order("created_at", { ascending: true })
+        .then(async (res) => {
+          if (!res.error) return res;
+          return sb.from("communities").select("*").order("created_at", { ascending: true });
+        }),
+      sb.from("courses").select("*").order("created_at", { ascending: true }),
+      sb.from("events").select("*").is("deleted_at", null).order("starts_at", { ascending: true }),
+      sb.from("rfqs").select("*").order("created_at", { ascending: true }),
+      sb
+        .from("posts")
+        .select(
+          "*, author:profiles!posts_author_id_fkey(name, role, company, city, verified, trust_score, avatar_url), media:post_media(id, kind, url, label, position)",
+        )
+        .order("created_at", { ascending: false })
+        .limit(40),
+      sb
+        .from("profiles")
+        .select("id, handle, name, role, company, city, verified, trust_score, avatar_url")
+        .order("trust_score", { ascending: false })
+        .limit(40),
+      userId
+        ? sb
+            .from("notifications")
+            .select("*, actor:profiles!notifications_actor_id_fkey(name)")
+            .eq("user_id", userId)
+            .order("created_at", { ascending: false })
+            .limit(80)
+        : Promise.resolve({ data: [] as Row[], error: null }),
+      sb.from("system_settings").select("value").eq("key", "feed_promo").maybeSingle(),
+    ]);
+
+    // At least one core content table must load — otherwise schema isn't ready.
+    const anyOk =
+      !biz.error ||
+      !products.error ||
+      !communitiesRaw.error ||
+      !courses.error ||
+      !events.error ||
+      !posts.error;
+    if (!anyOk) return false;
+
+    const communities = communitiesRaw;
+
+    const sellers = new Map<string, string>();
+    for (const b of biz.data ?? []) sellers.set(s(b.id), s(b.name));
+
+    // Comments for the loaded posts (feed + profile)
+    const postIds = !posts.error
+      ? (posts.data ?? []).map((r) => s((r as Row).id)).filter(Boolean)
+      : [];
+    const commentMap = new Map<string, FeedPost["commentList"]>();
+    if (postIds.length) {
+      const { data: cRows } = await sb
+        .from("comments")
+        .select(
+          "id, post_id, text, created_at, author:profiles!comments_author_id_fkey(name, role, company, city, verified, avatar_url)",
+        )
+        .in("post_id", postIds)
+        .order("created_at", { ascending: true })
+        .limit(200);
+      for (const raw of cRows ?? []) {
+        const c = raw as Row;
+        const pid = s(c.post_id);
+        const a = (c.author ?? {}) as Row;
+        const list = commentMap.get(pid) ?? [];
+        const commentAvatar = s(a.avatar_url).trim();
+        list.push({
+          id: s(c.id),
+          author: {
+            name: s(a.name, "Member"),
+            role: s(a.role),
+            company: s(a.company),
+            city: s(a.city),
+            verified: a.verified === true,
+            avatarUrl: commentAvatar || undefined,
+          },
+          text: s(c.text),
+          time: relTime(s(c.created_at)),
+        });
+        commentMap.set(pid, list);
+      }
+    }
+
+    // User-scoped memberships / connections
+    let joined: Record<string, boolean> | undefined;
+    let registered: Record<string, boolean> | undefined;
+    let eventInterested: Record<string, boolean> | undefined;
+    let enrolled: Record<string, boolean> | undefined;
+    let conn: Record<string, "none" | "requested" | "incoming" | "connected"> | undefined;
+    let ownBizRow: Row | null = null;
+
+    if (userId) {
+      const [cm, er, en, cx, activeBizPref, ownBiz] = await Promise.all([
+        sb.from("community_members").select("community_id").eq("user_id", userId),
+        sb.from("event_registrations").select("event_id, status").eq("user_id", userId),
+        sb.from("enrollments").select("course_id").eq("user_id", userId),
+        sb
+          .from("connections")
+          .select("requester_id, addressee_id, state")
+          .or(`requester_id.eq.${userId},addressee_id.eq.${userId}`),
+        // Prefer active business from profile; else oldest owned (multi-business)
+        sb.from("profiles").select("active_business_id").eq("id", userId).maybeSingle(),
+        sb.from("businesses").select("*").eq("owner_id", userId).order("created_at", { ascending: true }),
+      ]);
+      joined = Object.fromEntries((cm.data ?? []).map((r) => [s((r as Row).community_id), true]));
+      registered = {};
+      eventInterested = {};
+      for (const raw of er.data ?? []) {
+        const row = raw as Row;
+        const eid = s(row.event_id);
+        if (!eid) continue;
+        if (s(row.status, "going") === "interested") eventInterested[eid] = true;
+        else registered[eid] = true;
+      }
+      enrolled = Object.fromEntries((en.data ?? []).map((r) => [s((r as Row).course_id), true]));
+      conn = {};
+      const otherIds = new Set<string>();
+      for (const raw of cx.data ?? []) {
+        const row = raw as Row;
+        const other = s(row.requester_id) === userId ? s(row.addressee_id) : s(row.requester_id);
+        if (other) otherIds.add(other);
+      }
+      if (otherIds.size) {
+        const { data: nameRows } = await sb
+          .from("profiles")
+          .select("id, name")
+          .in("id", [...otherIds]);
+        const nameById = new Map((nameRows ?? []).map((r) => [s((r as Row).id), s((r as Row).name)]));
+        for (const raw of cx.data ?? []) {
+          const row = raw as Row;
+          const iAmRequester = s(row.requester_id) === userId;
+          const other = iAmRequester ? s(row.addressee_id) : s(row.requester_id);
+          const otherName = nameById.get(other);
+          if (!otherName) continue;
+          const st = s(row.state);
+          if (st === "connected") {
+            conn[otherName] = "connected";
+          } else if (iAmRequester) {
+            // Outgoing request waiting on them
+            conn[otherName] = "requested";
+          } else {
+            // Incoming request — they asked us
+            conn[otherName] = "incoming";
+          }
+        }
+      }
+      const ownedList = (ownBiz.data ?? []) as Row[];
+      const activeId = s((activeBizPref.data as Row | null)?.active_business_id);
+      ownBizRow =
+        (activeId ? ownedList.find((r) => s(r.id) === activeId) : undefined) ??
+        ownedList[0] ??
+        null;
+      // Best-effort: register owner memberships so Business Profiles lists them
+      for (const row of ownedList) {
+        const bid = s(row.id);
+        if (!bid) continue;
+        void sb.from("business_members").upsert(
+          { business_id: bid, user_id: userId, role: "owner", status: "active" },
+          { onConflict: "business_id,user_id" },
+        );
+      }
+    }
+
+    if (promo.data?.value) applyRemoteFeedPromo((promo.data as Row).value);
+
+    // Apply only successful slices so a posts error cannot wipe communities.
+    const patch: Record<string, unknown> = {};
+    if (!biz.error) {
+      // Directory: only active published businesses; owners still see their own drafts/suspended.
+      const raw = (biz.data ?? []) as Row[];
+      const visible = raw.filter((r) => {
+        const st = s(r.status, "active");
+        const published = r.published !== false;
+        const isOwner = userId && s(r.owner_id) === userId;
+        if (st === "deleted") return false;
+        if (isOwner) return st !== "deleted";
+        return st === "active" && published;
+      });
+      let list = mapBusinesses(visible);
+      if (userId) {
+        list = list.map((b) => ({ ...b, isOwn: b.ownerId === userId }));
+        list.sort((a, b) => Number(!!b.isOwn) - Number(!!a.isOwn));
+      }
+      patch.businesses = list;
+    }
+    if (!products.error) patch.products = mapProducts(products.data ?? [], sellers);
+    if (!communities.error) {
+      const mapped = mapCommunities(communities.data ?? []);
+      // Stamp membership so UI works even before joined map merges
+      patch.communities = mapped.map((c) => ({
+        ...c,
+        joined: !!(joined && joined[c.id]),
+      }));
+    }
+    if (!courses.error) patch.courses = mapCourses(courses.data ?? []);
+    if (!events.error) patch.events = mapEvents(events.data ?? []);
+    if (!rfqs.error) patch.rfqs = mapRfqs(rfqs.data ?? []);
+    if (!posts.error) {
+      const rfqById = new Map<string, Row>();
+      for (const row of (rfqs.data ?? []) as Row[]) {
+        const id = s(row.id);
+        if (id) rfqById.set(id, row);
+      }
+      // Also pull any linked RFQs not in the first page of the list
+      const missingRfqIds = [
+        ...new Set(
+          ((posts.data ?? []) as Row[])
+            .map((p) => s(p.rfq_id))
+            .filter((id) => id && !rfqById.has(id)),
+        ),
+      ];
+      if (missingRfqIds.length && sb) {
+        const { data: extra } = await sb.from("rfqs").select("*").in("id", missingRfqIds);
+        for (const row of (extra ?? []) as Row[]) {
+          const id = s(row.id);
+          if (id) rfqById.set(id, row);
+        }
+      }
+      let feedPosts = mapPosts(posts.data ?? [], commentMap, rfqById);
+      // Attach live polls (options, multi flag, my votes)
+      if (postIds.length) {
+        try {
+          const { loadPollsForPosts } = await import("../polls");
+          const pollMap = await loadPollsForPosts(postIds, userId);
+          if (pollMap.size) {
+            feedPosts = feedPosts.map((p) => {
+              const poll = pollMap.get(p.id);
+              if (!poll) return p;
+              return {
+                ...p,
+                kind: "poll" as FeedPost["kind"],
+                poll,
+                text: p.text || poll.question,
+              };
+            });
+            // Poll rows stored with wrong kind historically may have been filtered —
+            // also surface poll-only posts if mapPosts dropped them (shouldn't now).
+          }
+        } catch {
+          /* polls optional */
+        }
+        // Reactions: counts, who reacted, and current user's reaction (survives refresh)
+        try {
+          const { loadReactionsForPosts } = await import("../reactions");
+          const reactMap = await loadReactionsForPosts(postIds, userId);
+          if (reactMap.size) {
+            feedPosts = feedPosts.map((p) => {
+              const r = reactMap.get(p.id);
+              if (!r) return p;
+              return {
+                ...p,
+                likes: r.total > 0 ? r.total : p.likes,
+                liked: !!r.myReaction,
+                reaction: r.myReaction ?? undefined,
+                reactionCounts: r.counts,
+                reactors: r.reactors,
+              };
+            });
+          }
+        } catch {
+          /* reactions optional */
+        }
+      }
+      patch.posts = feedPosts;
+    }
+    if (!profiles.error && profiles.data?.length) {
+      patch.suggestions = mapSuggestions(profiles.data, userId);
+    }
+    // Always apply notifications for the signed-in user (including empty list)
+    // so dismissed/mock rows never linger after cloud is empty.
+    if (userId && !notices.error) {
+      patch.notifications = mapNotices(notices.data ?? []);
+    } else if (!userId) {
+      patch.notifications = [];
+    }
+    if (joined) patch.joined = joined;
+    if (registered) patch.registered = registered;
+    if (eventInterested) patch.eventInterested = eventInterested;
+    if (enrolled) patch.enrolled = enrolled;
+    if (conn) patch.conn = conn;
+
+    applyRemote(patch as Parameters<typeof applyRemote>[0]);
+    // Own business last so directory always includes it first + lat/lng pin fields.
+    if (ownBizRow) applySessionBusiness(ownBizRow);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/* On-demand refresh — used by the admin demo-data toggle when switching to real-only. */
+export async function refetchNow(): Promise<void> {
+  await refetchAll();
+}
+
+/* Shared connection so React Strict Mode / HMR remounts don't open two
+   "live-content" channels (reusing a subscribed channel throws when .on()
+   is called again). Ref-counted cleanup tears down only on the last release. */
+const LIVE_CHANNEL = "live-content";
+const LIVE_TABLES = [
+  "businesses",
+  "products",
+  "communities",
+  "courses",
+  "events",
+  "rfqs",
+  "posts",
+  "post_media",
+  "post_polls",
+  "poll_options",
+  "poll_votes",
+  "comments",
+  "reactions",
+  "notifications",
+  "community_members",
+  "event_registrations",
+  "enrollments",
+  "connections",
+  "system_settings",
+] as const;
+
+let liveRefCount = 0;
+let liveTeardown: (() => void) | null = null;
+let liveConnectPromise: Promise<void> | null = null;
+let messagingTeardown: (() => void) | null = null;
+
+async function openLiveConnection(): Promise<void> {
+  const sb = supabase;
+  if (!sb) return;
+
+  // Drop any leftover channel with this topic (HMR, aborted prior connect).
+  for (const ch of sb.getChannels()) {
+    if (ch.topic === `realtime:${LIVE_CHANNEL}` || ch.topic.endsWith(LIVE_CHANNEL)) {
+      await sb.removeChannel(ch);
+    }
+  }
+
+  let timer: number | undefined;
+  function scheduleRefetch() {
+    if (typeof window === "undefined") return;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => void refetchAll(), 350);
+  }
+
+  const { data: authSub } = sb.auth.onAuthStateChange((_event, session) => {
+    const u = session?.user;
+    if (u) {
+      setAuthUser({
+        id: u.id,
+        email: u.email ?? "",
+        name: s((u.user_metadata as Row | undefined)?.name, u.email?.split("@")[0] ?? "Member"),
+      });
+      void sb
+        .from("profiles")
+        .select(
+          "name, handle, role, company, city, bio, email, phone, website, available_for_work, avatar_url, cover_url, verified, trust_score",
+        )
+        .eq("id", u.id)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (data) {
+            applySessionProfile({
+              ...data,
+              available: (data as Row).available_for_work,
+            } as Row);
+          }
+        });
+      void sb
+        .from("businesses")
+        .select("*")
+        .eq("owner_id", u.id)
+        .limit(1)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (data) applySessionBusiness(data as Row);
+        });
+      // Live plan from Monetization (checkout + complimentary).
+      void loadUserSubscription().then((sub) => {
+        if (!sub) return;
+        setPlan(sub.planKey as PlanId, sub.cycle, { quiet: true });
+      });
+      // User settings (language, privacy flags) from cloud — not localStorage
+      void import("../user-settings").then(({ loadUserSettings }) =>
+        loadUserSettings(u.id).then(async (s) => {
+          setLocale(s.locale);
+          setNativeLang(s.nativeLang);
+          setCurrency(s.currency);
+          try {
+            const { setToastSoundEnabled } = await import("../toast-sound");
+            setToastSoundEnabled(s.toastSound);
+          } catch {
+            /* optional */
+          }
+        }),
+      );
+      // Realtime DMs (WhatsApp-style)
+      messagingTeardown?.();
+      messagingTeardown = null;
+      void hydrateMessaging().then((stop) => {
+        messagingTeardown = stop;
+      });
+    } else {
+      // Signed out / guest — never keep the previous account on screen
+      clearSessionIdentity();
+      messagingTeardown?.();
+      messagingTeardown = null;
+    }
+    scheduleRefetch();
+  });
+
+  const ok = await refetchAll();
+  if (!ok) {
+    authSub.subscription.unsubscribe();
+    liveTeardown = () => {
+      authSub.subscription.unsubscribe();
+    };
+    return;
+  }
+
+  // Register every listener *before* subscribe — never call .on after join.
+  const channel = sb.channel(LIVE_CHANNEL);
+  for (const table of LIVE_TABLES) {
+    channel.on("postgres_changes", { event: "*", schema: "public", table }, scheduleRefetch);
+  }
+  channel.subscribe();
+
+  liveTeardown = () => {
+    window.clearTimeout(timer);
+    authSub.subscription.unsubscribe();
+    messagingTeardown?.();
+    messagingTeardown = null;
+    void sb.removeChannel(channel);
+  };
+}
+
+/* Connect once from the hydrator: initial fetch, then realtime refetch on any
+   change to the content tables. Returns a cleanup that tears the channel down
+   when the last consumer releases. */
+export async function connectSupabase(): Promise<() => void> {
+  if (!supabase) return () => {};
+
+  liveRefCount += 1;
+
+  if (!liveTeardown && !liveConnectPromise) {
+    liveConnectPromise = openLiveConnection()
+      .catch(() => {
+        /* leave teardown null; consumers still get a no-op cleanup */
+      })
+      .finally(() => {
+        liveConnectPromise = null;
+        // Strict Mode: unmount may release before open finishes — drop orphan.
+        if (liveRefCount === 0 && liveTeardown) {
+          const stop = liveTeardown;
+          liveTeardown = null;
+          stop();
+        }
+      });
+  }
+
+  if (liveConnectPromise) await liveConnectPromise;
+
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    liveRefCount = Math.max(0, liveRefCount - 1);
+    if (liveRefCount === 0 && liveTeardown) {
+      const stop = liveTeardown;
+      liveTeardown = null;
+      stop();
+    }
+  };
+}

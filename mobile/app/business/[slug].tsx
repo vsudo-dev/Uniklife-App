@@ -1,0 +1,1036 @@
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Linking,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { Image } from "expo-image";
+import { Ionicons } from "@expo/vector-icons";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Avatar } from "@/components/avatar";
+import {
+  fetchBusinessByKey,
+  fetchProductsForBusiness,
+  hasCoords,
+  relativeUpdated,
+  type DirectoryBusiness,
+  type DirectoryProduct,
+} from "@/lib/businesses";
+import { useSession } from "@/providers/session-provider";
+import { colors } from "@/lib/theme";
+
+type TabId =
+  | "overview"
+  | "products"
+  | "services"
+  | "gallery"
+  | "reviews"
+  | "team"
+  | "certificates"
+  | "contact";
+
+const TABS: { id: TabId; label: string }[] = [
+  { id: "overview", label: "Overview" },
+  { id: "products", label: "Products" },
+  { id: "services", label: "Services" },
+  { id: "gallery", label: "Gallery" },
+  { id: "reviews", label: "Reviews" },
+  { id: "team", label: "Team" },
+  { id: "certificates", label: "Certificates" },
+  { id: "contact", label: "Contact" },
+];
+
+const SERVICES = [
+  { name: "Standard supply", price: "From ₹—", desc: "Catalogue orders with GST invoicing and tracked dispatch." },
+  { name: "Bulk & wholesale", price: "Volume pricing", desc: "Tiered pricing for large quantities and repeat contracts." },
+  { name: "Custom / OEM", price: "On quote", desc: "Made-to-spec production with samples and lab reports." },
+];
+
+const TEAM = [
+  { name: "Rahul Nair", role: "Founder & CEO" },
+  { name: "Anita Rao", role: "Head of Sales" },
+  { name: "Imran Shaikh", role: "Operations Lead" },
+  { name: "Deepa Menon", role: "Quality Manager" },
+];
+
+const GALLERY = [
+  { id: "g1", label: "Factory floor", kind: "image" as const },
+  { id: "g2", label: "Product line", kind: "image" as const },
+  { id: "g3", label: "Quality lab", kind: "image" as const },
+  { id: "g4", label: "Packaging", kind: "image" as const },
+  { id: "g5", label: "Walkthrough", kind: "video" as const },
+  { id: "g6", label: "Catalogue PDF", kind: "doc" as const },
+];
+
+export default function BusinessProfileScreen() {
+  const { slug } = useLocalSearchParams<{ slug: string }>();
+  const insets = useSafeAreaInsets();
+  const { session } = useSession();
+  const myId = session?.user?.id;
+
+  const [business, setBusiness] = useState<DirectoryBusiness | null>(null);
+  const [products, setProducts] = useState<DirectoryProduct[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<TabId>("overview");
+  const [following, setFollowing] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!slug) return;
+    if (!opts?.silent) setLoading(true);
+    try {
+      // Fresh network read every time — never keep an outdated business snapshot
+      const b = await fetchBusinessByKey(String(slug));
+      setBusiness(b);
+      if (b) setProducts(await fetchProductsForBusiness(b));
+      else setProducts([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [slug]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void load({ silent: true });
+    }, [load]),
+  );
+
+  const isOwn = !!(business?.isOwn || (myId && business?.ownerId === myId));
+
+  const trust = useMemo(() => {
+    if (!business) return 50;
+    if (business.trustScore) return business.trustScore;
+    if (business.rating > 0) return Math.round(business.rating * 20);
+    return business.gst ? 70 : 50;
+  }, [business]);
+
+  const badges = useMemo(() => {
+    if (!business) return [] as string[];
+    return [
+      business.gst || business.verified ? "GST Verified" : "",
+      business.exporter ? "Exporter" : "",
+      business.years >= 10 ? "Established" : "",
+      hasCoords(business) ? "Mapped" : "",
+      business.reviews > 0 ? `${business.reviews} Unikbiz reviews` : "",
+    ].filter(Boolean);
+  }, [business]);
+
+  if (loading) {
+    return (
+      <View style={[s.page, s.center]}>
+        <ActivityIndicator color={colors.blue} size="large" />
+      </View>
+    );
+  }
+
+  if (!business) {
+    return (
+      <View style={[s.page, s.center, { padding: 24 }]}>
+        <Text style={s.missing}>Business not found</Text>
+        <Pressable onPress={() => router.replace("/directory")} style={[s.btn, s.btnPrimary]}>
+          <Text style={s.btnPrimaryText}>Back to directory</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const stats = [
+    { label: "In business", value: business.years > 0 ? `${business.years} yrs` : "—" },
+    { label: "Products", value: String(products.length) },
+    { label: "Reviews", value: String(business.reviews || 0) },
+    { label: "Rating", value: business.rating > 0 ? business.rating.toFixed(1) : "—" },
+    {
+      label: "Responds",
+      value: business.response && business.response !== "—" ? business.response : "—",
+    },
+    { label: "City", value: business.city || "—" },
+  ];
+
+  async function openUrl(url: string) {
+    try {
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert("Could not open link");
+    }
+  }
+
+  return (
+    <View style={[s.page, { paddingTop: Math.max(insets.top, 6) }]}>
+      <View style={s.nav}>
+        <Pressable onPress={() => router.back()} style={s.navBtn}>
+          <Ionicons name="chevron-back" size={22} color={colors.text} />
+        </Pressable>
+        <Text style={s.navTitle} numberOfLines={1}>
+          {business.name}
+        </Text>
+        <Pressable
+          onPress={() =>
+            void Share.share({ message: `Check out ${business.name} on Unikbiz`, title: business.name })
+          }
+          style={s.navBtn}
+        >
+          <Ionicons name="share-outline" size={20} color={colors.text} />
+        </Pressable>
+      </View>
+
+      <ScrollView
+        stickyHeaderIndices={[1]}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 32 + insets.bottom }}
+      >
+        {/* Hero */}
+        <View style={s.hero}>
+          {business.coverUrl ? (
+            <Image source={{ uri: business.coverUrl }} style={s.cover} contentFit="cover" />
+          ) : (
+            <View style={[s.cover, s.coverFallback]} />
+          )}
+          <View style={s.heroBody}>
+            <View style={s.avatarRow}>
+              <View style={s.avatarRing}>
+                <Avatar name={business.name} uri={business.logoUrl} size={72} />
+              </View>
+              <View style={s.actions}>
+                {isOwn ? (
+                  <Pressable
+                    onPress={() => router.push("/(tabs)/profile")}
+                    style={[s.btn, s.btnPrimary]}
+                  >
+                    <Text style={s.btnPrimaryText}>Manage</Text>
+                  </Pressable>
+                ) : (
+                  <>
+                    {business.phone ? (
+                      <Pressable
+                        onPress={() => void openUrl(`tel:${business.phone!.replace(/\s/g, "")}`)}
+                        style={[s.btn, s.btnPrimary]}
+                      >
+                        <Ionicons name="call" size={14} color="#fff" />
+                        <Text style={s.btnPrimaryText}>Call</Text>
+                      </Pressable>
+                    ) : null}
+                    <Pressable
+                      onPress={() => router.push("/(tabs)/messages")}
+                      style={[s.btn, s.btnSoft]}
+                    >
+                      <Ionicons name="chatbubble-outline" size={14} color={colors.text} />
+                      <Text style={s.btnSoftText}>Chat</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() =>
+                        Alert.alert("Quote requested", `We'll notify ${business.name} of your enquiry.`)
+                      }
+                      style={[s.btn, s.btnMarket]}
+                    >
+                      <Text style={s.btnMarketText}>Get quote</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        setFollowing((v) => !v);
+                        Alert.alert(following ? "Unfollowed" : `Following ${business.name}`);
+                      }}
+                      style={[s.btn, s.btnSoft]}
+                    >
+                      <Text style={s.btnSoftText}>{following ? "Following" : "Follow"}</Text>
+                    </Pressable>
+                  </>
+                )}
+              </View>
+            </View>
+
+            <View style={s.nameRow}>
+              <Text style={s.name}>{business.name}</Text>
+              {(business.gst || business.verified) && (
+                <Ionicons name="checkmark-circle" size={20} color={colors.blue} />
+              )}
+              {isOwn ? (
+                <View style={s.ownChip}>
+                  <Text style={s.ownChipText}>Your business</Text>
+                </View>
+              ) : null}
+            </View>
+            <Text style={s.subline}>
+              {business.category || business.industry || "Business"} · {business.city || "—"}
+              {business.businessType ? ` · ${business.businessType}` : ""}
+            </Text>
+            {business.updatedAt ? (
+              <Text style={s.updatedLine}>{relativeUpdated(business.updatedAt)}</Text>
+            ) : null}
+            <View style={s.metaRow}>
+              <Meta icon="location-outline" text={business.address || business.city || "Location not set"} />
+              {business.rating > 0 ? (
+                <Meta icon="star" text={`${business.rating.toFixed(1)} (${business.reviews})`} gold />
+              ) : null}
+              {business.response && business.response !== "—" ? (
+                <Meta icon="time-outline" text={`${business.response} response`} />
+              ) : null}
+              <Meta icon="shield-checkmark-outline" text={`Trust ${trust}`} />
+            </View>
+
+            <View style={s.badgeRow}>
+              {badges.map((b) => (
+                <View key={b} style={s.badge}>
+                  <Ionicons name="ribbon-outline" size={12} color={colors.green} />
+                  <Text style={s.badgeText}>{b}</Text>
+                </View>
+              ))}
+            </View>
+
+            {/* Quick actions */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.quickRow}>
+              {business.phone ? (
+                <Quick
+                  icon="call-outline"
+                  label="Call"
+                  onPress={() => void openUrl(`tel:${business.phone!.replace(/\s/g, "")}`)}
+                />
+              ) : null}
+              {business.phone ? (
+                <Quick
+                  icon="logo-whatsapp"
+                  label="WhatsApp"
+                  onPress={() =>
+                    void openUrl(
+                      `https://wa.me/91${business.phone!.replace(/\D/g, "").slice(-10)}`,
+                    )
+                  }
+                />
+              ) : null}
+              {business.email ? (
+                <Quick
+                  icon="mail-outline"
+                  label="Email"
+                  onPress={() => void openUrl(`mailto:${business.email}`)}
+                />
+              ) : null}
+              {business.website ? (
+                <Quick
+                  icon="globe-outline"
+                  label="Website"
+                  onPress={() =>
+                    void openUrl(
+                      business.website!.startsWith("http")
+                        ? business.website!
+                        : `https://${business.website}`,
+                    )
+                  }
+                />
+              ) : null}
+              {hasCoords(business) ? (
+                <Quick
+                  icon="navigate-outline"
+                  label="Directions"
+                  onPress={() =>
+                    void openUrl(
+                      `https://www.google.com/maps/dir/?api=1&destination=${business.lat},${business.lng}`,
+                    )
+                  }
+                />
+              ) : null}
+              <Quick
+                icon={saved ? "bookmark" : "bookmark-outline"}
+                label={saved ? "Saved" : "Save"}
+                onPress={() => setSaved((v) => !v)}
+              />
+            </ScrollView>
+
+            <View style={s.stats}>
+              {stats.map((st) => (
+                <View key={st.label} style={s.stat}>
+                  <Text style={s.statVal} numberOfLines={1}>
+                    {st.value}
+                  </Text>
+                  <Text style={s.statLab}>{st.label}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        </View>
+
+        {/* Tabs */}
+        <View style={s.tabBar}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabRow}>
+            {TABS.map((t) => {
+              const on = tab === t.id;
+              const badge = t.id === "products" ? products.length || undefined : undefined;
+              return (
+                <Pressable key={t.id} onPress={() => setTab(t.id)} style={[s.tab, on && s.tabOn]}>
+                  <Text style={[s.tabText, on && s.tabTextOn]}>{t.label}</Text>
+                  {badge ? (
+                    <View style={s.tabBadge}>
+                      <Text style={s.tabBadgeText}>{badge}</Text>
+                    </View>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+
+        <View style={s.tabBody}>
+          {tab === "overview" && (
+            <Overview business={business} products={products} trust={trust} />
+          )}
+          {tab === "products" && <ProductsTab products={products} name={business.name} />}
+          {tab === "services" && <ServicesTab />}
+          {tab === "gallery" && <GalleryTab />}
+          {tab === "reviews" && <ReviewsTab business={business} />}
+          {tab === "team" && <TeamTab />}
+          {tab === "certificates" && <CertificatesTab badges={badges} />}
+          {tab === "contact" && (
+            <ContactTab business={business} onOpen={(u) => void openUrl(u)} />
+          )}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+function Meta({
+  icon,
+  text,
+  gold,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  text: string;
+  gold?: boolean;
+}) {
+  return (
+    <View style={s.metaItem}>
+      <Ionicons name={icon} size={13} color={gold ? "#D97706" : colors.muted} />
+      <Text style={[s.metaText, gold && { color: "#D97706", fontWeight: "800" }]}>{text}</Text>
+    </View>
+  );
+}
+
+function Quick({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable onPress={onPress} style={s.quick}>
+      <Ionicons name={icon} size={16} color={colors.blue} />
+      <Text style={s.quickText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Overview({
+  business,
+  products,
+  trust,
+}: {
+  business: DirectoryBusiness;
+  products: DirectoryProduct[];
+  trust: number;
+}) {
+  return (
+    <View style={s.panel}>
+      <View style={s.aiCard}>
+        <View style={s.ring}>
+          <Text style={s.ringVal}>{trust}</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.aiTitle}>
+            <Ionicons name="sparkles" size={14} color="#7C3AED" /> AI Business Center
+          </Text>
+          <Text style={s.aiSub}>Business health, SWOT and growth opportunities.</Text>
+        </View>
+        <Pressable
+          onPress={() => Alert.alert("Unik AI", "Analysing this business…")}
+          style={s.aiBtn}
+        >
+          <Text style={s.aiBtnText}>Insights</Text>
+        </Pressable>
+      </View>
+
+      <Card title="AI business summary" icon="sparkles-outline">
+        <Text style={s.body}>{business.blurb || "No description yet."}</Text>
+      </Card>
+
+      <Card title="Trust Center" icon="shield-checkmark-outline">
+        <View style={s.trustGrid}>
+          {[
+            { label: "Trust score", value: String(trust) },
+            { label: "Years active", value: String(business.years || "—") },
+            { label: "GST", value: business.gst ? "Verified" : "—" },
+            { label: "Responds", value: business.response || "—" },
+            { label: "Reviews", value: String(business.reviews || 0) },
+            { label: "Rating", value: business.rating ? business.rating.toFixed(1) : "—" },
+          ].map((t) => (
+            <View key={t.label} style={s.trustCell}>
+              <Text style={s.trustVal}>{t.value}</Text>
+              <Text style={s.trustLab}>{t.label}</Text>
+            </View>
+          ))}
+        </View>
+      </Card>
+
+      {products.length > 0 ? (
+        <Card title="Featured products" icon="cube-outline">
+          {products.slice(0, 2).map((p) => (
+            <View key={p.id} style={s.prodRow}>
+              <Text style={s.prodTitle}>{p.title}</Text>
+              <Text style={s.prodPrice}>
+                {p.price}
+                {p.unit}
+              </Text>
+            </View>
+          ))}
+        </Card>
+      ) : null}
+
+      <Card title="What customers say" icon="chatbubble-ellipses-outline">
+        <Text style={s.quote}>
+          “Reliable quality, quick to respond, and paperwork always in order.”
+        </Text>
+        <Text style={s.quoteBy}>Verified customer · {business.city}</Text>
+      </Card>
+    </View>
+  );
+}
+
+function ProductsTab({ products, name }: { products: DirectoryProduct[]; name: string }) {
+  if (!products.length) {
+    return (
+      <Empty
+        title="Catalogue coming soon"
+        copy={`${name} hasn't listed products yet — send an enquiry to get a quote.`}
+      />
+    );
+  }
+  return (
+    <View style={s.panel}>
+      <View style={s.panelHead}>
+        <Text style={s.panelTitle}>Catalogue</Text>
+        <Pressable onPress={() => Alert.alert("Catalogue", "PDF download coming soon")}>
+          <Text style={s.link}>Download</Text>
+        </Pressable>
+      </View>
+      {products.map((p) => (
+        <View key={p.id} style={s.prodCard}>
+          <Text style={s.prodTitle}>{p.title}</Text>
+          <Text style={s.prodMeta}>
+            {p.price}
+            {p.unit}
+            {p.moq ? ` · ${p.moq}` : ""} · {p.city}
+          </Text>
+          {p.rating > 0 ? <Text style={s.rating}>★ {p.rating.toFixed(1)}</Text> : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function ServicesTab() {
+  return (
+    <View style={s.panel}>
+      {SERVICES.map((svc) => (
+        <View key={svc.name} style={s.svcCard}>
+          <Text style={s.prodTitle}>{svc.name}</Text>
+          <Text style={s.prodPrice}>{svc.price}</Text>
+          <Text style={s.body}>{svc.desc}</Text>
+          <Pressable
+            onPress={() => Alert.alert("Quote", "Request sent")}
+            style={[s.btn, s.btnMarket, { alignSelf: "flex-start", marginTop: 10 }]}
+          >
+            <Text style={s.btnMarketText}>Request quote</Text>
+          </Pressable>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function GalleryTab() {
+  return (
+    <View style={[s.panel, s.galleryGrid]}>
+      {GALLERY.map((g) => (
+        <Pressable
+          key={g.id}
+          style={s.galleryItem}
+          onPress={() => Alert.alert(g.label, "Media viewer")}
+        >
+          <Ionicons
+            name={
+              g.kind === "video" ? "play-circle" : g.kind === "doc" ? "document-text" : "image"
+            }
+            size={28}
+            color={colors.blue}
+          />
+          <Text style={s.galleryLabel}>{g.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function ReviewsTab({ business }: { business: DirectoryBusiness }) {
+  const dist = [70, 20, 6, 3, 1];
+  return (
+    <View style={s.panel}>
+      <View style={s.reviewHead}>
+        <Text style={s.bigRating}>{business.rating > 0 ? business.rating.toFixed(1) : "—"}</Text>
+        <View>
+          <Text style={s.stars}>★★★★★</Text>
+          <Text style={s.cardMeta}>{business.reviews || 0} reviews</Text>
+        </View>
+      </View>
+      {dist.map((pct, i) => (
+        <View key={i} style={s.barRow}>
+          <Text style={s.barLab}>{5 - i}★</Text>
+          <View style={s.barTrack}>
+            <View style={[s.barFill, { width: `${pct}%` }]} />
+          </View>
+          <Text style={s.barPct}>{pct}%</Text>
+        </View>
+      ))}
+      <Text style={[s.aiSub, { marginTop: 12 }]}>
+        AI: Most mentioned — quality, response time, packaging, on-time delivery.
+      </Text>
+      {[
+        {
+          name: "Priya S.",
+          text: "Reliable quality and paperwork always in order. Will reorder.",
+        },
+        {
+          name: "Amit K.",
+          text: "Fast response on RFQs. Packaging was excellent for export.",
+        },
+      ].map((r) => (
+        <View key={r.name} style={s.reviewCard}>
+          <Text style={s.prodTitle}>{r.name}</Text>
+          <Text style={s.body}>{r.text}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function TeamTab() {
+  return (
+    <View style={s.panel}>
+      {TEAM.map((m) => (
+        <View key={m.name} style={s.teamRow}>
+          <Avatar name={m.name} size={44} />
+          <View>
+            <Text style={s.prodTitle}>{m.name}</Text>
+            <Text style={s.cardMeta}>{m.role}</Text>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function CertificatesTab({ badges }: { badges: string[] }) {
+  if (!badges.length) {
+    return <Empty title="No certificates listed" copy="Verified badges will appear here." />;
+  }
+  return (
+    <View style={s.panel}>
+      {badges.map((b) => (
+        <View key={b} style={s.certCard}>
+          <Ionicons name="ribbon" size={22} color={colors.green} />
+          <View>
+            <Text style={s.prodTitle}>{b}</Text>
+            <Text style={s.cardMeta}>Verified</Text>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function ContactTab({
+  business,
+  onOpen,
+}: {
+  business: DirectoryBusiness;
+  onOpen: (url: string) => void;
+}) {
+  const rows = [
+    { label: "Phone", value: business.phone, action: business.phone ? `tel:${business.phone.replace(/\s/g, "")}` : null },
+    { label: "Email", value: business.email, action: business.email ? `mailto:${business.email}` : null },
+    { label: "Website", value: business.website, action: business.website ? (business.website.startsWith("http") ? business.website : `https://${business.website}`) : null },
+    { label: "Address", value: business.address || business.city, action: null },
+  ];
+  return (
+    <View style={s.panel}>
+      <Card title="Contact center" icon="call-outline">
+        {rows.map((r) => (
+          <Pressable
+            key={r.label}
+            style={s.contactRow}
+            onPress={() => r.action && onOpen(r.action)}
+            disabled={!r.action}
+          >
+            <Text style={s.contactLab}>{r.label}</Text>
+            <Text style={s.contactVal}>{r.value || "—"}</Text>
+          </Pressable>
+        ))}
+        <Pressable
+          onPress={() => Alert.alert("Saved", "Contact saved to device (demo)")}
+          style={[s.btn, s.btnSoft, { marginTop: 10 }]}
+        >
+          <Text style={s.btnSoftText}>Save contact</Text>
+        </Pressable>
+      </Card>
+      <Card title={`Map · ${business.city}`} icon="map-outline">
+        {hasCoords(business) ? (
+          <Pressable
+            onPress={() =>
+              onOpen(
+                `https://www.google.com/maps/dir/?api=1&destination=${business.lat},${business.lng}`,
+              )
+            }
+            style={[s.btn, s.btnPrimary]}
+          >
+            <Ionicons name="navigate" size={16} color="#fff" />
+            <Text style={s.btnPrimaryText}>Directions</Text>
+          </Pressable>
+        ) : (
+          <Text style={s.body}>No map coordinates yet.</Text>
+        )}
+      </Card>
+    </View>
+  );
+}
+
+function Card({
+  title,
+  icon,
+  children,
+}: {
+  title: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  children: ReactNode;
+}) {
+  return (
+    <View style={s.card}>
+      <View style={s.cardHead}>
+        <Ionicons name={icon} size={16} color={colors.muted} />
+        <Text style={s.cardHeadTitle}>{title}</Text>
+      </View>
+      {children}
+    </View>
+  );
+}
+
+function Empty({ title, copy }: { title: string; copy: string }) {
+  return (
+    <View style={s.empty}>
+      <Text style={s.emptyTitle}>{title}</Text>
+      <Text style={s.emptyCopy}>{copy}</Text>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.bg },
+  center: { alignItems: "center", justifyContent: "center" },
+  missing: { color: colors.text, fontWeight: "800", fontSize: 17, marginBottom: 14 },
+  nav: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingBottom: 8,
+  },
+  navBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  navTitle: { flex: 1, color: colors.text, fontWeight: "800", fontSize: 16 },
+  hero: {
+    marginHorizontal: 12,
+    backgroundColor: colors.surface,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: "hidden",
+  },
+  cover: { height: 110, width: "100%" },
+  coverFallback: { backgroundColor: "#BFDBFE" },
+  heroBody: { padding: 14 },
+  avatarRow: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    marginTop: -40,
+    marginBottom: 10,
+  },
+  avatarRing: {
+    borderRadius: 20,
+    borderWidth: 3,
+    borderColor: colors.surface,
+    backgroundColor: colors.surface,
+  },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 6, maxWidth: "62%", justifyContent: "flex-end" },
+  btn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  btnPrimary: { backgroundColor: colors.blue },
+  btnPrimaryText: { color: "#fff", fontWeight: "800", fontSize: 12 },
+  btnSoft: { backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border },
+  btnSoftText: { color: colors.text, fontWeight: "800", fontSize: 12 },
+  btnMarket: { backgroundColor: "#FFF4EB", borderWidth: 1, borderColor: "#FDBA74" },
+  btnMarketText: { color: "#C2410C", fontWeight: "800", fontSize: 12 },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
+  name: { color: colors.text, fontSize: 22, fontWeight: "800" },
+  ownChip: {
+    backgroundColor: colors.softBlue,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  ownChipText: { color: colors.blue, fontWeight: "800", fontSize: 11 },
+  subline: { color: colors.muted, marginTop: 4, fontSize: 13, fontWeight: "600" },
+  updatedLine: { color: colors.blue, fontSize: 11, fontWeight: "700", marginTop: 4 },
+  metaRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 8 },
+  metaItem: { flexDirection: "row", alignItems: "center", gap: 4 },
+  metaText: { color: colors.muted, fontSize: 12, fontWeight: "600" },
+  badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 },
+  badge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: colors.softMint,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  badgeText: { color: colors.green, fontSize: 11, fontWeight: "800" },
+  quickRow: { gap: 8, marginTop: 12, paddingRight: 8 },
+  quick: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  quickText: { color: colors.blue, fontWeight: "800", fontSize: 12 },
+  stats: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    marginTop: 14,
+    paddingTop: 12,
+  },
+  stat: { width: "33.33%", paddingVertical: 6 },
+  statVal: { color: colors.text, fontWeight: "800", fontSize: 13 },
+  statLab: { color: colors.muted, fontSize: 10, fontWeight: "700", marginTop: 2 },
+  tabBar: {
+    backgroundColor: colors.bg,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    marginTop: 12,
+  },
+  tabRow: { paddingHorizontal: 12, gap: 6, paddingVertical: 10 },
+  tab: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  tabOn: { backgroundColor: colors.text, borderColor: colors.text },
+  tabText: { color: colors.muted, fontWeight: "800", fontSize: 12 },
+  tabTextOn: { color: "#fff" },
+  tabBadge: {
+    backgroundColor: colors.softBlue,
+    borderRadius: 999,
+    minWidth: 16,
+    height: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+  },
+  tabBadgeText: { color: colors.blue, fontSize: 9, fontWeight: "800" },
+  tabBody: { paddingTop: 8 },
+  panel: { paddingHorizontal: 14, gap: 12 },
+  panelHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  panelTitle: { color: colors.text, fontWeight: "800", fontSize: 16 },
+  link: { color: colors.blue, fontWeight: "800", fontSize: 13 },
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 14,
+  },
+  cardHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 },
+  cardHeadTitle: { color: colors.text, fontWeight: "800", fontSize: 14 },
+  body: { color: colors.text, fontSize: 14, lineHeight: 20 },
+  aiCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: "#F5F3FF",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#DDD6FE",
+    padding: 14,
+  },
+  ring: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 3,
+    borderColor: "#7C3AED",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ringVal: { color: "#7C3AED", fontWeight: "900", fontSize: 13 },
+  aiTitle: { color: colors.text, fontWeight: "800", fontSize: 13 },
+  aiSub: { color: colors.muted, fontSize: 11, marginTop: 2 },
+  aiBtn: {
+    backgroundColor: "#7C3AED",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  aiBtnText: { color: "#fff", fontWeight: "800", fontSize: 12 },
+  trustGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  trustCell: {
+    width: "30%",
+    flexGrow: 1,
+    backgroundColor: colors.bg,
+    borderRadius: 10,
+    padding: 10,
+  },
+  trustVal: { color: colors.text, fontWeight: "800", fontSize: 13 },
+  trustLab: { color: colors.muted, fontSize: 10, marginTop: 2, fontWeight: "700" },
+  prodRow: {
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  prodTitle: { color: colors.text, fontWeight: "800", fontSize: 14 },
+  prodPrice: { color: colors.blue, fontWeight: "800", fontSize: 13, marginTop: 2 },
+  prodMeta: { color: colors.muted, fontSize: 12, marginTop: 3 },
+  prodCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 14,
+  },
+  quote: { color: colors.text, fontStyle: "italic", lineHeight: 20, fontSize: 14 },
+  quoteBy: { color: colors.muted, fontSize: 12, marginTop: 8, fontWeight: "600" },
+  svcCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 14,
+  },
+  galleryGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  galleryItem: {
+    width: "47%",
+    aspectRatio: 1.2,
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  galleryLabel: { color: colors.text, fontWeight: "700", fontSize: 12 },
+  reviewHead: { flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 8 },
+  bigRating: { color: colors.text, fontSize: 40, fontWeight: "900" },
+  stars: { color: "#D97706", fontSize: 16, letterSpacing: 2 },
+  cardMeta: { color: colors.muted, fontSize: 12, fontWeight: "600" },
+  barRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 },
+  barLab: { width: 24, color: colors.muted, fontSize: 11, fontWeight: "700" },
+  barTrack: {
+    flex: 1,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.border,
+    overflow: "hidden",
+  },
+  barFill: { height: "100%", backgroundColor: "#D97706", borderRadius: 4 },
+  barPct: { width: 32, color: colors.muted, fontSize: 11, fontWeight: "700" },
+  reviewCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 12,
+    marginTop: 8,
+    gap: 6,
+  },
+  teamRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  certCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 14,
+  },
+  contactRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  contactLab: { color: colors.muted, fontWeight: "700", fontSize: 12 },
+  contactVal: { color: colors.text, fontWeight: "700", fontSize: 13, maxWidth: "60%", textAlign: "right" },
+  empty: {
+    margin: 14,
+    padding: 24,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+  },
+  emptyTitle: { color: colors.text, fontWeight: "800" },
+  emptyCopy: { color: colors.muted, textAlign: "center", marginTop: 6, lineHeight: 18 },
+  rating: { color: "#D97706", fontWeight: "800", fontSize: 12, marginTop: 4 },
+});

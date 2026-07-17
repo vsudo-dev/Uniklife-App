@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#1d4ed8" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Offline · Unikbiz</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f5f5f7;
+        --card: #fff;
+        --ink: #0a0a0b;
+        --ink-2: #52525b;
+        --brand: #1d4ed8;
+        --line: #e8e8ed;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #000;
+          --card: #0c0c0e;
+          --ink: #fafafa;
+          --ink-2: #a1a1aa;
+          --brand: #3b82f6;
+          --line: #222228;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: max(1.25rem, env(safe-area-inset-top))
+          max(1.25rem, env(safe-area-inset-right))
+          max(1.25rem, env(safe-area-inset-bottom))
+          max(1.25rem, env(safe-area-inset-left));
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        -webkit-font-smoothing: antialiased;
+      }
+      .card {
+        width: min(100%, 22rem);
+        text-align: center;
+        padding: 1.75rem 1.5rem;
+        border-radius: 1.25rem;
+        border: 1px solid var(--line);
+        background: var(--card);
+        box-shadow: 0 8px 28px -12px rgb(0 0 0 / 0.18);
+      }
+      .logo {
+        width: 3.25rem;
+        height: 3.25rem;
+        margin: 0 auto 1rem;
+        border-radius: 0.85rem;
+        background: linear-gradient(135deg, #1d4ed8, #7c3aed);
+        display: grid;
+        place-items: center;
+        color: #fff;
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.15rem;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+      }
+      p {
+        margin: 0.55rem 0 0;
+        font-size: 0.875rem;
+        line-height: 1.5;
+        color: var(--ink-2);
+      }
+      button {
+        margin-top: 1.25rem;
+        width: 100%;
+        min-height: 2.75rem;
+        border: 0;
+        border-radius: 0.75rem;
+        background: var(--brand);
+        color: #fff;
+        font-size: 0.9rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      button:active {
+        transform: scale(0.98);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="logo" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+          <path d="M6 4v9a6 6 0 0 0 12 0V4" />
+        </svg>
+      </div>
+      <h1>You're offline</h1>
+      <p>
+        Unikbiz needs a connection for live business data. Check your network
+        and try again.
+      </p>
+      <button type="button" onclick="location.reload()">Try again</button>
+    </div>
+  </body>
+</html>

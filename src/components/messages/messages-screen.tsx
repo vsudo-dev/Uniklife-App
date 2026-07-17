@@ -1,0 +1,164 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { MessageCircle, Sparkles } from "lucide-react";
+import { ConversationList } from "@/components/messages/conversation-list";
+import { ChatThread } from "@/components/messages/chat-thread";
+import { ChatHeader } from "@/components/messages/chat-header";
+import { ChatProfilePanel } from "@/components/messages/chat-profile-panel";
+import {
+  convPerson,
+  selectConversation,
+  useStore,
+} from "@/lib/store";
+import { cn } from "@/lib/utils";
+
+/**
+ * Full Messaging workspace — modern glass shell × Messenger density.
+ *
+ * Grid architecture (never absolute-overlap):
+ *   mobile  → list | chat (swap)
+ *   lg      → list (340) | thread (1fr)
+ *   xl+     → list (340) | thread (1fr) | profile rail (280, collapsible)
+ *   <xl     → profile as drawer overlay (only when opened)
+ */
+export function MessagesScreen() {
+  const activeId = useStore((s) => s.activeConvId);
+  const conv = useStore((s) => s.conv);
+  const threads = useStore((s) => s.threads);
+  const [mobileChat, setMobileChat] = useState(false);
+  /** Desktop rail open (xl+). */
+  const [profileRailOpen, setProfileRailOpen] = useState(true);
+  /** Drawer open on < xl. */
+  const [profileDrawerOpen, setProfileDrawerOpen] = useState(false);
+
+  const activePerson = activeId ? convPerson[activeId] : null;
+  const messages = activeId ? (threads[activeId] ?? []) : [];
+  const activeMeta = activeId ? conv[activeId] : null;
+
+  // Opening a chat from a profile / elsewhere always surfaces the thread
+  // (including phones, where the list is full-screen by default).
+  useEffect(() => {
+    if (activeId) setMobileChat(true);
+  }, [activeId]);
+
+  // Close drawer when switching conversations so it never sticks over a new chat.
+  useEffect(() => {
+    setProfileDrawerOpen(false);
+  }, [activeId]);
+
+  function open(id: string) {
+    selectConversation(id);
+    setMobileChat(true);
+  }
+
+  function toggleProfile() {
+    if (typeof window !== "undefined" && window.matchMedia("(min-width: 1280px)").matches) {
+      setProfileRailOpen((v) => !v);
+    } else {
+      setProfileDrawerOpen((v) => !v);
+    }
+  }
+
+  return (
+    <div
+      className={cn(
+        /* Full main-column page — edge-to-edge, no embedded card shell */
+        "ub-msg-shell flex w-full overflow-hidden",
+        /* Top bar h-14; phone also clears fixed bottom tab bar */
+        "h-[calc(100dvh-3.5rem-4.5rem-env(safe-area-inset-bottom,0px))]",
+        "lg:h-[calc(100dvh-3.5rem)]",
+      )}
+    >
+      {/* ── Column 1: conversations ───────────────────────────────────── */}
+      <div
+        className={cn(
+          "flex w-full min-w-0 flex-col border-r border-line/80 lg:w-[min(340px,34%)] lg:max-w-[360px] lg:shrink-0",
+          mobileChat ? "hidden lg:flex" : "flex",
+        )}
+      >
+        <ConversationList activeId={activeId} onSelect={open} className="min-h-0 flex-1" />
+      </div>
+
+      {/* ── Column 2: thread — min-w-0 prevents header identity/icon crush */}
+      <div
+        className={cn(
+          "flex min-w-0 flex-1 flex-col overflow-hidden bg-card",
+          mobileChat ? "flex" : "hidden lg:flex",
+        )}
+      >
+        {!activePerson || !activeId ? (
+          <EmptyThread />
+        ) : (
+          <>
+            <ChatHeader
+              person={activePerson}
+              convId={activeId}
+              online={!!activeMeta?.online}
+              profileOpen={profileRailOpen || profileDrawerOpen}
+              onToggleProfile={toggleProfile}
+              onBack={() => setMobileChat(false)}
+            />
+            <ChatThread
+              convId={activeId}
+              messages={messages}
+              className="min-h-0 min-w-0 flex-1"
+            />
+          </>
+        )}
+      </div>
+
+      {/* ── Column 3: profile rail (xl only) — sibling column, never overlays header */}
+      {activePerson && profileRailOpen && (
+        <div className="hidden h-full min-h-0 shrink-0 xl:flex">
+          <ChatProfilePanel
+            person={activePerson}
+            online={!!activeMeta?.online}
+            mode="rail"
+            onClose={() => setProfileRailOpen(false)}
+          />
+        </div>
+      )}
+
+      {/* ── Profile drawer (< xl) — full-height sheet, not header overlay ── */}
+      {activePerson && profileDrawerOpen && (
+        <ChatProfilePanel
+          person={activePerson}
+          online={!!activeMeta?.online}
+          mode="drawer"
+          onClose={() => setProfileDrawerOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+function EmptyThread() {
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-gradient-to-b from-card via-card to-bg/40 p-8 text-center">
+      <span className="relative mb-1 flex size-[4.5rem] items-center justify-center rounded-[22px] bg-gradient-to-br from-msg/15 via-brand/10 to-ai/10 text-msg shadow-soft ring-1 ring-msg/10">
+        <MessageCircle className="size-8" strokeWidth={1.6} />
+        <span className="absolute -right-1 -bottom-1 flex size-7 items-center justify-center rounded-full bg-gradient-to-br from-brand to-ai text-white shadow-glow ring-2 ring-card">
+          <Sparkles className="size-3.5" strokeWidth={2.2} />
+        </span>
+      </span>
+      <div className="space-y-1.5">
+        <p className="text-[17px] font-bold tracking-tight text-ink">Your messages</p>
+        <p className="mx-auto max-w-[18rem] text-[13px] leading-relaxed text-ink-3">
+          Select a conversation to start messaging — share quotes, products, invoices and meeting
+          invites.
+        </p>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
+        {["Quotes", "Products", "Invoices", "Meetings"].map((tag) => (
+          <span
+            key={tag}
+            className="rounded-full border border-line bg-card-2/60 px-2.5 py-1 text-[11px] font-medium text-ink-3"
+          >
+            {tag}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}

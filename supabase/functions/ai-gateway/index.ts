@@ -1,0 +1,676 @@
+/* ai-gateway — multi-provider LLM gateway for Unikbiz.
+   Chat: POST { prompt } | { messages }, optional { system, model, user_id, thread_id, source }.
+   Test: POST { action: "test-connection", service_id? , config? }  (admin)
+   Uses platform default from `ai_services` for normal chat.
+*/
+
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { json, preflight } from "../_shared/cors.ts";
+import { hasStaffPermission } from "../_shared/staff.ts";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+
+const DEFAULT_SYSTEM =
+  "You are Unik AI, the business copilot inside Unikbiz — India's Business Operating System. " +
+  "Answer concisely and practically for Indian MSMEs (₹, GST, UPI, exports). Prefer bullet points and concrete next steps.";
+
+const MASK = "••••••••";
+const isMaskLike = (v: string) => !v || v === MASK || /^•+$/.test(v);
+
+type Msg = { role: string; content: string };
+type ServiceRow = {
+  id: string;
+  key: string;
+  name: string;
+  vendor: string;
+  base_url: string | null;
+  model: string;
+  api_key: string | null;
+  extra_headers: Record<string, string> | null;
+  enabled: boolean;
+  is_default: boolean;
+};
+
+type TestFail = {
+  ok: false;
+  status: "failed";
+  step: string;
+  error: string;
+  latency_ms: number;
+  detail?: string;
+  endpoint?: string;
+  vendor?: string;
+  model?: string;
+};
+
+type TestPass = {
+  ok: true;
+  status: "passed";
+  step: string;
+  latency_ms: number;
+  model: string;
+  vendor: string;
+  provider: string;
+  provider_name: string;
+  sample: string;
+  usage?: { prompt_tokens: number; completion_tokens: number };
+  endpoint?: string;
+};
+
+const svc = () => createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
+
+async function caller(req: Request) {
+  const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!jwt) return null;
+  const anon = createClient(SUPABASE_URL, ANON_KEY, {
+    global: { headers: { Authorization: `Bearer ${jwt}` } },
+    auth: { persistSession: false },
+  });
+  const { data } = await anon.auth.getUser();
+  return data.user ?? null;
+}
+
+
+async function loadDefaultService(): Promise<ServiceRow | null> {
+  const { data } = await svc()
+    .from("ai_services")
+    .select("id, key, name, vendor, base_url, model, api_key, extra_headers, enabled, is_default")
+    .eq("is_default", true)
+    .eq("enabled", true)
+    .maybeSingle();
+  return (data as ServiceRow | null) ?? null;
+}
+
+async function loadServiceById(id: string): Promise<ServiceRow | null> {
+  const { data } = await svc()
+    .from("ai_services")
+    .select("id, key, name, vendor, base_url, model, api_key, extra_headers, enabled, is_default")
+    .eq("id", id)
+    .maybeSingle();
+  return (data as ServiceRow | null) ?? null;
+}
+
+function resolveKey(service: ServiceRow | null): string | null {
+  if (service?.api_key) return service.api_key;
+  const vendor = service?.vendor ?? "anthropic";
+  if (vendor === "anthropic") return Deno.env.get("ANTHROPIC_API_KEY") ?? null;
+  if (vendor === "openai") return Deno.env.get("OPENAI_API_KEY") ?? null;
+  if (vendor === "google") return Deno.env.get("GOOGLE_AI_API_KEY") ?? Deno.env.get("GEMINI_API_KEY") ?? null;
+  if (vendor === "xai") return Deno.env.get("XAI_API_KEY") ?? null;
+  if (vendor === "groq") return Deno.env.get("GROQ_API_KEY") ?? null;
+  if (vendor === "openrouter") return Deno.env.get("OPENROUTER_API_KEY") ?? null;
+  if (vendor === "mistral") return Deno.env.get("MISTRAL_API_KEY") ?? null;
+  if (vendor === "deepseek") return Deno.env.get("DEEPSEEK_API_KEY") ?? null;
+  return Deno.env.get("AI_API_KEY") ?? null;
+}
+
+function openaiBase(service: ServiceRow): string {
+  const raw = (service.base_url || "").replace(/\/+$/, "");
+  if (!raw) {
+    const map: Record<string, string> = {
+      openai: "https://api.openai.com/v1",
+      xai: "https://api.x.ai/v1",
+      groq: "https://api.groq.com/openai/v1",
+      deepseek: "https://api.deepseek.com/v1",
+      mistral: "https://api.mistral.ai/v1",
+      together: "https://api.together.xyz/v1",
+      fireworks: "https://api.fireworks.ai/inference/v1",
+      openrouter: "https://openrouter.ai/api/v1",
+      perplexity: "https://api.perplexity.ai",
+      ollama: "http://127.0.0.1:11434/v1",
+      vllm: "http://127.0.0.1:8000/v1",
+      localai: "http://127.0.0.1:8080/v1",
+      lmstudio: "http://127.0.0.1:1234/v1",
+      custom: "https://api.openai.com/v1",
+    };
+    return map[service.vendor] ?? "https://api.openai.com/v1";
+  }
+  if (raw.endsWith("/v1") || service.vendor === "perplexity" || service.vendor === "azure_openai") return raw;
+  return `${raw}/v1`;
+}
+
+function needsApiKey(vendor: string) {
+  return !["ollama", "vllm", "localai", "lmstudio"].includes(vendor);
+}
+
+async function callAnthropic(
+  apiKey: string,
+  model: string,
+  system: string,
+  messages: Msg[],
+  maxTokens = 1024,
+): Promise<{ text: string; model: string; usage: { input: number; output: number } }> {
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: maxTokens,
+      system,
+      messages: messages.map((m) => ({
+        role: m.role === "assistant" ? "assistant" : "user",
+        content: m.content,
+      })),
+    }),
+  });
+  if (!res.ok) throw new Error(`Anthropic ${res.status}: ${await res.text()}`);
+  const data = await res.json();
+  const text = (data.content ?? [])
+    .filter((b: { type: string }) => b.type === "text")
+    .map((b: { text: string }) => b.text)
+    .join("\n");
+  return {
+    text,
+    model: data.model ?? model,
+    usage: {
+      input: Number(data.usage?.input_tokens ?? 0),
+      output: Number(data.usage?.output_tokens ?? 0),
+    },
+  };
+}
+
+async function callOpenAICompatible(
+  service: ServiceRow,
+  apiKey: string | null,
+  model: string,
+  system: string,
+  messages: Msg[],
+  maxTokens = 1024,
+): Promise<{ text: string; model: string; usage: { input: number; output: number }; endpoint: string }> {
+  const base = openaiBase(service);
+  const endpoint = service.vendor === "azure_openai"
+    ? `${base}${base.includes("?") ? "&" : "?"}api-version=2024-06-01`
+    : `${base}/chat/completions`;
+
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    ...(service.extra_headers ?? {}),
+  };
+  if (apiKey) {
+    if (service.vendor === "azure_openai") headers["api-key"] = apiKey;
+    else headers.authorization = `Bearer ${apiKey}`;
+  }
+  if (service.vendor === "openrouter") {
+    headers["HTTP-Referer"] = headers["HTTP-Referer"] ?? "https://unikbiz.app";
+    headers["X-Title"] = headers["X-Title"] ?? "Unikbiz";
+  }
+
+  const oaiMessages = [
+    { role: "system", content: system },
+    ...messages.map((m) => ({
+      role: m.role === "assistant" ? "assistant" : "user",
+      content: m.content,
+    })),
+  ];
+
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      model,
+      messages: oaiMessages,
+      max_tokens: maxTokens,
+      temperature: 0.2,
+    }),
+  });
+  if (!res.ok) throw new Error(`Provider ${res.status} @ ${endpoint}: ${await res.text()}`);
+  const data = await res.json();
+  const text = data.choices?.[0]?.message?.content ?? data.choices?.[0]?.text ?? "";
+  return {
+    text: String(text),
+    model: data.model ?? model,
+    usage: {
+      input: Number(data.usage?.prompt_tokens ?? 0),
+      output: Number(data.usage?.completion_tokens ?? 0),
+    },
+    endpoint,
+  };
+}
+
+async function callGoogle(
+  apiKey: string,
+  model: string,
+  system: string,
+  messages: Msg[],
+  maxTokens = 1024,
+): Promise<{ text: string; model: string; usage: { input: number; output: number }; endpoint: string }> {
+  const mid = model || "gemini-2.0-flash";
+  const endpoint =
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mid)}:generateContent`;
+  const contents = messages.map((m) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: [{ text: m.content }],
+  }));
+  const res = await fetch(`${endpoint}?key=${encodeURIComponent(apiKey)}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents,
+      generationConfig: { maxOutputTokens: maxTokens, temperature: 0.2 },
+    }),
+  });
+  if (!res.ok) throw new Error(`Gemini ${res.status} @ ${endpoint}: ${await res.text()}`);
+  const data = await res.json();
+  const text = data.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
+  const um = data.usageMetadata ?? {};
+  return {
+    text,
+    model: mid,
+    usage: {
+      input: Number(um.promptTokenCount ?? 0),
+      output: Number(um.candidatesTokenCount ?? 0),
+    },
+    endpoint,
+  };
+}
+
+async function logUsage(row: Record<string, unknown>) {
+  try {
+    await svc().from("ai_usage_events").insert(row);
+  } catch {
+    /* best-effort */
+  }
+}
+
+async function persistTestResult(
+  serviceId: string | null | undefined,
+  result: { status: "passed" | "failed"; step: string; error?: string; latency_ms: number },
+) {
+  if (!serviceId) return;
+  try {
+    await svc()
+      .from("ai_services")
+      .update({
+        last_test_status: result.status,
+        last_test_at: new Date().toISOString(),
+        last_test_error: result.status === "failed" ? (result.error ?? "").slice(0, 1000) : null,
+        last_test_latency_ms: result.latency_ms,
+        last_test_step: result.step,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", serviceId);
+  } catch {
+    /* columns may not exist yet — ignore */
+  }
+}
+
+function parseUpstreamError(raw: string): string {
+  const t = raw.replace(/\s+/g, " ").trim();
+  if (t.length <= 280) return t;
+  return t.slice(0, 280) + "…";
+}
+
+async function runConnectionTest(service: ServiceRow, t0: number): Promise<TestPass | TestFail> {
+  const vendor = service.vendor || "custom";
+  const model = (service.model || "").trim();
+
+  // Step 1 — config validation
+  if (!model) {
+    return {
+      ok: false,
+      status: "failed",
+      step: "config",
+      error: "Model id is missing. Set a model before testing.",
+      latency_ms: Date.now() - t0,
+      vendor,
+    };
+  }
+
+  if (["custom", "azure_openai", "huggingface", "vllm", "localai", "lmstudio"].includes(vendor)) {
+    if (!(service.base_url || "").trim() && vendor !== "azure_openai") {
+      // azure can still fail later without base; flag it
+    }
+    if (vendor === "azure_openai" && !(service.base_url || "").trim()) {
+      return {
+        ok: false,
+        status: "failed",
+        step: "config",
+        error: "Azure OpenAI needs a Base URL (resource deployment endpoint).",
+        latency_ms: Date.now() - t0,
+        vendor,
+        model,
+      };
+    }
+    if (["custom", "huggingface", "vllm", "localai"].includes(vendor) && !(service.base_url || "").trim()) {
+      return {
+        ok: false,
+        status: "failed",
+        step: "config",
+        error: "Base URL is required for this provider.",
+        latency_ms: Date.now() - t0,
+        vendor,
+        model,
+      };
+    }
+  }
+
+  // Step 2 — credentials
+  const apiKey = resolveKey(service);
+  if (needsApiKey(vendor) && !apiKey) {
+    return {
+      ok: false,
+      status: "failed",
+      step: "credentials",
+      error:
+        `No API key for ${service.name || vendor}. Paste a key in Admin → AI, or set the matching function secret.`,
+      latency_ms: Date.now() - t0,
+      vendor,
+      model,
+    };
+  }
+
+  // Step 3 — live probe
+  const probeMsgs: Msg[] = [{ role: "user", content: "Reply with exactly: OK" }];
+  const system = "You are a connection test. Reply with exactly: OK";
+
+  try {
+    let result: { text: string; model: string; usage: { input: number; output: number }; endpoint?: string };
+    let endpoint: string | undefined;
+
+    if (vendor === "anthropic") {
+      endpoint = "https://api.anthropic.com/v1/messages";
+      result = await callAnthropic(apiKey!, model, system, probeMsgs, 32);
+    } else if (vendor === "google") {
+      result = await callGoogle(apiKey!, model, system, probeMsgs, 32);
+      endpoint = result.endpoint;
+    } else {
+      result = await callOpenAICompatible(service, apiKey, model, system, probeMsgs, 32);
+      endpoint = result.endpoint;
+    }
+
+    const sample = (result.text || "").trim().slice(0, 120);
+    if (!sample) {
+      return {
+        ok: false,
+        status: "failed",
+        step: "response",
+        error: "Provider returned an empty response. Check model id and endpoint.",
+        latency_ms: Date.now() - t0,
+        endpoint,
+        vendor,
+        model: result.model,
+      };
+    }
+
+    return {
+      ok: true,
+      status: "passed",
+      step: "response",
+      latency_ms: Date.now() - t0,
+      model: result.model,
+      vendor,
+      provider: service.key,
+      provider_name: service.name,
+      sample,
+      usage: {
+        prompt_tokens: result.usage.input,
+        completion_tokens: result.usage.output,
+      },
+      endpoint,
+    };
+  } catch (e) {
+    const msg = parseUpstreamError((e as Error).message || "Upstream error");
+    let step = "upstream";
+    if (/credentials|api.?key|401|403|unauthorized|invalid.?api/i.test(msg)) step = "credentials";
+    else if (/ENOTFOUND|ECONNREFUSED|fetch failed|network|DNS|timeout/i.test(msg)) step = "network";
+    else if (/model|404|not.?found|does not exist/i.test(msg)) step = "model";
+    else if (/base.?url|endpoint|invalid url/i.test(msg)) step = "endpoint";
+
+    return {
+      ok: false,
+      status: "failed",
+      step,
+      error: msg,
+      latency_ms: Date.now() - t0,
+      detail: msg,
+      vendor,
+      model,
+    };
+  }
+}
+
+Deno.serve(async (req) => {
+  const pre = preflight(req);
+  if (pre) return pre;
+  if (req.method !== "POST") return json({ error: "POST only" }, 405);
+
+  const user = await caller(req);
+
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "Invalid JSON body" }, 400);
+  }
+
+  const action = String(body.action ?? "");
+
+  // ---- Admin: test-connection ------------------------------------------------
+  if (action === "test-connection") {
+    if (!user) return json({ error: "Not authenticated" }, 401);
+    if (!(await hasStaffPermission(user, "ai.write"))) return json({ error: "Admins only" }, 403);
+
+    const t0 = Date.now();
+    const serviceId = typeof body.service_id === "string" ? body.service_id : "";
+    const cfg = (body.config && typeof body.config === "object")
+      ? (body.config as Record<string, unknown>)
+      : {};
+
+    let stored: ServiceRow | null = null;
+    if (serviceId) {
+      try {
+        stored = await loadServiceById(serviceId);
+      } catch {
+        stored = null;
+      }
+      if (!stored) {
+        return json({
+          ok: false,
+          status: "failed",
+          step: "config",
+          error: "Service not found. Save the service first, then test.",
+          latency_ms: Date.now() - t0,
+        } satisfies TestFail, 404);
+      }
+    }
+
+    const incomingKey = typeof cfg.api_key === "string" ? cfg.api_key : "";
+    const useIncomingKey = incomingKey && !isMaskLike(incomingKey);
+
+    const service: ServiceRow = {
+      id: stored?.id ?? serviceId ?? "",
+      key: String(cfg.key ?? stored?.key ?? "test"),
+      name: String(cfg.name ?? stored?.name ?? "Test service"),
+      vendor: String(cfg.vendor ?? stored?.vendor ?? "custom"),
+      base_url: (typeof cfg.base_url === "string" ? cfg.base_url : null) ?? stored?.base_url ?? null,
+      model: String(cfg.model ?? stored?.model ?? ""),
+      api_key: useIncomingKey ? incomingKey : (stored?.api_key ?? null),
+      extra_headers: (cfg.extra_headers && typeof cfg.extra_headers === "object"
+        ? cfg.extra_headers as Record<string, string>
+        : null) ?? stored?.extra_headers ?? {},
+      enabled: true,
+      is_default: false,
+    };
+
+    // If no key on form and no stored key, resolveKey may still pick function secret.
+    if (!service.api_key) {
+      const secret = resolveKey({ ...service, api_key: null });
+      if (secret) service.api_key = secret;
+    }
+
+    const result = await runConnectionTest(service, t0);
+    await persistTestResult(service.id || null, {
+      status: result.status,
+      step: result.step,
+      error: result.ok ? undefined : result.error,
+      latency_ms: result.latency_ms,
+    });
+
+    // Light usage log for admin probes (not attributed as user chat).
+    await logUsage({
+      user_id: user.id,
+      service_id: service.id || null,
+      provider_key: service.key,
+      model: service.model,
+      prompt_tokens: result.ok ? (result.usage?.prompt_tokens ?? 0) : 0,
+      completion_tokens: result.ok ? (result.usage?.completion_tokens ?? 0) : 0,
+      total_tokens: result.ok
+        ? (result.usage?.prompt_tokens ?? 0) + (result.usage?.completion_tokens ?? 0)
+        : 0,
+      cost_usd: 0,
+      latency_ms: result.latency_ms,
+      status: result.ok ? "ok" : "error",
+      error: result.ok ? null : result.error,
+      source: "admin-test",
+      meta: { step: result.step, vendor: service.vendor },
+    });
+
+    return json(result, result.ok ? 200 : 422);
+  }
+
+  // ---- Normal chat ----------------------------------------------------------
+  const messages: Msg[] =
+    Array.isArray(body.messages) && body.messages.length
+      ? (body.messages as Msg[]).map((m) => ({
+        role: String(m.role ?? "user"),
+        content: String(m.content ?? "").slice(0, 12000),
+      }))
+      : [{ role: "user", content: String(body.prompt ?? "").slice(0, 12000) }];
+
+  if (!messages[0] || !messages[0].content.trim()) {
+    return json({ error: "Provide `prompt` or `messages`" }, 400);
+  }
+
+  const system = String(body.system ?? DEFAULT_SYSTEM);
+  const source = String(body.source ?? "ai-gateway");
+  const t0 = Date.now();
+
+  let service: ServiceRow | null = null;
+  try {
+    service = await loadDefaultService();
+  } catch {
+    service = null;
+  }
+
+  if (!service) {
+    service = {
+      id: "",
+      key: "anthropic",
+      name: "Anthropic Claude",
+      vendor: "anthropic",
+      base_url: "https://api.anthropic.com",
+      model: "claude-sonnet-4-20250514",
+      api_key: null,
+      extra_headers: {},
+      enabled: true,
+      is_default: true,
+    };
+  }
+
+  const model = String(body.model ?? service.model ?? "claude-sonnet-4-20250514");
+  const apiKey = resolveKey(service);
+  if (needsApiKey(service.vendor) && !apiKey) {
+    return json({
+      error: `No API key for ${service.name}. Add it in Admin → AI or set the function secret.`,
+    }, 500);
+  }
+
+  const userId =
+    (typeof body.user_id === "string" && body.user_id) ||
+    user?.id ||
+    null;
+
+  try {
+    let result: { text: string; model: string; usage: { input: number; output: number } };
+
+    if (service.vendor === "anthropic") {
+      result = await callAnthropic(apiKey!, model, system, messages);
+    } else if (service.vendor === "google") {
+      result = await callGoogle(apiKey!, model, system, messages);
+    } else {
+      result = await callOpenAICompatible(service, apiKey, model, system, messages);
+    }
+
+    const latency = Date.now() - t0;
+    const total = result.usage.input + result.usage.output;
+
+    if (userId) {
+      try {
+        let threadId = typeof body.thread_id === "string" ? body.thread_id : null;
+        if (!threadId) {
+          const { data: t } = await svc()
+            .from("ai_threads")
+            .insert({
+              user_id: userId,
+              title: messages[0].content.slice(0, 80),
+            })
+            .select("id")
+            .single();
+          threadId = t?.id ?? null;
+        }
+        if (threadId) {
+          await svc().from("ai_messages").insert([
+            { thread_id: threadId, role: "user", content: messages.at(-1)?.content ?? "" },
+            { thread_id: threadId, role: "assistant", content: result.text },
+          ]);
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+
+    await logUsage({
+      user_id: userId,
+      service_id: service.id || null,
+      provider_key: service.key,
+      model: result.model,
+      prompt_tokens: result.usage.input,
+      completion_tokens: result.usage.output,
+      total_tokens: total,
+      cost_usd: 0,
+      latency_ms: latency,
+      status: "ok",
+      source,
+      meta: { vendor: service.vendor },
+    });
+
+    return json({
+      text: result.text,
+      model: result.model,
+      provider: service.key,
+      provider_name: service.name,
+      usage: {
+        prompt_tokens: result.usage.input,
+        completion_tokens: result.usage.output,
+        total_tokens: total,
+      },
+      latency_ms: latency,
+    });
+  } catch (e) {
+    const latency = Date.now() - t0;
+    const msg = (e as Error).message || "Upstream error";
+    await logUsage({
+      user_id: userId,
+      service_id: service.id || null,
+      provider_key: service.key,
+      model,
+      prompt_tokens: 0,
+      completion_tokens: 0,
+      total_tokens: 0,
+      cost_usd: 0,
+      latency_ms: latency,
+      status: "error",
+      error: msg.slice(0, 500),
+      source,
+      meta: { vendor: service.vendor },
+    });
+    return json({ error: "Upstream model error", detail: msg }, 502);
+  }
+});

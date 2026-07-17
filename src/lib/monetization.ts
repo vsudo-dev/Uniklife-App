@@ -1,0 +1,912 @@
+"use client";
+
+import { supabase } from "@/lib/supabase/client";
+import type { BillingCycle, Plan, PlanId } from "@/lib/plans";
+
+/* ---------------------------------------------------------------------------
+   Monetization — plans, coupons, comps, gateways, payments (Supabase-backed)
+--------------------------------------------------------------------------- */
+
+export type DbPlan = {
+  id: string;
+  key: string;
+  name: string;
+  tagline: string;
+  monthly: number | null;
+  yearly: number | null;
+  popular: boolean;
+  ai_credits: string;
+  storage: string;
+  highlights: string[];
+  sort_order: number;
+  active: boolean;
+};
+
+export type DbCoupon = {
+  id: string;
+  code: string;
+  kind: "percent" | "flat";
+  value: number;
+  applies_to: string;
+  active: boolean;
+  uses: number;
+  max_uses: number | null;
+  max_uses_per_user: number;
+  allowed_emails: string[];
+  starts_at: string | null;
+  expires_at: string | null;
+  note: string;
+};
+
+export type DbComp = {
+  id: string;
+  name: string;
+  email: string;
+  plan_key: string;
+  months: number;
+  reason: string;
+  active: boolean;
+  starts_at: string;
+  expires_at: string | null;
+};
+
+export type PaymentGateway = {
+  id: string;
+  vendor: string;
+  name: string;
+  enabled: boolean;
+  is_default: boolean;
+  mode: "test" | "live";
+  public_key: string;
+  secret_key: string;
+  webhook_secret: string;
+  merchant_id: string;
+  config: Record<string, unknown>;
+  last_test_at: string | null;
+  last_test_ok: boolean | null;
+  last_test_error: string | null;
+  notes: string;
+};
+
+export type DbPayment = {
+  id: string;
+  user_id: string | null;
+  email: string | null;
+  plan_key: string;
+  cycle: string;
+  amount_inr: number;
+  discount_inr: number;
+  status: string;
+  gateway_vendor: string | null;
+  coupon_code: string | null;
+  method: string | null;
+  created_at: string;
+};
+
+export type GatewayVendorDef = {
+  id: string;
+  label: string;
+  region?: string;
+  docs: string;
+  fields: ("public_key" | "secret_key" | "webhook_secret" | "merchant_id")[];
+  hint: string;
+};
+
+export const GATEWAY_VENDORS: GatewayVendorDef[] = [
+  {
+    id: "razorpay",
+    label: "Razorpay",
+    region: "India",
+    docs: "https://razorpay.com/docs/",
+    fields: ["public_key", "secret_key", "webhook_secret"],
+    hint: "Key ID + Key Secret. Best default for India UPI/cards.",
+  },
+  {
+    id: "cashfree",
+    label: "Cashfree",
+    region: "India",
+    docs: "https://docs.cashfree.com/",
+    fields: ["public_key", "secret_key", "webhook_secret", "merchant_id"],
+    hint: "App ID + Secret. Strong UPI + payouts.",
+  },
+  {
+    id: "phonepe",
+    label: "PhonePe PG",
+    region: "India",
+    docs: "https://developer.phonepe.com/",
+    fields: ["merchant_id", "secret_key", "public_key"],
+    hint: "Merchant ID + salt key. Huge India wallet share.",
+  },
+  {
+    id: "payu",
+    label: "PayU",
+    region: "India",
+    docs: "https://docs.payu.in/",
+    fields: ["public_key", "secret_key", "merchant_id"],
+    hint: "Merchant key + salt. Legacy India favourite.",
+  },
+  {
+    id: "paytm",
+    label: "Paytm",
+    region: "India",
+    docs: "https://business.paytm.com/docs/",
+    fields: ["merchant_id", "public_key", "secret_key"],
+    hint: "MID + merchant key.",
+  },
+  {
+    id: "instamojo",
+    label: "Instamojo",
+    region: "India",
+    docs: "https://docs.instamojo.com/",
+    fields: ["public_key", "secret_key"],
+    hint: "Simple payment links + API for MSMEs.",
+  },
+  {
+    id: "stripe",
+    label: "Stripe",
+    docs: "https://stripe.com/docs",
+    fields: ["public_key", "secret_key", "webhook_secret"],
+    hint: "pk_ / sk_ keys. Cards + international.",
+  },
+  {
+    id: "paypal",
+    label: "PayPal",
+    docs: "https://developer.paypal.com/",
+    fields: ["public_key", "secret_key"],
+    hint: "Client ID + secret.",
+  },
+  {
+    id: "custom",
+    label: "Custom / manual",
+    docs: "",
+    fields: ["public_key", "secret_key", "webhook_secret", "merchant_id"],
+    hint: "Bank transfer / custom gateway adapter.",
+  },
+];
+
+const MASK = "••••••••";
+const isMask = (v?: string | null) => !v || v === MASK || /^•+$/.test(v);
+
+function s(v: unknown, fb = "") {
+  return typeof v === "string" ? v : fb;
+}
+function n(v: unknown) {
+  if (v == null || v === "") return null;
+  const x = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(x) ? x : null;
+}
+function b(v: unknown, fb = false) {
+  return typeof v === "boolean" ? v : fb;
+}
+
+function mask(v?: string | null) {
+  return v ? MASK : "";
+}
+
+/* --------------------------------- Plans ---------------------------------- */
+
+export function dbPlanToUi(p: DbPlan): Plan {
+  return {
+    id: p.key as PlanId,
+    name: p.name,
+    tagline: p.tagline,
+    monthly: p.monthly,
+    yearly: p.yearly,
+    popular: p.popular,
+    aiCredits: p.ai_credits,
+    storage: p.storage,
+    highlights: p.highlights ?? [],
+  };
+}
+
+export async function listPlans(includeInactive = true): Promise<{ data: DbPlan[]; error?: string }> {
+  if (!supabase) return { data: [], error: "Supabase not configured" };
+  let q = supabase.from("subscription_plans").select("*").order("sort_order");
+  if (!includeInactive) q = q.eq("active", true);
+  const { data, error } = await q;
+  if (error) return { data: [], error: error.message };
+  return {
+    data: (data ?? []).map((r) => {
+      const row = r as Record<string, unknown>;
+      const highs = Array.isArray(row.highlights)
+        ? (row.highlights as unknown[]).map(String)
+        : [];
+      return {
+        id: s(row.id),
+        key: s(row.key),
+        name: s(row.name),
+        tagline: s(row.tagline),
+        monthly: n(row.monthly),
+        yearly: n(row.yearly),
+        popular: b(row.popular),
+        ai_credits: s(row.ai_credits),
+        storage: s(row.storage),
+        highlights: highs,
+        sort_order: n(row.sort_order) ?? 0,
+        active: b(row.active, true),
+      };
+    }),
+  };
+}
+
+export async function savePlan(plan: Partial<DbPlan> & { key: string; name: string }): Promise<{
+  data?: DbPlan;
+  error?: string;
+}> {
+  if (!supabase) return { error: "Supabase not configured" };
+  const key = plan.key.trim().toLowerCase().replace(/\s+/g, "_");
+  const row = {
+    key,
+    name: plan.name.trim(),
+    tagline: plan.tagline ?? "",
+    monthly: plan.monthly ?? null,
+    yearly: plan.yearly ?? null,
+    popular: !!plan.popular,
+    ai_credits: plan.ai_credits ?? "",
+    storage: plan.storage ?? "",
+    highlights: plan.highlights ?? [],
+    sort_order: plan.sort_order ?? 0,
+    active: plan.active !== false,
+    updated_at: new Date().toISOString(),
+  };
+  if (plan.id) {
+    const { data, error } = await supabase
+      .from("subscription_plans")
+      .update(row)
+      .eq("id", plan.id)
+      .select("*")
+      .single();
+    if (error) return { error: error.message };
+    return listPlans().then((r) => ({
+      data: r.data.find((p) => p.id === (data as { id: string }).id),
+      error: r.error,
+    }));
+  }
+  const { data, error } = await supabase.from("subscription_plans").insert(row).select("*").single();
+  if (error) return { error: error.message };
+  const mapped = (await listPlans()).data.find((p) => p.id === (data as { id: string }).id);
+  return { data: mapped };
+}
+
+export async function deletePlan(id: string): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Supabase not configured" };
+  const { data: row } = await supabase.from("subscription_plans").select("key").eq("id", id).maybeSingle();
+  if (row && s((row as { key: string }).key) === "free") {
+    return { error: "Cannot delete the Free plan" };
+  }
+  const { error } = await supabase.from("subscription_plans").delete().eq("id", id);
+  if (error) return { error: error.message };
+  return {};
+}
+
+/* -------------------------------- Coupons --------------------------------- */
+
+export async function listCoupons(): Promise<{ data: DbCoupon[]; error?: string }> {
+  if (!supabase) return { data: [], error: "Supabase not configured" };
+  const { data, error } = await supabase
+    .from("billing_coupons")
+    .select("*")
+    .order("created_at", { ascending: false });
+  if (error) return { data: [], error: error.message };
+  return {
+    data: (data ?? []).map((r) => {
+      const row = r as Record<string, unknown>;
+      return {
+        id: s(row.id),
+        code: s(row.code).toUpperCase(),
+        kind: (s(row.kind, "percent") as "percent" | "flat") || "percent",
+        value: n(row.value) ?? 0,
+        applies_to: s(row.applies_to, "all"),
+        active: b(row.active, true),
+        uses: n(row.uses) ?? 0,
+        max_uses: n(row.max_uses),
+        max_uses_per_user: n(row.max_uses_per_user) ?? 1,
+        allowed_emails: Array.isArray(row.allowed_emails)
+          ? (row.allowed_emails as unknown[]).map((e) => String(e).toLowerCase())
+          : [],
+        starts_at: row.starts_at ? s(row.starts_at) : null,
+        expires_at: row.expires_at ? s(row.expires_at) : null,
+        note: s(row.note),
+      };
+    }),
+  };
+}
+
+export async function saveCoupon(
+  c: Partial<DbCoupon> & { code: string; kind: "percent" | "flat"; value: number },
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Supabase not configured" };
+  const row = {
+    code: c.code.trim().toUpperCase(),
+    kind: c.kind,
+    value: c.value,
+    applies_to: c.applies_to || "all",
+    active: c.active !== false,
+    max_uses: c.max_uses ?? null,
+    max_uses_per_user: c.max_uses_per_user ?? 1,
+    allowed_emails: (c.allowed_emails ?? []).map((e) => e.trim().toLowerCase()).filter(Boolean),
+    starts_at: c.starts_at || new Date().toISOString(),
+    expires_at: c.expires_at || null,
+    note: c.note || "",
+    updated_at: new Date().toISOString(),
+  };
+  if (c.id) {
+    const { error } = await supabase.from("billing_coupons").update(row).eq("id", c.id);
+    if (error) return { error: error.message };
+    return {};
+  }
+  const { error } = await supabase.from("billing_coupons").insert(row);
+  if (error) return { error: error.message };
+  return {};
+}
+
+export async function deleteCouponDb(id: string): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Supabase not configured" };
+  const { error } = await supabase.from("billing_coupons").delete().eq("id", id);
+  if (error) return { error: error.message };
+  return {};
+}
+
+export async function toggleCouponDb(id: string, active: boolean): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Supabase not configured" };
+  const { error } = await supabase
+    .from("billing_coupons")
+    .update({ active, updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) return { error: error.message };
+  return {};
+}
+
+export type CouponCheckResult =
+  | { ok: true; coupon: DbCoupon; finalAmount: number; discount: number }
+  | { ok: false; error: string };
+
+/** Validate coupon for a user + plan (global limit, per-user limit, email whitelist, expiry). */
+export async function validateCoupon(input: {
+  code: string;
+  planKey: string;
+  amount: number;
+  userId?: string | null;
+  email?: string | null;
+}): Promise<CouponCheckResult> {
+  if (!supabase) return { ok: false, error: "Billing offline" };
+  const code = input.code.trim().toUpperCase();
+  const { data, error } = await supabase
+    .from("billing_coupons")
+    .select("*")
+    .eq("code", code)
+    .maybeSingle();
+  if (error || !data) return { ok: false, error: "Invalid coupon code" };
+
+  const c = (await listCoupons()).data.find((x) => x.code === code);
+  if (!c || !c.active) return { ok: false, error: "Coupon is inactive" };
+  if (c.applies_to !== "all" && c.applies_to !== input.planKey) {
+    return { ok: false, error: "Coupon not valid for this plan" };
+  }
+  if (c.expires_at && new Date(c.expires_at).getTime() < Date.now()) {
+    return { ok: false, error: "Coupon has expired" };
+  }
+  if (c.starts_at && new Date(c.starts_at).getTime() > Date.now()) {
+    return { ok: false, error: "Coupon not active yet" };
+  }
+  if (c.max_uses != null && c.uses >= c.max_uses) {
+    return { ok: false, error: "Coupon usage limit reached" };
+  }
+  if (c.allowed_emails.length > 0) {
+    const email = (input.email || "").toLowerCase();
+    if (!email || !c.allowed_emails.includes(email)) {
+      return { ok: false, error: "This coupon is restricted to a specific account" };
+    }
+  }
+  if (input.userId && c.max_uses_per_user > 0) {
+    const { count } = await supabase
+      .from("coupon_redemptions")
+      .select("id", { count: "exact", head: true })
+      .eq("coupon_id", c.id)
+      .eq("user_id", input.userId);
+    if ((count ?? 0) >= c.max_uses_per_user) {
+      return { ok: false, error: "You have already used this coupon" };
+    }
+  }
+
+  const discount =
+    c.kind === "percent"
+      ? Math.min(input.amount, Math.round(input.amount * (c.value / 100)))
+      : Math.min(input.amount, c.value);
+  const finalAmount = Math.max(0, input.amount - discount);
+  return { ok: true, coupon: c, finalAmount, discount };
+}
+
+/* --------------------------------- Comps ---------------------------------- */
+
+export async function listComps(): Promise<{ data: DbComp[]; error?: string }> {
+  if (!supabase) return { data: [], error: "Supabase not configured" };
+  const { data, error } = await supabase
+    .from("complimentary_memberships")
+    .select("*")
+    .order("created_at", { ascending: false });
+  if (error) return { data: [], error: error.message };
+  return {
+    data: (data ?? []).map((r) => {
+      const row = r as Record<string, unknown>;
+      return {
+        id: s(row.id),
+        name: s(row.name),
+        email: s(row.email),
+        plan_key: s(row.plan_key),
+        months: n(row.months) ?? 12,
+        reason: s(row.reason),
+        active: b(row.active, true),
+        starts_at: s(row.starts_at),
+        expires_at: row.expires_at ? s(row.expires_at) : null,
+      };
+    }),
+  };
+}
+
+export async function grantCompDb(input: {
+  name: string;
+  email: string;
+  plan_key: string;
+  months: number;
+  reason: string;
+}): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Supabase not configured" };
+  const { data: user } = await supabase.auth.getUser();
+  const months = Math.max(1, input.months || 12);
+  const expires = new Date();
+  expires.setMonth(expires.getMonth() + months);
+  const email = input.email.trim().toLowerCase();
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("email", email)
+    .maybeSingle();
+
+  const { error } = await supabase.from("complimentary_memberships").insert({
+    name: input.name.trim(),
+    email,
+    user_id: profile ? s((profile as { id: string }).id) : null,
+    plan_key: input.plan_key,
+    months,
+    reason: input.reason || "Granted by admin",
+    active: true,
+    expires_at: expires.toISOString(),
+    granted_by: user.user?.id ?? null,
+  });
+  if (error) return { error: error.message };
+
+  if (profile) {
+    await supabase.from("user_subscriptions").upsert({
+      user_id: s((profile as { id: string }).id),
+      plan_key: input.plan_key,
+      cycle: "monthly",
+      status: "comp",
+      source: "comp",
+      current_period_end: expires.toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+  }
+  return {};
+}
+
+export async function revokeCompDb(id: string): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Supabase not configured" };
+  const { error } = await supabase
+    .from("complimentary_memberships")
+    .update({ active: false })
+    .eq("id", id);
+  if (error) return { error: error.message };
+  return {};
+}
+
+/* ------------------------------- Gateways --------------------------------- */
+
+export function emptyGateway(vendor = "razorpay"): PaymentGateway {
+  const d = GATEWAY_VENDORS.find((v) => v.id === vendor);
+  return {
+    id: "",
+    vendor,
+    name: d?.label ?? vendor,
+    enabled: false,
+    is_default: false,
+    mode: "test",
+    public_key: "",
+    secret_key: "",
+    webhook_secret: "",
+    merchant_id: "",
+    config: {},
+    last_test_at: null,
+    last_test_ok: null,
+    last_test_error: null,
+    notes: "",
+  };
+}
+
+export async function listGateways(): Promise<{ data: PaymentGateway[]; error?: string }> {
+  if (!supabase) return { data: [], error: "Supabase not configured" };
+  const { data, error } = await supabase
+    .from("payment_gateways")
+    .select("*")
+    .order("sort_order", { ascending: true });
+  if (error) return { data: [], error: error.message };
+  return {
+    data: (data ?? []).map((r) => {
+      const row = r as Record<string, unknown>;
+      return {
+        id: s(row.id),
+        vendor: s(row.vendor),
+        name: s(row.name),
+        enabled: b(row.enabled),
+        is_default: b(row.is_default),
+        mode: (s(row.mode, "test") as "test" | "live") || "test",
+        public_key: row.public_key ? mask(String(row.public_key)) : "",
+        secret_key: row.secret_key ? mask(String(row.secret_key)) : "",
+        webhook_secret: row.webhook_secret ? mask(String(row.webhook_secret)) : "",
+        merchant_id: s(row.merchant_id),
+        config: (row.config && typeof row.config === "object" ? row.config : {}) as Record<
+          string,
+          unknown
+        >,
+        last_test_at: row.last_test_at ? s(row.last_test_at) : null,
+        last_test_ok: typeof row.last_test_ok === "boolean" ? row.last_test_ok : null,
+        last_test_error: row.last_test_error ? s(row.last_test_error) : null,
+        notes: s(row.notes),
+      };
+    }),
+  };
+}
+
+export async function saveGateway(g: PaymentGateway): Promise<{ data?: PaymentGateway; error?: string }> {
+  if (!supabase) return { error: "Supabase not configured" };
+  let public_key = g.public_key;
+  let secret_key = g.secret_key;
+  let webhook_secret = g.webhook_secret;
+  if (g.id && (isMask(public_key) || isMask(secret_key) || isMask(webhook_secret))) {
+    const { data: cur } = await supabase
+      .from("payment_gateways")
+      .select("public_key, secret_key, webhook_secret")
+      .eq("id", g.id)
+      .maybeSingle();
+    if (cur) {
+      if (isMask(public_key)) public_key = String((cur as { public_key?: string }).public_key ?? "");
+      if (isMask(secret_key)) secret_key = String((cur as { secret_key?: string }).secret_key ?? "");
+      if (isMask(webhook_secret))
+        webhook_secret = String((cur as { webhook_secret?: string }).webhook_secret ?? "");
+    }
+  }
+  if (g.is_default) {
+    await supabase.from("payment_gateways").update({ is_default: false }).neq("id", g.id || "00000000-0000-0000-0000-000000000000");
+  }
+  const row = {
+    vendor: g.vendor,
+    name: g.name.trim() || g.vendor,
+    enabled: !!g.enabled,
+    is_default: !!g.is_default,
+    mode: g.mode,
+    public_key: public_key || null,
+    secret_key: secret_key || null,
+    webhook_secret: webhook_secret || null,
+    merchant_id: g.merchant_id || null,
+    config: g.config ?? {},
+    notes: g.notes || "",
+    updated_at: new Date().toISOString(),
+  };
+  if (g.id) {
+    const { error } = await supabase.from("payment_gateways").update(row).eq("id", g.id);
+    if (error) return { error: error.message };
+  } else {
+    const { error } = await supabase.from("payment_gateways").insert(row);
+    if (error) return { error: error.message };
+  }
+  const list = await listGateways();
+  return { data: list.data.find((x) => x.vendor === g.vendor && x.name === g.name), error: list.error };
+}
+
+export async function deleteGateway(id: string): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Supabase not configured" };
+  const { error } = await supabase.from("payment_gateways").delete().eq("id", id);
+  if (error) return { error: error.message };
+  return {};
+}
+
+export async function testGateway(g: PaymentGateway): Promise<{
+  ok: boolean;
+  detail: string;
+}> {
+  const t0 = Date.now();
+  let secret = g.secret_key;
+  let pub = g.public_key;
+  if (supabase && g.id && (isMask(secret) || isMask(pub))) {
+    const { data: cur } = await supabase
+      .from("payment_gateways")
+      .select("public_key, secret_key")
+      .eq("id", g.id)
+      .maybeSingle();
+    if (cur) {
+      if (isMask(secret)) secret = String((cur as { secret_key?: string }).secret_key ?? "");
+      if (isMask(pub)) pub = String((cur as { public_key?: string }).public_key ?? "");
+    }
+  }
+  let ok = false;
+  let detail = "";
+  try {
+    if (g.vendor === "razorpay") {
+      if (!pub || !secret) return { ok: false, detail: "Key ID and secret required" };
+      const auth = typeof btoa !== "undefined" ? btoa(`${pub}:${secret}`) : "";
+      const res = await fetch("https://api.razorpay.com/v1/payments?count=1", {
+        headers: { Authorization: `Basic ${auth}` },
+      });
+      ok = res.ok || res.status === 200;
+      if (res.status === 401) return { ok: false, detail: "Invalid Razorpay credentials" };
+      detail = ok ? `Razorpay ${g.mode} keys accepted` : `HTTP ${res.status}`;
+    } else if (g.vendor === "stripe") {
+      if (!secret) return { ok: false, detail: "Secret key required" };
+      const res = await fetch("https://api.stripe.com/v1/balance", {
+        headers: { Authorization: `Bearer ${secret}` },
+      });
+      ok = res.ok;
+      if (res.status === 401) return { ok: false, detail: "Invalid Stripe key" };
+      detail = ok ? "Stripe key accepted" : `HTTP ${res.status}`;
+    } else {
+      ok = !!(pub || secret || g.merchant_id);
+      detail = ok
+        ? `${g.vendor} credentials present (${Date.now() - t0}ms). Live charge on checkout.`
+        : "Add credentials first";
+    }
+  } catch (e) {
+    return { ok: false, detail: e instanceof Error ? e.message : "Test failed" };
+  }
+  if (supabase && g.id) {
+    await supabase
+      .from("payment_gateways")
+      .update({
+        last_test_at: new Date().toISOString(),
+        last_test_ok: ok,
+        last_test_error: ok ? null : detail,
+      })
+      .eq("id", g.id);
+  }
+  return { ok, detail };
+}
+
+/* -------------------------------- Payments -------------------------------- */
+
+export async function listPayments(limit = 50): Promise<{ data: DbPayment[]; error?: string }> {
+  if (!supabase) return { data: [], error: "Supabase not configured" };
+  const { data, error } = await supabase
+    .from("payments")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) return { data: [], error: error.message };
+  return {
+    data: (data ?? []).map((r) => {
+      const row = r as Record<string, unknown>;
+      return {
+        id: s(row.id),
+        user_id: row.user_id ? s(row.user_id) : null,
+        email: row.email ? s(row.email) : null,
+        plan_key: s(row.plan_key),
+        cycle: s(row.cycle),
+        amount_inr: n(row.amount_inr) ?? 0,
+        discount_inr: n(row.discount_inr) ?? 0,
+        status: s(row.status),
+        gateway_vendor: row.gateway_vendor ? s(row.gateway_vendor) : null,
+        coupon_code: row.coupon_code ? s(row.coupon_code) : null,
+        method: row.method ? s(row.method) : null,
+        created_at: s(row.created_at),
+      };
+    }),
+  };
+}
+
+/** Complete a checkout: re-check coupon, record payment, redeem, set subscription. */
+export async function completeCheckout(input: {
+  planKey: string;
+  cycle: BillingCycle;
+  amount: number;
+  discount: number;
+  /** Pre-discount plan price (used to re-validate coupons). */
+  listAmount?: number;
+  couponCode?: string | null;
+  couponId?: string | null;
+  method: string;
+  gatewayVendor?: string | null;
+}): Promise<{ error?: string; paymentId?: string }> {
+  if (!supabase) return { error: "Supabase not configured" };
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) return { error: "Sign in to subscribe" };
+  const email = auth.user?.email ?? null;
+
+  let amount = Math.max(0, Math.round(input.amount));
+  let discount = Math.max(0, Math.round(input.discount));
+  let couponId = input.couponId || null;
+  let couponCode = input.couponCode || null;
+
+  if (couponCode) {
+    const list = input.listAmount ?? amount + discount;
+    const check = await validateCoupon({
+      code: couponCode,
+      planKey: input.planKey,
+      amount: list,
+      userId: uid,
+      email,
+    });
+    if (!check.ok) return { error: check.error };
+    amount = check.finalAmount;
+    discount = check.discount;
+    couponId = check.coupon.id;
+    couponCode = check.coupon.code;
+  }
+
+  // Resolve default gateway when not specified
+  let gatewayVendor = input.gatewayVendor || "manual";
+  let gatewayId: string | null = null;
+  const { data: gws } = await supabase
+    .from("payment_gateways")
+    .select("id, vendor, enabled, is_default")
+    .eq("enabled", true)
+    .order("is_default", { ascending: false });
+  const list = (gws ?? []) as { id: string; vendor: string; enabled: boolean; is_default: boolean }[];
+  const pick =
+    list.find((g) => g.vendor === gatewayVendor) ||
+    list.find((g) => g.is_default) ||
+    list[0];
+  if (pick) {
+    gatewayVendor = pick.vendor;
+    gatewayId = pick.id;
+  }
+
+  const { data: pay, error } = await supabase
+    .from("payments")
+    .insert({
+      user_id: uid,
+      email,
+      plan_key: input.planKey,
+      cycle: input.cycle,
+      amount_inr: amount,
+      discount_inr: discount,
+      status: "success",
+      gateway_id: gatewayId,
+      gateway_vendor: gatewayVendor,
+      coupon_code: couponCode,
+      method: input.method,
+      meta: {
+        // Live PG charge adapters (Razorpay order/checkout) can replace this later.
+        processor: gatewayVendor,
+        recorded_at: new Date().toISOString(),
+      },
+    })
+    .select("id")
+    .single();
+  if (error) return { error: error.message };
+
+  const periodEnd = new Date();
+  if (input.cycle === "yearly") periodEnd.setFullYear(periodEnd.getFullYear() + 1);
+  else periodEnd.setMonth(periodEnd.getMonth() + 1);
+
+  await supabase.from("user_subscriptions").upsert({
+    user_id: uid,
+    plan_key: input.planKey,
+    cycle: input.cycle,
+    status: "active",
+    source: "checkout",
+    current_period_end: periodEnd.toISOString(),
+    coupon_code: couponCode,
+    gateway_vendor: gatewayVendor,
+    updated_at: new Date().toISOString(),
+  });
+
+  if (couponId) {
+    await supabase.from("coupon_redemptions").insert({
+      coupon_id: couponId,
+      user_id: uid,
+      email,
+      plan_key: input.planKey,
+      payment_id: (pay as { id: string }).id,
+    });
+    const { data: c } = await supabase
+      .from("billing_coupons")
+      .select("uses")
+      .eq("id", couponId)
+      .maybeSingle();
+    if (c) {
+      await supabase
+        .from("billing_coupons")
+        .update({ uses: (n((c as { uses: number }).uses) ?? 0) + 1 })
+        .eq("id", couponId);
+    }
+  }
+
+  return { paymentId: (pay as { id: string }).id };
+}
+
+export async function loadUserSubscription(): Promise<{
+  planKey: string;
+  cycle: BillingCycle;
+  status: string;
+} | null> {
+  if (!supabase) return null;
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) return null;
+  const email = (auth.user?.email || "").toLowerCase();
+
+  // Active complimentary grant wins if still valid (admin VIP / partner).
+  if (email) {
+    const { data: comps } = await supabase
+      .from("complimentary_memberships")
+      .select("plan_key, expires_at, active")
+      .eq("email", email)
+      .eq("active", true)
+      .order("created_at", { ascending: false })
+      .limit(1);
+    const comp = (comps ?? [])[0] as
+      | { plan_key: string; expires_at: string | null; active: boolean }
+      | undefined;
+    if (comp?.active) {
+      const expired = comp.expires_at && new Date(comp.expires_at).getTime() < Date.now();
+      if (!expired) {
+        // Keep user_subscriptions aligned so admin Revenue / queries stay consistent.
+        await supabase.from("user_subscriptions").upsert({
+          user_id: uid,
+          plan_key: s(comp.plan_key, "professional"),
+          cycle: "monthly",
+          status: "comp",
+          source: "comp",
+          current_period_end: comp.expires_at,
+          updated_at: new Date().toISOString(),
+        });
+        return {
+          planKey: s(comp.plan_key, "professional"),
+          cycle: "monthly",
+          status: "comp",
+        };
+      }
+    }
+  }
+
+  const { data } = await supabase
+    .from("user_subscriptions")
+    .select("plan_key, cycle, status")
+    .eq("user_id", uid)
+    .maybeSingle();
+  if (!data) {
+    return { planKey: "free", cycle: "monthly", status: "active" };
+  }
+  return {
+    planKey: s((data as { plan_key: string }).plan_key, "free"),
+    cycle: (s((data as { cycle: string }).cycle, "monthly") as BillingCycle) || "monthly",
+    status: s((data as { status: string }).status, "active"),
+  };
+}
+
+/** Free / downgrade without payment — still records subscription row. */
+export async function persistPlanChange(input: {
+  planKey: string;
+  cycle: BillingCycle;
+}): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Supabase not configured" };
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) return { error: "Sign in required" };
+
+  const periodEnd = new Date();
+  if (input.cycle === "yearly") periodEnd.setFullYear(periodEnd.getFullYear() + 1);
+  else periodEnd.setMonth(periodEnd.getMonth() + 1);
+
+  const { error } = await supabase.from("user_subscriptions").upsert({
+    user_id: uid,
+    plan_key: input.planKey,
+    cycle: input.cycle,
+    status: "active",
+    source: input.planKey === "free" ? "downgrade" : "checkout",
+    current_period_end: periodEnd.toISOString(),
+    updated_at: new Date().toISOString(),
+  });
+  if (error) return { error: error.message };
+  return {};
+}

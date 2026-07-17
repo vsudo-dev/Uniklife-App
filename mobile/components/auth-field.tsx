@@ -1,0 +1,175 @@
+import { useRef, useState } from "react";
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputProps,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { colors } from "@/lib/theme";
+
+type Props = TextInputProps & {
+  label: string;
+  isPassword?: boolean;
+  /** Optional: parent scrolls this field into view (once, no spam). */
+  onFocusField?: () => void;
+};
+
+export function AuthField({
+  label,
+  isPassword,
+  style,
+  onFocusField,
+  ...rest
+}: Props) {
+  const inputRef = useRef<TextInput>(null);
+  const [focused, setFocused] = useState(false);
+  const [show, setShow] = useState(false);
+  const secure = !!isPassword && !show;
+
+  function toggleShow() {
+    // Keep keyboard open when flipping secureTextEntry (avoids open/close glitch)
+    setShow((v) => !v);
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+    });
+  }
+
+  return (
+    <View style={styles.wrap}>
+      <View style={styles.labelRow}>
+        <Text style={styles.label}>{label}</Text>
+        {isPassword ? (
+          <Pressable
+            onPress={toggleShow}
+            hitSlop={8}
+            style={styles.showToggle}
+            accessibilityRole="button"
+            accessibilityLabel={show ? "Hide password" : "Show password"}
+          >
+            <Ionicons
+              name={show ? "eye-off-outline" : "eye-outline"}
+              size={16}
+              color={colors.blue}
+            />
+            <Text style={styles.showToggleText}>{show ? "Hide" : "Show"}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View style={[styles.box, focused && styles.boxFocus]}>
+        <Ionicons
+          name={isPassword ? "lock-closed-outline" : "mail-outline"}
+          size={18}
+          color={focused ? colors.blue : colors.muted}
+          style={styles.leadingIcon}
+        />
+        <TextInput
+          ref={inputRef}
+          {...rest}
+          secureTextEntry={secure}
+          style={[styles.input, style]}
+          placeholderTextColor={colors.muted}
+          onFocus={(e) => {
+            setFocused(true);
+            onFocusField?.();
+            rest.onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            rest.onBlur?.(e);
+          }}
+          underlineColorAndroid="transparent"
+          // Stable autofill props — don't flip textContentType on show (causes keyboard glitch)
+          {...(isPassword
+            ? {
+                textContentType: "password" as const,
+                autoComplete: "password" as const,
+                passwordRules: undefined,
+              }
+            : {})}
+        />
+        {isPassword ? (
+          <Pressable
+            onPress={toggleShow}
+            hitSlop={10}
+            style={styles.eye}
+            accessibilityLabel={show ? "Hide password" : "Show password"}
+          >
+            <Ionicons
+              name={show ? "eye-off-outline" : "eye-outline"}
+              size={22}
+              color={show ? colors.blue : colors.muted}
+            />
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { marginBottom: 14 },
+  labelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 6,
+  },
+  label: {
+    color: colors.muted,
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 0.2,
+  },
+  showToggle: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 2,
+    paddingHorizontal: 4,
+  },
+  showToggleText: {
+    color: colors.blue,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  box: {
+    minHeight: 54,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: "#F8FAFC",
+    borderRadius: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+  },
+  boxFocus: {
+    borderColor: colors.blue,
+    backgroundColor: "#FFFFFF",
+  },
+  leadingIcon: { marginRight: 8 },
+  input: {
+    flex: 1,
+    height: 52,
+    paddingVertical: Platform.OS === "ios" ? 14 : 10,
+    paddingHorizontal: 0,
+    margin: 0,
+    color: colors.text,
+    fontSize: 16,
+    lineHeight: 22,
+    fontFamily: Platform.OS === "android" ? "sans-serif" : undefined,
+    fontWeight: Platform.OS === "android" ? "normal" : "500",
+    includeFontPadding: false,
+    textAlignVertical: "center",
+  },
+  eye: {
+    width: 42,
+    height: 42,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

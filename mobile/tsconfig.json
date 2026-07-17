@@ -1,0 +1,11 @@
+{
+  "extends": "expo/tsconfig.base",
+  "comment": "baseUrl is required by Expo's Metro resolver to honor the @/* alias; TS 6 deprecates it, so the warning is silenced rather than dropping the option (removing it breaks bundling).",
+  "compilerOptions": {
+    "strict": true,
+    "baseUrl": ".",
+    "ignoreDeprecations": "6.0",
+    "paths": { "@/*": ["./*"] }
+  },
+  "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"]
+}

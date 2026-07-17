@@ -1,0 +1,1366 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { LucideIcon } from "lucide-react";
+import {
+  Award,
+  CalendarPlus,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  CircleHelp,
+  ClipboardList,
+  FileImage,
+  Film,
+  Globe,
+  Image as ImageIcon,
+  Loader2,
+  Package,
+  Play,
+  Plus,
+  Smile,
+  Trophy,
+  UserPlus,
+  Users,
+  UsersRound,
+  Vote,
+  X,
+} from "lucide-react";
+import { Avatar } from "@/components/ui/avatar";
+import { btn } from "@/components/ui/button";
+import { Field, Modal } from "@/components/ui/modal";
+import {
+  acceptFor,
+  filesToDrafts,
+  revokeDrafts,
+  uploadPostMediaDrafts,
+  type LocalMediaDraft,
+} from "@/lib/media-upload";
+import {
+  closeComposer,
+  submitCreate,
+  toast,
+  useStore,
+  type CreateType,
+  type Visibility,
+} from "@/lib/store";
+import { cn } from "@/lib/utils";
+
+const VIS_OPTIONS: { id: Visibility; label: string; icon: LucideIcon }[] = [
+  { id: "public", label: "Anyone", icon: Globe },
+  { id: "connections", label: "Connections", icon: Users },
+  { id: "communities", label: "Communities", icon: UsersRound },
+  { id: "followers", label: "Followers", icon: UserPlus },
+];
+
+const TYPES: { id: CreateType; label: string; icon: LucideIcon; cls: string }[] = [
+  { id: "update", label: "Update", icon: ImageIcon, cls: "text-brand" },
+  { id: "question", label: "Question", icon: CircleHelp, cls: "text-learn" },
+  { id: "requirement", label: "Requirement", icon: ClipboardList, cls: "text-market" },
+  { id: "achievement", label: "Achievement", icon: Trophy, cls: "text-gold" },
+  { id: "poll", label: "Poll", icon: Vote, cls: "text-analytics" },
+  { id: "event", label: "Event", icon: CalendarPlus, cls: "text-events" },
+  { id: "product", label: "Product", icon: Package, cls: "text-market" },
+  { id: "community", label: "Community", icon: UsersRound, cls: "text-community" },
+];
+
+const TITLES: Record<CreateType, { title: string; sub: string }> = {
+  update: { title: "Create a post", sub: "Share news, photos or a win with your network" },
+  question: { title: "Ask a question", sub: "Get answers from verified operators" },
+  requirement: { title: "Post a requirement", sub: "Suppliers respond with quotes (RFQ)" },
+  achievement: { title: "Celebrate an achievement", sub: "Milestones build trust in your network" },
+  poll: { title: "Create a poll", sub: "Up to 6 options — take the market's pulse" },
+  event: { title: "Host an event", sub: "Meetups, webinars and expos" },
+  product: { title: "Add a product", sub: "List it in your catalogue & marketplace" },
+  community: { title: "Post to communities", sub: "Choose where this goes — or start a new group" },
+};
+
+const GIF_PACK = [
+  { id: "g1", label: "Celebration", url: "https://media.giphy.com/media/g9582DNuQppxC/giphy.gif" },
+  { id: "g2", label: "Thumbs up", url: "https://media.giphy.com/media/111ebonMs90YLu/giphy.gif" },
+  { id: "g3", label: "High five", url: "https://media.giphy.com/media/3oEjI6SIIHBdRxXI40/giphy.gif" },
+  { id: "g4", label: "Fire", url: "https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif" },
+  { id: "g5", label: "Clap", url: "https://media.giphy.com/media/7rj2ZgttXaw3e/giphy.gif" },
+  { id: "g6", label: "Mind blown", url: "https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif" },
+];
+
+const EVENT_CATEGORIES = ["Meetup", "Webinar", "Conference", "Expo", "Networking", "Workshop"];
+const RFQ_CATEGORIES = ["General", "Textiles", "Engineering", "Packaging", "Logistics", "Food", "Electronics"];
+const PRODUCT_IMAGE_MAX = 4;
+
+export function ComposerModal() {
+  const open = useStore((s) => s.composer.open);
+  const type = useStore((s) => s.composer.type);
+  const authUser = useStore((s) => s.authUser);
+  const profile = useStore((s) => s.userProfile);
+  const communities = useStore((s) => s.communities);
+  const joined = useStore((s) => s.joined);
+  const joinedCommunities = communities.filter((c) => joined[c.id] || c.joined);
+
+  const [current, setCurrent] = useState<CreateType>(type);
+  const [text, setText] = useState("");
+  const [visibility, setVisibility] = useState<Visibility>("public");
+
+  const [qty, setQty] = useState("");
+  const [budget, setBudget] = useState("");
+  const [city, setCity] = useState("");
+  const [category, setCategory] = useState("");
+  const [deadline, setDeadline] = useState("");
+  const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
+  const [pollAllowMultiple, setPollAllowMultiple] = useState(false);
+  const [achievementLabel, setAchievementLabel] = useState("");
+
+  const [eventStep, setEventStep] = useState(0);
+  const [title, setTitle] = useState("");
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
+  const [mode, setMode] = useState<"Online" | "In-person">("In-person");
+  const [venue, setVenue] = useState("");
+  const [price, setPrice] = useState("");
+  const [capacity, setCapacity] = useState("");
+  const [about, setAbout] = useState("");
+  const [unit, setUnit] = useState("");
+  const [moq, setMoq] = useState("");
+
+  const [communityMode, setCommunityMode] = useState<"post" | "create">("post");
+  const [communityScope, setCommunityScope] = useState<"all" | "selected" | "none">("all");
+  const [selectedCommunityIds, setSelectedCommunityIds] = useState<string[]>([]);
+  const [commName, setCommName] = useState("");
+  const [commCategory, setCommCategory] = useState("");
+  const [commBlurb, setCommBlurb] = useState("");
+
+  const [media, setMedia] = useState<LocalMediaDraft[]>([]);
+  const [remoteGifs, setRemoteGifs] = useState<{ id: string; url: string; label: string }[]>([]);
+  const [showGifTray, setShowGifTray] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
+  const gifInputRef = useRef<HTMLInputElement>(null);
+  const productImageRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (open) {
+      setCurrent(type);
+      setEventStep(0);
+      if (type === "community") setCommunityMode("post");
+      // Prefill requirement fields so marketplace RFQs never post half-empty
+      if (type === "requirement") {
+        setCity((c) => c || profile.city || "");
+        setCategory((c) => c || "General");
+        setDeadline((d) => d || "7 days left");
+      }
+    }
+  }, [open, type, profile.city]);
+
+  const clearMedia = useCallback(() => {
+    revokeDrafts(media);
+    setMedia([]);
+    setRemoteGifs([]);
+  }, [media]);
+
+  function resetAll() {
+    setText("");
+    setVisibility("public");
+    setQty("");
+    setBudget("");
+    setCity("");
+    setCategory("");
+    setDeadline("");
+    setPollOptions(["", ""]);
+    setPollAllowMultiple(false);
+    setAchievementLabel("");
+    setEventStep(0);
+    setTitle("");
+    setDate("");
+    setTime("");
+    setMode("In-person");
+    setVenue("");
+    setPrice("");
+    setCapacity("");
+    setAbout("");
+    setUnit("");
+    setMoq("");
+    setCommunityMode("post");
+    setCommunityScope("all");
+    setSelectedCommunityIds([]);
+    setCommName("");
+    setCommCategory("");
+    setCommBlurb("");
+    setShowGifTray(false);
+    clearMedia();
+  }
+
+  function addFiles(files: FileList | File[] | null, opts?: { imagesOnly?: boolean; max?: number }) {
+    if (!files || files.length === 0) return;
+    const max = opts?.max ?? (current === "product" ? PRODUCT_IMAGE_MAX : 10);
+    const remaining = max - media.length;
+    if (remaining <= 0) {
+      toast(current === "product" ? "Up to 4 product photos" : "Attachment limit reached", "info");
+      return;
+    }
+    let list = Array.from(files).slice(0, remaining);
+    if (opts?.imagesOnly || current === "product") {
+      list = list.filter((f) => f.type.startsWith("image/"));
+    }
+    const { drafts, errors } = filesToDrafts(list);
+    if (errors.length) toast(errors[0], "danger");
+    if (drafts.length) {
+      setMedia((prev) => [...prev, ...drafts].slice(0, max));
+      setShowGifTray(false);
+    }
+  }
+
+  function removeDraft(id: string) {
+    setMedia((prev) => {
+      const gone = prev.find((m) => m.id === id);
+      if (gone) revokeDrafts([gone]);
+      return prev.filter((m) => m.id !== id);
+    });
+  }
+
+  function toggleCommunity(id: string) {
+    setCommunityScope("selected");
+    setSelectedCommunityIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }
+
+  const totalMedia = media.length + remoteGifs.length;
+  const supportsMedia =
+    current === "update" ||
+    current === "question" ||
+    current === "achievement" ||
+    current === "requirement" ||
+    (current === "community" && communityMode === "post");
+
+  function canSubmit(): boolean {
+    if (current === "event") {
+      if (eventStep < 2) return false;
+      return title.trim().length > 0 && date.trim().length > 0;
+    }
+    if (current === "product") return title.trim().length > 0 && price.trim().length > 0;
+    if (current === "poll") {
+      const opts = pollOptions.map((o) => o.trim()).filter(Boolean);
+      return text.trim().length > 0 && opts.length >= 2;
+    }
+    if (current === "requirement") return text.trim().length > 0;
+    if (current === "achievement") return achievementLabel.trim().length > 0 || text.trim().length > 0;
+    if (current === "community") {
+      if (communityMode === "create") return commName.trim().length > 0;
+      return text.trim().length > 0 || totalMedia > 0;
+    }
+    return text.trim().length > 0 || totalMedia > 0;
+  }
+
+  async function submit() {
+    if (submitting || !canSubmit()) return;
+    setSubmitting(true);
+    try {
+      const max = current === "product" ? PRODUCT_IMAGE_MAX : 10;
+      const uploaded = supportsMedia || current === "product"
+        ? await uploadPostMediaDrafts(media.slice(0, max), authUser?.id ?? null)
+        : [];
+      const gifItems = remoteGifs.map((g) => ({
+        id: g.id,
+        kind: "gif" as const,
+        url: g.url,
+        label: g.label,
+      }));
+      const allMedia = [...uploaded, ...gifItems].slice(0, max);
+
+      await submitCreate({
+        type: current,
+        text:
+          current === "event"
+            ? about
+            : current === "product"
+              ? text
+              : current === "community" && communityMode === "create"
+                ? commBlurb || text
+                : text,
+        qty,
+        budget,
+        city,
+        category:
+          current === "event"
+            ? category
+            : current === "requirement"
+              ? category
+              : current === "community"
+                ? commCategory
+                : category,
+        deadline,
+        pollOptions,
+        pollAllowMultiple: current === "poll" ? pollAllowMultiple : undefined,
+        title: current === "event" || current === "product" ? title : undefined,
+        date,
+        time,
+        mode,
+        venue,
+        price: current === "event" || current === "product" ? price : undefined,
+        capacity,
+        about,
+        unit,
+        moq,
+        name: communityMode === "create" ? commName : undefined,
+        blurb: communityMode === "create" ? commBlurb : undefined,
+        communityIds:
+          current === "community" && communityMode === "post" ? selectedCommunityIds : [],
+        communityScope:
+          current === "community" && communityMode === "post" ? communityScope : "none",
+        achievementLabel: current === "achievement" ? achievementLabel : undefined,
+        visibility,
+        media: allMedia.length ? allMedia : undefined,
+      });
+
+      setMedia([]);
+      setRemoteGifs([]);
+      resetAll();
+      closeComposer();
+    } catch {
+      toast("Could not post — try again", "danger");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const displayName = authUser?.name ?? profile.name;
+  const meta = TITLES[current];
+
+  function onClose() {
+    if (submitting) return;
+    resetAll();
+    closeComposer();
+  }
+
+  function renderBody() {
+    switch (current) {
+      case "update":
+        return (
+          <FeedStyleFields
+            text={text}
+            setText={setText}
+            placeholder="What's happening with your business?"
+            dragging={dragging}
+            setDragging={setDragging}
+            onDropFiles={(f) => addFiles(f)}
+            media={media}
+            remoteGifs={remoteGifs}
+            onRemoveDraft={removeDraft}
+            onRemoveGif={(id) => setRemoteGifs((g) => g.filter((x) => x.id !== id))}
+            showGifTray={showGifTray}
+            onPickGif={(g) => {
+              setRemoteGifs((prev) => [...prev, { ...g, id: `${g.id}-${Date.now()}` }].slice(0, 10));
+              setShowGifTray(false);
+            }}
+          />
+        );
+
+      case "question":
+        return (
+          <div className="space-y-3">
+            <TypeBanner
+              icon={CircleHelp}
+              cls="bg-learn/10 text-learn border-learn/20"
+              title="Ask your network"
+              hint="Clear questions get faster answers from verified operators."
+            />
+            <textarea
+              className="input min-h-32 resize-none border-learn/25 bg-learn/[0.03] text-[15px] focus:border-learn/40"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="What do you want to ask the network?"
+              autoFocus
+            />
+          </div>
+        );
+
+      case "requirement":
+        return (
+          <div className="space-y-3.5">
+            <TypeBanner
+              icon={ClipboardList}
+              cls="bg-market/10 text-market border-market/20"
+              title="Requirement (RFQ)"
+              hint="Describe what you need — suppliers send quotes on the feed and RFQs tab."
+            />
+            <Field label="What do you need?">
+              <textarea
+                className="input min-h-28 resize-none border-market/25 bg-market/[0.03] text-[15px]"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="e.g. GOTS organic cotton fabric — 5,000 m/month with lab reports"
+                autoFocus
+              />
+            </Field>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Category">
+                <select
+                  className="input"
+                  value={category || "General"}
+                  onChange={(e) => setCategory(e.target.value)}
+                >
+                  {RFQ_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Quantity" hint="Optional">
+                <input
+                  className="input"
+                  value={qty}
+                  onChange={(e) => setQty(e.target.value)}
+                  placeholder="5,000 m / month"
+                />
+              </Field>
+              <Field label="Budget" hint="Optional">
+                <input
+                  className="input"
+                  value={budget}
+                  onChange={(e) => setBudget(e.target.value)}
+                  placeholder="₹11–12L / month"
+                />
+              </Field>
+              <Field label="Deliver to">
+                <input
+                  className="input"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="City"
+                />
+              </Field>
+              <Field label="Closes in">
+                <select
+                  className="input"
+                  value={deadline || "7 days left"}
+                  onChange={(e) => setDeadline(e.target.value)}
+                >
+                  <option value="3 days left">3 days</option>
+                  <option value="7 days left">7 days</option>
+                  <option value="14 days left">14 days</option>
+                  <option value="30 days left">30 days</option>
+                </select>
+              </Field>
+            </div>
+          </div>
+        );
+
+      case "achievement":
+        return (
+          <div className="space-y-3.5">
+            <div className="rounded-2xl border border-gold/25 bg-gradient-to-br from-gold/15 via-card to-brand/5 p-4">
+              <div className="flex items-center gap-2 text-gold">
+                <Trophy className="size-5" />
+                <p className="text-sm font-bold">Celebrate a milestone</p>
+              </div>
+              <div className="mt-3">
+                <Field label="Headline">
+                  <input
+                    className="input border-gold/20 bg-card text-[15px] font-semibold"
+                    value={achievementLabel}
+                    onChange={(e) => setAchievementLabel(e.target.value)}
+                    placeholder="e.g. Crossed 200 export shipments this quarter 🚀"
+                    autoFocus
+                  />
+                </Field>
+              </div>
+              <div className="mt-3">
+                <Field label="Story (optional)">
+                  <textarea
+                    className="input min-h-24 resize-none border-gold/15 bg-card/80"
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    placeholder="Share the journey, partners, or what you learned…"
+                  />
+                </Field>
+              </div>
+            </div>
+          </div>
+        );
+
+      case "poll":
+        return (
+          <div className="space-y-3.5">
+            <TypeBanner
+              icon={Vote}
+              cls="bg-analytics/10 text-analytics border-analytics/20"
+              title="Poll"
+              hint="Add 2–6 options. Choose single or multi-select voting."
+            />
+            <Field label="Question">
+              <textarea
+                className="input min-h-20 resize-none text-[15px]"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="Ask a question…"
+                autoFocus
+              />
+            </Field>
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-ink-2">Options</p>
+              {pollOptions.map((opt, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-card-2 text-[11px] font-bold text-ink-3">
+                    {i + 1}
+                  </span>
+                  <input
+                    className="input flex-1"
+                    value={opt}
+                    onChange={(e) => {
+                      const next = [...pollOptions];
+                      next[i] = e.target.value;
+                      setPollOptions(next);
+                    }}
+                    placeholder={`Option ${i + 1}`}
+                  />
+                  {pollOptions.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() => setPollOptions((o) => o.filter((_, j) => j !== i))}
+                      className="icon-btn-sm size-9 text-ink-3"
+                      aria-label="Remove option"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+              {pollOptions.length < 6 && (
+                <button type="button" onClick={() => setPollOptions((o) => [...o, ""])} className={btn("soft", "sm", "w-full")}>
+                  <Plus className="size-3.5" /> Add option
+                </button>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-line bg-card-2/60 p-3.5">
+              <p className="mb-2.5 text-xs font-semibold text-ink-2">Voting rules</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => setPollAllowMultiple(false)}
+                  className={cn(
+                    "rounded-xl border px-3 py-2.5 text-left transition",
+                    !pollAllowMultiple
+                      ? "border-brand/40 bg-brand/5 ring-1 ring-brand/15"
+                      : "border-line bg-card hover:bg-card-2",
+                  )}
+                >
+                  <p className="text-[13px] font-bold">Single choice</p>
+                  <p className="mt-0.5 text-[11px] leading-snug text-ink-3">
+                    One option only. Voters can change their vote later.
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPollAllowMultiple(true)}
+                  className={cn(
+                    "rounded-xl border px-3 py-2.5 text-left transition",
+                    pollAllowMultiple
+                      ? "border-brand/40 bg-brand/5 ring-1 ring-brand/15"
+                      : "border-line bg-card hover:bg-card-2",
+                  )}
+                >
+                  <p className="text-[13px] font-bold">Multiple choice</p>
+                  <p className="mt-0.5 text-[11px] leading-snug text-ink-3">
+                    Select several options. Tap again to uncheck.
+                  </p>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+
+      case "event":
+        return (
+          <EventWizard
+            step={eventStep}
+            title={title}
+            setTitle={setTitle}
+            category={category}
+            setCategory={setCategory}
+            mode={mode}
+            setMode={setMode}
+            date={date}
+            setDate={setDate}
+            time={time}
+            setTime={setTime}
+            city={city}
+            setCity={setCity}
+            venue={venue}
+            setVenue={setVenue}
+            price={price}
+            setPrice={setPrice}
+            capacity={capacity}
+            setCapacity={setCapacity}
+            about={about}
+            setAbout={setAbout}
+          />
+        );
+
+      case "product":
+        return (
+          <div className="space-y-3.5">
+            <TypeBanner
+              icon={Package}
+              cls="bg-market/10 text-market border-market/20"
+              title="Catalogue listing"
+              hint="Title and price required. Up to 4 product photos."
+            />
+            {/* Product photos — max 4 */}
+            <div>
+              <div className="mb-2 flex items-baseline justify-between">
+                <p className="text-xs font-semibold text-ink-2">Photos</p>
+                <p className="text-[11px] text-ink-3">{media.length}/4 · first is cover</p>
+              </div>
+              <div className="grid grid-cols-4 gap-2">
+                {Array.from({ length: PRODUCT_IMAGE_MAX }).map((_, i) => {
+                  const m = media[i];
+                  if (m) {
+                    return (
+                      <div key={m.id} className="relative aspect-square overflow-hidden rounded-xl border border-line bg-card-2">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={m.previewUrl} alt="" className="size-full object-cover" />
+                        {i === 0 && (
+                          <span className="absolute bottom-1 left-1 rounded bg-black/55 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                            Cover
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => removeDraft(m.id)}
+                          className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-black/55 text-white"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </div>
+                    );
+                  }
+                  return (
+                    <button
+                      key={`empty-${i}`}
+                      type="button"
+                      onClick={() => productImageRef.current?.click()}
+                      className="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line-strong bg-card-2/50 transition hover:border-market/40"
+                    >
+                      <ImageIcon className="size-4 text-ink-3" />
+                      <span className="text-[10px] font-semibold text-ink-3">{i === 0 ? "Add" : "+"}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <Field label="Product title *">
+              <input
+                className="input text-[15px]"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. Brass CNC inserts (M6)"
+                autoFocus
+              />
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Price *">
+                <input className="input" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="₹18" />
+              </Field>
+              <Field label="Unit">
+                <input className="input" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="/pc" />
+              </Field>
+              <Field label="MOQ">
+                <input className="input" value={moq} onChange={(e) => setMoq(e.target.value)} placeholder="MOQ 5,000" />
+              </Field>
+              <Field label="City">
+                <input className="input" value={city} onChange={(e) => setCity(e.target.value)} placeholder={profile.city} />
+              </Field>
+            </div>
+            <Field label="Description">
+              <textarea
+                className="input min-h-24 resize-none"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="Specs, materials, lead time, certifications…"
+              />
+            </Field>
+          </div>
+        );
+
+      case "community":
+        return (
+          <div className="space-y-3.5">
+            <div className="flex gap-1 rounded-xl bg-card-2 p-1">
+              {(
+                [
+                  { id: "post" as const, label: "Post to communities" },
+                  { id: "create" as const, label: "Create community" },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setCommunityMode(t.id)}
+                  className={cn(
+                    "flex-1 rounded-lg py-2 text-xs font-bold transition",
+                    communityMode === t.id ? "bg-card text-ink shadow-soft" : "text-ink-3 hover:text-ink",
+                  )}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            {communityMode === "create" ? (
+              <>
+                <Field label="Community name *">
+                  <input
+                    className="input"
+                    value={commName}
+                    onChange={(e) => setCommName(e.target.value)}
+                    placeholder="e.g. Hyderabad D2C Founders"
+                    autoFocus
+                  />
+                </Field>
+                <Field label="Category">
+                  <input
+                    className="input"
+                    value={commCategory}
+                    onChange={(e) => setCommCategory(e.target.value)}
+                    placeholder="e.g. E-commerce"
+                  />
+                </Field>
+                <Field label="About">
+                  <textarea
+                    className="input min-h-20 resize-none"
+                    value={commBlurb}
+                    onChange={(e) => setCommBlurb(e.target.value)}
+                    placeholder="Who is this for?"
+                  />
+                </Field>
+              </>
+            ) : (
+              <>
+                <CommunityPicker
+                  communities={joinedCommunities}
+                  scope={communityScope}
+                  setScope={setCommunityScope}
+                  selectedIds={selectedCommunityIds}
+                  onToggle={toggleCommunity}
+                />
+                <textarea
+                  className="input min-h-28 resize-none text-[15px]"
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder="Share something with these communities…"
+                  autoFocus
+                />
+              </>
+            )}
+          </div>
+        );
+
+      default:
+        return null;
+    }
+  }
+
+  const showVisibility =
+    current === "update" ||
+    current === "question" ||
+    current === "achievement" ||
+    current === "poll" ||
+    current === "requirement" ||
+    (current === "community" && communityMode === "post");
+
+  const ctaLabel =
+    current === "event"
+      ? eventStep < 2
+        ? "Continue"
+        : "Create event"
+      : current === "product"
+        ? "Add product"
+        : current === "requirement"
+          ? "Post requirement"
+          : current === "community" && communityMode === "create"
+            ? "Create community"
+            : current === "poll"
+              ? "Post poll"
+              : "Post";
+
+  function footerPrimary() {
+    if (current === "event" && eventStep < 2) {
+      if (eventStep === 0 && !title.trim()) {
+        toast("Add an event title", "info");
+        return;
+      }
+      if (eventStep === 1 && !date.trim()) {
+        toast("Add a date", "info");
+        return;
+      }
+      setEventStep((s) => s + 1);
+      return;
+    }
+    void submit();
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={meta.title}
+      sub={meta.sub}
+      size="lg"
+      footer={
+        <div className="flex w-full flex-col gap-3">
+          {supportsMedia && (
+            <div className="flex flex-wrap items-center gap-1 border-b border-line pb-2 sm:border-0 sm:pb-0">
+              <MediaTool label="Photo" icon={ImageIcon} cls="text-brand" onClick={() => imageInputRef.current?.click()} />
+              <MediaTool label="Video" icon={Film} cls="text-events" onClick={() => videoInputRef.current?.click()} />
+              <MediaTool label="GIF" icon={Smile} cls="text-gold" active={showGifTray} onClick={() => setShowGifTray((v) => !v)} />
+              <MediaTool label="Upload GIF" icon={FileImage} cls="text-learn" onClick={() => gifInputRef.current?.click()} />
+            </div>
+          )}
+          <div className="flex items-center gap-2">
+            {current === "event" && eventStep > 0 && (
+              <button
+                type="button"
+                onClick={() => setEventStep((s) => Math.max(0, s - 1))}
+                className={btn("outline", "md")}
+                disabled={submitting}
+              >
+                <ChevronLeft className="size-4" /> Back
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={footerPrimary}
+              disabled={
+                submitting ||
+                (current === "event" && eventStep >= 2 ? !canSubmit() : current !== "event" && !canSubmit())
+              }
+              className={btn("primary", "md", "min-w-[8rem] flex-1 disabled:opacity-40 sm:flex-none")}
+            >
+              {submitting ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="size-4 animate-spin" /> Posting…
+                </span>
+              ) : (
+                <>
+                  {ctaLabel}
+                  {current === "event" && eventStep < 2 && <ChevronRight className="size-4" />}
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      }
+    >
+      <input ref={imageInputRef} type="file" accept={acceptFor("image")} multiple className="hidden" onChange={(e) => { addFiles(e.target.files, { imagesOnly: true }); e.target.value = ""; }} />
+      <input ref={videoInputRef} type="file" accept={acceptFor("video")} multiple className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+      <input ref={gifInputRef} type="file" accept={acceptFor("gif")} multiple className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+      <input ref={productImageRef} type="file" accept={acceptFor("image")} multiple className="hidden" onChange={(e) => { addFiles(e.target.files, { imagesOnly: true, max: PRODUCT_IMAGE_MAX }); e.target.value = ""; }} />
+
+      <div className="-mx-1 mb-4 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {TYPES.map((t) => {
+          const Icon = t.icon;
+          const active = current === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                setCurrent(t.id);
+                setEventStep(0);
+              }}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition",
+                active ? "bg-ink text-bg" : "bg-card-2 text-ink-2 hover:text-ink",
+              )}
+            >
+              <Icon className={cn("size-3.5", active ? "text-bg" : t.cls)} />
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mb-3 flex items-center gap-2.5">
+        <Avatar name={displayName} src={profile.avatarUrl || undefined} size={40} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[13px] font-bold">{displayName}</p>
+          <p className="truncate text-[11px] text-ink-3">
+            {profile.company || profile.role} · Posting to your network
+          </p>
+        </div>
+      </div>
+
+      {renderBody()}
+
+      {showVisibility && (
+        <div className="mt-4">
+          <p className="mb-1.5 text-xs font-semibold text-ink-2">Who can see this?</p>
+          <div className="flex flex-wrap gap-1.5">
+            {VIS_OPTIONS.map((o) => {
+              const Icon = o.icon;
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  onClick={() => setVisibility(o.id)}
+                  className={cn(
+                    "pill gap-1 font-semibold",
+                    visibility === o.id ? "bg-brand text-white" : "bg-card-2 text-ink-2 hover:text-ink",
+                  )}
+                >
+                  <Icon className="size-3.5" />
+                  {o.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function TypeBanner({
+  icon: Icon,
+  cls,
+  title,
+  hint,
+}: {
+  icon: LucideIcon;
+  cls: string;
+  title: string;
+  hint: string;
+}) {
+  return (
+    <div className={cn("flex items-start gap-3 rounded-2xl border p-3", cls)}>
+      <Icon className="mt-0.5 size-5 shrink-0" />
+      <div className="min-w-0">
+        <p className="text-[13px] font-bold text-ink">{title}</p>
+        <p className="mt-0.5 text-[11px] leading-snug text-ink-3">{hint}</p>
+      </div>
+    </div>
+  );
+}
+
+function FeedStyleFields({
+  text,
+  setText,
+  placeholder,
+  dragging,
+  setDragging,
+  onDropFiles,
+  media,
+  remoteGifs,
+  onRemoveDraft,
+  onRemoveGif,
+  showGifTray,
+  onPickGif,
+}: {
+  text: string;
+  setText: (v: string) => void;
+  placeholder: string;
+  dragging: boolean;
+  setDragging: (v: boolean) => void;
+  onDropFiles: (f: FileList | null) => void;
+  media: LocalMediaDraft[];
+  remoteGifs: { id: string; url: string; label: string }[];
+  onRemoveDraft: (id: string) => void;
+  onRemoveGif: (id: string) => void;
+  showGifTray: boolean;
+  onPickGif: (g: (typeof GIF_PACK)[number]) => void;
+}) {
+  const total = media.length + remoteGifs.length;
+  return (
+    <div className="space-y-3">
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          onDropFiles(e.dataTransfer.files);
+        }}
+        className={cn("rounded-2xl transition", dragging && "ring-2 ring-brand/40")}
+      >
+        <textarea
+          className="input min-h-32 resize-none border-0 bg-transparent text-[16px] shadow-none focus:ring-0 sm:text-[15px]"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={placeholder}
+          autoFocus
+        />
+        {dragging && (
+          <p className="pb-2 text-center text-xs font-semibold text-brand">Drop photos or videos</p>
+        )}
+      </div>
+
+      {total > 0 && (
+        <div className="relative overflow-hidden rounded-xl border border-line bg-card-2">
+          {total > 1 && (
+            <span className="absolute top-2 right-2 z-[1] rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white backdrop-blur-sm">
+              {total} photos
+            </span>
+          )}
+          <div
+            className={cn(
+              "flex snap-x snap-mandatory overflow-x-auto scroll-smooth",
+              "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+              total === 1 ? "" : "gap-0",
+            )}
+          >
+            {media.map((m, i) => (
+              <div
+                key={m.id}
+                className={cn(
+                  "relative shrink-0 snap-center overflow-hidden bg-card-2",
+                  total === 1
+                    ? "aspect-[16/10] w-full max-h-64"
+                    : "aspect-[4/5] w-[min(100%,18rem)] sm:aspect-[16/10] sm:w-full sm:min-w-full sm:max-h-72",
+                )}
+              >
+                {m.kind === "video" ? (
+                  <video src={m.previewUrl} className="size-full object-cover" muted playsInline preload="metadata" />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={m.previewUrl} alt="" className="size-full object-cover" />
+                )}
+                {m.kind === "video" && (
+                  <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <Play className="size-8 text-white drop-shadow" />
+                  </span>
+                )}
+                {total > 1 && (
+                  <span className="absolute bottom-2 left-2 rounded-md bg-black/55 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white">
+                    {i + 1}/{total}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onRemoveDraft(m.id)}
+                  className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-full bg-black/60 text-white"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            ))}
+            {remoteGifs.map((g, gi) => (
+              <div
+                key={g.id}
+                className={cn(
+                  "relative shrink-0 snap-center overflow-hidden",
+                  total === 1
+                    ? "aspect-[16/10] w-full max-h-64"
+                    : "aspect-[4/5] w-[min(100%,18rem)] sm:aspect-[16/10] sm:w-full sm:min-w-full sm:max-h-72",
+                )}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={g.url} alt={g.label} className="size-full object-cover" />
+                <span className="absolute bottom-2 left-2 rounded-md bg-black/55 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  GIF · {media.length + gi + 1}/{total}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onRemoveGif(g.id)}
+                  className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-full bg-black/60 text-white"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+          {total > 1 && (
+            <p className="border-t border-line bg-card-2/80 px-3 py-1.5 text-center text-[11px] text-ink-3">
+              Swipe to preview · up to 10 photos, videos or GIFs
+            </p>
+          )}
+        </div>
+      )}
+
+      {showGifTray && (
+        <div className="rounded-2xl border border-line bg-card-2 p-3">
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+            {GIF_PACK.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() => onPickGif(g)}
+                className="aspect-square overflow-hidden rounded-xl border border-line"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={g.url} alt={g.label} className="size-full object-cover" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EventWizard(props: {
+  step: number;
+  title: string;
+  setTitle: (v: string) => void;
+  category: string;
+  setCategory: (v: string) => void;
+  mode: "Online" | "In-person";
+  setMode: (v: "Online" | "In-person") => void;
+  date: string;
+  setDate: (v: string) => void;
+  time: string;
+  setTime: (v: string) => void;
+  city: string;
+  setCity: (v: string) => void;
+  venue: string;
+  setVenue: (v: string) => void;
+  price: string;
+  setPrice: (v: string) => void;
+  capacity: string;
+  setCapacity: (v: string) => void;
+  about: string;
+  setAbout: (v: string) => void;
+}) {
+  const {
+    step, title, setTitle, category, setCategory, mode, setMode,
+    date, setDate, time, setTime, city, setCity, venue, setVenue,
+    price, setPrice, capacity, setCapacity, about, setAbout,
+  } = props;
+
+  const steps = ["Basics", "When & where", "Details"];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2">
+        {steps.map((label, i) => (
+          <div key={label} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+            <div className={cn("flex h-1.5 w-full rounded-full transition", i <= step ? "bg-events" : "bg-card-2")} />
+            <span className={cn("text-[10px] font-semibold", i === step ? "text-events" : "text-ink-3")}>
+              {label}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {step === 0 && (
+        <div className="space-y-3.5">
+          <TypeBanner
+            icon={CalendarPlus}
+            cls="bg-events/10 text-events border-events/20"
+            title="Step 1 · The essentials"
+            hint="Name it, pick a format, choose a category."
+          />
+          <Field label="Event title *">
+            <input
+              className="input text-[15px]"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. Textile Sourcing Meetup"
+              autoFocus
+            />
+          </Field>
+          <div>
+            <p className="mb-1.5 text-xs font-semibold text-ink-2">Format</p>
+            <div className="flex gap-2">
+              {(["In-person", "Online"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMode(m)}
+                  className={btn(mode === m ? "events" : "outline", "sm", "flex-1")}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          </div>
+          <Field label="Category">
+            <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="">Select…</option>
+              {EVENT_CATEGORIES.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      )}
+
+      {step === 1 && (
+        <div className="space-y-3.5">
+          <TypeBanner
+            icon={CalendarPlus}
+            cls="bg-events/10 text-events border-events/20"
+            title="Step 2 · When & where"
+            hint="Date is required. Venue for in-person events."
+          />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Date *">
+              <input
+                className="input"
+                type="date"
+                value={/^\d{4}-\d{2}-\d{2}/.test(date) ? date : ""}
+                onChange={(e) => setDate(e.target.value)}
+              />
+            </Field>
+            <Field label="Time">
+              <input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+            </Field>
+          </div>
+          {mode === "In-person" && (
+            <>
+              <Field label="City">
+                <input className="input" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Mumbai" />
+              </Field>
+              <Field label="Venue">
+                <input className="input" value={venue} onChange={(e) => setVenue(e.target.value)} placeholder="Convention centre, floor…" />
+              </Field>
+            </>
+          )}
+        </div>
+      )}
+
+      {step === 2 && (
+        <div className="space-y-3.5">
+          <TypeBanner
+            icon={Award}
+            cls="bg-events/10 text-events border-events/20"
+            title="Step 3 · Tickets & story"
+            hint="Optional — you can publish without these."
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Price">
+              <input className="input" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Free or ₹999" />
+            </Field>
+            <Field label="Capacity">
+              <input className="input" value={capacity} onChange={(e) => setCapacity(e.target.value)} placeholder="200" />
+            </Field>
+          </div>
+          <Field label="About the event">
+            <textarea
+              className="input min-h-28 resize-none"
+              value={about}
+              onChange={(e) => setAbout(e.target.value)}
+              placeholder="Who should attend, agenda highlights, speakers…"
+            />
+          </Field>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CommunityPicker({
+  communities,
+  scope,
+  setScope,
+  selectedIds,
+  onToggle,
+  compact,
+}: {
+  communities: { id: string; name: string }[];
+  scope: "all" | "selected" | "none";
+  setScope: (s: "all" | "selected" | "none") => void;
+  selectedIds: string[];
+  onToggle: (id: string) => void;
+  compact?: boolean;
+}) {
+  if (communities.length === 0) {
+    return (
+      <p className="rounded-xl bg-card-2 px-3 py-2.5 text-[12px] text-ink-3">
+        You're not in any communities yet — join one to post there.
+      </p>
+    );
+  }
+
+  return (
+    <div className={cn("space-y-2", compact && "rounded-xl border border-line p-3")}>
+      <p className="text-xs font-semibold text-ink-2">
+        {compact ? "Also post to communities" : "Post to"}
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          onClick={() => setScope("all")}
+          className={cn(
+            "pill gap-1 font-semibold",
+            scope === "all" ? "bg-community text-white" : "bg-card-2 text-ink-2",
+          )}
+        >
+          {scope === "all" && <Check className="size-3" />}
+          All joined ({communities.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setScope("none")}
+          className={cn(
+            "pill font-semibold",
+            scope === "none" ? "bg-ink text-bg" : "bg-card-2 text-ink-2",
+          )}
+        >
+          Network only
+        </button>
+      </div>
+      <div className="flex max-h-36 flex-col gap-1 overflow-y-auto scroll-panel">
+        {communities.map((c) => {
+          const on = scope === "all" || selectedIds.includes(c.id);
+          return (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => onToggle(c.id)}
+              className={cn(
+                "flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] transition",
+                on ? "bg-community/10 text-ink" : "text-ink-2 hover:bg-card-2",
+              )}
+            >
+              <span
+                className={cn(
+                  "flex size-5 shrink-0 items-center justify-center rounded-md border",
+                  on ? "border-community bg-community text-white" : "border-line",
+                )}
+              >
+                {on && <Check className="size-3" />}
+              </span>
+              <span className="min-w-0 truncate font-medium">{c.name}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function MediaTool({
+  label,
+  icon: Icon,
+  cls,
+  onClick,
+  active,
+}: {
+  label: string;
+  icon: LucideIcon;
+  cls: string;
+  onClick: () => void;
+  active?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={label}
+      className={cn(
+        "flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold transition hover:bg-card-2",
+        active ? "bg-card-2 text-ink" : "text-ink-2 hover:text-ink",
+      )}
+    >
+      <Icon className={cn("size-4 shrink-0", cls)} />
+      <span className="hidden sm:inline">{label}</span>
+    </button>
+  );
+}

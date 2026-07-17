@@ -1,0 +1,73 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import { RightRail, RAIL_HIDDEN_PREFIXES } from "@/components/layout/right-rail";
+import { isBusinessWorkspacePath } from "@/lib/business-mode";
+import { cn } from "@/lib/utils";
+
+/**
+ * Content shell under the top bar.
+ *
+ * Pairs the primary column and right insights rail as ONE layout unit
+ * (LinkedIn-style) — shared max-width, shared padding, soft gap.
+ * No full-height divider line between feed and rail.
+ */
+export function AppContent({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const businessMode = isBusinessWorkspacePath(pathname);
+  const hideRail =
+    businessMode ||
+    RAIL_HIDDEN_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+
+  // Business workspace is a full-viewport shell (own sidebar + header)
+  if (businessMode) {
+    return <div className="min-h-0 w-full">{children}</div>;
+  }
+
+  // Messages owns the full main column — no max-width, no card padding
+  const fullBleed =
+    pathname === "/messages" || pathname?.startsWith("/messages/");
+
+  if (fullBleed) {
+    return <div className="min-h-0 w-full flex-1">{children}</div>;
+  }
+
+  const wideManage =
+    pathname === "/businesses" ||
+    pathname === "/businesses/new" ||
+    pathname?.startsWith("/businesses/new");
+
+  return (
+    <div
+      className={cn(
+        /* Phone: tighter app padding; tab bar clearance. Tablet/desktop unchanged. */
+        "mx-auto w-full px-3 pt-3 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-4 sm:pt-5 sm:pb-28 lg:px-6 lg:pb-16",
+        "max-md:transition-[padding] max-md:duration-200",
+        hideRail
+          ? wideManage
+            ? "max-w-6xl"
+            : "max-w-3xl lg:max-w-4xl"
+          : "max-w-[1120px]",
+      )}
+    >
+      <div
+        className={cn(
+          hideRail
+            ? "block"
+            : "flex items-start gap-5 xl:gap-6",
+        )}
+      >
+        <div
+          className={cn(
+            "min-w-0",
+            hideRail ? "w-full" : "flex-1 xl:max-w-[680px]",
+          )}
+        >
+          {children}
+        </div>
+
+        {!hideRail && <RightRail />}
+      </div>
+    </div>
+  );
+}

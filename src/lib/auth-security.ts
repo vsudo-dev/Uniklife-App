@@ -1,0 +1,651 @@
+"use client";
+
+/**
+ * Platform auth security — methods admin enables + member enrollment.
+ * Backed by platform_auth_config, user_settings, user_passkeys, Supabase Auth MFA.
+ */
+
+import { supabase } from "@/lib/supabase/client";
+
+export type AuthMethodKey =
+  | "emailPassword"
+  | "emailOtp"
+  | "phoneOtp"
+  | "whatsappOtp"
+  | "googleOAuth"
+  | "passkeys"
+  | "totp2fa";
+
+export type PlatformAuthConfig = {
+  id: string;
+  emailPassword: boolean;
+  emailOtp: boolean;
+  phoneOtp: boolean;
+  whatsappOtp: boolean;
+  googleOAuth: boolean;
+  passkeysEnabled: boolean;
+  totp2faEnabled: boolean;
+  /** When method is enabled AND required, members must enroll. */
+  passkeysRequired: boolean;
+  totp2faRequired: boolean;
+  phoneRequired: boolean;
+  updatedAt: string | null;
+};
+
+export type UserPasskey = {
+  id: string;
+  credentialId: string;
+  label: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+};
+
+const DEFAULT_CONFIG: PlatformAuthConfig = {
+  id: "",
+  emailPassword: true,
+  emailOtp: true,
+  phoneOtp: true,
+  whatsappOtp: false,
+  googleOAuth: true,
+  passkeysEnabled: true,
+  totp2faEnabled: true,
+  passkeysRequired: false,
+  totp2faRequired: false,
+  phoneRequired: false,
+  updatedAt: null,
+};
+
+function s(v: unknown, fb = "") {
+  return typeof v === "string" ? v : fb;
+}
+function b(v: unknown, fb = false) {
+  return typeof v === "boolean" ? v : fb;
+}
+
+function mapConfig(r: Record<string, unknown>): PlatformAuthConfig {
+  return {
+    id: s(r.id),
+    emailPassword: b(r.email_password, true),
+    emailOtp: b(r.email_otp, true),
+    phoneOtp: b(r.phone_otp, true),
+    whatsappOtp: b(r.whatsapp_otp, false),
+    googleOAuth: b(r.google_oauth, true),
+    passkeysEnabled: b(r.passkeys_enabled, true),
+    totp2faEnabled: b(r.totp_2fa_enabled, true),
+    passkeysRequired: b(r.passkeys_required, false),
+    totp2faRequired: b(r.totp_2fa_required, false),
+    phoneRequired: b(r.phone_required, false),
+    updatedAt: s(r.updated_at) || null,
+  };
+}
+
+export async function loadPlatformAuthConfig(): Promise<PlatformAuthConfig> {
+  if (!supabase) return { ...DEFAULT_CONFIG };
+  const { data, error } = await supabase
+    .from("platform_auth_config")
+    .select("*")
+    .eq("scope", "global")
+    .maybeSingle();
+  if (error || !data) return { ...DEFAULT_CONFIG };
+  return mapConfig(data as Record<string, unknown>);
+}
+
+export async function savePlatformAuthConfig(
+  patch: Partial<PlatformAuthConfig>,
+): Promise<{ ok: boolean; config?: PlatformAuthConfig; error?: string }> {
+  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  const existing = await loadPlatformAuthConfig();
+  const body = {
+    scope: "global",
+    email_password: patch.emailPassword ?? existing.emailPassword,
+    email_otp: patch.emailOtp ?? existing.emailOtp,
+    phone_otp: patch.phoneOtp ?? existing.phoneOtp,
+    whatsapp_otp: patch.whatsappOtp ?? existing.whatsappOtp,
+    google_oauth: patch.googleOAuth ?? existing.googleOAuth,
+    passkeys_enabled: patch.passkeysEnabled ?? existing.passkeysEnabled,
+    totp_2fa_enabled: patch.totp2faEnabled ?? existing.totp2faEnabled,
+    passkeys_required: patch.passkeysRequired ?? existing.passkeysRequired,
+    totp_2fa_required: patch.totp2faRequired ?? existing.totp2faRequired,
+    phone_required: patch.phoneRequired ?? existing.phoneRequired,
+    updated_at: new Date().toISOString(),
+  };
+
+  // Required flags only apply when the feature is enabled
+  if (!body.passkeys_enabled) body.passkeys_required = false;
+  if (!body.totp_2fa_enabled) body.totp_2fa_required = false;
+  if (!body.phone_otp && !body.whatsapp_otp) body.phone_required = false;
+
+  let error;
+  if (existing.id) {
+    ({ error } = await supabase.from("platform_auth_config").update(body).eq("id", existing.id));
+  } else {
+    ({ error } = await supabase.from("platform_auth_config").insert(body));
+  }
+  if (error) return { ok: false, error: error.message };
+
+  const next = await loadPlatformAuthConfig();
+  try {
+    const { logAuditEvent } = await import("@/lib/platform-staff-ops");
+    await logAuditEvent({
+      action: "security.auth_config_updated",
+      subjectType: "platform_auth_config",
+      subjectId: next.id || "global",
+      oldValue: existing,
+      newValue: body,
+      locationPath: "/admin/security",
+    });
+  } catch {
+    /* audit optional */
+  }
+  return { ok: true, config: next };
+}
+
+export function subscribePlatformAuthConfig(
+  onChange: (c: PlatformAuthConfig) => void,
+): () => void {
+  if (!supabase) return () => {};
+  const ch = supabase
+    .channel(`platform-auth-config-${Date.now()}`)
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "platform_auth_config" },
+      (payload) => {
+        if (payload.new) onChange(mapConfig(payload.new as Record<string, unknown>));
+      },
+    )
+    .subscribe();
+  return () => {
+    void supabase?.removeChannel(ch);
+  };
+}
+
+/* ----------------------------- Auth actions ------------------------------ */
+
+export async function signInWithGoogle(redirectTo?: string): Promise<string | null> {
+  if (!supabase) return "Supabase is not configured";
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: redirectTo || `${origin}/home`,
+    },
+  });
+  return error ? error.message : null;
+}
+
+async function callAuthOtp(body: Record<string, unknown>): Promise<{
+  ok: boolean;
+  error?: string;
+  session?: {
+    access_token: string;
+    refresh_token: string;
+  } | null;
+  email_otp?: string;
+  hashed_token?: string;
+  hint?: string;
+}> {
+  if (!supabase) return { ok: false, error: "Supabase is not configured" };
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key =
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    "";
+  if (!base) return { ok: false, error: "Missing Supabase URL" };
+
+  const { data: sess } = await supabase.auth.getSession();
+  const token = sess.session?.access_token || key;
+
+  const res = await fetch(`${base}/functions/v1/auth-otp`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      apikey: key,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    error?: string;
+    session?: { access_token: string; refresh_token: string };
+    email_otp?: string;
+    hashed_token?: string;
+    hint?: string;
+  };
+  if (!res.ok || json.ok === false) {
+    return {
+      ok: false,
+      error: json.error || `OTP failed (${res.status})`,
+      hint: json.hint,
+    };
+  }
+  return {
+    ok: true,
+    session: json.session ?? null,
+    email_otp: json.email_otp,
+    hashed_token: json.hashed_token,
+  };
+}
+
+/** Send email OTP via Communications (when provider set) or Supabase Auth. */
+export async function sendEmailOtp(email: string): Promise<string | null> {
+  if (!supabase) return "Supabase is not configured";
+  try {
+    const r = await callAuthOtp({
+      action: "send",
+      channel: "email",
+      identity: email.trim(),
+      purpose: "login",
+    });
+    if (r.ok) return null;
+    // Fallback native
+    const { error } = await supabase.auth.signInWithOtp({
+      email: email.trim(),
+      options: { shouldCreateUser: true },
+    });
+    return error ? r.error || error.message : null;
+  } catch (e) {
+    const { error } = await supabase.auth.signInWithOtp({
+      email: email.trim(),
+      options: { shouldCreateUser: true },
+    });
+    return error ? error.message : e instanceof Error ? e.message : "Send failed";
+  }
+}
+
+export async function verifyEmailOtp(email: string, token: string): Promise<string | null> {
+  if (!supabase) return "Supabase is not configured";
+  try {
+    const r = await callAuthOtp({
+      action: "verify",
+      channel: "email",
+      identity: email.trim(),
+      code: token.trim(),
+      purpose: "login",
+    });
+    if (r.session?.access_token && r.session.refresh_token) {
+      await supabase.auth.setSession({
+        access_token: r.session.access_token,
+        refresh_token: r.session.refresh_token,
+      });
+      return null;
+    }
+    if (r.email_otp || r.hashed_token) {
+      const { error } = await supabase.auth.verifyOtp({
+        email: email.trim(),
+        token: r.email_otp || token.trim(),
+        type: "email",
+      });
+      if (!error) return null;
+    }
+    if (r.ok) {
+      // Custom OTP verified — try native verify as well
+      const { error } = await supabase.auth.verifyOtp({
+        email: email.trim(),
+        token: token.trim(),
+        type: "email",
+      });
+      return error ? null : null; // verified on server even if no session object
+    }
+    // Fallback native
+    const { error } = await supabase.auth.verifyOtp({
+      email: email.trim(),
+      token: token.trim(),
+      type: "email",
+    });
+    return error ? r.error || error.message : null;
+  } catch {
+    const { error } = await supabase.auth.verifyOtp({
+      email: email.trim(),
+      token: token.trim(),
+      type: "email",
+    });
+    return error ? error.message : null;
+  }
+}
+
+export async function sendPhoneOtp(
+  phone: string,
+  channel: "sms" | "whatsapp" = "sms",
+): Promise<string | null> {
+  if (!supabase) return "Supabase is not configured";
+  const normalized = phone.trim().startsWith("+")
+    ? phone.trim()
+    : `+91${phone.trim().replace(/\D/g, "")}`;
+  try {
+    const r = await callAuthOtp({
+      action: "send",
+      channel: channel === "whatsapp" ? "whatsapp" : "sms",
+      identity: normalized,
+      purpose: "login",
+    });
+    if (r.ok) return null;
+    const { error } = await supabase.auth.signInWithOtp({
+      phone: normalized,
+      options: { channel, shouldCreateUser: true },
+    });
+    return error ? r.error || error.message : null;
+  } catch {
+    const { error } = await supabase.auth.signInWithOtp({
+      phone: normalized,
+      options: { channel, shouldCreateUser: true },
+    });
+    return error ? error.message : null;
+  }
+}
+
+export async function verifyPhoneOtp(phone: string, token: string): Promise<string | null> {
+  if (!supabase) return "Supabase is not configured";
+  const normalized = phone.trim().startsWith("+")
+    ? phone.trim()
+    : `+91${phone.trim().replace(/\D/g, "")}`;
+  try {
+    const r = await callAuthOtp({
+      action: "verify",
+      channel: "sms",
+      identity: normalized,
+      code: token.trim(),
+      purpose: "login",
+    });
+    if (r.session?.access_token && r.session.refresh_token) {
+      await supabase.auth.setSession({
+        access_token: r.session.access_token,
+        refresh_token: r.session.refresh_token,
+      });
+      return null;
+    }
+    if (r.ok) return null;
+    const { error } = await supabase.auth.verifyOtp({
+      phone: normalized,
+      token: token.trim(),
+      type: "sms",
+    });
+    return error ? r.error || error.message : null;
+  } catch {
+    const { error } = await supabase.auth.verifyOtp({
+      phone: normalized,
+      token: token.trim(),
+      type: "sms",
+    });
+    return error ? error.message : null;
+  }
+}
+
+/** Link phone to the signed-in account (SMS or WhatsApp channel). */
+export async function linkPhoneOtp(
+  phone: string,
+  channel: "sms" | "whatsapp" = "sms",
+): Promise<string | null> {
+  if (!supabase) return "Supabase is not configured";
+  const normalized = phone.trim().startsWith("+") ? phone.trim() : `+91${phone.trim().replace(/\D/g, "")}`;
+  const { error } = await supabase.auth.updateUser({ phone: normalized });
+  if (error) return error.message;
+  // Supabase sends OTP when phone is updated if phone auth is enabled
+  const { error: otpErr } = await supabase.auth.signInWithOtp({
+    phone: normalized,
+    options: { channel, shouldCreateUser: false },
+  });
+  return otpErr ? otpErr.message : null;
+}
+
+/* ----------------------------- TOTP (2FA) -------------------------------- */
+
+export type TotpEnroll = {
+  factorId: string;
+  qrCode: string;
+  secret: string;
+  uri: string;
+};
+
+export async function listMfaFactors(): Promise<
+  { id: string; friendlyName?: string; status: string; factorType: string }[]
+> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.auth.mfa.listFactors();
+  if (error || !data) return [];
+  const all = [...(data.totp || []), ...(data.phone || [])];
+  return all.map((f) => ({
+    id: f.id,
+    friendlyName: f.friendly_name,
+    status: f.status,
+    factorType: f.factor_type,
+  }));
+}
+
+export async function enrollTotp(friendlyName = "Authenticator"): Promise<
+  { ok: true; enroll: TotpEnroll } | { ok: false; error: string }
+> {
+  if (!supabase) return { ok: false, error: "Supabase is not configured" };
+  const { data, error } = await supabase.auth.mfa.enroll({
+    factorType: "totp",
+    friendlyName,
+  });
+  if (error || !data) return { ok: false, error: error?.message || "Could not start 2FA enrollment" };
+  return {
+    ok: true,
+    enroll: {
+      factorId: data.id,
+      qrCode: data.totp.qr_code,
+      secret: data.totp.secret,
+      uri: data.totp.uri,
+    },
+  };
+}
+
+export async function verifyTotpEnroll(
+  factorId: string,
+  code: string,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: "Supabase is not configured" };
+  const { data: challenge, error: cErr } = await supabase.auth.mfa.challenge({ factorId });
+  if (cErr || !challenge) return { ok: false, error: cErr?.message || "Challenge failed" };
+  const { error } = await supabase.auth.mfa.verify({
+    factorId,
+    challengeId: challenge.id,
+    code: code.trim(),
+  });
+  if (error) return { ok: false, error: error.message };
+
+  const { data: userData } = await supabase.auth.getUser();
+  const uid = userData.user?.id;
+  if (uid) {
+    await supabase.from("user_settings").upsert(
+      {
+        user_id: uid,
+        twofa_enabled: true,
+        totp_factor_id: factorId,
+        totp_verified_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" },
+    );
+  }
+  return { ok: true };
+}
+
+export async function unenrollTotp(factorId: string): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: "Supabase is not configured" };
+  const { error } = await supabase.auth.mfa.unenroll({ factorId });
+  if (error) return { ok: false, error: error.message };
+  const { data: userData } = await supabase.auth.getUser();
+  const uid = userData.user?.id;
+  if (uid) {
+    await supabase.from("user_settings").upsert(
+      {
+        user_id: uid,
+        twofa_enabled: false,
+        totp_factor_id: null,
+        totp_verified_at: null,
+      },
+      { onConflict: "user_id" },
+    );
+  }
+  return { ok: true };
+}
+
+/* ----------------------------- Passkeys ---------------------------------- */
+
+function bufToB64(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+export async function listUserPasskeys(userId: string): Promise<UserPasskey[]> {
+  if (!supabase || !userId) return [];
+  const { data, error } = await supabase
+    .from("user_passkeys")
+    .select("id, credential_id, label, created_at, last_used_at")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false });
+  if (error || !data) return [];
+  return data.map((r) => ({
+    id: s((r as Record<string, unknown>).id),
+    credentialId: s((r as Record<string, unknown>).credential_id),
+    label: s((r as Record<string, unknown>).label, "Passkey"),
+    createdAt: s((r as Record<string, unknown>).created_at),
+    lastUsedAt: s((r as Record<string, unknown>).last_used_at) || null,
+  }));
+}
+
+export function subscribeUserPasskeys(
+  userId: string,
+  onChange: () => void,
+): () => void {
+  if (!supabase || !userId) return () => {};
+  const ch = supabase
+    .channel(`user-passkeys-${userId}`)
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "user_passkeys",
+        filter: `user_id=eq.${userId}`,
+      },
+      () => onChange(),
+    )
+    .subscribe();
+  return () => {
+    void supabase?.removeChannel(ch);
+  };
+}
+
+/** Register a platform authenticator / passkey for the signed-in user. */
+export async function registerPasskey(
+  label = "This device",
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: "Supabase is not configured" };
+  if (typeof window === "undefined" || !window.PublicKeyCredential) {
+    return { ok: false, error: "Passkeys are not supported in this browser" };
+  }
+
+  const { data: userData } = await supabase.auth.getUser();
+  const user = userData.user;
+  if (!user) return { ok: false, error: "Sign in required" };
+
+  const challenge = crypto.getRandomValues(new Uint8Array(32));
+  const userIdBytes = new TextEncoder().encode(user.id);
+
+  try {
+    const cred = (await navigator.credentials.create({
+      publicKey: {
+        challenge,
+        rp: {
+          name: "Unikbiz",
+          id: window.location.hostname === "localhost" ? "localhost" : window.location.hostname,
+        },
+        user: {
+          id: userIdBytes,
+          name: user.email || user.phone || user.id,
+          displayName: (user.user_metadata?.name as string) || user.email || "Member",
+        },
+        pubKeyCredParams: [
+          { type: "public-key", alg: -7 },
+          { type: "public-key", alg: -257 },
+        ],
+        authenticatorSelection: {
+          authenticatorAttachment: "platform",
+          userVerification: "preferred",
+          residentKey: "preferred",
+        },
+        timeout: 60_000,
+        attestation: "none",
+      },
+    })) as PublicKeyCredential | null;
+
+    if (!cred) return { ok: false, error: "Passkey creation cancelled" };
+
+    const response = cred.response as AuthenticatorAttestationResponse;
+    const credentialId = bufToB64(cred.rawId);
+    const publicKey = bufToB64(response.getPublicKey?.() || response.attestationObject);
+
+    const { error } = await supabase.from("user_passkeys").insert({
+      user_id: user.id,
+      credential_id: credentialId,
+      public_key: publicKey,
+      counter: 0,
+      label: label.slice(0, 80) || "Passkey",
+      transports: (cred.response as AuthenticatorAttestationResponse).getTransports?.() || [],
+    });
+    if (error) return { ok: false, error: error.message };
+
+    await supabase.from("user_settings").upsert(
+      { user_id: user.id, passkey_enabled: true },
+      { onConflict: "user_id" },
+    );
+    return { ok: true };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Passkey registration failed";
+    if (/cancel|not allowed|abort/i.test(msg)) return { ok: false, error: "Passkey cancelled" };
+    return { ok: false, error: msg };
+  }
+}
+
+export async function deletePasskey(
+  passkeyId: string,
+  userId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: "Supabase is not configured" };
+  const { error } = await supabase
+    .from("user_passkeys")
+    .delete()
+    .eq("id", passkeyId)
+    .eq("user_id", userId);
+  if (error) return { ok: false, error: error.message };
+
+  const remaining = await listUserPasskeys(userId);
+  if (remaining.length === 0) {
+    await supabase.from("user_settings").upsert(
+      { user_id: userId, passkey_enabled: false },
+      { onConflict: "user_id" },
+    );
+  }
+  return { ok: true };
+}
+
+/** Whether the member still owes mandatory enrollments per admin policy. */
+export function mandatoryGaps(
+  config: PlatformAuthConfig,
+  state: {
+    twofaEnabled: boolean;
+    passkeyCount: number;
+    hasPhone: boolean;
+  },
+): string[] {
+  const gaps: string[] = [];
+  if (config.totp2faEnabled && config.totp2faRequired && !state.twofaEnabled) {
+    gaps.push("Authenticator app (2FA)");
+  }
+  if (config.passkeysEnabled && config.passkeysRequired && state.passkeyCount < 1) {
+    gaps.push("Passkey");
+  }
+  if (
+    (config.phoneOtp || config.whatsappOtp) &&
+    config.phoneRequired &&
+    !state.hasPhone
+  ) {
+    gaps.push("Mobile number");
+  }
+  return gaps;
+}

@@ -1,0 +1,43 @@
+"use client";
+
+import dynamic from "next/dynamic";
+
+/* Heavy overlays load after first paint — keeps route clicks snappy.
+   `ssr: false` is only allowed inside a Client Component, so these live here
+   and get rendered from the (server) app layout. */
+const CommandPalette = dynamic(
+  () => import("@/components/layout/command-palette").then((m) => m.CommandPalette),
+  { ssr: false },
+);
+const CreateMenu = dynamic(
+  () => import("@/components/layout/create-menu").then((m) => m.CreateMenu),
+  { ssr: false },
+);
+const ComposerModal = dynamic(
+  () => import("@/components/feed/composer-modal").then((m) => m.ComposerModal),
+  { ssr: false },
+);
+const CompareBar = dynamic(
+  () => import("@/components/market/compare-bar").then((m) => m.CompareBar),
+  { ssr: false },
+);
+const FloatingDock = dynamic(
+  () => import("@/components/layout/floating-dock").then((m) => m.FloatingDock),
+  { ssr: false },
+);
+const MediaViewer = dynamic(
+  () => import("@/components/media/media-viewer").then((m) => m.MediaViewer),
+  { ssr: false },
+);
+export function AppOverlays() {
+  return (
+    <>
+      <FloatingDock />
+      <CompareBar />
+      <ComposerModal />
+      <CreateMenu />
+      <CommandPalette />
+      <MediaViewer />
+    </>
+  );
+}

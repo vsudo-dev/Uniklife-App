@@ -1,0 +1,330 @@
+"use client";
+
+import { slugify } from "@/lib/entities";
+import { supabase } from "@/lib/supabase/client";
+import type { TrustLevel } from "@/lib/trust";
+
+export type PublicProfile = {
+  id: string;
+  handle: string;
+  name: string;
+  role: string;
+  company: string;
+  city: string;
+  /** Long-form about (about column preferred, then bio). */
+  bio: string;
+  headline: string;
+  about: string;
+  avatarUrl?: string;
+  coverUrl?: string;
+  verified: boolean;
+  trust?: number;
+  trustLevel?: TrustLevel;
+  website?: string;
+  email?: string;
+  phone?: string;
+  availableForWork?: boolean;
+  /** Skills / interest tags (from interests / personalization). */
+  skills: string[];
+  /** Onboarding goals (looking_for). */
+  lookingFor: string[];
+  languages: string[];
+  industry?: string;
+  responseTime?: string;
+  /** Member since (ISO). */
+  joinedAt?: string;
+};
+
+export type PublicConnectionPeer = {
+  id: string;
+  name: string;
+  handle: string;
+  role: string;
+  company: string;
+  city: string;
+  avatarUrl?: string;
+  verified: boolean;
+};
+
+export type PublicProfileNetwork = {
+  connectionCount: number;
+  peers: PublicConnectionPeer[];
+};
+
+type Row = Record<string, unknown>;
+const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
+
+function asStringArray(v: unknown): string[] {
+  if (Array.isArray(v)) {
+    return v
+      .map((x) => (typeof x === "string" ? x.trim() : String(x ?? "").trim()))
+      .filter(Boolean);
+  }
+  if (typeof v === "string" && v.trim()) {
+    try {
+      const parsed = JSON.parse(v) as unknown;
+      if (Array.isArray(parsed)) return asStringArray(parsed);
+    } catch {
+      return v
+        .split(/[,;|]/)
+        .map((x) => x.trim())
+        .filter(Boolean);
+    }
+  }
+  return [];
+}
+
+function clampTrustLevel(n: number): TrustLevel {
+  if (n <= 0) return 0;
+  if (n >= 6) return 6;
+  return n as TrustLevel;
+}
+
+function mapProfile(r: Row): PublicProfile {
+  const about = s(r.about) || s(r.bio);
+  const bio = s(r.bio) || about;
+  const interests = asStringArray(r.interests);
+  const lookingFor = asStringArray(r.looking_for);
+  const languages = asStringArray(r.languages);
+  // Prefer explicit skills if present; otherwise interests / looking_for tags
+  const skillsRaw = asStringArray(r.skills);
+  const skills =
+    skillsRaw.length > 0
+      ? skillsRaw
+      : Array.from(new Set([...interests, ...lookingFor])).slice(0, 16);
+
+  const trustRaw =
+    typeof r.trust_score === "number" ? r.trust_score : Number(r.trust_score);
+  const trust = Number.isFinite(trustRaw) && trustRaw > 0 ? trustRaw : undefined;
+  const levelRaw =
+    typeof r.trust_level === "number" ? r.trust_level : Number(r.trust_level);
+  const trustLevel =
+    Number.isFinite(levelRaw) && levelRaw >= 0
+      ? clampTrustLevel(Math.round(levelRaw))
+      : undefined;
+
+  return {
+    id: s(r.id),
+    handle: s(r.handle) || slugify(s(r.name, "member")),
+    name: s(r.name, "Member"),
+    role: s(r.role),
+    company: s(r.company),
+    city: s(r.city),
+    bio,
+    headline: s(r.headline),
+    about,
+    avatarUrl: s(r.avatar_url) || undefined,
+    coverUrl: s(r.cover_url) || undefined,
+    verified: r.verified === true,
+    trust,
+    trustLevel,
+    website: s(r.website) || undefined,
+    email: s(r.email) || undefined,
+    phone: s(r.phone) || undefined,
+    availableForWork: r.available_for_work === true,
+    skills: skills ?? [],
+    lookingFor: lookingFor ?? [],
+    languages: languages ?? [],
+    industry: s(r.industry) || undefined,
+    responseTime: s(r.response_time) || undefined,
+    joinedAt: s(r.created_at) || undefined,
+  };
+}
+
+/** Path to a person's profile page (own profile → /profile). */
+export function profilePath(opts: {
+  id?: string | null;
+  name?: string | null;
+  handle?: string | null;
+  selfId?: string | null;
+  selfName?: string | null;
+}): string {
+  const selfId = opts.selfId || null;
+  const selfName = opts.selfName || null;
+  if (selfId && opts.id && selfId === opts.id) return "/profile";
+  if (selfName && opts.name && slugify(selfName) === slugify(opts.name)) return "/profile";
+  if (opts.id && /^[0-9a-f-]{36}$/i.test(opts.id)) return `/profile/${opts.id}`;
+  if (opts.handle?.trim()) return `/profile/${encodeURIComponent(opts.handle.trim())}`;
+  if (opts.name?.trim()) return `/profile/${slugify(opts.name)}`;
+  return "/profile";
+}
+
+/** Load a public profile by uuid, handle, or name-slug. */
+export async function fetchPublicProfile(
+  key: string,
+): Promise<{ profile: PublicProfile | null; error?: string }> {
+  const sb = supabase;
+  if (!sb) return { profile: null, error: "Supabase is not configured" };
+  const raw = decodeURIComponent(key || "").trim();
+  if (!raw) return { profile: null, error: "Missing profile" };
+
+  // UUID
+  if (/^[0-9a-f-]{36}$/i.test(raw)) {
+    const { data, error } = await sb.from("profiles").select("*").eq("id", raw).maybeSingle();
+    if (error) return { profile: null, error: error.message };
+    if (!data) return { profile: null };
+    return { profile: mapProfile(data as Row) };
+  }
+
+  // Exact handle
+  {
+    const { data, error } = await sb.from("profiles").select("*").eq("handle", raw).maybeSingle();
+    if (!error && data) return { profile: mapProfile(data as Row) };
+  }
+
+  // Case-insensitive handle
+  {
+    const { data } = await sb
+      .from("profiles")
+      .select("*")
+      .ilike("handle", raw)
+      .limit(1)
+      .maybeSingle();
+    if (data) return { profile: mapProfile(data as Row) };
+  }
+
+  // Name slug match (e.g. "venu-kalyan" → scan recent profiles)
+  const guess = raw.replace(/-/g, " ");
+  const { data: list, error } = await sb
+    .from("profiles")
+    .select("*")
+    .or(`name.ilike.%${guess}%,handle.ilike.%${raw}%`)
+    .limit(25);
+
+  if (error) return { profile: null, error: error.message };
+  const hit = (list ?? []).find((row) => {
+    const p = mapProfile(row as Row);
+    return p.handle === raw || slugify(p.name) === raw || slugify(p.handle) === raw;
+  });
+  return { profile: hit ?? null };
+}
+
+/**
+ * Connection count + a short public sample of who they are connected with.
+ * Only `connected` edges; peers are other profile rows.
+ */
+export async function fetchPublicProfileNetwork(
+  profileId: string,
+  opts?: { limit?: number },
+): Promise<PublicProfileNetwork> {
+  const empty: PublicProfileNetwork = { connectionCount: 0, peers: [] };
+  const sb = supabase;
+  if (!sb || !profileId) return empty;
+
+  const limit = Math.min(Math.max(opts?.limit ?? 8, 1), 24);
+
+  try {
+    const { count, error: countErr } = await sb
+      .from("connections")
+      .select("id", { count: "exact", head: true })
+      .eq("state", "connected")
+      .or(`requester_id.eq.${profileId},addressee_id.eq.${profileId}`);
+
+    if (countErr) return empty;
+
+    const { data: edges } = await sb
+      .from("connections")
+      .select("requester_id, addressee_id")
+      .eq("state", "connected")
+      .or(`requester_id.eq.${profileId},addressee_id.eq.${profileId}`)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+
+    const otherIds = [
+      ...new Set(
+        (edges ?? [])
+          .map((row) => {
+            const r = row as Row;
+            const req = s(r.requester_id);
+            const add = s(r.addressee_id);
+            return req === profileId ? add : req;
+          })
+          .filter(Boolean),
+      ),
+    ];
+
+    if (!otherIds.length) {
+      return { connectionCount: count ?? 0, peers: [] };
+    }
+
+    const { data: people } = await sb
+      .from("profiles")
+      .select("id, handle, name, role, company, city, avatar_url, verified")
+      .in("id", otherIds);
+
+    const byId = new Map((people ?? []).map((p) => [s((p as Row).id), p as Row]));
+    const peers: PublicConnectionPeer[] = [];
+    for (const id of otherIds) {
+      const r = byId.get(id);
+      if (!r) continue;
+      peers.push({
+        id: s(r.id),
+        name: s(r.name, "Member"),
+        handle: s(r.handle) || slugify(s(r.name, "member")),
+        role: s(r.role),
+        company: s(r.company),
+        city: s(r.city),
+        avatarUrl: s(r.avatar_url) || undefined,
+        verified: r.verified === true,
+      });
+    }
+
+    return { connectionCount: count ?? peers.length, peers };
+  } catch {
+    return empty;
+  }
+}
+
+/** Build short factual summary bullets from profile + business signals (no invented claims). */
+export function buildPublicProfileSummary(
+  profile: PublicProfile,
+  opts?: {
+    businessCount?: number;
+    avgRating?: number | null;
+    reviewCount?: number;
+    connectionCount?: number;
+  },
+): string[] {
+  const lines: string[] = [];
+  const role = profile.role || "Business professional";
+  const where = [profile.company, profile.industry, profile.city].filter(Boolean);
+  lines.push(
+    where.length
+      ? `${role} · ${where.join(" · ")}`
+      : `${role} on Unikbiz`,
+  );
+
+  if (profile.headline?.trim()) {
+    lines.push(profile.headline.trim());
+  } else if (profile.about?.trim()) {
+    const snippet = profile.about.trim().replace(/\s+/g, " ");
+    lines.push(snippet.length > 140 ? `${snippet.slice(0, 137)}…` : snippet);
+  }
+
+  const signals: string[] = [];
+  if (opts?.businessCount && opts.businessCount > 0) {
+    signals.push(
+      opts.businessCount === 1
+        ? "1 business on Unikbiz"
+        : `${opts.businessCount} businesses on Unikbiz`,
+    );
+  }
+  if (opts?.avgRating != null && (opts.reviewCount ?? 0) > 0) {
+    signals.push(
+      `${opts.avgRating.toFixed(1)}★ avg from ${opts.reviewCount} review${opts.reviewCount === 1 ? "" : "s"}`,
+    );
+  }
+  if (opts?.connectionCount && opts.connectionCount > 0) {
+    signals.push(
+      `${opts.connectionCount.toLocaleString("en-IN")} connection${opts.connectionCount === 1 ? "" : "s"}`,
+    );
+  }
+  if (profile.availableForWork) signals.push("Open to opportunities");
+  const lookingFor = profile.lookingFor ?? [];
+  if (lookingFor.length > 0) {
+    signals.push(`Looking for: ${lookingFor.slice(0, 3).join(", ")}`);
+  }
+  if (signals.length) lines.push(signals.join(" · "));
+
+  return lines.slice(0, 4);
+}

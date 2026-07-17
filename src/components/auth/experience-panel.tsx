@@ -1,0 +1,494 @@
+"use client";
+
+import { useEffect, useId, useMemo, useState } from "react";
+import type { LucideIcon } from "lucide-react";
+import {
+  BadgeCheck,
+  Building2,
+  CalendarDays,
+  Sparkles,
+  Users,
+} from "lucide-react";
+import { Wordmark } from "@/components/layout/logo";
+import {
+  buildAuthHeroLines,
+  fetchAuthShowcase,
+  formatCount,
+  MAP_HUBS,
+  MAP_LINKS,
+  type AuthHubCard,
+  type AuthShowcase,
+  type AuthStat,
+} from "@/lib/auth-showcase";
+import { cn } from "@/lib/utils";
+
+const BRAND = "var(--color-brand, #2563EB)";
+
+const KIND_UI: Record<
+  AuthHubCard["kind"],
+  { icon: LucideIcon; iconClass: string }
+> = {
+  business: { icon: BadgeCheck, iconClass: "text-success" },
+  community: { icon: Users, iconClass: "text-community" },
+  event: { icon: CalendarDays, iconClass: "text-events" },
+  network: { icon: Sparkles, iconClass: "text-ai" },
+};
+
+function useAuthShowcase() {
+  const [data, setData] = useState<AuthShowcase | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchAuthShowcase().then((s) => {
+      if (active) setData(s);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return data;
+}
+
+function StatsRow({
+  stats,
+  loaded,
+  dense,
+}: {
+  stats: AuthStat[];
+  loaded: boolean;
+  dense?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        dense
+          ? "mt-4 grid grid-cols-4 gap-2 rounded-2xl border border-line/70 bg-card/60 p-3 backdrop-blur-md sm:p-3.5"
+          : "mt-8 grid grid-cols-2 gap-4 border-t border-line/60 pt-6 sm:grid-cols-4 xl:mt-9",
+      )}
+    >
+      {stats.map((s) => (
+        <div key={s.key} className={cn(dense && "min-w-0 text-center")}>
+          <p
+            className={cn(
+              "font-extrabold tabular-nums tracking-tight",
+              dense ? "truncate text-[13px] sm:text-sm" : "text-base xl:text-lg",
+              !loaded && "animate-pulse text-ink-3",
+            )}
+          >
+            {loaded ? formatCount(s.value) : "—"}
+          </p>
+          <p className={cn("text-ink-3", dense ? "truncate text-[9px] sm:text-[10px]" : "text-[10px]")}>
+            {s.label}
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* Map + network; hub cards only for real platform data */
+function IndiaNetwork({
+  className,
+  showLabels = true,
+  dim = false,
+  interactive = false,
+  activeId,
+  onActiveChange,
+  hubCards,
+  activeCityNames,
+}: {
+  className?: string;
+  showLabels?: boolean;
+  dim?: boolean;
+  interactive?: boolean;
+  activeId?: string | null;
+  onActiveChange?: (id: string | null) => void;
+  hubCards: AuthHubCard[];
+  /** City names that have at least one published business */
+  activeCityNames: string[];
+}) {
+  const uid = useId();
+  const cardByHub = useMemo(() => {
+    const m = new Map<string, AuthHubCard>();
+    for (const h of hubCards) {
+      if (!m.has(h.hubId)) m.set(h.hubId, h);
+    }
+    return m;
+  }, [hubCards]);
+
+  const liveHubIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const h of hubCards) set.add(h.hubId);
+    // Also mark hubs that match active city names even without a card
+    for (const city of activeCityNames) {
+      const c = city.toLowerCase();
+      for (const hub of MAP_HUBS) {
+        if (hub.aliases.some((a) => c === a || c.includes(a) || a.includes(c))) {
+          set.add(hub.id);
+        }
+      }
+    }
+    return set;
+  }, [hubCards, activeCityNames]);
+
+  const activeCard = activeId ? cardByHub.get(activeId) : null;
+  const activeHub = activeId ? MAP_HUBS.find((h) => h.id === activeId) : null;
+
+  const cardStyle =
+    activeHub && activeCard
+      ? {
+          left: `${(activeHub.x / 1000) * 100}%`,
+          top: `${(activeHub.y / 1000) * 100}%`,
+          transform:
+            activeHub.x > 520
+              ? "translate(calc(-100% - 14px), -50%)"
+              : "translate(14px, -50%)",
+        }
+      : undefined;
+
+  return (
+    <div className={cn("relative", className)}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/auth/india-map.svg"
+        alt=""
+        draggable={false}
+        className={cn(
+          "pointer-events-none h-full w-full object-contain select-none",
+          dim ? "opacity-40" : "opacity-90",
+        )}
+      />
+
+      <svg
+        viewBox="0 0 1000 1000"
+        className={cn(
+          "absolute inset-0 h-full w-full",
+          interactive ? "pointer-events-auto" : "pointer-events-none",
+        )}
+        focusable="false"
+        preserveAspectRatio="xMidYMid meet"
+        aria-hidden={!interactive}
+      >
+        <defs>
+          <filter id={`${uid}-glow`} x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="3" result="b" />
+            <feMerge>
+              <feMergeNode in="b" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        {MAP_LINKS.map(([ai, bi], k) => {
+          const a = MAP_HUBS[ai];
+          const b = MAP_HUBS[bi];
+          if (!a || !b) return null;
+          // Only draw corridors between hubs that have real activity
+          const aLive = liveHubIds.has(a.id);
+          const bLive = liveHubIds.has(b.id);
+          if (!aLive && !bLive && liveHubIds.size > 0) return null;
+          const lit = activeId && (a.id === activeId || b.id === activeId);
+          const bothLive = aLive && bLive;
+          return (
+            <line
+              key={k}
+              x1={a.x}
+              y1={a.y}
+              x2={b.x}
+              y2={b.y}
+              stroke={BRAND}
+              strokeOpacity={lit ? 0.75 : bothLive ? (dim ? 0.22 : 0.4) : dim ? 0.08 : 0.14}
+              strokeWidth={lit ? 2 : bothLive ? 1.5 : 1}
+              strokeDasharray="6 8"
+              strokeLinecap="round"
+              className="animate-dashflow pointer-events-none"
+              style={{ animationDelay: `${-(k * 0.45)}s` }}
+            />
+          );
+        })}
+
+        {MAP_HUBS.map((c, k) => {
+          const hasCard = cardByHub.has(c.id);
+          const isLive = liveHubIds.has(c.id);
+          const isActive = c.id === activeId;
+          // Hide idle pins when we have live data — only real activity shows
+          if (liveHubIds.size > 0 && !isLive && !hasCard) return null;
+          return (
+            <g
+              key={c.id}
+              className={cn(hasCard && interactive && "cursor-pointer")}
+              onMouseEnter={() => {
+                if (hasCard && interactive) onActiveChange?.(c.id);
+              }}
+              onMouseLeave={() => {
+                if (hasCard && interactive) onActiveChange?.(null);
+              }}
+              onFocus={() => {
+                if (hasCard && interactive) onActiveChange?.(c.id);
+              }}
+              onBlur={() => {
+                if (hasCard && interactive) onActiveChange?.(null);
+              }}
+              tabIndex={hasCard && interactive ? 0 : undefined}
+              role={hasCard && interactive ? "button" : undefined}
+              aria-label={
+                hasCard && interactive
+                  ? `${c.name}: ${cardByHub.get(c.id)!.title}`
+                  : undefined
+              }
+            >
+              {hasCard && interactive && (
+                <circle cx={c.x} cy={c.y} r="28" fill="transparent" />
+              )}
+              <circle
+                cx={c.x}
+                cy={c.y}
+                r={isActive ? 18 : hasCard ? 15 : 12}
+                fill="none"
+                stroke={BRAND}
+                strokeOpacity={isActive ? 0.55 : isLive ? (dim ? 0.2 : 0.32) : 0.12}
+                className="animate-ping pointer-events-none"
+                style={{
+                  animationDuration: "3.4s",
+                  animationDelay: `${-(k * 0.4)}s`,
+                  transformOrigin: `${c.x}px ${c.y}px`,
+                }}
+              />
+              <circle
+                cx={c.x}
+                cy={c.y}
+                r={isActive ? 7 : hasCard ? 6 : isLive ? 5 : 3.5}
+                fill={BRAND}
+                fillOpacity={dim ? 0.5 : isLive || hasCard ? 0.95 : 0.45}
+                className="pointer-events-none"
+                filter={isActive ? `url(#${uid}-glow)` : undefined}
+              />
+              <circle
+                cx={c.x}
+                cy={c.y}
+                r={isActive ? 2.6 : 2}
+                fill="var(--color-card, #fff)"
+                fillOpacity="0.95"
+                className="pointer-events-none"
+              />
+              {showLabels && (c.label || hasCard || isLive) && (
+                <text
+                  x={c.x + 12}
+                  y={c.y + 5}
+                  fontSize="17"
+                  fontWeight="600"
+                  fill="currentColor"
+                  className="text-ink pointer-events-none select-none"
+                  opacity={isActive ? 0.9 : isLive ? (dim ? 0.4 : 0.6) : 0.35}
+                >
+                  {c.name}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+
+      {interactive && activeCard && activeHub && cardStyle && (
+        <div
+          className="animate-fade pointer-events-none absolute z-30 w-[15.5rem] max-w-[min(15.5rem,46%)]"
+          style={cardStyle}
+        >
+          <HubCardBubble card={activeCard} city={activeHub.name} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function HubCardBubble({ card, city }: { card: AuthHubCard; city: string }) {
+  const ui = KIND_UI[card.kind];
+  const Icon = ui.icon;
+  return (
+    <div className="rounded-2xl border border-line/80 bg-card/95 p-3.5 shadow-lift backdrop-blur-md ring-1 ring-brand/15">
+      <p className="flex items-center gap-1.5 text-[12px] font-bold">
+        <Icon className={cn("size-4 shrink-0", ui.iconClass)} />
+        <span className="truncate">{card.title}</span>
+      </p>
+      <p className="mt-0.5 text-[11px] leading-snug text-ink-3">{card.sub}</p>
+      <p className="mt-2 text-[10px] font-semibold tracking-wide text-brand uppercase">
+        {city}
+      </p>
+    </div>
+  );
+}
+
+/* Desktop left panel */
+export function ExperiencePanel() {
+  const showcase = useAuthShowcase();
+  const stats = showcase?.stats ?? [
+    { key: "businesses" as const, label: "Businesses", value: 0 },
+    { key: "members" as const, label: "Members", value: 0 },
+    { key: "cities" as const, label: "Cities", value: 0 },
+    { key: "communities" as const, label: "Communities", value: 0 },
+  ];
+  const hubs = showcase?.hubs ?? [];
+  const loaded = !!showcase?.loaded;
+  const hero = useMemo(() => buildAuthHeroLines(stats), [stats]);
+
+  const [i, setI] = useState(0);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [userHovering, setUserHovering] = useState(false);
+
+  const cycleHubs = useMemo(
+    () => hubs.filter((h, idx, arr) => arr.findIndex((x) => x.hubId === h.hubId) === idx),
+    [hubs],
+  );
+
+  useEffect(() => {
+    const id = window.setInterval(() => setI((x) => (x + 1) % hero.length), 4200);
+    return () => window.clearInterval(id);
+  }, [hero.length]);
+
+  useEffect(() => {
+    if (userHovering || cycleHubs.length === 0) return;
+    let idx = 0;
+    setActiveId(cycleHubs[0]?.hubId ?? null);
+    const id = window.setInterval(() => {
+      idx = (idx + 1) % cycleHubs.length;
+      setActiveId(cycleHubs[idx]?.hubId ?? null);
+    }, 3600);
+    return () => window.clearInterval(id);
+  }, [userHovering, cycleHubs]);
+
+  function handleActiveChange(id: string | null) {
+    if (id) {
+      setUserHovering(true);
+      setActiveId(id);
+    } else {
+      setUserHovering(false);
+    }
+  }
+
+  return (
+    <aside className="relative hidden min-h-dvh basis-[58%] overflow-hidden xl:basis-[60%] lg:flex lg:flex-col">
+      <div className="absolute inset-y-[3%] right-[2%] left-[18%] z-[1] xl:left-[16%]">
+        <IndiaNetwork
+          className="h-full w-full origin-center scale-[1.06] xl:scale-[1.1]"
+          showLabels
+          interactive
+          activeId={activeId}
+          onActiveChange={handleActiveChange}
+          hubCards={hubs}
+          activeCityNames={showcase?.activeCities ?? []}
+        />
+      </div>
+
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-y-0 right-0 z-[2] w-10 bg-gradient-to-l from-bg/40 to-transparent"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-y-0 left-0 z-[2] w-16 bg-gradient-to-r from-bg/50 to-transparent"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-[52%] bg-gradient-to-t from-bg via-bg/80 to-transparent"
+      />
+
+      <div className="relative z-10 flex flex-1 flex-col p-8 xl:p-12">
+        <Wordmark />
+        <div className="mt-auto mb-12 max-w-[min(100%,18rem)] xl:mb-16 xl:max-w-sm">
+          <div key={i} className="animate-fade">
+            <h2 className="text-3xl leading-tight font-extrabold tracking-tight xl:text-4xl">
+              {hero[i]?.title}
+            </h2>
+            <p className="mt-3 text-[14px] leading-relaxed text-ink-2 xl:text-[15px]">
+              {hero[i]?.sub}
+            </p>
+          </div>
+          <div className="mt-5 flex gap-1.5">
+            {hero.map((_, d) => (
+              <span
+                key={d}
+                className={cn(
+                  "h-1 rounded-full transition-all duration-300",
+                  d === i ? "w-6 bg-brand" : "w-1.5 bg-ink-3/30",
+                )}
+              />
+            ))}
+          </div>
+          <StatsRow stats={stats} loaded={loaded} />
+          {loaded && hubs.length === 0 && (
+            <p className="mt-3 flex items-center gap-1.5 text-[11px] text-ink-3">
+              <Building2 className="size-3.5" />
+              Live map updates as businesses publish on Unikbiz.
+            </p>
+          )}
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+export function MobileAuthHero() {
+  const showcase = useAuthShowcase();
+  const stats = showcase?.stats ?? [
+    { key: "businesses" as const, label: "Businesses", value: 0 },
+    { key: "members" as const, label: "Members", value: 0 },
+    { key: "cities" as const, label: "Cities", value: 0 },
+    { key: "communities" as const, label: "Communities", value: 0 },
+  ];
+  const loaded = !!showcase?.loaded;
+  const hero = useMemo(() => buildAuthHeroLines(stats), [stats]);
+  const [i, setI] = useState(0);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setI((x) => (x + 1) % hero.length), 4200);
+    return () => window.clearInterval(id);
+  }, [hero.length]);
+
+  return (
+    <div className="relative mb-5 w-full lg:hidden">
+      <div className="flex items-center justify-between gap-3">
+        <Wordmark />
+        <span className="rounded-full border border-line/80 bg-card/70 px-2.5 py-1 text-[10px] font-semibold text-ink-3 backdrop-blur-sm">
+          India · Business OS
+        </span>
+      </div>
+      <div key={i} className="animate-fade mt-4">
+        <h2 className="text-[22px] leading-snug font-extrabold tracking-tight sm:text-[26px]">
+          {hero[i]?.title}
+        </h2>
+        <p className="mt-1.5 max-w-md text-[13px] leading-relaxed text-ink-2 sm:text-[14px]">
+          {hero[i]?.sub}
+        </p>
+      </div>
+      <div className="mt-3 flex gap-1.5">
+        {hero.map((_, d) => (
+          <span
+            key={d}
+            className={cn(
+              "h-1 rounded-full transition-all duration-300",
+              d === i ? "w-5 bg-brand" : "w-1.5 bg-ink-3/30",
+            )}
+          />
+        ))}
+      </div>
+      <StatsRow stats={stats} loaded={loaded} dense />
+    </div>
+  );
+}
+
+export function MobileMapWatermark() {
+  const showcase = useAuthShowcase();
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden lg:hidden">
+      <IndiaNetwork
+        className="absolute top-1/2 left-1/2 h-[min(100vh,720px)] w-[min(110vw,560px)] -translate-x-1/2 -translate-y-[42%] scale-110"
+        showLabels={false}
+        dim
+        hubCards={showcase?.hubs ?? []}
+        activeCityNames={showcase?.activeCities ?? []}
+      />
+      <div className="absolute inset-0 bg-gradient-to-b from-bg/35 via-bg/72 to-bg" />
+    </div>
+  );
+}

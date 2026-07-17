@@ -1,0 +1,92 @@
+import type { LucideIcon } from "lucide-react";
+import {
+  BarChart3,
+  Bell,
+  Blocks,
+  Building2,
+  CalendarDays,
+  ClipboardList,
+  Contact,
+  Database,
+  FileText,
+  Gift,
+  GraduationCap,
+  HardDrive,
+  Search,
+  LayoutDashboard,
+  LifeBuoy,
+  Megaphone,
+  ScrollText,
+  ShieldAlert,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Store,
+  GalleryHorizontalEnd,
+  ToggleRight,
+  UserCog,
+  Users,
+  UsersRound,
+  Wallet,
+} from "lucide-react";
+
+export type AdminNavItem = { slug: string; label: string; icon: LucideIcon };
+export type AdminNavGroup = { label: string; items: AdminNavItem[] };
+
+/* slug "" === /admin (Overview). Everything else is /admin/<slug>. */
+export const ADMIN_NAV: AdminNavGroup[] = [
+  {
+    label: "Platform",
+    items: [
+      { slug: "", label: "Overview", icon: LayoutDashboard },
+      { slug: "users", label: "Users", icon: Users },
+      { slug: "businesses", label: "Businesses", icon: Building2 },
+      { slug: "marketplace", label: "Marketplace", icon: Store },
+      { slug: "communities", label: "Communities", icon: UsersRound },
+      { slug: "learning", label: "Learning", icon: GraduationCap },
+      { slug: "events", label: "Events", icon: CalendarDays },
+    ],
+  },
+  {
+    label: "Trust & Ops",
+    items: [
+      { slug: "moderation", label: "Moderation", icon: ShieldAlert },
+      { slug: "crm", label: "CRM", icon: Contact },
+      { slug: "support", label: "Support", icon: LifeBuoy },
+      { slug: "security", label: "Security", icon: ShieldCheck },
+      { slug: "staff", label: "Staff & roles", icon: UserCog },
+      { slug: "logs", label: "Audit Logs", icon: ScrollText },
+    ],
+  },
+  {
+    label: "Growth",
+    items: [
+      { slug: "analytics", label: "Analytics", icon: BarChart3 },
+      { slug: "ai", label: "AI", icon: Sparkles },
+      { slug: "communications", label: "Communications", icon: Megaphone },
+      { slug: "finance", label: "Monetization", icon: Wallet },
+      { slug: "referrals", label: "Invite & earn", icon: Gift },
+      { slug: "notifications", label: "Notifications", icon: Bell },
+    ],
+  },
+  {
+    label: "Config",
+    items: [
+      { slug: "mobile", label: "Mobile App", icon: Smartphone },
+      { slug: "feed-promo", label: "Feed showcase", icon: GalleryHorizontalEnd },
+      { slug: "flags", label: "Feature Flags", icon: ToggleRight },
+      { slug: "database", label: "Database", icon: Database },
+      { slug: "storage", label: "Storage", icon: HardDrive },
+      { slug: "cms", label: "CMS", icon: FileText },
+      { slug: "seo", label: "SEO & AI discovery", icon: Search },
+      { slug: "reports", label: "Reports", icon: ClipboardList },
+      { slug: "integrations", label: "API & Integrations", icon: Blocks },
+    ],
+  },
+];
+
+export const ADMIN_ITEMS: AdminNavItem[] = ADMIN_NAV.flatMap((g) => g.items);
+
+export function adminItem(slug: string): AdminNavItem {
+  return ADMIN_ITEMS.find((i) => i.slug === slug) ?? ADMIN_ITEMS[0];
+}

@@ -1,0 +1,310 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Check, CheckCircle2, Landmark, ShieldCheck, Smartphone, Tag, Wallet, X } from "lucide-react";
+import { Modal } from "@/components/ui/modal";
+import { btn } from "@/components/ui/button";
+import {
+  completeCheckout,
+  dbPlanToUi,
+  listGateways,
+  listPlans,
+  validateCoupon,
+} from "@/lib/monetization";
+import { setPlan, toast, useStore } from "@/lib/store";
+import {
+  applyCoupon,
+  chargeFor,
+  couponLabel,
+  getPlan,
+  priceFor,
+  withPrices,
+  type BillingCycle,
+  type Coupon,
+  type Plan,
+  type PlanId,
+} from "@/lib/plans";
+import { cn } from "@/lib/utils";
+
+const METHODS = [
+  { label: "UPI", icon: Smartphone },
+  { label: "Card", icon: ShieldCheck },
+  { label: "Net Banking", icon: Landmark },
+  { label: "Wallets", icon: Wallet },
+];
+
+export function CheckoutModal({
+  open,
+  onClose,
+  planId,
+  cycle,
+}: {
+  open: boolean;
+  onClose: () => void;
+  planId: PlanId | null;
+  cycle: BillingCycle;
+}) {
+  const [method, setMethod] = useState(0);
+  const [done, setDone] = useState(false);
+  const [code, setCode] = useState("");
+  const [coupon, setCoupon] = useState<(Coupon & { id?: string }) | null>(null);
+  const [paying, setPaying] = useState(false);
+  const [gatewayVendor, setGatewayVendor] = useState<string | null>(null);
+  const [livePlan, setLivePlan] = useState<Plan | null>(null);
+  const planPrices = useStore((s) => s.planPrices);
+  const authUser = useStore((s) => s.authUser);
+
+  useEffect(() => {
+    if (!open) return;
+    void listGateways().then(({ data }) => {
+      const def = data.find((g) => g.is_default && g.enabled) || data.find((g) => g.enabled);
+      setGatewayVendor(def?.vendor ?? "manual");
+    });
+    if (planId) {
+      void listPlans(false).then(({ data }) => {
+        const row = data.find((p) => p.key === planId);
+        setLivePlan(row ? dbPlanToUi(row) : null);
+      });
+    }
+  }, [open, planId]);
+
+  if (!planId) return null;
+  const plan = livePlan ?? withPrices(getPlan(planId), planPrices);
+  const price = priceFor(plan, cycle);
+  const charge = chargeFor(plan, cycle) ?? 0;
+  const total = coupon ? applyCoupon(charge, coupon) : charge;
+  const discount = charge - total;
+
+  function close() {
+    onClose();
+    window.setTimeout(() => {
+      setDone(false);
+      setCoupon(null);
+      setCode("");
+      setPaying(false);
+    }, 200);
+  }
+
+  async function applyCode() {
+    if (!code.trim()) return;
+    const res = await validateCoupon({
+      code,
+      planKey: plan.id,
+      amount: charge,
+      userId: authUser?.id,
+      email: authUser?.email,
+    });
+    if (!res.ok) {
+      toast(res.error, "danger");
+      return;
+    }
+    const c: Coupon & { id?: string } = {
+      id: res.coupon.id,
+      code: res.coupon.code,
+      kind: res.coupon.kind,
+      value: res.coupon.value,
+      appliesTo: (res.coupon.applies_to === "all" ? "all" : res.coupon.applies_to) as PlanId | "all",
+      active: res.coupon.active,
+      uses: res.coupon.uses,
+      maxUses: res.coupon.max_uses,
+      expiry: res.coupon.expires_at || "No expiry",
+    };
+    setCoupon(c);
+    toast(`Coupon ${c.code} applied — ${couponLabel(c)}`, "success");
+  }
+
+  async function pay() {
+    if (!authUser?.id) {
+      toast("Sign in to subscribe", "info");
+      return;
+    }
+    if (plan.monthly === null) {
+      toast("Contact sales for Enterprise", "info");
+      return;
+    }
+    setPaying(true);
+    const { error } = await completeCheckout({
+      planKey: plan.id,
+      cycle,
+      amount: total,
+      discount,
+      listAmount: charge,
+      couponCode: coupon?.code,
+      couponId: coupon?.id,
+      method: METHODS[method]?.label || "UPI",
+      gatewayVendor,
+    });
+    setPaying(false);
+    if (error) {
+      toast(error, "danger");
+      return;
+    }
+    setPlan(plan.id, cycle);
+    setDone(true);
+    // After paid subscription, resume personalization if they skipped signup steps
+    void import("@/lib/onboarding").then(async ({ needsPersonalization }) => {
+      const need = await needsPersonalization(authUser.id);
+      if (need) {
+        // Let success UI show briefly, then guide into personalization
+        window.setTimeout(() => {
+          try {
+            window.location.assign("/onboarding?after_payment=1");
+          } catch {
+            /* ignore */
+          }
+        }, 900);
+      }
+    });
+  }
+
+  return (
+    <Modal open={open} onClose={close} title={done ? undefined : `Upgrade to ${plan.name}`} sub={done ? undefined : plan.tagline}>
+      {done ? (
+        <div className="flex flex-col items-center gap-3 py-6 text-center">
+          <span className="flex size-14 items-center justify-center rounded-2xl bg-success/10 text-success">
+            <CheckCircle2 className="size-8" />
+          </span>
+          <p className="text-base font-extrabold">You&apos;re on {plan.name} 🎉</p>
+          <p className="max-w-xs text-sm text-ink-3">
+            Subscription is active. Payment recorded
+            {gatewayVendor ? ` via ${gatewayVendor}` : ""}. Manage anytime in Billing.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              void import("@/lib/onboarding").then(async ({ needsPersonalization }) => {
+                const need = await needsPersonalization(authUser?.id);
+                if (need) window.location.assign("/onboarding?after_payment=1");
+              });
+            }}
+            className={btn("primary", "md", "mt-1")}
+          >
+            Personalize experience
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-line bg-card-2 p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-bold">{plan.name}</p>
+                <p className="text-[11px] text-ink-3">{price.sub}</p>
+              </div>
+              <p className="text-lg font-extrabold">
+                ₹{price.amount?.toLocaleString("en-IN")}
+                <span className="text-xs font-medium text-ink-3">{price.per}</span>
+              </p>
+            </div>
+            <ul className="mt-3 space-y-1.5 border-t border-line pt-3">
+              {plan.highlights.slice(0, 4).map((h) => (
+                <li key={h} className="flex items-center gap-2 text-[13px] text-ink-2">
+                  <Check className="size-3.5 shrink-0 text-success" /> {h}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div>
+            <p className="mb-1.5 text-xs font-semibold text-ink-2">Payment method</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {METHODS.map((m, i) => {
+                const Icon = m.icon;
+                return (
+                  <button
+                    key={m.label}
+                    type="button"
+                    onClick={() => setMethod(i)}
+                    className={cn(
+                      "flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-[12px] font-semibold transition",
+                      method === i ? "border-brand bg-brand/5 text-brand" : "border-line hover:bg-card-2",
+                    )}
+                  >
+                    <Icon className="size-4" /> {m.label}
+                  </button>
+                );
+              })}
+            </div>
+            {gatewayVendor && (
+              <p className="mt-1.5 text-[11px] text-ink-3">
+                Processor: <span className="font-semibold capitalize">{gatewayVendor}</span>
+              </p>
+            )}
+          </div>
+
+          <div>
+            <p className="mb-1.5 text-xs font-semibold text-ink-2">Have a coupon?</p>
+            {coupon ? (
+              <div className="flex items-center gap-2 rounded-xl border border-success/30 bg-success/5 px-3 py-2">
+                <Tag className="size-4 text-success" />
+                <span className="flex-1 text-[13px] font-semibold text-success">
+                  {coupon.code} · {couponLabel(coupon)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCoupon(null);
+                    setCode("");
+                  }}
+                  aria-label="Remove coupon"
+                  className="text-ink-3 hover:text-ink"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <input
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.toUpperCase())}
+                  onKeyDown={(e) => e.key === "Enter" && code.trim() && void applyCode()}
+                  placeholder="Enter coupon code"
+                  className="input flex-1 uppercase"
+                />
+                <button
+                  type="button"
+                  onClick={() => void applyCode()}
+                  disabled={!code.trim()}
+                  className={btn("soft", "md", "disabled:opacity-40")}
+                >
+                  Apply
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-1 rounded-xl bg-card-2 p-3 text-[13px]">
+            <div className="flex justify-between text-ink-2">
+              <span>
+                {plan.name} · {cycle}
+              </span>
+              <span>₹{charge.toLocaleString("en-IN")}</span>
+            </div>
+            {coupon && (
+              <div className="flex justify-between text-success">
+                <span>Coupon {coupon.code}</span>
+                <span>−₹{discount.toLocaleString("en-IN")}</span>
+              </div>
+            )}
+            <div className="flex justify-between border-t border-line pt-2 text-base font-extrabold">
+              <span>Total</span>
+              <span>₹{total.toLocaleString("en-IN")}</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={paying}
+            onClick={() => void pay()}
+            className={btn("primary", "md", "w-full")}
+          >
+            {paying ? "Processing…" : `Pay ₹${total.toLocaleString("en-IN")}`}
+          </button>
+          <p className="text-center text-[10px] text-ink-3">
+            Secure checkout · GST invoice · Cancel anytime from Billing
+          </p>
+        </div>
+      )}
+    </Modal>
+  );
+}

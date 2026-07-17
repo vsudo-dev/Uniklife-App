@@ -1,0 +1,1373 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { Image } from "expo-image";
+import { Ionicons } from "@expo/vector-icons";
+import { router, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Avatar } from "@/components/avatar";
+import {
+  communityPathSlug,
+  deleteCommunityRemote,
+  fetchCommunityBySlug,
+  fetchCommunityMembers,
+  toggleJoinCommunity,
+  updateCommunityRemote,
+  type Community,
+  type CommunityMember,
+} from "@/lib/communities";
+import {
+  addCommunityMember,
+  communityRelTime,
+  createDiscussion,
+  ensureGeneralChannel,
+  listChannelMessages,
+  listDiscussions,
+  removeCommunityMember,
+  searchProfiles,
+  sendChannelMessage,
+  type CommunityChatMessage,
+  type CommunityDiscussion,
+} from "@/lib/community-ops";
+import { useSession } from "@/providers/session-provider";
+import { colors } from "@/lib/theme";
+
+type TabId = "feed" | "chat" | "discussions" | "members" | "about";
+
+const TABS: { id: TabId; label: string }[] = [
+  { id: "feed", label: "Feed" },
+  { id: "chat", label: "Group chat" },
+  { id: "discussions", label: "Discussions" },
+  { id: "members", label: "Members" },
+  { id: "about", label: "About" },
+];
+
+export default function CommunityDetail() {
+  const { slug } = useLocalSearchParams<{ slug: string }>();
+  const insets = useSafeAreaInsets();
+  const { session } = useSession();
+  const myId = session?.user?.id ?? null;
+  const myName =
+    (session?.user?.user_metadata?.name as string | undefined) ||
+    session?.user?.email?.split("@")[0] ||
+    "You";
+
+  const [community, setCommunity] = useState<Community | null>(null);
+  const [members, setMembers] = useState<CommunityMember[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<TabId>("feed");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [joining, setJoining] = useState(false);
+
+  const isUuid = !!community && /^[0-9a-f-]{36}$/i.test(community.id);
+  const isOwner =
+    !!myId &&
+    !!community &&
+    (community.ownerId === myId ||
+      members.some((m) => m.userId === myId && (m.role === "owner" || m.role === "admin")));
+  const isMember =
+    !!community?.joined ||
+    isOwner ||
+    members.some((m) => m.userId === myId);
+  const canManage =
+    isOwner ||
+    members.some((m) => m.userId === myId && ["owner", "admin", "moderator"].includes(m.role));
+
+  const load = useCallback(async () => {
+    if (!slug) return;
+    setLoading(true);
+    const c = await fetchCommunityBySlug(String(slug));
+    setCommunity(c);
+    if (c) {
+      const m = await fetchCommunityMembers(c.id);
+      setMembers(m);
+    }
+    setLoading(false);
+  }, [slug]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function onJoinToggle() {
+    if (!community) return;
+    setJoining(true);
+    const res = await toggleJoinCommunity(community.id, !!community.joined);
+    setJoining(false);
+    if (res.error) return Alert.alert("Could not update", res.error);
+    setCommunity({ ...community, joined: res.joined });
+    const m = await fetchCommunityMembers(community.id);
+    setMembers(m);
+  }
+
+  async function onShare() {
+    if (!community) return;
+    try {
+      await Share.share({
+        message: `Join ${community.name} on Unikbiz`,
+        title: community.name,
+      });
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function onDelete() {
+    if (!community) return;
+    Alert.alert("Delete community?", "This cannot be undone.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: async () => {
+          const res = await deleteCommunityRemote(community.id);
+          if (res.error) Alert.alert("Could not delete", res.error);
+          else router.replace("/communities");
+        },
+      },
+    ]);
+  }
+
+  if (loading) {
+    return (
+      <View style={[s.page, s.center]}>
+        <ActivityIndicator color={colors.blue} size="large" />
+      </View>
+    );
+  }
+
+  if (!community) {
+    return (
+      <View style={[s.page, s.center, { padding: 24 }]}>
+        <Text style={s.missingTitle}>Community not found</Text>
+        <Pressable onPress={() => router.replace("/communities")} style={s.primaryBtn}>
+          <Text style={s.primaryBtnText}>Back to communities</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const membership = community.membership ?? "Public";
+  const memberCount = members.length || community.memberCount || 0;
+
+  return (
+    <View style={[s.page, { paddingTop: Math.max(insets.top, 6) }]}>
+      {/* Nav */}
+      <View style={s.nav}>
+        <Pressable onPress={() => router.back()} style={s.navBtn} hitSlop={8}>
+          <Ionicons name="chevron-back" size={22} color={colors.text} />
+        </Pressable>
+        <Text style={s.navTitle} numberOfLines={1}>
+          {community.name}
+        </Text>
+        <Pressable onPress={() => setMenuOpen(true)} style={s.navBtn} hitSlop={8}>
+          <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
+        </Pressable>
+      </View>
+
+      <ScrollView
+        stickyHeaderIndices={[1]}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 28 + insets.bottom }}
+      >
+        {/* Hero */}
+        <View style={s.heroCard}>
+          {community.coverUrl ? (
+            <Image source={{ uri: community.coverUrl }} style={s.cover} contentFit="cover" />
+          ) : (
+            <View style={[s.cover, { backgroundColor: community.accent + "44" }]} />
+          )}
+          <View style={s.heroBody}>
+            <View style={s.avatarRow}>
+              <View style={s.avatarRing}>
+                <Avatar name={community.name} uri={community.avatarUrl} size={72} />
+              </View>
+              <View style={s.actions}>
+                {!isOwner ? (
+                  <Pressable
+                    onPress={() => void onJoinToggle()}
+                    disabled={joining}
+                    style={[s.actionBtn, community.joined ? s.actionSoft : s.actionPrimary]}
+                  >
+                    <Ionicons
+                      name={community.joined ? "exit-outline" : "person-add-outline"}
+                      size={15}
+                      color={community.joined ? colors.text : "#fff"}
+                    />
+                    <Text style={[s.actionText, community.joined ? { color: colors.text } : { color: "#fff" }]}>
+                      {joining ? "…" : community.joined ? "Leave" : "Join"}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {canManage ? (
+                  <Pressable onPress={() => setAddOpen(true)} style={[s.actionBtn, s.actionSoft]}>
+                    <Ionicons name="person-add-outline" size={15} color={colors.text} />
+                    <Text style={[s.actionText, { color: colors.text }]}>Add</Text>
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  onPress={() => router.push("/(tabs)/create")}
+                  style={[s.actionBtn, s.actionPrimary]}
+                >
+                  <Ionicons name="create-outline" size={15} color="#fff" />
+                  <Text style={[s.actionText, { color: "#fff" }]}>Post</Text>
+                </Pressable>
+              </View>
+            </View>
+
+            <View style={s.nameRow}>
+              <Text style={s.name}>{community.name}</Text>
+              {isOwner ? (
+                <View style={s.ownerChip}>
+                  <Text style={s.ownerChipText}>Owner</Text>
+                </View>
+              ) : null}
+            </View>
+            <View style={s.metaRow}>
+              <Meta icon="people-outline" text={`${memberCount} members`} highlight />
+              <Meta
+                icon={membership === "Public" ? "globe-outline" : "lock-closed-outline"}
+                text={`${community.type ?? "Community"} · ${membership}`}
+              />
+              {community.location ? <Meta icon="location-outline" text={community.location} /> : null}
+            </View>
+            {community.blurb ? <Text style={s.blurb}>{community.blurb}</Text> : null}
+
+            <View style={s.stats}>
+              <Stat label="Members" value={String(memberCount || community.members || "0")} />
+              <Stat label="Category" value={community.category || "—"} />
+              <Stat label="Type" value={community.type || "—"} />
+              <Stat label="Access" value={membership} />
+            </View>
+          </View>
+        </View>
+
+        {/* Sticky tabs */}
+        <View style={s.tabBar}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabRow}>
+            {TABS.map((t) => {
+              const on = tab === t.id;
+              const badge =
+                t.id === "members"
+                  ? members.length || undefined
+                  : undefined;
+              return (
+                <Pressable
+                  key={t.id}
+                  onPress={() => setTab(t.id)}
+                  style={[s.tab, on && s.tabOn]}
+                >
+                  <Text style={[s.tabText, on && s.tabTextOn]}>{t.label}</Text>
+                  {badge ? (
+                    <View style={s.badge}>
+                      <Text style={s.badgeText}>{badge}</Text>
+                    </View>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+
+        <View style={s.tabBody}>
+          {tab === "feed" && (
+            <FeedTab communityName={community.name} isMember={isMember} />
+          )}
+          {tab === "chat" && (
+            <ChatTab
+              communityId={community.id}
+              isUuid={isUuid}
+              canChat={isMember}
+              myId={myId}
+              myName={myName}
+              onNeedJoin={() => void onJoinToggle()}
+            />
+          )}
+          {tab === "discussions" && (
+            <DiscussionsTab
+              communityId={community.id}
+              isUuid={isUuid}
+              myId={myId}
+              canPost={isMember}
+            />
+          )}
+          {tab === "members" && (
+            <MembersTab
+              members={members}
+              canManage={canManage}
+              myId={myId}
+              communityId={community.id}
+              onAdd={() => setAddOpen(true)}
+              onChanged={async () => setMembers(await fetchCommunityMembers(community.id))}
+            />
+          )}
+          {tab === "about" && (
+            <AboutTab
+              community={community}
+              membership={membership}
+              isOwner={isOwner}
+              isMember={isMember}
+              memberCount={memberCount}
+              onEdit={() => setEditOpen(true)}
+              onDelete={() => void onDelete()}
+              onLeave={() => void onJoinToggle()}
+            />
+          )}
+        </View>
+      </ScrollView>
+
+      {/* More menu */}
+      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+        <Pressable style={s.menuBackdrop} onPress={() => setMenuOpen(false)}>
+          <View style={s.menuCard}>
+            {isOwner ? (
+              <MenuItem
+                icon="pencil-outline"
+                label="Edit community"
+                onPress={() => {
+                  setMenuOpen(false);
+                  setEditOpen(true);
+                }}
+              />
+            ) : null}
+            <MenuItem
+              icon="link-outline"
+              label="Copy invite link"
+              onPress={() => {
+                setMenuOpen(false);
+                void Share.share({
+                  message: `https://unikbiz.app/community/${communityPathSlug(community)}`,
+                });
+              }}
+            />
+            <MenuItem
+              icon="share-outline"
+              label="Share"
+              onPress={() => {
+                setMenuOpen(false);
+                void onShare();
+              }}
+            />
+            {isOwner ? (
+              <MenuItem
+                icon="trash-outline"
+                label="Delete community"
+                danger
+                onPress={() => {
+                  setMenuOpen(false);
+                  void onDelete();
+                }}
+              />
+            ) : null}
+            <MenuItem icon="close" label="Cancel" onPress={() => setMenuOpen(false)} muted />
+          </View>
+        </Pressable>
+      </Modal>
+
+      <EditModal
+        open={editOpen}
+        community={community}
+        onClose={() => setEditOpen(false)}
+        onSaved={(patch) => {
+          setCommunity({ ...community, ...patch });
+          setEditOpen(false);
+        }}
+      />
+
+      <AddMembersModal
+        open={addOpen}
+        communityId={community.id}
+        existingIds={new Set(members.map((m) => m.userId))}
+        onClose={() => setAddOpen(false)}
+        onAdded={async () => {
+          setMembers(await fetchCommunityMembers(community.id));
+          setAddOpen(false);
+        }}
+      />
+    </View>
+  );
+}
+
+/* ----------------------------- Sub-views -------------------------------- */
+
+function Meta({ icon, text, highlight }: { icon: keyof typeof Ionicons.glyphMap; text: string; highlight?: boolean }) {
+  return (
+    <View style={s.metaItem}>
+      <Ionicons name={icon} size={13} color={highlight ? "#0E9F6E" : colors.muted} />
+      <Text style={[s.metaText, highlight && { color: "#0E9F6E", fontWeight: "800" }]}>{text}</Text>
+    </View>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={s.stat}>
+      <Text style={s.statValue} numberOfLines={1}>
+        {value}
+      </Text>
+      <Text style={s.statLabel}>{label}</Text>
+    </View>
+  );
+}
+
+function MenuItem({
+  icon,
+  label,
+  onPress,
+  danger,
+  muted,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  danger?: boolean;
+  muted?: boolean;
+}) {
+  return (
+    <Pressable onPress={onPress} style={s.menuItem}>
+      <Ionicons name={icon} size={18} color={danger ? colors.danger : muted ? colors.muted : colors.text} />
+      <Text style={[s.menuItemText, danger && { color: colors.danger }, muted && { color: colors.muted }]}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function FeedTab({ communityName, isMember }: { communityName: string; isMember: boolean }) {
+  return (
+    <View style={s.panel}>
+      <Pressable
+        onPress={() => router.push("/(tabs)/create")}
+        style={s.composer}
+      >
+        <Avatar name="You" size={36} />
+        <Text style={s.composerText}>Share an update with {communityName}…</Text>
+        <Ionicons name="image-outline" size={20} color={colors.green} />
+      </Pressable>
+      <View style={s.emptyPanel}>
+        <Ionicons name="newspaper-outline" size={28} color={colors.muted} />
+        <Text style={s.emptyPanelTitle}>Community feed</Text>
+        <Text style={s.emptyPanelCopy}>
+          {isMember
+            ? "Posts that mention this community appear here. Share an update from Create."
+            : "Join this community to post and see member updates."}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function ChatTab({
+  communityId,
+  isUuid,
+  canChat,
+  myId,
+  myName,
+  onNeedJoin,
+}: {
+  communityId: string;
+  isUuid: boolean;
+  canChat: boolean;
+  myId: string | null;
+  myName: string;
+  onNeedJoin: () => void;
+}) {
+  const [messages, setMessages] = useState<CommunityChatMessage[]>([]);
+  const [channelId, setChannelId] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!isUuid) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    const ch = await ensureGeneralChannel(communityId);
+    setChannelId(ch?.id ?? null);
+    if (ch) setMessages(await listChannelMessages(ch.id, myId));
+    setLoading(false);
+  }, [communityId, isUuid, myId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function send() {
+    if (!channelId || !myId || !text.trim()) return;
+    if (!canChat) return onNeedJoin();
+    setSending(true);
+    const body = text.trim();
+    setText("");
+    const optimistic: CommunityChatMessage = {
+      id: `tmp_${Date.now()}`,
+      channelId,
+      authorId: myId,
+      authorName: myName,
+      text: body,
+      createdAt: new Date().toISOString(),
+      mine: true,
+    };
+    setMessages((m) => [...m, optimistic]);
+    const res = await sendChannelMessage(channelId, myId, body);
+    setSending(false);
+    if (res.error) {
+      setMessages((m) => m.filter((x) => x.id !== optimistic.id));
+      Alert.alert("Could not send", res.error);
+      return;
+    }
+    if (res.id) {
+      setMessages((m) => m.map((x) => (x.id === optimistic.id ? { ...x, id: res.id! } : x)));
+    }
+  }
+
+  if (!canChat) {
+    return (
+      <View style={s.emptyPanel}>
+        <Ionicons name="chatbubbles-outline" size={28} color={colors.muted} />
+        <Text style={s.emptyPanelTitle}>Members only</Text>
+        <Text style={s.emptyPanelCopy}>Join this community to use group chat.</Text>
+        <Pressable onPress={onNeedJoin} style={s.primaryBtn}>
+          <Text style={s.primaryBtnText}>Join community</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  if (loading) return <ActivityIndicator color={colors.blue} style={{ marginTop: 24 }} />;
+
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ minHeight: 360 }}>
+      <View style={s.chatBox}>
+        <FlatList
+          data={messages}
+          keyExtractor={(m) => m.id}
+          style={{ maxHeight: 320 }}
+          contentContainerStyle={{ padding: 12, gap: 8 }}
+          ListEmptyComponent={
+            <Text style={s.chatEmpty}>No messages yet — say hello to the group.</Text>
+          }
+          renderItem={({ item }) => (
+            <View style={[s.bubble, item.mine ? s.bubbleMine : s.bubbleOther]}>
+              {!item.mine ? <Text style={s.bubbleAuthor}>{item.authorName}</Text> : null}
+              <Text style={[s.bubbleText, item.mine && { color: "#fff" }]}>{item.text}</Text>
+              <Text style={[s.bubbleTime, item.mine && { color: "rgba(255,255,255,0.7)" }]}>
+                {communityRelTime(item.createdAt)}
+              </Text>
+            </View>
+          )}
+        />
+        <View style={s.chatComposer}>
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            placeholder="Message the group…"
+            placeholderTextColor={colors.muted}
+            style={s.chatInput}
+            onSubmitEditing={() => void send()}
+          />
+          <Pressable onPress={() => void send()} disabled={sending || !text.trim()} style={s.sendBtn}>
+            <Ionicons name="send" size={18} color="#fff" />
+          </Pressable>
+        </View>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+function DiscussionsTab({
+  communityId,
+  isUuid,
+  myId,
+  canPost,
+}: {
+  communityId: string;
+  isUuid: boolean;
+  myId: string | null;
+  canPost: boolean;
+}) {
+  const [items, setItems] = useState<CommunityDiscussion[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [compose, setCompose] = useState(false);
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!isUuid) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setItems(await listDiscussions(communityId));
+    setLoading(false);
+  }, [communityId, isUuid]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function post() {
+    if (!myId) return Alert.alert("Sign in required");
+    setSaving(true);
+    const res = await createDiscussion({ communityId, authorId: myId, title, body });
+    setSaving(false);
+    if (res.error) return Alert.alert("Could not post", res.error);
+    setCompose(false);
+    setTitle("");
+    setBody("");
+    await load();
+  }
+
+  return (
+    <View style={s.panel}>
+      <View style={s.panelHead}>
+        <Text style={s.panelTitle}>Discussions</Text>
+        {canPost ? (
+          <Pressable onPress={() => setCompose(true)} style={s.smallPrimary}>
+            <Ionicons name="add" size={16} color="#fff" />
+            <Text style={s.smallPrimaryText}>Start thread</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {loading ? (
+        <ActivityIndicator color={colors.blue} />
+      ) : items.length === 0 ? (
+        <View style={s.emptyPanel}>
+          <Text style={s.emptyPanelTitle}>No threads yet</Text>
+          <Text style={s.emptyPanelCopy}>Start a discussion for the group.</Text>
+        </View>
+      ) : (
+        items.map((d) => (
+          <View key={d.id} style={s.discRow}>
+            <View style={s.discTag}>
+              <Text style={s.discTagText}>{d.tag || "Open"}</Text>
+            </View>
+            <Text style={s.discTitle}>{d.title}</Text>
+            {d.body ? (
+              <Text style={s.discBody} numberOfLines={2}>
+                {d.body}
+              </Text>
+            ) : null}
+            <Text style={s.discMeta}>
+              {d.authorName} · {d.replyCount} replies · {communityRelTime(d.createdAt)}
+            </Text>
+          </View>
+        ))
+      )}
+
+      <Modal visible={compose} transparent animationType="slide" onRequestClose={() => setCompose(false)}>
+        <View style={s.modalBackdrop}>
+          <View style={s.modalSheet}>
+            <Text style={s.modalTitle}>Start a thread</Text>
+            <TextInput
+              value={title}
+              onChangeText={setTitle}
+              placeholder="Title"
+              placeholderTextColor={colors.muted}
+              style={s.field}
+            />
+            <TextInput
+              value={body}
+              onChangeText={setBody}
+              placeholder="What do you want to discuss?"
+              placeholderTextColor={colors.muted}
+              multiline
+              style={[s.field, { minHeight: 100, textAlignVertical: "top" }]}
+            />
+            <View style={s.modalRow}>
+              <Pressable onPress={() => setCompose(false)} style={s.modalCancel}>
+                <Text style={s.modalCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => void post()}
+                disabled={saving || !title.trim()}
+                style={[s.modalSave, (!title.trim() || saving) && { opacity: 0.5 }]}
+              >
+                <Text style={s.modalSaveText}>{saving ? "Posting…" : "Post"}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+function MembersTab({
+  members,
+  canManage,
+  myId,
+  communityId,
+  onAdd,
+  onChanged,
+}: {
+  members: CommunityMember[];
+  canManage: boolean;
+  myId: string | null;
+  communityId: string;
+  onAdd: () => void;
+  onChanged: () => void;
+}) {
+  const leadership = members.filter((m) => m.role !== "member");
+  const rest = members.filter((m) => m.role === "member");
+
+  async function remove(userId: string) {
+    Alert.alert("Remove member?", "They will lose access to this community.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: async () => {
+          const res = await removeCommunityMember(communityId, userId);
+          if (res.error) Alert.alert("Could not remove", res.error);
+          else onChanged();
+        },
+      },
+    ]);
+  }
+
+  function list(title: string, rows: CommunityMember[]) {
+    if (!rows.length) return null;
+    return (
+      <View style={{ marginBottom: 16 }}>
+        <Text style={s.groupLabel}>{title}</Text>
+        {rows.map((m) => (
+          <View key={m.userId} style={s.memberRow}>
+            <Avatar name={m.name} uri={m.avatarUrl} size={44} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={s.memberName}>{m.name}</Text>
+              <Text style={s.memberMeta} numberOfLines={1}>
+                {[m.role, m.company].filter(Boolean).join(" · ")}
+              </Text>
+            </View>
+            <View style={s.roleChip}>
+              <Text style={s.roleChipText}>{m.role}</Text>
+            </View>
+            {canManage && m.userId !== myId && m.role !== "owner" ? (
+              <Pressable onPress={() => void remove(m.userId)} hitSlop={8}>
+                <Ionicons name="close-circle" size={20} color={colors.muted} />
+              </Pressable>
+            ) : null}
+          </View>
+        ))}
+      </View>
+    );
+  }
+
+  return (
+    <View style={s.panel}>
+      <View style={s.panelHead}>
+        <Text style={s.panelTitle}>{members.length} members</Text>
+        {canManage ? (
+          <Pressable onPress={onAdd} style={s.smallPrimary}>
+            <Ionicons name="person-add-outline" size={15} color="#fff" />
+            <Text style={s.smallPrimaryText}>Add</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {members.length === 0 ? (
+        <View style={s.emptyPanel}>
+          <Text style={s.emptyPanelTitle}>No members yet</Text>
+        </View>
+      ) : (
+        <>
+          {list("Leadership", leadership)}
+          {list("Members", rest)}
+        </>
+      )}
+    </View>
+  );
+}
+
+function AboutTab({
+  community,
+  membership,
+  isOwner,
+  isMember,
+  memberCount,
+  onEdit,
+  onDelete,
+  onLeave,
+}: {
+  community: Community;
+  membership: string;
+  isOwner: boolean;
+  isMember: boolean;
+  memberCount: number;
+  onEdit: () => void;
+  onDelete: () => void;
+  onLeave: () => void;
+}) {
+  const rules = [
+    "Be respectful — no personal attacks or spam.",
+    "Share real business value: leads, knowledge, intros.",
+    "No unsolicited DMs or hard selling without consent.",
+    "Verify claims when posting RFQs or offers.",
+    "Report scams — moderators act quickly.",
+  ];
+
+  return (
+    <View style={s.panel}>
+      <Text style={s.panelTitle}>About this community</Text>
+      <Text style={s.aboutBody}>{community.blurb || "No description yet."}</Text>
+      <View style={s.aboutGrid}>
+        <AboutCell k="Type" v={community.type || "Industry"} />
+        <AboutCell k="Membership" v={membership} />
+        <AboutCell k="Location" v={community.location || "Pan-India"} />
+        <AboutCell k="Members" v={String(memberCount)} />
+      </View>
+
+      <Text style={[s.panelTitle, { marginTop: 18 }]}>Community rules</Text>
+      {rules.map((r, i) => (
+        <Text key={i} style={s.rule}>
+          {i + 1}. {r}
+        </Text>
+      ))}
+
+      <Text style={[s.panelTitle, { marginTop: 18 }]}>Moderation</Text>
+      <View style={s.chipRow}>
+        {["AI spam detection", "Approval on join", "Keyword filters", "Verified-first", "Audit logs"].map(
+          (t) => (
+            <View key={t} style={s.softChip}>
+              <Text style={s.softChipText}>{t}</Text>
+            </View>
+          ),
+        )}
+      </View>
+
+      {isOwner ? (
+        <View style={s.aboutActions}>
+          <Pressable onPress={onEdit} style={s.secondaryBtn}>
+            <Text style={s.secondaryBtnText}>Edit community</Text>
+          </Pressable>
+          <Pressable onPress={onDelete} style={[s.secondaryBtn, { borderColor: colors.danger }]}>
+            <Text style={[s.secondaryBtnText, { color: colors.danger }]}>Delete</Text>
+          </Pressable>
+        </View>
+      ) : isMember ? (
+        <Pressable onPress={onLeave} style={[s.secondaryBtn, { marginTop: 16 }]}>
+          <Text style={s.secondaryBtnText}>Leave community</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function AboutCell({ k, v }: { k: string; v: string }) {
+  return (
+    <View style={s.aboutCell}>
+      <Text style={s.aboutKey}>{k}</Text>
+      <Text style={s.aboutVal}>{v}</Text>
+    </View>
+  );
+}
+
+function EditModal({
+  open,
+  community,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  community: Community;
+  onClose: () => void;
+  onSaved: (p: Partial<Community>) => void;
+}) {
+  const [name, setName] = useState(community.name);
+  const [blurb, setBlurb] = useState(community.blurb || "");
+  const [category, setCategory] = useState(community.category || "");
+  const [location, setLocation] = useState(community.location || "");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setName(community.name);
+      setBlurb(community.blurb || "");
+      setCategory(community.category || "");
+      setLocation(community.location || "");
+    }
+  }, [open, community]);
+
+  async function save() {
+    setSaving(true);
+    const patch = { name, blurb, category, location };
+    const res = await updateCommunityRemote(community.id, patch);
+    setSaving(false);
+    if (res.error) return Alert.alert("Could not save", res.error);
+    onSaved(patch);
+  }
+
+  return (
+    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={s.modalBackdrop}>
+        <View style={s.modalSheet}>
+          <Text style={s.modalTitle}>Edit community</Text>
+          <TextInput value={name} onChangeText={setName} placeholder="Name" placeholderTextColor={colors.muted} style={s.field} />
+          <TextInput value={category} onChangeText={setCategory} placeholder="Category" placeholderTextColor={colors.muted} style={s.field} />
+          <TextInput value={location} onChangeText={setLocation} placeholder="Location" placeholderTextColor={colors.muted} style={s.field} />
+          <TextInput
+            value={blurb}
+            onChangeText={setBlurb}
+            placeholder="Description"
+            placeholderTextColor={colors.muted}
+            multiline
+            style={[s.field, { minHeight: 90, textAlignVertical: "top" }]}
+          />
+          <View style={s.modalRow}>
+            <Pressable onPress={onClose} style={s.modalCancel}>
+              <Text style={s.modalCancelText}>Cancel</Text>
+            </Pressable>
+            <Pressable onPress={() => void save()} disabled={saving} style={s.modalSave}>
+              <Text style={s.modalSaveText}>{saving ? "Saving…" : "Save"}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function AddMembersModal({
+  open,
+  communityId,
+  existingIds,
+  onClose,
+  onAdded,
+}: {
+  open: boolean;
+  communityId: string;
+  existingIds: Set<string>;
+  onClose: () => void;
+  onAdded: () => void;
+}) {
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<{ id: string; name: string; company?: string; avatarUrl?: string }[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => {
+      void searchProfiles(q).then(setHits);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [q, open]);
+
+  async function add(userId: string) {
+    setBusy(true);
+    const res = await addCommunityMember(communityId, userId, "member");
+    setBusy(false);
+    if (res.error) Alert.alert("Could not add", res.error);
+    else onAdded();
+  }
+
+  return (
+    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={s.modalBackdrop}>
+        <View style={[s.modalSheet, { maxHeight: "75%" }]}>
+          <Text style={s.modalTitle}>Add members</Text>
+          <TextInput
+            value={q}
+            onChangeText={setQ}
+            placeholder="Search people by name…"
+            placeholderTextColor={colors.muted}
+            style={s.field}
+            autoFocus
+          />
+          <ScrollView style={{ maxHeight: 280 }}>
+            {hits
+              .filter((h) => !existingIds.has(h.id))
+              .map((h) => (
+                <Pressable
+                  key={h.id}
+                  disabled={busy}
+                  onPress={() => void add(h.id)}
+                  style={s.memberRow}
+                >
+                  <Avatar name={h.name} uri={h.avatarUrl} size={40} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.memberName}>{h.name}</Text>
+                    {h.company ? <Text style={s.memberMeta}>{h.company}</Text> : null}
+                  </View>
+                  <Ionicons name="add-circle" size={24} color={colors.blue} />
+                </Pressable>
+              ))}
+            {q.trim().length >= 2 && hits.filter((h) => !existingIds.has(h.id)).length === 0 ? (
+              <Text style={s.chatEmpty}>No matches</Text>
+            ) : null}
+          </ScrollView>
+          <Pressable onPress={onClose} style={[s.modalCancel, { marginTop: 12 }]}>
+            <Text style={s.modalCancelText}>Close</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+/* -------------------------------- Styles -------------------------------- */
+
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.bg },
+  center: { alignItems: "center", justifyContent: "center" },
+  missingTitle: { color: colors.text, fontSize: 18, fontWeight: "800", marginBottom: 16 },
+  nav: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 10,
+    paddingBottom: 8,
+    gap: 8,
+  },
+  navBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  navTitle: { flex: 1, color: colors.text, fontWeight: "800", fontSize: 16 },
+  heroCard: {
+    marginHorizontal: 12,
+    backgroundColor: colors.surface,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: "hidden",
+  },
+  cover: { height: 120, width: "100%", backgroundColor: colors.softBlue },
+  heroBody: { padding: 14 },
+  avatarRow: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    marginTop: -40,
+    marginBottom: 10,
+  },
+  avatarRing: {
+    borderRadius: 22,
+    borderWidth: 3,
+    borderColor: colors.surface,
+    backgroundColor: colors.surface,
+  },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 6, justifyContent: "flex-end", maxWidth: "62%" },
+  actionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  actionPrimary: { backgroundColor: colors.blue },
+  actionSoft: { backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border },
+  actionText: { fontWeight: "800", fontSize: 12 },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  name: { color: colors.text, fontSize: 22, fontWeight: "800" },
+  ownerChip: {
+    backgroundColor: "#FEF3C7",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  ownerChipText: { color: "#B45309", fontWeight: "800", fontSize: 11 },
+  metaRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 8 },
+  metaItem: { flexDirection: "row", alignItems: "center", gap: 4 },
+  metaText: { color: colors.muted, fontSize: 12, fontWeight: "600" },
+  blurb: { color: colors.text, fontSize: 14, lineHeight: 21, marginTop: 10 },
+  stats: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    marginTop: 14,
+    paddingTop: 12,
+  },
+  stat: { width: "25%", paddingVertical: 4 },
+  statValue: { color: colors.text, fontWeight: "800", fontSize: 13 },
+  statLabel: { color: colors.muted, fontSize: 10, fontWeight: "700", marginTop: 2 },
+  tabBar: {
+    backgroundColor: colors.bg,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    marginTop: 12,
+  },
+  tabRow: { paddingHorizontal: 12, gap: 6, paddingVertical: 10 },
+  tab: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 999,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  tabOn: { backgroundColor: colors.text, borderColor: colors.text },
+  tabText: { color: colors.muted, fontWeight: "800", fontSize: 13 },
+  tabTextOn: { color: "#fff" },
+  badge: {
+    backgroundColor: colors.softBlue,
+    borderRadius: 999,
+    minWidth: 18,
+    height: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 5,
+  },
+  badgeText: { color: colors.blue, fontSize: 10, fontWeight: "800" },
+  tabBody: { paddingTop: 8 },
+  panel: { paddingHorizontal: 14, paddingTop: 8 },
+  panelHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+  panelTitle: { color: colors.text, fontSize: 16, fontWeight: "800" },
+  composer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 12,
+    marginBottom: 12,
+  },
+  composerText: { flex: 1, color: colors.muted, fontSize: 14 },
+  emptyPanel: {
+    alignItems: "center",
+    padding: 28,
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  emptyPanelTitle: { color: colors.text, fontWeight: "800", marginTop: 10, fontSize: 15 },
+  emptyPanelCopy: {
+    color: colors.muted,
+    textAlign: "center",
+    marginTop: 6,
+    lineHeight: 18,
+    fontSize: 13,
+  },
+  primaryBtn: {
+    marginTop: 14,
+    backgroundColor: colors.blue,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  primaryBtnText: { color: "#fff", fontWeight: "800" },
+  secondaryBtn: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: "center",
+    flex: 1,
+  },
+  secondaryBtnText: { color: colors.text, fontWeight: "800" },
+  smallPrimary: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: colors.blue,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  smallPrimaryText: { color: "#fff", fontWeight: "800", fontSize: 12 },
+  chatBox: {
+    marginHorizontal: 14,
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: "hidden",
+  },
+  chatEmpty: { color: colors.muted, textAlign: "center", padding: 20, fontSize: 13 },
+  bubble: { maxWidth: "82%", borderRadius: 14, padding: 10 },
+  bubbleMine: { alignSelf: "flex-end", backgroundColor: colors.blue },
+  bubbleOther: { alignSelf: "flex-start", backgroundColor: colors.bg },
+  bubbleAuthor: { color: colors.blue, fontSize: 11, fontWeight: "800", marginBottom: 2 },
+  bubbleText: { color: colors.text, fontSize: 14, lineHeight: 19 },
+  bubbleTime: { color: colors.muted, fontSize: 10, marginTop: 4, fontWeight: "600" },
+  chatComposer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    padding: 10,
+  },
+  chatInput: {
+    flex: 1,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: colors.bg,
+    paddingHorizontal: 12,
+    color: colors.text,
+  },
+  sendBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: colors.blue,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  discRow: {
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 14,
+    marginBottom: 10,
+  },
+  discTag: {
+    alignSelf: "flex-start",
+    backgroundColor: colors.softBlue,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    marginBottom: 6,
+  },
+  discTagText: { color: colors.blue, fontSize: 11, fontWeight: "800" },
+  discTitle: { color: colors.text, fontWeight: "800", fontSize: 15 },
+  discBody: { color: colors.muted, marginTop: 4, fontSize: 13, lineHeight: 18 },
+  discMeta: { color: colors.muted, fontSize: 11, marginTop: 8, fontWeight: "600" },
+  groupLabel: {
+    color: colors.muted,
+    fontSize: 12,
+    fontWeight: "800",
+    marginBottom: 8,
+    textTransform: "uppercase",
+  },
+  memberRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  memberName: { color: colors.text, fontWeight: "800", fontSize: 14 },
+  memberMeta: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  roleChip: {
+    backgroundColor: colors.bg,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  roleChipText: { color: colors.muted, fontSize: 11, fontWeight: "800", textTransform: "capitalize" },
+  aboutBody: { color: colors.text, fontSize: 14, lineHeight: 21, marginTop: 8 },
+  aboutGrid: { flexDirection: "row", flexWrap: "wrap", marginTop: 14, gap: 10 },
+  aboutCell: {
+    width: "47%",
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 12,
+  },
+  aboutKey: { color: colors.muted, fontSize: 11, fontWeight: "800" },
+  aboutVal: { color: colors.text, fontWeight: "800", marginTop: 4, fontSize: 13 },
+  rule: { color: colors.text, fontSize: 13, lineHeight: 20, marginTop: 6 },
+  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
+  softChip: {
+    backgroundColor: colors.softBlue,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  softChipText: { color: colors.blue, fontSize: 11, fontWeight: "800" },
+  aboutActions: { flexDirection: "row", gap: 10, marginTop: 18 },
+  menuBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15,23,42,0.4)",
+    justifyContent: "flex-end",
+    padding: 16,
+  },
+  menuCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 18,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  menuItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  menuItemText: { color: colors.text, fontWeight: "700", fontSize: 15 },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15,23,42,0.45)",
+    justifyContent: "flex-end",
+  },
+  modalSheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    padding: 20,
+  },
+  modalTitle: { color: colors.text, fontSize: 18, fontWeight: "800", marginBottom: 12 },
+  field: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    color: colors.text,
+    backgroundColor: colors.bg,
+    marginBottom: 10,
+    fontSize: 15,
+  },
+  modalRow: { flexDirection: "row", gap: 10, marginTop: 4 },
+  modalCancel: {
+    flex: 1,
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalCancelText: { color: colors.muted, fontWeight: "800" },
+  modalSave: {
+    flex: 1,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: colors.blue,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalSaveText: { color: "#fff", fontWeight: "800" },
+});

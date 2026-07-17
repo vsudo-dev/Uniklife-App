@@ -1,0 +1,25 @@
+import { Suspense } from "react";
+import { AuthGate } from "@/components/layout/auth-gate";
+import { AppShell } from "@/components/layout/app-shell";
+import { NavProvider } from "@/components/layout/nav-progress";
+
+/* Full app chrome OR public share shell (post links) — decided in AppShell. */
+export default function AppLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <Suspense
+      fallback={
+        <div className="grid min-h-dvh place-items-center bg-bg text-sm text-ink-3">Loading…</div>
+      }
+    >
+      <AuthGate>
+        <NavProvider>
+          <AppShell>{children}</AppShell>
+        </NavProvider>
+      </AuthGate>
+    </Suspense>
+  );
+}

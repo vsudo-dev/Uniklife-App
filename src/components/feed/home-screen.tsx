@@ -1,0 +1,280 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import type { LucideIcon } from "lucide-react";
+import { Bookmark, Newspaper, Sparkles, Store, Users, X } from "lucide-react";
+import { Composer } from "@/components/feed/composer";
+import { FeedFlipRail } from "@/components/feed/feed-flip-rail";
+import { PersonalizedRails } from "@/components/feed/personalized-rails";
+import { PostCard } from "@/components/feed/post-card";
+import { Stories } from "@/components/feed/stories";
+import { SiteBanner } from "@/components/cms/site-banner";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SegmentTabs } from "@/components/ui/tabs";
+import { btn } from "@/components/ui/button";
+import { ProductCard } from "@/components/market/market-cards";
+import { PersonCard } from "@/components/people/person-card";
+import type { Product } from "@/lib/mock";
+import { needsPersonalization } from "@/lib/onboarding";
+import { openComposer, useStore, type FeedPost } from "@/lib/store";
+import { cn } from "@/lib/utils";
+
+const TABS = [
+  { id: "foryou", label: "For You" },
+  { id: "following", label: "Following" },
+  { id: "trending", label: "Trending" },
+  { id: "latest", label: "Latest" },
+  { id: "saved", label: "Saved" },
+] as const;
+type TabId = (typeof TABS)[number]["id"];
+
+const engagement = (p: FeedPost) => p.likes + p.comments + p.commentList.length + p.shares;
+
+export function HomeScreen() {
+  const posts = useStore((s) => s.posts);
+  const conn = useStore((s) => s.conn);
+  const products = useStore((s) => s.products);
+  const profile = useStore((s) => s.userProfile);
+  const authUser = useStore((s) => s.authUser);
+  const searchParams = useSearchParams();
+  const justOnboarded = searchParams?.get("onboarded") === "1";
+  const skipPersonalize = searchParams?.get("skip_personalize") === "1";
+  const welcomePaid = searchParams?.get("welcome_paid") === "1";
+  const [tab, setTab] = useState<TabId>("foryou");
+  const [showPersonalize, setShowPersonalize] = useState(false);
+
+  useEffect(() => {
+    if (!authUser?.id) {
+      setShowPersonalize(false);
+      return;
+    }
+    let active = true;
+    void needsPersonalization(authUser.id).then((need) => {
+      if (active) setShowPersonalize(need || skipPersonalize || welcomePaid);
+    });
+    return () => {
+      active = false;
+    };
+  }, [authUser?.id, skipPersonalize, welcomePaid]);
+
+  const connected = new Set(
+    Object.entries(conn)
+      .filter(([, v]) => v === "connected")
+      .map(([n]) => n),
+  );
+
+  // Soft boost: posts whose text/industry tags match profile company industry keywords
+  const forYou = useMemo(() => {
+    const keys = [profile.company, profile.role, profile.city, profile.headline]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 3);
+    if (!keys.length) return posts;
+    return [...posts].sort((a, b) => {
+      const score = (p: FeedPost) => {
+        const hay = `${p.text} ${p.author.company || ""} ${p.author.city || ""}`.toLowerCase();
+        return keys.reduce((n, k) => n + (hay.includes(k) ? 1 : 0), 0);
+      };
+      return score(b) - score(a) || engagement(b) - engagement(a);
+    });
+  }, [posts, profile.company, profile.role, profile.city, profile.headline]);
+
+  let shown = tab === "foryou" ? forYou : posts;
+  if (tab === "following") shown = posts.filter((p) => connected.has(p.author.name));
+  else if (tab === "trending") shown = [...posts].sort((a, b) => engagement(b) - engagement(a));
+  else if (tab === "saved") shown = posts.filter((p) => p.saved);
+
+  const savedCount = posts.filter((p) => p.saved).length;
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-4">
+      {showPersonalize ? (
+        <div
+          className={cn(
+            "card relative overflow-hidden border-brand/20 bg-gradient-to-br from-brand/10 via-card to-ai/10 p-4 sm:p-5",
+          )}
+        >
+          <button
+            type="button"
+            aria-label="Dismiss"
+            className="absolute top-3 right-3 flex size-8 items-center justify-center rounded-full text-ink-3 transition hover:bg-card-2 hover:text-ink"
+            onClick={() => setShowPersonalize(false)}
+          >
+            <X className="size-4" />
+          </button>
+          <div className="flex items-start gap-3 pr-8">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand/15 text-brand">
+              <Sparkles className="size-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[14px] font-extrabold tracking-tight">
+                {welcomePaid
+                  ? "Subscription active — customize Unikbiz"
+                  : "Personalize your business experience"}
+              </p>
+              <p className="mt-1 text-[12.5px] leading-relaxed text-ink-2">
+                Role, goals, industry and interests power your feed, marketplace picks and AI.
+                Takes about two minutes — skip anytime and come back.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Link href="/onboarding?force=1" className={btn("primary", "sm")}>
+                  Continue personalization
+                </Link>
+                <button
+                  type="button"
+                  className={btn("soft", "sm")}
+                  onClick={() => setShowPersonalize(false)}
+                >
+                  Later
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      <Stories />
+      <PersonalizedRails forceShow={justOnboarded} />
+      <SiteBanner />
+      <FeedFlipRail />
+      <Composer />
+
+      <SegmentTabs
+        items={TABS.map((t) => ({
+          id: t.id,
+          label: t.label,
+          badge: t.id === "saved" && savedCount > 0 ? savedCount : undefined,
+        }))}
+        value={tab}
+        onChange={setTab}
+      />
+
+      {shown.length === 0 ? (
+        <FeedEmpty tab={tab} />
+      ) : (
+        shown.map((post, i) => (
+          <div key={post.id} className="space-y-4">
+            <PostCard
+              post={post}
+              className="card-hover"
+              style={i < 4 ? { animation: "rise 0.1s var(--ease-emphasized) both", animationDelay: `${i * 20}ms` } : undefined}
+            />
+            {tab === "foryou" && i === 1 && products.length > 0 && (
+              <SuppliersModule products={products.slice(0, 2)} />
+            )}
+            {tab === "foryou" && i === 3 && <PeopleModule />}
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+function FeedEmpty({ tab }: { tab: TabId }) {
+  if (tab === "saved") {
+    return (
+      <EmptyState
+        icon={Bookmark}
+        title="No saved posts yet"
+        description="Bookmark posts to build a collection you can come back to."
+      />
+    );
+  }
+  if (tab === "following") {
+    return (
+      <EmptyState
+        icon={Users}
+        title="Nothing from your network yet"
+        description="Connect with more businesses and people to fill this feed."
+        action={
+          <Link href="/explore" className={btn("primary", "sm")}>
+            Find people to connect
+          </Link>
+        }
+      />
+    );
+  }
+  return (
+    <EmptyState
+      icon={Newspaper}
+      title="Your feed is ready"
+      description="Share a win, post a requirement, or explore the network — your business OS starts here."
+      action={
+        <div className="flex flex-wrap justify-center gap-2">
+          <button type="button" onClick={() => openComposer("update")} className={btn("primary", "sm")}>
+            Create a post
+          </button>
+          <Link href="/explore" className={btn("outline", "sm")}>
+            Explore network
+          </Link>
+        </div>
+      }
+    />
+  );
+}
+
+function RecoModule({
+  title,
+  sub,
+  href,
+  icon: Icon,
+  children,
+}: {
+  title: string;
+  sub: string;
+  href: string;
+  icon: LucideIcon;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="card p-4">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-card-2 text-ink-3">
+            <Icon className="size-4" />
+          </span>
+          <div className="min-w-0">
+            <h3 className="text-[13px] leading-none font-bold">{title}</h3>
+            <p className="mt-0.5 text-[11px] text-ink-3">{sub}</p>
+          </div>
+        </div>
+        <Link
+          href={href}
+          className="shrink-0 text-[11px] font-semibold text-brand transition hover:underline"
+        >
+          See all
+        </Link>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function SuppliersModule({ products }: { products: Product[] }) {
+  return (
+    <RecoModule title="Suppliers for you" sub="Verified and responsive" href="/marketplace" icon={Store}>
+      <div className="grid grid-cols-2 gap-3">
+        {products.map((p) => (
+          <ProductCard key={p.id} product={p} />
+        ))}
+      </div>
+    </RecoModule>
+  );
+}
+
+function PeopleModule() {
+  const suggestions = useStore((s) => s.suggestions);
+  if (suggestions.length === 0) return null;
+  return (
+    <RecoModule title="People to know" sub="Grow your trusted network" href="/explore" icon={Users}>
+      <div className="space-y-3">
+        {suggestions.slice(0, 3).map((p) => (
+          <PersonCard key={p.name} person={p} variant="row" />
+        ))}
+      </div>
+    </RecoModule>
+  );
+}

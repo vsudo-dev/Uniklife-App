@@ -1,0 +1,824 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import type { LucideIcon } from "lucide-react";
+import {
+  Bookmark,
+  ChevronLeft,
+  ChevronRight,
+  CircleHelp,
+  ClipboardList,
+  Ellipsis,
+  Flag,
+  Globe,
+  Image as ImageIcon,
+  Link2,
+  Loader2,
+  MessageCircle,
+  Pencil,
+  Play,
+  Send,
+  Share2,
+  Trash2,
+  Trophy,
+  UserPlus,
+  Users,
+  Vote,
+  UsersRound,
+} from "lucide-react";
+import { Avatar } from "@/components/ui/avatar";
+import { Chip, Verified } from "@/components/ui/badge";
+import { btn } from "@/components/ui/button";
+import { EnquiryModal } from "@/components/actions/enquiry-modal";
+import { ReportModal } from "@/components/actions/report-modal";
+import { EditPostModal } from "@/components/feed/edit-post-modal";
+import { ShareSheet } from "@/components/feed/share-sheet";
+import { PostTranslate } from "@/components/feed/post-translate";
+import { confirmDialog } from "@/lib/confirm";
+import { cn } from "@/lib/utils";
+import type { PostMediaItem } from "@/lib/mock";
+import {
+  copyTextToClipboard,
+  formatEditedAt,
+  formatPostTime,
+  postShareText,
+  postShareUrl,
+} from "@/lib/posts";
+import { profilePath } from "@/lib/profiles";
+import {
+  addComment,
+  deletePost,
+  openViewer,
+  respondToRfq,
+  sharePost,
+  toast,
+  toggleSave,
+  useStore,
+  pollMyVotes,
+  votePoll,
+  type FeedPost,
+  type MediaItem,
+  type Visibility,
+} from "@/lib/store";
+import { ReactionButton } from "@/components/feed/reaction-picker";
+import { ReactionSummary } from "@/components/feed/reaction-summary";
+import { totalFromCounts } from "@/lib/reactions";
+
+const VIS: Record<Visibility, { label: string; icon: LucideIcon }> = {
+  public: { label: "Public", icon: Globe },
+  connections: { label: "Connections", icon: Users },
+  communities: { label: "Communities", icon: UsersRound },
+  followers: { label: "Followers", icon: UserPlus },
+};
+
+function totalFromCountsSafe(post: FeedPost) {
+  return totalFromCounts(post.reactionCounts);
+}
+
+const KIND_CHIP = {
+  requirement: { label: "Requirement", cls: "bg-market/10 text-market", icon: ClipboardList },
+  achievement: { label: "Achievement", cls: "bg-gold/10 text-gold", icon: Trophy },
+  question: { label: "Question", cls: "bg-learn/10 text-learn", icon: CircleHelp },
+  poll: { label: "Poll", cls: "bg-analytics/10 text-analytics", icon: Vote },
+} as const;
+
+export function PostCard({
+  post,
+  className,
+  style,
+  initialCommentsOpen = false,
+}: {
+  post: FeedPost;
+  className?: string;
+  style?: React.CSSProperties;
+  /** Open comment thread by default (post permalink page). */
+  initialCommentsOpen?: boolean;
+}) {
+  const authUser = useStore((s) => s.authUser);
+  const kind = post.kind !== "update" ? KIND_CHIP[post.kind] : null;
+  const KindIcon = kind?.icon;
+  const userProfile = useStore((s) => s.userProfile);
+  // Owner only by stable user id — never match on display name (security).
+  const isOwner = !!authUser?.id && !!post.authorId && post.authorId === authUser.id;
+  const authorHref = profilePath({
+    id: post.authorId,
+    name: post.author.name,
+    selfId: authUser?.id,
+    selfName: userProfile.name || authUser?.name,
+  });
+  const meLabel =
+    (userProfile.name || authUser?.name || "").trim() || (authUser ? "You" : "Guest");
+
+  const [showComments, setShowComments] = useState(initialCommentsOpen);
+  const [draft, setDraft] = useState("");
+  const [quoteOpen, setQuoteOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const commentCount = post.comments + post.commentList.length;
+  const pollTotal = post.poll?.options.reduce((n, o) => n + o.votes, 0) ?? 0;
+  const myPollVotes = post.poll ? pollMyVotes(post.poll) : [];
+  const hasPollVoted = myPollVotes.length > 0;
+  const vis = VIS[post.visibility ?? "public"];
+  const VisIcon = vis.icon;
+  const mediaAttachment = post.attachment?.type === "media" ? post.attachment : null;
+  const mediaItems: PostMediaItem[] =
+    mediaAttachment?.items?.length
+      ? mediaAttachment.items
+      : mediaAttachment
+        ? [{ id: `${post.id}-media`, kind: "image", url: "", label: mediaAttachment.label }]
+        : [];
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onDoc(e: MouseEvent | TouchEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("touchstart", onDoc);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("touchstart", onDoc);
+    };
+  }, [menuOpen]);
+
+  async function onDeletePost() {
+    if (deleting) return;
+    const ok = await confirmDialog({
+      title: "Delete this post?",
+      description: "This permanently removes the post from the feed. This can’t be undone.",
+      confirmLabel: "Delete post",
+      tone: "danger",
+    });
+    if (!ok) return;
+    setDeleting(true);
+    setMenuOpen(false);
+    await deletePost(post.id);
+    setDeleting(false);
+  }
+
+  async function copyPostLink() {
+    const url = postShareUrl(post.id);
+    const ok = await copyTextToClipboard(url);
+    toast(ok ? "Post link copied — share it anywhere" : "Could not copy link", ok ? "success" : "danger");
+    setMenuOpen(false);
+  }
+
+  function submitComment() {
+    if (!draft.trim()) return;
+    addComment(post.id, draft);
+    setDraft("");
+  }
+
+  function openMediaAt(index: number) {
+    const items: MediaItem[] = mediaItems.map((m, i) => ({
+      id: m.id || `${post.id}-m${i}`,
+      kind:
+        m.kind === "video"
+          ? "video"
+          : m.kind === "gif"
+            ? "gif"
+            : m.kind === "doc"
+              ? "doc"
+              : "image",
+      label: m.label || mediaAttachment?.label || "Post media",
+      grad: mediaAttachment?.grad || "from-sky-500/30 to-indigo-500/30",
+      url: m.url || undefined,
+    }));
+    openViewer(items, index, { postId: post.id, post });
+  }
+
+  const authorSub = [post.author.role, post.author.company, post.author.city]
+    .map((x) => (typeof x === "string" ? x.trim() : ""))
+    .filter(Boolean)
+    .join(" · ");
+  const timeLabel = formatPostTime(post.time);
+
+  return (
+    <article className={cn("card overflow-visible p-4 sm:p-[1.125rem]", className)} style={style}>
+      <header className="flex items-start gap-2.5 sm:gap-3">
+        <Link
+          href={authorHref}
+          className="mt-0.5 shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+        >
+          <Avatar
+            name={post.author.name}
+            src={post.author.avatarUrl || (isOwner ? userProfile.avatarUrl : undefined)}
+            size={42}
+          />
+        </Link>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <Link
+              href={authorHref}
+              className="inline-flex max-w-full min-w-0 items-center gap-1 text-[14px] font-bold tracking-tight text-ink transition hover:text-brand"
+            >
+              <span className="truncate">{post.author.name || "Member"}</span>
+              {post.author.verified && <Verified className="size-3.5 shrink-0" />}
+            </Link>
+            <span className="text-[12px] text-ink-3" aria-hidden>
+              ·
+            </span>
+            <Link
+              href={`/post/${post.id}`}
+              className="shrink-0 text-[12px] font-medium tabular-nums text-ink-3 transition hover:text-ink hover:underline"
+              title={timeLabel}
+            >
+              {timeLabel}
+            </Link>
+            {post.editedAt ? (
+              <>
+                <span className="text-[12px] text-ink-3" aria-hidden>
+                  ·
+                </span>
+                <span
+                  className="shrink-0 text-[12px] font-medium text-ink-3"
+                  title={formatEditedAt(post.editedAt)}
+                >
+                  Edited
+                </span>
+              </>
+            ) : null}
+          </div>
+          {authorSub ? (
+            <p className="mt-0.5 truncate text-[12px] leading-snug text-ink-3">{authorSub}</p>
+          ) : null}
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-[11px] text-ink-3">
+            <VisIcon className="size-3 shrink-0 opacity-80" aria-hidden />
+            <span>{vis.label}</span>
+            {kind && KindIcon && (
+              <>
+                <span aria-hidden>·</span>
+                <span className={cn("inline-flex items-center gap-0.5 font-semibold sm:hidden", kind.cls.replace(/bg-\S+/g, "").trim())}>
+                  <KindIcon className="size-3" />
+                  {kind.label}
+                </span>
+              </>
+            )}
+          </p>
+        </div>
+        {kind && KindIcon && (
+          <Chip className={cn("mt-0.5 hidden shrink-0 font-semibold sm:inline-flex", kind.cls)}>
+            <KindIcon className="size-3.5" />
+            {kind.label}
+          </Chip>
+        )}
+        <div ref={menuRef} className="relative mt-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            aria-label="More options"
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            className="icon-btn-sm size-8 text-ink-3"
+          >
+            {deleting ? <Loader2 className="size-4 animate-spin" /> : <Ellipsis className="size-4" />}
+          </button>
+          {menuOpen && (
+            <div
+              role="menu"
+              className="absolute top-full right-0 z-30 mt-1 min-w-[11.5rem] overflow-hidden rounded-2xl border border-line bg-card py-1 shadow-lift"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={copyPostLink}
+                className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-[13px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink"
+              >
+                <Link2 className="size-4 text-ink-3" /> Copy link
+              </button>
+              {isOwner ? (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setEditOpen(true);
+                    }}
+                    className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-[13px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink"
+                  >
+                    <Pencil className="size-4 text-ink-3" /> Edit post
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void onDeletePost()}
+                    className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-[13px] font-semibold text-danger transition hover:bg-danger/5"
+                  >
+                    <Trash2 className="size-4" /> Delete post
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setReportOpen(true);
+                  }}
+                  className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-[13px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink"
+                >
+                  <Flag className="size-4 text-danger" /> Report post
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </header>
+
+      {post.text && <PostTranslate text={post.text} />}
+
+      {post.poll && (
+        <div className="mt-3 space-y-2">
+          {post.poll.question && post.poll.question !== post.text && (
+            <p className="text-[13px] font-semibold text-ink">{post.poll.question}</p>
+          )}
+          {post.poll.options.map((o, i) => {
+            const pct = pollTotal ? Math.round((o.votes / pollTotal) * 100) : 0;
+            const mine = myPollVotes.includes(i);
+            const showResults = hasPollVoted;
+            const multi = !!post.poll!.allowMultiple;
+            return (
+              <button
+                key={o.id || `${o.label}-${i}`}
+                type="button"
+                onClick={() => votePoll(post.id, i)}
+                className={cn(
+                  "relative w-full overflow-hidden rounded-xl border px-3 py-2.5 text-left text-sm transition",
+                  mine
+                    ? "border-brand/45 bg-brand/[0.04] ring-1 ring-brand/15"
+                    : "border-line hover:bg-card-2",
+                )}
+              >
+                {showResults && (
+                  <span
+                    className={cn(
+                      "absolute inset-y-0 left-0 transition-[width]",
+                      mine ? "bg-brand/15" : "bg-brand/8",
+                    )}
+                    style={{ width: `${pct}%` }}
+                  />
+                )}
+                <span className="relative flex items-center justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span
+                      className={cn(
+                        "flex size-4 shrink-0 items-center justify-center border transition",
+                        multi ? "rounded-md" : "rounded-full",
+                        mine
+                          ? "border-brand bg-brand text-white"
+                          : "border-line-strong bg-card",
+                      )}
+                      aria-hidden
+                    >
+                      {mine && (
+                        <span className={cn(multi ? "text-[9px] font-black leading-none" : "size-1.5 rounded-full bg-white")} >
+                          {multi ? "✓" : null}
+                        </span>
+                      )}
+                    </span>
+                    <span className={cn("font-medium", mine && "text-brand")}>{o.label}</span>
+                  </span>
+                  {showResults && (
+                    <span className="shrink-0 text-xs font-bold tabular-nums text-ink-2">
+                      {pct}%
+                      <span className="ml-1 font-medium text-ink-3">· {o.votes}</span>
+                    </span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+          <p className="flex flex-wrap items-center gap-x-2 text-[11px] text-ink-3">
+            <span>
+              {pollTotal} vote{pollTotal === 1 ? "" : "s"}
+            </span>
+            <span aria-hidden>·</span>
+            <span>
+              {post.poll.allowMultiple
+                ? "Select multiple · tap again to uncheck"
+                : hasPollVoted
+                  ? "Tap another option to change your vote"
+                  : "Choose one option"}
+            </span>
+          </p>
+        </div>
+      )}
+
+      {mediaAttachment && mediaItems.length > 0 && (
+        <PostMediaCarousel
+          items={mediaItems}
+          fallbackLabel={mediaAttachment.label}
+          fallbackGrad={mediaAttachment.grad}
+          onOpen={openMediaAt}
+        />
+      )}
+
+      {post.attachment?.type === "rfq" && (
+        <div className="mt-3 overflow-hidden rounded-2xl border border-market/25 bg-gradient-to-br from-market/[0.08] via-card to-card">
+          <div className="flex items-center justify-between gap-2 border-b border-market/15 px-3.5 py-2.5">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-market/15 text-market">
+                <ClipboardList className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold tracking-wide text-market uppercase">
+                  Requirement
+                </p>
+                <p className="truncate text-[12px] font-semibold text-ink">
+                  {[post.attachment.category, post.attachment.closes].filter(Boolean).join(" · ") ||
+                    "Open RFQ"}
+                </p>
+              </div>
+            </div>
+            <Chip className="shrink-0 bg-success/10 font-semibold text-success">Open</Chip>
+          </div>
+          <div className="grid grid-cols-1 gap-2 px-3.5 py-3 sm:grid-cols-3">
+            <div className="rounded-xl bg-card/80 px-3 py-2 ring-1 ring-line/70">
+              <p className="text-[10px] font-semibold tracking-wide text-ink-3 uppercase">Quantity</p>
+              <p className="mt-0.5 text-[13px] font-bold text-ink">{post.attachment.qty || "—"}</p>
+            </div>
+            <div className="rounded-xl bg-card/80 px-3 py-2 ring-1 ring-line/70">
+              <p className="text-[10px] font-semibold tracking-wide text-ink-3 uppercase">Budget</p>
+              <p className="mt-0.5 text-[13px] font-bold text-ink">{post.attachment.budget || "—"}</p>
+            </div>
+            <div className="rounded-xl bg-card/80 px-3 py-2 ring-1 ring-line/70">
+              <p className="text-[10px] font-semibold tracking-wide text-ink-3 uppercase">Deliver to</p>
+              <p className="mt-0.5 text-[13px] font-bold text-ink">
+                {post.attachment.city || "—"}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-3 border-t border-market/10 px-3.5 py-2.5">
+            <p className="text-[11px] font-medium text-ink-3">
+              {post.attachment.responses === 0
+                ? "No quotes yet — be the first"
+                : `${post.attachment.responses} supplier${post.attachment.responses === 1 ? "" : "s"} responded`}
+            </p>
+            <button type="button" onClick={() => setQuoteOpen(true)} className={btn("market", "sm")}>
+              Respond with quote
+            </button>
+          </div>
+        </div>
+      )}
+
+      <footer className="relative z-10 mt-3 border-t border-line pt-1.5">
+        {/* Compact meta row — IG/X style: icons + number only */}
+        {(post.likes > 0 || totalFromCountsSafe(post) > 0 || commentCount > 0 || post.shares > 0) && (
+          <div className="mb-0.5 flex min-h-[18px] items-center justify-between gap-2 px-0.5 text-[11px] text-ink-3">
+            <div className="min-w-0 shrink">
+              <ReactionSummary post={post} />
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowComments((v) => !v)}
+              className="shrink-0 rounded px-0.5 transition hover:text-ink"
+            >
+              {commentCount > 0 && (
+                <span>
+                  {commentCount} {commentCount === 1 ? "comment" : "comments"}
+                </span>
+              )}
+              {commentCount > 0 && post.shares > 0 && <span> · </span>}
+              {post.shares > 0 && (
+                <span>
+                  {post.shares} {post.shares === 1 ? "share" : "shares"}
+                </span>
+              )}
+            </button>
+          </div>
+        )}
+        {/* min-w-0 on cells keeps 4-col footer from overflowing narrow screens */}
+        <div className="grid grid-cols-4 gap-0.5">
+          <div className="min-w-0">
+            <ReactionButton post={post} compact />
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowComments((v) => !v)}
+            className="flex min-w-0 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink sm:text-xs"
+          >
+            <MessageCircle className="size-3.5 shrink-0 sm:size-4" />
+            <span className="hidden truncate sm:inline">Comment</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShareOpen(true)}
+            className="flex min-w-0 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink sm:text-xs"
+          >
+            <Share2 className="size-3.5 shrink-0 sm:size-4" />
+            <span className="hidden truncate sm:inline">Share</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => toggleSave(post.id)}
+            className={cn(
+              "flex min-w-0 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold transition hover:bg-card-2 sm:text-xs",
+              post.saved ? "text-brand" : "text-ink-2 hover:text-ink",
+            )}
+          >
+            <Bookmark className={cn("size-3.5 shrink-0 sm:size-4", post.saved && "fill-brand")} />
+            <span className="hidden truncate sm:inline">{post.saved ? "Saved" : "Save"}</span>
+          </button>
+        </div>
+
+        {showComments && (
+          <div className="mt-3 space-y-3 border-t border-line pt-3">
+            {post.commentList.map((c) => (
+              <div key={c.id} className="flex items-start gap-2.5">
+                <Avatar name={c.author.name} src={c.author.avatarUrl} size={30} />
+                <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm bg-card-2 px-3 py-2">
+                  <p className="text-xs font-bold">{c.author.name}</p>
+                  <p className="text-[13px] text-ink">{c.text}</p>
+                </div>
+              </div>
+            ))}
+            <div className="flex items-center gap-2.5">
+              <Avatar name={meLabel} src={userProfile.avatarUrl || undefined} size={30} />
+              <div className="relative flex-1">
+                <input
+                  className="input py-2 pr-10"
+                  placeholder="Add a comment…"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && submitComment()}
+                />
+                <button
+                  onClick={submitComment}
+                  aria-label="Send comment"
+                  className="absolute top-1/2 right-2 -translate-y-1/2 text-brand disabled:text-ink-3"
+                  disabled={!draft.trim()}
+                >
+                  <Send className="size-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </footer>
+
+      {post.attachment?.type === "rfq" && (
+        <EnquiryModal
+          open={quoteOpen}
+          onClose={() => setQuoteOpen(false)}
+          title="Respond with a quote"
+          target={`To ${post.author.name}${post.author.company ? ` · ${post.author.company}` : ""}`}
+          cta="Submit quote"
+          quantityDefault={post.attachment.qty !== "—" ? post.attachment.qty : undefined}
+          onSubmit={({ message }) => {
+            const att = post.attachment;
+            const rfqId =
+              att?.type === "rfq" ? att.rfqId || post.id : post.id;
+            respondToRfq(rfqId, message);
+          }}
+        />
+      )}
+
+      {isOwner && (
+        <EditPostModal open={editOpen} onClose={() => setEditOpen(false)} post={post} />
+      )}
+
+      <ShareSheet
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        title={`${post.author.name}'s post`}
+        seed={post.id}
+        url={postShareUrl(post.id)}
+        text={postShareText(post.author.name, post.text)}
+        onShared={() => sharePost(post.id)}
+      />
+      <ReportModal
+        open={reportOpen}
+        onClose={() => setReportOpen(false)}
+        subject={`${post.author.name}'s post`}
+        subjectType="post"
+        subjectId={post.id}
+        subjectLabel={`${post.author.name}: ${post.text.slice(0, 120) || "Media post"}`}
+        metadata={{
+          authorId: post.authorId,
+          authorName: post.author.name,
+          kind: post.kind,
+          preview: post.text.slice(0, 280),
+        }}
+      />
+    </article>
+  );
+}
+
+/**
+ * Multi-image feed media — Instagram / X / LinkedIn style carousel:
+ * full-width slides, snap scroll, chevrons, counter, dots.
+ * Single image stays a simple full-width tile.
+ */
+function PostMediaCarousel({
+  items,
+  fallbackLabel,
+  fallbackGrad,
+  onOpen,
+}: {
+  items: PostMediaItem[];
+  fallbackLabel: string;
+  fallbackGrad: string;
+  onOpen: (index: number) => void;
+}) {
+  const count = items.length;
+  const multi = count > 1;
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(0);
+  const [hovering, setHovering] = useState(false);
+
+  const syncIndex = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el || !multi) return;
+    const w = el.clientWidth || 1;
+    const next = Math.round(el.scrollLeft / w);
+    setIndex(Math.max(0, Math.min(count - 1, next)));
+  }, [count, multi]);
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el || !multi) return;
+    syncIndex();
+    el.addEventListener("scroll", syncIndex, { passive: true });
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncIndex) : null;
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", syncIndex);
+      ro?.disconnect();
+    };
+  }, [multi, syncIndex, count]);
+
+  function goTo(i: number) {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const clamped = Math.max(0, Math.min(count - 1, i));
+    el.scrollTo({ left: clamped * el.clientWidth, behavior: "smooth" });
+    setIndex(clamped);
+  }
+
+  function onKeyNav(e: React.KeyboardEvent) {
+    if (!multi) return;
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      goTo(index + 1);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      goTo(index - 1);
+    }
+  }
+
+  return (
+    <div
+      className="group/media relative mt-3 overflow-hidden rounded-xl border border-line bg-card-2"
+      onMouseEnter={() => setHovering(true)}
+      onMouseLeave={() => setHovering(false)}
+      onKeyDown={onKeyNav}
+    >
+      <div
+        ref={scrollerRef}
+        tabIndex={multi ? 0 : undefined}
+        role={multi ? "region" : undefined}
+        aria-roledescription={multi ? "carousel" : undefined}
+        aria-label={multi ? `Post media, ${count} items` : undefined}
+        className={cn(
+          "flex w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain scroll-smooth",
+          "[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden",
+          multi && "cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
+        )}
+      >
+        {items.map((m, i) => {
+          const hasUrl = !!m.url;
+          return (
+            <button
+              key={m.id || i}
+              type="button"
+              onClick={() => onOpen(i)}
+              aria-label={m.label || fallbackLabel || `Media ${i + 1}`}
+              className={cn(
+                "relative w-full min-w-full shrink-0 snap-center snap-always overflow-hidden",
+                "aspect-[4/5] max-h-[min(28rem,70vh)] sm:aspect-[16/10] sm:max-h-96",
+                !hasUrl && cn("flex flex-col items-center justify-center gap-2 bg-gradient-to-br", fallbackGrad),
+              )}
+            >
+              {hasUrl ? (
+                m.kind === "video" ? (
+                  <>
+                    <video
+                      src={m.url}
+                      className="size-full object-cover"
+                      muted
+                      playsInline
+                      preload="metadata"
+                    />
+                    <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                      <span className="flex size-14 items-center justify-center rounded-full bg-black/50 text-white shadow-lg backdrop-blur-sm">
+                        <Play className="size-7 fill-current" />
+                      </span>
+                    </span>
+                  </>
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={m.url}
+                    alt={m.label || fallbackLabel}
+                    className="size-full object-cover"
+                    loading={i === 0 ? "eager" : "lazy"}
+                    draggable={false}
+                  />
+                )
+              ) : (
+                <>
+                  <ImageIcon className="size-8 text-ink-2" />
+                  <p className="px-4 text-center text-xs font-medium text-ink-2">{fallbackLabel}</p>
+                </>
+              )}
+              {(m.kind === "gif" || m.url?.toLowerCase().includes(".gif")) && (
+                <span className="absolute bottom-3 left-3 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white">
+                  GIF
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {multi && (
+        <>
+          {/* Counter — Instagram / X style */}
+          <span className="pointer-events-none absolute top-2.5 right-2.5 z-[1] rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white backdrop-blur-sm">
+            {index + 1} / {count}
+          </span>
+
+          <button
+            type="button"
+            aria-label="Previous media"
+            disabled={index <= 0}
+            onClick={(e) => {
+              e.stopPropagation();
+              goTo(index - 1);
+            }}
+            className={cn(
+              "absolute top-1/2 left-2 z-[1] flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white shadow-md backdrop-blur-sm transition hover:bg-black/65 disabled:pointer-events-none disabled:opacity-0",
+              "sm:opacity-0 sm:group-hover/media:opacity-100",
+              (hovering || index > 0) && "max-sm:opacity-100",
+              index <= 0 && "opacity-0",
+            )}
+          >
+            <ChevronLeft className="size-5" />
+          </button>
+          <button
+            type="button"
+            aria-label="Next media"
+            disabled={index >= count - 1}
+            onClick={(e) => {
+              e.stopPropagation();
+              goTo(index + 1);
+            }}
+            className={cn(
+              "absolute top-1/2 right-2 z-[1] flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white shadow-md backdrop-blur-sm transition hover:bg-black/65 disabled:pointer-events-none disabled:opacity-0",
+              "sm:opacity-0 sm:group-hover/media:opacity-100",
+              index < count - 1 && "max-sm:opacity-100",
+              index >= count - 1 && "opacity-0",
+            )}
+          >
+            <ChevronRight className="size-5" />
+          </button>
+
+          {/* Dots — Facebook / LinkedIn style (cap at 10) */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-2.5 z-[1] flex items-center justify-center gap-1.5">
+            {count <= 10
+              ? items.map((_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    aria-label={`Go to media ${i + 1}`}
+                    aria-current={i === index}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      goTo(i);
+                    }}
+                    className={cn(
+                      "pointer-events-auto h-1.5 rounded-full transition-all",
+                      i === index ? "w-4 bg-white shadow-sm" : "w-1.5 bg-white/50 hover:bg-white/80",
+                    )}
+                  />
+                ))
+              : (
+                <span className="rounded-full bg-black/50 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-white backdrop-blur-sm">
+                  {index + 1} of {count}
+                </span>
+              )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,829 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  BadgeCheck,
+  Ban,
+  Building2,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  FileText,
+  Loader2,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+  Users,
+} from "lucide-react";
+import { Avatar } from "@/components/ui/avatar";
+import { btn } from "@/components/ui/button";
+import { confirmDialog } from "@/lib/confirm";
+import { deleteBusiness } from "@/lib/business-profiles";
+import { toast } from "@/lib/store";
+import { supabase } from "@/lib/supabase/client";
+import { logAuditEvent } from "@/lib/platform-staff-ops";
+import { cn } from "@/lib/utils";
+import { Kpi, Panel, Pill, SectionHead, Table, type Tone } from "./widgets";
+
+export type BizStatus = "draft" | "active" | "suspended" | "deleted";
+
+export type AdminBusiness = {
+  id: string;
+  slug: string;
+  name: string;
+  category: string;
+  industry: string;
+  businessType: string;
+  city: string;
+  blurb: string;
+  logoUrl?: string;
+  coverUrl?: string;
+  phone?: string;
+  email?: string;
+  website?: string;
+  address?: string;
+  gst: boolean;
+  gstin?: string;
+  msme: boolean;
+  exporter: boolean;
+  verified: boolean;
+  published: boolean;
+  status: BizStatus;
+  trustScore: number;
+  healthScore: number;
+  rating: number;
+  reviewCount: number;
+  followerCount: number;
+  fanCount: number;
+  planKey: string;
+  years: number;
+  ownerId?: string;
+  ownerName?: string;
+  ownerEmail?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  productCount?: number;
+  memberCount?: number;
+};
+
+type MemberRow = {
+  userId: string;
+  role: string;
+  name: string;
+  email?: string;
+  city?: string;
+  avatarUrl?: string;
+  status: string;
+};
+
+const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
+const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
+
+const STATUS_TONE: Record<BizStatus, Tone> = {
+  draft: "warning",
+  active: "success",
+  suspended: "danger",
+  deleted: "muted",
+};
+
+function mapBiz(r: Record<string, unknown>): AdminBusiness {
+  const statusRaw = s(r.status, "active");
+  const status: BizStatus =
+    statusRaw === "draft" || statusRaw === "suspended" || statusRaw === "deleted"
+      ? statusRaw
+      : "active";
+  return {
+    id: s(r.id),
+    slug: s(r.slug) || s(r.id),
+    name: s(r.name, "Untitled"),
+    category: s(r.category) || s(r.industry) || "Business",
+    industry: s(r.industry) || s(r.category) || "",
+    businessType: s(r.business_type),
+    city: s(r.city),
+    blurb: s(r.blurb),
+    logoUrl: s(r.logo_url) || undefined,
+    coverUrl: s(r.cover_url) || undefined,
+    phone: s(r.phone) || undefined,
+    email: s(r.email) || undefined,
+    website: s(r.website) || undefined,
+    address: s(r.address) || undefined,
+    gst: r.gst === true,
+    gstin: s(r.gstin) || undefined,
+    msme: r.msme === true,
+    exporter: r.exporter === true,
+    verified: r.verified === true,
+    published: r.published !== false,
+    status,
+    trustScore: n(r.trust_score),
+    healthScore: n(r.health_score),
+    rating: n(r.rating),
+    reviewCount: n(r.review_count),
+    followerCount: n(r.follower_count),
+    fanCount: n(r.fan_count),
+    planKey: s(r.plan_key, "free"),
+    years: n(r.years),
+    ownerId: s(r.owner_id) || undefined,
+    createdAt: s(r.created_at) || undefined,
+    updatedAt: s(r.updated_at) || undefined,
+  };
+}
+
+function fmtDate(iso?: string) {
+  if (!iso) return "—";
+  try {
+    return new Date(iso).toLocaleString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return "—";
+  }
+}
+
+export function BusinessesAdmin() {
+  const [rows, setRows] = useState<AdminBusiness[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState<AdminBusiness | null>(null);
+  const [q, setQ] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | BizStatus>("all");
+
+  const load = useCallback(async () => {
+    if (!supabase) {
+      setRows([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    const { data, error } = await supabase
+      .from("businesses")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(500);
+
+    if (error || !data) {
+      setRows([]);
+      setLoading(false);
+      if (error) toast(error.message, "danger");
+      return;
+    }
+
+    const mapped = data.map((r) => mapBiz(r as Record<string, unknown>));
+
+    const ownerIds = [...new Set(mapped.map((b) => b.ownerId).filter(Boolean))] as string[];
+    const ids = mapped.map((b) => b.id).filter(Boolean);
+
+    const [profilesRes, productsRes, membersRes] = await Promise.all([
+      ownerIds.length
+        ? supabase.from("profiles").select("id, name, email").in("id", ownerIds)
+        : Promise.resolve({ data: [] as { id: string; name?: string; email?: string }[] }),
+      ids.length
+        ? supabase.from("products").select("business_id").in("business_id", ids)
+        : Promise.resolve({ data: [] as { business_id: string }[] }),
+      ids.length
+        ? supabase
+            .from("business_members")
+            .select("business_id")
+            .in("business_id", ids)
+            .eq("status", "active")
+        : Promise.resolve({ data: [] as { business_id: string }[] }),
+    ]);
+
+    const byOwner = new Map(
+      (profilesRes.data ?? []).map((p) => [
+        String((p as { id: string }).id),
+        {
+          name: String((p as { name?: string }).name ?? "—"),
+          email: String((p as { email?: string }).email ?? ""),
+        },
+      ]),
+    );
+    const productCount = new Map<string, number>();
+    for (const p of productsRes.data ?? []) {
+      const bid = String((p as { business_id: string }).business_id);
+      productCount.set(bid, (productCount.get(bid) ?? 0) + 1);
+    }
+    const memberCount = new Map<string, number>();
+    for (const m of membersRes.data ?? []) {
+      const bid = String((m as { business_id: string }).business_id);
+      memberCount.set(bid, (memberCount.get(bid) ?? 0) + 1);
+    }
+
+    for (const b of mapped) {
+      if (b.ownerId) {
+        const o = byOwner.get(b.ownerId);
+        b.ownerName = o?.name ?? "—";
+        b.ownerEmail = o?.email || undefined;
+      }
+      b.productCount = productCount.get(b.id) ?? 0;
+      b.memberCount = memberCount.get(b.id) ?? (b.ownerId ? 1 : 0);
+    }
+
+    setRows(mapped);
+    setSelected((sel) => (sel ? mapped.find((b) => b.id === sel.id) ?? null : null));
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+    const ch = client
+      .channel("admin-businesses")
+      .on("postgres_changes", { event: "*", schema: "public", table: "businesses" }, () => {
+        void load();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "business_members" }, () => {
+        void load();
+      })
+      .subscribe();
+    return () => {
+      void client.removeChannel(ch);
+    };
+  }, [load]);
+
+  const filtered = useMemo(() => {
+    let list = rows;
+    if (statusFilter !== "all") list = list.filter((b) => b.status === statusFilter);
+    const t = q.trim().toLowerCase();
+    if (!t) return list;
+    return list.filter(
+      (b) =>
+        b.name.toLowerCase().includes(t) ||
+        b.category.toLowerCase().includes(t) ||
+        b.city.toLowerCase().includes(t) ||
+        (b.ownerName || "").toLowerCase().includes(t) ||
+        (b.ownerEmail || "").toLowerCase().includes(t) ||
+        (b.gstin || "").toLowerCase().includes(t) ||
+        b.slug.toLowerCase().includes(t),
+    );
+  }, [rows, q, statusFilter]);
+
+  const kpis = useMemo(() => {
+    const verified = rows.filter((b) => b.verified).length;
+    const draft = rows.filter((b) => b.status === "draft").length;
+    const suspended = rows.filter((b) => b.status === "suspended").length;
+    const gst = rows.filter((b) => b.gst || b.gstin).length;
+    const active = rows.filter((b) => b.status === "active").length;
+    return { verified, draft, suspended, gst, active, total: rows.length };
+  }, [rows]);
+
+  if (selected) {
+    return (
+      <BusinessDetail
+        business={selected}
+        onBack={() => setSelected(null)}
+        onChanged={() => void load()}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <SectionHead
+        title="Business management"
+        sub={
+          loading
+            ? "Loading businesses from Supabase…"
+            : `${rows.length} business${rows.length === 1 ? "" : "es"} · live · real-time`
+        }
+        actions={
+          <button type="button" className={btn("ghost", "sm")} onClick={() => void load()} disabled={loading}>
+            {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+            Refresh
+          </button>
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Kpi label="Total" value={loading ? "…" : String(kpis.total)} icon={Building2} tone="brand" />
+        <Kpi label="Active" value={loading ? "…" : String(kpis.active)} icon={CheckCircle2} tone="success" />
+        <Kpi label="Verified" value={loading ? "…" : String(kpis.verified)} icon={BadgeCheck} tone="info" />
+        <Kpi label="Draft / pending" value={loading ? "…" : String(kpis.draft)} icon={Clock} tone="warning" />
+        <Kpi label="Suspended" value={loading ? "…" : String(kpis.suspended)} icon={ShieldAlert} tone="danger" />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          className="input input-search-sm max-w-md flex-1"
+          style={{ paddingLeft: "0.875rem" }}
+          placeholder="Search name, owner, city, GSTIN, slug…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <div className="flex flex-wrap gap-1">
+          {(["all", "active", "draft", "suspended", "deleted"] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setStatusFilter(f)}
+              className={cn(
+                "rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize transition",
+                statusFilter === f ? "bg-brand text-white" : "bg-card-2 text-ink-2 hover:bg-card-2/80",
+              )}
+            >
+              {f === "all" ? "All" : f}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {loading && rows.length === 0 ? (
+        <div className="flex items-center justify-center gap-2 py-16 text-ink-3">
+          <Loader2 className="size-5 animate-spin" /> Loading businesses…
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="card p-10 text-center text-[13px] text-ink-3">
+          {rows.length === 0
+            ? "No businesses in Supabase yet. Users create them from Business Profiles."
+            : "No businesses match your filters."}
+        </div>
+      ) : (
+        <Table head={["Business", "Owner", "City / Category", "Trust", "GST", "Status", "Actions"]}>
+          {filtered.map((b) => (
+            <tr key={b.id} className="cursor-pointer hover:bg-card-2/50" onClick={() => setSelected(b)}>
+              <td className="px-4 py-2.5">
+                <div className="flex items-center gap-2.5">
+                  <Avatar name={b.name} src={b.logoUrl} size={30} shape="squircle" />
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1 truncate font-semibold">
+                      {b.name}
+                      {b.verified && <BadgeCheck className="size-3.5 shrink-0 text-success" />}
+                    </p>
+                    <p className="truncate font-mono text-[10px] text-ink-3">{b.slug}</p>
+                  </div>
+                </div>
+              </td>
+              <td className="px-4 py-2.5">
+                <p className="text-[12px] font-medium text-ink-2">{b.ownerName ?? "—"}</p>
+                {b.ownerEmail ? <p className="truncate text-[10px] text-ink-3">{b.ownerEmail}</p> : null}
+              </td>
+              <td className="px-4 py-2.5 text-[12px] text-ink-2">
+                <p>{b.city || "—"}</p>
+                <p className="text-[10px] text-ink-3">{b.category}</p>
+              </td>
+              <td className="px-4 py-2.5 font-semibold tabular-nums">{b.trustScore || "—"}</td>
+              <td className="px-4 py-2.5">
+                {b.gst || b.gstin ? (
+                  <Pill tone="success">GST</Pill>
+                ) : (
+                  <Pill tone="muted">—</Pill>
+                )}
+              </td>
+              <td className="px-4 py-2.5">
+                <Pill tone={STATUS_TONE[b.status]}>{b.status}</Pill>
+              </td>
+              <td className="px-4 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
+                <button type="button" className={btn("soft", "sm")} onClick={() => setSelected(b)}>
+                  Manage
+                </button>
+              </td>
+            </tr>
+          ))}
+        </Table>
+      )}
+    </div>
+  );
+}
+
+/* -------------------------------- detail ---------------------------------- */
+
+function Row({ k, v }: { k: string; v: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-3 py-1.5 text-[13px]">
+      <span className="shrink-0 text-ink-3">{k}</span>
+      <span className="text-right font-medium break-all">{v}</span>
+    </div>
+  );
+}
+
+function BusinessDetail({
+  business,
+  onBack,
+  onChanged,
+}: {
+  business: AdminBusiness;
+  onBack: () => void;
+  onChanged: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [members, setMembers] = useState<MemberRow[]>([]);
+  const [loadingMembers, setLoadingMembers] = useState(true);
+  const [local, setLocal] = useState(business);
+
+  useEffect(() => {
+    setLocal(business);
+  }, [business]);
+
+  const loadMembers = useCallback(async () => {
+    if (!supabase || !/^[0-9a-f-]{36}$/i.test(business.id)) {
+      setMembers([]);
+      setLoadingMembers(false);
+      return;
+    }
+    setLoadingMembers(true);
+    const { data: mem } = await supabase
+      .from("business_members")
+      .select("user_id, role, status")
+      .eq("business_id", business.id);
+    if (!mem?.length) {
+      // Fall back to owner only
+      if (business.ownerId) {
+        setMembers([
+          {
+            userId: business.ownerId,
+            role: "owner",
+            name: business.ownerName || "Owner",
+            email: business.ownerEmail,
+            status: "active",
+          },
+        ]);
+      } else {
+        setMembers([]);
+      }
+      setLoadingMembers(false);
+      return;
+    }
+    const ids = mem.map((m) => String((m as { user_id: string }).user_id));
+    const { data: profiles } = await supabase
+      .from("profiles")
+      .select("id, name, email, city, avatar_url")
+      .in("id", ids);
+    const byId = new Map(
+      (profiles ?? []).map((p) => [String((p as { id: string }).id), p as Record<string, unknown>]),
+    );
+    setMembers(
+      mem.map((m) => {
+        const row = m as { user_id: string; role: string; status: string };
+        const p = byId.get(row.user_id) ?? {};
+        return {
+          userId: row.user_id,
+          role: row.role,
+          status: row.status,
+          name: String(p.name ?? "Member"),
+          email: p.email ? String(p.email) : undefined,
+          city: p.city ? String(p.city) : undefined,
+          avatarUrl: p.avatar_url ? String(p.avatar_url) : undefined,
+        };
+      }),
+    );
+    setLoadingMembers(false);
+  }, [business.id, business.ownerId, business.ownerName, business.ownerEmail]);
+
+  useEffect(() => {
+    void loadMembers();
+  }, [loadMembers]);
+
+  async function patchBusiness(
+    fields: Record<string, unknown>,
+    auditAction: string,
+    okMsg: string,
+    tone: "success" | "danger" | "info" = "success",
+  ) {
+    if (!supabase) {
+      toast("Supabase not configured", "danger");
+      return false;
+    }
+    setBusy(true);
+    const { error } = await supabase
+      .from("businesses")
+      .update({ ...fields, updated_at: new Date().toISOString() })
+      .eq("id", local.id);
+    setBusy(false);
+    if (error) {
+      toast(error.message, "danger");
+      return false;
+    }
+    void logAuditEvent({
+      action: auditAction,
+      subjectType: "business",
+      subjectId: local.id,
+      oldValue: { status: local.status, verified: local.verified, published: local.published },
+      newValue: fields,
+    });
+    setLocal((prev) => ({
+      ...prev,
+      ...(typeof fields.status === "string" ? { status: fields.status as BizStatus } : {}),
+      ...(typeof fields.verified === "boolean" ? { verified: fields.verified } : {}),
+      ...(typeof fields.published === "boolean" ? { published: fields.published } : {}),
+    }));
+    toast(okMsg, tone);
+    onChanged();
+    return true;
+  }
+
+  async function setStatus(next: BizStatus) {
+    const labels: Record<BizStatus, string> = {
+      active: "Activate this business? It becomes visible again when published.",
+      draft: "Move back to draft? Public page stays hidden until published.",
+      suspended: "Suspend this business? It will be hidden from the public directory.",
+      deleted: "Soft-delete this business? Owners can no longer use it as active.",
+    };
+    const ok = await confirmDialog({
+      title: `${next === "suspended" ? "Suspend" : next === "deleted" ? "Delete" : next === "active" ? "Activate" : "Set draft"} ${local.name}?`,
+      description: labels[next],
+      detail: local.name,
+      tone: next === "suspended" || next === "deleted" ? "danger" : "primary",
+      confirmLabel: next === "suspended" ? "Suspend" : next === "deleted" ? "Delete" : "Confirm",
+    });
+    if (!ok) return;
+    const extra: Record<string, unknown> = { status: next };
+    if (next === "suspended" || next === "deleted") {
+      extra.published = false;
+    }
+    if (next === "active") {
+      extra.published = true;
+    }
+    await patchBusiness(
+      extra,
+      next === "suspended" ? "Business Suspended" : next === "deleted" ? "Business Deleted" : "Business Status Updated",
+      `${local.name} → ${next}`,
+      next === "suspended" || next === "deleted" ? "danger" : "success",
+    );
+  }
+
+  async function setVerified(on: boolean) {
+    await patchBusiness(
+      { verified: on, ...(on ? { status: "active", published: true } : {}) },
+      on ? "Business Verified" : "Business Unverified",
+      on ? `${local.name} verified & approved` : `${local.name} verification removed`,
+    );
+  }
+
+  async function setPublished(on: boolean) {
+    await patchBusiness(
+      { published: on, ...(on && local.status === "draft" ? { status: "active" } : {}) },
+      on ? "Business Published" : "Business Unpublished",
+      on ? `${local.name} published` : `${local.name} unpublished`,
+    );
+  }
+
+  /** Soft-delete business profile only (user account stays). */
+  async function softDeleteBiz() {
+    const ok = await confirmDialog({
+      title: `Delete business “${local.name}”?`,
+      description:
+        "Deletes this business profile only. The owner’s user account is not affected. The listing is hidden from the directory.",
+      detail: local.name,
+      tone: "danger",
+      confirmLabel: "Delete business",
+    });
+    if (!ok) return;
+    setBusy(true);
+    const res = await deleteBusiness(local.id, { hard: false });
+    setBusy(false);
+    if (!res.ok) {
+      toast(res.error || "Delete failed", "danger");
+      return;
+    }
+    void logAuditEvent({
+      action: "Business Soft-Deleted",
+      subjectType: "business",
+      subjectId: local.id,
+      newValue: { status: "deleted" },
+    });
+    toast(`${local.name} deleted (business only)`, "danger");
+    onChanged();
+    onBack();
+  }
+
+  /** Permanent row delete — business only, never the user. */
+  async function hardDeleteBiz() {
+    const ok = await confirmDialog({
+      title: `Permanently delete “${local.name}”?`,
+      description:
+        "Removes the business row from Supabase (products/members cascade). The owner user profile is kept. This cannot be undone.",
+      detail: local.name,
+      tone: "danger",
+      confirmLabel: "Delete forever",
+    });
+    if (!ok) return;
+    setBusy(true);
+    const res = await deleteBusiness(local.id, { hard: true });
+    setBusy(false);
+    if (!res.ok) {
+      toast(res.error || "Permanent delete failed", "danger");
+      return;
+    }
+    void logAuditEvent({
+      action: "Business Hard-Deleted",
+      subjectType: "business",
+      subjectId: local.id,
+      oldValue: { name: local.name, ownerId: local.ownerId },
+    });
+    toast(`${local.name} permanently deleted`, "danger");
+    onChanged();
+    onBack();
+  }
+
+  return (
+    <div className="space-y-4">
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex items-center gap-1 text-xs font-semibold text-ink-2 transition hover:text-ink"
+      >
+        <ArrowLeft className="size-4" /> All businesses
+      </button>
+
+      <div className="card p-4">
+        <div className="flex flex-wrap items-start gap-3">
+          <Avatar name={local.name} src={local.logoUrl} size={56} shape="squircle" />
+          <div className="min-w-0 flex-1">
+            <p className="flex flex-wrap items-center gap-2 text-base font-extrabold">
+              {local.name}
+              <Pill tone={STATUS_TONE[local.status]}>{local.status}</Pill>
+              {local.verified && (
+                <Pill tone="success">
+                  <BadgeCheck className="size-3" /> verified
+                </Pill>
+              )}
+              {!local.published && <Pill tone="warning">unpublished</Pill>}
+            </p>
+            <p className="text-[12px] text-ink-3">
+              {local.category}
+              {local.city ? ` · ${local.city}` : ""}
+              {local.businessType ? ` · ${local.businessType}` : ""}
+            </p>
+            <p className="mt-1 font-mono text-[11px] text-ink-3">/{local.slug}</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <Pill tone="brand">Trust {local.trustScore}</Pill>
+              <Pill tone="muted">Plan {local.planKey}</Pill>
+              {(local.gst || local.gstin) && <Pill tone="info">GST</Pill>}
+              {local.msme && <Pill tone="info">MSME</Pill>}
+              {local.exporter && <Pill tone="info">Exporter</Pill>}
+            </div>
+          </div>
+          <Link
+            href={`/business/${encodeURIComponent(local.slug)}`}
+            target="_blank"
+            className={btn("soft", "sm")}
+          >
+            <ExternalLink className="size-3.5" /> Public page
+          </Link>
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-3">
+          {!local.verified && local.status !== "deleted" && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void setVerified(true)}
+              className={btn("primary", "sm")}
+            >
+              <BadgeCheck className="size-3.5" /> Approve & verify
+            </button>
+          )}
+          {local.verified && (
+            <button type="button" disabled={busy} onClick={() => void setVerified(false)} className={btn("soft", "sm")}>
+              Remove verification
+            </button>
+          )}
+          {local.status === "draft" && (
+            <button type="button" disabled={busy} onClick={() => void setStatus("active")} className={btn("primary", "sm")}>
+              <CheckCircle2 className="size-3.5" /> Activate
+            </button>
+          )}
+          {!local.published && local.status === "active" && (
+            <button type="button" disabled={busy} onClick={() => void setPublished(true)} className={btn("soft", "sm")}>
+              Publish
+            </button>
+          )}
+          {local.published && local.status === "active" && (
+            <button type="button" disabled={busy} onClick={() => void setPublished(false)} className={btn("soft", "sm")}>
+              Unpublish
+            </button>
+          )}
+          {local.status !== "suspended" && local.status !== "deleted" && (
+            <button type="button" disabled={busy} onClick={() => void setStatus("suspended")} className={btn("soft", "sm")}>
+              <Ban className="size-3.5 text-danger" /> Suspend
+            </button>
+          )}
+          {local.status === "suspended" && (
+            <button type="button" disabled={busy} onClick={() => void setStatus("active")} className={btn("primary", "sm")}>
+              Reactivate
+            </button>
+          )}
+          {local.status !== "deleted" && (
+            <button type="button" disabled={busy} onClick={() => void softDeleteBiz()} className={btn("soft", "sm")}>
+              <Trash2 className="size-3.5 text-danger" /> Delete business
+            </button>
+          )}
+          {local.status === "deleted" && (
+            <>
+              <button type="button" disabled={busy} onClick={() => void setStatus("active")} className={btn("soft", "sm")}>
+                Restore
+              </button>
+              <button type="button" disabled={busy} onClick={() => void hardDeleteBiz()} className={btn("soft", "sm")}>
+                <Trash2 className="size-3.5 text-danger" /> Delete forever
+              </button>
+            </>
+          )}
+          {local.status !== "deleted" && (
+            <button type="button" disabled={busy} onClick={() => void hardDeleteBiz()} className={btn("soft", "sm")}>
+              Delete forever
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi label="Products" value={String(local.productCount ?? 0)} icon={FileText} tone="warning" />
+        <Kpi label="Team" value={String(local.memberCount ?? members.length)} icon={Users} tone="brand" />
+        <Kpi label="Reviews" value={String(local.reviewCount)} icon={BadgeCheck} tone="info" />
+        <Kpi label="Followers" value={String(local.followerCount)} icon={Building2} tone="success" />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Business profile" sub="Live row from businesses">
+          <Row k="Name" v={local.name} />
+          <Row k="Type" v={local.businessType || "—"} />
+          <Row k="Industry" v={local.industry || local.category || "—"} />
+          <Row k="City" v={local.city || "—"} />
+          <Row k="Address" v={local.address || "—"} />
+          <Row k="Phone" v={local.phone || "—"} />
+          <Row k="Email" v={local.email || "—"} />
+          <Row k="Website" v={local.website || "—"} />
+          <Row k="Years" v={local.years || "—"} />
+          <Row k="Blurb" v={local.blurb || "—"} />
+        </Panel>
+
+        <Panel title="Owner & verification" sub="Who owns this listing">
+          <Row
+            k="Owner"
+            v={
+              local.ownerName ? (
+                <span>
+                  {local.ownerName}
+                  {local.ownerEmail ? (
+                    <span className="block text-[11px] font-normal text-ink-3">{local.ownerEmail}</span>
+                  ) : null}
+                </span>
+              ) : (
+                "—"
+              )
+            }
+          />
+          <Row k="Owner ID" v={local.ownerId ? <span className="font-mono text-[11px]">{local.ownerId.slice(0, 8)}…</span> : "—"} />
+          <Row k="GST registered" v={local.gst ? "Yes" : "No"} />
+          <Row k="GSTIN" v={local.gstin || "—"} />
+          <Row k="MSME" v={local.msme ? "Yes" : "No"} />
+          <Row k="Exporter" v={local.exporter ? "Yes" : "No"} />
+          <Row k="Verified" v={local.verified ? "Yes" : "No"} />
+          <Row k="Published" v={local.published ? "Yes" : "No"} />
+          <Row k="Created" v={fmtDate(local.createdAt)} />
+          <Row k="Updated" v={fmtDate(local.updatedAt)} />
+        </Panel>
+      </div>
+
+      <Panel title="Team & roles" sub="business_members + owner">
+        {loadingMembers ? (
+          <div className="flex items-center gap-2 py-6 text-ink-3">
+            <Loader2 className="size-4 animate-spin" /> Loading members…
+          </div>
+        ) : members.length === 0 ? (
+          <p className="py-4 text-center text-[13px] text-ink-3">No members linked.</p>
+        ) : (
+          <Table head={["Member", "Role", "Status", "City"]}>
+            {members.map((m) => (
+              <tr key={m.userId}>
+                <td className="px-4 py-2.5">
+                  <div className="flex items-center gap-2">
+                    <Avatar name={m.name} src={m.avatarUrl} size={28} />
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] font-semibold">{m.name}</p>
+                      {m.email ? <p className="truncate text-[10px] text-ink-3">{m.email}</p> : null}
+                    </div>
+                  </div>
+                </td>
+                <td className="px-4 py-2.5 text-[12px] capitalize">{m.role.replace(/_/g, " ")}</td>
+                <td className="px-4 py-2.5">
+                  <Pill tone={m.status === "active" ? "success" : "muted"}>{m.status}</Pill>
+                </td>
+                <td className="px-4 py-2.5 text-[12px] text-ink-3">{m.city || "—"}</td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Panel>
+
+      {local.status === "suspended" && (
+        <div className="flex items-start gap-2 rounded-xl border border-danger/25 bg-danger/5 p-3 text-[13px]">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-danger" />
+          <p className="text-ink-2">
+            This business is <strong>suspended</strong>. It is hidden from the public directory and cannot trade as an active listing until reactivated.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}

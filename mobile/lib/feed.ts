@@ -1,0 +1,534 @@
+import { supabase } from "@/lib/supabase";
+import type { FeedEvent, FeedPost, Poll, PostMedia, Profile, ReactionKind } from "@/lib/types";
+
+const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
+const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
+const b = (v: unknown, fb = false) => (typeof v === "boolean" ? v : fb);
+
+function asAuthor(raw: unknown): Profile | null {
+  if (!raw) return null;
+  const row = Array.isArray(raw) ? raw[0] : raw;
+  if (!row || typeof row !== "object") return null;
+  const a = row as Record<string, unknown>;
+  return {
+    id: s(a.id),
+    name: s(a.name, "Member"),
+    role: s(a.role) || undefined,
+    company: s(a.company) || undefined,
+    city: s(a.city) || undefined,
+    avatar_url: s(a.avatar_url) || undefined,
+    verified: a.verified === true,
+    trust_score: n(a.trust_score) || undefined,
+  };
+}
+
+function mapMedia(raw: unknown): PostMedia[] {
+  if (!Array.isArray(raw)) return [];
+  return [...raw]
+    .map((m) => {
+      const row = m as Record<string, unknown>;
+      const url = s(row.url);
+      if (!url) return null;
+      const kindRaw = s(row.kind, "image").toLowerCase();
+      const isGif = url.toLowerCase().includes(".gif") || s(row.label).toLowerCase().includes("gif");
+      const kind: PostMedia["kind"] = isGif
+        ? "gif"
+        : kindRaw === "video"
+          ? "video"
+          : kindRaw === "doc"
+            ? "doc"
+            : "image";
+      return {
+        id: s(row.id) || url,
+        kind,
+        url,
+        label: s(row.label) || undefined,
+        position: n(row.position),
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => (a!.position ?? 0) - (b!.position ?? 0)) as PostMedia[];
+}
+
+/** Relative time like web feed. */
+export function relTime(iso: string): string {
+  if (!iso) return "now";
+  const mins = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+  if (mins < 1) return "now";
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h`;
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return `${days}d`;
+  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+export async function fetchFeedPosts(limit = 40): Promise<FeedPost[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from("posts")
+    .select(
+      `id, text, kind, created_at, like_count, comment_count, share_count, author_id,
+       author:profiles!posts_author_id_fkey(id, name, role, company, city, avatar_url, verified, trust_score),
+       media:post_media(id, kind, url, label, position)`,
+    )
+    .eq("visibility", "public")
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  if (error) {
+    // Fallback without media join if FK alias fails
+    const { data: plain } = await supabase
+      .from("posts")
+      .select(
+        `id, text, kind, created_at, like_count, comment_count, share_count, author_id,
+         author:profiles!posts_author_id_fkey(id, name, role, company, city, avatar_url, verified, trust_score)`,
+      )
+      .eq("visibility", "public")
+      .order("created_at", { ascending: false })
+      .limit(limit);
+
+    const posts = (plain ?? []).map((r) => mapPostRow(r as Record<string, unknown>));
+    await attachMedia(posts);
+    await attachMyReactions(posts);
+    await attachPolls(posts);
+    return posts;
+  }
+
+  const posts = (data ?? []).map((r) => mapPostRow(r as Record<string, unknown>));
+  await attachMyReactions(posts);
+  await attachPolls(posts);
+  return posts;
+}
+
+function mapPostRow(r: Record<string, unknown>): FeedPost {
+  const text = s(r.text).trim();
+  return {
+    id: s(r.id),
+    text,
+    kind: s(r.kind, "update"),
+    created_at: s(r.created_at),
+    like_count: n(r.like_count),
+    comment_count: n(r.comment_count),
+    share_count: n(r.share_count),
+    author_id: s(r.author_id) || undefined,
+    author: asAuthor(r.author),
+    media: mapMedia(r.media),
+    my_reaction: null,
+  };
+}
+
+async function attachMedia(posts: FeedPost[]) {
+  if (!supabase || !posts.length) return;
+  const ids = posts.map((p) => p.id).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  if (!ids.length) return;
+  const { data } = await supabase
+    .from("post_media")
+    .select("id, post_id, kind, url, label, position")
+    .in("post_id", ids)
+    .order("position", { ascending: true });
+  const byPost = new Map<string, PostMedia[]>();
+  for (const row of data ?? []) {
+    const r = row as Record<string, unknown>;
+    const pid = s(r.post_id);
+    const list = byPost.get(pid) ?? [];
+    list.push(...mapMedia([r]));
+    byPost.set(pid, list);
+  }
+  for (const p of posts) {
+    p.media = byPost.get(p.id) ?? p.media ?? [];
+  }
+}
+
+async function attachMyReactions(posts: FeedPost[]) {
+  if (!supabase || !posts.length) return;
+  const { data: sess } = await supabase.auth.getUser();
+  const uid = sess.user?.id;
+  if (!uid) return;
+  const ids = posts.map((p) => p.id).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  if (!ids.length) return;
+  const { data } = await supabase
+    .from("reactions")
+    .select("post_id, reaction")
+    .eq("user_id", uid)
+    .in("post_id", ids);
+  const map = new Map<string, ReactionKind>();
+  for (const row of data ?? []) {
+    map.set(s((row as { post_id: string }).post_id), s((row as { reaction: string }).reaction) as ReactionKind);
+  }
+  for (const p of posts) {
+    p.my_reaction = map.get(p.id) ?? null;
+  }
+}
+
+export async function setPostReaction(
+  postId: string,
+  reaction: ReactionKind | null,
+): Promise<boolean> {
+  if (!supabase || !/^[0-9a-f-]{36}$/i.test(postId)) return false;
+  const { data: sess } = await supabase.auth.getUser();
+  const uid = sess.user?.id;
+  if (!uid) return false;
+  if (!reaction) {
+    const { error } = await supabase.from("reactions").delete().eq("post_id", postId).eq("user_id", uid);
+    return !error;
+  }
+  const { error } = await supabase.from("reactions").upsert(
+    { post_id: postId, user_id: uid, reaction },
+    { onConflict: "post_id,user_id" },
+  );
+  return !error;
+}
+
+/** Hard-delete a post (author or admin via RLS). Local-only ids are no-ops. */
+export async function deletePostRemote(postId: string): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Supabase is not configured" };
+  if (!/^[0-9a-f-]{36}$/i.test(postId)) return {};
+  const { error } = await supabase.from("posts").delete().eq("id", postId);
+  if (error) return { error: error.message };
+  return {};
+}
+
+export type ReportSubjectType =
+  | "post"
+  | "profile"
+  | "business"
+  | "product"
+  | "comment"
+  | "community";
+
+/** Submit a moderation report (must be signed in). */
+export async function submitReport(input: {
+  subjectType: ReportSubjectType;
+  subjectId: string;
+  reason: string;
+  detail?: string;
+  subjectLabel?: string;
+}): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Supabase is not configured" };
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) return { error: "Sign in to report content" };
+
+  const reason = input.reason.trim();
+  if (!reason) return { error: "Choose a reason" };
+  if (!input.subjectId) return { error: "Missing content id" };
+
+  const { error } = await supabase.from("reports").insert({
+    reporter_id: uid,
+    subject_type: input.subjectType,
+    subject_id: String(input.subjectId),
+    reason,
+    detail: input.detail?.trim() || null,
+    subject_label: input.subjectLabel?.trim() || null,
+    metadata: {},
+    status: "open",
+  });
+  if (error) return { error: error.message };
+  return {};
+}
+
+export const REPORT_REASONS = [
+  { id: "scam", label: "Scam or fraud", hint: "Phishing, fake payment, advance-fee scams" },
+  { id: "spam", label: "Spam", hint: "Unwanted promo, repetitive, or bot content" },
+  { id: "fake_business", label: "Fake business or product", hint: "Impersonation or misleading listings" },
+  { id: "inappropriate", label: "Inappropriate content", hint: "Harassment, hate, or adult material" },
+  { id: "copyright", label: "Copyright violation", hint: "Stolen images or brand assets" },
+  { id: "other", label: "Something else", hint: "Tell us more in the details" },
+] as const;
+
+/** Load poll meta + options + current user's votes for feed posts. */
+export async function loadPollsForPosts(
+  postIds: string[],
+  userId?: string | null,
+): Promise<Map<string, Poll>> {
+  const map = new Map<string, Poll>();
+  if (!supabase || !postIds.length) return map;
+
+  const [{ data: polls }, { data: options }] = await Promise.all([
+    supabase.from("post_polls").select("post_id, question, allow_multiple").in("post_id", postIds),
+    supabase
+      .from("poll_options")
+      .select("id, post_id, label, vote_count, position")
+      .in("post_id", postIds)
+      .order("position", { ascending: true }),
+  ]);
+
+  if (!polls?.length) return map;
+
+  let myVotes: { post_id: string; option_id: string }[] = [];
+  if (userId) {
+    const { data } = await supabase
+      .from("poll_votes")
+      .select("post_id, option_id")
+      .in("post_id", postIds)
+      .eq("user_id", userId);
+    myVotes = (data ?? []) as { post_id: string; option_id: string }[];
+  }
+
+  const optsByPost = new Map<string, { id: string; label: string; votes: number; position: number }[]>();
+  for (const raw of options ?? []) {
+    const r = raw as Record<string, unknown>;
+    const pid = s(r.post_id);
+    const list = optsByPost.get(pid) ?? [];
+    list.push({
+      id: s(r.id),
+      label: s(r.label),
+      votes: n(r.vote_count),
+      position: n(r.position),
+    });
+    optsByPost.set(pid, list);
+  }
+
+  const myByPost = new Map<string, Set<string>>();
+  for (const v of myVotes) {
+    const set = myByPost.get(v.post_id) ?? new Set();
+    set.add(v.option_id);
+    myByPost.set(v.post_id, set);
+  }
+
+  for (const raw of polls) {
+    const r = raw as Record<string, unknown>;
+    const pid = s(r.post_id);
+    const opts = (optsByPost.get(pid) ?? []).sort((a, b) => a.position - b.position);
+    if (!opts.length) continue;
+    const mine = myByPost.get(pid) ?? new Set();
+    const myVotesIdx = opts.map((o, i) => (mine.has(o.id) ? i : -1)).filter((i) => i >= 0);
+    map.set(pid, {
+      question: s(r.question),
+      allowMultiple: b(r.allow_multiple),
+      options: opts.map((o) => ({ id: o.id, label: o.label, votes: o.votes })),
+      myVotes: myVotesIdx,
+    });
+  }
+
+  return map;
+}
+
+async function attachPolls(posts: FeedPost[]) {
+  if (!supabase || !posts.length) return;
+  const ids = posts.map((p) => p.id).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  if (!ids.length) return;
+
+  const { data: sess } = await supabase.auth.getUser();
+  const uid = sess.user?.id ?? null;
+  const pollMap = await loadPollsForPosts(ids, uid);
+  if (!pollMap.size) return;
+
+  for (const p of posts) {
+    const poll = pollMap.get(p.id);
+    if (!poll) continue;
+    p.poll = poll;
+    p.kind = "poll";
+    if (!p.text?.trim()) p.text = poll.question;
+  }
+}
+
+/**
+ * Persist a vote action (matches web polls.ts).
+ * - single: replace previous selection with optionId
+ * - multi: toggle optionId on/off
+ */
+export async function persistPollVote(input: {
+  postId: string;
+  optionId: string;
+  allowMultiple: boolean;
+  select: boolean;
+  previousOptionIds: string[];
+}): Promise<{ error?: string }> {
+  const sb = supabase;
+  if (!sb) return { error: "Supabase not configured" };
+  const { data: auth } = await sb.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) return { error: "Sign in to vote" };
+
+  const { postId, optionId, allowMultiple, select, previousOptionIds } = input;
+
+  try {
+    if (allowMultiple) {
+      if (select) {
+        const { error } = await sb.from("poll_votes").upsert(
+          { post_id: postId, user_id: uid, option_id: optionId },
+          { onConflict: "post_id,user_id,option_id" },
+        );
+        if (error) return { error: error.message };
+      } else {
+        const { error } = await sb
+          .from("poll_votes")
+          .delete()
+          .eq("post_id", postId)
+          .eq("user_id", uid)
+          .eq("option_id", optionId);
+        if (error) return { error: error.message };
+      }
+      return {};
+    }
+
+    const sameOnly =
+      previousOptionIds.length === 1 && previousOptionIds[0] === optionId && !select;
+
+    if (previousOptionIds.length) {
+      const { error: delErr } = await sb
+        .from("poll_votes")
+        .delete()
+        .eq("post_id", postId)
+        .eq("user_id", uid);
+      if (delErr) return { error: delErr.message };
+    }
+
+    if (!sameOnly && select) {
+      const { error } = await sb.from("poll_votes").insert({
+        post_id: postId,
+        user_id: uid,
+        option_id: optionId,
+      });
+      if (error) return { error: error.message };
+    }
+    return {};
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Vote failed" };
+  }
+}
+
+/**
+ * Optimistic vote on a poll option. Returns updated poll or null on hard failure (e.g. not signed in).
+ * Callers should keep previous poll for rollback when error is returned after optimistic apply.
+ */
+export function applyLocalPollVote(
+  poll: Poll,
+  optionIndex: number,
+): { poll: Poll; select: boolean; previousOptionIds: string[]; optionId?: string } | null {
+  const opts = poll.options;
+  if (optionIndex < 0 || optionIndex >= opts.length) return null;
+
+  const allowMultiple = !!poll.allowMultiple;
+  const prev = poll.myVotes ?? [];
+  const already = prev.includes(optionIndex);
+  const optionId = opts[optionIndex]?.id;
+  const previousOptionIds = prev.map((i) => opts[i]?.id).filter((x): x is string => !!x);
+
+  let nextVotes: number[];
+  const nextOptions = opts.map((o) => ({ ...o }));
+
+  if (allowMultiple) {
+    if (already) {
+      nextVotes = prev.filter((i) => i !== optionIndex);
+      nextOptions[optionIndex] = {
+        ...nextOptions[optionIndex],
+        votes: Math.max(0, nextOptions[optionIndex].votes - 1),
+      };
+    } else {
+      nextVotes = [...prev, optionIndex].sort((a, b) => a - b);
+      nextOptions[optionIndex] = {
+        ...nextOptions[optionIndex],
+        votes: nextOptions[optionIndex].votes + 1,
+      };
+    }
+  } else {
+    if (already && prev.length === 1) {
+      // Re-tap same option keeps selection (no unvote on single)
+      return null;
+    }
+    for (const i of prev) {
+      if (nextOptions[i]) {
+        nextOptions[i] = { ...nextOptions[i], votes: Math.max(0, nextOptions[i].votes - 1) };
+      }
+    }
+    nextVotes = [optionIndex];
+    nextOptions[optionIndex] = {
+      ...nextOptions[optionIndex],
+      votes: nextOptions[optionIndex].votes + 1,
+    };
+  }
+
+  return {
+    poll: {
+      ...poll,
+      allowMultiple,
+      myVotes: nextVotes,
+      options: nextOptions,
+    },
+    select: allowMultiple ? !already : true,
+    previousOptionIds,
+    optionId,
+  };
+}
+
+export async function savePostPoll(input: {
+  postId: string;
+  question: string;
+  options: string[];
+  allowMultiple: boolean;
+}): Promise<{ error?: string; optionIds?: string[] }> {
+  const sb = supabase;
+  if (!sb) return { error: "Supabase not configured" };
+
+  const { error: pe } = await sb.from("post_polls").insert({
+    post_id: input.postId,
+    question: input.question,
+    allow_multiple: input.allowMultiple,
+  });
+  if (pe) return { error: pe.message };
+
+  const rows = input.options.map((label, i) => ({
+    post_id: input.postId,
+    label,
+    vote_count: 0,
+    position: i,
+  }));
+  const { data, error: oe } = await sb.from("poll_options").insert(rows).select("id, position");
+  if (oe) return { error: oe.message };
+
+  const sorted = [...(data ?? [])].sort(
+    (a, b) => n((a as Record<string, unknown>).position) - n((b as Record<string, unknown>).position),
+  );
+  return { optionIds: sorted.map((r) => s((r as Record<string, unknown>).id)) };
+}
+
+export async function fetchUpcomingEvents(limit = 8): Promise<FeedEvent[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from("events")
+    .select("id, title, host_name, city, mode, starts_at, cover_url, attendee_count, slug")
+    .is("deleted_at", null)
+    .order("starts_at", { ascending: true })
+    .limit(limit);
+  if (error) {
+    // column may not exist
+    const { data: plain } = await supabase
+      .from("events")
+      .select("id, title, host_name, city, mode, starts_at, cover_url, attendee_count, slug")
+      .order("starts_at", { ascending: true })
+      .limit(limit);
+    return (plain ?? []).map(mapEvent);
+  }
+  return (data ?? []).map(mapEvent);
+}
+
+function mapEvent(r: Record<string, unknown>): FeedEvent {
+  return {
+    id: s(r.id),
+    title: s(r.title),
+    host_name: s(r.host_name) || undefined,
+    city: s(r.city) || undefined,
+    mode: s(r.mode) || undefined,
+    starts_at: s(r.starts_at) || undefined,
+    cover_url: s(r.cover_url) || undefined,
+    attendee_count: n(r.attendee_count) || undefined,
+    slug: s(r.slug) || undefined,
+  };
+}
+
+export const REACTION_META: {
+  id: ReactionKind;
+  label: string;
+  emoji: string;
+  color: string;
+}[] = [
+  { id: "like", label: "Like", emoji: "👍", color: "#2166E5" },
+  { id: "celebrate", label: "Celebrate", emoji: "🎉", color: "#D97706" },
+  { id: "support", label: "Support", emoji: "❤️", color: "#E5484D" },
+  { id: "insightful", label: "Insightful", emoji: "💡", color: "#0891B2" },
+  { id: "interested", label: "Interested", emoji: "✨", color: "#7C3AED" },
+];

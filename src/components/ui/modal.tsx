@@ -1,0 +1,130 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { X } from "lucide-react";
+import { lockBodyScroll, onKeyWhileOpen } from "@/lib/dom";
+import { cn } from "@/lib/utils";
+
+/* Responsive dialog — centered fade+scale on desktop, slide-up sheet on mobile.
+   Portaled to document.body so feed cards / z-index stacks never trap the overlay
+   under neighboring posts. */
+export function Modal({
+  open,
+  onClose,
+  title,
+  sub,
+  children,
+  footer,
+  className,
+  size = "md",
+  layer = "default",
+}: {
+  open: boolean;
+  onClose: () => void;
+  title?: string;
+  sub?: string;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+  className?: string;
+  size?: "sm" | "md" | "lg" | "xl";
+  /** Use "nested" when opening over another modal (e.g. crop editor). */
+  layer?: "default" | "nested";
+}) {
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const unlock = lockBodyScroll();
+    const offKey = onKeyWhileOpen((e) => {
+      if (e.key === "Escape") onClose();
+    });
+    return () => {
+      unlock();
+      offKey();
+    };
+  }, [open, onClose]);
+
+  if (!open || !mounted || typeof document === "undefined") return null;
+
+  const node = (
+    <div
+      className={cn(
+        "fixed inset-0 flex items-end justify-center sm:items-center sm:p-4",
+        /* Above feed cards, sticky chrome, and bottom nav */
+        layer === "nested" ? "z-[100]" : "z-[95]",
+      )}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <button
+        type="button"
+        aria-label="Close"
+        onClick={onClose}
+        className="animate-overlay absolute inset-0 bg-overlay backdrop-blur-sm"
+      />
+      <div
+        className={cn(
+          "animate-sheet relative z-[1] flex max-h-[92dvh] w-full flex-col rounded-t-[28px] border border-line bg-card shadow-lift",
+          "sm:animate-dialog sm:rounded-[24px]",
+          size === "sm" && "sm:max-w-sm",
+          size === "md" && "sm:max-w-lg",
+          size === "lg" && "sm:max-w-2xl",
+          size === "xl" && "sm:max-w-3xl",
+          className,
+        )}
+      >
+        {/* Mobile sheet handle */}
+        <div className="flex justify-center pt-2 sm:hidden" aria-hidden>
+          <span className="h-1 w-10 rounded-full bg-line-strong" />
+        </div>
+
+        {(title || sub) && (
+          <div className="flex items-start justify-between gap-4 border-b border-line px-5 pt-3 pb-4 sm:pt-5">
+            <div className="min-w-0">
+              {title && <h2 className="text-base font-bold tracking-tight">{title}</h2>}
+              {sub && <p className="mt-0.5 text-xs leading-relaxed text-ink-3">{sub}</p>}
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="icon-btn-sm -mr-1 -mt-0.5"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        )}
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
+        {footer && <div className="border-t border-line p-4">{footer}</div>}
+      </div>
+    </div>
+  );
+
+  return createPortal(node, document.body);
+}
+
+export function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-ink-2">{label}</span>
+        {hint && <span className="text-[11px] text-ink-3">{hint}</span>}
+      </span>
+      {children}
+    </label>
+  );
+}
