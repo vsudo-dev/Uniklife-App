@@ -123,20 +123,26 @@ export function CheckoutModal({
       return;
     }
     setPaying(true);
-    const { error } = await completeCheckout({
+    const { error, activated, requiresPayment } = await completeCheckout({
       planKey: plan.id,
       cycle,
-      amount: total,
-      discount,
-      listAmount: charge,
       couponCode: coupon?.code,
-      couponId: coupon?.id,
-      method: METHODS[method]?.label || "UPI",
-      gatewayVendor,
     });
     setPaying(false);
     if (error) {
       toast(error, "danger");
+      return;
+    }
+    if (requiresPayment) {
+      // Server priced this above ₹0. A paid subscription is granted only after
+      // a real, signature-verified gateway payment (payments-webhook) — it is
+      // never activated client-side. Until a live gateway charge is wired, the
+      // order is recorded as pending rather than falsely shown as complete.
+      toast("Payment required to activate this plan. Our team will reach out to complete it.", "info");
+      return;
+    }
+    if (!activated) {
+      toast("Checkout could not be completed", "danger");
       return;
     }
     setPlan(plan.id, cycle);

@@ -706,125 +706,76 @@ export async function listPayments(limit = 50): Promise<{ data: DbPayment[]; err
 export async function completeCheckout(input: {
   planKey: string;
   cycle: BillingCycle;
-  amount: number;
-  discount: number;
-  /** Pre-discount plan price (used to re-validate coupons). */
+  /** amount/discount/listAmount/gatewayVendor are accepted for call-site
+      compatibility but are IGNORED — the server re-derives price + discount.
+      A trusted client price is exactly the free-upgrade hole we're closing. */
+  amount?: number;
+  discount?: number;
   listAmount?: number;
   couponCode?: string | null;
   couponId?: string | null;
-  method: string;
+  method?: string;
   gatewayVendor?: string | null;
-}): Promise<{ error?: string; paymentId?: string }> {
+}): Promise<{
+  error?: string;
+  paymentId?: string;
+  /** true when a $0 (free/full-comp) subscription was activated server-side. */
+  activated?: boolean;
+  /** true when a paid amount is due — subscription NOT granted; needs a real
+      gateway payment (completed via payments-webhook). */
+  requiresPayment?: boolean;
+  amount?: number;
+}> {
   if (!supabase) return { error: "Supabase not configured" };
-  const { data: auth } = await supabase.auth.getUser();
-  const uid = auth.user?.id;
-  if (!uid) return { error: "Sign in to subscribe" };
-  const email = auth.user?.email ?? null;
 
-  let amount = Math.max(0, Math.round(input.amount));
-  let discount = Math.max(0, Math.round(input.discount));
-  let couponId = input.couponId || null;
-  let couponCode = input.couponCode || null;
-
-  if (couponCode) {
-    const list = input.listAmount ?? amount + discount;
-    const check = await validateCoupon({
-      code: couponCode,
+  // Server-authoritative: all pricing, coupon validation, payment recording and
+  // subscription granting happen in the `checkout` edge function under the
+  // service role. The browser can no longer write payments / user_subscriptions
+  // (RLS 0051), so a plan cannot be self-granted for free.
+  const { data, error } = await supabase.functions.invoke("checkout", {
+    body: {
       planKey: input.planKey,
-      amount: list,
-      userId: uid,
-      email,
-    });
-    if (!check.ok) return { error: check.error };
-    amount = check.finalAmount;
-    discount = check.discount;
-    couponId = check.coupon.id;
-    couponCode = check.coupon.code;
-  }
-
-  // Resolve default gateway when not specified
-  let gatewayVendor = input.gatewayVendor || "manual";
-  let gatewayId: string | null = null;
-  // Checkout runs for regular (non-staff) users, who can no longer read the
-  // secret-bearing payment_gateways table post-0050. The public view exposes
-  // only non-secret columns (id/vendor/enabled/is_default/…) to authenticated.
-  const { data: gws } = await supabase
-    .from("payment_gateways_public")
-    .select("id, vendor, enabled, is_default")
-    .eq("enabled", true)
-    .order("is_default", { ascending: false });
-  const list = (gws ?? []) as { id: string; vendor: string; enabled: boolean; is_default: boolean }[];
-  const pick =
-    list.find((g) => g.vendor === gatewayVendor) ||
-    list.find((g) => g.is_default) ||
-    list[0];
-  if (pick) {
-    gatewayVendor = pick.vendor;
-    gatewayId = pick.id;
-  }
-
-  const { data: pay, error } = await supabase
-    .from("payments")
-    .insert({
-      user_id: uid,
-      email,
-      plan_key: input.planKey,
       cycle: input.cycle,
-      amount_inr: amount,
-      discount_inr: discount,
-      status: "success",
-      gateway_id: gatewayId,
-      gateway_vendor: gatewayVendor,
-      coupon_code: couponCode,
-      method: input.method,
-      meta: {
-        // Live PG charge adapters (Razorpay order/checkout) can replace this later.
-        processor: gatewayVendor,
-        recorded_at: new Date().toISOString(),
-      },
-    })
-    .select("id")
-    .single();
-  if (error) return { error: error.message };
-
-  const periodEnd = new Date();
-  if (input.cycle === "yearly") periodEnd.setFullYear(periodEnd.getFullYear() + 1);
-  else periodEnd.setMonth(periodEnd.getMonth() + 1);
-
-  await supabase.from("user_subscriptions").upsert({
-    user_id: uid,
-    plan_key: input.planKey,
-    cycle: input.cycle,
-    status: "active",
-    source: "checkout",
-    current_period_end: periodEnd.toISOString(),
-    coupon_code: couponCode,
-    gateway_vendor: gatewayVendor,
-    updated_at: new Date().toISOString(),
+      couponCode: input.couponCode ?? null,
+    },
   });
-
-  if (couponId) {
-    await supabase.from("coupon_redemptions").insert({
-      coupon_id: couponId,
-      user_id: uid,
-      email,
-      plan_key: input.planKey,
-      payment_id: (pay as { id: string }).id,
-    });
-    const { data: c } = await supabase
-      .from("billing_coupons")
-      .select("uses")
-      .eq("id", couponId)
-      .maybeSingle();
-    if (c) {
-      await supabase
-        .from("billing_coupons")
-        .update({ uses: (n((c as { uses: number }).uses) ?? 0) + 1 })
-        .eq("id", couponId);
-    }
+  if (error) {
+    // functions.invoke surfaces non-2xx as an error with the JSON body attached.
+    const msg =
+      (data as { error?: string } | null)?.error ||
+      (await extractFnError(error)) ||
+      "Checkout failed";
+    return { error: msg };
   }
+  const res = (data ?? {}) as {
+    error?: string;
+    activated?: boolean;
+    requiresPayment?: boolean;
+    paymentId?: string;
+    amount?: number;
+  };
+  if (res.error) return { error: res.error };
 
-  return { paymentId: (pay as { id: string }).id };
+  return {
+    paymentId: res.paymentId,
+    activated: !!res.activated,
+    requiresPayment: !!res.requiresPayment,
+    amount: res.amount,
+  };
+}
+
+/** Pull the error string out of a Supabase FunctionsHttpError response body. */
+async function extractFnError(err: unknown): Promise<string | null> {
+  try {
+    const ctx = (err as { context?: Response }).context;
+    if (ctx && typeof ctx.json === "function") {
+      const body = await ctx.json();
+      if (body && typeof body.error === "string") return body.error;
+    }
+  } catch {
+    /* ignore */
+  }
+  return (err as { message?: string })?.message ?? null;
 }
 
 export async function loadUserSubscription(): Promise<{

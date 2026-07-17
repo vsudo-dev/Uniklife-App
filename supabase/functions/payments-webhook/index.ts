@@ -62,5 +62,78 @@ Deno.serve(async (req) => {
     meta: { event: event.event },
   });
 
+  // --- Grant on confirmed payment ------------------------------------------
+  // The ONLY place a PAID subscription is activated. The `checkout` function
+  // records the internal payment id in the order's notes when it creates a
+  // gateway order; here we look it up, flip the payment to success, and grant
+  // the subscription — all under the service role, after signature check.
+  const ev = String(event.event ?? "");
+  if (ev === "payment.captured" || ev === "order.paid") {
+    const entity =
+      ((event.payload?.payment as Record<string, unknown> | undefined)?.entity as
+        | Record<string, unknown>
+        | undefined) ?? undefined;
+    const notes = (entity?.notes as Record<string, unknown> | undefined) ?? undefined;
+    const internalId = notes?.internal_payment_id ? String(notes.internal_payment_id) : null;
+
+    if (internalId) {
+      const { data: pay } = await sb
+        .from("payments")
+        .update({
+          status: "success",
+          external_id: entity?.id ? String(entity.id) : null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", internalId)
+        .eq("status", "pending") // idempotent: only the first confirmation grants
+        .select("user_id, plan_key, cycle, coupon_code, meta")
+        .maybeSingle();
+
+      if (pay && (pay as { user_id?: string }).user_id) {
+        const p = pay as {
+          user_id: string;
+          plan_key: string;
+          cycle: string;
+          coupon_code: string | null;
+          meta: Record<string, unknown> | null;
+        };
+        const end = new Date();
+        if (p.cycle === "yearly") end.setFullYear(end.getFullYear() + 1);
+        else end.setMonth(end.getMonth() + 1);
+
+        await sb.from("user_subscriptions").upsert({
+          user_id: p.user_id,
+          plan_key: p.plan_key,
+          cycle: p.cycle,
+          status: "active",
+          source: "checkout",
+          current_period_end: end.toISOString(),
+          coupon_code: p.coupon_code,
+          gateway_vendor: "razorpay",
+          updated_at: new Date().toISOString(),
+        });
+
+        const couponId = p.meta?.coupon_id ? String(p.meta.coupon_id) : null;
+        if (couponId) {
+          await sb.from("coupon_redemptions").insert({
+            coupon_id: couponId,
+            user_id: p.user_id,
+            plan_key: p.plan_key,
+            payment_id: internalId,
+          });
+          const { data: cu } = await sb
+            .from("billing_coupons")
+            .select("uses")
+            .eq("id", couponId)
+            .maybeSingle();
+          await sb
+            .from("billing_coupons")
+            .update({ uses: Number((cu as { uses?: number } | null)?.uses ?? 0) + 1 })
+            .eq("id", couponId);
+        }
+      }
+    }
+  }
+
   return json({ received: true });
 });
