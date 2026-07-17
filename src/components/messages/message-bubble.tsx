@@ -16,7 +16,7 @@ import {
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import type { ChatMessage } from "@/lib/mock";
-import { slugify } from "@/lib/entities";
+import { profilePath } from "@/lib/profiles";
 import { acceptQuote, counterQuote, retryMessage, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -170,7 +170,10 @@ export function MessageBubble({ m, convId }: { m: ChatMessage; convId?: string }
             </p>
           </div>
         </div>
-        <Link href={`/profile/${slugify(m.name)}`} className={btn("outline", "sm", "mt-3 w-full")}>
+        <Link
+          href={profilePath({ name: m.name })}
+          className={btn("outline", "sm", "mt-3 w-full")}
+        >
           View profile
         </Link>
         <p className="mt-2 text-right text-[10px] text-ink-3">{m.time}</p>

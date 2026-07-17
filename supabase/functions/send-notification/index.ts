@@ -6,16 +6,48 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { json, preflight } from "../_shared/cors.ts";
+import { callerUser, hasStaffPermission } from "../_shared/staff.ts";
 
 const TYPES = new Set([
   "connection", "marketplace", "business", "event", "community",
   "system", "security", "payment", "learning", "ai",
 ]);
 
+/** Constant-time string comparison for the shared internal secret. */
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/** This fan-out writes a notification to ANY user_id, so the caller must be
+ *  trusted: either a server-to-server caller presenting the shared internal
+ *  secret, or an authenticated platform-staff member. Deployed with
+ *  verify_jwt=false, so it enforces its own authorization. */
+async function isAuthorizedCaller(req: Request): Promise<boolean> {
+  const secret = Deno.env.get("SEND_NOTIFICATION_SECRET") ||
+    Deno.env.get("INTERNAL_FUNCTION_SECRET") || "";
+  const provided = req.headers.get("x-internal-secret") ?? "";
+  if (secret && provided && timingSafeEqual(provided, secret)) return true;
+
+  const user = await callerUser(req);
+  if (!user) return false;
+  return (
+    (await hasStaffPermission(user, "notifications.send")) ||
+    (await hasStaffPermission(user, "notifications.write")) ||
+    (await hasStaffPermission(user, "admin.access"))
+  );
+}
+
 Deno.serve(async (req) => {
   const pre = preflight(req);
   if (pre) return pre;
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
+
+  if (!(await isAuthorizedCaller(req))) {
+    return json({ error: "Unauthorized" }, 401);
+  }
 
   let body: Record<string, unknown>;
   try {

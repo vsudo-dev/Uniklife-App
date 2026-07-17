@@ -9,6 +9,7 @@ import { PublicShareShell } from "@/components/layout/public-share-shell";
 import { Sidebar } from "@/components/layout/sidebar";
 import { StoreHydrator } from "@/components/layout/store-hydrator";
 import { SyncStatus } from "@/components/layout/sync-status";
+import { PullToRefresh } from "@/components/layout/pull-to-refresh";
 import { TopBar } from "@/components/layout/topbar";
 import { ConfirmHost } from "@/components/ui/confirm-dialog";
 import { Toaster } from "@/components/ui/toaster";
@@ -36,9 +37,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="min-h-dvh min-h-[100dvh] bg-bg max-md:overscroll-none ub-app-root">
+    <div className="min-h-dvh min-h-[100dvh] bg-bg ub-app-root">
       <StoreHydrator />
       <KeyboardShortcuts />
+      <PullToRefresh />
       <div className="mx-auto flex w-full max-w-[1480px]">
         <Sidebar />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">

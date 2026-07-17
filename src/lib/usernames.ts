@@ -1,8 +1,11 @@
 "use client";
 
 /**
- * Personal handles (profiles.handle) and business public usernames (businesses.slug).
- * Format mirrors a Slack-style username: lowercase, unique, user-editable after default.
+ * Global usernames — one shared namespace for:
+ *   • profiles.handle  → /profile/@you
+ *   • businesses.slug  → /business/your-name
+ *
+ * The same string cannot be used for both a person and a business.
  */
 
 import { supabase } from "@/lib/supabase/client";
@@ -26,8 +29,11 @@ const RESERVED = new Set([
   "directory",
   "event",
   "events",
+  "explore",
   "help",
   "home",
+  "leaderboard",
+  "learning",
   "login",
   "logout",
   "marketplace",
@@ -35,6 +41,7 @@ const RESERVED = new Set([
   "messages",
   "mod",
   "moderator",
+  "notifications",
   "null",
   "official",
   "owner",
@@ -46,6 +53,7 @@ const RESERVED = new Set([
   "products",
   "profile",
   "profiles",
+  "refer",
   "root",
   "search",
   "settings",
@@ -106,113 +114,185 @@ export function suggestUsername(seed: string): string {
   return v.ok ? v.value : `user${Date.now().toString(36).slice(-4)}`;
 }
 
+export type UsernameKind = "profile" | "business";
+
+export type UsernameCheckOpts = {
+  /** When editing an existing profile — ignore this profile row */
+  excludeProfileId?: string | null;
+  /** When editing an existing business — ignore this business row */
+  excludeBusinessId?: string | null;
+  kind?: UsernameKind;
+};
+
+/**
+ * Global availability across profiles.handle + businesses.slug.
+ */
+export async function checkUsernameAvailable(
+  desired: string,
+  opts: UsernameCheckOpts = {},
+): Promise<{ available: boolean; normalized: string; error?: string }> {
+  const v = validateUsername(desired);
+  if (!v.ok) return { available: false, normalized: v.value, error: v.error };
+  if (!supabase) return { available: true, normalized: v.value };
+
+  const excludeProfileId = opts.excludeProfileId || null;
+  const excludeBusinessId = opts.excludeBusinessId || null;
+
+  // Prefer unified RPC (migration 0049)
+  try {
+    const { data, error } = await supabase.rpc("is_username_available", {
+      desired: v.value,
+      exclude_profile_id: excludeProfileId,
+      exclude_business_id: excludeBusinessId,
+    });
+    if (!error && typeof data === "boolean") {
+      return {
+        available: data,
+        normalized: v.value,
+        error: data
+          ? undefined
+          : "This username is already taken (used by a profile or business)",
+      };
+    }
+  } catch {
+    /* fall through */
+  }
+
+  // Back-compat RPCs still work after 0049 (they call global check)
+  try {
+    if (opts.kind === "business" || excludeBusinessId) {
+      const { data, error } = await supabase.rpc("is_business_slug_available", {
+        desired: v.value,
+        exclude_business_id: excludeBusinessId,
+      });
+      if (!error && typeof data === "boolean") {
+        // Still probe profiles when old RPC only checked businesses
+        if (data) {
+          let pq = supabase.from("profiles").select("id").eq("handle", v.value).limit(1);
+          if (excludeProfileId) pq = pq.neq("id", excludeProfileId);
+          const { data: prof } = await pq.maybeSingle();
+          if (prof) {
+            return {
+              available: false,
+              normalized: v.value,
+              error: "This username is already taken by a member profile",
+            };
+          }
+        }
+        return {
+          available: data,
+          normalized: v.value,
+          error: data ? undefined : "This username is already taken",
+        };
+      }
+    }
+    if (opts.kind === "profile" || excludeProfileId || !opts.kind) {
+      const { data, error } = await supabase.rpc("is_profile_handle_available", {
+        desired: v.value,
+        exclude_user_id: excludeProfileId,
+      });
+      if (!error && typeof data === "boolean") {
+        if (data) {
+          let bq = supabase.from("businesses").select("id").eq("slug", v.value).limit(1);
+          if (excludeBusinessId) bq = bq.neq("id", excludeBusinessId);
+          const { data: biz } = await bq.maybeSingle();
+          if (biz) {
+            return {
+              available: false,
+              normalized: v.value,
+              error: "This username is already taken by a business",
+            };
+          }
+        }
+        return {
+          available: data,
+          normalized: v.value,
+          error: data ? undefined : "This username is already taken",
+        };
+      }
+    }
+  } catch {
+    /* fall through */
+  }
+
+  // Direct dual-table probe
+  let pq = supabase.from("profiles").select("id").eq("handle", v.value).limit(1);
+  if (excludeProfileId) pq = pq.neq("id", excludeProfileId);
+  const { data: prof } = await pq.maybeSingle();
+  if (prof) {
+    return {
+      available: false,
+      normalized: v.value,
+      error: "This username is already taken by a member profile",
+    };
+  }
+
+  let bq = supabase.from("businesses").select("id").eq("slug", v.value).limit(1);
+  if (excludeBusinessId) bq = bq.neq("id", excludeBusinessId);
+  const { data: biz } = await bq.maybeSingle();
+  if (biz) {
+    return {
+      available: false,
+      normalized: v.value,
+      error: "This username is already taken by a business",
+    };
+  }
+
+  return { available: true, normalized: v.value };
+}
+
+/** @deprecated Prefer checkUsernameAvailable — kept for call sites */
 export async function checkProfileHandleAvailable(
   desired: string,
   excludeUserId?: string | null,
 ): Promise<{ available: boolean; normalized: string; error?: string }> {
-  const v = validateUsername(desired);
-  if (!v.ok) return { available: false, normalized: v.value, error: v.error };
-  if (!supabase) return { available: true, normalized: v.value };
-
-  try {
-    const { data, error } = await supabase.rpc("is_profile_handle_available", {
-      desired: v.value,
-      exclude_user_id: excludeUserId || null,
-    });
-    if (!error && typeof data === "boolean") {
-      return {
-        available: data,
-        normalized: v.value,
-        error: data ? undefined : "Username is already taken",
-      };
-    }
-  } catch {
-    /* fall through */
-  }
-
-  // Fallback: direct probe
-  let q = supabase.from("profiles").select("id").eq("handle", v.value).limit(1);
-  if (excludeUserId) q = q.neq("id", excludeUserId);
-  const { data } = await q.maybeSingle();
-  const available = !data;
-  return {
-    available,
-    normalized: v.value,
-    error: available ? undefined : "Username is already taken",
-  };
+  return checkUsernameAvailable(desired, {
+    kind: "profile",
+    excludeProfileId: excludeUserId,
+  });
 }
 
+/** @deprecated Prefer checkUsernameAvailable — kept for call sites */
 export async function checkBusinessSlugAvailable(
   desired: string,
   excludeBusinessId?: string | null,
 ): Promise<{ available: boolean; normalized: string; error?: string }> {
-  const v = validateUsername(desired);
-  if (!v.ok) return { available: false, normalized: v.value, error: v.error };
-  if (!supabase) return { available: true, normalized: v.value };
-
-  try {
-    const { data, error } = await supabase.rpc("is_business_slug_available", {
-      desired: v.value,
-      exclude_business_id: excludeBusinessId || null,
-    });
-    if (!error && typeof data === "boolean") {
-      return {
-        available: data,
-        normalized: v.value,
-        error: data ? undefined : "This business username is already taken",
-      };
-    }
-  } catch {
-    /* fall through */
-  }
-
-  let q = supabase.from("businesses").select("id").eq("slug", v.value).limit(1);
-  if (excludeBusinessId) q = q.neq("id", excludeBusinessId);
-  const { data } = await q.maybeSingle();
-  const available = !data;
-  return {
-    available,
-    normalized: v.value,
-    error: available ? undefined : "This business username is already taken",
-  };
+  return checkUsernameAvailable(desired, {
+    kind: "business",
+    excludeBusinessId: excludeBusinessId,
+  });
 }
 
-/** Generate a free handle/slug via server helper, with client fallback. */
-export async function generateProfileHandle(seed: string): Promise<string> {
-  const base = suggestUsername(seed);
+/** Generate a free global username (works for profile or business). */
+export async function generateUniqueUsername(seed: string): Promise<string> {
+  const base = suggestUsername(seed) || "user";
   if (!supabase) return base;
+
   try {
-    const { data, error } = await supabase.rpc("generate_unique_profile_handle", {
-      base,
-    });
+    const { data, error } = await supabase.rpc("generate_unique_username", { base });
+    if (!error && typeof data === "string" && data) return data;
+  } catch {
+    /* try legacy */
+  }
+  try {
+    const { data, error } = await supabase.rpc("generate_unique_profile_handle", { base });
     if (!error && typeof data === "string" && data) return data;
   } catch {
     /* fallback */
   }
-  // Client uniqueness loop
-  for (let i = 0; i < 12; i++) {
+
+  for (let i = 0; i < 16; i++) {
     const candidate = i === 0 ? base : `${base.slice(0, 24)}${i}`;
-    const chk = await checkProfileHandleAvailable(candidate);
+    const chk = await checkUsernameAvailable(candidate);
     if (chk.available) return chk.normalized;
   }
-  return `user-${Math.random().toString(36).slice(2, 8)}`;
+  return `u${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export async function generateProfileHandle(seed: string): Promise<string> {
+  return generateUniqueUsername(seed);
 }
 
 export async function generateBusinessSlug(seed: string): Promise<string> {
-  const base = suggestUsername(seed) || "business";
-  if (!supabase) return base;
-  try {
-    const { data, error } = await supabase.rpc("generate_unique_business_slug", {
-      base,
-    });
-    if (!error && typeof data === "string" && data) return data;
-  } catch {
-    /* fallback */
-  }
-  for (let i = 0; i < 12; i++) {
-    const candidate = i === 0 ? base : `${base.slice(0, 24)}${i}`;
-    const chk = await checkBusinessSlugAvailable(candidate);
-    if (chk.available) return chk.normalized;
-  }
-  return `biz-${Math.random().toString(36).slice(2, 8)}`;
+  return generateUniqueUsername(seed || "business");
 }

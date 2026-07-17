@@ -411,6 +411,7 @@ function UsersSection() {
 
   useEffect(() => {
     let ch: { unsubscribe?: () => void } | null = null;
+    let cancelled = false;
     (async () => {
       const { supabase } = await import("@/lib/supabase/client");
       if (!supabase) return;
@@ -424,8 +425,15 @@ function UsersSection() {
         })
         .subscribe();
       ch = channel;
+      // Unmounted before the async import resolved — tear the channel down now,
+      // otherwise this fixed-name ("admin-users") channel is orphaned forever.
+      if (cancelled) {
+        ch = null;
+        void supabase.removeChannel(channel as Parameters<typeof supabase.removeChannel>[0]);
+      }
     })();
     return () => {
+      cancelled = true;
       void (async () => {
         const { supabase } = await import("@/lib/supabase/client");
         if (supabase && ch) void supabase.removeChannel(ch as Parameters<typeof supabase.removeChannel>[0]);

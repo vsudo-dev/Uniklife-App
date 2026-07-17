@@ -1387,27 +1387,33 @@ function EditProfileModal({ open, onClose }: { open: boolean; onClose: () => voi
       return;
     }
     setSaving(true);
-    const chk = await checkProfileHandleAvailable(form.handle, authUser?.id);
-    if (!chk.available) {
+    try {
+      const chk = await checkProfileHandleAvailable(form.handle, authUser?.id);
+      if (!chk.available) {
+        toast(chk.error || "Username not available", "danger");
+        return;
+      }
+      // Await cloud write so username rename is committed before UI closes
+      const res = await updateUserProfile({
+        ...form,
+        name: form.name.trim(),
+        handle: chk.normalized,
+        role: form.role.trim(),
+        company: form.company.trim(),
+        city: form.city.trim(),
+        headline: form.headline.trim(),
+        about: form.about.trim(),
+        phone: form.phone.trim(),
+        email: form.email.trim(),
+        website: form.website.trim().replace(/^https?:\/\//, ""),
+      });
+      if (res && typeof res === "object" && "ok" in res && res.ok === false) {
+        return;
+      }
+      onClose();
+    } finally {
       setSaving(false);
-      toast(chk.error || "Username not available", "danger");
-      return;
     }
-    updateUserProfile({
-      ...form,
-      name: form.name.trim(),
-      handle: chk.normalized,
-      role: form.role.trim(),
-      company: form.company.trim(),
-      city: form.city.trim(),
-      headline: form.headline.trim(),
-      about: form.about.trim(),
-      phone: form.phone.trim(),
-      email: form.email.trim(),
-      website: form.website.trim().replace(/^https?:\/\//, ""),
-    });
-    setSaving(false);
-    onClose();
   }
 
   return (

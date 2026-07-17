@@ -11,12 +11,13 @@ import {
 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { Avatar } from "@/components/ui/avatar";
-import { businessNav, growNav, mainNav, youNav, type NavItem } from "@/lib/nav";
+import { businessNav, guestNav, growNav, mainNav, youNav, type NavItem } from "@/lib/nav";
 import { openCreateMenu, openPalette, toggleSidebar, useStore } from "@/lib/store";
 import { useT } from "@/components/i18n/use-t";
 import { isBusinessWorkspacePath } from "@/lib/business-mode";
 import { BusinessSwitcher } from "@/components/business-profiles/business-switcher";
 import { fetchMyStaffAccess, hasPermission } from "@/lib/platform-rbac";
+import { btn } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { FastLink, useNav } from "./nav-progress";
 import { Logo, Wordmark } from "./logo";
@@ -197,6 +198,8 @@ export function Sidebar() {
 
   if (isBusinessWorkspacePath(pathname)) return null;
 
+  const signedIn = !!authUser?.id;
+  const homeHref = signedIn ? "/home" : "/explore";
   const displayName =
     profile.name?.trim() || authUser?.name?.trim() || authUser?.email?.split("@")[0] || "Member";
   const handle = profile.handle?.trim();
@@ -221,12 +224,12 @@ export function Sidebar() {
         )}
       >
         {collapsed ? (
-          <FastLink href="/home" aria-label="Home" className="rounded-[12px]">
+          <FastLink href={homeHref} aria-label="Home" className="rounded-[12px]">
             <Logo size={32} />
           </FastLink>
         ) : (
           <>
-            <FastLink href="/home" className="min-w-0">
+            <FastLink href={homeHref} className="min-w-0">
               <Wordmark />
             </FastLink>
             <button
@@ -244,74 +247,92 @@ export function Sidebar() {
         )}
       </div>
 
-      {/* Create + Search */}
-      <div className={cn("shrink-0", collapsed ? "px-2.5 pb-2" : "px-3 pb-2")}>
-        {collapsed ? (
-          <div className="flex flex-col items-center gap-1.5">
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              aria-label="Expand sidebar"
-              className="mb-0.5 flex size-8 items-center justify-center rounded-[10px] text-ink-3 hover:bg-card-2 hover:text-ink"
-            >
-              <ChevronRight className="size-4" strokeWidth={2} />
-            </button>
-            <button
-              type="button"
-              onClick={openCreateMenu}
-              aria-label={t("Create")}
-              title={t("Create")}
-              className={cn(
-                "flex size-10 items-center justify-center rounded-[12px]",
-                "bg-gradient-to-br from-brand via-brand to-ai text-white",
-                "shadow-glow transition hover:brightness-110 active:scale-[0.97]",
-              )}
-            >
-              <Plus className="size-[18px]" strokeWidth={2.5} />
-            </button>
-            <button
-              type="button"
-              onClick={openPalette}
-              aria-label={t("Search")}
-              title={t("Search")}
-              className="flex size-10 items-center justify-center rounded-[12px] text-ink-3 transition hover:bg-card-2 hover:text-ink"
-            >
-              <Search className="size-[18px]" strokeWidth={1.9} />
-            </button>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={openCreateMenu}
-              className={cn(
-                "flex h-9 w-full items-center justify-center gap-1.5 rounded-[12px]",
-                "bg-gradient-to-r from-brand via-brand to-ai",
-                "text-[13.5px] font-semibold text-white tracking-[-0.01em]",
-                "shadow-glow transition hover:brightness-110 active:scale-[0.985]",
-              )}
-            >
-              <Plus className="size-4" strokeWidth={2.5} />
-              {t("Create")}
-            </button>
-            <button
-              type="button"
-              onClick={openPalette}
-              className={cn(
-                "flex h-9 w-full items-center gap-2 rounded-[12px] px-2.5",
-                "border border-line bg-card/70 text-[13px] font-medium text-ink-3",
-                "shadow-soft transition hover:border-line-strong hover:bg-card hover:text-ink",
-              )}
-            >
-              <Search className="size-3.5 shrink-0" strokeWidth={2} />
-              <span className="flex-1 text-left">{t("Search")}</span>
-              <kbd className="rounded-md border border-line bg-card-2/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-3">
-                ⌘K
-              </kbd>
-            </button>
-          </div>
-        )}
-      </div>
+      {/* Create + Search — members only */}
+      {signedIn ? (
+        <div className={cn("shrink-0", collapsed ? "px-2.5 pb-2" : "px-3 pb-2")}>
+          {collapsed ? (
+            <div className="flex flex-col items-center gap-1.5">
+              <button
+                type="button"
+                onClick={toggleSidebar}
+                aria-label="Expand sidebar"
+                className="mb-0.5 flex size-8 items-center justify-center rounded-[10px] text-ink-3 hover:bg-card-2 hover:text-ink"
+              >
+                <ChevronRight className="size-4" strokeWidth={2} />
+              </button>
+              <button
+                type="button"
+                onClick={openCreateMenu}
+                aria-label={t("Create")}
+                title={t("Create")}
+                className={cn(
+                  "flex size-10 items-center justify-center rounded-[12px]",
+                  "bg-gradient-to-br from-brand via-brand to-ai text-white",
+                  "shadow-glow transition hover:brightness-110 active:scale-[0.97]",
+                )}
+              >
+                <Plus className="size-[18px]" strokeWidth={2.5} />
+              </button>
+              <button
+                type="button"
+                onClick={openPalette}
+                aria-label={t("Search")}
+                title={t("Search")}
+                className="flex size-10 items-center justify-center rounded-[12px] text-ink-3 transition hover:bg-card-2 hover:text-ink"
+              >
+                <Search className="size-[18px]" strokeWidth={1.9} />
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={openCreateMenu}
+                className={cn(
+                  "flex h-9 w-full items-center justify-center gap-1.5 rounded-[12px]",
+                  "bg-gradient-to-r from-brand via-brand to-ai",
+                  "text-[13.5px] font-semibold text-white tracking-[-0.01em]",
+                  "shadow-glow transition hover:brightness-110 active:scale-[0.985]",
+                )}
+              >
+                <Plus className="size-4" strokeWidth={2.5} />
+                {t("Create")}
+              </button>
+              <button
+                type="button"
+                onClick={openPalette}
+                className={cn(
+                  "flex h-9 w-full items-center gap-2 rounded-[12px] px-2.5",
+                  "border border-line bg-card/70 text-[13px] font-medium text-ink-3",
+                  "shadow-soft transition hover:border-line-strong hover:bg-card hover:text-ink",
+                )}
+              >
+                <Search className="size-3.5 shrink-0" strokeWidth={2} />
+                <span className="flex-1 text-left">{t("Search")}</span>
+                <kbd className="rounded-md border border-line bg-card-2/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-3">
+                  ⌘K
+                </kbd>
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className={cn("shrink-0", collapsed ? "px-2.5 pb-2" : "px-3 pb-2")}>
+          {!collapsed && (
+            <div className="space-y-2 rounded-[14px] border border-line bg-card-2/40 p-3">
+              <p className="text-[12px] font-semibold leading-snug text-ink">
+                Sign in to open your feed, messages and workspace
+              </p>
+              <FastLink href="/login?next=/home" className={cn(btn("primary", "sm"), "w-full justify-center")}>
+                Sign in
+              </FastLink>
+              <FastLink href="/signup" className={cn(btn("soft", "sm"), "w-full justify-center")}>
+                Join free
+              </FastLink>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Nav scroll */}
       <div
@@ -321,38 +342,49 @@ export function Sidebar() {
         )}
       >
         <div className="pb-4">
-          <Group
-            items={mainNav}
-            collapsed={collapsed}
-            unreadMsg={unreadMsg}
-            unreadNotif={unreadNotif}
-          />
-          <Group
-            label="Business"
-            items={businessNav}
-            collapsed={collapsed}
-            unreadMsg={unreadMsg}
-            unreadNotif={unreadNotif}
-          />
-          {!collapsed && (
-            <div className="mt-1.5 px-0.5">
-              <BusinessSwitcher />
-            </div>
+          {signedIn ? (
+            <>
+              <Group
+                items={mainNav}
+                collapsed={collapsed}
+                unreadMsg={unreadMsg}
+                unreadNotif={unreadNotif}
+              />
+              <Group
+                label="Business"
+                items={businessNav}
+                collapsed={collapsed}
+                unreadMsg={unreadMsg}
+                unreadNotif={unreadNotif}
+              />
+              {!collapsed && (
+                <div className="mt-1.5 px-0.5">
+                  <BusinessSwitcher />
+                </div>
+              )}
+              <Group
+                label="Grow"
+                items={growNav}
+                collapsed={collapsed}
+                unreadMsg={unreadMsg}
+                unreadNotif={unreadNotif}
+              />
+              <Group
+                label="You"
+                items={youNav}
+                collapsed={collapsed}
+                unreadMsg={unreadMsg}
+                unreadNotif={unreadNotif}
+              />
+            </>
+          ) : (
+            <Group
+              items={guestNav}
+              collapsed={collapsed}
+              unreadMsg={0}
+              unreadNotif={0}
+            />
           )}
-          <Group
-            label="Grow"
-            items={growNav}
-            collapsed={collapsed}
-            unreadMsg={unreadMsg}
-            unreadNotif={unreadNotif}
-          />
-          <Group
-            label="You"
-            items={youNav}
-            collapsed={collapsed}
-            unreadMsg={unreadMsg}
-            unreadNotif={unreadNotif}
-          />
         </div>
       </div>
 

@@ -102,8 +102,9 @@ export function PostCard({
   // Owner only by stable user id — never match on display name (security).
   const isOwner = !!authUser?.id && !!post.authorId && post.authorId === authUser.id;
   const authorHref = profilePath({
-    id: post.authorId,
-    name: post.author.name,
+    id: post.authorId || post.author.id,
+    handle: isOwner ? userProfile.handle || post.author.handle : post.author.handle,
+    name: isOwner ? userProfile.name || post.author.name : post.author.name,
     selfId: authUser?.id,
     selfName: userProfile.name || authUser?.name,
   });
@@ -209,8 +210,12 @@ export function PostCard({
           className="mt-0.5 shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
         >
           <Avatar
-            name={post.author.name}
-            src={post.author.avatarUrl || (isOwner ? userProfile.avatarUrl : undefined)}
+            name={isOwner ? userProfile.name || post.author.name : post.author.name}
+            src={
+              (isOwner ? userProfile.avatarUrl : undefined) ||
+              post.author.avatarUrl ||
+              undefined
+            }
             size={42}
           />
         </Link>
@@ -220,8 +225,12 @@ export function PostCard({
               href={authorHref}
               className="inline-flex max-w-full min-w-0 items-center gap-1 text-[14px] font-bold tracking-tight text-ink transition hover:text-brand"
             >
-              <span className="truncate">{post.author.name || "Member"}</span>
-              {post.author.verified && <Verified className="size-3.5 shrink-0" />}
+              <span className="truncate">
+                {(isOwner ? userProfile.name : null) || post.author.name || "Member"}
+              </span>
+              {(isOwner ? userProfile.verified : post.author.verified) && (
+                <Verified className="size-3.5 shrink-0" />
+              )}
             </Link>
             <span className="text-[12px] text-ink-3" aria-hidden>
               ·

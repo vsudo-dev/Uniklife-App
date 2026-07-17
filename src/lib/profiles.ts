@@ -131,7 +131,9 @@ function mapProfile(r: Row): PublicProfile {
   };
 }
 
-/** Path to a person's profile page (own profile → /profile). */
+/** Path to a person's profile page (own profile → /profile).
+ * Prefer current @handle — never name-slug (those freeze after username renames).
+ */
 export function profilePath(opts: {
   id?: string | null;
   name?: string | null;
@@ -140,16 +142,18 @@ export function profilePath(opts: {
   selfName?: string | null;
 }): string {
   const selfId = opts.selfId || null;
-  const selfName = opts.selfName || null;
   if (selfId && opts.id && selfId === opts.id) return "/profile";
-  if (selfName && opts.name && slugify(selfName) === slugify(opts.name)) return "/profile";
+  const handle = (opts.handle || "").trim().replace(/^@+/, "");
+  if (handle) return `/profile/${encodeURIComponent(handle)}`;
   if (opts.id && /^[0-9a-f-]{36}$/i.test(opts.id)) return `/profile/${opts.id}`;
-  if (opts.handle?.trim()) return `/profile/${encodeURIComponent(opts.handle.trim())}`;
-  if (opts.name?.trim()) return `/profile/${slugify(opts.name)}`;
-  return "/profile";
+  // No handle/id — avoid slugify(name) which creates stale raju-style URLs
+  return "/explore";
 }
 
-/** Load a public profile by uuid, handle, or name-slug. */
+/**
+ * Load a public profile by uuid or **current** handle only.
+ * Old handles / name-slugs do not resolve (after username change only the new @handle works).
+ */
 export async function fetchPublicProfile(
   key: string,
 ): Promise<{ profile: PublicProfile | null; error?: string }> {
@@ -158,7 +162,7 @@ export async function fetchPublicProfile(
   const raw = decodeURIComponent(key || "").trim();
   if (!raw) return { profile: null, error: "Missing profile" };
 
-  // UUID
+  // UUID — always valid permanent link
   if (/^[0-9a-f-]{36}$/i.test(raw)) {
     const { data, error } = await sb.from("profiles").select("*").eq("id", raw).maybeSingle();
     if (error) return { profile: null, error: error.message };
@@ -166,37 +170,20 @@ export async function fetchPublicProfile(
     return { profile: mapProfile(data as Row) };
   }
 
-  // Exact handle
-  {
-    const { data, error } = await sb.from("profiles").select("*").eq("handle", raw).maybeSingle();
-    if (!error && data) return { profile: mapProfile(data as Row) };
-  }
+  // Canonical handle only (normalized). No name-slug / fuzzy / old-alias match.
+  const { normalizeUsername } = await import("@/lib/usernames");
+  const handle = normalizeUsername(raw.replace(/^@+/, ""));
+  if (!handle) return { profile: null };
 
-  // Case-insensitive handle
-  {
-    const { data } = await sb
-      .from("profiles")
-      .select("*")
-      .ilike("handle", raw)
-      .limit(1)
-      .maybeSingle();
-    if (data) return { profile: mapProfile(data as Row) };
-  }
-
-  // Name slug match (e.g. "venu-kalyan" → scan recent profiles)
-  const guess = raw.replace(/-/g, " ");
-  const { data: list, error } = await sb
+  const { data, error } = await sb
     .from("profiles")
     .select("*")
-    .or(`name.ilike.%${guess}%,handle.ilike.%${raw}%`)
-    .limit(25);
+    .eq("handle", handle)
+    .maybeSingle();
 
   if (error) return { profile: null, error: error.message };
-  const hit = (list ?? []).find((row) => {
-    const p = mapProfile(row as Row);
-    return p.handle === raw || slugify(p.name) === raw || slugify(p.handle) === raw;
-  });
-  return { profile: hit ?? null };
+  if (!data) return { profile: null };
+  return { profile: mapProfile(data as Row) };
 }
 
 /**
@@ -214,37 +201,59 @@ export async function fetchPublicProfileNetwork(
   const limit = Math.min(Math.max(opts?.limit ?? 8, 1), 24);
 
   try {
-    const { count, error: countErr } = await sb
-      .from("connections")
-      .select("id", { count: "exact", head: true })
-      .eq("state", "connected")
-      .or(`requester_id.eq.${profileId},addressee_id.eq.${profileId}`);
+    // Two simple eq filters instead of one OR + HEAD count.
+    // Avoids flaky 503s on PostgREST `or=(requester_id…,addressee_id…)` HEAD.
+    const [asReq, asAdd] = await Promise.all([
+      sb
+        .from("connections")
+        .select("requester_id, addressee_id, created_at")
+        .eq("state", "connected")
+        .eq("requester_id", profileId)
+        .order("created_at", { ascending: false })
+        .limit(200),
+      sb
+        .from("connections")
+        .select("requester_id, addressee_id, created_at")
+        .eq("state", "connected")
+        .eq("addressee_id", profileId)
+        .order("created_at", { ascending: false })
+        .limit(200),
+    ]);
 
-    if (countErr) return empty;
+    // Soft-fail: if one side 503s, still use the other
+    const edges = [
+      ...(!asReq.error && asReq.data ? asReq.data : []),
+      ...(!asAdd.error && asAdd.data ? asAdd.data : []),
+    ] as Row[];
 
-    const { data: edges } = await sb
-      .from("connections")
-      .select("requester_id, addressee_id")
-      .eq("state", "connected")
-      .or(`requester_id.eq.${profileId},addressee_id.eq.${profileId}`)
-      .order("created_at", { ascending: false })
-      .limit(limit);
+    if (asReq.error && asAdd.error) return empty;
 
-    const otherIds = [
+    // Newest first across both directions
+    edges.sort((a, b) => {
+      const ta = Date.parse(s(a.created_at)) || 0;
+      const tb = Date.parse(s(b.created_at)) || 0;
+      return tb - ta;
+    });
+
+    const otherIdsAll = [
       ...new Set(
-        (edges ?? [])
-          .map((row) => {
-            const r = row as Row;
+        edges
+          .map((r) => {
             const req = s(r.requester_id);
             const add = s(r.addressee_id);
-            return req === profileId ? add : req;
+            if (req === profileId) return add;
+            if (add === profileId) return req;
+            return "";
           })
-          .filter(Boolean),
+          .filter((id) => id && id !== profileId),
       ),
     ];
 
+    const connectionCount = otherIdsAll.length;
+    const otherIds = otherIdsAll.slice(0, limit);
+
     if (!otherIds.length) {
-      return { connectionCount: count ?? 0, peers: [] };
+      return { connectionCount, peers: [] };
     }
 
     const { data: people } = await sb
@@ -269,7 +278,7 @@ export async function fetchPublicProfileNetwork(
       });
     }
 
-    return { connectionCount: count ?? peers.length, peers };
+    return { connectionCount, peers };
   } catch {
     return empty;
   }

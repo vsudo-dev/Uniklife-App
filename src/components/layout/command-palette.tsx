@@ -236,7 +236,11 @@ export function CommandPalette() {
         kind: "person",
         title: p.name,
         subtitle: [p.role, p.company, p.city].filter(Boolean).join(" · "),
-        href: `/profile/${encodeURIComponent(p.name.toLowerCase().replace(/\s+/g, "-"))}`,
+        href: p.handle
+          ? `/profile/${encodeURIComponent(p.handle)}`
+          : p.id
+            ? `/profile/${encodeURIComponent(p.id)}`
+            : "/explore",
         imageUrl: p.avatarUrl,
         score: 20,
       });

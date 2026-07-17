@@ -374,9 +374,11 @@ export function WorkspaceScreen() {
         <button
           type="button"
           onClick={() => {
-            void signOutUser();
-            toast("Signed out", "info");
-            router.push("/login");
+            void (async () => {
+              await signOutUser();
+              toast("Signed out", "info");
+              router.replace("/login");
+            })();
           }}
           className="card card-hover flex flex-1 items-center gap-3 p-3.5 text-left"
         >

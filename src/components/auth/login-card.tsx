@@ -146,91 +146,211 @@ export function LoginCard() {
     setOtp("");
   }
 
+  const modeCount =
+    (cfg?.emailPassword ? 1 : 0) +
+    (cfg?.emailOtp ? 1 : 0) +
+    (cfg?.phoneOtp || cfg?.whatsappOtp ? 1 : 0);
+
   return (
     <AuthCard
       title="Welcome back"
-      sub="Sign in to continue to your Unikbiz workspace."
+      sub="Sign in to your workspace — network, deals and messages in one place."
+      eyebrow="Sign in"
     >
-      <div className="space-y-3.5">
-        {cfg && (
-          <div className="flex flex-wrap gap-1.5">
-            {cfg.emailPassword && (
-              <ModeChip active={mode === "password"} onClick={() => switchMode("password")}>
-                Password
-              </ModeChip>
-            )}
-            {cfg.emailOtp && (
-              <ModeChip active={mode === "email-otp"} onClick={() => switchMode("email-otp")}>
-                Email OTP
-              </ModeChip>
-            )}
-            {(cfg.phoneOtp || cfg.whatsappOtp) && (
-              <ModeChip active={mode === "phone-otp"} onClick={() => switchMode("phone-otp")}>
-                Mobile OTP
-              </ModeChip>
-            )}
-          </div>
-        )}
+      <div className="ub-login-body flex h-full min-h-0 flex-col">
+        {/* Fields grow; CTA stays at bottom on phone */}
+        <div className="ub-login-fields min-h-0 flex-1 space-y-4">
+          {/* Segmented control — full-width on phone (iOS / Framer pattern) */}
+          {cfg && modeCount > 1 && (
+            <div
+              className={cn(
+                "ub-login-seg grid gap-1 rounded-[14px] border border-line/80 bg-card-2/80 p-1",
+                modeCount === 2 && "grid-cols-2",
+                modeCount >= 3 && "grid-cols-3",
+              )}
+              role="tablist"
+              aria-label="Sign-in method"
+            >
+              {cfg.emailPassword && (
+                <ModeSeg
+                  active={mode === "password"}
+                  onClick={() => switchMode("password")}
+                >
+                  Password
+                </ModeSeg>
+              )}
+              {cfg.emailOtp && (
+                <ModeSeg
+                  active={mode === "email-otp"}
+                  onClick={() => switchMode("email-otp")}
+                >
+                  Email OTP
+                </ModeSeg>
+              )}
+              {(cfg.phoneOtp || cfg.whatsappOtp) && (
+                <ModeSeg
+                  active={mode === "phone-otp"}
+                  onClick={() => switchMode("phone-otp")}
+                >
+                  Mobile
+                </ModeSeg>
+              )}
+            </div>
+          )}
 
-        {mode === "password" && (
-          <>
-            <label className="block">
-              <span className="mb-1.5 flex items-center gap-1.5 text-[12px] font-medium text-ink-2">
-                <Mail className="size-3.5 text-ink-3" /> Email
-              </span>
-              <input
-                value={id}
-                onChange={(e) => setId(e.target.value)}
-                autoFocus
-                autoComplete="username"
-                inputMode="email"
-                placeholder="you@company.in"
-                className="input input-auth w-full"
-              />
-            </label>
-            <label className="block">
-              <span className="mb-1.5 flex items-center gap-1.5 text-[12px] font-medium text-ink-2">
-                <Lock className="size-3.5 text-ink-3" /> Password
-              </span>
-              <div className="relative">
+          {mode === "password" && (
+            <div className="space-y-3.5">
+              <label className="ub-login-field block">
+                <span className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-ink-2">
+                  <Mail className="size-3.5 text-ink-3" strokeWidth={2} /> Email
+                </span>
                 <input
-                  value={pw}
-                  onChange={(e) => setPw(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && void submitPassword()}
-                  type={show ? "text" : "password"}
-                  autoComplete="current-password"
-                  placeholder="••••••••"
-                  className="input input-auth w-full pr-11"
+                  value={id}
+                  onChange={(e) => setId(e.target.value)}
+                  autoFocus
+                  autoComplete="username"
+                  inputMode="email"
+                  enterKeyHint="next"
+                  placeholder="you@company.in"
+                  className="input input-auth ub-login-input w-full"
                 />
+              </label>
+              <label className="ub-login-field block">
+                <span className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-ink-2">
+                  <Lock className="size-3.5 text-ink-3" strokeWidth={2} /> Password
+                </span>
+                <div className="relative">
+                  <input
+                    value={pw}
+                    onChange={(e) => setPw(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && void submitPassword()}
+                    type={show ? "text" : "password"}
+                    autoComplete="current-password"
+                    enterKeyHint="go"
+                    placeholder="Your password"
+                    className="input input-auth ub-login-input w-full pr-12"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShow((v) => !v)}
+                    aria-label={show ? "Hide password" : "Show password"}
+                    className="icon-btn-sm absolute top-1/2 right-1.5 size-10 -translate-y-1/2 touch-manipulation"
+                  >
+                    {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </button>
+                </div>
+              </label>
+              <div className="flex items-center justify-between gap-3 text-[12.5px]">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2.5 font-medium text-ink-2 touch-manipulation">
+                  <input
+                    type="checkbox"
+                    checked={remember}
+                    onChange={() => setRemember((v) => !v)}
+                    className="size-4 rounded accent-brand"
+                  />
+                  Remember me
+                </label>
+                <Link
+                  href="/forgot"
+                  className="min-h-11 py-3 font-bold text-brand touch-manipulation hover:underline"
+                >
+                  Forgot?
+                </Link>
+              </div>
+            </div>
+          )}
+
+          {(mode === "email-otp" || mode === "phone-otp") && (
+            <div className="space-y-3.5">
+              <label className="ub-login-field block">
+                <span className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-ink-2">
+                  {mode === "email-otp" ? (
+                    <Mail className="size-3.5 text-ink-3" strokeWidth={2} />
+                  ) : (
+                    <Smartphone className="size-3.5 text-ink-3" strokeWidth={2} />
+                  )}
+                  {mode === "email-otp" ? "Email" : "Mobile number"}
+                </span>
+                <input
+                  value={id}
+                  onChange={(e) => setId(e.target.value)}
+                  autoFocus
+                  enterKeyHint="next"
+                  placeholder={mode === "email-otp" ? "you@company.in" : "+91 98xxxxxxx"}
+                  className="input input-auth ub-login-input w-full"
+                />
+              </label>
+              {mode === "phone-otp" && cfg && (
+                <div className="flex gap-2">
+                  {cfg.phoneOtp && (
+                    <button
+                      type="button"
+                      className={cn(
+                        "min-h-10 flex-1 rounded-xl px-3 text-[12px] font-bold transition touch-manipulation",
+                        phoneChannel === "sms"
+                          ? "bg-brand text-white shadow-soft"
+                          : "bg-card-2 text-ink-2 ring-1 ring-line",
+                      )}
+                      onClick={() => setPhoneChannel("sms")}
+                    >
+                      SMS
+                    </button>
+                  )}
+                  {cfg.whatsappOtp && (
+                    <button
+                      type="button"
+                      className={cn(
+                        "inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-[12px] font-bold transition touch-manipulation",
+                        phoneChannel === "whatsapp"
+                          ? "bg-community text-white shadow-soft"
+                          : "bg-card-2 text-ink-2 ring-1 ring-line",
+                      )}
+                      onClick={() => setPhoneChannel("whatsapp")}
+                    >
+                      <MessageCircle className="size-3.5" /> WhatsApp
+                    </button>
+                  )}
+                </div>
+              )}
+              {otpSent && (
+                <label className="ub-login-field block">
+                  <span className="mb-1.5 text-[12px] font-semibold text-ink-2">OTP code</span>
+                  <input
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && void verifyOtp()}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    enterKeyHint="go"
+                    placeholder="6-digit code"
+                    className="input input-auth ub-login-input w-full tracking-[0.2em]"
+                  />
+                </label>
+              )}
+              {otpSent && (
                 <button
                   type="button"
-                  onClick={() => setShow((v) => !v)}
-                  aria-label={show ? "Hide password" : "Show password"}
-                  className="icon-btn-sm absolute top-1/2 right-1.5 size-8 -translate-y-1/2"
+                  className="w-full py-2 text-center text-[12.5px] font-semibold text-ink-3 touch-manipulation hover:text-brand"
+                  onClick={() => {
+                    setOtpSent(false);
+                    setOtp("");
+                  }}
                 >
-                  {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  Use a different {mode === "email-otp" ? "email" : "number"}
                 </button>
-              </div>
-            </label>
-            <div className="flex items-center justify-between text-[12px]">
-              <label className="flex cursor-pointer items-center gap-2 font-medium text-ink-2">
-                <input
-                  type="checkbox"
-                  checked={remember}
-                  onChange={() => setRemember((v) => !v)}
-                  className="size-3.5 rounded accent-brand"
-                />
-                Remember me
-              </label>
-              <Link href="/forgot" className="font-semibold text-brand hover:underline">
-                Forgot password?
-              </Link>
+              )}
             </div>
+          )}
+        </div>
+
+        {/* Primary actions — sticky foot on phone / PWA */}
+        <div className="ub-login-actions mt-5 space-y-3 shrink-0 pt-1 lg:mt-6">
+          {mode === "password" && (
             <button
               type="button"
               onClick={() => void submitPassword()}
               disabled={loading}
-              className={btn("primary", "lg", "w-full")}
+              className={cn(btn("primary", "lg", "w-full"), "ub-login-cta min-h-12 touch-manipulation")}
             >
               {loading ? (
                 <>
@@ -240,78 +360,14 @@ export function LoginCard() {
                 "Sign in"
               )}
             </button>
-          </>
-        )}
+          )}
 
-        {(mode === "email-otp" || mode === "phone-otp") && (
-          <>
-            <label className="block">
-              <span className="mb-1.5 flex items-center gap-1.5 text-[12px] font-medium text-ink-2">
-                {mode === "email-otp" ? (
-                  <Mail className="size-3.5 text-ink-3" />
-                ) : (
-                  <Smartphone className="size-3.5 text-ink-3" />
-                )}
-                {mode === "email-otp" ? "Email" : "Mobile number"}
-              </span>
-              <input
-                value={id}
-                onChange={(e) => setId(e.target.value)}
-                autoFocus
-                placeholder={mode === "email-otp" ? "you@company.in" : "+91 98xxxxxxx"}
-                className="input input-auth w-full"
-              />
-            </label>
-            {mode === "phone-otp" && cfg && (
-              <div className="flex gap-1.5">
-                {cfg.phoneOtp && (
-                  <button
-                    type="button"
-                    className={cn(
-                      "rounded-full px-3 py-1 text-[11px] font-semibold transition",
-                      phoneChannel === "sms"
-                        ? "bg-brand text-white"
-                        : "bg-card-2 text-ink-2 hover:text-ink",
-                    )}
-                    onClick={() => setPhoneChannel("sms")}
-                  >
-                    SMS
-                  </button>
-                )}
-                {cfg.whatsappOtp && (
-                  <button
-                    type="button"
-                    className={cn(
-                      "inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition",
-                      phoneChannel === "whatsapp"
-                        ? "bg-community text-white"
-                        : "bg-card-2 text-ink-2 hover:text-ink",
-                    )}
-                    onClick={() => setPhoneChannel("whatsapp")}
-                  >
-                    <MessageCircle className="size-3" /> WhatsApp
-                  </button>
-                )}
-              </div>
-            )}
-            {otpSent && (
-              <label className="block">
-                <span className="mb-1.5 text-[12px] font-medium text-ink-2">OTP code</span>
-                <input
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && void verifyOtp()}
-                  inputMode="numeric"
-                  placeholder="6-digit code"
-                  className="input input-auth w-full"
-                />
-              </label>
-            )}
+          {(mode === "email-otp" || mode === "phone-otp") && (
             <button
               type="button"
               onClick={() => void (otpSent ? verifyOtp() : sendOtp())}
               disabled={loading}
-              className={btn("primary", "lg", "w-full")}
+              className={cn(btn("primary", "lg", "w-full"), "ub-login-cta min-h-12 touch-manipulation")}
             >
               {loading ? (
                 <Loader2 className="size-4 animate-spin" />
@@ -321,64 +377,58 @@ export function LoginCard() {
                 "Send OTP"
               )}
             </button>
-            {otpSent && (
+          )}
+
+          {cfg?.googleOAuth && (
+            <>
+              <div className="flex items-center gap-3 py-0.5">
+                <span className="h-px flex-1 bg-line" />
+                <span className="text-[11px] font-semibold tracking-wide text-ink-3 uppercase">
+                  or
+                </span>
+                <span className="h-px flex-1 bg-line" />
+              </div>
               <button
                 type="button"
-                className="w-full text-center text-[12px] font-medium text-ink-3 hover:text-brand"
-                onClick={() => {
-                  setOtpSent(false);
-                  setOtp("");
-                }}
+                disabled={loading}
+                onClick={() => void google()}
+                className={cn(btn("outline", "md", "w-full"), "min-h-12 touch-manipulation")}
               >
-                Use a different {mode === "email-otp" ? "email" : "number"}
+                <GoogleMark />
+                Continue with Google
               </button>
-            )}
-          </>
-        )}
+            </>
+          )}
 
-        {cfg?.googleOAuth && (
-          <>
-            <div className="flex items-center gap-3 py-0.5">
-              <span className="h-px flex-1 bg-line" />
-              <span className="text-[11px] font-medium text-ink-3">or</span>
-              <span className="h-px flex-1 bg-line" />
-            </div>
+          {cfg?.passkeysEnabled && (
             <button
               type="button"
-              disabled={loading}
-              onClick={() => void google()}
-              className={btn("outline", "md", "w-full")}
+              onClick={() =>
+                toast("Use a passkey after signing in once from Settings → Security", "info")
+              }
+              className={cn(btn("ghost", "sm", "w-full"), "min-h-10 touch-manipulation")}
             >
-              <GoogleMark />
-              Continue with Google
+              <Fingerprint className="size-4" /> Passkeys after enrollment
             </button>
-          </>
-        )}
+          )}
 
-        {cfg?.passkeysEnabled && (
-          <button
-            type="button"
-            onClick={() =>
-              toast("Use a passkey after signing in once from Settings → Security", "info")
-            }
-            className={btn("ghost", "sm", "w-full")}
-          >
-            <Fingerprint className="size-4" /> Passkeys available after enrollment
-          </button>
-        )}
-
-        <p className="pt-1 text-center text-[13px] text-ink-3">
-          New to Unikbiz?{" "}
-          <Link href="/signup" className="font-semibold text-brand hover:underline">
-            Create account
-          </Link>
-        </p>
+          <p className="pt-1 text-center text-[13px] text-ink-3">
+            New to Unikbiz?{" "}
+            <Link
+              href="/signup"
+              className="font-bold text-brand touch-manipulation hover:underline"
+            >
+              Create account
+            </Link>
+          </p>
+        </div>
       </div>
     </AuthCard>
   );
 }
 
-function ModeChip({
+/** Full-width segment tab (mobile-first). */
+function ModeSeg({
   active,
   onClick,
   children,
@@ -390,12 +440,15 @@ function ModeChip({
   return (
     <button
       type="button"
+      role="tab"
+      aria-selected={active}
       onClick={onClick}
       className={cn(
-        "rounded-full px-3 py-1.5 text-[12px] font-semibold transition",
+        "min-h-10 rounded-[10px] px-2 text-[12px] font-bold tracking-tight transition touch-manipulation",
+        "focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none",
         active
-          ? "bg-brand text-white"
-          : "bg-card-2 text-ink-2 hover:bg-card-2/90 hover:text-ink",
+          ? "bg-card text-ink shadow-soft ring-1 ring-black/[0.04] dark:ring-white/[0.08]"
+          : "text-ink-3 hover:text-ink-2",
       )}
     >
       {children}

@@ -20,7 +20,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { langName, nativeLangNative } from "@/lib/i18n";
-import { isSeoPublicPath } from "@/lib/business-mode";
+import { isGuestAllowedPath, pathAfterLogout, safeNextPath } from "@/lib/business-mode";
 import { toast, useStore } from "@/lib/store";
 import { signOutUser } from "@/lib/supabase/auth";
 import { flipTheme } from "@/lib/theme";
@@ -56,7 +56,7 @@ export function AccountMenu() {
       : userProfile.role || userProfile.company || "Member";
 
   const loginHref = (() => {
-    const next = isSeoPublicPath(pathname) ? pathname : "/home";
+    const next = safeNextPath(isGuestAllowedPath(pathname) ? pathname : "/home", "/home");
     return `/login?next=${encodeURIComponent(next)}`;
   })();
 
@@ -95,7 +95,8 @@ export function AccountMenu() {
       /* local session clear still navigates */
     }
     toast("Signed out", "info");
-    router.push(isSeoPublicPath(pathname) ? pathname : "/login");
+    // Private pages → login; explore/marketplace → stay as guest
+    router.replace(pathAfterLogout(pathname));
   }
 
   /* ── Guest: no session — never show someone else’s profile ─────────── */
@@ -110,7 +111,7 @@ export function AccountMenu() {
           Sign in
         </FastLink>
         <FastLink
-          href={`/signup?next=${encodeURIComponent(isSeoPublicPath(pathname) ? pathname : "/home")}`}
+          href={`/signup?next=${encodeURIComponent(safeNextPath(isGuestAllowedPath(pathname) ? pathname : "/home", "/home"))}`}
           className={cn(btn("primary", "sm"), "h-9 touch-manipulation")}
         >
           <UserPlus className="size-3.5" />

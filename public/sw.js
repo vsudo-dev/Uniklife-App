@@ -1,11 +1,12 @@
 /* Unikbiz PWA service worker — app-like shell, careful networking.
    Strategy:
-   · App shell / static: cache-first (icons, fonts, offline page)
+   · Icons / offline shell: cache-first
+   · App JS/CSS: network-first (avoid stale UI after deploys / data renames)
    · Navigations: network-first → offline.html fallback
    · Never cache: Supabase, auth, APIs, Realtime, uploads
    Version bump CACHE to refresh clients after deploy.
 */
-const CACHE = "unikbiz-pwa-v2";
+const CACHE = "unikbiz-pwa-v6";
 const PRECACHE = [
   "/offline.html",
   "/manifest.webmanifest",
@@ -37,26 +38,24 @@ self.addEventListener("activate", (event) => {
 
 function isBypass(url) {
   const { pathname, hostname } = url;
-  // Never intercept third-party / API / realtime
   if (hostname.includes("supabase")) return true;
   if (hostname.includes("googleapis") || hostname.includes("gstatic")) return true;
   if (pathname.startsWith("/api/")) return true;
   if (pathname.startsWith("/auth/")) return true;
-  // Next data / RSC flight can be fragile if served stale — network only
   if (pathname.includes("/_next/data/")) return true;
+  // RSC / flight payloads must never be stale
+  if (pathname.includes("?_rsc") || url.search.includes("_rsc")) return true;
   return false;
 }
 
-function isStaticAsset(url) {
+function isImmutableIcon(url) {
   const p = url.pathname;
-  if (p.startsWith("/icons/")) return true;
-  if (p.startsWith("/_next/static/")) return true;
-  if (p.endsWith(".webmanifest")) return true;
-  if (/\.(png|jpg|jpeg|gif|webp|svg|ico|woff2?|ttf|css|js|map)$/i.test(p)) {
-    // Only same-origin static; avoid caching app router JS forever incorrectly
-    return p.startsWith("/_next/static/") || p.startsWith("/icons/") || p === "/sw.js";
-  }
-  return false;
+  return p.startsWith("/icons/") || p.endsWith(".webmanifest") || p === "/offline.html";
+}
+
+function isAppAsset(url) {
+  const p = url.pathname;
+  return p.startsWith("/_next/static/") || p === "/sw.js";
 }
 
 self.addEventListener("fetch", (event) => {
@@ -70,12 +69,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Only handle same-origin
   if (url.origin !== self.location.origin) return;
   if (isBypass(url)) return;
 
-  // Static assets — cache first
-  if (isStaticAsset(url)) {
+  // Icons / offline shell — cache first
+  if (isImmutableIcon(url)) {
     event.respondWith(
       caches.open(CACHE).then(async (cache) => {
         const hit = await cache.match(req);
@@ -92,12 +90,33 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // App JS/CSS — network first so refresh never sticks to old client bundles
+  if (isAppAsset(url)) {
+    event.respondWith(
+      (async () => {
+        try {
+          const res = await fetch(req);
+          if (res.ok) {
+            const cache = await caches.open(CACHE);
+            cache.put(req, res.clone());
+          }
+          return res;
+        } catch {
+          const cache = await caches.open(CACHE);
+          const hit = await cache.match(req);
+          return hit || Response.error();
+        }
+      })(),
+    );
+    return;
+  }
+
   // Navigations (HTML) — network first, offline shell fallback
   if (req.mode === "navigate" || req.headers.get("accept")?.includes("text/html")) {
     event.respondWith(
       (async () => {
         try {
-          const res = await fetch(req);
+          const res = await fetch(req, { cache: "no-store" });
           return res;
         } catch {
           const cache = await caches.open(CACHE);
@@ -109,7 +128,11 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
-// Allow page to ask SW to take control immediately after update
 self.addEventListener("message", (event) => {
   if (event.data === "SKIP_WAITING") self.skipWaiting();
+  if (event.data === "CLEAR_CACHES") {
+    event.waitUntil(
+      caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))),
+    );
+  }
 });

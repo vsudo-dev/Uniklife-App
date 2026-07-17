@@ -93,7 +93,9 @@ function mapPostRow(r: Row, comments: FeedPost["commentList"] = [], rfq?: Row | 
   if (!POST_KINDS.has(kind)) return null;
   const a = (r.author ?? {}) as Row;
   const authorAvatar = s(a.avatar_url).trim();
+  const authorHandle = s(a.handle).trim();
   const author: Person = {
+    id: s(a.id) || s(r.author_id) || undefined,
     name: s(a.name, "Member"),
     role: s(a.role),
     company: s(a.company),
@@ -101,6 +103,7 @@ function mapPostRow(r: Row, comments: FeedPost["commentList"] = [], rfq?: Row | 
     verified: a.verified === true,
     trust: n(a.trust_score) || undefined,
     avatarUrl: authorAvatar || undefined,
+    handle: authorHandle || undefined,
   };
   const mediaRows = Array.isArray(r.media)
     ? [...(r.media as Row[])].sort((x, y) => n(x.position) - n(y.position))
@@ -188,7 +191,7 @@ export async function fetchPostById(id: string): Promise<{ post: FeedPost | null
   const { data, error } = await sb
     .from("posts")
     .select(
-      "*, author:profiles!posts_author_id_fkey(name, role, company, city, verified, trust_score, avatar_url), media:post_media(id, kind, url, label, position)",
+      "*, author:profiles!posts_author_id_fkey(id, handle, name, role, company, city, verified, trust_score, avatar_url), media:post_media(id, kind, url, label, position)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -203,7 +206,7 @@ export async function fetchPostById(id: string): Promise<{ post: FeedPost | null
     const withAuthor = await sb
       .from("comments")
       .select(
-        "id, text, created_at, author_id, author:profiles!comments_author_id_fkey(name, role, company, city, avatar_url)",
+        "id, text, created_at, author_id, author:profiles!comments_author_id_fkey(id, handle, name, role, company, city, avatar_url)",
       )
       .eq("post_id", id)
       .order("created_at", { ascending: true })

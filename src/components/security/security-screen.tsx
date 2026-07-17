@@ -762,9 +762,11 @@ export function SecurityScreen() {
                         type="button"
                         className={cn(btn("soft", "sm"), "text-danger")}
                         onClick={() => {
-                          void signOutUser();
-                          toast("Signed out", "info");
-                          router.push("/login");
+                          void (async () => {
+                            await signOutUser();
+                            toast("Signed out", "info");
+                            router.replace("/login");
+                          })();
                         }}
                       >
                         <LogOut className="size-3.5" /> End
@@ -916,15 +918,27 @@ export function SecurityScreen() {
         {totpEnroll && (
           <div className="space-y-3">
             <div className="flex justify-center rounded-[14px] border border-line bg-card-2 p-4">
-              {/* qr_code from Supabase is typically an SVG data URL or markup */}
-              {totpEnroll.qrCode.startsWith("data:") || totpEnroll.qrCode.startsWith("http") ? (
+              {/*
+                qr_code is a trusted, server-issued value from Supabase's MFA
+                enroll response (supabase.auth.mfa.enroll → data.totp.qr_code) —
+                either a data:/http image URL or an inline <svg>. The guards
+                below ensure we only ever inject a genuine <svg> document via
+                dangerouslySetInnerHTML and never fall through to rendering
+                arbitrary markup.
+              */}
+              {totpEnroll.qrCode.trim().startsWith("data:") ||
+              totpEnroll.qrCode.trim().startsWith("http") ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={totpEnroll.qrCode} alt="2FA QR" className="size-44" />
-              ) : (
+              ) : totpEnroll.qrCode.trim().startsWith("<svg") ? (
                 <div
                   className="size-44 [&_svg]:size-full"
                   dangerouslySetInnerHTML={{ __html: totpEnroll.qrCode }}
                 />
+              ) : (
+                <span className="text-[12px] text-ink-3">
+                  QR unavailable — enter the secret below.
+                </span>
               )}
             </div>
             <p className="break-all rounded-[10px] bg-card-2 px-3 py-2 font-mono text-[11px] text-ink-2">

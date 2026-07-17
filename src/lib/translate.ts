@@ -251,9 +251,12 @@ export async function translateWithGoogle(
       `&sl=${encodeURIComponent(source)}` +
       `&tl=${encodeURIComponent(target)}` +
       `&dt=t&q=${encodeURIComponent(chunk)}`;
+    // Hard timeout so a slow/hung upstream can't pin a server worker open
+    // (resource-exhaustion / DoS guard). Host is hardcoded above — no SSRF.
     const res = await fetch(url, {
       headers: { "User-Agent": "Unikbiz/1.0" },
       next: { revalidate: 0 },
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) throw new Error(`Google translate HTTP ${res.status}`);
     const data = (await res.json()) as unknown;

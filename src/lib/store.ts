@@ -611,54 +611,63 @@ const initialState = buildInitial();
 let state: AppState = initialState;
 const listeners = new Set<() => void>();
 
-const PERSIST_KEY = "ub-store-v4"; // v4: never persist identity / session-scoped data
+const PERSIST_KEY = "ub-store-v5"; // v5: UI prefs only — never content (posts/biz/etc.)
 
 /**
- * Fields that must NEVER be written to localStorage.
- * Identity + private membership data is session-bound — leaking them into
- * shared browsers made public post links look “signed in as admin”.
+ * Only these keys are written to localStorage.
+ * Content (posts, businesses, products, …) is always loaded live from Supabase
+ * so a hard refresh never shows stale / out-of-sync cache.
  */
-const EPHEMERAL_KEYS = [
-  "toasts",
-  "composer",
-  "paletteOpen",
-  "createMenu",
-  "viewer",
-  "online",
-  "live",
-  "authUser",
-  "userProfile",
-  "userBusiness",
-  "joined",
-  "registered",
-  "eventInterested",
-  "enrolled",
-  "conn",
-  "notifications",
-  "conv",
-  "thread",
-  "messenger",
-  "dealReviews",
-  "responseSamples",
-  "replyStats",
-  "lessonsDone",
-  "courseProgress",
-  "comps",
+const PERSIST_UI_KEYS = [
+  "sidebarCollapsed",
+  "locale",
+  "currency",
+  "nativeLang",
+  "autoTranslate",
+  "mobileConfig",
+  "feedPromo",
+  "planPrices",
+  "recentSearches",
+  "bookmarks",
+  "compare",
 ] as const;
 
 function persist() {
   if (typeof window === "undefined") return;
   try {
-    const snapshot: Record<string, unknown> = { ...state };
-    for (const k of EPHEMERAL_KEYS) delete snapshot[k];
-    // Never persist identity even if keys drift — belt and suspenders
-    delete snapshot.authUser;
-    delete snapshot.userProfile;
-    delete snapshot.userBusiness;
+    const snapshot: Record<string, unknown> = {};
+    for (const k of PERSIST_UI_KEYS) {
+      snapshot[k] = state[k as keyof AppState];
+    }
+    // Explicitly never store identity or live content
     window.localStorage.setItem(PERSIST_KEY, JSON.stringify(snapshot));
+    // Drop legacy full-store dumps that caused stale feed/directory flashes
+    window.localStorage.removeItem("ub-store-v4");
+    window.localStorage.removeItem("ub-store-v3");
+    window.localStorage.removeItem("ub-store-v2");
   } catch {
     /* storage unavailable — state just won't persist */
   }
+}
+
+/** Empty all cloud-backed content so UI never keeps a previous snapshot. */
+export function clearLiveContent() {
+  set(
+    (s) => ({
+      ...s,
+      posts: [],
+      products: [],
+      businesses: [],
+      events: [],
+      communities: [],
+      courses: [],
+      rfqs: [],
+      suggestions: [],
+      notifications: [],
+      live: false,
+    }),
+    false,
+  );
 }
 
 /** Wipe signed-in identity so guests never inherit the previous account. */
@@ -675,13 +684,22 @@ export function clearSessionIdentity() {
     conn: {},
     notifications: [],
     conv: {},
-    thread: {},
+    convOrder: [],
+    threads: {},
+    activeConvId: "",
     messenger: { launcherOpen: false, windows: [] },
     plan: "free",
     billingCycle: "monthly",
     dealReviews: [],
     responseSamples: [],
     replyStats: { replied: 0, missed: 0, pending: {} },
+    // Close private UI surfaces
+    composer: { open: false, type: "update" },
+    paletteOpen: false,
+    createMenu: false,
+    viewer: { open: false, items: [], index: 0, postId: null, post: null },
+    online: true,
+    live: false,
   }), true);
 }
 
@@ -729,12 +747,13 @@ export function getState(): AppState {
    session so the user stays logged in. Bump the flag to force a fresh purge. */
 function purgeLocalCacheOnce() {
   try {
-    const FLAG = "ub-cache-cleared-2026-07-16-identity";
+    // Bump flag whenever content-cache strategy changes
+    const FLAG = "ub-cache-cleared-2026-07-17-live-only";
     if (window.localStorage.getItem(FLAG)) return;
     const saved: Record<string, string> = {};
     for (let i = 0; i < window.localStorage.length; i++) {
       const k = window.localStorage.key(i);
-      if (k && (k.startsWith("sb-") || k.includes("supabase.auth"))) {
+      if (k && (k.startsWith("sb-") || k.includes("supabase.auth") || k === "ub-theme" || k === "ub-haptics")) {
         const v = window.localStorage.getItem(k);
         if (v != null) saved[k] = v;
       }
@@ -743,10 +762,12 @@ function purgeLocalCacheOnce() {
     window.sessionStorage.clear();
     for (const [k, v] of Object.entries(saved)) window.localStorage.setItem(k, v);
     window.localStorage.setItem(FLAG, "1");
-    // Best-effort: also drop IndexedDB + Cache Storage if the browser exposes them.
     const idb = window.indexedDB as (IDBFactory & { databases?: () => Promise<{ name?: string }[]> }) | undefined;
     void idb?.databases?.().then((dbs) => dbs.forEach((d) => d.name && idb.deleteDatabase(d.name))).catch(() => {});
-    void window.caches?.keys?.().then((keys) => keys.forEach((k) => window.caches.delete(k))).catch(() => {});
+    // Drop old SW caches so next load gets fresh shell + data path
+    void window.caches?.keys?.().then((keys) =>
+      Promise.all(keys.map((k) => window.caches.delete(k))),
+    ).catch(() => {});
   } catch {
     /* storage unavailable — ignore */
   }
@@ -756,28 +777,44 @@ export function hydrate() {
   if (typeof window === "undefined") return;
   purgeLocalCacheOnce();
   try {
+    // Always start content empty — live layer is the only source of truth
+    const base = buildInitial();
     const raw = window.localStorage.getItem(PERSIST_KEY);
-    if (!raw) return;
-    const data = JSON.parse(raw) as Partial<AppState>;
-    // Prefer UI prefs only — never restore identity from disk (security).
+    const data = raw ? (JSON.parse(raw) as Partial<AppState>) : {};
+
     state = {
-      ...state,
-      sidebarCollapsed: typeof data.sidebarCollapsed === "boolean" ? data.sidebarCollapsed : state.sidebarCollapsed,
-      locale: data.locale ?? state.locale,
-      currency: data.currency ?? state.currency,
-      /* Always real-time only — never restore demo/mock content flag */
+      ...base,
+      // UI prefs only
+      sidebarCollapsed:
+        typeof data.sidebarCollapsed === "boolean" ? data.sidebarCollapsed : base.sidebarCollapsed,
+      locale: data.locale ?? base.locale,
+      currency: data.currency ?? base.currency,
       demoData: false,
-      planPrices: data.planPrices ?? state.planPrices,
-      coupons: Array.isArray(data.coupons) ? data.coupons : state.coupons,
+      planPrices: data.planPrices ?? base.planPrices,
       nativeLang:
         typeof data.nativeLang === "string" &&
         ["en", "te", "hi", "ta", "kn", "ml", "mr", "gu", "pa", "bn", "or", "ur"].includes(data.nativeLang)
           ? (data.nativeLang as NativeLangId)
-          : state.nativeLang,
+          : base.nativeLang,
       autoTranslate: typeof data.autoTranslate === "boolean" ? data.autoTranslate : false,
       mobileConfig: mergeMobileConfig(defaultMobileConfig(), data.mobileConfig),
       feedPromo: mergeFeedPromo(defaultFeedPromo(), data.feedPromo),
-      // Identity always starts empty until Supabase session proves who is signed in
+      recentSearches: Array.isArray(data.recentSearches) ? data.recentSearches.slice(0, 12) : [],
+      bookmarks:
+        data.bookmarks && typeof data.bookmarks === "object"
+          ? (data.bookmarks as AppState["bookmarks"])
+          : {},
+      compare: Array.isArray(data.compare) ? data.compare : [],
+      // Never restore content / identity from disk
+      posts: [],
+      products: [],
+      businesses: [],
+      events: [],
+      communities: [],
+      courses: [],
+      rfqs: [],
+      suggestions: [],
+      notifications: [],
       authUser: null,
       userProfile: defaultUserProfile(),
       userBusiness: defaultUserBusiness(),
@@ -786,21 +823,18 @@ export function hydrate() {
       eventInterested: {},
       enrolled: {},
       conn: {},
-      dealReviews: [],
-      responseSamples: [],
-      replyStats: { replied: 0, missed: 0, pending: {} },
-      toasts: [],
-      composer: { open: false, type: "update" },
-      paletteOpen: false,
-      createMenu: false,
-      viewer: { open: false, items: [], index: 0, postId: null, post: null },
+      conv: {},
+      convOrder: [],
+      threads: {},
+      activeConvId: "",
       messenger: { launcherOpen: false, windows: [] },
-      online: true,
       live: false,
+      online: typeof navigator !== "undefined" ? navigator.onLine : true,
     };
     emit(false);
   } catch {
-    /* corrupt payload — keep seed */
+    state = buildInitial();
+    emit(false);
   }
 }
 
@@ -875,6 +909,10 @@ export function toast(msg: string, tone: Toast["tone"] = "success") {
     false,
   );
   if (typeof window !== "undefined") {
+    // PWA-only tick for important toast tones (no-op in browser tab)
+    if (tone === "success") haptic("success");
+    else if (tone === "danger") haptic("error");
+    else if (tone === "ai") haptic("pull");
     // Soft premium chime — non-blocking, volume-capped
     void import("./toast-sound").then((m) => m.playToastSound(tone)).catch(() => {});
     /* Lifetime + exit choreography live on <ToastIsland /> so leave motion
@@ -959,7 +997,7 @@ function meReactor() {
 }
 
 export function toggleLike(id: string) {
-  haptic();
+  haptic("medium");
   if (!state.authUser?.id) {
     toast("Sign in to react to posts", "info");
     return;
@@ -980,7 +1018,7 @@ export function toggleLike(id: string) {
 
 /* Professional reactions — Like, Celebrate, Support, Insightful, Interested. */
 export function setReaction(id: string, r: Reaction) {
-  haptic();
+  haptic("medium");
   if (!state.authUser?.id) {
     toast("Sign in to react to posts", "info");
     return;
@@ -1045,7 +1083,7 @@ async function persistCommentToSupabase(postId: string, text: string, localId: s
 }
 
 export function toggleSave(id: string) {
-  haptic();
+  haptic("selection");
   let nowSaved = false;
   updatePost(id, (p) => {
     nowSaved = !p.saved;
@@ -1085,7 +1123,7 @@ export function sharePost(id: string) {
   void persistShareToSupabase(id);
 }
 
-/** Remove a post from the feed + Supabase (author or admin via RLS). */
+/** Remove a post from the feed + Supabase (author or admin via RLS) + cloud media. */
 export async function deletePost(id: string): Promise<boolean> {
   const post = state.posts.find((p) => p.id === id);
   if (!post) return false;
@@ -1097,6 +1135,12 @@ export async function deletePost(id: string): Promise<boolean> {
   if (!isOwner && meId) {
     // Still allow attempt if RLS permits (admin); otherwise block optimistic UI for strangers.
   }
+
+  // Local media URLs (optimistic) — remote delete also loads post_media from DB
+  const localMediaUrls =
+    post.attachment?.type === "media" && Array.isArray(post.attachment.items)
+      ? post.attachment.items.map((i) => i.url).filter(Boolean)
+      : [];
 
   // Optimistic remove
   set((s) => ({
@@ -1121,6 +1165,12 @@ export async function deletePost(id: string): Promise<boolean> {
     toast(`Could not delete: ${error}`, "danger");
     return false;
   }
+
+  // Extra safety for local-only posts / if remote had no post_media rows yet
+  if (localMediaUrls.length) {
+    void import("./storage-cleanup").then(({ purgeMediaUrls }) => purgeMediaUrls(localMediaUrls));
+  }
+
   toast("Post deleted", "info");
   return true;
 }
@@ -1388,6 +1438,7 @@ export function votePoll(postId: string, optionIndex: number) {
 --------------------------------------------------------------------------- */
 
 export function openComposer(type: CreateType = "update") {
+  haptic("selection");
   set((s) => ({ ...s, composer: { open: true, type }, createMenu: false }), false);
 }
 
@@ -1418,6 +1469,7 @@ export function clearRecentSearches() {
 }
 
 export function openCreateMenu() {
+  haptic("medium");
   set((s) => ({ ...s, createMenu: true }), false);
 }
 
@@ -1511,7 +1563,7 @@ export type CreatePayload = {
 };
 
 export async function submitCreate(payload: CreatePayload): Promise<void> {
-  haptic();
+  haptic("success");
   // Writes require a real Supabase session — RLS ties author_id to auth.uid().
   // Without one, nothing would persist, so send the user to sign in instead of
   // faking a local-only "success" that disappears on refresh.
@@ -1637,6 +1689,7 @@ export async function submitCreate(payload: CreatePayload): Promise<void> {
   // Post-like types (update / question / achievement / requirement / poll / community post)
   const localId = uid("p");
   const author: Person = {
+    id: state.authUser?.id,
     name: profile.name || state.authUser?.name || "Member",
     role: profile.role || "",
     company: profile.company || biz.name || "",
@@ -1644,6 +1697,7 @@ export async function submitCreate(payload: CreatePayload): Promise<void> {
     verified: profile.verified === true,
     trust: profile.trust,
     avatarUrl: profile.avatarUrl || undefined,
+    handle: profile.handle || undefined,
   };
 
   const mediaItems = payload.media ?? [];
@@ -2086,8 +2140,28 @@ async function persistPostToSupabase(
    Network / discovery actions
 --------------------------------------------------------------------------- */
 
-export function setConnection(name: string, next: ConnState) {
-  set((s) => ({ ...s, conn: { ...s.conn, [name]: next } }));
+/** Resolve connection status by profile UUID first, then display name. */
+export function getConnStatus(
+  conn: Record<string, ConnState>,
+  name: string,
+  profileId?: string | null,
+): ConnState {
+  if (profileId && conn[profileId]) return conn[profileId];
+  if (name && conn[name]) return conn[name];
+  return "none";
+}
+
+export function setConnection(
+  name: string,
+  next: ConnState,
+  profileId?: string | null,
+) {
+  set((s) => {
+    const conn = { ...s.conn };
+    if (name) conn[name] = next;
+    if (profileId) conn[profileId] = next;
+    return { ...s, conn };
+  });
 }
 
 type ConnTarget = { id: string; name: string };
@@ -2150,7 +2224,7 @@ async function resolveConnectionTarget(
  * Prefer passing `profileId` when available so remote resolve never fails.
  */
 export function requestConnection(name: string, opts?: { profileId?: string | null }) {
-  const cur = state.conn[name] ?? "none";
+  const cur = getConnStatus(state.conn, name, opts?.profileId);
   if (cur === "connected") {
     toast(`You're already connected with ${name}`, "info");
     return;
@@ -2167,14 +2241,14 @@ export function requestConnection(name: string, opts?: { profileId?: string | nu
     toast("Sign in to send connection requests", "info");
     return;
   }
-  setConnection(name, "requested");
+  setConnection(name, "requested", opts?.profileId);
   toast(`Connection request sent to ${name}`, "success");
   void persistConnectionRemote(name, "requested", opts?.profileId);
 }
 
 /** Explicit revoke / withdraw of an outgoing request (or disconnect). Asks for confirmation. */
 export async function revokeConnection(name: string, opts?: { profileId?: string | null }) {
-  const cur = state.conn[name] ?? "none";
+  const cur = getConnStatus(state.conn, name, opts?.profileId);
   if (cur === "none") return;
   const wasConnected = cur === "connected";
   const { confirmDialog } = await import("./confirm");
@@ -2189,7 +2263,7 @@ export async function revokeConnection(name: string, opts?: { profileId?: string
     detail: name,
   });
   if (!ok) return;
-  setConnection(name, "none");
+  setConnection(name, "none", opts?.profileId);
   toast(
     wasConnected ? `Disconnected from ${name}` : "Connection request withdrawn",
     "info",
@@ -2206,7 +2280,7 @@ export async function acceptConnectionByName(
     toast("Sign in to accept connections", "info");
     return;
   }
-  setConnection(name, "connected");
+  setConnection(name, "connected", opts?.profileId);
   toast(`You're now connected with ${name}`, "success");
   await persistConnectionRemote(name, "connected", opts?.profileId);
 }
@@ -2223,7 +2297,7 @@ export async function declineConnection(name: string, opts?: { profileId?: strin
     detail: name,
   });
   if (!ok) return;
-  setConnection(name, "none");
+  setConnection(name, "none", opts?.profileId);
   toast(`Declined connection from ${name}`, "info");
   void persistConnectionRemote(name, "none", opts?.profileId);
 }
@@ -2247,33 +2321,31 @@ async function persistConnectionRemote(
     if (!target?.id) {
       // Roll back optimistic UI when we cannot deliver remotely
       if (next === "requested") {
-        setConnection(name, "none");
+        setConnection(name, "none", profileId);
         toast(`Could not find ${name} on Unikbiz — request not delivered`, "danger");
       }
       return;
     }
-    // Keep store key aligned with canonical profile name
-    if (target.name && target.name !== name) {
-      set((s) => {
-        const conn = { ...s.conn };
-        const prev = conn[name];
-        delete conn[name];
-        conn[target.name] = prev ?? next;
-        return { ...s, conn };
-      });
-    }
+    // Always index by profile UUID + display name (stable across renames / refresh)
     const key = target.name || name;
+    setConnection(key, next === "none" ? "none" : next, target.id);
 
     if (next === "none") {
-      const { error } = await sb
-        .from("connections")
-        .delete()
-        .or(
-          `and(requester_id.eq.${uid},addressee_id.eq.${target.id}),and(requester_id.eq.${target.id},addressee_id.eq.${uid})`,
-        );
-      if (error) {
-        toast(error.message || "Could not update connection", "danger");
-        return;
+      // Two simple deletes — more reliable than nested OR on some PostgREST versions
+      const [a, b] = await Promise.all([
+        sb
+          .from("connections")
+          .delete()
+          .eq("requester_id", uid)
+          .eq("addressee_id", target.id),
+        sb
+          .from("connections")
+          .delete()
+          .eq("requester_id", target.id)
+          .eq("addressee_id", uid),
+      ]);
+      if (a.error && b.error) {
+        toast(a.error.message || "Could not update connection", "danger");
       }
       return;
     }
@@ -2292,11 +2364,11 @@ async function persistConnectionRemote(
           .update({ state: "connected" })
           .eq("id", reverse.id);
         if (error) {
-          setConnection(key, "none");
+          setConnection(key, "none", target.id);
           toast(error.message || "Could not connect", "danger");
           return;
         }
-        setConnection(key, "connected");
+        setConnection(key, "connected", target.id);
         toast(`You're now connected with ${key}`, "success");
         return;
       }
@@ -2305,7 +2377,7 @@ async function persistConnectionRemote(
         { onConflict: "requester_id,addressee_id" },
       );
       if (error) {
-        setConnection(key, "none");
+        setConnection(key, "none", target.id);
         toast(error.message || "Could not send connection request", "danger");
         return;
       }
@@ -2374,12 +2446,25 @@ export function updateCommunity(
   patch: Partial<Pick<Community, "avatarUrl" | "coverUrl" | "blurb" | "name" | "category" | "location" | "type">>,
   opts?: { silent?: boolean },
 ) {
+  const prev = state.communities.find((c) => c.id === id);
+  const prevAvatar = prev?.avatarUrl;
+  const prevCover = prev?.coverUrl;
+
   set((s) => ({
     ...s,
     communities: s.communities.map((c) => (c.id === id ? { ...c, ...patch } : c)),
   }));
   if (!opts?.silent) toast("Community updated", "success");
   void persistCommunityPatch(id, patch);
+
+  if (patch.avatarUrl !== undefined || patch.coverUrl !== undefined) {
+    void import("./storage-cleanup").then(({ purgeReplacedMedia }) => {
+      const jobs: Promise<void>[] = [];
+      if (patch.avatarUrl !== undefined) jobs.push(purgeReplacedMedia(prevAvatar, patch.avatarUrl || ""));
+      if (patch.coverUrl !== undefined) jobs.push(purgeReplacedMedia(prevCover, patch.coverUrl || ""));
+      return Promise.all(jobs);
+    });
+  }
 }
 
 async function persistCommunityPatch(
@@ -2720,18 +2805,25 @@ export function applyRemote(
   const merged = withDemo(data); // demo toggle ON → demo content joins real data
   set((s) => ({
     ...s,
-    ...merged,
-    // Merge membership maps rather than wipe local optimistic keys
-    conn: merged.conn ? { ...s.conn, ...merged.conn } : s.conn,
-    joined: merged.joined ? { ...s.joined, ...merged.joined } : s.joined,
-    // Event RSVPs: remote snapshot is source of truth for this user
-    registered:
-      merged.registered !== undefined ? { ...merged.registered } : s.registered,
+    // Content slices: remote snapshot replaces local (no stale leftovers)
+    ...(merged.posts !== undefined ? { posts: merged.posts } : {}),
+    ...(merged.products !== undefined ? { products: merged.products } : {}),
+    ...(merged.businesses !== undefined ? { businesses: merged.businesses } : {}),
+    ...(merged.events !== undefined ? { events: merged.events } : {}),
+    ...(merged.communities !== undefined ? { communities: merged.communities } : {}),
+    ...(merged.courses !== undefined ? { courses: merged.courses } : {}),
+    ...(merged.rfqs !== undefined ? { rfqs: merged.rfqs } : {}),
+    ...(merged.suggestions !== undefined ? { suggestions: merged.suggestions } : {}),
+    ...(merged.notifications !== undefined ? { notifications: merged.notifications } : {}),
+    // Membership maps: remote is source of truth when provided
+    conn: merged.conn !== undefined ? { ...merged.conn } : s.conn,
+    joined: merged.joined !== undefined ? { ...merged.joined } : s.joined,
+    registered: merged.registered !== undefined ? { ...merged.registered } : s.registered,
     eventInterested:
       merged.eventInterested !== undefined
         ? { ...merged.eventInterested }
         : s.eventInterested,
-    enrolled: merged.enrolled ? { ...s.enrolled, ...merged.enrolled } : s.enrolled,
+    enrolled: merged.enrolled !== undefined ? { ...merged.enrolled } : s.enrolled,
     live: true,
   }));
 }
@@ -2874,7 +2966,8 @@ export function applySessionProfile(p: Record<string, unknown>) {
     const up = { ...s.userProfile };
     const prevAvatar = up.avatarUrl;
     up.name = str(p.name) ?? up.name;
-    up.handle = str(p.handle) ?? up.handle;
+    // Always prefer cloud handle when present (username renames must win)
+    if (str(p.handle)) up.handle = str(p.handle)!;
     up.role = str(p.role) ?? up.role;
     up.company = str(p.company) ?? up.company;
     up.city = str(p.city) ?? up.city;
@@ -2912,7 +3005,93 @@ export function applySessionProfile(p: Record<string, unknown>) {
    Profile & business (own page — editable like LinkedIn)
 --------------------------------------------------------------------------- */
 
-export function updateUserProfile(patch: Partial<UserProfile>, opts?: { silent?: boolean }) {
+/** Push current identity onto feed authors, comments, suggestions (by auth id). */
+function stampMyIdentity(patch: {
+  handle?: string;
+  name?: string;
+  avatarUrl?: string;
+  role?: string;
+  company?: string;
+  city?: string;
+}) {
+  const uid = state.authUser?.id;
+  if (!uid) return;
+  set((s) => {
+    const posts = s.posts.map((p) => {
+      const isMine = p.authorId === uid || p.author.id === uid;
+      const comments = p.commentList.map((c) => {
+        const mine =
+          c.author.id === uid ||
+          c.author.name === s.userProfile.name ||
+          (patch.name && c.author.name === patch.name);
+        if (!mine) return c;
+        return {
+          ...c,
+          author: {
+            ...c.author,
+            id: uid,
+            ...(patch.name ? { name: patch.name } : {}),
+            ...(patch.handle ? { handle: patch.handle } : {}),
+            ...(patch.avatarUrl !== undefined ? { avatarUrl: patch.avatarUrl || undefined } : {}),
+            ...(patch.role !== undefined ? { role: patch.role || "" } : {}),
+            ...(patch.company !== undefined ? { company: patch.company || "" } : {}),
+            ...(patch.city !== undefined ? { city: patch.city || "" } : {}),
+          },
+        };
+      });
+      if (!isMine) return comments !== p.commentList ? { ...p, commentList: comments } : p;
+      return {
+        ...p,
+        commentList: comments,
+        author: {
+          ...p.author,
+          id: uid,
+          ...(patch.name ? { name: patch.name } : {}),
+          ...(patch.handle ? { handle: patch.handle } : {}),
+          ...(patch.avatarUrl !== undefined ? { avatarUrl: patch.avatarUrl || undefined } : {}),
+          ...(patch.role !== undefined ? { role: patch.role || "" } : {}),
+          ...(patch.company !== undefined ? { company: patch.company || "" } : {}),
+          ...(patch.city !== undefined ? { city: patch.city || "" } : {}),
+        },
+      };
+    });
+    const suggestions = s.suggestions.map((person) => {
+      const mine =
+        person.id === uid ||
+        person.name === s.userProfile.name ||
+        (patch.name && person.name === patch.name);
+      if (!mine) return person;
+      return {
+        ...person,
+        id: uid,
+        ...(patch.name ? { name: patch.name } : {}),
+        ...(patch.handle ? { handle: patch.handle } : {}),
+        ...(patch.avatarUrl !== undefined ? { avatarUrl: patch.avatarUrl || undefined } : {}),
+        ...(patch.role !== undefined ? { role: patch.role || "" } : {}),
+        ...(patch.company !== undefined ? { company: patch.company || "" } : {}),
+        ...(patch.city !== undefined ? { city: patch.city || "" } : {}),
+      };
+    });
+    return {
+      ...s,
+      posts,
+      suggestions,
+      userProfile: {
+        ...s.userProfile,
+        ...(patch.handle ? { handle: patch.handle } : {}),
+        ...(patch.name ? { name: patch.name } : {}),
+      },
+    };
+  }, false);
+}
+
+export function updateUserProfile(
+  patch: Partial<UserProfile>,
+  opts?: { silent?: boolean },
+): Promise<{ ok: boolean; handle?: string; error?: string }> {
+  const prevAvatar = state.userProfile.avatarUrl;
+  const prevCover = state.userProfile.coverUrl;
+
   set((s) => {
     const next = { ...s.userProfile, ...patch };
     // Keep auth display name in sync when the real name changes.
@@ -2921,75 +3100,133 @@ export function updateUserProfile(patch: Partial<UserProfile>, opts?: { silent?:
         ? { ...s.authUser, name: patch.name.trim() || s.authUser.name }
         : s.authUser;
 
-    // When DP (or name) changes, mirror onto every surface that already
-    // rendered "me" — feed posts, comments, suggestions.
+    // When identity fields change, stamp them onto every "me" surface
+    // (feed posts, comments, suggestions) so old @handles never stick.
     const uid = s.authUser?.id;
     let posts = s.posts;
     let suggestions = s.suggestions;
-    if (uid && (patch.avatarUrl !== undefined || patch.name !== undefined)) {
+    const identityTouched =
+      patch.avatarUrl !== undefined ||
+      patch.name !== undefined ||
+      patch.handle !== undefined ||
+      patch.role !== undefined ||
+      patch.company !== undefined ||
+      patch.city !== undefined;
+
+    if (uid && identityTouched) {
       const av = next.avatarUrl || undefined;
       const nm = next.name || authUser?.name;
+      const handle = next.handle || undefined;
+      const role = next.role || undefined;
+      const company = next.company || undefined;
+      const city = next.city || undefined;
+
+      const stampAuthor = (author: Person, force = false): Person => {
+        const isMe =
+          force ||
+          author.id === uid ||
+          author.name === s.userProfile.name ||
+          author.name === next.name ||
+          author.name === (authUser?.name ?? "");
+        if (!isMe) return author;
+        return {
+          ...author,
+          id: uid,
+          ...(nm ? { name: nm } : {}),
+          ...(handle ? { handle } : { handle: author.handle }),
+          ...(patch.avatarUrl !== undefined ? { avatarUrl: av } : {}),
+          ...(patch.role !== undefined ? { role: role || "" } : {}),
+          ...(patch.company !== undefined ? { company: company || "" } : {}),
+          ...(patch.city !== undefined ? { city: city || "" } : {}),
+        };
+      };
+
       posts = s.posts.map((p) => {
-        const isMine = p.authorId === uid;
-        const comments = p.commentList.map((c) => {
-          // Own comments are identified by matching author name+role roughly;
-          // prefer authorId when present on comments (not always set).
-          const mineComment =
-            c.author.name === s.userProfile.name ||
-            c.author.name === next.name ||
-            c.author.name === (authUser?.name ?? "");
-          if (!mineComment) return c;
-          return {
-            ...c,
-            author: {
-              ...c.author,
-              ...(nm ? { name: nm } : {}),
-              ...(patch.avatarUrl !== undefined ? { avatarUrl: av } : {}),
-            },
-          };
-        });
+        const isMine = p.authorId === uid || p.author.id === uid;
+        const comments = p.commentList.map((c) => ({
+          ...c,
+          author: stampAuthor(c.author),
+        }));
         if (!isMine && comments === p.commentList) return p;
         return {
           ...p,
           commentList: comments,
-          author: isMine
-            ? {
-                ...p.author,
-                ...(nm ? { name: nm } : {}),
-                ...(patch.avatarUrl !== undefined ? { avatarUrl: av } : {}),
-              }
-            : p.author,
+          author: isMine ? stampAuthor(p.author, true) : p.author,
         };
       });
-      if (patch.avatarUrl !== undefined || patch.name !== undefined) {
-        suggestions = s.suggestions.map((person) => {
-          // Don't rewrite other people; only if we somehow appear in suggestions
-          if (person.name !== s.userProfile.name && person.name !== next.name) return person;
-          return {
-            ...person,
-            ...(nm ? { name: nm } : {}),
-            ...(patch.avatarUrl !== undefined ? { avatarUrl: av } : {}),
-          };
-        });
-      }
+
+      suggestions = s.suggestions.map((person) => stampAuthor(person));
     }
 
     return { ...s, userProfile: next, authUser, posts, suggestions };
   });
   if (!opts?.silent) toast("Profile updated", "success");
-  void persistUserProfileRemote();
+
+  // Cost saving: purge old DP / cover from cloud storage when removed or replaced
+  if (patch.avatarUrl !== undefined || patch.coverUrl !== undefined) {
+    void import("./storage-cleanup").then(({ purgeReplacedMedia }) => {
+      const jobs: Promise<void>[] = [];
+      if (patch.avatarUrl !== undefined) {
+        jobs.push(purgeReplacedMedia(prevAvatar, patch.avatarUrl || ""));
+      }
+      if (patch.coverUrl !== undefined) {
+        jobs.push(purgeReplacedMedia(prevCover, patch.coverUrl || ""));
+      }
+      return Promise.all(jobs);
+    });
+  }
+
+  return persistUserProfileRemote();
 }
 
-/** Persist the signed-in user's profile edits to Supabase. */
-async function persistUserProfileRemote() {
+/** Persist the signed-in user's profile edits to Supabase (including username). */
+export async function persistUserProfileRemote(): Promise<{
+  ok: boolean;
+  handle?: string;
+  error?: string;
+}> {
   const sb = supabase;
   const uid = state.authUser?.id;
-  if (!sb || !uid) return;
+  if (!sb || !uid) return { ok: false, error: "Not signed in" };
   const p = state.userProfile;
   try {
-    const { normalizeUsername, validateUsername } = await import("./usernames");
+    const {
+      normalizeUsername,
+      validateUsername,
+      checkUsernameAvailable,
+    } = await import("./usernames");
     const handleRaw = normalizeUsername(p.handle || "");
     const handleOk = handleRaw ? validateUsername(handleRaw) : null;
+
+    if (handleRaw && !handleOk?.ok) {
+      toast(handleOk && !handleOk.ok ? handleOk.error : "Invalid username", "danger");
+      return { ok: false, error: "Invalid username" };
+    }
+
+    if (handleOk?.ok) {
+      const avail = await checkUsernameAvailable(handleOk.value, {
+        kind: "profile",
+        excludeProfileId: uid,
+      });
+      if (!avail.available) {
+        toast(avail.error || "That username is already taken", "danger");
+        // Re-sync handle from server so UI doesn't keep a rejected value
+        const { data: row } = await sb
+          .from("profiles")
+          .select("handle")
+          .eq("id", uid)
+          .maybeSingle();
+        if (row && typeof (row as { handle?: string }).handle === "string") {
+          const h = String((row as { handle: string }).handle);
+          set((s) => ({
+            ...s,
+            userProfile: { ...s.userProfile, handle: h },
+          }), false);
+        }
+        return { ok: false, error: avail.error || "Username taken" };
+      }
+    }
+
     const payload: Record<string, unknown> = {
       name: p.name || null,
       role: p.role || null,
@@ -3003,26 +3240,41 @@ async function persistUserProfileRemote() {
       avatar_url: p.avatarUrl || null,
       cover_url: p.coverUrl || null,
     };
+    // Always write handle when valid so renames stick (old slug must stop working)
     if (handleOk?.ok) payload.handle = handleOk.value;
 
-    const { error } = await sb.from("profiles").update(payload).eq("id", uid);
+    const { data: updated, error } = await sb
+      .from("profiles")
+      .update(payload)
+      .eq("id", uid)
+      .select("handle, name, role, company, city, bio, phone, email, website, avatar_url, cover_url, available_for_work")
+      .maybeSingle();
+
     if (error) {
-      // Unique violation on handle — surface once
       if (/handle|unique|duplicate/i.test(error.message)) {
         toast("That username is already taken", "danger");
       } else {
         toast(error.message, "danger");
       }
-      return;
+      return { ok: false, error: error.message };
     }
-    if (handleOk?.ok && handleOk.value !== p.handle) {
-      set((s) => ({
-        ...s,
-        userProfile: { ...s.userProfile, handle: handleOk.value },
-      }), false);
+
+    // Authoritative handle from DB — stamp onto feed / suggestions immediately
+    const h =
+      (updated && typeof (updated as { handle?: string }).handle === "string"
+        ? String((updated as { handle: string }).handle)
+        : null) ||
+      (handleOk?.ok ? handleOk.value : null) ||
+      p.handle;
+
+    if (h) {
+      stampMyIdentity({ handle: h, name: p.name });
+      void import("./supabase/live").then((m) => m.refetchNow()).catch(() => {});
+      return { ok: true, handle: h };
     }
-  } catch {
-    /* offline / schema */
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Save failed" };
   }
 }
 
@@ -3041,6 +3293,9 @@ export function updateUserBusiness(patch: Partial<UserBusiness>, opts?: { silent
   void _r;
   void _p;
   void _rt;
+
+  const prevLogo = state.userBusiness.logoUrl;
+  const prevCover = state.userBusiness.coverUrl;
 
   set((s) => {
     const prevName = s.userBusiness.name;
@@ -3062,17 +3317,32 @@ export function updateUserBusiness(patch: Partial<UserBusiness>, opts?: { silent
     };
   });
   if (!opts?.silent) toast("Business details updated", "success");
-  void persistUserBusinessRemote();
+
+  if (safe.logoUrl !== undefined || safe.coverUrl !== undefined) {
+    void import("./storage-cleanup").then(({ purgeReplacedMedia }) => {
+      const jobs: Promise<void>[] = [];
+      if (safe.logoUrl !== undefined) jobs.push(purgeReplacedMedia(prevLogo, safe.logoUrl || ""));
+      if (safe.coverUrl !== undefined) jobs.push(purgeReplacedMedia(prevCover, safe.coverUrl || ""));
+      return Promise.all(jobs);
+    });
+  }
+
+  return persistUserBusinessRemote();
 }
 
 /** Create or update the signed-in user's business row in Supabase. */
-async function persistUserBusinessRemote() {
+async function persistUserBusinessRemote(): Promise<{ ok: boolean; slug?: string; error?: string }> {
   const sb = supabase;
   const uid = state.authUser?.id;
-  if (!sb || !uid) return;
+  if (!sb || !uid) return { ok: false, error: "Not signed in" };
   const b = state.userBusiness;
-  if (!b.name?.trim()) return;
-  const { normalizeUsername, validateUsername, generateBusinessSlug } = await import("./usernames");
+  if (!b.name?.trim()) return { ok: false, error: "Name required" };
+  const {
+    normalizeUsername,
+    validateUsername,
+    generateBusinessSlug,
+    checkUsernameAvailable,
+  } = await import("./usernames");
   let desiredSlug = b.slug ? normalizeUsername(b.slug) : "";
   if (desiredSlug) {
     const v = validateUsername(desiredSlug);
@@ -3132,20 +3402,43 @@ async function persistUserBusinessRemote() {
     }
 
     if (existingId) {
-      // Allow owner to change public business username (slug)
-      if (desiredSlug && desiredSlug !== existingSlug) {
+      // Always persist public slug when set so renames replace the old URL
+      if (desiredSlug) {
+        const avail = await checkUsernameAvailable(desiredSlug, {
+          kind: "business",
+          excludeBusinessId: existingId,
+        });
+        if (!avail.available) {
+          toast(avail.error || "That business username is already taken", "danger");
+          set((s) => ({
+            ...s,
+            userBusiness: { ...s.userBusiness, slug: existingSlug || s.userBusiness.slug },
+          }), false);
+          return { ok: false, error: avail.error };
+        }
         fields.slug = desiredSlug;
       }
-      const { error: upErr } = await sb.from("businesses").update(fields).eq("id", existingId);
+      const { data: updated, error: upErr } = await sb
+        .from("businesses")
+        .update(fields)
+        .eq("id", existingId)
+        .select("id, slug")
+        .maybeSingle();
       if (upErr) {
         if (/slug|unique|duplicate/i.test(upErr.message)) {
           toast("That business username is already taken", "danger");
         } else {
           toast(upErr.message, "danger");
         }
-        return;
+        return { ok: false, error: upErr.message };
       }
-      const savedSlug = (fields.slug as string | undefined) || existingSlug || "";
+      const savedSlug =
+        (updated && typeof (updated as { slug?: string }).slug === "string"
+          ? String((updated as { slug: string }).slug)
+          : null) ||
+        (fields.slug as string | undefined) ||
+        existingSlug ||
+        "";
       // Keep membership in sync with main structure
       try {
         await sb.from("business_members").upsert(
@@ -3177,6 +3470,7 @@ async function persistUserBusinessRemote() {
           uid,
         ),
       }), false);
+      return { ok: true, slug: savedSlug || undefined };
     } else {
       const slug =
         desiredSlug ||
@@ -3195,7 +3489,7 @@ async function persistUserBusinessRemote() {
         .single();
       if (insErr) {
         toast(insErr.message, "danger");
-        return;
+        return { ok: false, error: insErr.message };
       }
       if (created?.id) {
         try {
@@ -3211,27 +3505,30 @@ async function persistUserBusinessRemote() {
         } catch {
           /* optional */
         }
+        const createdSlug = String(created.slug || slug);
         set((s) => ({
           ...s,
           userBusiness: {
             ...s.userBusiness,
             id: String(created.id),
-            slug: String(created.slug || slug),
+            slug: createdSlug,
           },
           businesses: upsertOwnBusinessInDirectory(
             s.businesses,
             {
               ...s.userBusiness,
               id: String(created.id),
-              slug: String(created.slug || slug),
+              slug: createdSlug,
             },
             uid,
           ),
         }), false);
+        return { ok: true, slug: createdSlug };
       }
     }
-  } catch {
-    /* offline / schema */
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Save failed" };
   }
 }
 
@@ -3356,15 +3653,28 @@ function withDemo(
 --------------------------------------------------------------------------- */
 
 export function updateMobileConfig(patch: Partial<MobileConfig>) {
-  set((s) => ({ ...s, mobileConfig: mergeMobileConfig(s.mobileConfig, patch) }));
+  set((s) => {
+    const mobileConfig = mergeMobileConfig(s.mobileConfig, patch);
+    void import("./haptics").then((m) =>
+      m.setHapticsConfigEnabled(mobileConfig.features.haptics !== false),
+    );
+    return { ...s, mobileConfig };
+  });
 }
 
 export function setMobileConfig(next: MobileConfig) {
+  void import("./haptics").then((m) =>
+    m.setHapticsConfigEnabled(next.features.haptics !== false),
+  );
   set((s) => ({ ...s, mobileConfig: next }));
 }
 
 export function resetMobileConfig() {
-  set((s) => ({ ...s, mobileConfig: defaultMobileConfig() }));
+  const next = defaultMobileConfig();
+  void import("./haptics").then((m) =>
+    m.setHapticsConfigEnabled(next.features.haptics !== false),
+  );
+  set((s) => ({ ...s, mobileConfig: next }));
   toast("Mobile config reset to defaults", "info");
 }
 
@@ -3651,7 +3961,7 @@ export function selectConversation(id: string) {
 /** Open a floating Messenger-style chat window (max 3 on desktop, 1 expanded on mobile). */
 export function openChatWindow(id: string) {
   if (!id) return;
-  haptic();
+  haptic("selection");
   set((s) => {
     const mobile = typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches;
     let windows: ChatWindow[];
@@ -3739,7 +4049,7 @@ export function sendMessage(text: string, convId?: string) {
     toast("Sign in to send messages", "info");
     return;
   }
-  haptic();
+  haptic("success");
   const id = convId || state.activeConvId;
   if (!id) return;
 

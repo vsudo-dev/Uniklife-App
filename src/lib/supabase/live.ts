@@ -13,8 +13,6 @@
 --------------------------------------------------------------------------- */
 
 import {
-  courses as seedCourses,
-  products as seedProducts,
   type Business,
   type Community,
   type Course,
@@ -103,6 +101,7 @@ function mapBusinesses(rows: Row[]): Business[] {
       lat: Number.isFinite(lat) ? lat : 0,
       lng: Number.isFinite(lng) ? lng : 0,
       logoUrl: s(r.logo_url) || undefined,
+      coverUrl: s(r.cover_url) || undefined,
       address: s(r.address) || undefined,
       hours,
       phone: s(r.phone) || undefined,
@@ -116,19 +115,18 @@ function mapBusinesses(rows: Row[]): Business[] {
 
 function mapProducts(rows: Row[], sellerNames: Map<string, string>): Product[] {
   return rows.map((r, i) => {
-    const base = seedProducts.find((p) => p.title === r.title);
     return {
-      id: s(r.id), // real Postgres uuid — used as the key for joins/registrations/etc.
+      id: s(r.id), // real Postgres uuid
       title: s(r.title),
       price: rupees(n(r.price)),
       unit: s(r.unit),
       moq: s(r.moq),
-      seller: sellerNames.get(s(r.business_id)) ?? base?.seller ?? "Verified seller",
+      seller: sellerNames.get(s(r.business_id)) || "Seller",
       city: s(r.city),
       rating: n(r.rating),
-      response: s(r.response_time, base?.response ?? "~1 hr"),
-      grad: base?.grad ?? GRADS[i % GRADS.length],
-      icon: (s(r.icon) || base?.icon || "box") as Product["icon"],
+      response: s(r.response_time) || "—",
+      grad: GRADS[i % GRADS.length],
+      icon: (s(r.icon) || "box") as Product["icon"],
     };
   });
 }
@@ -169,18 +167,17 @@ function mapCommunities(rows: Row[]): Community[] {
 
 function mapCourses(rows: Row[]): Course[] {
   return rows.map((r, i) => {
-    const base = seedCourses.find((c) => c.title === r.title);
     const price = n(r.price);
     return {
-      id: s(r.id), // real Postgres uuid — used as the key for joins/registrations/etc.
+      id: s(r.id), // real Postgres uuid
       title: s(r.title),
-      mentor: s(r.mentor_name, base?.mentor ?? "Mentor"),
-      duration: s(r.duration, base?.duration ?? ""),
-      level: s(r.level, base?.level ?? ""),
+      mentor: s(r.mentor_name) || "Mentor",
+      duration: s(r.duration),
+      level: s(r.level),
       price: r.is_free === true || price === 0 ? "Free" : rupees(price),
       rating: n(r.rating),
       learners: kFmt(n(r.learner_count)),
-      grad: base?.grad ?? GRADS[i % GRADS.length],
+      grad: GRADS[i % GRADS.length],
     };
   });
 }
@@ -330,7 +327,9 @@ function mapPosts(
     .map((r) => {
       const a = (r.author ?? {}) as Row;
       const authorAvatar = s(a.avatar_url).trim();
+      const authorHandle = s(a.handle).trim();
       const author: Person = {
+        id: s(a.id) || s(r.author_id) || undefined,
         name: s(a.name, "Member"),
         role: s(a.role),
         company: s(a.company),
@@ -338,6 +337,7 @@ function mapPosts(
         verified: a.verified === true,
         trust: n(a.trust_score) || undefined,
         avatarUrl: authorAvatar || undefined,
+        handle: authorHandle || undefined,
       };
       const mediaRows = Array.isArray(r.media)
         ? [...(r.media as Row[])].sort((x, y) => n(x.position) - n(y.position))
@@ -413,13 +413,36 @@ function mapPosts(
     });
 }
 
-function mapSuggestions(rows: Row[], excludeId: string | null): Person[] {
+function mapSuggestions(
+  rows: Row[],
+  excludeId: string | null,
+  opts?: { excludeNames?: string[]; excludeHandles?: string[] },
+): Person[] {
+  const nameBlock = new Set(
+    (opts?.excludeNames ?? []).map((n) => n.trim().toLowerCase()).filter(Boolean),
+  );
+  const handleBlock = new Set(
+    (opts?.excludeHandles ?? []).map((h) => h.trim().toLowerCase()).filter(Boolean),
+  );
+
   return rows
-    .filter((r) => s(r.id) !== excludeId && s(r.handle) !== "venu-kalyan")
+    .filter((r) => {
+      const id = s(r.id);
+      if (!id) return false;
+      // Never suggest the signed-in user (self-connect bug)
+      if (excludeId && id === excludeId) return false;
+      const name = s(r.name).trim().toLowerCase();
+      if (name && nameBlock.has(name)) return false;
+      const handle = s(r.handle).trim().toLowerCase();
+      if (handle && handleBlock.has(handle)) return false;
+      return true;
+    })
     .slice(0, 12)
     .map((r) => {
       const avatar = s(r.avatar_url).trim();
+      const handle = s(r.handle).trim();
       return {
+        id: s(r.id) || undefined,
         name: s(r.name),
         role: s(r.role),
         company: s(r.company),
@@ -427,6 +450,7 @@ function mapSuggestions(rows: Row[], excludeId: string | null): Person[] {
         verified: r.verified === true,
         trust: n(r.trust_score) || undefined,
         avatarUrl: avatar || undefined,
+        handle: handle || undefined,
       };
     });
 }
@@ -455,7 +479,20 @@ function mapNotices(rows: Row[]): StoreNotice[] {
 
 /* ------------------------------ fetch + sync ----------------------------- */
 
+/** Coalesce concurrent refetchAll (auth + boot + visibility all fire at once). */
+let refetchInflight: Promise<boolean> | null = null;
+let lastRefetchAt = 0;
+
 async function refetchAll(): Promise<boolean> {
+  if (refetchInflight) return refetchInflight;
+  refetchInflight = doRefetchAll().finally(() => {
+    refetchInflight = null;
+    lastRefetchAt = Date.now();
+  });
+  return refetchInflight;
+}
+
+async function doRefetchAll(): Promise<boolean> {
   const sb = supabase;
   if (!sb) return false;
   try {
@@ -493,15 +530,20 @@ async function refetchAll(): Promise<boolean> {
       sb
         .from("posts")
         .select(
-          "*, author:profiles!posts_author_id_fkey(name, role, company, city, verified, trust_score, avatar_url), media:post_media(id, kind, url, label, position)",
+          "*, author:profiles!posts_author_id_fkey(id, handle, name, role, company, city, verified, trust_score, avatar_url), media:post_media(id, kind, url, label, position)",
         )
         .order("created_at", { ascending: false })
         .limit(40),
-      sb
-        .from("profiles")
-        .select("id, handle, name, role, company, city, verified, trust_score, avatar_url")
-        .order("trust_score", { ascending: false })
-        .limit(40),
+      (() => {
+        let q = sb
+          .from("profiles")
+          .select("id, handle, name, role, company, city, verified, trust_score, avatar_url")
+          .order("trust_score", { ascending: false })
+          .limit(40);
+        // Drop self at the source so "People to know" never includes me
+        if (userId) q = q.neq("id", userId);
+        return q;
+      })(),
       userId
         ? sb
             .from("notifications")
@@ -537,7 +579,7 @@ async function refetchAll(): Promise<boolean> {
       const { data: cRows } = await sb
         .from("comments")
         .select(
-          "id, post_id, text, created_at, author:profiles!comments_author_id_fkey(name, role, company, city, verified, avatar_url)",
+          "id, post_id, text, created_at, author:profiles!comments_author_id_fkey(id, handle, name, role, company, city, verified, avatar_url)",
         )
         .in("post_id", postIds)
         .order("created_at", { ascending: true })
@@ -548,15 +590,18 @@ async function refetchAll(): Promise<boolean> {
         const a = (c.author ?? {}) as Row;
         const list = commentMap.get(pid) ?? [];
         const commentAvatar = s(a.avatar_url).trim();
+        const commentHandle = s(a.handle).trim();
         list.push({
           id: s(c.id),
           author: {
+            id: s(a.id) || undefined,
             name: s(a.name, "Member"),
             role: s(a.role),
             company: s(a.company),
             city: s(a.city),
             verified: a.verified === true,
             avatarUrl: commentAvatar || undefined,
+            handle: commentHandle || undefined,
           },
           text: s(c.text),
           time: relTime(s(c.created_at)),
@@ -574,15 +619,20 @@ async function refetchAll(): Promise<boolean> {
     let ownBizRow: Row | null = null;
 
     if (userId) {
-      const [cm, er, en, cx, activeBizPref, ownBiz] = await Promise.all([
+      // Split connections into two eq queries — OR filters 503 under load and
+      // leave conn empty → UI flashes "Not connected" after refresh.
+      const [cm, er, en, cxReq, cxAdd, activeBizPref, ownBiz] = await Promise.all([
         sb.from("community_members").select("community_id").eq("user_id", userId),
         sb.from("event_registrations").select("event_id, status").eq("user_id", userId),
         sb.from("enrollments").select("course_id").eq("user_id", userId),
         sb
           .from("connections")
           .select("requester_id, addressee_id, state")
-          .or(`requester_id.eq.${userId},addressee_id.eq.${userId}`),
-        // Prefer active business from profile; else oldest owned (multi-business)
+          .eq("requester_id", userId),
+        sb
+          .from("connections")
+          .select("requester_id, addressee_id, state")
+          .eq("addressee_id", userId),
         sb.from("profiles").select("active_business_id").eq("id", userId).maybeSingle(),
         sb.from("businesses").select("*").eq("owner_id", userId).order("created_at", { ascending: true }),
       ]);
@@ -598,34 +648,39 @@ async function refetchAll(): Promise<boolean> {
       }
       enrolled = Object.fromEntries((en.data ?? []).map((r) => [s((r as Row).course_id), true]));
       conn = {};
+      const myId: string = userId;
+      const cxRows: Row[] = [
+        ...(!cxReq.error && cxReq.data ? (cxReq.data as Row[]) : []),
+        ...(!cxAdd.error && cxAdd.data ? (cxAdd.data as Row[]) : []),
+      ];
       const otherIds = new Set<string>();
-      for (const raw of cx.data ?? []) {
-        const row = raw as Row;
-        const other = s(row.requester_id) === userId ? s(row.addressee_id) : s(row.requester_id);
-        if (other) otherIds.add(other);
+      for (const row of cxRows) {
+        const reqId: string = s(row.requester_id);
+        const addId: string = s(row.addressee_id);
+        const peer: string = reqId === myId ? addId : reqId;
+        if (peer && peer !== myId) otherIds.add(peer);
       }
       if (otherIds.size) {
         const { data: nameRows } = await sb
           .from("profiles")
           .select("id, name")
           .in("id", [...otherIds]);
-        const nameById = new Map((nameRows ?? []).map((r) => [s((r as Row).id), s((r as Row).name)]));
-        for (const raw of cx.data ?? []) {
-          const row = raw as Row;
-          const iAmRequester = s(row.requester_id) === userId;
-          const other = iAmRequester ? s(row.addressee_id) : s(row.requester_id);
-          const otherName = nameById.get(other);
-          if (!otherName) continue;
-          const st = s(row.state);
-          if (st === "connected") {
-            conn[otherName] = "connected";
-          } else if (iAmRequester) {
-            // Outgoing request waiting on them
-            conn[otherName] = "requested";
-          } else {
-            // Incoming request — they asked us
-            conn[otherName] = "incoming";
-          }
+        const nameById = new Map<string, string>(
+          (nameRows ?? []).map((r) => [s((r as Row).id), s((r as Row).name)]),
+        );
+        for (const row of cxRows) {
+          const reqId: string = s(row.requester_id);
+          const addId: string = s(row.addressee_id);
+          const iAmRequester: boolean = reqId === myId;
+          const peer: string = iAmRequester ? addId : reqId;
+          if (!peer || peer === myId) continue;
+          const otherName: string = nameById.get(peer) || "";
+          const st: string = s(row.state);
+          // Index by UUID (stable) and display name (legacy UI keys)
+          const status: "connected" | "requested" | "incoming" =
+            st === "connected" ? "connected" : iAmRequester ? "requested" : "incoming";
+          conn[peer] = status;
+          if (otherName) conn[otherName] = status;
         }
       }
       const ownedList = (ownBiz.data ?? []) as Row[];
@@ -748,7 +803,25 @@ async function refetchAll(): Promise<boolean> {
       patch.posts = feedPosts;
     }
     if (!profiles.error && profiles.data?.length) {
-      patch.suggestions = mapSuggestions(profiles.data, userId);
+      // Self exclusion: id + name/handle from session profile when present
+      let excludeNames: string[] = [];
+      let excludeHandles: string[] = [];
+      if (userId) {
+        try {
+          const { getState } = await import("../store");
+          const me = getState().userProfile;
+          if (me?.name) excludeNames = [me.name];
+          if (me?.handle) excludeHandles = [me.handle];
+          const authName = getState().authUser?.name;
+          if (authName) excludeNames = [...excludeNames, authName];
+        } catch {
+          /* store optional */
+        }
+      }
+      patch.suggestions = mapSuggestions(profiles.data as Row[], userId, {
+        excludeNames,
+        excludeHandles,
+      });
     }
     // Always apply notifications for the signed-in user (including empty list)
     // so dismissed/mock rows never linger after cloud is empty.
@@ -772,8 +845,14 @@ async function refetchAll(): Promise<boolean> {
   }
 }
 
-/* On-demand refresh — used by the admin demo-data toggle when switching to real-only. */
-export async function refetchNow(): Promise<void> {
+/**
+ * On-demand refresh. Coalesces with any in-flight boot refetch.
+ * @param force skip the short throttle (default: soft debounce 2.5s)
+ */
+export async function refetchNow(opts?: { force?: boolean }): Promise<void> {
+  if (!opts?.force && Date.now() - lastRefetchAt < 2500 && !refetchInflight) {
+    return;
+  }
   await refetchAll();
 }
 
@@ -826,7 +905,7 @@ async function openLiveConnection(): Promise<void> {
     timer = window.setTimeout(() => void refetchAll(), 350);
   }
 
-  const { data: authSub } = sb.auth.onAuthStateChange((_event, session) => {
+  const { data: authSub } = sb.auth.onAuthStateChange((event, session) => {
     const u = session?.user;
     if (u) {
       setAuthUser({
@@ -889,7 +968,10 @@ async function openLiveConnection(): Promise<void> {
       messagingTeardown?.();
       messagingTeardown = null;
     }
-    scheduleRefetch();
+    // INITIAL_SESSION coincides with the boot refetchAll below — don't double-fetch
+    if (event !== "INITIAL_SESSION") {
+      scheduleRefetch();
+    }
   });
 
   const ok = await refetchAll();

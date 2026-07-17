@@ -36,6 +36,12 @@ export const mainNav: NavItem[] = [
   { href: "/notifications", label: "Notifications", short: "Alerts", icon: Bell, accent: "text-events", tint: "bg-events/10" },
 ];
 
+/** Guest sidebar — only public browse surfaces (Explore + Marketplace). */
+export const guestNav: NavItem[] = [
+  { href: "/explore", label: "Explore", icon: Compass, accent: "text-analytics", tint: "bg-analytics/10" },
+  { href: "/marketplace", label: "Marketplace", short: "Market", icon: Store, accent: "text-market", tint: "bg-market/10" },
+];
+
 export const growNav: NavItem[] = [
   { href: "/communities", label: "Communities", icon: Users, accent: "text-community", tint: "bg-community/10" },
   { href: "/leaderboard", label: "Leaderboard", icon: Trophy, accent: "text-gold", tint: "bg-gold/10" },

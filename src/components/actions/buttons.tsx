@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Clock3, Heart, Ticket, UserMinus, UserPlus, X } from "lucide-react";
+import { Check, Clock3, Heart, Loader2, Ticket, UserMinus, UserPlus, X } from "lucide-react";
 import { btn } from "@/components/ui/button";
 import {
   acceptConnectionByName,
   declineConnection,
+  getConnStatus,
   requestConnection,
   revokeConnection,
   setEventRsvp,
@@ -15,6 +16,10 @@ import {
   type ConnState,
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
+
+function useConnectionStatus(name: string, profileId?: string | null): ConnState {
+  return useStore((s) => getConnStatus(s.conn, name, profileId));
+}
 
 export function ConnectButton({
   name,
@@ -28,8 +33,44 @@ export function ConnectButton({
   size?: "sm" | "md";
   full?: boolean;
 }) {
-  const status = useStore((s) => s.conn[name] ?? "none");
+  const authUser = useStore((s) => s.authUser);
+  const meName = useStore((s) => s.userProfile.name);
+  const live = useStore((s) => s.live);
+  const status = useConnectionStatus(name, profileId);
   const opts = { profileId };
+
+  const nameLc = name.trim().toLowerCase();
+  const isSelf =
+    (!!profileId && !!authUser?.id && profileId === authUser.id) ||
+    (!!nameLc &&
+      ((!!meName && nameLc === meName.trim().toLowerCase()) ||
+        (!!authUser?.name && nameLc === authUser.name.trim().toLowerCase())));
+
+  if (isSelf) {
+    return (
+      <span
+        className={cn(
+          "inline-flex items-center gap-1 rounded-full bg-card-2 px-2.5 py-1 text-[11px] font-bold text-ink-3",
+          full && "w-full justify-center",
+        )}
+      >
+        You
+      </span>
+    );
+  }
+
+  // Wait for live conn map before showing Connect / Connected (kills flash)
+  if (authUser?.id && !live) {
+    return (
+      <button
+        type="button"
+        disabled
+        className={btn("soft", size, cn(full && "w-full", "opacity-70"))}
+      >
+        <Loader2 className="size-3.5 animate-spin" /> Checking…
+      </button>
+    );
+  }
 
   if (status === "connected") {
     return (
@@ -100,7 +141,9 @@ export function ConnectionStatusBar({
   profileId?: string | null;
   className?: string;
 }) {
-  const status: ConnState = useStore((s) => s.conn[name] ?? "none");
+  const authUser = useStore((s) => s.authUser);
+  const live = useStore((s) => s.live);
+  const status: ConnState = useConnectionStatus(name, profileId);
   const opts = { profileId };
   /**
    * Only show the green "You are connected" strip right after the user accepts
@@ -112,17 +155,34 @@ export function ConnectionStatusBar({
 
   useEffect(() => {
     const prev = prevStatus.current;
-    if (
-      status === "connected" &&
-      (prev === "incoming" || prev === "requested")
-    ) {
+    if (status === "connected" && (prev === "incoming" || prev === "requested")) {
       setShowConnectedBanner(true);
     }
     if (status !== "connected") {
       setShowConnectedBanner(false);
     }
+    // Don't treat boot null→connected as a "just connected" moment
+    if (prev === null && status === "connected") {
+      setShowConnectedBanner(false);
+    }
     prevStatus.current = status;
   }, [status]);
+
+  // Signed-in but conn map not loaded yet — avoid false "Not connected" flash
+  if (authUser?.id && !live) {
+    return (
+      <div
+        className={cn(
+          "flex items-center gap-2 rounded-xl border border-line/70 bg-card-2/60 px-3 py-2.5 text-[12px] font-semibold text-ink-3",
+          className,
+        )}
+        role="status"
+      >
+        <Loader2 className="size-3.5 shrink-0 animate-spin" />
+        Checking connection…
+      </div>
+    );
+  }
 
   if (status === "connected") {
     if (!showConnectedBanner) return null;
@@ -204,6 +264,11 @@ export function ConnectionStatusBar({
         </span>
       </div>
     );
+  }
+
+  // Guests / truly not connected
+  if (!authUser?.id) {
+    return null;
   }
 
   return (

@@ -2,7 +2,11 @@ import Link from "next/link";
 import { Logo } from "@/components/layout/logo";
 import { cn } from "@/lib/utils";
 
-/* Shared auth card — glass on mobile, clean form column on desktop. */
+/**
+ * Shared auth card
+ * · Phone / PWA: elevated “sheet” card (rounded-3xl, soft ring, denser type)
+ * · Desktop: flat form column (no card chrome)
+ */
 export function AuthCard({
   title,
   sub,
@@ -21,8 +25,13 @@ export function AuthCard({
   return (
     <div
       className={cn(
-        "rounded-[20px] border border-line bg-card p-5 shadow-soft sm:rounded-[24px] sm:p-7",
-        "lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none",
+        /* Mobile / tablet sheet */
+        "ub-auth-card relative flex min-h-0 flex-1 flex-col",
+        "rounded-[28px] border border-line/80 bg-card/95 p-5 shadow-lift backdrop-blur-xl",
+        "ring-1 ring-black/[0.03] dark:ring-white/[0.06]",
+        "sm:rounded-[32px] sm:p-7",
+        /* Desktop: dissolve into column */
+        "lg:flex-none lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:ring-0 lg:backdrop-blur-none",
         className,
       )}
     >
@@ -34,33 +43,49 @@ export function AuthCard({
         <Logo size={36} />
       </Link>
 
-      {eyebrow ? (
-        <p className="mb-1.5 text-[12px] font-semibold tracking-wide text-brand">{eyebrow}</p>
-      ) : null}
+      <header className="ub-auth-card-head shrink-0">
+        {eyebrow ? (
+          <p className="mb-2 text-[11px] font-bold tracking-[0.06em] text-brand uppercase">
+            {eyebrow}
+          </p>
+        ) : null}
 
-      <h1 className="text-[1.375rem] font-bold leading-[1.2] tracking-[-0.03em] text-ink sm:text-[1.5rem]">
-        {title}
-      </h1>
-      {sub ? (
-        <p className="mt-1.5 max-w-[40ch] text-[14px] leading-relaxed text-ink-2">{sub}</p>
-      ) : null}
+        <h1 className="text-[1.5rem] font-extrabold leading-[1.15] tracking-[-0.035em] text-ink sm:text-[1.625rem] lg:text-[1.5rem] lg:font-bold">
+          {title}
+        </h1>
+        {sub ? (
+          <p className="mt-2 max-w-[36ch] text-[13.5px] leading-relaxed text-ink-2 sm:text-[14px]">
+            {sub}
+          </p>
+        ) : null}
+      </header>
 
-      {headerExtra ? <div className="mt-5">{headerExtra}</div> : null}
+      {headerExtra ? <div className="mt-5 shrink-0">{headerExtra}</div> : null}
 
-      <div className={cn(headerExtra ? "mt-5" : "mt-6")}>{children}</div>
+      <div
+        className={cn(
+          "ub-auth-card-body min-h-0 flex-1",
+          headerExtra ? "mt-5" : "mt-6",
+        )}
+      >
+        {children}
+      </div>
     </div>
   );
 }
 
 export function AuthFooter() {
   return (
-    <div className="mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[12px] text-ink-3">
-      <span>© 2026 Unikbiz</span>
+    <div className="ub-auth-footer mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 px-1 text-[11px] text-ink-3 sm:mt-6 sm:text-[12px] lg:mt-8">
+      <span className="font-medium">© 2026 Unikbiz</span>
+      <span className="hidden text-line sm:inline" aria-hidden>
+        ·
+      </span>
       {["Terms", "Privacy", "Support"].map((l) => (
         <button
           key={l}
           type="button"
-          className="cursor-pointer transition hover:text-ink focus-visible:text-ink focus-visible:outline-none"
+          className="cursor-pointer font-medium transition hover:text-ink focus-visible:text-ink focus-visible:outline-none"
         >
           {l}
         </button>

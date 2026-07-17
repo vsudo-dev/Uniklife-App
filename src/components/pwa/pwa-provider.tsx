@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import { Download, X } from "lucide-react";
 import { btn } from "@/components/ui/button";
+import { setHapticsConfigEnabled } from "@/lib/haptics";
 import { syncThemeChrome } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -34,63 +35,64 @@ export function PwaProvider() {
 
   useEffect(() => {
     const root = document.documentElement;
+    let cancelled = false;
 
-    // Keep status bar / theme-color in sync with app light|dark (not OS only)
-    syncThemeChrome();
-    const themeObs = new MutationObserver(() => {
+    // Status bar once on boot — flipTheme() updates it on toggle (no MutationObserver loop)
+    try {
       syncThemeChrome();
-    });
-    themeObs.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    } catch {
+      /* ignore */
+    }
 
-    // App vs browser chrome
+    // Haptics follow remote mobile config (default on; PWA-only at fire time)
+    setHapticsConfigEnabled(true);
+    void import("@/lib/store")
+      .then(({ getState }) => {
+        setHapticsConfigEnabled(getState().mobileConfig?.features?.haptics !== false);
+      })
+      .catch(() => {});
+
+    // App vs browser chrome — class gates PWA-only haptics
     const syncStandalone = () => {
-      if (isStandalone()) root.classList.add("ub-standalone");
-      else root.classList.remove("ub-standalone");
+      try {
+        if (isStandalone()) root.classList.add("ub-standalone");
+        else root.classList.remove("ub-standalone");
+      } catch {
+        /* ignore */
+      }
     };
     syncStandalone();
     const mq = window.matchMedia("(display-mode: standalone)");
-    mq.addEventListener?.("change", syncStandalone);
+    // Safari < 14 fallback
+    if (mq.addEventListener) mq.addEventListener("change", syncStandalone);
+    else mq.addListener?.(syncStandalone);
 
-    // Network status (subtle body class for CSS hooks)
+    // Network status
     const syncOnline = () => {
-      const off = !navigator.onLine;
-      setOffline(off);
-      root.classList.toggle("ub-offline", off);
+      try {
+        const off = !navigator.onLine;
+        setOffline(off);
+        root.classList.toggle("ub-offline", off);
+      } catch {
+        /* ignore */
+      }
     };
     syncOnline();
     window.addEventListener("online", syncOnline);
     window.addEventListener("offline", syncOnline);
 
-    // Register SW (production only — avoid HMR cache hell in dev)
-    if (
-      process.env.NODE_ENV === "production" &&
-      "serviceWorker" in navigator
-    ) {
+    // Register SW (production only) — always check for updates (no SW script cache)
+    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
       void navigator.serviceWorker
-        .register(SW_PATH, { scope: "/" })
+        .register(SW_PATH, { scope: "/", updateViaCache: "none" })
         .then((reg) => {
-          // Soft update check
           reg.update().catch(() => {});
-          // New worker waiting → activate on next load (don't force mid-session)
-          if (reg.waiting) {
-            reg.waiting.postMessage("SKIP_WAITING");
-          }
-          reg.addEventListener("updatefound", () => {
-            const nw = reg.installing;
-            if (!nw) return;
-            nw.addEventListener("statechange", () => {
-              if (nw.state === "installed" && navigator.serviceWorker.controller) {
-                // Optional: could toast "Update available — refresh"
-              }
-            });
-          });
+          if (reg.waiting) reg.waiting.postMessage("SKIP_WAITING");
         })
-        .catch(() => {
-          /* SW optional if path blocked */
-        });
+        .catch(() => {});
     }
 
-    // Capture install prompt (Chrome/Edge/Android)
+    // Install prompt (Chrome/Edge/Android) — delayed, non-blocking
     const onBip = (e: Event) => {
       e.preventDefault();
       const bip = e as BeforeInstallPromptEvent;
@@ -101,21 +103,22 @@ export function PwaProvider() {
       } catch {
         /* private mode */
       }
-      // Delay so we don't fight first paint / onboarding
       window.setTimeout(() => {
-        if (!isStandalone()) setShowInstall(true);
-      }, 14000);
+        if (!cancelled && !isStandalone()) setShowInstall(true);
+      }, 20000);
     };
     window.addEventListener("beforeinstallprompt", onBip);
 
-    // iOS: show subtle tip if not installed (no native prompt API)
+    // iOS tip — only once, longer delay so it doesn't fight first navigation
     const isIos =
       /iphone|ipad|ipod/i.test(navigator.userAgent) &&
       !(window as unknown as { MSStream?: unknown }).MSStream;
     if (isIos && !isStandalone()) {
       try {
         if (localStorage.getItem(DISMISS_KEY) !== "1") {
-          window.setTimeout(() => setShowInstall(true), 18000);
+          window.setTimeout(() => {
+            if (!cancelled && !isStandalone()) setShowInstall(true);
+          }, 25000);
         }
       } catch {
         /* ignore */
@@ -123,8 +126,9 @@ export function PwaProvider() {
     }
 
     return () => {
-      themeObs.disconnect();
-      mq.removeEventListener?.("change", syncStandalone);
+      cancelled = true;
+      if (mq.removeEventListener) mq.removeEventListener("change", syncStandalone);
+      else mq.removeListener?.(syncStandalone);
       window.removeEventListener("online", syncOnline);
       window.removeEventListener("offline", syncOnline);
       window.removeEventListener("beforeinstallprompt", onBip);

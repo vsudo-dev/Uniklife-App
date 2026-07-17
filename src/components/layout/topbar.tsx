@@ -16,8 +16,7 @@ import { FastLink } from "./nav-progress";
 /**
  * App top bar — PWA/native chrome.
  * Phone: fixed, solid theme surface (light ↔ dark), safe-area.
- * Standalone: never auto-hides (true app chrome).
- * Browser mobile: optional hide-on-scroll.
+ * Mobile web + installed PWA: hide on scroll-down, show on scroll-up.
  */
 export function TopBar() {
   const t = useT();
@@ -41,20 +40,22 @@ export function TopBar() {
     };
     read();
     const mq = window.matchMedia("(display-mode: standalone)");
-    mq.addEventListener?.("change", read);
+    if (mq.addEventListener) mq.addEventListener("change", read);
+    else mq.addListener?.(read);
     const obs = new MutationObserver(read);
     obs.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["class"],
     });
     return () => {
-      mq.removeEventListener?.("change", read);
+      if (mq.removeEventListener) mq.removeEventListener("change", read);
+      else mq.removeListener?.(read);
       obs.disconnect();
     };
   }, []);
 
-  // In installed PWA, keep the bar always visible (native apps don't tuck the header)
-  const mobileHidden = standalone ? false : scrollHidden;
+  // Hide on scroll for both mobile browser and installed PWA
+  const mobileHidden = scrollHidden;
 
   if (isBusinessWorkspacePath(pathname)) return null;
 
@@ -70,7 +71,7 @@ export function TopBar() {
         className={cn(
           "ub-topbar z-40 touch-manipulation",
           "border-b border-line",
-          /* Phone: fixed app chrome + slide hide/show (browser only) */
+          /* Phone: fixed app chrome + slide hide/show (web + PWA) */
           "max-md:fixed max-md:inset-x-0 max-md:top-0",
           "max-md:pt-[env(safe-area-inset-top,0px)]",
           "max-md:transition-transform max-md:duration-[220ms] max-md:ease-[cubic-bezier(0.22,1,0.36,1)]",

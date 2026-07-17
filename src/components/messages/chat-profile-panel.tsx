@@ -14,7 +14,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { TrustScore, Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import type { Person } from "@/lib/mock";
-import { slugify } from "@/lib/entities";
+import { profilePath } from "@/lib/profiles";
 import { toast } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -120,7 +120,11 @@ export function ChatProfilePanel({
 
       <div className="shrink-0 border-t border-line/80 p-4">
         <Link
-          href={`/profile/${slugify(person.name)}`}
+          href={profilePath({
+            id: person.id,
+            handle: person.handle,
+            name: person.name,
+          })}
           className={btn("soft", "sm", "w-full")}
         >
           View full profile <ExternalLink className="size-3.5" />

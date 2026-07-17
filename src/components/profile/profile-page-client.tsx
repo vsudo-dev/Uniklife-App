@@ -108,20 +108,15 @@ export function ProfilePageClient({ username }: { username: string }) {
 
   const key = decodeURIComponent(username || "").trim();
 
+  // Own profile only by current handle / uuid / me — never old name-slugs
   const isSelf = useMemo(() => {
     if (!key) return true;
-    const k = key.toLowerCase();
+    const k = key.toLowerCase().replace(/^@+/, "");
     if (k === "me" || k === "self") return true;
     if (authUser?.id && key === authUser.id) return true;
-    if (authUser?.name && slugify(authUser.name) === key) return true;
-    if (userProfile?.name && slugify(userProfile.name) === key) return true;
-    // Public username (profiles.handle)
     if (userProfile?.handle && userProfile.handle.toLowerCase() === k) return true;
-    // handle-style from email local-part
-    const emailHandle = authUser?.email?.split("@")[0];
-    if (emailHandle && (emailHandle === key || slugify(emailHandle) === key)) return true;
     return false;
-  }, [key, authUser, userProfile.name, userProfile.handle]);
+  }, [key, authUser?.id, userProfile.handle]);
 
   // Prefer clean /profile URL for the signed-in user
   useEffect(() => {
@@ -153,9 +148,12 @@ function PublicProfileView({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const connStatus = useStore((s) =>
-    profile?.name ? (s.conn[profile.name] ?? "none") : "none",
-  );
+  const connStatus = useStore((s) => {
+    if (!profile) return "none" as const;
+    const byId = profile.id ? s.conn[profile.id] : undefined;
+    if (byId) return byId;
+    return profile.name ? (s.conn[profile.name] ?? "none") : "none";
+  });
   const isConnected = connStatus === "connected";
 
   useEffect(() => {
@@ -167,6 +165,22 @@ function PublicProfileView({
       if (err) setError(err);
       setProfile(p);
       if (p?.id) {
+        // Canonical URL = current @handle (UUID links redirect)
+        const keyNorm = profileKey.toLowerCase().replace(/^@+/, "");
+        if (
+          p.handle &&
+          keyNorm !== p.handle.toLowerCase() &&
+          !/^[0-9a-f-]{36}$/i.test(profileKey)
+        ) {
+          // Should not resolve (old slug) — treat as missing
+          setProfile(null);
+          setError("This profile link is outdated. Use the member’s current username.");
+          setLoading(false);
+          return;
+        }
+        if (p.handle && /^[0-9a-f-]{36}$/i.test(profileKey)) {
+          router.replace(`/profile/${encodeURIComponent(p.handle)}`);
+        }
         const [biz, network] = await Promise.all([
           listProfileBusinesses(p.id),
           fetchPublicProfileNetwork(p.id, { limit: 8 }),
@@ -182,13 +196,16 @@ function PublicProfileView({
         setAllBiz([]);
         setConnectionCount(0);
         setPeers([]);
+        if (!err) {
+          setError("Profile not found. The username may have changed.");
+        }
       }
       setLoading(false);
     });
     return () => {
       active = false;
     };
-  }, [profileKey]);
+  }, [profileKey, router]);
 
   const posts = useMemo(() => {
     if (!profile) return [];
@@ -707,7 +724,7 @@ function PublicProfileView({
                   </p>
                   <p className="truncate text-[11px] text-ink-3">
                     {[peer.role, peer.company || peer.city].filter(Boolean).join(" · ") ||
-                      `@${peer.handle}`}
+                      "Member"}
                   </p>
                 </div>
               </Link>

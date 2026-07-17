@@ -11,8 +11,9 @@ import { useStore } from "@/lib/store";
 import { trackContentView } from "@/lib/user-analytics";
 
 /**
- * /business/[slug] — resolves real businesses (and your own) like profile pages.
- * Store first, then Supabase by id / slug / name.
+ * /business/[slug] — always loads the live Supabase row.
+ * Local store is only a soft skeleton while the network request is in flight
+ * (never mock/demo seed data).
  */
 export function BusinessPageClient({ slug }: { slug: string }) {
   const key = decodeURIComponent(slug || "").trim();
@@ -20,36 +21,47 @@ export function BusinessPageClient({ slug }: { slug: string }) {
   const userBusiness = useStore((s) => s.userBusiness);
   const authUser = useStore((s) => s.authUser);
 
-  const fromStore = findBusinessLocal(key, businesses, userBusiness, authUser?.id);
+  const localHint = findBusinessLocal(key, businesses, userBusiness, authUser?.id);
 
-  const [remote, setRemote] = useState<Business | null>(null);
-  const [loading, setLoading] = useState(!fromStore);
+  const [business, setBusiness] = useState<Business | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (fromStore) {
-      setLoading(false);
-      setError(null);
-      return;
-    }
     let active = true;
     setLoading(true);
-    void fetchBusinessByKey(key).then(({ business, error: err }) => {
+    setError(null);
+
+    void fetchBusinessByKey(key).then(({ business: remote, error: err }) => {
       if (!active) return;
-      if (err) setError(err);
-      else if (!business) setError("This business is unavailable or was removed.");
-      else {
-        const isOwn = !!(authUser?.id && business.ownerId === authUser.id);
-        setRemote(isOwn ? { ...business, isOwn: true } : business);
+
+      if (remote) {
+        const isOwn = !!(authUser?.id && remote.ownerId === authUser.id);
+        setBusiness(isOwn ? { ...remote, isOwn: true } : remote);
+        setError(null);
+        setLoading(false);
+        return;
       }
+
+      // Network miss: allow own unpublished/local draft only (never foreign mock rows)
+      if (localHint?.isOwn || (authUser?.id && localHint?.ownerId === authUser.id)) {
+        setBusiness({ ...localHint, isOwn: true });
+        setError(null);
+        setLoading(false);
+        return;
+      }
+
+      setBusiness(null);
+      setError(err || "This business is unavailable or was removed.");
       setLoading(false);
     });
+
     return () => {
       active = false;
     };
-  }, [key, fromStore, authUser?.id]);
-
-  const business = fromStore ?? remote;
+    // localHint intentionally not a dep — we only use it as offline fallback after fetch
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, authUser?.id]);
 
   useEffect(() => {
     if (business?.name) document.title = `${business.name} · Unikbiz`;
@@ -57,6 +69,7 @@ export function BusinessPageClient({ slug }: { slug: string }) {
 
   useEffect(() => {
     if (!business?.id || !business.ownerId) return;
+    if (!/^[0-9a-f-]{36}$/i.test(business.id)) return;
     void trackContentView({
       kind: "business",
       subjectId: business.id,
@@ -64,7 +77,7 @@ export function BusinessPageClient({ slug }: { slug: string }) {
     });
   }, [business?.id, business?.ownerId]);
 
-  if (loading) {
+  if (loading && !business) {
     return (
       <div className="flex min-h-[50dvh] flex-col items-center justify-center gap-3 text-ink-3">
         <Loader2 className="size-7 animate-spin text-brand" />
@@ -84,11 +97,11 @@ export function BusinessPageClient({ slug }: { slug: string }) {
           {error || "This link may be outdated, or the listing isn’t public yet."}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
-          <Link href="/directory" className={btn("outline", "md")}>
-            <ArrowLeft className="size-4" /> Directory
+          <Link href="/explore" className={btn("outline", "md")}>
+            <ArrowLeft className="size-4" /> Explore
           </Link>
-          <Link href="/profile" className={btn("primary", "md")}>
-            Your business
+          <Link href="/marketplace" className={btn("primary", "md")}>
+            Marketplace
           </Link>
         </div>
       </div>

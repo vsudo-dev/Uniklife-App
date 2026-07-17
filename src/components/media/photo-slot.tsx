@@ -6,6 +6,7 @@ import { ImageCropEditor } from "@/components/media/image-crop-editor";
 import { btn } from "@/components/ui/button";
 import { slotPreset, type ImageSlot } from "@/lib/image-presets";
 import { uploadProfileMedia } from "@/lib/profile-media";
+import { purgeReplacedMedia } from "@/lib/storage-cleanup";
 import { toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -75,6 +76,7 @@ export function PhotoSlot({
 
   async function onApply(blob: Blob) {
     setBusy(true);
+    const previous = url || "";
     try {
       const { url: uploaded, error } = await uploadProfileMedia(blob, slot, authUser?.id ?? null);
       if (error || !uploaded) {
@@ -82,6 +84,8 @@ export function PhotoSlot({
         return;
       }
       onChange(uploaded);
+      // Drop previous object from Supabase / R2 / Bunny (cost saving)
+      void purgeReplacedMedia(previous, uploaded);
       toast(`${preset.label} updated`, "success");
       setEditorOpen(false);
       setFile(null);
@@ -91,7 +95,9 @@ export function PhotoSlot({
   }
 
   function clear() {
+    const previous = url || "";
     onChange(null);
+    void purgeReplacedMedia(previous, "");
     toast(`${preset.label} removed`, "info");
   }
 

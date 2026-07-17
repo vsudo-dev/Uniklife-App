@@ -26,12 +26,15 @@ import { cn } from "@/lib/utils";
 export function FloatingDock() {
   const pathname = usePathname();
   const t = useT();
+  const authUser = useStore((s) => s.authUser);
   const windows = useStore((s) => s.messenger.windows);
   const launcherOpen = useStore((s) => s.messenger.launcherOpen);
 
   const onAi = pathname === "/ai" || pathname.startsWith("/ai/");
   const onMessages = pathname === "/messages" || pathname.startsWith("/messages/");
 
+  // Guests never see messenger / private docks
+  if (!authUser?.id) return null;
   if (onMessages) return null;
 
   const hasOpenChat = windows.some((w) => !w.minimized);

@@ -536,6 +536,10 @@ Deno.serve(async (req) => {
   }
 
   // ---- Normal chat ----------------------------------------------------------
+  // Require an authenticated caller: this spends the platform's LLM budget and
+  // writes to ai_threads/ai_messages. (verify_jwt=false, so enforce here.)
+  if (!user) return json({ error: "Not authenticated" }, 401);
+
   const messages: Msg[] =
     Array.isArray(body.messages) && body.messages.length
       ? (body.messages as Msg[]).map((m) => ({
@@ -582,10 +586,9 @@ Deno.serve(async (req) => {
     }, 500);
   }
 
-  const userId =
-    (typeof body.user_id === "string" && body.user_id) ||
-    user?.id ||
-    null;
+  // Attribute usage/threads to the authenticated caller only — never trust a
+  // client-supplied user_id (that would let a user pollute another's history).
+  const userId = user.id;
 
   try {
     let result: { text: string; model: string; usage: { input: number; output: number } };

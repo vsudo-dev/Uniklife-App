@@ -4,6 +4,7 @@ import type { LucideIcon } from "lucide-react";
 import { Briefcase, Compass, Home, MessageSquare, Plus } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { openCreateMenu, useStore } from "@/lib/store";
+import { haptic } from "@/lib/haptics";
 import { useT } from "@/components/i18n/use-t";
 import { isBusinessWorkspacePath } from "@/lib/business-mode";
 import { cn } from "@/lib/utils";
@@ -46,6 +47,7 @@ export function BottomNav() {
         aria-current={active ? "page" : undefined}
         onPointerEnter={() => prefetch(t.href)}
         onTouchStart={() => prefetch(t.href)}
+        onClick={() => haptic("selection")}
         className={cn(
           "flex min-h-[var(--hit)] flex-col items-center justify-center gap-0.5 py-1.5",
           "text-[10px] font-semibold touch-manipulation",

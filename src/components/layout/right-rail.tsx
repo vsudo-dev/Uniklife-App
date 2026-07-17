@@ -35,7 +35,17 @@ export const RAIL_HIDDEN_PREFIXES = [
 export function RightRail() {
   const events = useStore((s) => s.events);
   const rfqs = useStore((s) => s.rfqs);
-  const suggestions = useStore((s) => s.suggestions);
+  const authUser = useStore((s) => s.authUser);
+  const meName = useStore((s) => s.userProfile.name);
+  const suggestions = useStore((s) =>
+    s.suggestions.filter((p) => {
+      if (authUser?.id && p.id === authUser.id) return false;
+      const n = (p.name || "").trim().toLowerCase();
+      if (meName && n === meName.trim().toLowerCase()) return false;
+      if (authUser?.name && n === authUser.name.trim().toLowerCase()) return false;
+      return true;
+    }),
+  );
 
   return (
     <aside

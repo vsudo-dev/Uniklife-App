@@ -745,8 +745,11 @@ export async function completeCheckout(input: {
   // Resolve default gateway when not specified
   let gatewayVendor = input.gatewayVendor || "manual";
   let gatewayId: string | null = null;
+  // Checkout runs for regular (non-staff) users, who can no longer read the
+  // secret-bearing payment_gateways table post-0050. The public view exposes
+  // only non-secret columns (id/vendor/enabled/is_default/…) to authenticated.
   const { data: gws } = await supabase
-    .from("payment_gateways")
+    .from("payment_gateways_public")
     .select("id, vendor, enabled, is_default")
     .eq("enabled", true)
     .order("is_default", { ascending: false });

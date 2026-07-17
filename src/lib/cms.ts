@@ -4,6 +4,7 @@
 --------------------------------------------------------------------------- */
 
 import { supabase } from "@/lib/supabase/client";
+import { sanitizeHtml } from "@/lib/sanitize-html";
 
 export type CmsKind = "page" | "blog" | "help" | "legal" | "banner" | "email";
 export type CmsStatus = "draft" | "published" | "archived";
@@ -219,7 +220,17 @@ export async function uploadCmsImage(file: File): Promise<{ url: string | null; 
   return { url: data.publicUrl, error: null };
 }
 
-/** Very small markdown → safe HTML for public CMS pages (headings, lists, paragraphs, bold). */
+/**
+ * Very small markdown → safe HTML for public CMS pages (headings, lists,
+ * paragraphs, bold, inline code).
+ *
+ * Safety: all text is HTML-escaped BEFORE any markdown transform runs, and the
+ * only tags ever emitted are a fixed, attribute-free set (<h1-3>, <ul>, <li>,
+ * <p>, <strong>, <code>). There is no link/image/attribute generation, so raw
+ * HTML such as <script>, onerror= or javascript: URLs cannot survive. The final
+ * sanitizeHtml() pass is defense-in-depth: it is a no-op on today's output but
+ * guarantees this stays XSS-safe even if the formatter grows richer tags later.
+ */
 export function cmsBodyToHtml(md: string): string {
   const escape = (s: string) =>
     s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -267,7 +278,7 @@ export function cmsBodyToHtml(md: string): string {
     out.push(`<p>${inline(escape(line))}</p>`);
   }
   flushList();
-  return out.join("\n");
+  return sanitizeHtml(out.join("\n"));
 
   function inline(s: string) {
     return s

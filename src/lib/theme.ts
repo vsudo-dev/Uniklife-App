@@ -1,3 +1,4 @@
+import { haptic } from "./haptics";
 import { toast } from "./store";
 
 /** App default theme for first-time visitors (no localStorage choice yet). */
@@ -25,26 +26,41 @@ function ensureThemeMeta(name: string, content: string) {
     el.setAttribute("name", name);
     document.head.appendChild(el);
   }
-  el.setAttribute("content", content);
+  if (el.getAttribute("content") !== content) {
+    el.setAttribute("content", content);
+  }
+}
+
+/** Update status-bar / theme-color only (safe to call often — no DOM thrash). */
+export function applyThemeMeta(next: "light" | "dark") {
+  if (typeof document === "undefined") return;
+  const chrome = THEME_CHROME[next];
+  document.documentElement.style.colorScheme = next;
+  ensureThemeMeta("theme-color", chrome.themeColor);
+  ensureThemeMeta("msapplication-navbutton-color", chrome.themeColor);
+  ensureThemeMeta(
+    "apple-mobile-web-app-status-bar-style",
+    next === "dark" ? "black-translucent" : "default",
+  );
 }
 
 /** Apply theme to DOM + status bar (PWA / mobile chrome). */
 export function applyTheme(next: "light" | "dark", opts?: { silent?: boolean }) {
   if (typeof document === "undefined") return;
-  document.documentElement.setAttribute("data-theme", next);
-  document.documentElement.style.colorScheme = next;
+  const root = document.documentElement;
+  const current = root.getAttribute("data-theme") === "dark" ? "dark" : "light";
 
-  const chrome = THEME_CHROME[next];
-  ensureThemeMeta("theme-color", chrome.themeColor);
-  ensureThemeMeta("msapplication-navbutton-color", chrome.themeColor);
-  // iOS: default opaque black status text on light; light content on dark
-  ensureThemeMeta(
-    "apple-mobile-web-app-status-bar-style",
-    next === "dark" ? "black-translucent" : "default",
-  );
+  // Avoid re-setting the same value (prevents MutationObserver loops)
+  if (current !== next) {
+    root.setAttribute("data-theme", next);
+  }
+
+  applyThemeMeta(next);
 
   try {
-    localStorage.setItem("ub-theme", next);
+    if (localStorage.getItem("ub-theme") !== next) {
+      localStorage.setItem("ub-theme", next);
+    }
   } catch {
     /* private mode */
   }
@@ -57,6 +73,7 @@ export function applyTheme(next: "light" | "dark", opts?: { silent?: boolean }) 
 /* Flip and persist the theme; used by the toggle, palette and keyboard shortcut. */
 export function flipTheme() {
   if (typeof document === "undefined") return;
+  haptic("selection");
   const attr = document.documentElement.getAttribute("data-theme");
   const current = attr === "dark" ? "dark" : "light";
   applyTheme(current === "dark" ? "light" : "dark");
@@ -70,5 +87,5 @@ export function getTheme(): "light" | "dark" {
 
 /** Call once on client boot to sync meta tags with saved theme. */
 export function syncThemeChrome() {
-  applyTheme(getTheme(), { silent: true });
+  applyThemeMeta(getTheme());
 }

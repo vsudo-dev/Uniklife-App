@@ -181,12 +181,45 @@ export async function setPostReaction(
   return !error;
 }
 
-/** Hard-delete a post (author or admin via RLS). Local-only ids are no-ops. */
+/** Hard-delete a post (author or admin via RLS) + purge cloud media. Local-only ids are no-ops. */
 export async function deletePostRemote(postId: string): Promise<{ error?: string }> {
   if (!supabase) return { error: "Supabase is not configured" };
   if (!/^[0-9a-f-]{36}$/i.test(postId)) return {};
+
+  let mediaUrls: string[] = [];
+  try {
+    const { data: media } = await supabase.from("post_media").select("url").eq("post_id", postId);
+    mediaUrls = (media ?? [])
+      .map((r) => (typeof (r as { url?: string }).url === "string" ? (r as { url: string }).url : ""))
+      .filter(Boolean);
+  } catch {
+    /* ignore */
+  }
+
   const { error } = await supabase.from("posts").delete().eq("id", postId);
   if (error) return { error: error.message };
+
+  // Best-effort storage purge via edge function (R2 / Bunny / Supabase)
+  if (mediaUrls.length) {
+    try {
+      await supabase.functions.invoke("storage", {
+        body: { action: "delete", urls: mediaUrls },
+      });
+    } catch {
+      /* cost-saving best effort */
+    }
+    // Direct Supabase bucket fallback
+    for (const url of mediaUrls) {
+      try {
+        const m = url.match(/\/storage\/v1\/object\/(?:public|sign)\/([^/]+)\/(.+)/);
+        if (m) {
+          await supabase.storage.from(decodeURIComponent(m[1])).remove([decodeURIComponent(m[2])]);
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+  }
   return {};
 }
 

@@ -428,6 +428,11 @@ export function ExperiencePanel() {
   );
 }
 
+/**
+ * Phone / PWA only — Framer-style top chrome.
+ * Compact brand row + one rotating value prop + micro metrics.
+ * (Desktop uses ExperiencePanel.)
+ */
 export function MobileAuthHero() {
   const showcase = useAuthShowcase();
   const stats = showcase?.stats ?? [
@@ -441,38 +446,71 @@ export function MobileAuthHero() {
   const [i, setI] = useState(0);
 
   useEffect(() => {
-    const id = window.setInterval(() => setI((x) => (x + 1) % hero.length), 4200);
+    const id = window.setInterval(() => setI((x) => (x + 1) % hero.length), 4800);
     return () => window.clearInterval(id);
   }, [hero.length]);
 
   return (
-    <div className="relative mb-5 w-full lg:hidden">
+    <div className="ub-auth-mobile-hero relative mb-4 w-full shrink-0 lg:hidden">
+      {/* App bar */}
       <div className="flex items-center justify-between gap-3">
         <Wordmark />
-        <span className="rounded-full border border-line/80 bg-card/70 px-2.5 py-1 text-[10px] font-semibold text-ink-3 backdrop-blur-sm">
-          India · Business OS
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-line/70 bg-card/80 px-2.5 py-1 text-[10px] font-bold tracking-wide text-ink-2 shadow-soft backdrop-blur-md">
+          <span className="size-1.5 rounded-full bg-success" aria-hidden />
+          Live · India
         </span>
       </div>
-      <div key={i} className="animate-fade mt-4">
-        <h2 className="text-[22px] leading-snug font-extrabold tracking-tight sm:text-[26px]">
+
+      {/* Value prop — single block, no clutter */}
+      <div key={i} className="animate-fade mt-3.5">
+        <p className="text-[11px] font-bold tracking-[0.08em] text-brand uppercase">
+          India&apos;s business OS
+        </p>
+        <h2 className="mt-1 text-[1.25rem] leading-[1.2] font-extrabold tracking-[-0.03em] text-ink sm:text-[1.4rem]">
           {hero[i]?.title}
         </h2>
-        <p className="mt-1.5 max-w-md text-[13px] leading-relaxed text-ink-2 sm:text-[14px]">
+        <p className="mt-1.5 line-clamp-2 max-w-[34ch] text-[12.5px] leading-relaxed text-ink-2 sm:text-[13px]">
           {hero[i]?.sub}
         </p>
       </div>
-      <div className="mt-3 flex gap-1.5">
+
+      {/* Progress dots */}
+      <div className="mt-2.5 flex gap-1.5" aria-hidden>
         {hero.map((_, d) => (
           <span
             key={d}
             className={cn(
               "h-1 rounded-full transition-all duration-300",
-              d === i ? "w-5 bg-brand" : "w-1.5 bg-ink-3/30",
+              d === i ? "w-5 bg-brand" : "w-1.5 bg-ink-3/25",
             )}
           />
         ))}
       </div>
-      <StatsRow stats={stats} loaded={loaded} dense />
+
+      {/* Micro metrics — horizontal chips, not a heavy grid */}
+      <div className="mt-3.5 flex gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {stats.map((s) => (
+          <div
+            key={s.key}
+            className={cn(
+              "flex min-w-[4.5rem] shrink-0 flex-col rounded-2xl border border-line/70",
+              "bg-card/75 px-3 py-2 shadow-soft backdrop-blur-md",
+            )}
+          >
+            <span
+              className={cn(
+                "text-[13px] font-extrabold tracking-tight tabular-nums text-ink",
+                !loaded && "animate-pulse text-ink-3",
+              )}
+            >
+              {loaded ? formatCount(s.value) : "—"}
+            </span>
+            <span className="mt-0.5 text-[9.5px] font-semibold tracking-wide text-ink-3 uppercase">
+              {s.label}
+            </span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -480,15 +518,18 @@ export function MobileAuthHero() {
 export function MobileMapWatermark() {
   const showcase = useAuthShowcase();
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden lg:hidden">
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0 overflow-hidden opacity-[0.55] lg:hidden"
+    >
       <IndiaNetwork
-        className="absolute top-1/2 left-1/2 h-[min(100vh,720px)] w-[min(110vw,560px)] -translate-x-1/2 -translate-y-[42%] scale-110"
+        className="absolute top-[18%] left-1/2 h-[min(70vh,520px)] w-[min(120vw,480px)] -translate-x-1/2 scale-[1.05]"
         showLabels={false}
         dim
         hubCards={showcase?.hubs ?? []}
         activeCityNames={showcase?.activeCities ?? []}
       />
-      <div className="absolute inset-0 bg-gradient-to-b from-bg/35 via-bg/72 to-bg" />
+      <div className="absolute inset-0 bg-gradient-to-b from-bg/50 via-bg/80 to-bg" />
     </div>
   );
 }

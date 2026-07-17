@@ -57,6 +57,7 @@ function toBusiness(r: Row): Business {
     lat: num(r.lat),
     lng: num(r.lng),
     logoUrl: s(r.logo_url) || undefined,
+    coverUrl: s(r.cover_url) || undefined,
     address: s(r.address) || undefined,
     phone: s(r.phone) || undefined,
     email: s(r.email) || undefined,

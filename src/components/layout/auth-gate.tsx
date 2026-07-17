@@ -2,65 +2,95 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { isSeoPublicPath } from "@/lib/business-mode";
+import { isGuestAllowedPath, safeNextPath } from "@/lib/business-mode";
 import { supabase } from "@/lib/supabase/client";
 
 function loginWithReturn(path: string, search: string) {
-  const next = `${path}${search || ""}`;
-  const safe = next.startsWith("/") && !next.startsWith("//") ? next : "/home";
-  return `/login?next=${encodeURIComponent(safe)}`;
+  const next = safeNextPath(`${path}${search || ""}`, "/home");
+  return `/login?next=${encodeURIComponent(next)}`;
 }
 
 /**
  * Login required for private app areas.
- * SEO / shareable public paths (directory, business, product, post, …) stay open
- * so Google, Bing and AI crawlers can index live listings.
+ *
+ * Guests may only open Explore, Marketplace, Pricing, and shareable
+ * entity deep links (post / product / business / content / invite).
+ * All other (app) routes require a live Supabase session — after logout
+ * they hard-redirect to login and never re-render private UI.
  */
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname() || "/home";
   const searchParams = useSearchParams();
-  const publicPath = isSeoPublicPath(pathname);
-  const [authed, setAuthed] = useState<boolean | null>(publicPath ? true : null);
+  const guestOk = isGuestAllowedPath(pathname);
+  const [authed, setAuthed] = useState<boolean | null>(guestOk ? true : null);
 
   useEffect(() => {
-    if (publicPath) {
-      setAuthed(true);
-      return;
-    }
-    if (!supabase) {
-      setAuthed(true);
-      return;
-    }
     let active = true;
     const search = searchParams?.toString() ? `?${searchParams.toString()}` : "";
+
+    // Guest browse routes — always allow (session optional)
+    if (guestOk) {
+      setAuthed(true);
+      // Still clear identity on SIGNED_OUT so chrome doesn't keep "me"
+      if (!supabase) return;
+      const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+        if (!active) return;
+        if (event === "SIGNED_OUT") {
+          void import("@/lib/store").then((m) => m.clearSessionIdentity()).catch(() => {});
+        }
+      });
+      return () => {
+        active = false;
+        sub.subscription.unsubscribe();
+      };
+    }
+
+    // Private routes — require session
+    if (!supabase) {
+      setAuthed(false);
+      router.replace(loginWithReturn(pathname, search));
+      return;
+    }
+
+    setAuthed(null);
+
     supabase.auth.getSession().then(({ data }) => {
       if (!active) return;
-      const ok = !!data.session;
+      const ok = !!data.session?.user;
       setAuthed(ok);
-      if (!ok) router.replace(loginWithReturn(pathname, search));
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
-      if (!active) return;
-      if (session) {
-        setAuthed(true);
-      } else if (!isSeoPublicPath(pathname)) {
-        setAuthed(false);
+      if (!ok) {
+        void import("@/lib/store").then((m) => m.clearSessionIdentity()).catch(() => {});
         router.replace(loginWithReturn(pathname, search));
       }
     });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (session?.user) {
+        setAuthed(true);
+        return;
+      }
+      // SIGNED_OUT or missing session on a private page
+      setAuthed(false);
+      void import("@/lib/store").then((m) => m.clearSessionIdentity()).catch(() => {});
+      router.replace(loginWithReturn(pathname, search));
+    });
+
     return () => {
       active = false;
       sub.subscription.unsubscribe();
     };
-  }, [router, pathname, searchParams, publicPath]);
+  }, [router, pathname, searchParams, guestOk]);
 
-  if (authed === null || (!authed && !publicPath)) {
+  // Private route: block paint until session proven
+  if (!guestOk && authed !== true) {
     return (
       <div className="grid min-h-dvh place-items-center bg-bg text-sm text-ink-3">
-        Loading…
+        {authed === false ? "Redirecting to sign in…" : "Loading…"}
       </div>
     );
   }
+
   return <>{children}</>;
 }

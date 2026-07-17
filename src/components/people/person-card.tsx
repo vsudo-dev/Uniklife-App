@@ -4,10 +4,11 @@ import Link from "next/link";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import { ConnectButton } from "@/components/actions/buttons";
-import { slugify } from "@/lib/entities";
 import type { Person } from "@/lib/mock";
+import { profilePath } from "@/lib/profiles";
 
-/* A person + a connect action. `row` for rails, `card` for grids. */
+/* A person + a connect action. `row` for rails, `card` for grids.
+   Links use @handle under the hood — never show the username in feed/suggestions. */
 export function PersonCard({
   person,
   variant = "card",
@@ -15,7 +16,11 @@ export function PersonCard({
   person: Person;
   variant?: "card" | "row";
 }) {
-  const href = `/profile/${slugify(person.name)}`;
+  const href = profilePath({
+    id: person.id,
+    handle: person.handle,
+    name: person.name,
+  });
 
   if (variant === "row") {
     return (
@@ -33,7 +38,7 @@ export function PersonCard({
             {person.mutuals ? ` · ${person.mutuals} mutual` : ""}
           </span>
         </span>
-        <ConnectButton name={person.name} />
+        <ConnectButton name={person.name} profileId={person.id} />
       </div>
     );
   }
@@ -48,13 +53,15 @@ export function PersonCard({
         {person.verified && <Verified className="size-3.5" />}
       </Link>
       <p className="mt-0.5 text-[11px] leading-snug text-ink-3">
-        {person.role}, {person.company}
+        {person.role}
+        {person.role && person.company ? ", " : ""}
+        {person.company}
       </p>
       {person.mutuals ? (
         <p className="mt-0.5 text-[11px] text-ink-3">{person.mutuals} mutual connections</p>
       ) : null}
       <div className="mt-3.5 w-full">
-        <ConnectButton name={person.name} full />
+        <ConnectButton name={person.name} profileId={person.id} full />
       </div>
     </div>
   );

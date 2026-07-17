@@ -1055,7 +1055,9 @@ function MembersTab({
   }
 
   function openProfile(m: MemberRow) {
-    router.push(`/profile/${slugify(m.name)}`);
+    // Prefer stable user id — never name-slug (breaks after @handle rename)
+    if (m.userId) router.push(`/profile/${m.userId}`);
+    else router.push("/explore");
   }
 
   function chatWith(m: MemberRow) {

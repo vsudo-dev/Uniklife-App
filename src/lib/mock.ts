@@ -13,6 +13,10 @@ export type Person = {
   mutuals?: number;
   /** Public profile photo URL (profiles.avatar_url). */
   avatarUrl?: string;
+  /** profiles.id when known (stable owner key). */
+  id?: string;
+  /** Current public @username (profiles.handle) — never derive from display name. */
+  handle?: string;
 };
 
 export const me: Person = {
@@ -177,14 +181,8 @@ export type Product = {
   icon: ProductIcon;
 };
 
-export const products: Product[] = [
-  { id: "pr1", title: "Brass CNC turned components", price: "₹18", unit: "/pc", moq: "MOQ 5,000", seller: "Mehta Precision Works", city: "Rajkot", rating: 4.8, response: "~1 hr", grad: "from-amber-500/25 to-orange-600/25", icon: "cog" },
-  { id: "pr2", title: "Organic cotton fabric (GOTS)", price: "₹240", unit: "/metre", moq: "MOQ 500", seller: "Meraki Textiles", city: "Surat", rating: 4.9, response: "~30 min", grad: "from-emerald-500/25 to-teal-500/25", icon: "shirt" },
-  { id: "pr3", title: "Corrugated packaging boxes", price: "₹12", unit: "/pc", moq: "MOQ 10,000", seller: "Singh Packaging Industries", city: "Ludhiana", rating: 4.6, response: "~2 hrs", grad: "from-sky-500/25 to-indigo-500/25", icon: "box" },
-  { id: "pr4", title: "Cold-pressed coconut oil", price: "₹320", unit: "/litre", moq: "MOQ 200", seller: "GreenLeaf Organics", city: "Coimbatore", rating: 4.7, response: "~1 hr", grad: "from-green-500/25 to-emerald-600/25", icon: "leaf" },
-  { id: "pr5", title: "Handcrafted ceramic decor set", price: "₹1,450", unit: "/set", moq: "MOQ 50", seller: "Craftora Home Decor", city: "Jaipur", rating: 4.9, response: "~45 min", grad: "from-pink-500/25 to-rose-500/25", icon: "lamp" },
-  { id: "pr6", title: "LED high-bay lights, 150W", price: "₹2,899", unit: "/pc", moq: "MOQ 100", seller: "Photon Electricals", city: "Ahmedabad", rating: 4.5, response: "~3 hrs", grad: "from-violet-500/25 to-fuchsia-500/25", icon: "zap" },
-];
+/** Empty — products load from Supabase only (demo admin toggle uses empty too). */
+export const products: Product[] = [];
 
 export type Business = {
   id: string;
@@ -204,6 +202,7 @@ export type Business = {
   ownerId?: string;
   slug?: string;
   logoUrl?: string;
+  coverUrl?: string;
   /** Highlight “your” card in the directory */
   isOwn?: boolean;
   address?: string;
@@ -215,14 +214,8 @@ export type Business = {
   trustScore?: number;
 };
 
-export const businesses: Business[] = [
-  { id: "b1", name: "Meraki Textiles", category: "Textiles & Apparel", city: "Surat", rating: 4.9, reviews: 212, response: "~30 min", years: 9, gst: true, exporter: true, lat: 21.1702, lng: 72.8311, blurb: "GOTS-certified organic cotton mill supplying D2C apparel brands across 14 countries." },
-  { id: "b2", name: "Mehta Precision Works", category: "Precision Engineering", city: "Rajkot", rating: 4.8, reviews: 168, response: "~1 hr", years: 14, gst: true, exporter: true, lat: 22.3039, lng: 70.8022, blurb: "CNC turning & 5-axis machining for brass, SS and aluminium components to 5-micron tolerance." },
-  { id: "b3", name: "Singh Packaging Industries", category: "Packaging", city: "Ludhiana", rating: 4.6, reviews: 140, response: "~2 hrs", years: 18, gst: true, lat: 30.9010, lng: 75.8573, blurb: "Corrugated boxes, laminates and custom retail packaging for FMCG and e-commerce." },
-  { id: "b4", name: "GreenLeaf Organics", category: "Food & FMCG", city: "Coimbatore", rating: 4.7, reviews: 96, response: "~1 hr", years: 6, gst: true, exporter: true, lat: 11.0168, lng: 76.9558, blurb: "Cold-pressed oils and organic staples with NPOP certification and EU export readiness." },
-  { id: "b5", name: "LogiSwift Freight", category: "Logistics", city: "Pune", rating: 4.5, reviews: 88, response: "~40 min", years: 5, gst: true, lat: 18.5204, lng: 73.8567, blurb: "Dedicated FTL and part-load lanes across West & North India with live tracking." },
-  { id: "b6", name: "Craftora Home Decor", category: "Home & Decor", city: "Jaipur", rating: 4.9, reviews: 74, response: "~45 min", years: 4, gst: true, exporter: true, lat: 26.9124, lng: 75.7873, blurb: "Handcrafted ceramic and brass decor from Jaipur artisan clusters, retail-ready packaging." },
-];
+/** Empty — directory / detail pages load live Supabase businesses only. */
+export const businesses: Business[] = [];
 
 export type Rfq = {
   id: string;

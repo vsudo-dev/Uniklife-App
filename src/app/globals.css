@@ -126,15 +126,18 @@ html {
   text-size-adjust: 100%;
 }
 
-/* Phone-only native shell (< md): hybrid / Capacitor-like chrome */
+/* Phone-only native shell (< md): hybrid / Capacitor-like chrome
+   Allow vertical overscroll so pull-to-refresh (custom + native) can work. */
 @media (max-width: 767.98px) {
   html {
-    overscroll-behavior-y: none;
+    overscroll-behavior-x: none;
+    overscroll-behavior-y: auto;
   }
   body {
     -webkit-tap-highlight-color: transparent;
     -webkit-overflow-scrolling: touch;
-    overscroll-behavior-y: none;
+    overscroll-behavior-x: none;
+    overscroll-behavior-y: auto;
   }
   button,
   a,
@@ -145,13 +148,13 @@ html {
 
 /* ---------------------------------------------------------------------------
    PWA / installed app shell — feels native, not a browser tab
+   Vertical overscroll stays enabled for pull-to-refresh.
 --------------------------------------------------------------------------- */
 html.ub-standalone,
 html.ub-standalone body {
-  /* Kill rubber-band pull-to-refresh when installed */
-  overscroll-behavior: none;
-  user-select: none;
-  -webkit-user-select: none;
+  overscroll-behavior-x: none;
+  overscroll-behavior-y: auto;
+  -webkit-tap-highlight-color: transparent;
 }
 html.ub-standalone input,
 html.ub-standalone textarea,
@@ -163,12 +166,13 @@ html.ub-standalone [contenteditable="true"] {
 html.ub-standalone body {
   min-height: 100dvh;
   min-height: -webkit-fill-available;
+  overflow-x: hidden;
 }
 @media (display-mode: standalone) {
   html {
-    overscroll-behavior: none;
+    overscroll-behavior-x: none;
+    overscroll-behavior-y: auto;
   }
-  /* Status bar area mirrors topbar theme (handled by .ub-topbar-status) */
 }
 /* Offline class hook */
 html.ub-offline body {
@@ -1023,12 +1027,98 @@ select.ub-auth-input.ub-auth-dial {
   border-radius: 12px !important;
 }
 
+/* ---------------------------------------------------------------------------
+   Auth · mobile / PWA shell (Framer-density product login)
+   Desktop (lg+) keeps the split brand + form column unchanged.
+--------------------------------------------------------------------------- */
+@media (max-width: 1023.98px) {
+  .ub-auth-root {
+    /* App frame — no awkward browser chrome bounce on phones */
+    min-height: 100dvh;
+    min-height: -webkit-fill-available;
+  }
+  .ub-auth-main {
+    -webkit-overflow-scrolling: touch;
+  }
+  .ub-auth-stage {
+    max-width: 28rem;
+    margin-inline: auto;
+    gap: 0;
+  }
+  /* Taller touch fields */
+  .ub-login-input.input,
+  .ub-login-input.input-auth {
+    min-height: 3rem;
+    padding-top: 0.7rem;
+    padding-bottom: 0.7rem;
+    font-size: 16px; /* iOS zoom-lock */
+    border-radius: 14px !important;
+  }
+  .ub-login-cta {
+    border-radius: 14px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    box-shadow:
+      0 1px 0 rgb(255 255 255 / 0.12) inset,
+      0 10px 28px -12px color-mix(in srgb, var(--brand) 55%, transparent);
+  }
+  .ub-login-seg {
+    /* Segmented control feels native */
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.04);
+  }
+  .ub-auth-card {
+    /* Sheet sits over soft map wash */
+    animation: ub-auth-sheet 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .ub-auth-mobile-hero {
+    animation: ub-auth-fade 0.45s ease-out both;
+  }
+}
+
+/* Installed PWA — denser status / home-indicator aware */
+html.ub-standalone .ub-auth-stage {
+  padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+html.ub-standalone .ub-auth-card {
+  border-radius: 24px;
+}
+html.ub-standalone .ub-login-actions {
+  /* Keep CTA clear of home indicator */
+  padding-bottom: 0.25rem;
+}
+
+@keyframes ub-auth-sheet {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes ub-auth-fade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ub-ob-step,
   .ub-ob-step--back,
   .ub-ob-chip {
     animation: none !important;
     transition: none !important;
+  }
+  .ub-auth-card,
+  .ub-auth-mobile-hero {
+    animation: none !important;
   }
 }
 

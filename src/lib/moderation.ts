@@ -70,7 +70,7 @@ export async function submitReport(
   return {};
 }
 
-/** Soft-remove is not available — hard delete post (author or admin). */
+/** Soft-remove is not available — hard delete post (author or admin) + purge cloud media. */
 export async function deletePostRemote(postId: string): Promise<{ error?: string }> {
   const sb = supabase;
   if (!sb) return { error: "Supabase is not configured" };
@@ -78,8 +78,30 @@ export async function deletePostRemote(postId: string): Promise<{ error?: string
     // Local-only optimistic id — nothing remote to delete.
     return {};
   }
+
+  // Collect media URLs before cascade deletes post_media rows
+  let mediaUrls: string[] = [];
+  try {
+    const { data: media } = await sb.from("post_media").select("url").eq("post_id", postId);
+    mediaUrls = (media ?? [])
+      .map((r) => (typeof r.url === "string" ? r.url : ""))
+      .filter(Boolean);
+  } catch {
+    /* table missing / offline */
+  }
+
   const { error } = await sb.from("posts").delete().eq("id", postId);
   if (error) return { error: error.message };
+
+  // Cost saving: drop images/videos/docs from Supabase / R2 / Bunny
+  if (mediaUrls.length) {
+    try {
+      const { purgeMediaUrls } = await import("./storage-cleanup");
+      await purgeMediaUrls(mediaUrls);
+    } catch {
+      /* best-effort — post row already gone */
+    }
+  }
   return {};
 }
 

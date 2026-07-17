@@ -1,5 +1,65 @@
 import type { NextConfig } from "next";
 
+/* Supabase project origin — used for connect-src (REST + Realtime websocket). */
+const SUPABASE_ORIGIN = "https://tbajavepfxxgncnfunvz.supabase.co";
+const SUPABASE_WS = "wss://tbajavepfxxgncnfunvz.supabase.co";
+
+/* ---------------------------------------------------------------------------
+   Content-Security-Policy — shipped as *Report-Only* on purpose.
+
+   Why report-only (not enforcing):
+   - The app injects INLINE scripts we cannot nonce cleanly under the OpenNext/
+     Cloudflare build: the theme-init bootstrap and the GA4 gtag snippet in
+     src/app/layout.tsx, JSON-LD blocks, plus Next.js hydration inline scripts.
+     A strict script-src would need per-request nonces threaded through every
+     inline <script>; that's brittle with the current static-ish export, so we
+     document the tradeoff and allow 'unsafe-inline' here instead.
+   - Third-party surfaces that MUST stay reachable or the live site breaks:
+     Supabase REST + Realtime (wss), map raster tiles (OpenStreetMap / CARTO)
+     and MapLibre glyphs, the MyMemory client-side translate fallback, GA4
+     (googletagmanager / google-analytics), and hls.js from jsDelivr.
+   Report-Only means browsers REPORT violations (console) but never block, so a
+   missed host cannot take the site down. Promote to enforcing (rename the
+   header to `Content-Security-Policy`) only after observing zero violations and
+   moving inline scripts onto nonces. */
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  // 'unsafe-inline' required for theme-init + GA inline snippets + Next hydration.
+  `script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://cdn.jsdelivr.net`,
+  // Tailwind / MapLibre inject inline styles.
+  "style-src 'self' 'unsafe-inline'",
+  // Avatars/media come from Supabase storage, Bunny CDN, map tiles, data/blob.
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  `connect-src 'self' ${SUPABASE_ORIGIN} ${SUPABASE_WS} https://api.mymemory.translated.net https://tile.openstreetmap.org https://*.basemaps.cartocdn.com https://demotiles.maplibre.org https://www.googletagmanager.com https://www.google-analytics.com`,
+  // Service worker + MapLibre spin up blob: workers.
+  "worker-src 'self' blob:",
+  "media-src 'self' https: blob:",
+  "frame-ancestors 'self'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+].join("; ");
+
+/* Global response headers applied to every route. All conservative /
+   non-breaking; the only advisory-only piece is the report-only CSP above. */
+const securityHeaders = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "X-DNS-Prefetch-Control", value: "on" },
+  // 2 years, incl. subdomains. `preload` intentionally omitted (that's a
+  // registry-level commitment for the whole apex domain).
+  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+  // App genuinely uses camera / mic / geolocation → scoped to same-origin (self),
+  // not blanket-denied. Deny the Topics tracking API we never use.
+  {
+    key: "Permissions-Policy",
+    value: "camera=(self), microphone=(self), geolocation=(self), browsing-topics=()",
+  },
+  { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy },
+];
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   /* NOTE: do not set `output: "standalone"` — the Cloudflare adapter
@@ -14,6 +74,11 @@ const nextConfig: NextConfig = {
   /* PWA: SW must not be long-cached; icons/manifest can stay sticky */
   async headers() {
     return [
+      {
+        // Security headers on every route (pages, assets, and /api/*).
+        source: "/(.*)",
+        headers: securityHeaders,
+      },
       {
         source: "/sw.js",
         headers: [

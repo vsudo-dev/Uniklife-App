@@ -417,30 +417,32 @@ function EditBusinessPanel() {
       return;
     }
     setSaving(true);
-    const desiredSlug = form.slug || suggestUsername(form.name);
-    const chk = await checkBusinessSlugAvailable(desiredSlug, form.id);
-    if (!chk.available) {
+    try {
+      const desiredSlug = form.slug || suggestUsername(form.name);
+      const chk = await checkBusinessSlugAvailable(desiredSlug, form.id);
+      if (!chk.available) {
+        toast(chk.error || "Business username not available", "danger");
+        return;
+      }
+      await updateUserBusiness({
+        ...form,
+        name: form.name.trim(),
+        slug: chk.normalized,
+        category: form.category.trim(),
+        city: form.city.trim(),
+        blurb: form.blurb.trim(),
+        website: form.website.trim().replace(/^https?:\/\//, ""),
+        phone: form.phone.trim(),
+        email: form.email.trim(),
+        address: form.address?.trim() || "",
+        years: Number.isFinite(form.years) ? Math.max(0, Math.round(form.years)) : 0,
+        hours: form.hours ?? defaultBusinessHours(),
+        lat: form.lat ?? null,
+        lng: form.lng ?? null,
+      });
+    } finally {
       setSaving(false);
-      toast(chk.error || "Business username not available", "danger");
-      return;
     }
-    updateUserBusiness({
-      ...form,
-      name: form.name.trim(),
-      slug: chk.normalized,
-      category: form.category.trim(),
-      city: form.city.trim(),
-      blurb: form.blurb.trim(),
-      website: form.website.trim().replace(/^https?:\/\//, ""),
-      phone: form.phone.trim(),
-      email: form.email.trim(),
-      address: form.address?.trim() || "",
-      years: Number.isFinite(form.years) ? Math.max(0, Math.round(form.years)) : 0,
-      hours: form.hours ?? defaultBusinessHours(),
-      lat: form.lat ?? null,
-      lng: form.lng ?? null,
-    });
-    setSaving(false);
   }
 
   return (

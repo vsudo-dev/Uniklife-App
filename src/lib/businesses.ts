@@ -1,5 +1,6 @@
 "use client";
 
+import { parseBusinessHours } from "@/lib/business-hours";
 import { slugify } from "@/lib/entities";
 import type { Business } from "@/lib/mock";
 import { supabase } from "@/lib/supabase/client";
@@ -9,6 +10,7 @@ type Row = Record<string, unknown>;
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
 
+/** Map a Supabase `businesses` row → UI Business (real fields only). */
 export function mapBusinessRow(r: Row): Business {
   const latRaw = r.lat;
   const lngRaw = r.lng;
@@ -24,6 +26,9 @@ export function mapBusinessRow(r: Row): Business {
       : lngRaw != null && lngRaw !== ""
         ? Number(lngRaw)
         : 0;
+  const hours =
+    r.hours && typeof r.hours === "object" ? parseBusinessHours(r.hours) : undefined;
+
   return {
     id: s(r.id) || s(r.slug),
     slug: s(r.slug) || undefined,
@@ -41,6 +46,14 @@ export function mapBusinessRow(r: Row): Business {
     lat: Number.isFinite(lat) ? lat : 0,
     lng: Number.isFinite(lng) ? lng : 0,
     logoUrl: s(r.logo_url) || undefined,
+    coverUrl: s(r.cover_url) || undefined,
+    address: s(r.address) || undefined,
+    hours,
+    phone: s(r.phone) || undefined,
+    email: s(r.email) || undefined,
+    website: s(r.website) || undefined,
+    verified: r.verified === true || r.gst === true,
+    trustScore: n(r.trust_score) || undefined,
   };
 }
 
@@ -66,6 +79,12 @@ export function userBusinessToBusiness(
     lat: typeof b.lat === "number" && Number.isFinite(b.lat) ? b.lat : 0,
     lng: typeof b.lng === "number" && Number.isFinite(b.lng) ? b.lng : 0,
     logoUrl: b.logoUrl || undefined,
+    coverUrl: b.coverUrl || undefined,
+    address: b.address || undefined,
+    hours: b.hours,
+    phone: b.phone || undefined,
+    email: b.email || undefined,
+    website: b.website || undefined,
     isOwn: true,
   };
 }
@@ -80,7 +99,7 @@ export function businessMatchesKey(b: Business, key: string): boolean {
   return false;
 }
 
-/** Resolve a directory business from live store + own business. */
+/** Resolve from live store + own business (never mock seeds). */
 export function findBusinessLocal(
   key: string,
   list: Business[],
@@ -90,6 +109,7 @@ export function findBusinessLocal(
   const raw = decodeURIComponent(key || "").trim();
   if (!raw) return null;
 
+  // Prefer real UUID rows from the cloud list
   const fromList = list.find((b) => businessMatchesKey(b, raw));
   if (fromList) {
     const isOwn = !!(ownerId && (fromList.ownerId === ownerId || fromList.isOwn));
@@ -98,14 +118,63 @@ export function findBusinessLocal(
 
   const ownCard = userBusinessToBusiness(own, ownerId);
   if (ownCard && businessMatchesKey(ownCard, raw)) return ownCard;
-
-  // Own business with only name slug in link
   if (ownCard && slugify(own.name) === slugify(raw)) return ownCard;
 
   return null;
 }
 
-/** Fetch business by slug, uuid, or soft name slug. */
+/** Lightweight owner card for business contact section. */
+export type BusinessOwnerPublic = {
+  id: string;
+  name: string;
+  handle: string;
+  role: string;
+  company: string;
+  city: string;
+  avatarUrl?: string;
+  verified: boolean;
+  headline?: string;
+};
+
+/** Load the profile of the business owner (public fields only). */
+export async function fetchBusinessOwner(
+  ownerId: string | null | undefined,
+): Promise<{ owner: BusinessOwnerPublic | null; error?: string }> {
+  const sb = supabase;
+  if (!sb) return { owner: null, error: "Supabase is not configured" };
+  const id = (ownerId || "").trim();
+  if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return { owner: null };
+
+  const { data, error } = await sb
+    .from("profiles")
+    .select("id, handle, name, role, company, city, avatar_url, verified, headline")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) return { owner: null, error: error.message };
+  if (!data) return { owner: null };
+
+  const r = data as Row;
+  const name = s(r.name, "Member");
+  return {
+    owner: {
+      id: s(r.id) || id,
+      name,
+      handle: s(r.handle) || slugify(name),
+      role: s(r.role),
+      company: s(r.company),
+      city: s(r.city),
+      avatarUrl: s(r.avatar_url) || undefined,
+      verified: r.verified === true,
+      headline: s(r.headline) || undefined,
+    },
+  };
+}
+
+/**
+ * Fetch business by uuid or **current** public slug only.
+ * Old slugs / name-based URLs do not resolve after a rename.
+ */
 export async function fetchBusinessByKey(
   key: string,
 ): Promise<{ business: Business | null; error?: string }> {
@@ -114,45 +183,24 @@ export async function fetchBusinessByKey(
   const raw = decodeURIComponent(key || "").trim();
   if (!raw) return { business: null, error: "Missing business" };
 
-  // UUID
   if (/^[0-9a-f-]{36}$/i.test(raw)) {
     const { data, error } = await sb.from("businesses").select("*").eq("id", raw).maybeSingle();
     if (error) return { business: null, error: error.message };
     if (data) return { business: mapBusinessRow(data as Row) };
+    return { business: null };
   }
 
-  // Exact slug
-  {
-    const { data, error } = await sb.from("businesses").select("*").eq("slug", raw).maybeSingle();
-    if (!error && data) return { business: mapBusinessRow(data as Row) };
-  }
+  const { normalizeUsername } = await import("@/lib/usernames");
+  const slug = normalizeUsername(raw.replace(/^@+/, ""));
+  if (!slug) return { business: null };
 
-  // Prefix slug (name-abc123)
-  {
-    const { data } = await sb
-      .from("businesses")
-      .select("*")
-      .ilike("slug", `${raw}%`)
-      .limit(12);
-    const rows = data ?? [];
-    const best =
-      rows.find((r) => s((r as Row).slug) === raw) ??
-      rows.find((r) => s((r as Row).slug).startsWith(`${raw}-`)) ??
-      null;
-    if (best) return { business: mapBusinessRow(best as Row) };
-  }
-
-  // Name soft match
-  const guess = raw.replace(/-/g, " ");
-  const { data: byName, error } = await sb
+  const { data, error } = await sb
     .from("businesses")
     .select("*")
-    .ilike("name", `%${guess}%`)
-    .limit(20);
+    .eq("slug", slug)
+    .maybeSingle();
+
   if (error) return { business: null, error: error.message };
-  const hit = (byName ?? []).find((r) => {
-    const b = mapBusinessRow(r as Row);
-    return businessMatchesKey(b, raw) || slugify(b.name) === slugify(raw);
-  });
-  return { business: hit ? hit : null };
+  if (!data) return { business: null };
+  return { business: mapBusinessRow(data as Row) };
 }

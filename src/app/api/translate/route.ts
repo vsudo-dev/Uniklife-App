@@ -58,8 +58,9 @@ export async function POST(req: Request) {
       source,
       target,
     });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "translate failed";
-    return NextResponse.json({ error: message }, { status: 502 });
+  } catch {
+    // Never leak the upstream error body / HTTP status / stack to the caller —
+    // return a fixed, generic 502. Details stay in server logs only.
+    return NextResponse.json({ error: "translate failed" }, { status: 502 });
   }
 }

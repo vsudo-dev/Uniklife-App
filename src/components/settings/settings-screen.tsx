@@ -221,9 +221,11 @@ export function SettingsScreen() {
             type="button"
             onClick={() => {
               setSignOut(false);
-              void signOutUser();
-              toast("Signed out", "info");
-              router.push("/login");
+              void (async () => {
+                await signOutUser();
+                toast("Signed out", "info");
+                router.replace("/login");
+              })();
             }}
             className={btn("danger", "md", "flex-1")}
           >

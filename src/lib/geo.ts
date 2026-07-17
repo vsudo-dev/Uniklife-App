@@ -1,10 +1,7 @@
-import { businesses } from "./mock";
-import { slugify } from "./entities";
-
 /* ---------------------------------------------------------------------------
-   Geo/location data for the Maps & Nearby screen. Pins are generated
-   DETERMINISTICALLY (sin-hashed jitter, no Math.random) so SSR and CSR agree —
-   no hydration mismatch. Every pin is a business "opportunity", per the spec.
+   Geo helpers for the Maps & Nearby screen.
+   Directory map pins come from the live store (see map-view.tsx) —
+   no mock business seeds here.
 --------------------------------------------------------------------------- */
 
 export type PinKind = "manufacturer" | "supplier" | "distributor" | "retailer" | "service" | "warehouse" | "community" | "event";
@@ -49,73 +46,8 @@ export const KIND_META: Record<PinKind, { label: string; color: string }> = {
   event: { label: "Event", color: "#EC4899" },
 };
 
-/* deterministic pseudo-random in [0,1) from two integers */
-function h(i: number, s: number): number {
-  const x = Math.sin(i * 127.1 + s * 311.7) * 43758.5453;
-  return x - Math.floor(x);
-}
-
-const KINDS: PinKind[] = ["manufacturer", "supplier", "distributor", "retailer", "service", "warehouse"];
-const CATS = ["Textiles", "Engineering", "Packaging", "Food & FMCG", "Logistics", "Home Decor", "Electricals", "Chemicals"];
-const AREAS = ["Industrial Estate", "MIDC", "Export Zone", "Trade Hub", "Cluster", "Works", "Enterprises", "Industries"];
-
-function categoryOf(b: (typeof businesses)[number]): string {
-  return b.category;
-}
-function kindOf(cat: string): PinKind {
-  if (/logistic|freight|warehouse/i.test(cat)) return "warehouse";
-  if (/packag|engineer|textile|food|manufact/i.test(cat)) return "manufacturer";
-  if (/decor|retail/i.test(cat)) return "retailer";
-  return "supplier";
-}
-
-function realPins(): MapPin[] {
-  return businesses.map((b) => ({
-    id: b.id,
-    name: b.name,
-    lat: b.lat,
-    lng: b.lng,
-    kind: kindOf(b.category),
-    category: categoryOf(b),
-    city: b.city,
-    trust: Math.round(b.rating * 20),
-    rating: b.rating,
-    verified: b.gst,
-    open: true,
-    slug: slugify(b.name),
-    real: true,
-  }));
-}
-
-/* ~4 opportunity pins clustered around each metro */
-function opportunityPins(): MapPin[] {
-  const out: MapPin[] = [];
-  METROS.forEach((m, mi) => {
-    for (let j = 0; j < 4; j++) {
-      const seed = mi * 10 + j;
-      const kind = KINDS[Math.floor(h(seed, 1) * KINDS.length)];
-      const category = CATS[Math.floor(h(seed, 2) * CATS.length)];
-      const area = AREAS[Math.floor(h(seed, 3) * AREAS.length)];
-      const rating = 4 + Math.round(h(seed, 4) * 9) / 10;
-      out.push({
-        id: `op-${mi}-${j}`,
-        name: `${m.name} ${category} ${area}`,
-        lat: m.lat + (h(seed, 5) - 0.5) * 0.5,
-        lng: m.lng + (h(seed, 6) - 0.5) * 0.5,
-        kind,
-        category,
-        city: m.name,
-        trust: 60 + Math.floor(h(seed, 7) * 38),
-        rating,
-        verified: h(seed, 8) > 0.35,
-        open: h(seed, 9) > 0.25,
-      });
-    }
-  });
-  return out;
-}
-
-export const MAP_PINS: MapPin[] = [...realPins(), ...opportunityPins()];
+/** Empty — directory map uses live store businesses only (map-view.tsx). */
+export const MAP_PINS: MapPin[] = [];
 
 export const INDUSTRIES = ["Textiles", "Engineering", "Packaging", "Food & FMCG", "Logistics", "Home Decor", "Electricals"];
 

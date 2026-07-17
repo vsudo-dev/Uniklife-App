@@ -44,15 +44,31 @@ export async function signUpUser(opts: {
 }
 
 export async function signOutUser(): Promise<void> {
+  // Wipe local identity first so UI never keeps showing the previous member
+  // while the network sign-out is in flight.
   try {
-    await supabase?.auth.signOut();
-  } finally {
-    // Dynamic import avoids auth ↔ store circular module graph at load time.
+    const { clearSessionIdentity } = await import("../store");
+    clearSessionIdentity();
+  } catch {
+    /* store unavailable during teardown */
+  }
+
+  try {
+    // local + global so multi-tab / persisted session cannot reopen private pages
+    await supabase?.auth.signOut({ scope: "global" });
+  } catch {
     try {
-      const { clearSessionIdentity } = await import("../store");
-      clearSessionIdentity();
+      await supabase?.auth.signOut({ scope: "local" });
     } catch {
-      /* store unavailable during teardown */
+      /* ignore */
     }
+  }
+
+  // Ensure store is clean even if a late auth event re-hydrated mid-flight
+  try {
+    const { clearSessionIdentity } = await import("../store");
+    clearSessionIdentity();
+  } catch {
+    /* ignore */
   }
 }

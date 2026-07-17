@@ -11,32 +11,47 @@ export function isBusinessProfilesPath(pathname: string | null | undefined): boo
 }
 
 /**
- * Public / SEO / shareable paths (no login required).
- * Kept here (not in seo.ts) so client chrome can check without pulling SEO DB helpers.
+ * Guest-allowed app routes (no login required).
+ * Browse: Explore + Marketplace (+ Pricing funnel).
+ * Deep links: shareable SEO pages only (not full product).
+ *
+ * Everything else under (app) requires a signed-in session
+ * — home, messages, settings, communities, events, directory, profile, etc.
  */
-export const SEO_PUBLIC_PATH_PREFIXES = [
-  "/directory",
-  "/business",
-  "/product",
-  "/post",
-  "/i",
-  "/marketplace",
-  "/community",
-  "/communities",
-  "/event",
-  "/events",
-  "/course",
-  "/learning",
+export const GUEST_ALLOWED_PATH_PREFIXES = [
   "/explore",
+  "/marketplace",
   "/pricing",
+  /* Shareable public deep links (Google / link previews) */
+  "/post",
+  "/product",
+  "/business",
   "/content",
-  "/leaderboard",
+  "/i",
 ] as const;
 
-export function isSeoPublicPath(pathname: string | null | undefined): boolean {
+/**
+ * SEO indexable path prefixes (sitemap / robots helpers).
+ * Same surface as guest browse + entity deep links.
+ */
+export const SEO_PUBLIC_PATH_PREFIXES = GUEST_ALLOWED_PATH_PREFIXES;
+
+function matchesPrefix(
+  pathname: string,
+  prefixes: readonly string[],
+): boolean {
+  return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+/** True when guests may view this route without signing in. */
+export function isGuestAllowedPath(pathname: string | null | undefined): boolean {
   if (!pathname) return false;
-  const p = pathname;
-  return SEO_PUBLIC_PATH_PREFIXES.some((prefix) => p === prefix || p.startsWith(`${prefix}/`));
+  return matchesPrefix(pathname, GUEST_ALLOWED_PATH_PREFIXES);
+}
+
+/** @deprecated Prefer isGuestAllowedPath — alias for SEO helpers. */
+export function isSeoPublicPath(pathname: string | null | undefined): boolean {
+  return isGuestAllowedPath(pathname);
 }
 
 /**
@@ -51,4 +66,23 @@ export function isPublicSharePath(pathname: string | null | undefined): boolean 
     pathname === "/i" ||
     pathname.startsWith("/i/")
   );
+}
+
+/** Where to send the user after logout from this path. */
+export function pathAfterLogout(pathname: string | null | undefined): string {
+  if (isGuestAllowedPath(pathname)) {
+    const p = pathname || "/explore";
+    return p.startsWith("/") && !p.startsWith("//") ? p : "/explore";
+  }
+  return "/login";
+}
+
+/** Safe `next` param for login/signup return URLs. */
+export function safeNextPath(pathname: string | null | undefined, fallback = "/home"): string {
+  if (!pathname) return fallback;
+  const p = pathname.trim();
+  if (!p.startsWith("/") || p.startsWith("//")) return fallback;
+  // Never bounce guests back into auth loops
+  if (p.startsWith("/login") || p.startsWith("/signup") || p.startsWith("/otp")) return fallback;
+  return p;
 }

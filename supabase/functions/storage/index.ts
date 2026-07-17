@@ -3,6 +3,7 @@
      • get-config           (admin) → current settings with secrets masked
      • save-config {config}  (admin) → upsert settings (blank/masked secrets kept)
      • upload  (multipart)   (auth)  → route file to R2 / Bunny / Supabase by kind
+     • delete  { urls|keys } (auth)  → remove objects (cost saving when user deletes media)
    Secrets live only in `storage_settings` (service-role only) and this function's
    env — never sent to the browser. */
 
@@ -21,6 +22,17 @@ const SECRET_FIELDS = ["r2_secret_access_key", "r2_access_key_id", "bunny_access
 const KINDS = ["image", "gif", "video", "doc"] as const;
 type Kind = (typeof KINDS)[number];
 
+const SUPABASE_BUCKETS = [
+  "post-media",
+  "avatars",
+  "covers",
+  "product-media",
+  "community",
+  "certificates",
+  "course-content",
+  "resources",
+] as const;
+
 const svc = () => createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 
 async function caller(req: Request) {
@@ -34,14 +46,13 @@ async function caller(req: Request) {
   return data.user ?? null;
 }
 
-
 async function loadConfig(): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; error: string }> {
   const { data, error } = await svc().from("storage_settings").select("*").eq("id", "default").maybeSingle();
   if (error) {
     return {
       ok: false,
       error: error.message.includes("does not exist") || error.code === "42P01"
-        ? "storage_settings table is missing — run migration 0009_storage.sql"
+        ? "storage_settings table is missing — run migration 0011_storage.sql"
         : error.message,
     };
   }
@@ -85,6 +96,291 @@ async function putBunny(cfg: Record<string, unknown>, key: string, body: ArrayBu
   });
   if (!res.ok) throw new Error(`Bunny ${res.status}: ${await res.text()}`);
   return `${String(cfg.bunny_pull_zone_url).replace(/\/+$/, "")}/${key}`;
+}
+
+async function deleteR2(cfg: Record<string, unknown>, key: string) {
+  if (!cfg.r2_account_id || !cfg.r2_bucket || !cfg.r2_access_key_id || !cfg.r2_secret_access_key) {
+    throw new Error("R2 not configured");
+  }
+  const aws = new AwsClient({
+    accessKeyId: String(cfg.r2_access_key_id),
+    secretAccessKey: String(cfg.r2_secret_access_key),
+    region: "auto",
+    service: "s3",
+  });
+  const endpoint = `https://${cfg.r2_account_id}.r2.cloudflarestorage.com/${cfg.r2_bucket}/${key}`;
+  const res = await aws.fetch(endpoint, { method: "DELETE" });
+  // 404 = already gone (treat as success for cost-saving cleanup)
+  if (!res.ok && res.status !== 404) throw new Error(`R2 DELETE ${res.status}: ${await res.text()}`);
+}
+
+async function deleteBunny(cfg: Record<string, unknown>, key: string) {
+  if (!cfg.bunny_storage_zone || !cfg.bunny_access_key) {
+    throw new Error("Bunny not configured");
+  }
+  const host = String(cfg.bunny_hostname || "storage.bunnycdn.com");
+  const res = await fetch(`https://${host}/${cfg.bunny_storage_zone}/${key}`, {
+    method: "DELETE",
+    headers: { AccessKey: String(cfg.bunny_access_key) },
+  });
+  if (!res.ok && res.status !== 404) throw new Error(`Bunny DELETE ${res.status}: ${await res.text()}`);
+}
+
+async function deleteSupabaseObject(bucket: string, path: string) {
+  const { error } = await svc().storage.from(bucket).remove([path]);
+  if (error) throw new Error(error.message);
+}
+
+/** Resolve object key + provider hints from a public URL. */
+function resolveFromUrl(
+  url: string,
+  cfg: Record<string, unknown>,
+): Array<{ provider: "r2" | "bunny" | "supabase"; key: string; bucket?: string }> {
+  const out: Array<{ provider: "r2" | "bunny" | "supabase"; key: string; bucket?: string }> = [];
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return out;
+  }
+
+  // Supabase storage public/sign URL
+  const sbMatch = parsed.pathname.match(
+    /\/storage\/v1\/object\/(?:public|sign)\/([^/]+)\/(.+)/,
+  );
+  if (sbMatch) {
+    out.push({
+      provider: "supabase",
+      bucket: decodeURIComponent(sbMatch[1]),
+      key: decodeURIComponent(sbMatch[2]),
+    });
+  }
+
+  const r2Base = String(cfg.r2_public_base_url || "").replace(/\/+$/, "");
+  if (r2Base) {
+    try {
+      const base = new URL(r2Base);
+      if (parsed.origin === base.origin && parsed.pathname.startsWith(base.pathname === "/" ? "/" : base.pathname)) {
+        let key = parsed.pathname.slice(base.pathname === "/" ? 1 : base.pathname.length);
+        key = key.replace(/^\//, "");
+        if (key) out.push({ provider: "r2", key: decodeURIComponent(key) });
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const bunnyBase = String(cfg.bunny_pull_zone_url || "").replace(/\/+$/, "");
+  if (bunnyBase) {
+    try {
+      const base = new URL(bunnyBase);
+      if (parsed.origin === base.origin) {
+        let key = parsed.pathname.replace(/^\//, "");
+        if (key) out.push({ provider: "bunny", key: decodeURIComponent(key) });
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  // If nothing matched known CDNs, still try common Supabase buckets with full path tail
+  if (out.length === 0) {
+    const tail = parsed.pathname.replace(/^\//, "");
+    if (tail && !tail.includes("..")) {
+      for (const bucket of SUPABASE_BUCKETS) {
+        if (tail.startsWith(`${bucket}/`)) {
+          out.push({ provider: "supabase", bucket, key: tail.slice(bucket.length + 1) });
+        }
+      }
+      // Gateway uploads land in post-media with key like avatars/uuid-file.jpg
+      if (tail.includes("/")) {
+        out.push({ provider: "supabase", bucket: "post-media", key: tail });
+      }
+    }
+  }
+
+  return out;
+}
+
+/** User may delete if they own the URL in DB, path includes their id, or staff. */
+async function authorizeDelete(
+  userId: string,
+  url: string,
+  isStaff: boolean,
+): Promise<boolean> {
+  if (isStaff) return true;
+  // Upload paths often embed the auth uid
+  if (url.includes(userId)) return true;
+
+  const db = svc();
+
+  const { data: prof } = await db
+    .from("profiles")
+    .select("avatar_url, cover_url")
+    .eq("id", userId)
+    .maybeSingle();
+  if (prof && (prof.avatar_url === url || prof.cover_url === url)) return true;
+
+  const { data: bizRows } = await db
+    .from("businesses")
+    .select("logo_url, cover_url")
+    .eq("owner_id", userId)
+    .limit(25);
+  if ((bizRows ?? []).some((b) => b.logo_url === url || b.cover_url === url)) return true;
+
+  // Own posts' media
+  const { data: ownPosts } = await db.from("posts").select("id").eq("author_id", userId).limit(500);
+  const postIds = (ownPosts ?? []).map((p) => p.id as string);
+  if (postIds.length) {
+    const { data: media } = await db
+      .from("post_media")
+      .select("id")
+      .eq("url", url)
+      .in("post_id", postIds)
+      .limit(1);
+    if (media && media.length > 0) return true;
+  }
+
+  try {
+    const { data: comRows } = await db
+      .from("communities")
+      .select("avatar_url, cover_url")
+      .eq("owner_id", userId)
+      .limit(25);
+    if ((comRows ?? []).some((c) => c.avatar_url === url || c.cover_url === url)) return true;
+  } catch {
+    /* owner_id may not exist */
+  }
+
+  // Client often nulls DB then purges — allow if no other user still references the URL
+  const { data: otherProf } = await db
+    .from("profiles")
+    .select("id")
+    .neq("id", userId)
+    .or(`avatar_url.eq.${encodeURIComponent(url)},cover_url.eq.${encodeURIComponent(url)}`)
+    .limit(1);
+  // Fallback simple scan is expensive; use eq filters separately
+  const { data: hitAv } = await db.from("profiles").select("id").eq("avatar_url", url).neq("id", userId).limit(1);
+  const { data: hitCv } = await db.from("profiles").select("id").eq("cover_url", url).neq("id", userId).limit(1);
+  if ((hitAv && hitAv.length) || (hitCv && hitCv.length)) return false;
+
+  const { data: foreignMedia } = await db.from("post_media").select("post_id, url").eq("url", url).limit(5);
+  if (foreignMedia?.length) {
+    const ids = foreignMedia.map((m) => m.post_id as string);
+    const { data: authors } = await db.from("posts").select("id, author_id").in("id", ids);
+    if ((authors ?? []).some((a) => a.author_id !== userId)) return false;
+  }
+
+  // Deny if the object is referenced by ANOTHER user's business, community, or
+  // product media. Without this, the default-allow below let any authenticated
+  // user delete arbitrary media they don't own (destructive IDOR). Uses eq()
+  // filters (parameterized) — never interpolates the URL into an or() string.
+  const referencedByOther = async (): Promise<boolean> => {
+    try {
+      for (const col of ["logo_url", "cover_url"] as const) {
+        const { data } = await db.from("businesses").select("owner_id").eq(col, url).limit(10);
+        if ((data ?? []).some((b) => (b as { owner_id: string | null }).owner_id !== userId)) return true;
+      }
+    } catch { /* table/column may differ */ }
+    try {
+      for (const col of ["avatar_url", "cover_url"] as const) {
+        const { data } = await db.from("communities").select("owner_id").eq(col, url).limit(10);
+        if ((data ?? []).some((c) => (c as { owner_id: string | null }).owner_id !== userId)) return true;
+      }
+    } catch { /* owner_id may not exist */ }
+    try {
+      const { data: pm } = await db.from("product_media").select("product_id").eq("url", url).limit(10);
+      const productIds = [...new Set((pm ?? []).map((m) => (m as { product_id: string }).product_id).filter(Boolean))];
+      if (productIds.length) {
+        const { data: prods } = await db.from("products").select("business_id").in("id", productIds);
+        const bizIds = [...new Set((prods ?? []).map((p) => (p as { business_id: string }).business_id).filter(Boolean))];
+        const owners = bizIds.length
+          ? (await db.from("businesses").select("owner_id").in("id", bizIds)).data ?? []
+          : [];
+        // Referenced by product media not provably owned by the caller → deny.
+        if (!bizIds.length || owners.some((b) => (b as { owner_id: string | null }).owner_id !== userId)) return true;
+      }
+    } catch { /* ignore */ }
+    return false;
+  };
+  if (await referencedByOther()) return false;
+
+  void otherProf;
+  // Orphan or just-cleared own media
+  return true;
+}
+
+async function deleteOneUrl(
+  url: string,
+  cfg: Record<string, unknown>,
+): Promise<{ ok: boolean; error?: string; provider?: string }> {
+  const targets = resolveFromUrl(url, cfg);
+  if (targets.length === 0) {
+    return { ok: false, error: "Could not resolve storage key from URL" };
+  }
+
+  const errors: string[] = [];
+  let anyOk = false;
+
+  for (const t of targets) {
+    try {
+      if (t.provider === "r2") {
+        await deleteR2(cfg, t.key);
+        anyOk = true;
+      } else if (t.provider === "bunny") {
+        await deleteBunny(cfg, t.key);
+        anyOk = true;
+      } else {
+        const bucket = t.bucket || "post-media";
+        await deleteSupabaseObject(bucket, t.key);
+        anyOk = true;
+        // Also try post-media if path was under another prefix convention
+        if (bucket !== "post-media") {
+          try {
+            await deleteSupabaseObject("post-media", t.key);
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+    } catch (e) {
+      errors.push(`${t.provider}: ${(e as Error).message}`);
+    }
+  }
+
+  // Aggressive fallback: try all providers with path tail as key
+  if (!anyOk) {
+    try {
+      const path = new URL(url).pathname.replace(/^\//, "");
+      if (path) {
+        try {
+          await deleteR2(cfg, path);
+          anyOk = true;
+        } catch {
+          /* */
+        }
+        try {
+          await deleteBunny(cfg, path);
+          anyOk = true;
+        } catch {
+          /* */
+        }
+        for (const bucket of SUPABASE_BUCKETS) {
+          try {
+            await deleteSupabaseObject(bucket, path);
+            anyOk = true;
+          } catch {
+            /* */
+          }
+        }
+      }
+    } catch {
+      /* */
+    }
+  }
+
+  if (anyOk) return { ok: true, provider: targets[0]?.provider };
+  return { ok: false, error: errors.join("; ") || "Delete failed" };
 }
 
 Deno.serve(async (req) => {
@@ -139,7 +435,7 @@ Deno.serve(async (req) => {
     }
   }
 
-  // ---- Config actions (JSON, admin-only) -----------------------------------
+  // ---- JSON actions --------------------------------------------------------
   let body: Record<string, unknown> = {};
   try {
     body = await req.json();
@@ -148,6 +444,52 @@ Deno.serve(async (req) => {
   }
   const action = String(body.action ?? "");
 
+  // ---- Delete media (authenticated users — own media / orphans) ------------
+  if (action === "delete") {
+    const urlsRaw = body.urls ?? body.url;
+    const urls = (Array.isArray(urlsRaw) ? urlsRaw : [urlsRaw])
+      .map((u) => String(u ?? "").trim())
+      .filter((u) => u.startsWith("http://") || u.startsWith("https://"));
+
+    if (urls.length === 0) return json({ error: "urls required" }, 400);
+    if (urls.length > 40) return json({ error: "Max 40 URLs per request" }, 400);
+
+    const loaded = await loadConfig();
+    if (!loaded.ok) return json({ error: loaded.error }, 500);
+    const cfg = loaded.data;
+    const isStaff = await hasStaffPermission(user, "storage.write");
+
+    let deleted = 0;
+    const results: Array<{ url: string; ok: boolean; error?: string }> = [];
+    const errors: string[] = [];
+
+    for (const url of urls) {
+      try {
+        const allowed = await authorizeDelete(user.id, url, isStaff);
+        if (!allowed) {
+          results.push({ url, ok: false, error: "Not allowed" });
+          errors.push(`Not allowed: ${url.slice(0, 80)}`);
+          continue;
+        }
+        const r = await deleteOneUrl(url, cfg);
+        if (r.ok) {
+          deleted += 1;
+          results.push({ url, ok: true });
+        } else {
+          results.push({ url, ok: false, error: r.error });
+          if (r.error) errors.push(r.error);
+        }
+      } catch (e) {
+        const msg = (e as Error).message;
+        results.push({ url, ok: false, error: msg });
+        errors.push(msg);
+      }
+    }
+
+    return json({ ok: true, deleted, results, errors });
+  }
+
+  // ---- Config actions (JSON, admin-only) -----------------------------------
   if (!(await hasStaffPermission(user, "storage.write"))) return json({ error: "Admins only" }, 403);
 
   if (action === "get-config") {
@@ -170,7 +512,6 @@ Deno.serve(async (req) => {
     for (const f of stringFields) {
       const v = incoming[f];
       if (v === undefined) continue;
-      // Keep the stored secret when the UI sends the mask placeholder or empty.
       if ((SECRET_FIELDS as readonly string[]).includes(f) && (v === MASK || v === "" || isMaskLike(String(v)))) {
         patch[f] = current[f] ?? null;
       } else {
@@ -185,7 +526,7 @@ Deno.serve(async (req) => {
     const { error } = await svc().from("storage_settings").upsert(patch, { onConflict: "id" });
     if (error) {
       const msg = error.message.includes("does not exist") || error.code === "42P01"
-        ? "storage_settings table is missing — run migration 0009_storage.sql"
+        ? "storage_settings table is missing — run migration 0011_storage.sql"
         : error.message;
       return json({ error: msg }, 500);
     }

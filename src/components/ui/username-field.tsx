@@ -3,19 +3,18 @@
 import { useEffect, useState } from "react";
 import { AtSign, Check, Loader2, X } from "lucide-react";
 import {
-  checkBusinessSlugAvailable,
-  checkProfileHandleAvailable,
+  checkUsernameAvailable,
   normalizeUsername,
   validateUsername,
+  type UsernameKind,
 } from "@/lib/usernames";
 import { cn } from "@/lib/utils";
 
-type Kind = "profile" | "business";
-
 type Props = {
-  kind: Kind;
+  kind: UsernameKind;
   value: string;
   onChange: (normalized: string) => void;
+  /** Existing profile user id or business id to exclude from uniqueness */
   excludeId?: string | null;
   label?: string;
   hint?: string;
@@ -27,7 +26,8 @@ type Props = {
 };
 
 /**
- * Editable @username / public business slug with live validation + availability.
+ * Editable global @username (profiles) or business public slug.
+ * Same namespace — one string cannot be both a person and a business.
  */
 export function UsernameField({
   kind,
@@ -66,26 +66,20 @@ export function UsernameField({
       return;
     }
 
-    if (normalizeUsername(value) === local.value && value) {
-      setStatus("ok");
-      setMessage("Looks good");
-      onValidityChange?.(true);
-      return;
-    }
-
     let cancelled = false;
     setStatus("checking");
     setMessage("Checking availability…");
     const t = window.setTimeout(() => {
       void (async () => {
-        const res =
-          kind === "profile"
-            ? await checkProfileHandleAvailable(local.value, excludeId)
-            : await checkBusinessSlugAvailable(local.value, excludeId);
+        const res = await checkUsernameAvailable(local.value, {
+          kind,
+          excludeProfileId: kind === "profile" ? excludeId : null,
+          excludeBusinessId: kind === "business" ? excludeId : null,
+        });
         if (cancelled) return;
         if (res.available) {
           setStatus("ok");
-          setMessage("Available");
+          setMessage("Available worldwide");
           onValidityChange?.(true);
           if (res.normalized !== draft) {
             setDraft(res.normalized);
@@ -104,75 +98,82 @@ export function UsernameField({
       window.clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft, kind, excludeId, value]);
+  }, [draft, kind, excludeId]);
 
   const title = label || (kind === "profile" ? "Username" : "Business username");
   const sub =
     hint ||
     (kind === "profile"
-      ? "Public profile link: unikbiz.com/profile/you"
-      : "Public URL: unikbiz.com/business/your-name");
+      ? "Unique on Unikbiz — same name can’t be used by a business"
+      : "Unique on Unikbiz — same name can’t be used by a person");
 
   return (
     <div className={cn("space-y-1.5", className)}>
       {auth ? (
         <span className="ub-ob-label">
           <AtSign className="size-3.5 shrink-0 opacity-70" strokeWidth={2} />
-          <span>{title}</span>
+          {title}
         </span>
       ) : (
-        <label className="block text-[13px] font-semibold text-ink-2">{title}</label>
+        <label className="block text-[12px] font-bold text-ink">
+          {title}
+          <span className="mt-0.5 block text-[11px] font-medium text-ink-3">{sub}</span>
+        </label>
       )}
-      <div
-        className={cn(
-          auth ? "ub-auth-username" : "flex items-center gap-1.5 rounded-xl border bg-card px-3 transition",
-          !auth && status === "error" && "border-danger/40",
-          !auth && status === "ok" && "border-success/40",
-          !auth && (status === "checking" || status === "idle") && "border-line",
-          auth && status === "error" && "ub-auth-username--err",
-          auth && status === "ok" && "ub-auth-username--ok",
-        )}
-      >
-        <AtSign className="size-4 shrink-0 text-ink-3" />
+
+      <div className="relative">
+        <span
+          className={cn(
+            "pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3",
+            auth ? "text-[14px]" : "text-[13px]",
+          )}
+        >
+          @
+        </span>
         <input
-          value={draft}
-          disabled={disabled}
-          autoCapitalize="none"
-          autoCorrect="off"
+          type="text"
+          autoComplete="username"
           spellCheck={false}
-          placeholder={kind === "profile" ? "your-business-name" : "your-business"}
+          disabled={disabled}
+          value={draft}
           onChange={(e) => {
-            const next = e.target.value.replace(/\s+/g, "-").toLowerCase();
+            const next = e.target.value.replace(/\s+/g, "").toLowerCase();
             setDraft(next);
-            const n = normalizeUsername(next);
-            if (n) onChange(n);
+            onChange(normalizeUsername(next) || next);
           }}
           onBlur={() => {
             const n = normalizeUsername(draft);
-            if (n) {
+            if (n && n !== draft) {
               setDraft(n);
               onChange(n);
             }
           }}
-          className={
-            auth
-              ? undefined
-              : "min-w-0 flex-1 border-0 bg-transparent py-2.5 text-[14px] font-medium outline-none placeholder:font-normal placeholder:text-ink-3"
-          }
+          placeholder={kind === "profile" ? "yourname" : "your-business"}
+          className={cn(
+            auth ? "ub-auth-input pl-8 pr-10" : "input pl-8 pr-10",
+            status === "ok" && "border-success/40",
+            status === "error" && "border-danger/40",
+          )}
+          aria-invalid={status === "error"}
+          aria-describedby="ub-username-status"
         />
-        <span className="shrink-0">
+        <span className="absolute top-1/2 right-3 -translate-y-1/2">
           {status === "checking" && <Loader2 className="size-4 animate-spin text-ink-3" />}
           {status === "ok" && <Check className="size-4 text-success" />}
           {status === "error" && <X className="size-4 text-danger" />}
         </span>
       </div>
+
       <p
+        id="ub-username-status"
         className={cn(
-          "text-[12px] leading-snug",
-          status === "error" ? "text-danger" : status === "ok" ? "text-success" : "text-ink-3",
+          "text-[11px] font-medium",
+          status === "ok" && "text-success",
+          status === "error" && "text-danger",
+          (status === "idle" || status === "checking") && "text-ink-3",
         )}
       >
-        {message || sub}
+        {message || (auth ? sub : null)}
       </p>
     </div>
   );

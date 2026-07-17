@@ -342,6 +342,26 @@ Deno.serve(async (req) => {
   const db = svc();
 
   if (action === "send") {
+    // Rate limit per identity+channel — this endpoint is unauthenticated by
+    // design (login), so throttle to prevent SMS/email bombing and toll fraud.
+    const windowStart = new Date(Date.now() - 15 * 60_000).toISOString();
+    const { data: recent } = await db
+      .from("auth_otp_challenges")
+      .select("created_at")
+      .eq("identity", identity)
+      .eq("channel", channel)
+      .gte("created_at", windowStart)
+      .order("created_at", { ascending: false })
+      .limit(6);
+    const recentRows = recent ?? [];
+    if (recentRows.length >= 5) {
+      return json({ ok: false, error: "Too many codes requested. Please try again later." }, 429);
+    }
+    const lastAt = recentRows[0]?.created_at ? new Date(String(recentRows[0].created_at)).getTime() : 0;
+    if (lastAt && Date.now() - lastAt < 45_000) {
+      return json({ ok: false, error: "Please wait a moment before requesting another code." }, 429);
+    }
+
     const code = String(Math.floor(100000 + Math.random() * 900000));
     const salt = crypto.randomUUID();
     const code_hash = await sha256(`${salt}:${code}`);

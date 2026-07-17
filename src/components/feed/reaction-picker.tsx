@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import { ThumbsUp } from "lucide-react";
 import { REACTION_UI } from "@/components/feed/reaction-summary";
+import { haptic } from "@/lib/haptics";
 import { setReaction, toggleLike, type FeedPost, type Reaction } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -312,11 +313,7 @@ export function ReactionButton({
             longPressed.current = true;
             openPicker();
             longPressTimer.current = null;
-            try {
-              navigator.vibrate?.(8);
-            } catch {
-              /* ignore */
-            }
+            haptic("rigid"); // PWA-only long-press tray
           }, 320);
         }}
         onPointerUp={clearLongPress}

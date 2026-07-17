@@ -8,23 +8,24 @@ import {
   ArrowLeft,
   BadgeCheck,
   Bookmark,
+  ChevronRight,
   Clock,
   Download,
-  FileText,
   Globe,
+  Loader2,
   Mail,
   MapPin,
   MessageCircle,
   MessageSquare,
   Navigation,
   Phone,
-  Play,
   ShieldCheck,
   Sparkles,
   Star,
+  User,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
-import { Chip, TrustBadge, TrustScore, Verified } from "@/components/ui/badge";
+import { Chip, TrustScore, Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ProgressRing } from "@/components/ui/progress-ring";
@@ -35,31 +36,21 @@ import { EnquiryModal } from "@/components/actions/enquiry-modal";
 import { ShareSheet } from "@/components/feed/share-sheet";
 import { BusinessReviewsPanel } from "@/components/business/business-reviews-panel";
 import { BusinessHoursDisplay } from "@/components/business/business-hours-display";
+import {
+  fetchBusinessOwner,
+  type BusinessOwnerPublic,
+} from "@/lib/businesses";
 import { openStatusChip } from "@/lib/business-hours";
 import type { Business, Product } from "@/lib/mock";
+import { profilePath } from "@/lib/profiles";
 import {
-  openViewer,
   sendEnquiry,
   startChatWith,
   toast,
   toggleEntityBookmark,
   useStore,
-  type MediaItem,
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
-
-const TEAM = [
-  { name: "Rahul Nair", role: "Founder & CEO" },
-  { name: "Anita Rao", role: "Head of Sales" },
-  { name: "Imran Shaikh", role: "Operations Lead" },
-  { name: "Deepa Menon", role: "Quality Manager" },
-];
-
-const SERVICES = [
-  { name: "Standard supply", price: "From ₹—", desc: "Catalogue orders with GST invoicing and tracked dispatch." },
-  { name: "Bulk & wholesale", price: "Volume pricing", desc: "Tiered pricing for large quantities and repeat contracts." },
-  { name: "Custom / OEM", price: "On quote", desc: "Made-to-spec production with samples and lab reports." },
-];
 
 export function BusinessProfile({ business: initial }: { business: Business }) {
   const router = useRouter();
@@ -81,9 +72,15 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
     (!!authUser?.id && !!business.ownerId && business.ownerId === authUser.id);
 
   const trust =
-    business.trustScore ||
-    (business.rating > 0 ? Math.round(business.rating * 20) : business.gst ? 70 : 50);
-  const catalogue = storeProducts.filter((p) => p.seller === business.name);
+    business.trustScore && business.trustScore > 0
+      ? business.trustScore
+      : business.rating > 0
+        ? Math.round(business.rating * 20)
+        : 0;
+  // Live catalogue only — matched by seller name from Supabase products
+  const catalogue = storeProducts.filter(
+    (p) => p.seller === business.name && !!p.id && !String(p.id).startsWith("pr"),
+  );
 
   const badges = [
     business.gst || business.verified ? "GST Verified" : "",
@@ -122,7 +119,18 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
 
       {/* Hero */}
       <div className="card overflow-hidden">
-        <div className="h-32 bg-gradient-to-br from-brand/30 via-analytics/20 to-brand/10 sm:h-40" />
+        <div
+          className="relative h-32 bg-gradient-to-br from-brand/30 via-analytics/20 to-brand/10 sm:h-40"
+          style={
+            business.coverUrl
+              ? {
+                  backgroundImage: `url(${business.coverUrl})`,
+                  backgroundSize: "cover",
+                  backgroundPosition: "center",
+                }
+              : undefined
+          }
+        />
         <div className="p-5">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <Avatar
@@ -169,7 +177,7 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
             <h1 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xl font-extrabold tracking-tight">
               {business.name}
               {(business.gst || business.verified) && <Verified className="size-5" />}
-              {business.rating > 0 && <TrustScore score={trust} />}
+              {trust > 0 && <TrustScore score={trust} />}
               {business.rating > 0 && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[12px] font-bold text-warning">
                   <Star className="size-3.5 fill-warning" />
@@ -303,8 +311,6 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
                 </div>
               ),
           },
-          { id: "services", label: "Services", content: <Services /> },
-          { id: "gallery", label: "Gallery", content: <Gallery business={business} /> },
           {
             id: "reviews",
             label: "Reviews",
@@ -320,8 +326,19 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
               />
             ),
           },
-          { id: "team", label: "Team", content: <Team /> },
-          { id: "certificates", label: "Certificates", content: <Certificates badges={badges} /> },
+          {
+            id: "certificates",
+            label: "Trust",
+            content:
+              badges.length === 0 ? (
+                <EmptyState
+                  title="No verifications yet"
+                  description="GST, exporter status and other trust signals appear here when this business publishes them."
+                />
+              ) : (
+                <Certificates badges={badges} />
+              ),
+          },
           { id: "contact", label: "Contact", content: <Contact business={business} /> },
         ]}
       />
@@ -355,45 +372,66 @@ function SummaryCard({ icon: Icon, title, children }: { icon: LucideIcon; title:
 
 function Overview({ business, catalogue }: { business: Business; catalogue: Product[] }) {
   const hoursStatus = openStatusChip(business.hours);
+  const trustValue =
+    business.trustScore && business.trustScore > 0
+      ? business.trustScore
+      : business.rating > 0
+        ? Math.round(business.rating * 20)
+        : 0;
+
   return (
     <div className="space-y-4">
-      {/* AI Business Center */}
-      <div className="card border-ai/20 bg-gradient-to-br from-ai/10 via-transparent to-brand/10 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <ProgressRing value={Math.round(business.rating * 20)} size={52} stroke={5}>
-              <span className="text-[11px] font-extrabold">{Math.round(business.rating * 20)}</span>
-            </ProgressRing>
-            <div>
-              <p className="flex items-center gap-1.5 text-[13px] font-bold">
-                <Sparkles className="size-4 text-ai" /> AI Business Center
-              </p>
-              <p className="text-xs text-ink-3">Business health, SWOT and growth opportunities.</p>
+      {trustValue > 0 && (
+        <div className="card border-ai/20 bg-gradient-to-br from-ai/10 via-transparent to-brand/10 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <ProgressRing value={trustValue} size={52} stroke={5}>
+                <span className="text-[11px] font-extrabold">{trustValue}</span>
+              </ProgressRing>
+              <div>
+                <p className="flex items-center gap-1.5 text-[13px] font-bold">
+                  <Sparkles className="size-4 text-ai" /> Trust snapshot
+                </p>
+                <p className="text-xs text-ink-3">
+                  Based on live Unikbiz reviews and profile completeness — no sample data.
+                </p>
+              </div>
             </div>
           </div>
-          <button onClick={() => toast("Unik AI is analysing this business…", "ai")} className={btn("ai", "sm")}>
-            Generate insights
-          </button>
         </div>
-      </div>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-5">
         <div className="space-y-4 lg:col-span-3">
           <SummaryCard icon={Sparkles} title="About">
             <p className="text-sm leading-relaxed text-ink-2">
-              {business.blurb || "No description published yet."}
+              {business.blurb?.trim()
+                ? business.blurb
+                : "No description published yet."}
             </p>
           </SummaryCard>
 
-          <SummaryCard icon={ShieldCheck} title="Trust Center">
+          <SummaryCard icon={ShieldCheck} title="At a glance">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {[
-                { label: "Trust score", value: `${Math.round(business.rating * 20)}` },
-                { label: "Years active", value: `${business.years}` },
-                { label: "Rating", value: business.rating ? `${business.rating}★` : "—" },
-                { label: "Reviews", value: `${business.reviews || 0}` },
+                { label: "Trust score", value: trustValue > 0 ? String(trustValue) : "—" },
+                {
+                  label: "Years active",
+                  value: business.years > 0 ? String(business.years) : "—",
+                },
+                {
+                  label: "Rating",
+                  value: business.rating > 0 ? `${business.rating}★` : "—",
+                },
+                { label: "Reviews", value: String(business.reviews || 0) },
                 { label: "Open status", value: hoursStatus.title },
-                { label: "Responds", value: business.response || "—" },
+                {
+                  label: "Responds",
+                  value:
+                    business.response && business.response !== "—"
+                      ? business.response
+                      : "—",
+                },
               ].map((s) => (
                 <StatTile key={s.label} value={s.value} label={s.label} boxed />
               ))}
@@ -406,7 +444,7 @@ function Overview({ business, catalogue }: { business: Business; catalogue: Prod
         </div>
       </div>
 
-      {catalogue.length > 0 && (
+      {catalogue.length > 0 ? (
         <SummaryCard icon={Star} title="Featured products">
           <div className="grid gap-3 sm:grid-cols-2">
             {catalogue.slice(0, 2).map((p) => (
@@ -414,78 +452,12 @@ function Overview({ business, catalogue }: { business: Business; catalogue: Prod
             ))}
           </div>
         </SummaryCard>
+      ) : (
+        <EmptyState
+          title="No products listed"
+          description="When this business publishes catalogue items, they will show here."
+        />
       )}
-
-      <SummaryCard icon={MessageSquare} title="What customers say">
-        <p className="text-sm leading-relaxed text-ink-2">
-          “Reliable quality, quick to respond, and paperwork always in order.”
-        </p>
-        <p className="mt-1.5 text-[11px] font-semibold text-ink-3">Verified customer · {business.city}</p>
-      </SummaryCard>
-    </div>
-  );
-}
-
-function Gallery({ business }: { business: Business }) {
-  const items: MediaItem[] = [
-    { id: `${business.id}-g0`, kind: "image", label: "Factory floor", grad: "from-sky-500/25 to-indigo-500/25" },
-    { id: `${business.id}-g1`, kind: "image", label: "Office & team", grad: "from-emerald-500/25 to-teal-500/25" },
-    { id: `${business.id}-g2`, kind: "image", label: "Product line", grad: "from-amber-500/25 to-orange-600/25" },
-    { id: `${business.id}-g3`, kind: "video", label: "Factory tour", grad: "from-violet-500/25 to-fuchsia-500/25" },
-    { id: `${business.id}-g4`, kind: "image", label: "Awards & recognition", grad: "from-pink-500/25 to-rose-500/25" },
-    { id: `${business.id}-g5`, kind: "doc", label: "Company profile (PDF)", grad: "from-cyan-500/25 to-blue-500/25" },
-  ];
-  return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-      {items.map((m, i) => (
-        <button
-          key={m.id}
-          onClick={() => openViewer(items, i)}
-          aria-label={m.label}
-          className={cn("relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br transition hover:opacity-90", m.grad)}
-        >
-          {m.kind === "video" && (
-            <span className="flex size-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm">
-              <Play className="size-4 fill-current" />
-            </span>
-          )}
-          {m.kind === "doc" && <FileText className="size-6 text-ink-2" />}
-          <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/55 to-transparent p-2 text-left text-[11px] font-semibold text-white">
-            {m.label}
-          </span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Services() {
-  return (
-    <div className="grid gap-3 sm:grid-cols-3">
-      {SERVICES.map((s) => (
-        <div key={s.name} className="card p-4">
-          <h3 className="text-sm font-bold">{s.name}</h3>
-          <p className="mt-0.5 text-sm font-extrabold text-market">{s.price}</p>
-          <p className="mt-1.5 text-xs leading-relaxed text-ink-3">{s.desc}</p>
-          <button className={btn("outline", "sm", "mt-3 w-full")}>Request quote</button>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Team() {
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      {TEAM.map((m) => (
-        <div key={m.name} className="card flex items-center gap-3 p-4">
-          <Avatar name={m.name} size={44} />
-          <div className="min-w-0">
-            <p className="text-sm font-bold">{m.name}</p>
-            <p className="text-xs text-ink-3">{m.role}</p>
-          </div>
-        </div>
-      ))}
     </div>
   );
 }
@@ -507,6 +479,29 @@ function Certificates({ badges }: { badges: string[] }) {
 }
 
 function Contact({ business }: { business: Business }) {
+  const authUser = useStore((s) => s.authUser);
+  const [owner, setOwner] = useState<BusinessOwnerPublic | null>(null);
+  const [ownerLoading, setOwnerLoading] = useState(!!business.ownerId);
+
+  useEffect(() => {
+    let active = true;
+    const oid = business.ownerId;
+    if (!oid || !/^[0-9a-f-]{36}$/i.test(oid)) {
+      setOwner(null);
+      setOwnerLoading(false);
+      return;
+    }
+    setOwnerLoading(true);
+    void fetchBusinessOwner(oid).then(({ owner: o }) => {
+      if (!active) return;
+      setOwner(o);
+      setOwnerLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [business.ownerId]);
+
   const rows: { icon: LucideIcon; label: string; href?: string }[] = [
     business.phone
       ? { icon: Phone, label: business.phone, href: `tel:${business.phone.replace(/\s/g, "")}` }
@@ -529,44 +524,120 @@ function Contact({ business }: { business: Business }) {
     },
   ].filter(Boolean) as { icon: LucideIcon; label: string; href?: string }[];
 
+  const ownerHref = owner
+    ? profilePath({
+        id: owner.id,
+        name: owner.name,
+        handle: owner.handle,
+        selfId: authUser?.id,
+        selfName: authUser?.name,
+      })
+    : null;
+
+  const ownerHeadline =
+    owner?.headline ||
+    [owner?.role, owner?.company].filter(Boolean).join(" · ") ||
+    owner?.city ||
+    "Business owner";
+
   return (
     <div className="grid gap-3 lg:grid-cols-5">
-      <div className="card p-4 lg:col-span-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold">Contact center</h3>
-        </div>
-        {rows.length === 0 ? (
-          <p className="mt-3 text-[13px] text-ink-3">No public contact details yet.</p>
-        ) : (
-          <div className="mt-3 space-y-2">
-            {rows.map((r) => {
-              const Icon = r.icon;
-              const inner = (
-                <>
-                  <span className="flex size-8 items-center justify-center rounded-lg bg-card-2 text-ink-2">
-                    <Icon className="size-4" />
-                  </span>
-                  <span className="truncate">{r.label}</span>
-                </>
-              );
-              return r.href ? (
-                <a
-                  key={r.label}
-                  href={r.href}
-                  target={r.href.startsWith("http") ? "_blank" : undefined}
-                  rel="noreferrer"
-                  className="flex items-center gap-2.5 text-[13px] font-medium hover:text-brand"
-                >
-                  {inner}
-                </a>
-              ) : (
-                <div key={r.label} className="flex items-center gap-2.5 text-[13px]">
-                  {inner}
-                </div>
-              );
-            })}
+      <div className="space-y-3 lg:col-span-3">
+        {/* Business owner — always shown on Contact */}
+        <div className="card p-4">
+          <div className="flex items-center gap-2">
+            <User className="size-4 text-ink-3" />
+            <h3 className="text-sm font-bold">Business owner</h3>
           </div>
-        )}
+
+          {ownerLoading ? (
+            <div className="mt-4 flex items-center gap-2 text-[13px] text-ink-3">
+              <Loader2 className="size-4 animate-spin" /> Loading owner…
+            </div>
+          ) : owner ? (
+            <div className="mt-3">
+              <Link
+                href={ownerHref || `/profile/${owner.id}`}
+                className={cn(
+                  "flex items-center gap-3 rounded-xl border border-line bg-card-2/40 p-3",
+                  "transition hover:border-brand/30 hover:bg-card-2",
+                )}
+              >
+                <Avatar
+                  name={owner.name}
+                  src={owner.avatarUrl}
+                  size={48}
+                  shape="squircle"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-center gap-1.5 text-[14px] font-extrabold tracking-tight text-ink">
+                    <span className="truncate">{owner.name}</span>
+                    {owner.verified ? <Verified className="size-4 shrink-0" /> : null}
+                    <Chip className="bg-brand/10 text-[10px] font-bold text-brand">Owner</Chip>
+                  </p>
+                  {owner.handle ? (
+                    <p className="mt-0.5 truncate text-[12px] font-medium text-ink-3">
+                      @{owner.handle}
+                    </p>
+                  ) : null}
+                  <p className="mt-0.5 truncate text-[12.5px] text-ink-2">{ownerHeadline}</p>
+                  {owner.city ? (
+                    <p className="mt-1 flex items-center gap-1 text-[11px] text-ink-3">
+                      <MapPin className="size-3" /> {owner.city}
+                    </p>
+                  ) : null}
+                </div>
+                <ChevronRight className="size-4 shrink-0 text-ink-3" />
+              </Link>
+              <p className="mt-2 text-[11px] leading-relaxed text-ink-3">
+                This listing is managed by {owner.name}
+                {owner.role ? ` (${owner.role})` : ""}. Open their profile to connect.
+              </p>
+            </div>
+          ) : (
+            <p className="mt-3 text-[13px] text-ink-3">
+              Owner profile is not available for this business yet.
+            </p>
+          )}
+        </div>
+
+        <div className="card p-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold">Business contact</h3>
+          </div>
+          {rows.length === 0 ? (
+            <p className="mt-3 text-[13px] text-ink-3">No public business contact details yet.</p>
+          ) : (
+            <div className="mt-3 space-y-2">
+              {rows.map((r) => {
+                const Icon = r.icon;
+                const inner = (
+                  <>
+                    <span className="flex size-8 items-center justify-center rounded-lg bg-card-2 text-ink-2">
+                      <Icon className="size-4" />
+                    </span>
+                    <span className="truncate">{r.label}</span>
+                  </>
+                );
+                return r.href ? (
+                  <a
+                    key={r.label}
+                    href={r.href}
+                    target={r.href.startsWith("http") ? "_blank" : undefined}
+                    rel="noreferrer"
+                    className="flex items-center gap-2.5 text-[13px] font-medium hover:text-brand"
+                  >
+                    {inner}
+                  </a>
+                ) : (
+                  <div key={r.label} className="flex items-center gap-2.5 text-[13px]">
+                    {inner}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="space-y-3 lg:col-span-2">

@@ -844,9 +844,19 @@ function TemplateModal({
             </Field>
             <div className="rounded-xl border border-line bg-card p-3">
               <p className="mb-2 text-[11px] font-bold text-ink-3 uppercase">Preview</p>
-              <div
-                className="prose prose-sm max-w-none text-ink"
-                dangerouslySetInnerHTML={{ __html: form.body_html || "<p class='text-ink-3'>Empty</p>" }}
+              {/*
+                Email bodies are arbitrary rich HTML. Rendering them with
+                dangerouslySetInnerHTML would execute any <script>/onerror=/
+                javascript: they contain in the admin's session (stored XSS).
+                A fully-restricted iframe (empty sandbox = no scripts, no
+                same-origin, no forms) renders the HTML/CSS faithfully while
+                neutralizing active content and isolating it from app state.
+              */}
+              <iframe
+                title="Email preview"
+                sandbox=""
+                className="h-72 w-full rounded-lg border border-line bg-white"
+                srcDoc={form.body_html || '<p style="color:#8a8f98;font-family:sans-serif">Empty</p>'}
               />
             </div>
           </>
