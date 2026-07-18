@@ -1,0 +1,291 @@
+"use client";
+
+/**
+ * Requirements (RFQ) & quotations — client API.
+ *
+ * Lifecycle: post requirement → suppliers send quotations (which land in the
+ * buyer's Messages as a quote card) → buyer accepts one (others auto-decline,
+ * requirement is awarded) → work starts → completed → buyer rates the service.
+ * Product enquiries follow the same shape and surface in the seller's business
+ * workspace.
+ *
+ * Every mutation goes through a SECURITY DEFINER RPC so ownership is enforced
+ * on the server — the client never decides who may accept, advance or rate.
+ */
+
+import { supabase } from "@/lib/supabase/client";
+
+const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
+const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
+
+export type RfqStatus = "open" | "closed" | "awarded" | "in_progress" | "completed" | "cancelled";
+export type QuoteStatus = "sent" | "accepted" | "countered" | "declined";
+
+export type Rfq = {
+  id: string;
+  buyerId: string;
+  title: string;
+  description: string;
+  category: string;
+  city: string;
+  budget: string;
+  quantity: string;
+  status: RfqStatus;
+  quoteCount: number;
+  closesAt: string | null;
+  awardedQuoteId: string | null;
+  awardedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+};
+
+export type Quote = {
+  id: string;
+  rfqId: string | null;
+  fromUserId: string | null;
+  fromBusinessId: string | null;
+  toUserId: string | null;
+  ref: string;
+  item: string;
+  terms: string;
+  message: string;
+  total: number;
+  currency: string;
+  leadTime: string;
+  status: QuoteStatus;
+  conversationId: string | null;
+  validUntil: string | null;
+  acceptedAt: string | null;
+  createdAt: string;
+};
+
+export type ProductEnquiry = {
+  id: string;
+  productId: string | null;
+  businessId: string;
+  fromUserId: string;
+  quantity: string;
+  message: string;
+  status: "new" | "responded" | "quoted" | "closed";
+  conversationId: string | null;
+  createdAt: string;
+};
+
+function mapRfq(r: Record<string, unknown>): Rfq {
+  return {
+    id: s(r.id),
+    buyerId: s(r.buyer_id),
+    title: s(r.title),
+    description: s(r.description),
+    category: s(r.category),
+    city: s(r.city),
+    budget: s(r.budget),
+    quantity: s(r.quantity),
+    status: (s(r.status, "open") as RfqStatus) || "open",
+    quoteCount: n(r.quote_count),
+    closesAt: r.closes_at ? s(r.closes_at) : null,
+    awardedQuoteId: r.awarded_quote_id ? s(r.awarded_quote_id) : null,
+    awardedAt: r.awarded_at ? s(r.awarded_at) : null,
+    completedAt: r.completed_at ? s(r.completed_at) : null,
+    createdAt: s(r.created_at),
+  };
+}
+
+function mapQuote(r: Record<string, unknown>): Quote {
+  return {
+    id: s(r.id),
+    rfqId: r.rfq_id ? s(r.rfq_id) : null,
+    fromUserId: r.from_user_id ? s(r.from_user_id) : null,
+    fromBusinessId: r.from_business_id ? s(r.from_business_id) : null,
+    toUserId: r.to_user_id ? s(r.to_user_id) : null,
+    ref: s(r.ref),
+    item: s(r.item),
+    terms: s(r.terms),
+    message: s(r.message),
+    total: n(r.total),
+    currency: s(r.currency, "INR"),
+    leadTime: s(r.lead_time),
+    status: (s(r.status, "sent") as QuoteStatus) || "sent",
+    conversationId: r.conversation_id ? s(r.conversation_id) : null,
+    validUntil: r.valid_until ? s(r.valid_until) : null,
+    acceptedAt: r.accepted_at ? s(r.accepted_at) : null,
+    createdAt: s(r.created_at),
+  };
+}
+
+/* ------------------------------- mutations -------------------------------- */
+
+/** Send a quotation on a requirement. Also posts it into the buyer's Messages. */
+export async function sendQuote(input: {
+  rfqId: string;
+  item: string;
+  total: number;
+  leadTime?: string;
+  terms?: string;
+  message?: string;
+  businessId?: string | null;
+  validUntil?: string | null;
+}): Promise<{ quoteId?: string; ref?: string; conversationId?: string; error?: string }> {
+  if (!supabase) return { error: "Marketplace offline" };
+  const { data, error } = await supabase.rpc("send_quote", {
+    p_rfq_id: input.rfqId,
+    p_item: input.item,
+    p_total: input.total,
+    p_lead_time: input.leadTime ?? "",
+    p_terms: input.terms ?? "",
+    p_message: input.message ?? "",
+    p_business_id: input.businessId ?? null,
+    p_valid_until: input.validUntil ?? null,
+  });
+  if (error) return { error: error.message };
+  const r = (data ?? {}) as { quote_id?: string; ref?: string; conversation_id?: string };
+  return { quoteId: r.quote_id, ref: r.ref, conversationId: r.conversation_id };
+}
+
+/** Buyer accepts a quotation → requirement awarded, other quotes declined. */
+export async function acceptQuote(quoteId: string): Promise<{ error?: string; rfqId?: string }> {
+  if (!supabase) return { error: "Marketplace offline" };
+  const { data, error } = await supabase.rpc("accept_quote", { p_quote_id: quoteId });
+  if (error) return { error: error.message };
+  return { rfqId: (data as { rfq_id?: string } | null)?.rfq_id };
+}
+
+/** Advance the awarded requirement: in_progress → completed (or cancelled). */
+export async function setRfqStage(
+  rfqId: string,
+  status: "in_progress" | "completed" | "cancelled",
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Marketplace offline" };
+  const { error } = await supabase.rpc("set_rfq_stage", { p_rfq_id: rfqId, p_status: status });
+  return error ? { error: error.message } : {};
+}
+
+/** Buyer rates the supplier after the work is completed (once per requirement). */
+export async function submitRfqReview(
+  rfqId: string,
+  rating: number,
+  comment = "",
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Marketplace offline" };
+  const { error } = await supabase.rpc("submit_rfq_review", {
+    p_rfq_id: rfqId,
+    p_rating: rating,
+    p_comment: comment,
+  });
+  return error ? { error: error.message } : {};
+}
+
+/** Product "Get quote" → records the enquiry for the seller and opens a thread. */
+export async function createProductEnquiry(input: {
+  productId: string;
+  quantity?: string;
+  message?: string;
+}): Promise<{ enquiryId?: string; conversationId?: string; error?: string }> {
+  if (!supabase) return { error: "Marketplace offline" };
+  const { data, error } = await supabase.rpc("create_product_enquiry", {
+    p_product_id: input.productId,
+    p_quantity: input.quantity ?? "",
+    p_message: input.message ?? "",
+  });
+  if (error) return { error: error.message };
+  const r = (data ?? {}) as { enquiry_id?: string; conversation_id?: string };
+  return { enquiryId: r.enquiry_id, conversationId: r.conversation_id };
+}
+
+export async function setEnquiryStatus(
+  id: string,
+  status: ProductEnquiry["status"],
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Marketplace offline" };
+  const { error } = await supabase
+    .from("product_enquiries")
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq("id", id);
+  return error ? { error: error.message } : {};
+}
+
+/* -------------------------------- loaders --------------------------------- */
+
+/** Quotations received on a requirement (buyer view). */
+export async function loadQuotesForRfq(rfqId: string): Promise<Quote[]> {
+  if (!supabase) return [];
+  const { data } = await supabase
+    .from("quotes")
+    .select("*")
+    .eq("rfq_id", rfqId)
+    .order("created_at", { ascending: true });
+  return (data ?? []).map((r) => mapQuote(r as Record<string, unknown>));
+}
+
+/** Quotations this user has sent (supplier view). */
+export async function loadMyQuotes(userId: string): Promise<Quote[]> {
+  if (!supabase || !userId) return [];
+  const { data } = await supabase
+    .from("quotes")
+    .select("*")
+    .eq("from_user_id", userId)
+    .order("created_at", { ascending: false });
+  return (data ?? []).map((r) => mapQuote(r as Record<string, unknown>));
+}
+
+/** Requirements this user posted (buyer view). */
+export async function loadMyRfqs(userId: string): Promise<Rfq[]> {
+  if (!supabase || !userId) return [];
+  const { data } = await supabase
+    .from("rfqs")
+    .select("*")
+    .eq("buyer_id", userId)
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false });
+  return (data ?? []).map((r) => mapRfq(r as Record<string, unknown>));
+}
+
+export async function loadRfq(rfqId: string): Promise<Rfq | null> {
+  if (!supabase) return null;
+  const { data } = await supabase.from("rfqs").select("*").eq("id", rfqId).maybeSingle();
+  return data ? mapRfq(data as Record<string, unknown>) : null;
+}
+
+/** Enquiries received by a business (workspace Enquiries page). */
+export async function loadBusinessEnquiries(businessId: string): Promise<ProductEnquiry[]> {
+  if (!supabase || !businessId) return [];
+  const { data } = await supabase
+    .from("product_enquiries")
+    .select("*")
+    .eq("business_id", businessId)
+    .order("created_at", { ascending: false });
+  return (data ?? []).map((r) => {
+    const row = r as Record<string, unknown>;
+    return {
+      id: s(row.id),
+      productId: row.product_id ? s(row.product_id) : null,
+      businessId: s(row.business_id),
+      fromUserId: s(row.from_user_id),
+      quantity: s(row.quantity),
+      message: s(row.message),
+      status: (s(row.status, "new") as ProductEnquiry["status"]) || "new",
+      conversationId: row.conversation_id ? s(row.conversation_id) : null,
+      createdAt: s(row.created_at),
+    };
+  });
+}
+
+/* --------------------------------- labels --------------------------------- */
+
+export const RFQ_STAGE_LABEL: Record<RfqStatus, string> = {
+  open: "Open for quotes",
+  awarded: "Awarded",
+  in_progress: "Work in progress",
+  completed: "Completed",
+  closed: "Closed",
+  cancelled: "Cancelled",
+};
+
+export const RFQ_STAGE_CLS: Record<RfqStatus, string> = {
+  open: "bg-market/10 text-market",
+  awarded: "bg-brand/10 text-brand",
+  in_progress: "bg-warning/10 text-warning",
+  completed: "bg-success/10 text-success",
+  closed: "bg-card-2 text-ink-3",
+  cancelled: "bg-danger/10 text-danger",
+};

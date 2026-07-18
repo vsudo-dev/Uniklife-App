@@ -31,6 +31,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Chip, Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { EnquiryModal } from "@/components/actions/enquiry-modal";
+import { QuoteModal } from "@/components/market/quote-modal";
 import { ReportModal } from "@/components/actions/report-modal";
 import { EditPostModal } from "@/components/feed/edit-post-modal";
 import { ShareSheet } from "@/components/feed/share-sheet";
@@ -581,19 +582,13 @@ export function PostCard({
       </footer>
 
       {post.attachment?.type === "rfq" && (
-        <EnquiryModal
+        <QuoteModal
           open={quoteOpen}
           onClose={() => setQuoteOpen(false)}
-          title="Respond with a quote"
-          target={`To ${post.author.name}${post.author.company ? ` · ${post.author.company}` : ""}`}
-          cta="Submit quote"
-          quantityDefault={post.attachment.qty !== "—" ? post.attachment.qty : undefined}
-          onSubmit={({ message }) => {
-            const att = post.attachment;
-            const rfqId =
-              att?.type === "rfq" ? att.rfqId || post.id : post.id;
-            respondToRfq(rfqId, message);
-          }}
+          rfqId={post.attachment.rfqId || post.id}
+          rfqTitle={post.text.slice(0, 80)}
+          buyerName={post.author.company || post.author.name}
+          defaultItem={post.attachment.qty && post.attachment.qty !== "—" ? post.attachment.qty : ""}
         />
       )}
 

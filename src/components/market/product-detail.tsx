@@ -1,5 +1,6 @@
 "use client";
 
+import { createProductEnquiry } from "@/lib/rfq";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -394,7 +395,18 @@ export function ProductDetail({ product }: { product: Product }) {
         target={`${product.seller} · ${product.city}`}
         cta="Request quote"
         quantityDefault={product.moq.replace("MOQ ", "")}
-        onSubmit={() => sendEnquiry(product.seller)}
+        onSubmit={({ quantity, message }) => {
+          // Records the enquiry against the seller's business (it shows in their
+          // workspace Enquiries page) and opens a chat thread with a product card.
+          void createProductEnquiry({ productId: product.id, quantity, message }).then((res) => {
+            if (res.error) {
+              toast(res.error, "danger");
+              return;
+            }
+            sendEnquiry(product.seller);
+            toast("Enquiry sent — the seller will reply in Messages", "success");
+          });
+        }}
       />
       <ShareSheet open={share} onClose={() => setShare(false)} title={product.title} seed={product.id} />
     </div>
