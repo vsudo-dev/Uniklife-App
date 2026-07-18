@@ -46,7 +46,7 @@ export function SettingsShell({ tab }: { tab: string }) {
       <div
         role="tablist"
         aria-label="Settings sections"
-        className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="scroll-rail -mx-1 flex gap-1.5 px-1"
       >
         {SETTINGS_TABS.map((t) => {
           const Icon = ICONS[t.slug];

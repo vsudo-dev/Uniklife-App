@@ -488,7 +488,7 @@ export function MobileAuthHero() {
       </div>
 
       {/* Micro metrics — horizontal chips, not a heavy grid */}
-      <div className="mt-3.5 flex gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="scroll-rail mt-3.5 flex gap-2">
         {stats.map((s) => (
           <div
             key={s.key}

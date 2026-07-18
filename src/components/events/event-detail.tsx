@@ -32,8 +32,13 @@ import { RegisterButton } from "@/components/actions/buttons";
 import { ShareSheet } from "@/components/feed/share-sheet";
 import { EditEventModal } from "@/components/events/edit-event-modal";
 import { EventAttendeesPanel } from "@/components/events/event-attendees-panel";
+import { EventCountdown } from "@/components/events/event-countdown";
 import type { EventItem, EventOrgPartner } from "@/lib/mock";
-import { setEventAdminStatus } from "@/lib/events";
+import {
+  eventDateParts,
+  formatEventWhen,
+  setEventAdminStatus,
+} from "@/lib/events";
 import { confirmDialog } from "@/lib/confirm";
 import {
   applyEventUpdate,
@@ -80,6 +85,8 @@ export function EventDetail({
   const suspended = event.adminStatus === "suspended" || event.adminStatus === "rejected";
   const place = online ? "Online event" : event.venue || event.city || "Venue TBA";
   const free = !event.price || /^free$/i.test(event.price);
+  const dateParts = eventDateParts(event);
+  const whenLabel = formatEventWhen(event);
 
   useEffect(() => {
     let active = true;
@@ -181,7 +188,7 @@ export function EventDetail({
     {
       icon: CalendarDays,
       label: "When",
-      value: [event.day, event.month, event.time, event.timezone].filter(Boolean).join(" · ") || "TBA",
+      value: whenLabel,
     },
     {
       icon: online ? Globe : MapPin,
@@ -191,7 +198,7 @@ export function EventDetail({
     {
       icon: Users,
       label: "Going",
-      value: `${event.attendees}${event.capacity ? ` / ${event.capacity}` : ""}`,
+      value: `${event.attendees || "0"}${event.capacity ? ` / ${event.capacity}` : ""}`,
     },
     {
       icon: IndianRupee,
@@ -201,12 +208,12 @@ export function EventDetail({
   ];
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4 text-left sm:space-y-5">
+    <div className="mx-auto w-full max-w-5xl space-y-4 text-left sm:space-y-5">
       {/* Back */}
       <button
         type="button"
         onClick={() => router.push("/events")}
-        className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-ink-2 transition hover:text-ink"
+        className="inline-flex items-center gap-1.5 rounded-lg px-1 py-1 text-[12px] font-bold text-ink-2 transition hover:bg-card-2 hover:text-ink"
       >
         <ArrowLeft className="size-3.5" />
         Events
@@ -268,10 +275,17 @@ export function EventDetail({
               />
             ) : (
               <span className="-mt-10 flex size-14 shrink-0 flex-col items-center justify-center rounded-[14px] bg-events/10 text-events shadow-soft ring-2 ring-card sm:size-16">
-                <span className="text-lg font-extrabold tabular-nums leading-none">{event.day || "—"}</span>
-                <span className="mt-0.5 text-[10px] font-bold tracking-wide uppercase">
-                  {event.month || "—"}
+                <span className="text-lg font-extrabold tabular-nums leading-none">
+                  {dateParts.day}
                 </span>
+                <span className="mt-0.5 text-[10px] font-bold tracking-wide uppercase">
+                  {dateParts.month}
+                </span>
+                {dateParts.year ? (
+                  <span className="mt-0.5 text-[9px] font-semibold tabular-nums text-events/70">
+                    {dateParts.year}
+                  </span>
+                ) : null}
               </span>
             )}
             <div className="min-w-0 flex-1 pt-0.5">
@@ -286,8 +300,15 @@ export function EventDetail({
                 </span>
                 {event.hostId ? <Verified className="size-3.5 shrink-0" /> : null}
               </p>
+              <p className="mt-1.5 flex min-w-0 items-start gap-1.5 text-[12px] font-semibold leading-snug text-ink-2">
+                <CalendarDays className="mt-0.5 size-3.5 shrink-0 text-events" />
+                <span className="min-w-0">{whenLabel}</span>
+              </p>
             </div>
           </div>
+
+          {/* Live countdown */}
+          <EventCountdown startsAt={event.startsAt} />
 
           {/* Fact grid */}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -302,7 +323,12 @@ export function EventDetail({
                     <Icon className="size-3 shrink-0 text-events" strokeWidth={2} />
                     {f.label}
                   </p>
-                  <p className="mt-1 line-clamp-2 text-[12.5px] font-semibold leading-snug text-ink">
+                  <p
+                    className={cn(
+                      "mt-1 text-[12.5px] font-semibold leading-snug text-ink",
+                      f.label === "When" ? "line-clamp-3" : "line-clamp-2",
+                    )}
+                  >
                     {f.value}
                   </p>
                 </div>
@@ -310,22 +336,22 @@ export function EventDetail({
             })}
           </div>
 
-          {/* Primary actions */}
+          {/* Primary actions — stack cleanly on mobile, row on desktop */}
           {!suspended && (
-            <div className="flex flex-col gap-2 border-t border-line pt-4 sm:flex-row sm:items-center">
-              <div className="min-w-0 flex-1">
+            <div className="space-y-2.5 border-t border-line pt-4">
+              <div className="min-w-0">
                 <RegisterButton id={event.id} full />
               </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button type="button" onClick={addToCalendar} className={btn("soft", "sm")}>
+              <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center">
+                <button type="button" onClick={addToCalendar} className={btn("soft", "sm", "min-h-9 justify-center")}>
                   <CalendarPlus className="size-3.5" />
                   Calendar
                 </button>
-                <button type="button" onClick={contactOrganizer} className={btn("soft", "sm")}>
+                <button type="button" onClick={contactOrganizer} className={btn("soft", "sm", "min-h-9 justify-center")}>
                   <MessageSquare className="size-3.5" />
                   Contact
                 </button>
-                <button type="button" onClick={() => setShare(true)} className={btn("soft", "sm")}>
+                <button type="button" onClick={() => setShare(true)} className={btn("soft", "sm", "min-h-9 justify-center")}>
                   <Share2 className="size-3.5" />
                   Share
                 </button>
@@ -333,9 +359,10 @@ export function EventDetail({
                   type="button"
                   onClick={() => toggleEntityBookmark(bookKey)}
                   aria-label={bookmarked ? "Saved" : "Save"}
-                  className={btn(bookmarked ? "events" : "soft", "sm")}
+                  className={btn(bookmarked ? "events" : "soft", "sm", "min-h-9 justify-center")}
                 >
                   <Bookmark className={cn("size-3.5", bookmarked && "fill-current")} />
+                  <span className="sm:hidden">{bookmarked ? "Saved" : "Save"}</span>
                 </button>
               </div>
             </div>
@@ -469,7 +496,7 @@ function Overview({
     {
       icon: CalendarDays,
       k: "Date & time",
-      v: `${event.day} ${event.month}${event.time ? ` · ${event.time}` : ""}${event.timezone ? ` ${event.timezone}` : ""}`.trim(),
+      v: formatEventWhen(event),
     },
     {
       icon: online ? Globe : MapPin,

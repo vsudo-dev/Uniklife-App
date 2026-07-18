@@ -221,7 +221,7 @@ export function FeedPromoAdmin({ embedded = false }: { embedded?: boolean }) {
         <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-ink-3 uppercase">
           <Sparkles className="size-3.5 text-brand" /> Live preview · enabled cards
         </p>
-        <div className="flex gap-2 overflow-x-auto pb-1">
+        <div className="scroll-rail flex gap-2">
           {sorted
             .filter((c) => c.enabled)
             .map((c) => (

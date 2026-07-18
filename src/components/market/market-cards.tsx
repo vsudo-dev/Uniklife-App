@@ -18,7 +18,7 @@ import {
   Zap,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
-import { Chip, Verified } from "@/components/ui/badge";
+import { Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { EnquiryModal } from "@/components/actions/enquiry-modal";
 import { QuoteModal } from "@/components/market/quote-modal";
@@ -52,6 +52,9 @@ export function ProductCard({ product }: { product: Product }) {
   const inCompare = useStore((s) => s.compare.includes(product.id));
   const reviews = useStore((s) => s.dealReviews);
   const live = productLiveRating(product.id, reviews, product.rating);
+  const href = `/product/${slugify(product.title)}`;
+  const rating = live.count > 0 ? live.rating : product.rating;
+  const hasRating = rating > 0 || live.count > 0;
 
   function chat() {
     startChatWith(product.seller);
@@ -59,67 +62,92 @@ export function ProductCard({ product }: { product: Product }) {
   }
 
   return (
-    <div className="card card-hover overflow-hidden">
-      <div className={cn("relative flex h-32 items-center justify-center bg-gradient-to-br", product.grad)}>
-        <Icon className="size-9 text-ink-2" />
-        <span className="pill absolute top-2.5 left-2.5 bg-black/40 font-semibold text-white backdrop-blur-sm">
+    <article className="card flex h-full flex-col overflow-hidden transition hover:shadow-lift">
+      <div
+        className={cn(
+          "relative flex h-[7.25rem] items-center justify-center bg-gradient-to-br sm:h-32",
+          product.grad,
+        )}
+      >
+        <Icon className="size-9 text-ink-2 opacity-80" />
+        <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
           <BadgeCheck className="size-3" />
           Verified
         </span>
         <button
+          type="button"
           onClick={() => toggleCompare(product.id)}
           aria-label={inCompare ? "Remove from comparison" : "Add to comparison"}
           title="Compare"
           className={cn(
-            "absolute top-2 right-2 flex size-7 items-center justify-center rounded-lg backdrop-blur-sm transition",
-            inCompare ? "bg-brand text-white" : "bg-black/40 text-white hover:bg-black/60",
+            "absolute top-2.5 right-2.5 flex size-7 items-center justify-center rounded-lg backdrop-blur-sm transition",
+            inCompare ? "bg-market text-white shadow-sm" : "bg-black/40 text-white hover:bg-black/60",
           )}
         >
           <GitCompare className="size-3.5" />
         </button>
       </div>
-      <div className="p-3.5">
-        <Link href={`/product/${slugify(product.title)}`} className="block truncate text-sm font-bold hover:text-brand">
+
+      <div className="flex flex-1 flex-col p-4">
+        <Link
+          href={href}
+          className="line-clamp-2 text-[14px] font-extrabold tracking-tight text-ink hover:text-market"
+        >
           {product.title}
         </Link>
-        <p className="mt-1 text-sm">
-          <span className="font-extrabold">{product.price}</span>
-          <span className="text-xs text-ink-3">
-            {product.unit} · {product.moq}
+
+        <p className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+          <span className="text-[15px] font-extrabold tabular-nums text-ink">{product.price}</span>
+          <span className="text-[11px] font-medium text-ink-3">
+            {product.unit}
+            {product.moq ? ` · ${product.moq}` : ""}
           </span>
         </p>
-        <p className="mt-1 flex items-center gap-1 text-[11px] text-ink-3">
-          <Star className="size-3 fill-warning text-warning" />
-          {live.count > 0 ? (
-            <span>
-              {live.rating.toFixed(1)} · {live.count} review{live.count === 1 ? "" : "s"}
+
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {hasRating ? (
+            <span className="inline-flex items-center gap-0.5 rounded-md border border-line bg-bg px-1.5 py-0.5 text-[11px] font-extrabold text-ink">
+              <Star className="size-2.5 fill-amber-400 text-amber-400" />
+              {rating.toFixed(1)}
+              {live.count > 0 ? (
+                <span className="font-semibold text-ink-3">({live.count})</span>
+              ) : null}
             </span>
           ) : (
-            <span>No reviews yet</span>
+            <span className="rounded-md border border-line bg-bg px-1.5 py-0.5 text-[10px] font-bold text-ink-3">
+              New
+            </span>
           )}
+          {product.response ? (
+            <span className="inline-flex items-center gap-0.5 rounded-md border border-line bg-bg px-1.5 py-0.5 text-[10px] font-bold text-ink-3">
+              <Clock className="size-2.5" />
+              {product.response}
+            </span>
+          ) : null}
+        </div>
+
+        <p className="mt-2 flex min-w-0 items-center gap-1.5 truncate text-[11px] font-medium text-ink-3">
+          <span className="truncate">{product.seller}</span>
+          {product.city ? (
+            <>
+              <span className="text-line-strong">·</span>
+              <span className="inline-flex shrink-0 items-center gap-0.5">
+                <MapPin className="size-3" />
+                {product.city}
+              </span>
+            </>
+          ) : null}
         </p>
-        <p className="mt-1.5 flex items-center gap-1.5 truncate text-[11px] text-ink-3">
-          <span className="truncate">{product.seller}</span>·
-          <span className="inline-flex items-center gap-0.5">
-            <MapPin className="size-3" />
-            {product.city}
-          </span>
-        </p>
-        <p className="mt-1 flex items-center gap-2.5 text-[11px]">
-          <span className="inline-flex items-center gap-0.5 font-semibold">
-            <Star className="size-3 fill-warning text-warning" />
-            {product.rating}
-          </span>
-          <span className="inline-flex items-center gap-0.5 text-ink-3">
-            <Clock className="size-3" />
-            replies {product.response}
-          </span>
-        </p>
-        <div className="mt-3 flex gap-2">
-          <button onClick={() => setQuoteOpen(true)} className={btn("market", "sm", "flex-1")}>
+
+        <div className="mt-auto flex items-center gap-2 pt-3.5">
+          <button
+            type="button"
+            onClick={() => setQuoteOpen(true)}
+            className={btn("market", "sm", "min-h-9 flex-1")}
+          >
             Get quote
           </button>
-          <button onClick={chat} className={btn("soft", "sm")}>
+          <button type="button" onClick={chat} className={btn("soft", "sm", "min-h-9 flex-1")}>
             Chat
           </button>
         </div>
@@ -145,7 +173,7 @@ export function ProductCard({ product }: { product: Product }) {
           sendEnquiry(product.seller);
         }}
       />
-    </div>
+    </article>
   );
 }
 
@@ -287,44 +315,46 @@ export function BusinessCard({ business }: { business: Business }) {
 export function RfqCard({ rfq }: { rfq: Rfq }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="card overflow-hidden p-0">
-      <div className="flex items-start justify-between gap-3 p-4">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <Chip className="bg-success/10 font-semibold text-success">Open</Chip>
-            <span className="text-[11px] font-medium text-ink-3">
-              {[rfq.category, rfq.city].filter(Boolean).join(" · ") || "Requirement"}
-            </span>
-          </div>
-          <h3 className="mt-1.5 text-[14px] leading-snug font-bold tracking-tight text-ink">
-            {rfq.title}
-          </h3>
-          <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {rfq.quantity ? (
-              <div className="rounded-xl bg-card-2/80 px-2.5 py-1.5">
-                <p className="text-[10px] font-semibold text-ink-3 uppercase">Qty</p>
-                <p className="truncate text-[12px] font-bold text-ink">{rfq.quantity}</p>
-              </div>
-            ) : null}
-            <div className="rounded-xl bg-card-2/80 px-2.5 py-1.5">
-              <p className="text-[10px] font-semibold text-ink-3 uppercase">Budget</p>
-              <p className="truncate text-[12px] font-bold text-ink">{rfq.budget || "—"}</p>
-            </div>
-            <div className="rounded-xl bg-card-2/80 px-2.5 py-1.5">
-              <p className="text-[10px] font-semibold text-ink-3 uppercase">Closes</p>
-              <p className="truncate text-[12px] font-bold text-ink">{rfq.closes || "Open"}</p>
-            </div>
-          </div>
-          <p className="mt-2 text-[11px] font-medium text-ink-3">
-            {rfq.quotes === 0
-              ? "No quotes yet"
-              : `${rfq.quotes} quote${rfq.quotes === 1 ? "" : "s"} received`}
-          </p>
+    <article className="card flex h-full flex-col p-4 transition hover:shadow-lift">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-bold text-success">
+          Open
+        </span>
+        <span className="text-[11px] font-medium text-ink-3">
+          {[rfq.category, rfq.city].filter(Boolean).join(" · ") || "Requirement"}
+        </span>
+      </div>
+
+      <h3 className="mt-2 line-clamp-2 text-[14px] leading-snug font-extrabold tracking-tight text-ink">
+        {rfq.title}
+      </h3>
+
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        <div className="rounded-xl border border-line/80 bg-bg px-2.5 py-1.5">
+          <p className="text-[9px] font-bold tracking-wide text-ink-3 uppercase">Qty</p>
+          <p className="mt-0.5 truncate text-[12px] font-bold text-ink">{rfq.quantity || "—"}</p>
         </div>
+        <div className="rounded-xl border border-line/80 bg-bg px-2.5 py-1.5">
+          <p className="text-[9px] font-bold tracking-wide text-ink-3 uppercase">Budget</p>
+          <p className="mt-0.5 truncate text-[12px] font-bold text-ink">{rfq.budget || "—"}</p>
+        </div>
+        <div className="rounded-xl border border-line/80 bg-bg px-2.5 py-1.5">
+          <p className="text-[9px] font-bold tracking-wide text-ink-3 uppercase">Closes</p>
+          <p className="mt-0.5 truncate text-[12px] font-bold text-ink">{rfq.closes || "Open"}</p>
+        </div>
+      </div>
+
+      <p className="mt-2.5 text-[11px] font-medium text-ink-3">
+        {rfq.quotes === 0
+          ? "No quotes yet — be first"
+          : `${rfq.quotes} quote${rfq.quotes === 1 ? "" : "s"} received`}
+      </p>
+
+      <div className="mt-auto pt-3.5">
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className={btn("market", "sm", "shrink-0")}
+          className={btn("market", "sm", "min-h-9 w-full")}
         >
           Send quote
         </button>
@@ -352,6 +382,6 @@ export function RfqCard({ rfq }: { rfq: Rfq }) {
           onSubmit={({ message }) => respondToRfq(rfq.id, message)}
         />
       )}
-    </div>
+    </article>
   );
 }

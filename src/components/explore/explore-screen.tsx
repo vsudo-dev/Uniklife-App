@@ -1,27 +1,35 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import {
+  ArrowRight,
+  Building2,
   Code,
+  Compass,
   Factory,
   HeartPulse,
   Lamp,
   Landmark,
+  LayoutGrid,
   Loader2,
+  Map as MapIcon,
   Search,
   Shirt,
   ShoppingBasket,
+  Sparkles,
+  Store,
   Truck,
-  Building2,
+  Users,
+  X,
 } from "lucide-react";
-import { Chip } from "@/components/ui/badge";
-import { SectionHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { BusinessCard } from "@/components/market/market-cards";
 import { OpenOrJoinButton } from "@/components/actions/buttons";
 import { PersonCard } from "@/components/people/person-card";
-import { CommunityRow } from "@/components/communities/community-card";
+import { CommunityCard, CommunityRow } from "@/components/communities/community-card";
+import { btn } from "@/components/ui/button";
 import type { Person } from "@/lib/mock";
 import { useStore } from "@/lib/store";
 import { refetchNow } from "@/lib/supabase/live";
@@ -37,6 +45,43 @@ const CATEGORY_META: { label: string; icon: LucideIcon; cls: string; match: RegE
   { label: "Home & Decor", icon: Lamp, cls: "bg-gold/10 text-gold", match: /home|decor|furniture|ceramic|handicraft/i },
   { label: "Healthcare", icon: HeartPulse, cls: "bg-danger/10 text-danger", match: /health|pharma|medical|clinic|hospital/i },
   { label: "Finance", icon: Landmark, cls: "bg-ai/10 text-ai", match: /finance|fintech|banking|insurance|account/i },
+];
+
+const DESTINATIONS: {
+  href: string;
+  label: string;
+  hint: string;
+  icon: LucideIcon;
+  tone: string;
+}[] = [
+  {
+    href: "/directory",
+    label: "Directory",
+    hint: "Verified businesses",
+    icon: LayoutGrid,
+    tone: "bg-brand/10 text-brand group-hover:bg-brand group-hover:text-white",
+  },
+  {
+    href: "/marketplace",
+    label: "Marketplace",
+    hint: "Products & quotes",
+    icon: Store,
+    tone: "bg-market/15 text-market group-hover:bg-market group-hover:text-white",
+  },
+  {
+    href: "/communities",
+    label: "Communities",
+    hint: "Trade groups",
+    icon: Users,
+    tone: "bg-community/10 text-community group-hover:bg-community group-hover:text-white",
+  },
+  {
+    href: "/directory?view=map",
+    label: "Map",
+    hint: "Near you",
+    icon: MapIcon,
+    tone: "bg-analytics/10 text-analytics group-hover:bg-analytics group-hover:text-white",
+  },
 ];
 
 function formatCount(n: number): string {
@@ -57,11 +102,7 @@ function matchesCategory(bizCategory: string, label: string): boolean {
 
 /**
  * The single canonical browse-category for a business. Every business maps to
- * exactly one bucket — a matching META label, else its own raw category — so
- * the category counts ALWAYS sum to the total (no business is dropped or
- * double-counted). Previously businesses whose category matched none of the
- * fixed 8 metas (e.g. "Trade") vanished from the browse while still counting
- * in the total, so "2 businesses" could show only "1" across the cards.
+ * exactly one bucket — a matching META label, else its own raw category.
  */
 function categoryOf(bizCategory: string | null | undefined): string {
   const raw = (bizCategory ?? "").trim();
@@ -74,6 +115,36 @@ function categoryOf(bizCategory: string | null | undefined): string {
   });
   if (byLabel) return byLabel.label;
   return raw || "Other";
+}
+
+function SectionTitle({
+  title,
+  sub,
+  href,
+  action = "See all",
+}: {
+  title: string;
+  sub?: string;
+  href?: string;
+  action?: string;
+}) {
+  return (
+    <div className="mb-3 flex items-end justify-between gap-3 sm:mb-3.5">
+      <div className="min-w-0">
+        <h2 className="text-[15px] font-extrabold tracking-tight text-ink sm:text-[16px]">{title}</h2>
+        {sub ? <p className="mt-0.5 text-[12px] leading-snug text-ink-3">{sub}</p> : null}
+      </div>
+      {href ? (
+        <Link
+          href={href}
+          className="inline-flex shrink-0 items-center gap-0.5 rounded-lg px-1.5 py-1 text-[12px] font-bold text-brand transition hover:bg-brand/10"
+        >
+          {action}
+          <ArrowRight className="size-3.5" />
+        </Link>
+      ) : null}
+    </div>
+  );
 }
 
 export function ExploreScreen() {
@@ -89,7 +160,6 @@ export function ExploreScreen() {
   const [searchingPeople, setSearchingPeople] = useState(false);
   const [liveBizNames, setLiveBizNames] = useState<string[]>([]);
 
-  // Pull latest Supabase slices on mount (same pattern as communities / mobile explore).
   useEffect(() => {
     let active = true;
     setRefreshing(true);
@@ -102,8 +172,8 @@ export function ExploreScreen() {
   }, []);
 
   const q = query.trim().toLowerCase();
+  const isSearching = q.length >= 2 || !!category;
 
-  // Live multi-entity search — people + businesses the user can access under RLS
   useEffect(() => {
     if (!q || q.length < 2) {
       setPeopleHits([]);
@@ -139,9 +209,6 @@ export function ExploreScreen() {
     };
   }, [q, query, authUser?.id]);
 
-  /** Real category chips — every business bucketed once, so counts sum to the
-      total. Known categories keep their icon/colour; anything else gets a
-      neutral fallback rather than disappearing. */
   const categories = useMemo(() => {
     const counts = new Map<string, number>();
     for (const b of businesses) {
@@ -161,7 +228,6 @@ export function ExploreScreen() {
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
   }, [businesses]);
 
-  /** Quick search chips from live cities/categories — no invented hashtag stats. */
   const quickChips = useMemo(() => {
     const seen = new Set<string>();
     const out: string[] = [];
@@ -171,7 +237,7 @@ export function ExploreScreen() {
         if (!t || seen.has(t.toLowerCase())) continue;
         seen.add(t.toLowerCase());
         out.push(t);
-        if (out.length >= 4) return out;
+        if (out.length >= 6) return out;
       }
     }
     return out;
@@ -179,10 +245,9 @@ export function ExploreScreen() {
 
   const shownBusinesses = useMemo(() => {
     if (category) {
-      // Same bucketing as the count, so the list matches the card's number.
       return businesses.filter((b) => categoryOf(b.category) === category);
     }
-    if (!q) return businesses.slice(0, 4);
+    if (!q) return businesses.slice(0, 6);
     const local = businesses.filter(
       (b) =>
         b.name.toLowerCase().includes(q) ||
@@ -190,14 +255,12 @@ export function ExploreScreen() {
         b.city.toLowerCase().includes(q) ||
         b.blurb.toLowerCase().includes(q),
     );
-    // Prefer businesses that also match live search hits when available
     if (liveBizNames.length) {
-      const ranked = [...local].sort((a, b) => {
+      return [...local].sort((a, b) => {
         const aHit = liveBizNames.includes(a.name.toLowerCase()) ? 1 : 0;
         const bHit = liveBizNames.includes(b.name.toLowerCase()) ? 1 : 0;
         return bHit - aHit;
       });
-      return ranked;
     }
     return local;
   }, [category, q, businesses, liveBizNames]);
@@ -205,10 +268,12 @@ export function ExploreScreen() {
   const shownCommunities = useMemo(() => {
     if (category) {
       return communities.filter(
-        (c) => matchesCategory(c.category, category) || c.category.toLowerCase().includes(category.toLowerCase()),
+        (c) =>
+          matchesCategory(c.category, category) ||
+          c.category.toLowerCase().includes(category.toLowerCase()),
       );
     }
-    if (!q) return communities.slice(0, 4);
+    if (!q) return communities.slice(0, 6);
     return communities.filter(
       (c) =>
         c.name.toLowerCase().includes(q) ||
@@ -220,7 +285,6 @@ export function ExploreScreen() {
 
   const shownPeople = useMemo(() => {
     if (q.length >= 2) {
-      // Prefer live search hits (include DPs); fall back to store suggestions
       if (peopleHits.length) return peopleHits;
       return suggestions.filter(
         (p) =>
@@ -230,75 +294,169 @@ export function ExploreScreen() {
           p.city.toLowerCase().includes(q),
       );
     }
-    return suggestions.slice(0, 9);
+    return suggestions.slice(0, 8);
   }, [q, suggestions, peopleHits]);
 
   const loading = refreshing && businesses.length === 0 && communities.length === 0 && !live;
 
+  function clearAll() {
+    setQuery("");
+    setCategory(null);
+  }
+
   return (
-    <div className="space-y-7">
-      {/* One search. Everything. */}
-      <div className="card relative overflow-hidden bg-gradient-to-br from-analytics/12 via-transparent to-brand/10 p-5 sm:p-6">
-        <div className="absolute -top-10 -right-10 size-32 rounded-full bg-brand/10 blur-3xl" aria-hidden />
-        <div className="relative">
-          <h1 className="page-title text-xl sm:text-2xl">Discover opportunities</h1>
-          <p className="page-sub">
-            Businesses, products, people, events, courses — one search.
-          </p>
-          <div className="relative mt-4">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-3"
-              aria-hidden
-            />
-            <input
-              className="input input-search bg-card shadow-soft"
-              placeholder="Try “brass components Rajkot” or “GST consultant”"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setCategory(null);
-              }}
-              aria-label="Search"
-            />
+    <div className="ub-explore mx-auto max-w-5xl space-y-5 sm:space-y-6">
+      {/* ── Header ──────────────────────────────────────────────── */}
+      <header className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
+        <div className="flex items-start gap-2.5 sm:items-center">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand sm:size-10 sm:rounded-2xl">
+            <Compass className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-[1.35rem] font-extrabold tracking-tight text-ink sm:text-[1.55rem]">
+              Explore
+            </h1>
+            <p className="mt-0.5 text-[12.5px] leading-snug text-ink-3 sm:text-[13px]">
+              Discover businesses, communities and people in your network.
+            </p>
           </div>
-          {quickChips.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {quickChips.map((chip) => (
-                <button
-                  key={chip}
-                  type="button"
-                  onClick={() => {
-                    setQuery(chip);
-                    setCategory(null);
-                  }}
-                >
-                  <Chip className="border border-line bg-card font-semibold text-ink-2 transition hover:border-brand/30 hover:text-ink">
-                    {chip}
-                  </Chip>
-                </button>
-              ))}
-            </div>
-          )}
         </div>
-      </div>
+        {live ? (
+          <p className="hidden items-center gap-1.5 text-[11px] font-bold text-success sm:inline-flex">
+            <span className="size-1.5 rounded-full bg-success" /> Live network
+          </p>
+        ) : null}
+      </header>
+
+      {/* ── Search ──────────────────────────────────────────────── */}
+      <section className="space-y-3 rounded-2xl border border-line bg-card p-3.5 shadow-soft sm:p-4">
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-3"
+            aria-hidden
+          />
+          <input
+            className={cn(
+              "w-full rounded-xl border border-line bg-bg py-2.5 pr-10 pl-10",
+              "text-[14px] font-medium text-ink outline-none transition",
+              "placeholder:text-ink-3",
+              "focus:border-brand/40 focus:ring-4 focus:ring-brand/10",
+            )}
+            placeholder="Search businesses, people, cities…"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setCategory(null);
+            }}
+            aria-label="Search explore"
+          />
+          {query || category ? (
+            <button
+              type="button"
+              onClick={clearAll}
+              className="absolute top-1/2 right-2.5 flex size-7 -translate-y-1/2 items-center justify-center rounded-lg text-ink-3 transition hover:bg-card-2 hover:text-ink"
+              aria-label="Clear search"
+            >
+              <X className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
+
+        {quickChips.length > 0 && !category ? (
+          <div className="scroll-rail -mx-0.5 flex gap-1.5 px-0.5">
+            {quickChips.map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                onClick={() => {
+                  setQuery(chip);
+                  setCategory(null);
+                }}
+                className={cn(
+                  "inline-flex h-8 shrink-0 items-center rounded-full border px-3 text-[12px] font-bold transition",
+                  query === chip
+                    ? "border-brand bg-brand text-white shadow-sm"
+                    : "border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
+                )}
+              >
+                {chip}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {/* Live stats strip */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line/70 pt-3">
+          <StatPill label="Businesses" value={businesses.length} />
+          <StatPill label="Communities" value={communities.length} />
+          <StatPill label="People" value={suggestions.length} />
+          {isSearching ? (
+            <button
+              type="button"
+              onClick={clearAll}
+              className="ml-auto inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-bold text-ink-3 transition hover:text-ink"
+            >
+              <X className="size-3" /> Clear filters
+            </button>
+          ) : null}
+        </div>
+      </section>
 
       {loading ? (
-        <div className="flex items-center justify-center gap-2 py-16 text-ink-3">
-          <Loader2 className="size-5 animate-spin" /> Loading…
+        <div className="flex items-center justify-center gap-2 py-20 text-ink-3">
+          <Loader2 className="size-5 animate-spin" /> Loading network…
         </div>
       ) : (
         <>
-          {categories.length > 0 && (
+          {/* ── Destinations — hide while actively filtering ───── */}
+          {!isSearching ? (
+            <section aria-label="Quick destinations">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
+                {DESTINATIONS.map((d) => {
+                  const Icon = d.icon;
+                  return (
+                    <Link
+                      key={d.href}
+                      href={d.href}
+                      className="group flex items-center gap-3 rounded-2xl border border-line bg-card p-3 shadow-soft transition hover:border-line-strong hover:shadow-lift sm:flex-col sm:items-start sm:p-3.5"
+                    >
+                      <span
+                        className={cn(
+                          "flex size-9 shrink-0 items-center justify-center rounded-xl transition sm:size-10 sm:rounded-[14px]",
+                          d.tone,
+                        )}
+                      >
+                        <Icon className="size-4 sm:size-[18px]" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-[13px] font-extrabold tracking-tight text-ink">
+                          {d.label}
+                        </span>
+                        <span className="block truncate text-[11px] font-medium text-ink-3">
+                          {d.hint}
+                        </span>
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+
+          {/* ── Categories ─────────────────────────────────────── */}
+          {categories.length > 0 ? (
             <section>
-              <SectionHeader
-                title="Browse categories"
+              <SectionTitle
+                title="Browse by industry"
                 sub={
                   category
-                    ? `Filtered by ${category}`
-                    : `${businesses.length} business${businesses.length === 1 ? "" : "es"} on Unikbiz`
+                    ? `Showing ${category}`
+                    : `${businesses.length} business${businesses.length === 1 ? "" : "es"} across industries`
                 }
               />
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+
+              {/* Mobile: horizontal snap rail · Tablet+: dense grid */}
+              <div className="scroll-rail -mx-1 flex gap-2 px-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-2.5 sm:overflow-visible sm:px-0 md:grid-cols-4">
                 {categories.map((c) => {
                   const Icon = c.icon;
                   const on = category === c.label;
@@ -311,17 +469,26 @@ export function ExploreScreen() {
                         setQuery("");
                       }}
                       className={cn(
-                        "card card-hover flex flex-col items-start gap-2.5 p-3.5 text-left",
-                        on && "ring-2 ring-brand/40",
+                        "flex w-[9.5rem] shrink-0 items-center gap-2.5 rounded-2xl border p-3 text-left transition sm:w-auto",
+                        on
+                          ? "border-brand/35 bg-brand/[0.06] shadow-soft ring-1 ring-brand/20"
+                          : "border-line bg-card hover:border-line-strong hover:shadow-soft",
                       )}
                     >
-                      <span className={cn("flex size-9 items-center justify-center rounded-xl", c.cls)}>
-                        <Icon className="size-4.5" />
+                      <span
+                        className={cn(
+                          "flex size-9 shrink-0 items-center justify-center rounded-xl",
+                          c.cls,
+                        )}
+                      >
+                        <Icon className="size-4" />
                       </span>
-                      <span>
-                        <span className="block text-[13px] leading-tight font-bold">{c.label}</span>
-                        <span className="text-[11px] text-ink-3">
-                          {formatCount(c.count)} business{c.count === 1 ? "" : "es"}
+                      <span className="min-w-0">
+                        <span className="block truncate text-[12.5px] font-extrabold leading-tight text-ink">
+                          {c.label}
+                        </span>
+                        <span className="text-[11px] font-medium text-ink-3">
+                          {formatCount(c.count)}
                         </span>
                       </span>
                     </button>
@@ -329,45 +496,55 @@ export function ExploreScreen() {
                 })}
               </div>
             </section>
-          )}
+          ) : null}
 
+          {/* ── Businesses ─────────────────────────────────────── */}
           <section>
-            <SectionHeader
-              title={q || category ? "Matching businesses" : "Businesses to watch"}
+            <SectionTitle
+              title={isSearching ? "Matching businesses" : "Businesses to watch"}
               sub={
-                q || category
+                isSearching
                   ? `${shownBusinesses.length} result${shownBusinesses.length === 1 ? "" : "s"}`
                   : live
                     ? "Verified, responsive and growing"
                     : "Loading…"
               }
-              href={q || category ? undefined : "/directory"}
+              href={isSearching ? undefined : "/directory"}
             />
             {shownBusinesses.length === 0 ? (
               <EmptyState
-                title={q || category ? "No businesses match" : "No businesses yet"}
+                icon={Building2}
+                title={isSearching ? "No businesses match" : "No businesses yet"}
                 description={
-                  q || category
-                    ? "Try another category or city."
+                  isSearching
+                    ? "Try another category, city or keyword."
                     : live
-                      ? "Businesses will show here once they exist."
+                      ? "Businesses will show here once they join."
                       : "Connecting…"
+                }
+                action={
+                  isSearching ? (
+                    <button type="button" className={btn("outline", "sm")} onClick={clearAll}>
+                      Clear filters
+                    </button>
+                  ) : undefined
                 }
               />
             ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid auto-rows-fr gap-3 sm:grid-cols-2 sm:gap-3.5">
                 {shownBusinesses.map((b) => (
-                  <BusinessCard key={b.id} business={b} />
+                  <BusinessCard key={b.id || b.slug || b.name} business={b} />
                 ))}
               </div>
             )}
           </section>
 
+          {/* ── Communities ────────────────────────────────────── */}
           <section>
-            <SectionHeader
-              title="Communities for you"
+            <SectionTitle
+              title={isSearching ? "Matching communities" : "Communities for you"}
               sub={
-                q || category
+                isSearching
                   ? `${shownCommunities.length} match${shownCommunities.length === 1 ? "" : "es"}`
                   : "Knowledge, networking and trade"
               }
@@ -375,64 +552,102 @@ export function ExploreScreen() {
             />
             {shownCommunities.length === 0 ? (
               <EmptyState
-                title={q || category ? "No communities match" : "No communities yet"}
+                icon={Users}
+                title={isSearching ? "No communities match" : "No communities yet"}
                 description={
-                  q || category
+                  isSearching
                     ? "Try another search."
                     : live
-                      ? "Create or join a community from the Communities page."
+                      ? "Create or join a community from Communities."
                       : "Loading communities…"
                 }
               />
             ) : (
-              <div className="card divide-y divide-line">
-                {shownCommunities.map((c) => (
-                  <CommunityRow key={c.id} community={c} action={<OpenOrJoinButton id={c.id} />} />
-                ))}
-              </div>
+              <>
+                {/* Mobile: compact rows · md+: visual cards */}
+                <div className="card divide-y divide-line md:hidden">
+                  {shownCommunities.map((c) => (
+                    <CommunityRow
+                      key={c.id}
+                      community={c}
+                      action={<OpenOrJoinButton id={c.id} />}
+                    />
+                  ))}
+                </div>
+                <div className="hidden auto-rows-fr gap-3 md:grid md:grid-cols-2 lg:grid-cols-3">
+                  {shownCommunities.map((c) => (
+                    <CommunityCard
+                      key={c.id}
+                      community={c}
+                      action={<OpenOrJoinButton id={c.id} />}
+                    />
+                  ))}
+                </div>
+              </>
             )}
           </section>
 
+          {/* ── People ─────────────────────────────────────────── */}
           <section>
-            <SectionHeader
-              title="People to connect"
+            <SectionTitle
+              title={isSearching ? "Matching people" : "People to connect"}
               sub={
-                q || category
+                isSearching
                   ? `${shownPeople.length} match${shownPeople.length === 1 ? "" : "es"}`
-                  : "Quality over quantity — relevant, verified operators"
+                  : "Operators, founders and partners near your trade"
               }
             />
             {searchingPeople && q.length >= 2 ? (
-              <p className="py-6 text-center text-[13px] text-ink-3">Searching people…</p>
+              <div className="flex items-center justify-center gap-2 rounded-2xl border border-dashed border-line py-10 text-[13px] text-ink-3">
+                <Loader2 className="size-4 animate-spin" /> Searching people…
+              </div>
             ) : shownPeople.length === 0 ? (
               <EmptyState
-                title={q || category ? "No people match" : "No people to suggest yet"}
+                icon={Sparkles}
+                title={isSearching ? "No people match" : "No people to suggest yet"}
                 description={
-                  q || category
+                  isSearching
                     ? "Try another name, company or city."
                     : live
-                      ? "Profiles from the network will appear here as members join."
+                      ? "Profiles appear as members join the network."
                       : "Loading people…"
                 }
               />
             ) : (
-              <div className="grid gap-3 sm:grid-cols-3">
-                {shownPeople.map((p) => (
-                  <PersonCard key={`${p.name}-${p.company}-${p.city}`} person={p} />
-                ))}
-              </div>
+              <>
+                {/* Mobile: horizontal snap · sm+: grid */}
+                <div className="scroll-rail -mx-1 flex gap-2.5 px-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-3 sm:overflow-visible sm:px-0 md:grid-cols-3 lg:grid-cols-4">
+                  {shownPeople.map((p) => (
+                    <div
+                      key={`${p.name}-${p.company}-${p.city}-${p.id ?? ""}`}
+                      className="w-[11.5rem] shrink-0 sm:w-auto"
+                    >
+                      <PersonCard person={p} />
+                    </div>
+                  ))}
+                </div>
+              </>
             )}
           </section>
 
-          {!live && businesses.length === 0 && communities.length === 0 && (
+          {!live && businesses.length === 0 && communities.length === 0 ? (
             <EmptyState
               icon={Building2}
               title="Waiting for live data"
               description="Businesses, communities, and people from the live network."
             />
-          )}
+          ) : null}
         </>
       )}
     </div>
+  );
+}
+
+function StatPill({ label, value }: { label: string; value: number }) {
+  return (
+    <p className="inline-flex items-baseline gap-1 text-[12px] font-semibold text-ink-2">
+      <span className="tabular-nums text-ink">{formatCount(value)}</span>
+      <span className="text-ink-3">{label}</span>
+    </p>
   );
 }

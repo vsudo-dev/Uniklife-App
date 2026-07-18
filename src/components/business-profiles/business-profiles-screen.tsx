@@ -240,7 +240,7 @@ export function BusinessProfilesScreen() {
             <h2 className="text-[14px] font-bold tracking-tight">Additional businesses</h2>
             <p className="mt-0.5 text-[12px] text-ink-3">Admin-configurable pricing</p>
           </div>
-          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 sm:pb-0 [&::-webkit-scrollbar]:hidden">
+          <div className="scroll-rail -mx-1 flex gap-2 px-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0">
             {addons.map((a) => (
               <div
                 key={a.id}

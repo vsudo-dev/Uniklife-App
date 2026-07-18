@@ -1595,6 +1595,16 @@ export async function submitCreate(payload: CreatePayload): Promise<void> {
     }
     const mode = payload.mode || "In-person";
     const title = payload.title?.trim() || "New business event";
+    let startsAt: string | undefined;
+    if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
+      const t = (payload.time || "10:00").trim().slice(0, 5);
+      const d = new Date(`${raw.slice(0, 10)}T${/^\d{1,2}:\d{2}$/.test(t) ? t : "10:00"}:00`);
+      if (!Number.isNaN(d.getTime())) {
+        startsAt = d.toISOString();
+        day = String(d.getDate()).padStart(2, "0");
+        month = d.toLocaleString("en-US", { month: "short" });
+      }
+    }
     const optimistic: EventItem = {
       id: localId,
       day,
@@ -1614,6 +1624,7 @@ export async function submitCreate(payload: CreatePayload): Promise<void> {
       seatsLeft: payload.capacity?.trim() || undefined,
       category: payload.category?.trim() || "Meetup",
       about: payload.about?.trim() || payload.text?.trim() || undefined,
+      startsAt,
     };
     set((s) => ({
       ...s,
@@ -2586,7 +2597,12 @@ export async function setEventRsvp(
     toast("Sign in to RSVP for events", "info");
     return;
   }
+  if (!id) {
+    toast("Event is still loading — try again", "info");
+    return;
+  }
   const wasGoing = !!state.registered[id];
+  const wasInterested = !!state.eventInterested[id];
   const nowGoing = status === "going";
 
   set((s) => ({
@@ -2615,12 +2631,35 @@ export async function setEventRsvp(
   else if (status === "interested") toast("Marked as interested", "info");
   else toast("RSVP cleared", "info");
 
+  // Local/optimistic ids (non-uuid) stay client-only until create sync finishes.
+  if (!UUID_RE.test(id)) return;
+
   try {
     const { setEventRsvpRemote } = await import("./events");
     const { error } = await setEventRsvpRemote(id, status);
-    if (error) toast(error, "danger");
+    if (error) {
+      // Roll back optimistic RSVP + count so UI matches server.
+      set((s) => ({
+        ...s,
+        registered: { ...s.registered, [id]: wasGoing },
+        eventInterested: { ...s.eventInterested, [id]: wasInterested },
+        events: s.events.map((e) => {
+          if (e.id !== id || wasGoing === nowGoing) return e;
+          const prev =
+            e.attendeeCount ??
+            (Number(String(e.attendees).replace(/,/g, "")) || 0);
+          const n = Math.max(0, prev + (wasGoing ? 1 : -1));
+          return {
+            ...e,
+            attendeeCount: n,
+            attendees: n.toLocaleString("en-IN"),
+          };
+        }),
+      }));
+      toast(error, "danger");
+    }
   } catch {
-    /* offline */
+    /* offline — keep optimistic state */
   }
 }
 

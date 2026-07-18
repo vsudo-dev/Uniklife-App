@@ -21,6 +21,7 @@ import { Chip } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Tabs } from "@/components/ui/tabs";
+import { noticeActionHref, noticeHref } from "@/lib/notice-links";
 import { type Notice as MockNotice, type NoticeAction, type NoticeType } from "@/lib/mock";
 import {
   acceptConnectionRequest,
@@ -29,7 +30,7 @@ import {
   markAllNoticesRead,
   markNoticeRead,
   snoozeNotice,
-  toast,
+  startChatWith,
   useStore,
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -62,7 +63,8 @@ const ACTION_META: Record<NoticeAction, { label: string; variant: Parameters<typ
 
 function NoticeRow({ n }: { n: Notice }) {
   const router = useRouter();
-  const meta = ICON[n.type] ?? ICON.system;
+  const typeKey = (n.type in ICON ? n.type : "system") as NoticeType;
+  const meta = ICON[typeKey] ?? ICON.system;
   const Icon = meta.icon;
   const accent =
     n.priority === "critical"
@@ -71,27 +73,34 @@ function NoticeRow({ n }: { n: Notice }) {
         ? "border-l-warning"
         : "border-l-transparent";
 
+  const dest = noticeHref(n);
+
+  function openNotice(href?: string | null) {
+    markNoticeRead(n.id);
+    const target = (href || dest || "").trim();
+    if (!target || target === "/notifications") return;
+    router.push(target);
+  }
+
   function run(a: NoticeAction) {
-    if (a === "connect" && n.actor) return acceptConnectionRequest(n.id, n.actor);
-    if (a === "decline" && n.actor) return declineConnectionRequest(n.id, n.actor);
-    if (a === "chat") {
+    if (a === "connect" && n.actor) {
+      acceptConnectionRequest(n.id, n.actor);
+      return;
+    }
+    if (a === "decline" && n.actor) {
+      declineConnectionRequest(n.id, n.actor);
+      return;
+    }
+
+    if (a === "chat" || a === "reply") {
       markNoticeRead(n.id);
+      if (n.actor) startChatWith(n.actor);
       router.push("/messages");
       return;
     }
-    markNoticeRead(n.id);
-    toast(
-      a === "pay"
-        ? "Opening secure payment…"
-        : a === "review"
-          ? "Opening…"
-          : a === "quote"
-            ? "Opening quote…"
-            : a === "reply"
-              ? "Opening reply…"
-              : "Opening…",
-      "info",
-    );
+
+    const href = noticeActionHref(n, a);
+    openNotice(href);
   }
 
   return (
@@ -105,8 +114,8 @@ function NoticeRow({ n }: { n: Notice }) {
       <button
         type="button"
         className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", meta.cls)}
-        onClick={() => markNoticeRead(n.id)}
-        aria-label={n.read ? "Notification" : "Mark as read"}
+        onClick={() => openNotice(dest)}
+        aria-label={n.read ? "Open notification" : "Open and mark as read"}
       >
         <Icon className="size-[18px]" strokeWidth={1.9} />
       </button>
@@ -121,13 +130,24 @@ function NoticeRow({ n }: { n: Notice }) {
             {n.priority === "critical" ? "Critical" : "Important"}
           </Chip>
         )}
-        <p className={cn("text-[13px] leading-relaxed", !n.read && "font-medium")}>{n.text}</p>
+        <button
+          type="button"
+          onClick={() => openNotice(dest)}
+          className={cn(
+            "w-full text-left text-[13px] leading-relaxed transition hover:text-brand",
+            !n.read && "font-medium",
+          )}
+        >
+          {n.text}
+        </button>
         <p className="mt-0.5 text-[11px] text-ink-3">{n.time} ago</p>
         {(n.actions?.length || !n.read || (n.type === "connection" && n.actor && !n.read)) && (
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
             {n.actions?.map((a) => {
               const am = ACTION_META[a];
               if (!am) return null;
+              // Decline is handled as a dedicated control for connection requests
+              if (a === "decline") return null;
               return (
                 <button key={a} type="button" onClick={() => run(a)} className={btn(am.variant, "sm")}>
                   {am.label}
@@ -141,6 +161,12 @@ function NoticeRow({ n }: { n: Notice }) {
                 className={btn("outline", "sm")}
               >
                 Decline
+              </button>
+            ) : null}
+            {/* Always offer View when we can resolve a destination and it isn't already an action */}
+            {dest && dest !== "/notifications" && !n.actions?.includes("view") ? (
+              <button type="button" onClick={() => openNotice(dest)} className={btn("soft", "sm")}>
+                View
               </button>
             ) : null}
             {!n.read && (
@@ -199,7 +225,7 @@ export function NotificationsScreen() {
           <h1 className="page-title text-xl">Notifications</h1>
           <p className="page-sub">
             {live
-              ? "Live from your Unikbiz account — dismiss removes them everywhere."
+              ? "Live from your Unikbiz account — tap View to open the related page."
               : "Connecting to live alerts…"}
           </p>
         </div>

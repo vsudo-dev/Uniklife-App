@@ -9,10 +9,8 @@ import {
   BarChart3,
   Briefcase,
   Building2,
-  CalendarDays,
   FileText,
   FolderOpen,
-  GraduationCap,
   Inbox,
   LayoutDashboard,
   Newspaper,
@@ -20,18 +18,16 @@ import {
   PenLine,
   Settings,
   ShoppingBag,
-  Sparkles,
   Star,
-  Store,
   Users,
   UsersRound,
-  Wallet,
   X,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import { planLabel, roleLabel, type MyBusiness } from "@/lib/business-profiles";
 import { cn } from "@/lib/utils";
+import { NavScrollArea } from "@/components/layout/nav-scroll-area";
 import { BusinessSwitcher } from "./business-switcher";
 
 export type BizNavItem = {
@@ -53,7 +49,6 @@ export const BIZ_NAV_GROUPS: { label: string; items: BizNavItem[] }[] = [
   {
     label: "Commerce",
     items: [
-      { id: "marketplace", label: "Marketplace", icon: Store, tab: "marketplace" },
       { id: "catalog", label: "Catalogue", icon: Package, tab: "catalog" },
       { id: "products", label: "Products", icon: ShoppingBag, tab: "products" },
       { id: "services", label: "Services", icon: Briefcase, tab: "services" },
@@ -68,26 +63,17 @@ export const BIZ_NAV_GROUPS: { label: string; items: BizNavItem[] }[] = [
       { id: "crm", label: "CRM & leads", icon: Users, tab: "crm" },
       { id: "followers", label: "Followers", icon: Users, tab: "followers" },
       { id: "reviews", label: "Reviews", icon: Star, tab: "reviews" },
-      { id: "content", label: "Content", icon: Newspaper, tab: "content" },
-      { id: "community", label: "Communities", icon: UsersRound, tab: "community" },
       { id: "team", label: "Team", icon: UsersRound, tab: "team" },
-      { id: "events", label: "Events", icon: CalendarDays, tab: "events" },
-      { id: "learning", label: "Learning", icon: GraduationCap, tab: "learning" },
     ],
   },
   {
     label: "Insights",
-    items: [
-      { id: "analytics", label: "Analytics", icon: BarChart3, tab: "analytics" },
-      { id: "ai", label: "AI Assistant", icon: Sparkles, tab: "ai" },
-    ],
+    items: [{ id: "analytics", label: "Analytics", icon: BarChart3, tab: "analytics" }],
   },
   {
     label: "Account",
     items: [
       { id: "documents", label: "Documents", icon: FolderOpen, tab: "documents" },
-      { id: "subscription", label: "Subscription", icon: Wallet, tab: "subscription" },
-      { id: "billing", label: "Billing", icon: Wallet, tab: "billing" },
       { id: "settings", label: "Settings", icon: Settings, tab: "settings" },
     ],
   },
@@ -202,9 +188,9 @@ export function BusinessSidebar({
           </div>
         </div>
 
-        {/* Nav groups */}
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 py-3 scrollbar-thin">
-          <div className="flex flex-col gap-5">
+        {/* Nav groups — fades + thin track + “More” when more tabs below */}
+        <NavScrollArea contentClassName="px-2.5 py-3">
+          <div className="flex flex-col gap-5 pb-4">
             {BIZ_NAV_GROUPS.map((group) => (
               <div key={group.label}>
                 <p className="mb-1.5 px-2.5 text-[10px] font-bold tracking-[0.08em] text-ink-3 uppercase">
@@ -251,7 +237,7 @@ export function BusinessSidebar({
               </div>
             ))}
           </div>
-        </div>
+        </NavScrollArea>
 
         <div className="shrink-0 border-t border-line p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <Link

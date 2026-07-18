@@ -25,8 +25,7 @@ export function Tabs({
       <div
         role="tablist"
         className={cn(
-          "-mx-1 flex gap-0.5 overflow-x-auto rounded-2xl bg-card-2/80 p-1",
-          "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          "scroll-rail -mx-1 flex gap-0.5 rounded-2xl bg-card-2/80 p-1",
           "touch-manipulation",
         )}
       >
@@ -79,7 +78,7 @@ export function SegmentTabs<T extends string>({
     <div
       role="tablist"
       className={cn(
-        "-mx-1 flex gap-0.5 overflow-x-auto rounded-full bg-card-2/80 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        "scroll-rail -mx-1 flex gap-0.5 rounded-full bg-card-2/80 p-1",
         className,
       )}
     >

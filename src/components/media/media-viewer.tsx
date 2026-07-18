@@ -705,7 +705,7 @@ export function MediaViewer() {
 
           {/* Non-post media: only dots / empty */}
           {!hasPost && multi && (
-            <div className="pointer-events-auto mx-auto flex max-w-sm justify-center gap-1.5 overflow-x-auto">
+            <div className="scroll-rail pointer-events-auto mx-auto flex max-w-sm justify-center gap-1.5">
               {items.map((it, i) => (
                 <button
                   key={it.id || i}

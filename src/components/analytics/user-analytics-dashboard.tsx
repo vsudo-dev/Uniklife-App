@@ -334,7 +334,7 @@ export function UserAnalyticsDashboard({
       </div>
 
       {/* Section tabs */}
-      <div className="flex gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="scroll-rail flex gap-1">
         {tabs.map((t) => (
           <button
             key={t.id}

@@ -43,7 +43,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-dvh bg-bg">
       <div className="flex">
         {/* Sidebar */}
-        <aside className="sticky top-0 hidden h-dvh w-[260px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-line px-4 py-5 lg:flex scrollbar-thin">
+        <aside className="scroll-panel scroll-panel-nav sticky top-0 hidden h-dvh w-[260px] shrink-0 flex-col gap-5 border-r border-line px-4 py-5 lg:flex">
           <div className="flex items-center gap-2 px-1">
             <Link href="/home" className="rounded-lg transition hover:opacity-90">
               <Wordmark />
@@ -132,7 +132,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             </button>
           </header>
 
-          <div className="flex gap-1.5 overflow-x-auto border-b border-line px-4 py-2 lg:hidden">
+          <div className="scroll-rail flex gap-1.5 border-b border-line px-4 py-2 lg:hidden">
             {mobileItems.map((item) => {
               const isActive = item.slug === slug;
               const href = item.slug ? `/admin/${item.slug}` : "/admin";

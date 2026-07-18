@@ -21,6 +21,7 @@ import { btn } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { FastLink, useNav } from "./nav-progress";
 import { Logo, Wordmark } from "./logo";
+import { NavScrollArea } from "./nav-scroll-area";
 
 function liveBadge(href: string, unreadMsg: number, unreadNotif: number): number | undefined {
   if (href === "/messages" && unreadMsg > 0) return unreadMsg;
@@ -334,14 +335,9 @@ export function Sidebar() {
         </div>
       )}
 
-      {/* Nav scroll */}
-      <div
-        className={cn(
-          "scroll-panel min-h-0 flex-1",
-          collapsed ? "px-2" : "px-2.5",
-        )}
-      >
-        <div className="pb-4">
+      {/* Nav scroll — fades + thin track + “More” when options continue below */}
+      <NavScrollArea contentClassName={collapsed ? "px-2" : "px-2.5"}>
+        <div className="pb-5">
           {signedIn ? (
             <>
               <Group
@@ -386,7 +382,7 @@ export function Sidebar() {
             />
           )}
         </div>
-      </div>
+      </NavScrollArea>
 
       {/* Footer */}
       <div

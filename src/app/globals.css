@@ -531,6 +531,14 @@ html.ub-standalone .ub-bottom-nav {
   background: var(--rail-bg);
 }
 
+/* Business workspace rail — same fade token for NavScrollArea */
+.ub-biz-sidebar {
+  --rail-bg: var(--card);
+}
+[data-theme="dark"] .ub-biz-sidebar {
+  --rail-bg: var(--card);
+}
+
 /* Messages workspace â€” full-page surface (not an embedded card) */
 .ub-msg-shell {
   background: var(--card);
@@ -1468,16 +1476,85 @@ html.ub-standalone .ub-login-actions {
     opacity: 0.5;
   }
 }
+/* ---------------------------------------------------------------------------
+   Scroll system — Framer / Linear / Figma density
+   - Document: thin soft thumb, no track, no Windows-style chunk
+   - Panels: overlay (invisible at rest, soft on hover)
+   - Horizontal rails: fully hidden (touch / trackpad only)
+--------------------------------------------------------------------------- */
+
+/* Explicit thin bars when you need a visible scroll cue (modals, long forms). */
 .scrollbar-thin {
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--ink-3) 40%, transparent) transparent;
+  scrollbar-color: color-mix(in srgb, var(--ink-3) 36%, transparent) transparent;
+}
+.scrollbar-thin::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.scrollbar-thin::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--ink-3) 32%, transparent);
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--ink-3) 52%, transparent);
+}
+.scrollbar-thin::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
-/* ---------------------------------------------------------------------------
-   Premium panel scroll â€” left/right rails (LinkedIn / Slack density).
-   Overlay-style: almost invisible at rest, soft thumb on hover/focus.
-   Use with overflow-y-auto + overscroll-behavior-contain.
---------------------------------------------------------------------------- */
+/* Fully hide scrollbar (still scrollable) — use on chip rails & carousels. */
+.scroll-hide,
+.scroll-rail {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scroll-hide::-webkit-scrollbar,
+.scroll-rail::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+  background: transparent;
+}
+
+/* Horizontal product rails — swipe / trackpad, no bar chrome. */
+.scroll-rail {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+}
+
+/* Soft side fade so rails feel intentional (Framer-style). */
+.scroll-rail-fade {
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 10px,
+    #000 calc(100% - 14px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 10px,
+    #000 calc(100% - 14px),
+    transparent 100%
+  );
+}
+
+/* Nested panels (sidebar, right rail) — overlay, reveal on hover/focus. */
 .scroll-panel {
   overflow-x: hidden;
   overflow-y: auto;
@@ -1490,15 +1567,20 @@ html.ub-standalone .ub-login-actions {
 .scroll-panel:hover,
 .scroll-panel:focus-within,
 .scroll-panel:active {
-  scrollbar-color: color-mix(in srgb, var(--ink-3) 42%, transparent) transparent;
+  scrollbar-color: color-mix(in srgb, var(--ink-3) 38%, transparent) transparent;
 }
 .scroll-panel::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 4px;
+  height: 4px;
+}
+.scroll-panel::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 .scroll-panel::-webkit-scrollbar-track {
   background: transparent;
-  margin-block: 6px;
+  margin-block: 8px;
 }
 .scroll-panel::-webkit-scrollbar-thumb {
   background-color: transparent;
@@ -1509,19 +1591,55 @@ html.ub-standalone .ub-login-actions {
 }
 .scroll-panel:hover::-webkit-scrollbar-thumb,
 .scroll-panel:focus-within::-webkit-scrollbar-thumb {
-  background-color: color-mix(in srgb, var(--ink-3) 38%, transparent);
+  background-color: color-mix(in srgb, var(--ink-3) 34%, transparent);
 }
 .scroll-panel::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in srgb, var(--ink-3) 55%, transparent);
+  background-color: color-mix(in srgb, var(--ink-3) 52%, transparent);
 }
 .scroll-panel::-webkit-scrollbar-thumb:active {
-  background-color: color-mix(in srgb, var(--ink-2) 70%, transparent);
+  background-color: color-mix(in srgb, var(--ink-2) 62%, transparent);
 }
 .scroll-panel::-webkit-scrollbar-corner {
   background: transparent;
 }
 
-/* Soft top/bottom edge fade while a panel can scroll (always-on mild mask). */
+/*
+ * Nav sidebars (app + business) — Framer / Linear: no bar chrome at all.
+ * Still scrollable via wheel, trackpad, and touch.
+ */
+.scroll-panel-nav,
+.ub-sidebar .scroll-panel,
+.ub-biz-sidebar .scroll-panel {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  scrollbar-color: transparent transparent;
+}
+.scroll-panel-nav::-webkit-scrollbar,
+.ub-sidebar .scroll-panel::-webkit-scrollbar,
+.ub-biz-sidebar .scroll-panel::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+  background: transparent;
+}
+.scroll-panel-nav:hover,
+.scroll-panel-nav:focus-within,
+.ub-sidebar .scroll-panel:hover,
+.ub-sidebar .scroll-panel:focus-within,
+.ub-biz-sidebar .scroll-panel:hover,
+.ub-biz-sidebar .scroll-panel:focus-within {
+  scrollbar-color: transparent transparent;
+}
+.scroll-panel-nav:hover::-webkit-scrollbar-thumb,
+.scroll-panel-nav:focus-within::-webkit-scrollbar-thumb,
+.ub-sidebar .scroll-panel:hover::-webkit-scrollbar-thumb,
+.ub-sidebar .scroll-panel:focus-within::-webkit-scrollbar-thumb,
+.ub-biz-sidebar .scroll-panel:hover::-webkit-scrollbar-thumb,
+.ub-biz-sidebar .scroll-panel:focus-within::-webkit-scrollbar-thumb {
+  background-color: transparent;
+}
+
+/* Soft top/bottom edge fade while a panel can scroll. */
 .scroll-panel-fade {
   mask-image: linear-gradient(
     to bottom,
@@ -1651,28 +1769,51 @@ html.ub-standalone .ub-login-actions {
   }
 }
 
-/* Scrollbars â€” thin, themed, non-intrusive */
+/* Document + default scrollbars — soft overlay, no track, no arrow buttons */
+html {
+  /* Avoid reserved gutter strip that makes layouts look off-center on Windows */
+  scrollbar-gutter: auto;
+}
 * {
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--ink-3) 35%, transparent) transparent;
+  scrollbar-color: color-mix(in srgb, var(--ink-3) 26%, transparent) transparent;
 }
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
-::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--ink-3) 35%, transparent);
-  border-radius: 999px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--ink-3) 55%, transparent);
-  background-clip: padding-box;
-  border: 2px solid transparent;
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--ink-3) 24%, transparent);
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--ink-3) 48%, transparent);
+  background-clip: padding-box;
+  border: 1.5px solid transparent;
+}
+::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in srgb, var(--ink-2) 55%, transparent);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Prefer overlay scrollbars where the platform supports them (macOS-like feel) */
+@supports (scrollbar-width: thin) {
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--ink-3) 28%, transparent) transparent;
+  }
 }
 
 /* ------------------------------ auth motion ------------------------------- */

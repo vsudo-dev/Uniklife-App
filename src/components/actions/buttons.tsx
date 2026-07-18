@@ -296,13 +296,90 @@ export function ConnectionStatusBar({
 
 /**
  * Event RSVP — Interested / Going / clear.
- * Hosts and attendees use the same control; list of people is host/admin-only.
+ * `compact` = single primary CTA for tight cards (no cramped two-button wrap).
+ * `full` = stretch primary on detail / featured rows.
  */
-export function RegisterButton({ id, full }: { id: string; full?: boolean }) {
+export function RegisterButton({
+  id,
+  full,
+  compact,
+}: {
+  id: string;
+  full?: boolean;
+  /** Card-friendly: one primary action + icon secondary */
+  compact?: boolean;
+}) {
   const going = useStore((s) => !!s.registered[id]);
   const interested = useStore((s) => !!s.eventInterested[id]);
 
-  const row = cn("flex items-center gap-1.5", full && "w-full min-w-0");
+  const row = cn(
+    "flex items-center gap-1.5",
+    full && "w-full min-w-0",
+    compact && "w-full min-w-0",
+  );
+
+  /* Compact card control — avoids two wide labels fighting for space */
+  if (compact) {
+    if (going) {
+      return (
+        <div className={row}>
+          <button
+            type="button"
+            onClick={() => void setEventRsvp(id, null)}
+            title="Cancel RSVP"
+            className={btn("soft", "sm", "min-h-9 min-w-0 flex-1")}
+          >
+            <Check className="size-3.5 shrink-0 text-success" />
+            <span className="truncate">You're going</span>
+          </button>
+        </div>
+      );
+    }
+    if (interested) {
+      return (
+        <div className={row}>
+          <button
+            type="button"
+            onClick={() => void setEventRsvp(id, "going")}
+            className={btn("events", "sm", "min-h-9 min-w-0 flex-1")}
+          >
+            <Ticket className="size-3.5 shrink-0" />
+            <span className="truncate">Going</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void setEventRsvp(id, null)}
+            title="Remove interest"
+            aria-label="Remove interest"
+            className={btn("soft", "sm", "min-h-9 shrink-0 px-2.5")}
+          >
+            <Heart className="size-3.5 fill-events text-events" />
+          </button>
+        </div>
+      );
+    }
+    return (
+      <div className={row}>
+        <button
+          type="button"
+          onClick={() => void setEventRsvp(id, "going")}
+          className={btn("events", "sm", "min-h-9 min-w-0 flex-1")}
+        >
+          <Ticket className="size-3.5 shrink-0" />
+          <span className="truncate">Going</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => void setEventRsvp(id, "interested")}
+          title="Mark interested"
+          aria-label="Mark interested"
+          className={btn("outline", "sm", "min-h-9 shrink-0 px-2.5")}
+        >
+          <Heart className="size-3.5" />
+        </button>
+      </div>
+    );
+  }
 
   if (going) {
     return (
@@ -310,15 +387,16 @@ export function RegisterButton({ id, full }: { id: string; full?: boolean }) {
         <button
           type="button"
           onClick={() => void setEventRsvp(id, null)}
-          className={btn("soft", "sm", cn("min-w-0", full && "flex-1"))}
+          title="Cancel RSVP"
+          className={btn("soft", "sm", cn("min-h-9 min-w-0", full && "flex-1"))}
         >
           <Check className="size-3.5 shrink-0 text-success" />
-          <span className="truncate">Going</span>
+          <span className="truncate">You're going</span>
         </button>
         <button
           type="button"
           onClick={() => void setEventRsvp(id, "interested")}
-          className={btn("outline", "sm", "shrink-0")}
+          className={btn("outline", "sm", "min-h-9 shrink-0")}
         >
           Interested
         </button>
@@ -332,7 +410,7 @@ export function RegisterButton({ id, full }: { id: string; full?: boolean }) {
         <button
           type="button"
           onClick={() => void setEventRsvp(id, "going")}
-          className={btn("events", "sm", cn("min-w-0", full && "flex-1"))}
+          className={btn("events", "sm", cn("min-h-9 min-w-0", full && "flex-1"))}
         >
           <Ticket className="size-3.5 shrink-0" />
           <span className="truncate">Going</span>
@@ -340,9 +418,10 @@ export function RegisterButton({ id, full }: { id: string; full?: boolean }) {
         <button
           type="button"
           onClick={() => void setEventRsvp(id, null)}
-          className={btn("soft", "sm", "shrink-0")}
+          title="Remove interest"
+          className={btn("soft", "sm", "min-h-9 shrink-0")}
         >
-          <Heart className="size-3.5 shrink-0 text-events" />
+          <Heart className="size-3.5 shrink-0 fill-events text-events" />
           <span className="truncate">Interested</span>
         </button>
       </div>
@@ -354,7 +433,7 @@ export function RegisterButton({ id, full }: { id: string; full?: boolean }) {
       <button
         type="button"
         onClick={() => void setEventRsvp(id, "going")}
-        className={btn("events", "sm", cn("min-w-0", full && "flex-1"))}
+        className={btn("events", "sm", cn("min-h-9 min-w-0", full && "flex-1"))}
       >
         <Ticket className="size-3.5 shrink-0" />
         <span className="truncate">Going</span>
@@ -362,7 +441,7 @@ export function RegisterButton({ id, full }: { id: string; full?: boolean }) {
       <button
         type="button"
         onClick={() => void setEventRsvp(id, "interested")}
-        className={btn("outline", "sm", "shrink-0")}
+        className={btn("outline", "sm", "min-h-9 shrink-0")}
       >
         <Heart className="size-3.5 shrink-0" />
         <span className="truncate">Interested</span>

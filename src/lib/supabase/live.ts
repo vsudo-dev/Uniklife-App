@@ -133,6 +133,7 @@ function mapProducts(rows: Row[], sellerNames: Map<string, string>): Product[] {
   return rows.map((r, i) => {
     return {
       id: s(r.id), // real Postgres uuid
+      dbId: s(r.id), // enquiry writes key off dbId on every Product shape
       title: s(r.title),
       price: rupees(n(r.price)),
       unit: s(r.unit),
@@ -198,27 +199,67 @@ function mapCourses(rows: Row[]): Course[] {
   });
 }
 
+function normalizeMode(raw: unknown): EventItem["mode"] {
+  const v = s(raw).trim().toLowerCase();
+  if (!v) return "In-person";
+  if (v === "online" || v === "virtual" || v === "webinar" || v.includes("online")) {
+    return "Online";
+  }
+  return "In-person";
+}
+
 function mapEvents(rows: Row[]): EventItem[] {
   // Live cloud rows only — never fill blanks from seed/mock events.
+  // Keep mapping local (avoid live ↔ events circular import crashes).
   return rows.map((r) => {
-    const at = r.starts_at ? new Date(s(r.starts_at)) : null;
+    const startsRaw = r.starts_at ? s(r.starts_at) : "";
+    const at = startsRaw ? new Date(startsRaw) : null;
     const valid = at && !Number.isNaN(at.getTime()) ? at : null;
+    const eventTime = s(r.event_time).trim();
+    const gallery = Array.isArray(r.gallery)
+      ? (r.gallery as { url?: string; label?: string }[])
+          .filter((g) => g && typeof g.url === "string" && g.url)
+          .map((g) => ({
+            url: String(g.url),
+            label: g.label ? String(g.label) : undefined,
+          }))
+      : undefined;
+    const mapPartners = (raw: unknown) =>
+      Array.isArray(raw)
+        ? (raw as Record<string, unknown>[])
+            .filter((p) => p && typeof p.name === "string" && p.name)
+            .map((p) => ({
+              name: String(p.name),
+              tier: p.tier ? String(p.tier) : undefined,
+              blurb: p.blurb ? String(p.blurb) : undefined,
+              logoUrl:
+                p.logo_url || p.logoUrl
+                  ? String(p.logo_url || p.logoUrl)
+                  : undefined,
+              website: p.website ? String(p.website) : undefined,
+            }))
+        : undefined;
+
     return {
       id: s(r.id),
       slug: s(r.slug) || s(r.id),
       day: valid ? String(valid.getDate()).padStart(2, "0") : "—",
       month: valid ? valid.toLocaleString("en-US", { month: "short" }) : "",
-      title: s(r.title),
-      host: s(r.host_name, "Host"),
+      title: s(r.title) || "Untitled event",
+      host: s(r.host_name, "Host") || "Host",
       hostId: s(r.host_id) || undefined,
-      mode: (s(r.mode) || "In-person") as EventItem["mode"],
+      mode: normalizeMode(r.mode),
       city: s(r.city) || undefined,
       attendees: n(r.attendee_count).toLocaleString("en-IN"),
       attendeeCount: n(r.attendee_count),
       time:
-        s(r.event_time) ||
+        eventTime ||
         (valid
-          ? valid.toLocaleString("en-US", { hour: "numeric", minute: "2-digit", hour12: true })
+          ? valid.toLocaleTimeString("en-IN", {
+              hour: "numeric",
+              minute: "2-digit",
+              hour12: true,
+            })
           : undefined),
       timezone: s(r.timezone) || "IST",
       venue: s(r.venue) || undefined,
@@ -227,41 +268,17 @@ function mapEvents(rows: Row[]): EventItem[] {
       seatsLeft: s(r.seats_left) || undefined,
       category: s(r.category) || undefined,
       about: s(r.description) || undefined,
-      startsAt: r.starts_at ? s(r.starts_at) : undefined,
+      startsAt: startsRaw || undefined,
       coverUrl: s(r.cover_url) || undefined,
       logoUrl: s(r.logo_url) || undefined,
-      gallery: Array.isArray(r.gallery)
-        ? (r.gallery as { url?: string; label?: string }[])
-            .filter((g) => g && typeof g.url === "string" && g.url)
-            .map((g) => ({ url: String(g.url), label: g.label ? String(g.label) : undefined }))
-        : undefined,
-      sponsors: Array.isArray(r.sponsors)
-        ? (r.sponsors as Record<string, unknown>[])
-            .filter((p) => p && typeof p.name === "string" && p.name)
-            .map((p) => ({
-              name: String(p.name),
-              tier: p.tier ? String(p.tier) : undefined,
-              blurb: p.blurb ? String(p.blurb) : undefined,
-              logoUrl: p.logo_url || p.logoUrl ? String(p.logo_url || p.logoUrl) : undefined,
-              website: p.website ? String(p.website) : undefined,
-            }))
-        : undefined,
-      partners: Array.isArray(r.partners)
-        ? (r.partners as Record<string, unknown>[])
-            .filter((p) => p && typeof p.name === "string" && p.name)
-            .map((p) => ({
-              name: String(p.name),
-              tier: p.tier ? String(p.tier) : undefined,
-              blurb: p.blurb ? String(p.blurb) : undefined,
-              logoUrl: p.logo_url || p.logoUrl ? String(p.logo_url || p.logoUrl) : undefined,
-              website: p.website ? String(p.website) : undefined,
-            }))
-        : undefined,
+      gallery,
+      sponsors: mapPartners(r.sponsors),
+      partners: mapPartners(r.partners),
       adminStatus:
         r.admin_status === "pending" ||
         r.admin_status === "suspended" ||
         r.admin_status === "rejected"
-          ? r.admin_status
+          ? (r.admin_status as EventItem["adminStatus"])
           : "active",
       adminNote: s(r.admin_note) || undefined,
     };
@@ -479,15 +496,21 @@ function mapNotices(rows: Row[]): StoreNotice[] {
     const actions = (Array.isArray(r.actions) ? r.actions : []).filter(
       (a): a is NonNullable<Notice["actions"]>[number] => typeof a === "string",
     );
+    const actorId =
+      s(r.actor_id) || (actor ? s(actor.id) : "") || undefined;
     return {
       id: s(r.id),
       type: s(r.type, "system") as Notice["type"],
       text: s(r.text),
       time: relTime(s(r.created_at)),
       actor: actor ? s(actor.name) || undefined : undefined,
+      actorId: actorId || undefined,
+      actorHandle: actor ? s(actor.handle) || undefined : undefined,
       actions: actions.length ? actions : undefined,
       priority: (s(r.priority) || undefined) as Notice["priority"],
       count: typeof r.count === "number" ? r.count : undefined,
+      entityType: s(r.entity_type) || undefined,
+      entityId: s(r.entity_id) || undefined,
       read: r.read === true,
     };
   });
@@ -542,7 +565,21 @@ async function doRefetchAll(): Promise<boolean> {
           return sb.from("communities").select("*").order("created_at", { ascending: true }).limit(INITIAL_LIMITS.communities);
         }),
       sb.from("courses").select("*").order("created_at", { ascending: true }).limit(INITIAL_LIMITS.courses),
-      sb.from("events").select("*").is("deleted_at", null).order("starts_at", { ascending: true }).limit(INITIAL_LIMITS.events),
+      sb
+        .from("events")
+        .select("*")
+        .is("deleted_at", null)
+        .order("starts_at", { ascending: true })
+        .limit(INITIAL_LIMITS.events)
+        .then(async (res) => {
+          // Fallback if soft-delete column / filter isn't available yet
+          if (!res.error) return res;
+          return sb
+            .from("events")
+            .select("*")
+            .order("starts_at", { ascending: true })
+            .limit(INITIAL_LIMITS.events);
+        }),
       sb.from("rfqs").select("*").order("created_at", { ascending: true }).limit(INITIAL_LIMITS.rfqs),
       sb
         .from("posts")
@@ -564,7 +601,9 @@ async function doRefetchAll(): Promise<boolean> {
       userId
         ? sb
             .from("notifications")
-            .select("*, actor:profiles!notifications_actor_id_fkey(name)")
+            .select(
+              "*, actor:profiles!notifications_actor_id_fkey(id, name, handle)",
+            )
             .eq("user_id", userId)
             .order("created_at", { ascending: false })
             .limit(INITIAL_LIMITS.notifications)

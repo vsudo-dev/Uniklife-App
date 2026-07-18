@@ -476,7 +476,7 @@ export function CommandPalette() {
         </div>
 
         {q && (
-          <div className="flex gap-1 overflow-x-auto border-b border-line px-2 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="scroll-rail flex gap-1 border-b border-line px-2 py-2">
             {CATEGORIES.map((c) => {
               const count =
                 c === "All"

@@ -1,44 +1,36 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { RfqStudio } from "@/components/market/rfq-studio";
-import { EnquiriesPanel } from "@/components/business-profiles/enquiries-panel";
-import { CataloguePanel } from "@/components/business-profiles/catalogue-panel";
+import { Suspense, lazy, useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   Building2,
   ExternalLink,
+  Inbox,
+  LayoutDashboard,
   Loader2,
   Menu,
   Package,
   PenLine,
   Plus,
   Star,
+  Users,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip, Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Switch } from "@/components/ui/switch";
-import { ProductCard } from "@/components/market/market-cards";
-import { MarketplaceScreen } from "@/components/market/marketplace-screen";
 import { BusinessHoursEditor } from "@/components/business/business-hours-editor";
 import { BusinessLocationPicker } from "@/components/business/business-location-picker";
 import { PhotoSlot } from "@/components/media/photo-slot";
 import { PostCard } from "@/components/feed/post-card";
 import { UsernameField } from "@/components/ui/username-field";
 import {
-  AiSection,
-  CommunitySection,
-  ContentSection,
   DocumentsSection,
-  EventsSection,
   FollowersSection,
   LeadsSection,
-  LearningSection,
   ReviewsSection,
-  SubscriptionSection,
   TeamSection,
 } from "@/components/crm/sections";
 import {
@@ -54,26 +46,39 @@ import { checkBusinessSlugAvailable, suggestUsername } from "@/lib/usernames";
 import {
   computeBusinessMetrics,
   openComposer,
-  productLiveRating,
   toast,
   updateUserBusiness,
   useStore,
   type UserBusiness,
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { BusinessSidebar } from "./business-sidebar";
+import { BusinessSidebar, workspaceHref } from "./business-sidebar";
+import { CataloguePanel } from "@/components/business-profiles/catalogue-panel";
+import { EnquiriesPanel } from "@/components/business-profiles/enquiries-panel";
+
+/* Heavy panels load on demand — keeps first paint light */
+const RfqStudio = lazy(() =>
+  import("@/components/market/rfq-studio").then((m) => ({ default: m.RfqStudio })),
+);
+
+const MOBILE_TABS = [
+  { id: "dashboard", label: "Home", icon: LayoutDashboard, tab: undefined as string | undefined },
+  { id: "catalog", label: "Catalogue", icon: Package, tab: "catalog" },
+  { id: "enquiries", label: "Inbox", icon: Inbox, tab: "enquiries" },
+  { id: "crm", label: "CRM", icon: Users, tab: "crm" },
+] as const;
 
 export function BusinessWorkspace({ slug }: { slug: string }) {
   const search = useSearchParams();
   const tab = search.get("tab") || "dashboard";
   const authUser = useStore((s) => s.authUser);
-  // Instant paint from store — never block the whole shell on network
   const [business, setBusiness] = useState<MyBusiness | null>(() =>
     peekMyBusinessFromStore(slug, authUser?.id),
   );
   const [loading, setLoading] = useState(() => !peekMyBusinessFromStore(slug, authUser?.id));
   const [refreshing, setRefreshing] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
+  const [, startTransition] = useTransition();
 
   useEffect(() => {
     let active = true;
@@ -81,7 +86,7 @@ export function BusinessWorkspace({ slug }: { slug: string }) {
     if (peek) {
       setBusiness(peek);
       setLoading(false);
-    } else if (!business) {
+    } else {
       setLoading(true);
     }
 
@@ -90,7 +95,9 @@ export function BusinessWorkspace({ slug }: { slug: string }) {
       try {
         const b = await resolveMyBusiness(slug, authUser?.id);
         if (!active) return;
-        setBusiness(b);
+        startTransition(() => {
+          setBusiness(b);
+        });
         if (b) void setActiveBusinessId(b.id, authUser?.id);
       } finally {
         if (active) {
@@ -102,15 +109,12 @@ export function BusinessWorkspace({ slug }: { slug: string }) {
     return () => {
       active = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-resolve on slug / user
   }, [slug, authUser?.id]);
 
-  /* Close drawer when tab/slug changes (navigation) */
   useEffect(() => {
     setNavOpen(false);
   }, [tab, slug]);
 
-  /* Lock body scroll while mobile drawer is open */
   useEffect(() => {
     if (!navOpen) return;
     const prev = document.body.style.overflow;
@@ -121,12 +125,7 @@ export function BusinessWorkspace({ slug }: { slug: string }) {
   }, [navOpen]);
 
   if (loading && !business) {
-    return (
-      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-ink-3">
-        <Loader2 className="size-6 animate-spin text-brand" />
-        <p className="text-[13px] font-semibold">Opening workspace…</p>
-      </div>
-    );
+    return <WorkspaceSkeleton />;
   }
 
   if (!business) {
@@ -145,7 +144,6 @@ export function BusinessWorkspace({ slug }: { slug: string }) {
   }
 
   return (
-    /* Full business chrome — app sidebar/rail hidden by layout on this route */
     <div className="ub-biz-workspace fixed inset-0 z-30 flex bg-bg">
       <BusinessSidebar
         business={business}
@@ -155,7 +153,7 @@ export function BusinessWorkspace({ slug }: { slug: string }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header
           className={cn(
-            "flex h-14 shrink-0 items-center gap-2 border-b border-line bg-card px-3 sm:gap-3 sm:px-5 lg:px-6",
+            "flex h-13 shrink-0 items-center gap-2 border-b border-line bg-card px-2.5 sm:h-14 sm:gap-3 sm:px-5 lg:px-6",
             "pt-[env(safe-area-inset-top)]",
           )}
         >
@@ -169,7 +167,7 @@ export function BusinessWorkspace({ slug }: { slug: string }) {
           </button>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <p className="truncate text-[15px] font-extrabold tracking-tight text-ink">
+              <p className="truncate text-[14px] font-extrabold tracking-tight text-ink sm:text-[15px]">
                 {tabTitle(tab)}
               </p>
               {refreshing ? (
@@ -214,12 +212,107 @@ export function BusinessWorkspace({ slug }: { slug: string }) {
             <Plus className="size-4" />
           </button>
         </header>
-        <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-bg px-3 py-4 sm:px-5 sm:py-5 lg:px-8">
-          <div className="mx-auto w-full max-w-5xl pb-[max(4rem,env(safe-area-inset-bottom))]">
-            <WorkspacePanel tab={tab} business={business} />
+
+        <main
+          className={cn(
+            "min-h-0 flex-1 overflow-y-auto overscroll-contain bg-bg px-3 py-3 sm:px-5 sm:py-5 lg:px-8",
+            /* Room for mobile bottom dock */
+            "pb-[max(5.5rem,calc(4.25rem+env(safe-area-inset-bottom)))] lg:pb-8",
+          )}
+        >
+          <div className="mx-auto w-full max-w-5xl">
+            <Suspense fallback={<PanelSkeleton />}>
+              <WorkspacePanel tab={tab} business={business} />
+            </Suspense>
           </div>
         </main>
+
+        {/* Mobile bottom dock — thumb-friendly primary tabs */}
+        <nav
+          className={cn(
+            "fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card/95 backdrop-blur-md lg:hidden",
+            "pb-[env(safe-area-inset-bottom)]",
+          )}
+          aria-label="Workspace shortcuts"
+        >
+          <div className="mx-auto grid max-w-lg grid-cols-5 gap-0.5 px-1 py-1.5">
+            {MOBILE_TABS.map((t) => {
+              const active = (t.tab || "dashboard") === tab;
+              const Icon = t.icon;
+              return (
+                <Link
+                  key={t.id}
+                  href={workspaceHref(business.slug, t.tab)}
+                  className={cn(
+                    "flex flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] font-bold transition",
+                    active ? "bg-brand/10 text-brand" : "text-ink-3 active:bg-card-2",
+                  )}
+                >
+                  <Icon className="size-5" strokeWidth={active ? 2.25 : 1.9} />
+                  {t.label}
+                </Link>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setNavOpen(true)}
+              className="flex flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] font-bold text-ink-3 active:bg-card-2"
+            >
+              <Menu className="size-5" />
+              More
+            </button>
+          </div>
+        </nav>
       </div>
+    </div>
+  );
+}
+
+function WorkspaceSkeleton() {
+  return (
+    <div className="fixed inset-0 z-30 flex bg-bg">
+      <div className="hidden w-[15.5rem] shrink-0 border-r border-line bg-card p-3 lg:block">
+        <div className="h-10 animate-pulse rounded-xl bg-card-2" />
+        <div className="mt-3 h-20 animate-pulse rounded-2xl bg-card-2" />
+        <div className="mt-5 space-y-2">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div key={i} className="h-9 animate-pulse rounded-xl bg-card-2/80" />
+          ))}
+        </div>
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex h-14 items-center gap-2 border-b border-line px-4">
+          <div className="size-10 animate-pulse rounded-xl bg-card-2 lg:hidden" />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="h-3.5 w-32 animate-pulse rounded bg-card-2" />
+            <div className="h-2.5 w-48 animate-pulse rounded bg-card-2/70" />
+          </div>
+        </div>
+        <div className="flex-1 space-y-3 p-4">
+          <div className="h-36 animate-pulse rounded-2xl bg-card-2" />
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="h-20 animate-pulse rounded-2xl bg-card-2" />
+            ))}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="h-16 animate-pulse rounded-2xl bg-card-2" />
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PanelSkeleton() {
+  return (
+    <div className="space-y-3 animate-pulse">
+      <div className="h-5 w-40 rounded-lg bg-card-2" />
+      <div className="h-3 w-64 rounded bg-card-2/80" />
+      <div className="mt-4 h-28 rounded-2xl bg-card-2" />
+      <div className="h-28 rounded-2xl bg-card-2" />
     </div>
   );
 }
@@ -231,22 +324,15 @@ function tabTitle(tab: string) {
     catalog: "Catalogue",
     products: "Products",
     services: "Services",
-    marketplace: "Marketplace",
     feed: "Business feed",
     crm: "CRM & leads",
     followers: "Followers",
     reviews: "Reviews",
-    content: "Content",
-    community: "Communities",
     team: "Team",
     rfqs: "RFQs & quotes",
-    events: "Events",
-    learning: "Learning",
+    enquiries: "Enquiries",
     analytics: "Analytics",
-    ai: "AI Assistant",
     documents: "Documents",
-    subscription: "Subscription",
-    billing: "Billing",
     settings: "Settings",
   };
   return map[tab] || tab;
@@ -255,30 +341,24 @@ function tabTitle(tab: string) {
 function WorkspacePanel({ tab, business }: { tab: string; business: MyBusiness }) {
   if (tab === "dashboard") return <DashboardPanel business={business} />;
   if (tab === "edit" || tab === "settings") return <EditBusinessPanel />;
-  {/* Catalogue = everything; Products / Services = the two kinds, each shown
-      with the fields that actually apply to it. */}
   if (tab === "catalog") return <CataloguePanel business={business} />;
   if (tab === "products") return <CataloguePanel business={business} kind="product" />;
-  if (tab === "marketplace") return <MarketplacePanel />;
-  if (tab === "feed") return <FeedPanel business={business} />;
-  if (tab === "rfqs") return <RfqStudio />;
-  if (tab === "enquiries") return <EnquiriesPanel business={business} />;
   if (tab === "services") return <CataloguePanel business={business} kind="service" />;
-  /* Business CRM — the real sections (shared with /crm, always in sync). */
+  if (tab === "feed") return <FeedPanel business={business} />;
+  if (tab === "rfqs")
+    return (
+      <Suspense fallback={<PanelSkeleton />}>
+        <RfqStudio />
+      </Suspense>
+    );
+  if (tab === "enquiries") return <EnquiriesPanel business={business} />;
   if (tab === "crm") return <LeadsSection />;
   if (tab === "followers") return <FollowersSection />;
   if (tab === "reviews") return <ReviewsSection />;
-  if (tab === "content") return <ContentSection />;
-  if (tab === "community") return <CommunitySection />;
   if (tab === "team") return <TeamSection />;
-  if (tab === "events") return <EventsSection />;
-  if (tab === "learning") return <LearningSection />;
-  if (tab === "ai") return <AiSection />;
   if (tab === "documents") return <DocumentsSection />;
-  if (tab === "subscription") return <SubscriptionSection />;
-  if (tab === "billing" || tab === "analytics") {
-    return <ModulePanel tab={tab} business={business} />;
-  }
+  if (tab === "analytics") return <ModulePanel tab={tab} business={business} />;
+  // Removed tabs fall through to dashboard if hit via old URL.
   return <DashboardPanel business={business} />;
 }
 
@@ -433,13 +513,6 @@ function DashboardPanel({ business }: { business: MyBusiness }) {
             cls="bg-brand/10 text-brand"
           />
           <QuickCard
-            title="Marketplace"
-            sub="RFQs & discovery"
-            href={`/businesses/${business.slug}/workspace?tab=marketplace`}
-            icon={<Building2 className="size-4" />}
-            cls="bg-brand/10 text-brand"
-          />
-          <QuickCard
             title="RFQs & quotes"
             sub="Respond to buyers"
             href={`/businesses/${business.slug}/workspace?tab=rfqs`}
@@ -451,6 +524,13 @@ function DashboardPanel({ business }: { business: MyBusiness }) {
             sub="Logo, hours, GST, map"
             href={`/businesses/${business.slug}/workspace?tab=edit`}
             icon={<PenLine className="size-4" />}
+            cls="bg-brand/10 text-brand"
+          />
+          <QuickCard
+            title="Team"
+            sub="Roles & access"
+            href={`/businesses/${business.slug}/workspace?tab=team`}
+            icon={<Building2 className="size-4" />}
             cls="bg-brand/10 text-brand"
           />
         </div>
@@ -693,22 +773,6 @@ function EditBusinessPanel() {
   );
 }
 
-/* ============================== Catalogue ============================== */
-
-function MarketplacePanel() {
-  return (
-    <div className="space-y-3">
-      <div>
-        <h2 className="text-[16px] font-extrabold tracking-tight">Marketplace</h2>
-        <p className="text-[12px] text-ink-3">
-          Full marketplace inside this business workspace — products, suppliers, RFQs.
-        </p>
-      </div>
-      <MarketplaceScreen />
-    </div>
-  );
-}
-
 /* ============================== Feed ============================== */
 
 function FeedPanel({ business }: { business: MyBusiness }) {
@@ -756,45 +820,14 @@ function FeedPanel({ business }: { business: MyBusiness }) {
 /* ============================== Other modules ============================== */
 
 function ModulePanel({ tab, business }: { tab: string; business: MyBusiness }) {
-  const copy: Record<string, { title: string; body: string; cta?: { label: string; href?: string; action?: () => void } }> = {
-    crm: {
-      title: "CRM & leads",
-      body: "Leads, contacts, customers, deals and tasks for this business. Pipeline tools expand here.",
-      cta: { label: "Post a requirement", action: () => openComposer("requirement") },
-    },
-    team: {
-      title: "Team",
-      body: "Invite owner, admin, manager, sales, marketing, finance, support and custom roles to this business.",
-    },
-    subscription: {
-      title: "Subscription",
-      body: `${planLabel(business.planKey)} for this business — storage, AI credits, team and catalogue limits are independent of your personal plan.`,
-      cta: { label: "View pricing", href: "/pricing" },
-    },
-    billing: {
-      title: "Billing",
-      body: "Invoices and payment methods. Managed under account billing for now.",
-      cta: { label: "Open billing", href: "/settings/billing" },
-    },
+  const copy: Record<
+    string,
+    { title: string; body: string; cta?: { label: string; href?: string; action?: () => void } }
+  > = {
     analytics: {
       title: "Analytics",
       body: "Followers, fans, orders, revenue and growth for this business.",
       cta: { label: "Open analytics", href: "/analytics" },
-    },
-    ai: {
-      title: "AI Assistant",
-      body: "Business copilot for sales, catalogue and ops — opens Unik AI in business context.",
-      cta: { label: "Open Unik AI", href: "/ai" },
-    },
-    events: {
-      title: "Events",
-      body: "Host and manage events as this business.",
-      cta: { label: "Browse events", href: "/events" },
-    },
-    learning: {
-      title: "Learning",
-      body: "Courses and training for your team.",
-      cta: { label: "Open learning", href: "/learning" },
     },
   };
   const m = copy[tab] || { title: tab, body: "Module for this business." };

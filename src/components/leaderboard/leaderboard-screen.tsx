@@ -305,7 +305,7 @@ export function LeaderboardScreen() {
         </div>
 
         <div
-          className="flex gap-1.5 overflow-x-auto pb-0.5 scrollbar-thin"
+          className="scroll-rail flex gap-1.5"
           role="tablist"
           aria-label="Leaderboard filters"
         >

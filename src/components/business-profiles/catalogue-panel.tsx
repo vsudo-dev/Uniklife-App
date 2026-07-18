@@ -12,7 +12,7 @@
  * which broke on rename or duplicate names).
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Briefcase, Loader2, Package, Pencil, Plus, Trash2 } from "lucide-react";
 import { Chip } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
@@ -49,12 +49,21 @@ export function CataloguePanel({
   const [editing, setEditing] = useState<Listing | null>(null);
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const hasLoaded = useRef(false);
 
   const load = useCallback(async () => {
-    if (!business.id) return;
-    setLoading(true);
-    setRows(await loadListings(business.id));
-    setLoading(false);
+    if (!business.id) {
+      setLoading(false);
+      return;
+    }
+    // Only block UI on first load — keep previous rows visible when refreshing
+    if (!hasLoaded.current) setLoading(true);
+    try {
+      setRows(await loadListings(business.id));
+      hasLoaded.current = true;
+    } finally {
+      setLoading(false);
+    }
   }, [business.id]);
 
   useEffect(() => {

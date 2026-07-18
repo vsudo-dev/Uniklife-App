@@ -92,7 +92,7 @@ function CompareTable({ items }: { items: Product[] }) {
 
   return (
     <div className="space-y-3">
-      <div className="overflow-x-auto">
+      <div className="scroll-rail">
         <table className="w-full text-left text-xs">
           <thead>
             <tr>

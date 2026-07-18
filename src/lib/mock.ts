@@ -373,10 +373,17 @@ export type Notice = {
   text: string;
   time: string;
   unread?: boolean;
+  /** Display name of the actor (from joined profile). */
   actor?: string;
+  /** Profile uuid of the actor — used for View / profile deep links. */
+  actorId?: string;
+  actorHandle?: string;
   actions?: NoticeAction[];
   priority?: NoticePriority;
   count?: number;
+  /** Target entity for deep links (event, product, post, connection, …). */
+  entityType?: string;
+  entityId?: string;
 };
 
 /** @deprecated Empty — notifications are cloud-only (Supabase). Kept so old imports do not break. */

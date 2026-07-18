@@ -144,7 +144,7 @@ export function Donut({ value, tone = "success", label }: { value: number; tone?
 export function Table({ head, children }: { head: string[]; children: React.ReactNode }) {
   return (
     <div className="card overflow-hidden">
-      <div className="overflow-x-auto">
+      <div className="scrollbar-thin overflow-x-auto">
         <table className="w-full text-left text-[13px]">
           <thead>
             <tr className="border-b border-line">

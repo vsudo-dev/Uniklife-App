@@ -80,27 +80,44 @@ export function eventSlugFromTitle(title: string, suffix?: string): string {
   return `${base || "event"}-${tail}`;
 }
 
+/** Normalize DB / free-text mode into the two UI buckets. */
+export function normalizeEventMode(raw: unknown): EventItem["mode"] {
+  const v = s(raw).trim().toLowerCase();
+  if (!v) return "In-person";
+  if (v === "online" || v === "virtual" || v === "webinar" || v.includes("online")) {
+    return "Online";
+  }
+  return "In-person";
+}
+
 /** Map a DB row → EventItem (id is always the real UUID for registrations). */
 export function mapEventRow(r: Row): EventItem {
-  const at = r.starts_at ? new Date(s(r.starts_at)) : null;
+  const startsRaw = r.starts_at ? s(r.starts_at) : "";
+  const at = startsRaw ? new Date(startsRaw) : null;
   const valid = at && !Number.isNaN(at.getTime()) ? at : null;
   const slug = s(r.slug) || s(r.id);
+  const eventTime = s(r.event_time).trim();
   return {
     id: s(r.id),
     slug,
+    // Local calendar parts so DP badge matches “When” (not UTC day shift)
     day: valid ? String(valid.getDate()).padStart(2, "0") : "—",
     month: valid ? valid.toLocaleString("en-US", { month: "short" }) : "",
-    title: s(r.title),
-    host: s(r.host_name, "Host"),
+    title: s(r.title) || "Untitled event",
+    host: s(r.host_name, "Host") || "Host",
     hostId: s(r.host_id) || undefined,
-    mode: (s(r.mode) || "In-person") as EventItem["mode"],
+    mode: normalizeEventMode(r.mode),
     city: s(r.city) || undefined,
     attendees: n(r.attendee_count).toLocaleString("en-IN"),
     attendeeCount: n(r.attendee_count),
     time:
-      s(r.event_time) ||
+      eventTime ||
       (valid
-        ? valid.toLocaleString("en-US", { hour: "numeric", minute: "2-digit", hour12: true })
+        ? valid.toLocaleTimeString("en-IN", {
+            hour: "numeric",
+            minute: "2-digit",
+            hour12: true,
+          })
         : undefined),
     timezone: s(r.timezone) || "IST",
     venue: s(r.venue) || undefined,
@@ -109,7 +126,7 @@ export function mapEventRow(r: Row): EventItem {
     seatsLeft: s(r.seats_left) || undefined,
     category: s(r.category) || undefined,
     about: s(r.description) || undefined,
-    startsAt: r.starts_at ? s(r.starts_at) : undefined,
+    startsAt: startsRaw || undefined,
     coverUrl: s(r.cover_url) || undefined,
     logoUrl: s(r.logo_url) || undefined,
     gallery: parseGallery(r.gallery),
@@ -417,8 +434,181 @@ export async function setEventAdminStatus(
 }
 
 export function eventPath(event: Pick<EventItem, "id" | "slug" | "title">): string {
-  const slug = event.slug || eventSlugFromTitle(event.title, event.id.slice(0, 8));
+  const id = (event.id || "").trim();
+  const title = (event.title || "").trim() || "event";
+  const slug =
+    (event.slug || "").trim() ||
+    eventSlugFromTitle(title, id ? id.slice(0, 8) : undefined);
   return `/event/${encodeURIComponent(slug)}`;
+}
+
+/* ── Date + countdown helpers ─────────────────────────────────────────────── */
+
+export type EventDateFields = Pick<
+  EventItem,
+  "startsAt" | "day" | "month" | "time" | "timezone"
+>;
+
+/** Parse start instant from startsAt (ISO preferred). */
+export function parseEventStart(event: EventDateFields): Date | null {
+  if (event.startsAt) {
+    const d = new Date(event.startsAt);
+    if (!Number.isNaN(d.getTime())) return d;
+  }
+  return null;
+}
+
+/** Day / month / year for badges — always derived from startsAt when possible. */
+export function eventDateParts(event: EventDateFields): {
+  day: string;
+  month: string;
+  year: string;
+} {
+  const d = parseEventStart(event);
+  if (d) {
+    return {
+      day: String(d.getDate()).padStart(2, "0"),
+      month: d.toLocaleString("en-US", { month: "short" }),
+      year: String(d.getFullYear()),
+    };
+  }
+  const day = (event.day || "").trim();
+  const month = (event.month || "").trim();
+  return {
+    day: day && day !== "—" ? day.padStart(2, "0") : "—",
+    month: month || "—",
+    year: "",
+  };
+}
+
+/** Full human “when” for detail facts (date · time · tz). */
+export function formatEventWhen(event: EventDateFields): string {
+  const d = parseEventStart(event);
+  const tz = (event.timezone || "IST").trim();
+
+  if (d) {
+    const date = d.toLocaleDateString("en-IN", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+    const time =
+      (event.time || "").trim() ||
+      d.toLocaleTimeString("en-IN", {
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      });
+    return [date, time, tz].filter(Boolean).join(" · ");
+  }
+
+  const parts = eventDateParts(event);
+  const dateLabel =
+    parts.day !== "—" && parts.month !== "—"
+      ? `${parts.day} ${parts.month}${parts.year ? ` ${parts.year}` : ""}`
+      : "";
+  const time = (event.time || "").trim();
+  const joined = [dateLabel, time, dateLabel || time ? tz : ""].filter(Boolean).join(" · ");
+  return joined || "Date TBA";
+}
+
+/** Short line for cards: "24 Jul · 10:00 AM". */
+export function formatEventWhenShort(event: EventDateFields): string {
+  const d = parseEventStart(event);
+  if (d) {
+    const date = d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+    const time =
+      (event.time || "").trim() ||
+      d.toLocaleTimeString("en-IN", {
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      });
+    return [date, time].filter(Boolean).join(" · ");
+  }
+  const parts = eventDateParts(event);
+  if (parts.day === "—" && parts.month === "—") {
+    return (event.time || "").trim() || "Date TBA";
+  }
+  return [`${parts.day} ${parts.month}`, event.time].filter(Boolean).join(" · ");
+}
+
+export type EventCountdownStatus = "upcoming" | "live" | "ended" | "tba";
+
+export type EventCountdownState = {
+  status: EventCountdownStatus;
+  totalMs: number;
+  days: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+  /** Short chip label e.g. "3d 4h" or "Happening now" */
+  label: string;
+  /** Longer sentence for detail page */
+  headline: string;
+};
+
+const LIVE_WINDOW_MS = 3 * 60 * 60 * 1000; // treat as live for 3h after start
+
+export function getEventCountdown(
+  startsAt: string | null | undefined,
+  nowMs: number = Date.now(),
+): EventCountdownState {
+  const empty = (status: EventCountdownStatus, label: string, headline: string): EventCountdownState => ({
+    status,
+    totalMs: 0,
+    days: 0,
+    hours: 0,
+    minutes: 0,
+    seconds: 0,
+    label,
+    headline,
+  });
+
+  if (!startsAt) return empty("tba", "Date TBA", "Start date not set yet");
+
+  const start = new Date(startsAt).getTime();
+  if (Number.isNaN(start)) return empty("tba", "Date TBA", "Start date not set yet");
+
+  const diff = start - nowMs;
+
+  if (diff <= 0 && diff > -LIVE_WINDOW_MS) {
+    return empty("live", "Live now", "This event is happening now");
+  }
+  if (diff <= -LIVE_WINDOW_MS) {
+    return empty("ended", "Ended", "This event has ended");
+  }
+
+  const totalMs = diff;
+  const days = Math.floor(diff / 86400000);
+  const hours = Math.floor((diff % 86400000) / 3600000);
+  const minutes = Math.floor((diff % 3600000) / 60000);
+  const seconds = Math.floor((diff % 60000) / 1000);
+
+  let label: string;
+  if (days > 0) label = `${days}d ${hours}h`;
+  else if (hours > 0) label = `${hours}h ${minutes}m`;
+  else if (minutes > 0) label = `${minutes}m ${seconds}s`;
+  else label = `${seconds}s`;
+
+  const headline =
+    days > 0
+      ? `Starts in ${days} day${days === 1 ? "" : "s"} ${hours}h`
+      : hours > 0
+        ? `Starts in ${hours}h ${minutes}m`
+        : `Starts in ${minutes}m ${seconds}s`;
+
+  return {
+    status: "upcoming",
+    totalMs,
+    days,
+    hours,
+    minutes,
+    seconds,
+    label,
+    headline,
+  };
 }
 
 /** Prefer store match by id / slug / title slug. */
@@ -427,17 +617,17 @@ export function findEventLocal(
   events: EventItem[],
 ): EventItem | null {
   const safe = decodeURIComponent(key || "").trim().toLowerCase();
-  if (!safe) return null;
+  if (!safe || !events?.length) return null;
   return (
-    events.find((e) => e.id === key || e.id.toLowerCase() === safe) ||
+    events.find((e) => e.id === key || (e.id || "").toLowerCase() === safe) ||
     events.find((e) => (e.slug || "").toLowerCase() === safe) ||
-    events.find(
-      (e) =>
-        e.title
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-+|-+$/g, "") === safe,
-    ) ||
+    events.find((e) => {
+      const t = (e.title || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      return t === safe;
+    }) ||
     null
   );
 }

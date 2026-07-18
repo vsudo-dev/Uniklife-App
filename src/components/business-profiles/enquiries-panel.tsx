@@ -8,7 +8,7 @@
  * Status writes are RLS-guarded to the business owner/members.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Inbox, Loader2, MessageCircle, Package } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
@@ -57,12 +57,17 @@ export function EnquiriesPanel({ business }: { business: MyBusiness }) {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<FilterId>("new");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const hasLoaded = useRef(false);
 
   const load = useCallback(async () => {
-    if (!business.id) return;
-    setLoading(true);
+    if (!business.id) {
+      setLoading(false);
+      return;
+    }
+    if (!hasLoaded.current) setLoading(true);
     const list = await loadBusinessEnquiries(business.id);
     setRows(list);
+    hasLoaded.current = true;
     setLoading(false);
 
     // Resolve enquirer names + product titles in one round-trip each.

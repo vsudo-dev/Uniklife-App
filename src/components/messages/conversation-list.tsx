@@ -10,6 +10,7 @@ import {
   type ConvState,
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { NavScrollArea } from "@/components/layout/nav-scroll-area";
 
 export type ConvFilter = "all" | "unread" | "online";
 
@@ -145,7 +146,7 @@ export function ConversationList({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 scrollbar-thin">
+      <NavScrollArea contentClassName="px-2 pb-2" showMoreHint={false}>
         {shown.length === 0 ? (
           <div className="flex flex-col items-center px-4 py-14 text-center">
             <span className="mb-3 flex size-14 items-center justify-center rounded-[16px] bg-gradient-to-br from-msg/15 to-brand/10 text-msg shadow-soft ring-1 ring-msg/10">
@@ -181,7 +182,7 @@ export function ConversationList({
             })}
           </div>
         )}
-      </div>
+      </NavScrollArea>
     </div>
   );
 }

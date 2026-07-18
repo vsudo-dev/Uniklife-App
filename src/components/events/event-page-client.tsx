@@ -17,15 +17,21 @@ export function EventPageClient({ slug }: { slug: string }) {
   const key = decodeURIComponent(slug || "").trim();
   const storeEvents = useStore((s) => s.events);
   const fromStore = findEventLocal(key, storeEvents);
+  const fromStoreId = fromStore?.id ?? null;
 
   const [remote, setRemote] = useState<EventItem | null>(null);
-  const [loading, setLoading] = useState(!fromStore);
+  const [loading, setLoading] = useState(!fromStoreId);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (fromStore) {
+    if (fromStoreId) {
       setLoading(false);
       setError(null);
+      return;
+    }
+    if (!key) {
+      setLoading(false);
+      setError("Missing event");
       return;
     }
     let active = true;
@@ -39,7 +45,7 @@ export function EventPageClient({ slug }: { slug: string }) {
     return () => {
       active = false;
     };
-  }, [key, fromStore]);
+  }, [key, fromStoreId]);
 
   // Prefer live store row when available (fresh attendee counts / register state)
   const live =

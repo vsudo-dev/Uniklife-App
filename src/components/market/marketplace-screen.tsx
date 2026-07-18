@@ -1,168 +1,379 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Search, SlidersHorizontal } from "lucide-react";
-import { Chip } from "@/components/ui/badge";
-import { btn } from "@/components/ui/button";
-import { Tabs } from "@/components/ui/tabs";
+import {
+  ClipboardList,
+  Package,
+  Search,
+  Store,
+  Truck,
+  X,
+} from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { BusinessCard, ProductCard, RfqCard } from "@/components/market/market-cards";
+import { btn } from "@/components/ui/button";
 import { openComposer, useStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
 
-const FILTERS = ["All", "Verified only", "Nearby", "Exporters", "Trending"];
+type Tab = "products" | "suppliers" | "rfqs";
+
+const TABS = [
+  { id: "products" as const, label: "Products", icon: Package },
+  { id: "suppliers" as const, label: "Suppliers", icon: Truck },
+  { id: "rfqs" as const, label: "RFQs", icon: ClipboardList },
+];
+
+const PRODUCT_FILTERS = [
+  { id: "All", label: "All" },
+  { id: "Top rated", label: "Top rated" },
+  { id: "Fast reply", label: "Fast reply" },
+] as const;
+
+const SUPPLIER_FILTERS = [
+  { id: "All", label: "All" },
+  { id: "Verified", label: "Verified" },
+  { id: "Top rated", label: "Top rated" },
+  { id: "Exporters", label: "Exporters" },
+] as const;
+
+const SUBTITLE: Record<Tab, string> = {
+  products: "Browse catalogue — request quotes from verified sellers.",
+  suppliers: "Find trusted suppliers by category, city and response time.",
+  rfqs: "Open requirements — send quotes, win business.",
+};
 
 export function MarketplaceScreen() {
   const products = useStore((s) => s.products);
   const businesses = useStore((s) => s.businesses);
   const rfqs = useStore((s) => s.rfqs);
+  const live = useStore((s) => s.live);
+
+  const [tab, setTab] = useState<Tab>("products");
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("All");
+  const [productFilter, setProductFilter] = useState<string>("All");
+  const [supplierFilter, setSupplierFilter] = useState<string>("All");
 
   const q = query.trim().toLowerCase();
 
-  const shownProducts = useMemo(
-    () =>
-      products.filter((p) => {
-        const matchesQuery =
-          !q ||
-          p.title.toLowerCase().includes(q) ||
-          p.seller.toLowerCase().includes(q) ||
-          p.city.toLowerCase().includes(q);
-        return matchesQuery;
-      }),
-    [products, q],
-  );
+  const shownProducts = useMemo(() => {
+    const list = products.filter((p) => {
+      const matchesQuery =
+        !q ||
+        p.title.toLowerCase().includes(q) ||
+        p.seller.toLowerCase().includes(q) ||
+        p.city.toLowerCase().includes(q);
+      const matchesFilter =
+        productFilter === "All" ||
+        (productFilter === "Top rated" && p.rating >= 4) ||
+        (productFilter === "Fast reply" &&
+          /min|h\b|hour|same/i.test(p.response || ""));
+      return matchesQuery && matchesFilter;
+    });
+    return [...list].sort((a, b) => (b.rating || 0) - (a.rating || 0));
+  }, [products, q, productFilter]);
 
-  const shownBusinesses = useMemo(
-    () =>
-      businesses.filter((b) => {
-        const matchesQuery =
-          !q ||
-          b.name.toLowerCase().includes(q) ||
-          b.category.toLowerCase().includes(q) ||
-          b.city.toLowerCase().includes(q);
-        const matchesFilter =
-          filter === "All" ||
-          (filter === "Exporters" && b.exporter) ||
-          (filter === "Verified only" && b.gst) ||
-          filter === "Nearby" ||
-          filter === "Trending";
-        return matchesQuery && matchesFilter;
-      }),
-    [q, filter, businesses],
-  );
+  const shownBusinesses = useMemo(() => {
+    const list = businesses.filter((b) => {
+      const matchesQuery =
+        !q ||
+        b.name.toLowerCase().includes(q) ||
+        (b.category || "").toLowerCase().includes(q) ||
+        (b.city || "").toLowerCase().includes(q) ||
+        (b.blurb || "").toLowerCase().includes(q);
+      const matchesFilter =
+        supplierFilter === "All" ||
+        (supplierFilter === "Verified" && (b.gst || b.verified)) ||
+        (supplierFilter === "Exporters" && b.exporter) ||
+        (supplierFilter === "Top rated" && b.rating >= 4 && b.reviews > 0);
+      return matchesQuery && matchesFilter;
+    });
+    return [...list].sort((a, b) => {
+      const score = (x: typeof a) =>
+        (x.rating || 0) * 20 + (x.reviews || 0) * 2 + (x.gst ? 5 : 0);
+      return score(b) - score(a);
+    });
+  }, [businesses, q, supplierFilter]);
+
+  const shownRfqs = useMemo(() => {
+    if (!q) return rfqs;
+    return rfqs.filter(
+      (r) =>
+        r.title.toLowerCase().includes(q) ||
+        (r.category || "").toLowerCase().includes(q) ||
+        (r.city || "").toLowerCase().includes(q),
+    );
+  }, [rfqs, q]);
+
+  const activeFilter = tab === "products" ? productFilter : tab === "suppliers" ? supplierFilter : "All";
+  const hasFilters = activeFilter !== "All" || query.trim().length > 0;
+
+  function clearFilters() {
+    setQuery("");
+    setProductFilter("All");
+    setSupplierFilter("All");
+  }
+
+  const resultCount =
+    tab === "products"
+      ? shownProducts.length
+      : tab === "suppliers"
+        ? shownBusinesses.length
+        : shownRfqs.length;
+
+  const resultLabel =
+    tab === "products"
+      ? `product${resultCount === 1 ? "" : "s"}`
+      : tab === "suppliers"
+        ? `supplier${resultCount === 1 ? "" : "s"}`
+        : `RFQ${resultCount === 1 ? "" : "s"}`;
 
   return (
-    <div className="space-y-5">
-      {/* Trust before transactions. */}
-      <div className="card relative overflow-hidden bg-gradient-to-br from-market/15 via-transparent to-gold/10 p-5 sm:p-6">
-        <div className="absolute -top-10 -right-10 size-32 rounded-full bg-market/15 blur-3xl" aria-hidden />
-        <div className="relative">
-        <h1 className="page-title text-xl sm:text-2xl">Business Marketplace</h1>
-        <p className="page-sub">
-          Verified suppliers, transparent quotes, response times you can trust.
-        </p>
-        <div className="mt-4 flex gap-2">
-          <div className="relative min-w-0 flex-1">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-3"
-              aria-hidden
-            />
-            <input
-              className="input input-search bg-card shadow-soft"
-              placeholder="Search products, services or suppliers…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              aria-label="Search marketplace"
-            />
+    <div className="ub-marketplace mx-auto max-w-5xl space-y-5">
+      {/* ── Header ─────────────────────────────────────────────── */}
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="flex size-9 items-center justify-center rounded-xl bg-market/15 text-market">
+              <Store className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <h1 className="text-[1.35rem] font-extrabold tracking-tight text-ink sm:text-[1.5rem]">
+                Marketplace
+              </h1>
+              <p className="mt-0.5 text-[12.5px] leading-snug text-ink-3">{SUBTITLE[tab]}</p>
+            </div>
           </div>
-          <button type="button" className={btn("soft", "md", "size-11 shrink-0 !rounded-xl !p-0 bg-card")} aria-label="Filters">
-            <SlidersHorizontal className="size-4" />
-          </button>
         </div>
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {FILTERS.map((f) => (
-            <button key={f} type="button" onClick={() => setFilter(f)}>
-              <Chip
-                className={
-                  filter === f
-                    ? "bg-market font-semibold text-white"
-                    : "bg-card font-semibold text-ink-2 hover:text-ink"
-                }
-              >
-                {f}
-              </Chip>
-            </button>
-          ))}
-        </div>
-        </div>
-      </div>
 
-      <Tabs
-        items={[
-          {
-            id: "products",
-            label: "Products",
-            badge: shownProducts.length,
-            content:
-              shownProducts.length === 0 ? (
-                <EmptyState
-                  title={`No matches for “${query}”`}
-                  description="Try a different product, category or city."
-                />
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                  {shownProducts.map((p) => (
-                    <ProductCard key={p.id} product={p} />
-                  ))}
-                </div>
-              ),
-          },
-          {
-            id: "suppliers",
-            label: "Suppliers",
-            badge: shownBusinesses.length,
-            content:
-              shownBusinesses.length === 0 ? (
-                <EmptyState
-                  title={`No matches for “${query}”`}
-                  description="Try a different product, category or city."
-                />
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {shownBusinesses.map((b) => (
-                    <BusinessCard key={b.id} business={b} />
-                  ))}
-                </div>
-              ),
-          },
-          {
-            id: "rfqs",
-            label: "RFQs",
-            badge: rfqs.length,
-            content: (
-              <div className="space-y-3">
-                <div className="card border-market/25 bg-market/5 p-4">
-                  <p className="text-sm font-bold">Need something made or moved?</p>
-                  <p className="mt-0.5 text-xs text-ink-2">
-                    Post one requirement — verified suppliers respond with quotes. No calls, no spam.
-                  </p>
-                  <button onClick={() => openComposer("requirement")} className={btn("market", "sm", "mt-3")}>
-                    Post a requirement
-                  </button>
-                </div>
-                {rfqs.length === 0 ? (
-                  <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[13px] text-ink-3">
-                    No open requirements yet. Post one to get quotes from verified suppliers.
-                  </p>
-                ) : (
-                  rfqs.map((r) => <RfqCard key={r.id} rfq={r} />)
+        <div
+          role="tablist"
+          aria-label="Marketplace views"
+          className="inline-flex h-10 shrink-0 items-stretch rounded-xl border border-line bg-card p-1 shadow-soft"
+        >
+          {TABS.map((t) => {
+            const Icon = t.icon;
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setTab(t.id)}
+                className={cn(
+                  "inline-flex items-center justify-center gap-1.5 rounded-[10px] px-3.5 text-[12.5px] font-bold transition",
+                  active
+                    ? "bg-market text-white shadow-sm"
+                    : "text-ink-2 hover:bg-card-2 hover:text-ink",
                 )}
-              </div>
-            ),
-          },
-        ]}
-      />
+              >
+                <Icon className="size-3.5 shrink-0" />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </header>
+
+      {/* ── Search + filters ───────────────────────────────────── */}
+      <section className="space-y-3 rounded-2xl border border-line bg-card p-3.5 shadow-soft sm:p-4">
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-3"
+            aria-hidden
+          />
+          <input
+            className={cn(
+              "w-full rounded-xl border border-line bg-bg py-2.5 pr-10 pl-10",
+              "text-[14px] font-medium text-ink outline-none transition",
+              "placeholder:text-ink-3",
+              "focus:border-market/40 focus:ring-4 focus:ring-market/10",
+            )}
+            placeholder={
+              tab === "products"
+                ? "Search products, sellers or cities…"
+                : tab === "suppliers"
+                  ? "Search suppliers by name, category or city…"
+                  : "Search requirements by title or city…"
+            }
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Search marketplace"
+          />
+          {query ? (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              className="absolute top-1/2 right-2.5 flex size-7 -translate-y-1/2 items-center justify-center rounded-lg text-ink-3 transition hover:bg-card-2 hover:text-ink"
+              aria-label="Clear search"
+            >
+              <X className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
+
+        {tab === "products" || tab === "suppliers" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {(tab === "products" ? PRODUCT_FILTERS : SUPPLIER_FILTERS).map((f) => {
+              const active = (tab === "products" ? productFilter : supplierFilter) === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() =>
+                    tab === "products" ? setProductFilter(f.id) : setSupplierFilter(f.id)
+                  }
+                  className={cn(
+                    "inline-flex h-8 items-center rounded-full border px-3 text-[12px] font-bold transition",
+                    active
+                      ? "border-market bg-market text-white shadow-sm"
+                      : "border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
+                  )}
+                >
+                  {f.label}
+                </button>
+              );
+            })}
+            {hasFilters ? (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="ml-auto inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[12px] font-bold text-ink-3 transition hover:text-ink"
+              >
+                <X className="size-3" /> Clear
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3">
+          <p className="text-[12px] font-semibold text-ink-2">
+            <span className="tabular-nums text-ink">{resultCount}</span>
+            {" · "}
+            {resultLabel}
+            {live ? (
+              <span className="ml-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-success">
+                <span className="size-1.5 rounded-full bg-success" /> Live
+              </span>
+            ) : null}
+          </p>
+          {tab === "rfqs" ? (
+            <button
+              type="button"
+              onClick={() => openComposer("requirement")}
+              className="text-[11px] font-bold text-market hover:underline"
+            >
+              Post a requirement →
+            </button>
+          ) : (
+            <p className="text-[11px] font-medium text-ink-3">
+              Verified sellers · transparent quotes
+            </p>
+          )}
+        </div>
+      </section>
+
+      {/* ── Tab content ────────────────────────────────────────── */}
+      {tab === "products" ? (
+        shownProducts.length === 0 ? (
+          <EmptyState
+            icon={Package}
+            title="No products found"
+            description={
+              hasFilters
+                ? "Try clearing search or filters to see more listings."
+                : "Products from verified sellers will show up here."
+            }
+            action={
+              hasFilters ? (
+                <button type="button" className={btn("outline", "sm")} onClick={clearFilters}>
+                  Clear filters
+                </button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <div className="grid auto-rows-fr gap-3.5 sm:grid-cols-2">
+            {shownProducts.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+        )
+      ) : null}
+
+      {tab === "suppliers" ? (
+        shownBusinesses.length === 0 ? (
+          <EmptyState
+            icon={Truck}
+            title="No suppliers found"
+            description={
+              hasFilters
+                ? "Try clearing search or filters to see more listings."
+                : "Verified businesses will appear as suppliers here."
+            }
+            action={
+              hasFilters ? (
+                <button type="button" className={btn("outline", "sm")} onClick={clearFilters}>
+                  Clear filters
+                </button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <div className="grid auto-rows-fr gap-3.5 sm:grid-cols-2">
+            {shownBusinesses.map((b) => (
+              <BusinessCard key={b.id || b.slug || b.name} business={b} />
+            ))}
+          </div>
+        )
+      ) : null}
+
+      {tab === "rfqs" ? (
+        <div className="space-y-3.5">
+          <div className="flex flex-col gap-3 rounded-2xl border border-market/25 bg-market/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-[13px] font-extrabold text-ink">Need something made or moved?</p>
+              <p className="mt-0.5 text-[12px] leading-snug text-ink-2">
+                Post one requirement — verified suppliers respond with quotes. No spam.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => openComposer("requirement")}
+              className={btn("market", "sm", "shrink-0")}
+            >
+              Post a requirement
+            </button>
+          </div>
+
+          {shownRfqs.length === 0 ? (
+            <EmptyState
+              icon={ClipboardList}
+              title={q ? "No matching RFQs" : "No open requirements"}
+              description={
+                q
+                  ? "Try a different search term."
+                  : "Post a requirement to get quotes from verified suppliers."
+              }
+              action={
+                <button
+                  type="button"
+                  className={btn("market", "sm")}
+                  onClick={() => openComposer("requirement")}
+                >
+                  Post a requirement
+                </button>
+              }
+            />
+          ) : (
+            <div className="grid auto-rows-fr gap-3.5 sm:grid-cols-2">
+              {shownRfqs.map((r) => (
+                <RfqCard key={r.id} rfq={r} />
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }
