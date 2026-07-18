@@ -250,6 +250,27 @@ export async function loadMyQuotes(userId: string): Promise<Quote[]> {
   return (data ?? []).map((r) => mapQuote(r as Record<string, unknown>));
 }
 
+export type QuoteWithRfq = Quote & { rfq: Rfq | null };
+
+/**
+ * Quotations this user sent, each joined to the requirement it answers — the
+ * supplier side of the studio. The supplier is the one who does the work, so
+ * this is where Start work / Mark complete belong.
+ */
+export async function loadMyQuotesWithRfq(userId: string): Promise<QuoteWithRfq[]> {
+  if (!supabase || !userId) return [];
+  const quotes = await loadMyQuotes(userId);
+  const ids = [...new Set(quotes.map((q) => q.rfqId).filter(Boolean))] as string[];
+  if (!ids.length) return quotes.map((q) => ({ ...q, rfq: null }));
+  const { data } = await supabase.from("rfqs").select("*").in("id", ids);
+  const map = new Map<string, Rfq>();
+  for (const r of data ?? []) {
+    const row = mapRfq(r as Record<string, unknown>);
+    map.set(row.id, row);
+  }
+  return quotes.map((q) => ({ ...q, rfq: q.rfqId ? (map.get(q.rfqId) ?? null) : null }));
+}
+
 /** Requirements this user posted (buyer view). */
 export async function loadMyRfqs(userId: string): Promise<Rfq[]> {
   if (!supabase || !userId) return [];

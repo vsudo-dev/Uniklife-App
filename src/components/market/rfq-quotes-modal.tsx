@@ -10,7 +10,8 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Clock, FileText, Loader2, Star } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CheckCircle2, FileText, Loader2, MessageCircle, Star } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip } from "@/components/ui/badge";
@@ -45,6 +46,7 @@ export function RfqQuotesModal({
   rfqId: string;
   onChanged?: () => void;
 }) {
+  const router = useRouter();
   const [rfq, setRfq] = useState<Rfq | null>(null);
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [people, setPeople] = useState<Record<string, string>>({});
@@ -134,34 +136,29 @@ export function RfqQuotesModal({
         </div>
       ) : (
         <div className="space-y-4">
-          {/* Stage strip */}
+          {/* Stage strip — the supplier who won runs the work, so the buyer sees
+              progress here (read-only) plus a way into the thread. */}
           {rfq && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card-2 p-3">
-              <Chip className={cn("font-semibold", RFQ_STAGE_CLS[stageNow])}>
-                {RFQ_STAGE_LABEL[stageNow]}
-              </Chip>
-              <div className="flex gap-1.5">
-                {stageNow === "awarded" && (
-                  <button
-                    type="button"
-                    disabled={busy === "in_progress"}
-                    onClick={() => void stage("in_progress")}
-                    className={btn("primary", "sm")}
-                  >
-                    <Clock className="size-3.5" /> Start work
-                  </button>
-                )}
-                {stageNow === "in_progress" && (
-                  <button
-                    type="button"
-                    disabled={busy === "completed"}
-                    onClick={() => void stage("completed")}
-                    className={btn("community", "sm")}
-                  >
-                    <CheckCircle2 className="size-3.5" /> Mark complete
-                  </button>
-                )}
+              <div className="min-w-0">
+                <Chip className={cn("font-semibold", RFQ_STAGE_CLS[stageNow])}>
+                  {RFQ_STAGE_LABEL[stageNow]}
+                </Chip>
+                <p className="mt-1 text-[11px] text-ink-3">
+                  {stageNow === "open"
+                    ? "Accept a quotation to award this requirement."
+                    : stageNow === "awarded"
+                      ? "Awarded — the supplier will start the work."
+                      : stageNow === "in_progress"
+                        ? "The supplier is working on it."
+                        : stageNow === "completed"
+                          ? "Delivered — rate the service below."
+                          : ""}
+                </p>
               </div>
+              <button type="button" onClick={() => router.push("/messages")} className={btn("outline", "sm")}>
+                <MessageCircle className="size-3.5" /> Messages
+              </button>
             </div>
           )}
 

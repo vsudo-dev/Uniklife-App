@@ -16,6 +16,7 @@ import { Chip } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentTabs } from "@/components/ui/tabs";
+import { StatTile } from "@/components/ui/stat-tile";
 import { loadBusinessEnquiries, setEnquiryStatus, type ProductEnquiry } from "@/lib/rfq";
 import type { MyBusiness } from "@/lib/business-profiles";
 import { supabase } from "@/lib/supabase/client";
@@ -118,12 +119,25 @@ export function EnquiriesPanel({ business }: { business: MyBusiness }) {
         <div>
           <h2 className="text-[16px] font-extrabold tracking-tight">Enquiries</h2>
           <p className="text-[12px] text-ink-3">
-            Buyer requests on your products — reply in Messages and move them along
+            Buyer requests on your products and business — reply in Messages and move them along
           </p>
         </div>
         {counts.new > 0 && (
           <Chip className="bg-market/10 font-semibold text-market">{counts.new} new</Chip>
         )}
+      </div>
+
+      {/* Pipeline at a glance */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="card p-3"><StatTile value={counts.all} label="Total" /></div>
+        <div className="card p-3"><StatTile value={counts.new} label="Awaiting reply" /></div>
+        <div className="card p-3"><StatTile value={counts.quoted} label="Quoted" /></div>
+        <div className="card p-3">
+          <StatTile
+            value={counts.all ? `${Math.round(((counts.quoted + counts.closed) / counts.all) * 100)}%` : "—"}
+            label="Worked"
+          />
+        </div>
       </div>
 
       <SegmentTabs

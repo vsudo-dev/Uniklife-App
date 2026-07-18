@@ -1,14 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { RfqQuotesModal } from "@/components/market/rfq-quotes-modal";
+import { RfqStudio } from "@/components/market/rfq-studio";
 import { EnquiriesPanel } from "@/components/business-profiles/enquiries-panel";
-import {
-  loadMyRfqs,
-  RFQ_STAGE_CLS,
-  RFQ_STAGE_LABEL,
-  type Rfq as LiveRfq,
-} from "@/lib/rfq";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -237,7 +231,7 @@ function WorkspacePanel({ tab, business }: { tab: string; business: MyBusiness }
   if (tab === "catalog" || tab === "products") return <CatalogPanel business={business} />;
   if (tab === "marketplace") return <MarketplacePanel />;
   if (tab === "feed") return <FeedPanel business={business} />;
-  if (tab === "rfqs") return <RfqsPanel />;
+  if (tab === "rfqs") return <RfqStudio />;
   if (tab === "enquiries") return <EnquiriesPanel business={business} />;
   if (tab === "services") return <ServicesPanel business={business} />;
   /* Business CRM — the real sections (shared with /crm, always in sync). */
@@ -757,92 +751,6 @@ function FeedPanel({ business }: { business: MyBusiness }) {
   );
 }
 
-/* ============================== RFQs ============================== */
-
-function RfqsPanel() {
-  const authUser = useStore((s) => s.authUser);
-  const [rows, setRows] = useState<LiveRfq[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [openRfq, setOpenRfq] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    if (!authUser?.id) {
-      setRows([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setRows(await loadMyRfqs(authUser.id));
-    setLoading(false);
-  }, [authUser?.id]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-[16px] font-extrabold tracking-tight">My requirements</h2>
-          <p className="text-[12px] text-ink-3">
-            Review quotations, award a supplier, track the work and rate it
-          </p>
-        </div>
-        <button type="button" className={btn("market", "sm")} onClick={() => openComposer("requirement")}>
-          <Plus className="size-3.5" /> Post requirement
-        </button>
-      </div>
-
-      {loading ? (
-        <div className="flex items-center justify-center gap-2 py-10 text-ink-3">
-          <Loader2 className="size-4 animate-spin" />
-          <span className="text-[13px]">Loading…</span>
-        </div>
-      ) : rows.length === 0 ? (
-        <EmptyState
-          title="No requirements yet"
-          description="Post what you need — suppliers send quotations straight to your Messages."
-        />
-      ) : (
-        <div className="card divide-y divide-line">
-          {rows.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => setOpenRfq(r.id)}
-              className="flex w-full flex-wrap items-center justify-between gap-2 p-3.5 text-left transition hover:bg-card-2"
-            >
-              <div className="min-w-0">
-                <p className="truncate text-[13px] font-bold">{r.title}</p>
-                <p className="text-[11px] text-ink-3">
-                  {[r.category, r.city, r.budget].filter(Boolean).join(" · ")}
-                </p>
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <Chip className="bg-market/10 font-semibold text-market">
-                  {r.quoteCount} quote{r.quoteCount === 1 ? "" : "s"}
-                </Chip>
-                <Chip className={cn("font-semibold", RFQ_STAGE_CLS[r.status])}>
-                  {RFQ_STAGE_LABEL[r.status]}
-                </Chip>
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {openRfq && (
-        <RfqQuotesModal
-          open={!!openRfq}
-          onClose={() => setOpenRfq(null)}
-          rfqId={openRfq}
-          onChanged={() => void load()}
-        />
-      )}
-    </div>
-  );
-}
 
 /* ============================== Other modules ============================== */
 
