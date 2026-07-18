@@ -133,8 +133,9 @@ export function ProductCard({ product }: { product: Product }) {
         cta="Request quote"
         quantityDefault={product.moq.replace("MOQ ", "")}
         onSubmit={({ quantity, message }) => {
-          if (isRealId(product.id)) {
-            void createProductEnquiry({ productId: product.id, quantity, message }).then((r) => {
+          // `product.id` is the slug — the row id lives on dbId.
+          if (isRealId(product.dbId)) {
+            void createProductEnquiry({ productId: product.dbId!, quantity, message }).then((r) => {
               if (r.error) return toast(r.error, "danger");
               sendEnquiry(product.seller);
               toast("Enquiry sent — the seller will reply in Messages", "success");
@@ -157,88 +158,110 @@ export function BusinessCard({ business }: { business: Business }) {
     : null;
 
   return (
-    <div className={cn("card card-hover p-4", business.isOwn && "ring-1 ring-brand/30")}>
+    <article
+      className={cn(
+        "card flex h-full flex-col p-4 transition hover:shadow-lift",
+        business.isOwn && "border-brand/25 bg-brand/[0.02] ring-1 ring-brand/20",
+      )}
+    >
+      {/* Header row */}
       <div className="flex items-start gap-3">
         <Avatar name={business.name} src={business.logoUrl} size={48} shape="squircle" />
         <div className="min-w-0 flex-1">
-          <Link href={href} className="flex items-center gap-1 text-sm font-bold hover:text-brand">
-            <span className="truncate">{business.name}</span>
-            {(business.gst || business.verified) && <Verified />}
-          </Link>
-          <p className="truncate text-xs text-ink-3">
-            {business.category || "Business"} · {business.city || "—"}
+          <div className="flex items-start justify-between gap-2">
+            <Link
+              href={href}
+              className="flex min-w-0 items-center gap-1 text-[14px] font-extrabold tracking-tight text-ink hover:text-brand"
+            >
+              <span className="truncate">{business.name}</span>
+              {(business.gst || business.verified) && <Verified className="shrink-0" />}
+            </Link>
+            {business.isOwn ? (
+              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-white">
+                <Star className="size-2.5 fill-current" /> You
+              </span>
+            ) : null}
+          </div>
+          <p className="mt-0.5 truncate text-[12px] font-medium text-ink-3">
+            {business.category || "Business"}
+            {business.city ? ` · ${business.city}` : ""}
           </p>
-          {/* IndiaMART / Justdial rating chip */}
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             {hasRating ? (
-              <span className="inline-flex items-center gap-0.5 rounded-md bg-success px-1.5 py-0.5 text-[11px] font-extrabold text-white">
+              <span className="inline-flex items-center gap-0.5 rounded-md border border-line bg-bg px-1.5 py-0.5 text-[11px] font-extrabold text-ink">
+                <Star className="size-2.5 fill-amber-400 text-amber-400" />
                 {business.rating.toFixed(1)}
-                <Star className="size-2.5 fill-white" />
+                <span className="font-semibold text-ink-3">
+                  ({business.reviews})
+                </span>
               </span>
             ) : (
-              <span className="rounded-md bg-card-2 px-1.5 py-0.5 text-[10px] font-bold text-ink-3">
+              <span className="rounded-md border border-line bg-bg px-1.5 py-0.5 text-[10px] font-bold text-ink-3">
                 New
               </span>
             )}
-            {hasRating && (
-              <span className="text-[11px] font-semibold text-ink-3">
-                {business.reviews} rating{business.reviews === 1 ? "" : "s"}
+            {(business.gst || business.verified) && (
+              <span className="inline-flex items-center gap-0.5 rounded-md bg-success/10 px-1.5 py-0.5 text-[10px] font-bold text-success">
+                <BadgeCheck className="size-2.5" /> GST
+              </span>
+            )}
+            {business.exporter && (
+              <span className="rounded-md bg-brand/10 px-1.5 py-0.5 text-[10px] font-bold text-brand">
+                Exporter
               </span>
             )}
           </div>
         </div>
       </div>
-      <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-ink-2">
+
+      <p className="mt-3 line-clamp-2 min-h-[2.5rem] text-[12.5px] leading-relaxed text-ink-2">
         {business.blurb || "No description yet."}
       </p>
-      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-3">
+
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-ink-3">
         {business.response && business.response !== "—" && (
           <span className="inline-flex items-center gap-0.5">
-            <Clock className="size-3" />
+            <Clock className="size-3 shrink-0" />
             {business.response}
           </span>
         )}
         {business.years > 0 && <span>{business.years} yrs</span>}
         {business.lat !== 0 && business.lng !== 0 && (
-          <span className="inline-flex items-center gap-0.5">
-            <MapPin className="size-3 text-brand" /> Mapped
+          <span className="inline-flex items-center gap-0.5 text-brand">
+            <MapPin className="size-3 shrink-0" /> Mapped
           </span>
         )}
       </div>
-      <div className="mt-2.5 flex flex-wrap gap-1.5">
-        {(business.gst || business.verified) && (
-          <Chip className="bg-success/10 font-semibold text-success">GST verified</Chip>
-        )}
-        {business.exporter && <Chip className="bg-brand/10 font-semibold text-brand">Exporter</Chip>}
-        {business.reviews >= 10 && (
-          <Chip className="bg-gold/10 font-semibold text-gold">Popular</Chip>
-        )}
-      </div>
-      <div className="mt-3 flex gap-2">
-        {!business.isOwn && phoneHref ? (
-          <a href={phoneHref} className={btn("primary", "sm", "flex-1")}>
-            Call
-          </a>
-        ) : (
-          <Link href={href} className={btn("outline", "sm", "flex-1")}>
-            View profile
-          </Link>
-        )}
-        {!business.isOwn ? (
-          <button type="button" onClick={() => setEnquiry(true)} className={btn("soft", "sm", "flex-1")}>
-            Enquire
-          </button>
-        ) : (
-          <Link href="/profile" className={btn("primary", "sm", "flex-1")}>
+
+      {/* Actions — equal height, brand-consistent */}
+      <div className="mt-auto flex items-center gap-2 pt-3.5">
+        <Link href={href} className={btn("outline", "sm", "min-h-9 flex-1")}>
+          View profile
+        </Link>
+        {business.isOwn ? (
+          <Link href="/profile" className={btn("primary", "sm", "min-h-9 flex-1")}>
             Manage
           </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setEnquiry(true)}
+            className={btn("primary", "sm", "min-h-9 flex-1")}
+          >
+            Enquire
+          </button>
         )}
+        {!business.isOwn && phoneHref ? (
+          <a
+            href={phoneHref}
+            className={btn("soft", "sm", "min-h-9 shrink-0 px-3")}
+            aria-label="Call"
+            title="Call"
+          >
+            Call
+          </a>
+        ) : null}
       </div>
-      {!business.isOwn && phoneHref && (
-        <Link href={href} className="mt-2 block text-center text-[11px] font-semibold text-brand hover:underline">
-          View full profile →
-        </Link>
-      )}
 
       <EnquiryModal
         open={enquiry}

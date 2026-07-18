@@ -519,6 +519,13 @@ export const AI_LOAD_STEPS = [
 const STORAGE_KEY = "ub-onboarding-draft";
 const DONE_KEY = "ub-onboarding-done";
 const SKIPPED_KEY = "ub-onboarding-skipped";
+/** Absolute wizard step index where personalization was paused (role=3 … ai=14). */
+const CURSOR_KEY = "ub-onboarding-cursor";
+
+/** First personalization step (role). Account steps = 0–2. */
+export const PERSONALIZE_START_STEP = 3;
+/** Last personalization step (ai). */
+export const PERSONALIZE_END_STEP = 14;
 
 export function saveDraftLocal(d: OnboardingDraft) {
   if (typeof window === "undefined") return;
@@ -548,6 +555,370 @@ export function clearDraftLocal() {
   } catch {
     /* ignore */
   }
+}
+
+/** Remember where the user left personalization so reopen resumes mid-flow. */
+export function savePersonalizeCursorLocal(step: number) {
+  if (typeof window === "undefined") return;
+  try {
+    const clamped = Math.max(
+      PERSONALIZE_START_STEP,
+      Math.min(PERSONALIZE_END_STEP, Math.floor(step)),
+    );
+    window.localStorage.setItem(CURSOR_KEY, String(clamped));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function loadPersonalizeCursorLocal(): number | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(CURSOR_KEY);
+    if (raw == null || raw === "") return null;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return null;
+    return Math.max(
+      PERSONALIZE_START_STEP,
+      Math.min(PERSONALIZE_END_STEP, Math.floor(n)),
+    );
+  } catch {
+    return null;
+  }
+}
+
+export function clearPersonalizeCursorLocal() {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(CURSOR_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Location already known from profile / prior answers — do not re-ask. */
+export function isLocationComplete(d: Partial<OnboardingDraft> | null | undefined): boolean {
+  if (!d) return false;
+  return !!(d.state?.trim() || d.city?.trim());
+}
+
+/** Business/company details already known — do not re-ask. */
+export function isDetailsComplete(d: Partial<OnboardingDraft> | null | undefined): boolean {
+  if (!d) return false;
+  return !!d.company?.trim();
+}
+
+/**
+ * Steps that mirror profile/business fields the user may already have set
+ * elsewhere in the app. When complete, the wizard skips them.
+ */
+export function isProfileSourcedStepComplete(
+  step: number,
+  d: Partial<OnboardingDraft> | null | undefined,
+): boolean {
+  if (step === 7) return isLocationComplete(d); // location
+  if (step === 9) return isDetailsComplete(d); // company details
+  return false;
+}
+
+/**
+ * Walk forward past location & details when those fields are already filled
+ * from profile / business profile. Back navigation still allows editing.
+ */
+export function skipFilledProfileSteps(
+  step: number,
+  d: Partial<OnboardingDraft> | null | undefined,
+  dir: "forward" | "back" = "forward",
+): number {
+  let s = Math.max(PERSONALIZE_START_STEP, Math.min(PERSONALIZE_END_STEP, step));
+  if (dir === "forward") {
+    while (isProfileSourcedStepComplete(s, d) && s < PERSONALIZE_END_STEP) s += 1;
+  }
+  return s;
+}
+
+/**
+ * First incomplete personalize step from draft answers.
+ * Used when no explicit cursor is saved (legacy sessions).
+ * Location/company are treated complete when already on the account.
+ */
+export function inferPersonalizeStepFromDraft(
+  d: Partial<OnboardingDraft> | null | undefined,
+): number {
+  if (!d) return PERSONALIZE_START_STEP;
+  if (!d.role?.trim()) return 3; // role
+  if (!d.lookingFor?.length) return 4; // goals
+  if (!d.interests?.length) return 5; // interests
+  if (!d.industry?.trim()) return 6; // industry
+  if (!isLocationComplete(d)) return 7; // location
+  if (!d.experience?.trim()) return 8; // experience
+  if (!isDetailsComplete(d)) return 9; // details
+  if (!d.expectations?.length) return 10; // expectations
+  if (!d.followedTopics?.length) return 11; // topics
+  // Network steps are optional — if topics exist, resume on businesses unless
+  // the user already advanced past them via cursor.
+  if ((d.followedBusinesses?.length ?? 0) === 0 && (d.followedLeaders?.length ?? 0) === 0) {
+    return 12; // businesses
+  }
+  if ((d.followedLeaders?.length ?? 0) === 0) return 13; // leaders
+  return PERSONALIZE_END_STEP; // ai / finish
+}
+
+/**
+ * Where to open personalization: prefer explicit cursor (where they stopped),
+ * otherwise infer from answers so filled steps are not re-asked from zero.
+ * Always hops past location/details when profile already has them.
+ */
+export function resolvePersonalizeResumeStep(
+  draft?: Partial<OnboardingDraft> | null,
+): number {
+  const d = draft ?? loadDraftLocal();
+  const cursor = loadPersonalizeCursorLocal();
+  const raw = cursor != null ? cursor : inferPersonalizeStepFromDraft(d);
+  return skipFilledProfileSteps(raw, d, "forward");
+}
+
+function firstNonEmpty(...vals: Array<string | null | undefined>): string {
+  for (const v of vals) {
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  return "";
+}
+
+function asStringArray(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((x): x is string => typeof x === "string" && x.trim().length > 0);
+}
+
+/** Split "Surat, Gujarat" style profile city into city + state. */
+export function parseLocationField(
+  cityField?: string | null,
+  stateField?: string | null,
+): { city: string; state: string } {
+  const state = (stateField || "").trim();
+  const raw = (cityField || "").trim();
+  if (!raw) return { city: "", state };
+  if (state) {
+    // City may already be "City, State" — strip trailing state if duplicated.
+    const stripped = raw.replace(new RegExp(`,\\s*${state.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"), "").trim();
+    return { city: stripped || raw, state };
+  }
+  const parts = raw.split(",").map((p) => p.trim()).filter(Boolean);
+  if (parts.length >= 2) {
+    return { city: parts[0]!, state: parts[parts.length - 1]! };
+  }
+  return { city: raw, state: "" };
+}
+
+/**
+ * Prefer non-empty draft answers; fill blanks from account prefill
+ * (profile + business). Never overwrite wizard progress with empties.
+ */
+export function mergeDraftPreferringAnswers(
+  base: OnboardingDraft,
+  prefill: Partial<OnboardingDraft>,
+): OnboardingDraft {
+  const pick = (a: string, b?: string) => (a?.trim() ? a : (b || "").trim() || a);
+  const pickArr = (a: string[], b?: string[]) => (a?.length ? a : b?.length ? b : a);
+  return {
+    ...base,
+    name: pick(base.name, prefill.name),
+    handle: pick(base.handle, prefill.handle),
+    email: pick(base.email, prefill.email),
+    phone: pick(base.phone, prefill.phone),
+    country: pick(base.country, prefill.country) || base.country,
+    dial: pick(base.dial, prefill.dial) || base.dial,
+    role: pick(base.role, prefill.role),
+    lookingFor: pickArr(base.lookingFor, prefill.lookingFor),
+    interests: pickArr(base.interests, prefill.interests),
+    company: pick(base.company, prefill.company),
+    industry: pick(base.industry, prefill.industry),
+    businessCategories: pickArr(base.businessCategories, prefill.businessCategories),
+    products: pickArr(base.products, prefill.products),
+    services: pickArr(base.services, prefill.services),
+    companySize: pick(base.companySize, prefill.companySize),
+    website: pick(base.website, prefill.website),
+    socialLinks: { ...(prefill.socialLinks || {}), ...(base.socialLinks || {}) },
+    experience: pick(base.experience, prefill.experience),
+    city: pick(base.city, prefill.city),
+    state: pick(base.state, prefill.state),
+    lat: base.lat ?? prefill.lat ?? null,
+    lng: base.lng ?? prefill.lng ?? null,
+    gpsEnabled: base.gpsEnabled || !!prefill.gpsEnabled,
+    expectations: pickArr(base.expectations, prefill.expectations),
+    followedTopics: pickArr(base.followedTopics, prefill.followedTopics),
+    followedBusinesses: pickArr(base.followedBusinesses, prefill.followedBusinesses),
+    followedLeaders: pickArr(base.followedLeaders, prefill.followedLeaders),
+    headline: pick(base.headline, prefill.headline),
+    about: pick(base.about, prefill.about),
+  };
+}
+
+/**
+ * Load profile + primary business for the signed-in user and map into
+ * onboarding draft fields so location / company are not re-asked.
+ */
+export async function loadOnboardingPrefillFromAccount(
+  userId?: string | null,
+): Promise<Partial<OnboardingDraft>> {
+  const out: Partial<OnboardingDraft> = {};
+
+  // Fast path: in-memory store (already hydrated on login).
+  try {
+    const { getState } = await import("@/lib/store");
+    const st = getState();
+    const p = st.userProfile;
+    const b = st.userBusiness;
+    const loc = parseLocationField(p.city || b.city, undefined);
+    if (p.name) out.name = p.name;
+    if (p.handle) out.handle = p.handle;
+    if (p.email) out.email = p.email;
+    if (p.phone) {
+      // Keep digits only for phone field; dial stays default unless +country present
+      const digits = p.phone.replace(/\D/g, "");
+      if (digits) out.phone = digits.startsWith("91") && digits.length > 10 ? digits.slice(-10) : digits;
+    }
+    if (p.role) out.role = p.role;
+    if (p.company || b.name) out.company = firstNonEmpty(p.company, b.name);
+    if (p.website || b.website) out.website = firstNonEmpty(p.website, b.website);
+    if (p.headline) out.headline = p.headline;
+    if (p.about) out.about = p.about;
+    if (loc.city) out.city = loc.city;
+    if (loc.state) out.state = loc.state;
+    if (b.category) {
+      out.industry = b.category;
+      out.businessCategories = [b.category];
+    }
+    if (b.blurb && !out.about) out.about = b.blurb;
+    if (b.lat != null) out.lat = b.lat;
+    if (b.lng != null) out.lng = b.lng;
+    if (b.lat != null && b.lng != null) out.gpsEnabled = true;
+  } catch {
+    /* store optional */
+  }
+
+  const { supabase } = await import("@/lib/supabase/client");
+  if (!supabase) return out;
+
+  let uid = userId;
+  if (!uid) {
+    const { data } = await supabase.auth.getUser();
+    uid = data.user?.id ?? null;
+  }
+  if (!uid) return out;
+
+  const { data: prof } = await supabase
+    .from("profiles")
+    .select(
+      "name, handle, role, company, city, state, country, phone, website, email, industry, business_role, looking_for, interests, headline, about, bio",
+    )
+    .eq("id", uid)
+    .maybeSingle();
+
+  if (prof) {
+    const loc = parseLocationField(
+      typeof prof.city === "string" ? prof.city : "",
+      typeof prof.state === "string" ? prof.state : "",
+    );
+    out.name = firstNonEmpty(out.name, prof.name as string);
+    out.handle = firstNonEmpty(out.handle, prof.handle as string);
+    out.email = firstNonEmpty(out.email, prof.email as string);
+    if (typeof prof.phone === "string" && prof.phone.trim()) {
+      const digits = prof.phone.replace(/\D/g, "");
+      if (digits) {
+        out.phone = digits.startsWith("91") && digits.length > 10 ? digits.slice(-10) : digits;
+      }
+    }
+    out.role = firstNonEmpty(out.role, prof.business_role as string, prof.role as string);
+    out.company = firstNonEmpty(out.company, prof.company as string);
+    out.website = firstNonEmpty(out.website, prof.website as string);
+    out.industry = firstNonEmpty(out.industry, prof.industry as string);
+    out.headline = firstNonEmpty(out.headline, prof.headline as string);
+    out.about = firstNonEmpty(out.about, prof.about as string, prof.bio as string);
+    out.city = firstNonEmpty(out.city, loc.city);
+    out.state = firstNonEmpty(out.state, loc.state);
+    if (typeof prof.country === "string" && prof.country.trim()) {
+      out.country = prof.country.trim();
+      const c = COUNTRIES.find((x) => x.code === prof.country || x.name === prof.country);
+      if (c) {
+        out.country = c.code;
+        out.dial = c.dial;
+      }
+    }
+    const looking = asStringArray(prof.looking_for);
+    if (looking.length) out.lookingFor = looking;
+    const interests = asStringArray(prof.interests);
+    if (interests.length) out.interests = interests;
+  }
+
+  // Also pull partial onboarding row if present (skipped mid-flow).
+  const { data: ob } = await supabase
+    .from("user_onboarding")
+    .select(
+      "business_role, business_goals, business_interests, industry, business_name, city, state, country, website, experience, company_size, products, services, expectations, followed_topics",
+    )
+    .eq("user_id", uid)
+    .maybeSingle();
+
+  if (ob) {
+    out.role = firstNonEmpty(out.role, ob.business_role as string);
+    out.company = firstNonEmpty(out.company, ob.business_name as string);
+    out.industry = firstNonEmpty(out.industry, ob.industry as string);
+    out.website = firstNonEmpty(out.website, ob.website as string);
+    out.experience = firstNonEmpty(out.experience, ob.experience as string);
+    out.companySize = firstNonEmpty(out.companySize, ob.company_size as string);
+    out.city = firstNonEmpty(out.city, ob.city as string);
+    out.state = firstNonEmpty(out.state, ob.state as string);
+    if (typeof ob.country === "string" && ob.country.trim()) {
+      out.country = firstNonEmpty(out.country || "", ob.country as string) || out.country;
+    }
+    const goals = asStringArray(ob.business_goals);
+    if (goals.length) out.lookingFor = out.lookingFor?.length ? out.lookingFor : goals;
+    const interests = asStringArray(ob.business_interests);
+    if (interests.length) out.interests = out.interests?.length ? out.interests : interests;
+    const products = asStringArray(ob.products);
+    if (products.length) out.products = out.products?.length ? out.products : products;
+    const services = asStringArray(ob.services);
+    if (services.length) out.services = out.services?.length ? out.services : services;
+    const expectations = asStringArray(ob.expectations);
+    if (expectations.length) out.expectations = out.expectations?.length ? out.expectations : expectations;
+    const topics = asStringArray(ob.followed_topics);
+    if (topics.length) out.followedTopics = out.followedTopics?.length ? out.followedTopics : topics;
+  }
+
+  const { data: biz } = await supabase
+    .from("businesses")
+    .select("name, category, industry, city, blurb, website, phone, email, lat, lng, address")
+    .eq("owner_id", uid)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (biz) {
+    out.company = firstNonEmpty(out.company, biz.name as string);
+    out.industry = firstNonEmpty(out.industry, biz.industry as string, biz.category as string);
+    if (typeof biz.category === "string" && biz.category.trim()) {
+      out.businessCategories = out.businessCategories?.length
+        ? out.businessCategories
+        : [biz.category.trim()];
+    }
+    out.website = firstNonEmpty(out.website, biz.website as string);
+    out.about = firstNonEmpty(out.about, biz.blurb as string);
+    const bloc = parseLocationField(typeof biz.city === "string" ? biz.city : "", out.state);
+    out.city = firstNonEmpty(out.city, bloc.city);
+    out.state = firstNonEmpty(out.state, bloc.state);
+    if (typeof biz.phone === "string" && biz.phone.trim() && !out.phone) {
+      const digits = biz.phone.replace(/\D/g, "");
+      if (digits) {
+        out.phone = digits.startsWith("91") && digits.length > 10 ? digits.slice(-10) : digits;
+      }
+    }
+    if (typeof biz.lat === "number" && Number.isFinite(biz.lat)) out.lat = biz.lat;
+    if (typeof biz.lng === "number" && Number.isFinite(biz.lng)) out.lng = biz.lng;
+    if (out.lat != null && out.lng != null) out.gpsEnabled = true;
+  }
+
+  return out;
 }
 
 export function markOnboardingDoneLocal() {

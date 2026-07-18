@@ -113,38 +113,76 @@ export function HomeScreen() {
       {showPersonalize ? (
         <div
           className={cn(
-            "card relative overflow-hidden border-brand/20 bg-gradient-to-br from-brand/10 via-card to-ai/10 p-4 sm:p-5",
+            "card relative overflow-hidden border-brand/20 p-4 sm:p-5",
+            "bg-gradient-to-br from-brand/[0.12] via-card to-ai/[0.08]",
+            "animate-[ub-ob-step-in_0.4s_var(--ease-emphasized)_both]",
           )}
         >
+          {/* Soft ambient orbs — matches personalize sheet language */}
+          <span
+            aria-hidden
+            className="pointer-events-none absolute -top-10 -right-8 size-32 rounded-full bg-brand/15 blur-2xl"
+          />
+          <span
+            aria-hidden
+            className="pointer-events-none absolute -bottom-12 left-6 size-28 rounded-full bg-ai/10 blur-2xl"
+          />
           <button
             type="button"
             aria-label="Dismiss"
-            className="absolute top-3 right-3 flex size-8 items-center justify-center rounded-full text-ink-3 transition hover:bg-card-2 hover:text-ink"
+            className="absolute top-3 right-3 z-[1] flex size-8 items-center justify-center rounded-full text-ink-3 transition hover:bg-card-2 hover:text-ink"
             onClick={() => setShowPersonalize(false)}
           >
             <X className="size-4" />
           </button>
-          <div className="flex items-start gap-3 pr-8">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand/15 text-brand">
+          <div className="relative flex items-start gap-3 pr-8">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-gradient-to-br from-brand to-ai text-white shadow-glow">
               <Sparkles className="size-5" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-[14px] font-extrabold tracking-tight">
+              <p className="text-[11px] font-bold tracking-[0.08em] text-brand uppercase">
+                {welcomePaid ? "You're subscribed" : "Personalize"}
+              </p>
+              <p className="mt-0.5 text-[15px] font-extrabold tracking-tight">
                 {welcomePaid
-                  ? "Subscription active — customize Unikbiz"
+                  ? "Customize Unikbiz for your business"
                   : "Personalize your business experience"}
               </p>
-              <p className="mt-1 text-[12.5px] leading-relaxed text-ink-2">
+              <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-2">
                 Role, goals, industry and interests power your feed, marketplace picks and AI.
-                Takes about two minutes — skip anytime and come back.
+                Progress is saved — pick up exactly where you left off.
               </p>
-              <div className="mt-3 flex flex-wrap gap-2">
+              {/* Mini progress teaser */}
+              <div className="mt-3 flex items-center gap-2" aria-hidden>
+                {["You", "Network", "Ready"].map((label, i) => (
+                  <div key={label} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+                    <span
+                      className={cn(
+                        "h-[3px] w-full rounded-full",
+                        i === 0
+                          ? "bg-gradient-to-r from-brand to-ai shadow-[0_0_8px_color-mix(in_srgb,var(--brand)_35%,transparent)]"
+                          : "bg-ink/[0.08]",
+                      )}
+                    />
+                    <span
+                      className={cn(
+                        "text-[10px] font-semibold",
+                        i === 0 ? "text-brand" : "text-ink-3",
+                      )}
+                    >
+                      {label}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3.5 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  className={btn("primary", "sm")}
+                  className={cn(btn("primary", "sm"), "gap-1.5 shadow-glow")}
                   onClick={() => setSheetOpen(true)}
                 >
-                  Continue personalization
+                  <Sparkles className="size-3.5 opacity-90" />
+                  Continue personalizing
                 </button>
                 <button
                   type="button"

@@ -51,7 +51,6 @@ import {
   addComment,
   deletePost,
   openViewer,
-  respondToRfq,
   sharePost,
   toast,
   toggleSave,

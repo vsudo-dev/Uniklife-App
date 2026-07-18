@@ -1,14 +1,22 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Gem, LayoutGrid, Map, Search, Star } from "lucide-react";
-import { Chip } from "@/components/ui/badge";
+import Link from "next/link";
+import {
+  BadgeCheck,
+  Building2,
+  Gem,
+  LayoutGrid,
+  Map,
+  Search,
+  Star,
+  X,
+} from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { BusinessCard } from "@/components/market/market-cards";
 import { MapView } from "@/components/maps/map-view";
 import { RecommendView } from "@/components/recommend/recommend-screen";
 import { btn } from "@/components/ui/button";
-import Link from "next/link";
 import {
   userBusinessAsDirectoryCard,
   useStore,
@@ -17,15 +25,28 @@ import {
 import type { Business } from "@/lib/mock";
 import { cn } from "@/lib/utils";
 
-const FILTERS = ["All", "Verified", "Top rated", "With reviews", "Exporters", "Mapped"];
+const FILTERS = [
+  { id: "All", label: "All" },
+  { id: "Verified", label: "Verified" },
+  { id: "Top rated", label: "Top rated" },
+  { id: "With reviews", label: "With reviews" },
+  { id: "Exporters", label: "Exporters" },
+  { id: "Mapped", label: "On map" },
+] as const;
 
 type View = "list" | "map" | "foryou";
 
 const SUBTITLE: Record<View, string> = {
-  list: "Real businesses on Unikbiz — yours always appears first.",
+  list: "Discover verified businesses — your listing stays pinned first.",
   map: "Live pins from the directory — suppliers, buyers and partners near you.",
   foryou: "AI recommendations that grow your business — with reasons you can see.",
 };
+
+const VIEWS = [
+  { id: "list" as const, label: "Directory", icon: LayoutGrid },
+  { id: "map" as const, label: "Map", icon: Map },
+  { id: "foryou" as const, label: "For You", icon: Gem },
+];
 
 /** Merge store list + own business; own always first. Real data only (no mock seeds). */
 function buildDirectoryList(
@@ -41,14 +62,12 @@ function buildDirectoryList(
     if (own?.slug && b.slug === own.slug) return false;
     return true;
   });
-  // Prefer already-marked own from live fetch, then synthetic own card
   const liveOwn = businesses.filter((b) => b.isOwn || (authId && b.ownerId === authId));
   const head = liveOwn.length
     ? liveOwn.map((b) => ({ ...b, isOwn: true as const }))
     : own
       ? [own]
       : [];
-  // Dedupe head by id
   const seen = new Set<string>();
   const uniqueHead: Business[] = [];
   for (const b of head) {
@@ -63,7 +82,7 @@ function buildDirectoryList(
 export function DirectoryScreen() {
   const [view, setView] = useState<View>("list");
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("All");
+  const [filter, setFilter] = useState<string>("All");
 
   useEffect(() => {
     const v = new URLSearchParams(window.location.search).get("view");
@@ -103,7 +122,6 @@ export function DirectoryScreen() {
         (filter === "Mapped" && b.lat !== 0 && b.lng !== 0);
       return matchesQuery && matchesFilter;
     });
-    // Own first, then highest platform rating (IndiaMART-style ranking signal)
     return [...filtered].sort((a, b) => {
       if (!!b.isOwn !== !!a.isOwn) return Number(!!b.isOwn) - Number(!!a.isOwn);
       const score = (x: typeof a) =>
@@ -112,38 +130,56 @@ export function DirectoryScreen() {
     });
   }, [q, filter, directory]);
 
+  const hasFilters = filter !== "All" || query.trim().length > 0;
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="page-title text-xl sm:text-2xl">Business Directory</h1>
-          <p className="mt-0.5 text-xs text-ink-3">{SUBTITLE[view]}</p>
+    <div className="ub-directory mx-auto max-w-5xl space-y-5">
+      {/* ── Header ─────────────────────────────────────────────── */}
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="flex size-9 items-center justify-center rounded-xl bg-brand/10 text-brand">
+              <Building2 className="size-4.5" />
+            </span>
+            <div className="min-w-0">
+              <h1 className="text-[1.35rem] font-extrabold tracking-tight text-ink sm:text-[1.5rem]">
+                Business Directory
+              </h1>
+              <p className="mt-0.5 text-[12.5px] leading-snug text-ink-3">{SUBTITLE[view]}</p>
+            </div>
+          </div>
         </div>
-        <div className="inline-flex shrink-0 rounded-full border border-line bg-card p-0.5">
-          {(
-            [
-              { id: "list" as const, label: "List", icon: LayoutGrid },
-              { id: "map" as const, label: "Map", icon: Map },
-              { id: "foryou" as const, label: "For You", icon: Gem },
-            ] as const
-          ).map((v) => {
+
+        {/* View switch — brand-active, equal height */}
+        <div
+          role="tablist"
+          aria-label="Directory views"
+          className="inline-flex h-10 shrink-0 items-stretch rounded-xl border border-line bg-card p-1 shadow-soft"
+        >
+          {VIEWS.map((v) => {
             const Icon = v.icon;
+            const active = view === v.id;
             return (
               <button
                 key={v.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => changeView(v.id)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-semibold transition",
-                  view === v.id ? "bg-ink text-bg" : "text-ink-2 hover:text-ink",
+                  "inline-flex items-center justify-center gap-1.5 rounded-[10px] px-3.5 text-[12.5px] font-bold transition",
+                  active
+                    ? "bg-brand text-white shadow-sm"
+                    : "text-ink-2 hover:bg-card-2 hover:text-ink",
                 )}
               >
-                <Icon className="size-3.5" /> {v.label}
+                <Icon className="size-3.5 shrink-0" />
+                <span>{v.label}</span>
               </button>
             );
           })}
         </div>
-      </div>
+      </header>
 
       {view === "map" ? (
         <MapView />
@@ -151,67 +187,132 @@ export function DirectoryScreen() {
         <RecommendView />
       ) : (
         <>
-          <div className="space-y-3">
+          {/* ── Search + filters ───────────────────────────────── */}
+          <section className="space-y-3 rounded-2xl border border-line bg-card p-3.5 shadow-soft sm:p-4">
             <div className="relative">
               <Search
                 className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-3"
                 aria-hidden
               />
               <input
-                className="input input-search"
-                placeholder="Search by business, category or city…"
+                className={cn(
+                  "w-full rounded-xl border border-line bg-bg py-2.5 pr-10 pl-10",
+                  "text-[14px] font-medium text-ink outline-none transition",
+                  "placeholder:text-ink-3",
+                  "focus:border-brand/40 focus:ring-4 focus:ring-brand/10",
+                )}
+                placeholder="Search by name, category or city…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 aria-label="Search directory"
               />
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {FILTERS.map((f) => (
-                <button key={f} type="button" onClick={() => setFilter(f)}>
-                  <Chip
-                    className={
-                      filter === f
-                        ? "bg-brand font-semibold text-white"
-                        : "bg-card font-semibold text-ink-2 hover:text-ink"
-                    }
-                  >
-                    {f}
-                  </Chip>
+              {query ? (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  className="absolute top-1/2 right-2.5 flex size-7 -translate-y-1/2 items-center justify-center rounded-lg text-ink-3 transition hover:bg-card-2 hover:text-ink"
+                  aria-label="Clear search"
+                >
+                  <X className="size-3.5" />
                 </button>
-              ))}
+              ) : null}
             </div>
-            <p className="text-[11px] text-ink-3">
-              {shown.length} business{shown.length === 1 ? "" : "es"}
-              {live ? " · live" : ""}
-              {userBusiness.name ? " · your listing is pinned first" : ""}
-            </p>
-          </div>
 
+            <div className="flex flex-wrap items-center gap-2">
+              {FILTERS.map((f) => {
+                const active = filter === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setFilter(f.id)}
+                    className={cn(
+                      "inline-flex h-8 items-center rounded-full border px-3 text-[12px] font-bold transition",
+                      active
+                        ? "border-brand bg-brand text-white shadow-sm"
+                        : "border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
+                    )}
+                  >
+                    {f.id === "Verified" ? (
+                      <BadgeCheck className={cn("mr-1 size-3.5", active ? "text-white" : "text-brand")} />
+                    ) : null}
+                    {f.label}
+                  </button>
+                );
+              })}
+              {hasFilters ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilter("All");
+                    setQuery("");
+                  }}
+                  className="ml-auto inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[12px] font-bold text-ink-3 transition hover:text-ink"
+                >
+                  <X className="size-3" /> Clear
+                </button>
+              ) : null}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3">
+              <p className="text-[12px] font-semibold text-ink-2">
+                <span className="tabular-nums text-ink">{shown.length}</span>
+                {" · "}
+                business{shown.length === 1 ? "" : "es"}
+                {live ? (
+                  <span className="ml-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-success">
+                    <span className="size-1.5 rounded-full bg-success" /> Live
+                  </span>
+                ) : null}
+              </p>
+              {userBusiness.name ? (
+                <p className="inline-flex items-center gap-1 text-[11px] font-bold text-brand">
+                  <Star className="size-3 fill-brand" /> Your listing is pinned first
+                </p>
+              ) : (
+                <Link
+                  href="/profile"
+                  className="text-[11px] font-bold text-brand hover:underline"
+                >
+                  Add your business →
+                </Link>
+              )}
+            </div>
+          </section>
+
+          {/* ── Results — equal-height B2B grid (not masonry) ──── */}
           {shown.length === 0 ? (
             <EmptyState
-              title="No businesses yet"
+              icon={Building2}
+              title="No businesses found"
               description={
-                userBusiness.name
-                  ? "No matches for this search. Clear filters to see your listing."
+                hasFilters
+                  ? "Try clearing search or filters to see more listings."
                   : "Add your business from Profile so it appears first in the directory."
               }
               action={
-                <Link href="/profile" className={btn("primary", "sm")}>
-                  {userBusiness.name ? "Edit your business" : "Set up your business"}
-                </Link>
+                hasFilters ? (
+                  <button
+                    type="button"
+                    className={btn("outline", "sm")}
+                    onClick={() => {
+                      setFilter("All");
+                      setQuery("");
+                    }}
+                  >
+                    Clear filters
+                  </button>
+                ) : (
+                  <Link href="/profile" className={btn("primary", "sm")}>
+                    Set up your business
+                  </Link>
+                )
               }
             />
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid auto-rows-fr gap-3.5 sm:grid-cols-2">
               {shown.map((b) => (
-                <div key={b.id} className="relative">
-                  {b.isOwn && (
-                    <span className="absolute top-2.5 right-2.5 z-[1] inline-flex items-center gap-1 rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-white shadow-soft">
-                      <Star className="size-3 fill-current" /> Your business
-                    </span>
-                  )}
-                  <BusinessCard business={b} />
-                </div>
+                <BusinessCard key={b.id || b.slug || b.name} business={b} />
               ))}
             </div>
           )}

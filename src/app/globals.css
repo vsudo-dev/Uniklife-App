@@ -658,15 +658,91 @@ html.ub-standalone .ub-bottom-nav {
 }
 
 /* ---------------------------------------------------------------------------
+   LMS · TagMango-style learning hub + course player (desktop-first)
+--------------------------------------------------------------------------- */
+.ub-lms-subnav,
+.ub-lms-player-bar {
+  /* Soft separation from feed chrome without a hard shadow wall */
+  isolation: isolate;
+}
+.ub-lms-hero {
+  min-height: 14rem;
+}
+@media (min-width: 640px) {
+  .ub-lms-hero {
+    min-height: 16.5rem;
+  }
+}
+.ub-lms-card {
+  will-change: transform;
+}
+.ub-lms-stage {
+  /* Cinema frame — keeps player from feeling flat on large desktops */
+  aspect-ratio: 16 / 9;
+  max-height: min(62dvh, 640px);
+}
+.ub-lms-stage > * {
+  height: 100%;
+  width: 100%;
+}
+.ub-player {
+  --player-accent: var(--color-learn, #4f46e5);
+}
+@keyframes ub-mini-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ub-lms-mini {
+  touch-action: none;
+  user-select: none;
+}
+.ub-player-play {
+  animation: ub-player-pulse 2.4s ease-in-out infinite;
+}
+@keyframes ub-player-pulse {
+  0%,
+  100% {
+    box-shadow: 0 12px 40px rgb(0 0 0 / 0.4), 0 0 0 0 color-mix(in srgb, var(--color-learn) 35%, transparent);
+  }
+  50% {
+    box-shadow: 0 12px 40px rgb(0 0 0 / 0.4), 0 0 0 12px color-mix(in srgb, var(--color-learn) 0%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ub-player-play {
+    animation: none;
+  }
+}
+.ub-lms-curriculum {
+  /* Match stage visual weight on desktop */
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 4%, transparent),
+    0 12px 40px -18px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.ub-lms-search:focus {
+  outline: none;
+}
+
+/* ---------------------------------------------------------------------------
    Signup / onboarding — clean business craft (readable type first)
 --------------------------------------------------------------------------- */
 .ub-ob-shell {
   position: relative;
 }
 
-/* Soft step change — no blur (blur makes type look broken) */
+/* Framer-style step change — horizontal slide + fade (direction-aware) */
 .ub-ob-step {
-  animation: ub-ob-step-in 0.32s var(--ease-emphasized, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation: ub-ob-step-in 0.38s var(--ease-emphasized, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  will-change: transform, opacity;
+}
+.ub-ob-step--forward {
+  animation-name: ub-ob-step-in;
 }
 .ub-ob-step--back {
   animation-name: ub-ob-step-in-back;
@@ -674,21 +750,21 @@ html.ub-standalone .ub-bottom-nav {
 @keyframes ub-ob-step-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translate3d(18px, 0, 0);
   }
   to {
     opacity: 1;
-    transform: none;
+    transform: translate3d(0, 0, 0);
   }
 }
 @keyframes ub-ob-step-in-back {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translate3d(-14px, 0, 0);
   }
   to {
     opacity: 1;
-    transform: none;
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -698,6 +774,9 @@ html.ub-standalone .ub-bottom-nav {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.5rem;
   padding: 0.15rem 0;
+}
+.ub-ob-phase-rail--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .ub-ob-phase {
   display: flex;
@@ -712,14 +791,19 @@ html.ub-standalone .ub-bottom-nav {
   height: 3px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--ink) 8%, transparent);
-  transition: background 0.3s ease, box-shadow 0.3s ease;
+  transition:
+    background 0.45s var(--ease-emphasized, ease),
+    box-shadow 0.45s ease,
+    transform 0.35s var(--ease-emphasized, ease);
 }
 .ub-ob-phase--done .ub-ob-phase-dot {
   background: color-mix(in srgb, var(--brand) 55%, transparent);
 }
 .ub-ob-phase--active .ub-ob-phase-dot {
   background: linear-gradient(90deg, var(--brand), color-mix(in srgb, var(--brand) 50%, #7c3aed));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--brand) 35%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--brand) 40%, transparent);
+  transform: scaleY(1.35);
+  transform-origin: center;
 }
 .ub-ob-phase-copy {
   display: flex;
@@ -737,6 +821,7 @@ html.ub-standalone .ub-bottom-nav {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: color 0.3s ease, font-weight 0.2s ease;
 }
 .ub-ob-phase-hint {
   display: none;
@@ -752,11 +837,32 @@ html.ub-standalone .ub-bottom-nav {
   display: none;
 }
 
+/* Dark tone (brand gradient header) */
+.ub-ob-progress-wrap--dark .ub-ob-phase-dot {
+  background: rgba(255, 255, 255, 0.22);
+}
+.ub-ob-progress-wrap--dark .ub-ob-phase--done .ub-ob-phase-dot {
+  background: rgba(255, 255, 255, 0.72);
+}
+.ub-ob-progress-wrap--dark .ub-ob-phase--active .ub-ob-phase-dot {
+  background: linear-gradient(90deg, #fff, rgba(255, 255, 255, 0.75));
+  box-shadow: 0 0 14px rgba(255, 255, 255, 0.45);
+}
+.ub-ob-progress-wrap--dark .ub-ob-phase-label {
+  color: rgba(255, 255, 255, 0.55);
+}
+.ub-ob-progress-wrap--dark .ub-ob-phase--active .ub-ob-phase-label {
+  color: #fff;
+}
+.ub-ob-progress-wrap--dark .ub-ob-phase--done .ub-ob-phase-label {
+  color: rgba(255, 255, 255, 0.82);
+}
+
 .ub-ob-progress-wrap {
   margin-bottom: 0.25rem;
 }
 .ub-ob-progress {
-  height: 3px;
+  height: 4px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--ink) 7%, transparent);
   overflow: hidden;
@@ -765,10 +871,173 @@ html.ub-standalone .ub-bottom-nav {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--brand), color-mix(in srgb, var(--brand) 55%, #7c3aed));
-  transition: width 0.4s var(--ease-emphasized, ease);
+  background: linear-gradient(
+    90deg,
+    var(--brand),
+    color-mix(in srgb, var(--brand) 55%, #7c3aed),
+    var(--brand)
+  );
+  background-size: 200% 100%;
+  transition: width 0.5s var(--ease-emphasized, cubic-bezier(0.22, 1, 0.36, 1));
+  animation: ub-ob-progress-sheen 2.4s linear infinite;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--brand) 35%, transparent);
+}
+.ub-ob-progress--on-dark {
+  background: rgba(255, 255, 255, 0.18);
+}
+.ub-ob-progress--on-dark > i {
+  background: linear-gradient(90deg, #fff, rgba(255, 255, 255, 0.85), #fff);
+  background-size: 200% 100%;
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.4);
+}
+@keyframes ub-ob-progress-sheen {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
 }
 
+/* In-app personalize sheet chrome */
+.ub-ob-sheet {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: inherit;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.ub-ob-sheet-handle {
+  display: flex;
+  justify-content: center;
+  padding: 0.5rem 0 0.15rem;
+}
+.ub-ob-sheet-handle > span {
+  width: 2.5rem;
+  height: 0.25rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.ub-ob-sheet-hero {
+  position: relative;
+  flex-shrink: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 90% 80% at 100% 0%, rgba(255, 255, 255, 0.18), transparent 55%),
+    radial-gradient(ellipse 70% 60% at 0% 100%, rgba(124, 58, 237, 0.35), transparent 50%),
+    linear-gradient(135deg, var(--brand) 0%, color-mix(in srgb, var(--brand) 70%, #7c3aed) 100%);
+  color: #fff;
+  padding: 0.65rem 1.15rem 1rem;
+}
+@media (min-width: 640px) {
+  .ub-ob-sheet-hero {
+    padding: 0.85rem 1.5rem 1.15rem;
+  }
+  .ub-ob-sheet-handle {
+    display: none;
+  }
+}
+.ub-ob-sheet-hero-orb {
+  position: absolute;
+  border-radius: 999px;
+  pointer-events: none;
+  filter: blur(28px);
+  opacity: 0.55;
+  animation: ub-ob-orb-drift 8s ease-in-out infinite alternate;
+}
+.ub-ob-sheet-hero-orb--a {
+  top: -2rem;
+  right: -1.5rem;
+  width: 8rem;
+  height: 8rem;
+  background: rgba(255, 255, 255, 0.35);
+}
+.ub-ob-sheet-hero-orb--b {
+  bottom: -2.5rem;
+  left: 15%;
+  width: 6rem;
+  height: 6rem;
+  background: rgba(124, 58, 237, 0.55);
+  animation-delay: -3s;
+}
+@keyframes ub-ob-orb-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(8px, -6px, 0) scale(1.08);
+  }
+}
+.ub-ob-sheet-title-swap {
+  animation: ub-ob-title-swap 0.32s var(--ease-emphasized, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+@keyframes ub-ob-title-swap {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ub-ob-sheet-body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.1rem 1.15rem 1.35rem;
+  -webkit-overflow-scrolling: touch;
+}
+@media (min-width: 640px) {
+  .ub-ob-sheet-body {
+    padding: 1.25rem 1.5rem 1.5rem;
+  }
+}
+.ub-ob-sheet-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  backdrop-filter: blur(8px);
+  transition:
+    background 0.15s ease,
+    transform 0.15s ease;
+}
+.ub-ob-sheet-close:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+.ub-ob-sheet-close:active {
+  transform: scale(0.94);
+}
+.ub-ob-sheet-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.85rem;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(8px);
+  animation: ub-ob-badge-pop 0.45s var(--ease-emphasized, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+@keyframes ub-ob-badge-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
 /* Labels — consistent product type */
 .ub-ob-label {
   display: flex;
@@ -982,6 +1251,18 @@ select.ub-auth-input.ub-auth-dial {
 }
 .ub-ob-chip-on {
   box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--brand) 45%, transparent);
+  animation: ub-ob-chip-select 0.28s var(--ease-emphasized, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+@keyframes ub-ob-chip-select {
+  0% {
+    transform: scale(0.96);
+  }
+  55% {
+    transform: scale(1.04);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 .ub-ob-chip-enter {
   animation: none;
@@ -1111,8 +1392,14 @@ html.ub-standalone .ub-login-actions {
 
 @media (prefers-reduced-motion: reduce) {
   .ub-ob-step,
+  .ub-ob-step--forward,
   .ub-ob-step--back,
-  .ub-ob-chip {
+  .ub-ob-chip,
+  .ub-ob-chip-on,
+  .ub-ob-sheet-title-swap,
+  .ub-ob-sheet-badge,
+  .ub-ob-sheet-hero-orb,
+  .ub-ob-progress > i {
     animation: none !important;
     transition: none !important;
   }

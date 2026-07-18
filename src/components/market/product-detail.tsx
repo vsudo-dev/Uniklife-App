@@ -398,7 +398,12 @@ export function ProductDetail({ product }: { product: Product }) {
         onSubmit={({ quantity, message }) => {
           // Records the enquiry against the seller's business (it shows in their
           // workspace Enquiries page) and opens a chat thread with a product card.
-          void createProductEnquiry({ productId: product.id, quantity, message }).then((res) => {
+          // Must use dbId — `product.id` is the slug and is not a valid row id.
+          if (!product.dbId) {
+            sendEnquiry(product.seller);
+            return;
+          }
+          void createProductEnquiry({ productId: product.dbId, quantity, message }).then((res) => {
             if (res.error) {
               toast(res.error, "danger");
               return;

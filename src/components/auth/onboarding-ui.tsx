@@ -34,7 +34,15 @@ export const SIGNUP_PHASES = [
   { id: "ready", label: "Ready" },
 ] as const;
 
+/** In-app personalize sheet — no Account phase (user is already signed in). */
+export const PERSONALIZE_PHASES = [
+  { id: "profile", label: "You" },
+  { id: "network", label: "Network" },
+  { id: "ready", label: "Ready" },
+] as const;
+
 export type SignupPhaseId = (typeof SIGNUP_PHASES)[number]["id"];
+export type PersonalizePhaseId = (typeof PERSONALIZE_PHASES)[number]["id"];
 
 export function phaseForStepIndex(step: number): SignupPhaseId {
   if (step <= 2) return "account";
@@ -43,17 +51,48 @@ export function phaseForStepIndex(step: number): SignupPhaseId {
   return "ready";
 }
 
+export function personalizePhaseForStepIndex(step: number): PersonalizePhaseId {
+  if (step <= 10) return "profile";
+  if (step <= 13) return "network";
+  return "ready";
+}
+
+export type PersonalizeStepMeta = {
+  /** Absolute wizard step index */
+  step: number;
+  /** 0-based index within personalize flow */
+  localStep: number;
+  localTotal: number;
+  /** 1-based display step */
+  displayStep: number;
+  pct: number;
+  phase: PersonalizePhaseId;
+  title: string;
+  sub?: string;
+  eyebrow?: string;
+};
+
 export function ObPhaseRail({
   phase,
   className,
+  phases = SIGNUP_PHASES,
 }: {
-  phase: SignupPhaseId;
+  phase: string;
   className?: string;
+  phases?: readonly { id: string; label: string }[];
 }) {
-  const active = SIGNUP_PHASES.findIndex((p) => p.id === phase);
+  const active = phases.findIndex((p) => p.id === phase);
   return (
-    <div className={cn("ub-ob-phase-rail", className)} role="list" aria-label="Signup progress">
-      {SIGNUP_PHASES.map((p, i) => {
+    <div
+      className={cn(
+        "ub-ob-phase-rail",
+        phases.length === 3 && "ub-ob-phase-rail--3",
+        className,
+      )}
+      role="list"
+      aria-label="Progress"
+    >
+      {phases.map((p, i) => {
         const state = i < active ? "done" : i === active ? "active" : "todo";
         return (
           <div
@@ -101,6 +140,77 @@ export function ObProgress({
   );
 }
 
+/**
+ * Compact progress for the in-app personalize sheet.
+ * Relative step count (not full 15-step signup) + animated bar + phase rail.
+ */
+export function ObPersonalizeProgress({
+  localStep,
+  localTotal,
+  phase,
+  compact = false,
+  tone = "light",
+}: {
+  localStep: number;
+  localTotal: number;
+  phase: PersonalizePhaseId;
+  compact?: boolean;
+  /** light = on card surface; dark = on brand gradient header */
+  tone?: "light" | "dark";
+}) {
+  const denom = Math.max(1, localTotal - 1);
+  const pct = Math.round((Math.min(localStep, denom) / denom) * 100);
+  const displayStep = Math.min(localStep + 1, localTotal);
+
+  return (
+    <div
+      className={cn(
+        "ub-ob-progress-wrap",
+        compact ? "space-y-2" : "space-y-2.5",
+        tone === "dark" && "ub-ob-progress-wrap--dark",
+      )}
+    >
+      <ObPhaseRail phase={phase} phases={PERSONALIZE_PHASES} />
+      <div className="flex items-center justify-between gap-3">
+        <span
+          className={cn(
+            "text-[12px] font-medium",
+            tone === "dark" ? "text-white/75" : "text-ink-3",
+          )}
+        >
+          Step{" "}
+          <span
+            className={cn(
+              "tabular-nums font-semibold",
+              tone === "dark" ? "text-white" : "text-ink-2",
+            )}
+          >
+            {displayStep}
+          </span>
+          <span className={tone === "dark" ? "text-white/60" : "text-ink-3"}>
+            {" "}
+            of {localTotal}
+          </span>
+        </span>
+        <span
+          className={cn(
+            "text-[12px] font-bold tabular-nums",
+            tone === "dark" ? "text-white" : "text-brand",
+          )}
+        >
+          {pct}%
+        </span>
+      </div>
+      <div
+        className={cn("ub-ob-progress", tone === "dark" && "ub-ob-progress--on-dark")}
+        aria-hidden
+      >
+        <i style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
 export function ObStep({
   stepKey,
   children,
@@ -117,7 +227,7 @@ export function ObStep({
       key={stepKey}
       className={cn(
         "ub-ob-step space-y-4",
-        dir === "back" && "ub-ob-step--back",
+        dir === "back" ? "ub-ob-step--back" : "ub-ob-step--forward",
         className,
       )}
     >
@@ -194,7 +304,7 @@ export function StepNav({
   onNext,
   onSkip,
   nextLabel = "Continue",
-  skipLabel = "Skip all for now",
+  skipLabel = "Skip this step",
   loading,
   disabled,
 }: {
@@ -207,14 +317,17 @@ export function StepNav({
   disabled?: boolean;
 }) {
   return (
-    <div className="space-y-2.5 pt-2">
+    <div className="space-y-2.5 pt-3">
       <div className="flex items-center gap-2.5">
         {onBack ? (
           <button
             type="button"
             onClick={onBack}
             disabled={loading}
-            className={cn(btn("soft", "md"), "size-11 shrink-0 !px-0")}
+            className={cn(
+              btn("soft", "md"),
+              "size-11 shrink-0 !px-0 transition-transform active:scale-95",
+            )}
             aria-label="Back"
           >
             <ArrowLeft className="size-4" />
@@ -226,7 +339,7 @@ export function StepNav({
           disabled={loading || disabled}
           className={cn(
             btn("primary", "md", "min-h-11 flex-1 gap-2"),
-            "ub-ob-nav-next disabled:opacity-40",
+            "ub-ob-nav-next shadow-glow transition-transform active:scale-[0.98] disabled:opacity-40 disabled:shadow-none",
           )}
         >
           {loading ? <Loader2 className="size-4 animate-spin" /> : null}
@@ -239,7 +352,7 @@ export function StepNav({
           type="button"
           onClick={onSkip}
           disabled={loading}
-          className="ub-ob-skip w-full py-1.5 text-center"
+          className="ub-ob-skip w-full py-2 text-center"
         >
           {skipLabel}
         </button>

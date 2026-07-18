@@ -152,6 +152,8 @@ function toProduct(r: Row): Product {
   const biz = (r.business ?? {}) as Row;
   return {
     id: slug,
+    // The slug above is the routing key; enquiries need the real row id.
+    dbId: s(r.id),
     title: s(r.title),
     price: rupees(num(r.price)),
     unit: s(r.unit),

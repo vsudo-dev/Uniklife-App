@@ -168,7 +168,14 @@ export const stories: Person[] = [
 export type ProductIcon = "cog" | "shirt" | "box" | "leaf" | "lamp" | "zap";
 
 export type Product = {
+  /** Routing/display key — the slug. NOT the database id. */
   id: string;
+  /**
+   * Real `products.id` uuid, present only for rows loaded from Supabase.
+   * Needed by anything that writes a row against the product (enquiries),
+   * because `id` above is the slug and would fail the uuid guard.
+   */
+  dbId?: string;
   title: string;
   price: string;
   unit: string;

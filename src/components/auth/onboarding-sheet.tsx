@@ -3,19 +3,36 @@
 /**
  * In-app personalization sheet.
  *
- * Replaces the old flow where "Personalize" navigated to a separate /onboarding
- * page (which raced the session check and bounced back to /login). Now the same
- * multi-step wizard runs INSIDE the app over Home — open a sheet, finish or
- * skip, and you're still on Home. No navigation, no loop.
- *
- * The Modal is already "centered dialog on desktop, slide-up sheet on mobile"
- * with spring-y enter animations; the wizard supplies its own step transitions
- * (ObStep) and progress (ObProgress).
+ * Framer/Figma-style product sheet: sticky brand hero with live progress,
+ * direction-aware step motion inside SignupCard, single scroll body.
+ * Runs over Home — finish or skip without navigating away.
  */
 
-import { Sparkles } from "lucide-react";
+import { useCallback, useState } from "react";
+import { Sparkles, X } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { SignupCard } from "@/components/auth/signup-card";
+import {
+  ObPersonalizeProgress,
+  type PersonalizeStepMeta,
+} from "@/components/auth/onboarding-ui";
+import {
+  PERSONALIZE_START_STEP,
+  savePersonalizeCursorLocal,
+} from "@/lib/onboarding";
+import { cn } from "@/lib/utils";
+
+const DEFAULT_META: PersonalizeStepMeta = {
+  step: 3,
+  localStep: 0,
+  localTotal: 12,
+  displayStep: 1,
+  pct: 0,
+  phase: "profile",
+  title: "Tune Unikbiz to your business",
+  sub: "Progress is saved — continue where you left off.",
+  eyebrow: "Personalize",
+};
 
 export function OnboardingSheet({
   open,
@@ -26,36 +43,103 @@ export function OnboardingSheet({
   onClose: () => void;
   afterPayment?: boolean;
 }) {
-  return (
-    <Modal open={open} onClose={onClose} size="lg" className="overflow-hidden p-0">
-      {/* Gradient banner — sets a "premium moment" tone, animates in with the sheet */}
-      <div className="relative shrink-0 overflow-hidden bg-gradient-to-br from-brand via-brand to-brand/70 px-5 pt-5 pb-6 text-white sm:px-7">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -top-8 -right-6 size-32 rounded-full bg-white/10 blur-2xl"
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -bottom-10 left-8 size-24 rounded-full bg-white/10 blur-2xl"
-        />
-        <div className="relative flex items-center gap-2.5">
-          <span className="flex size-9 items-center justify-center rounded-xl bg-white/15 backdrop-blur-sm">
-            <Sparkles className="size-5" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold tracking-[0.08em] text-white/80 uppercase">
-              {afterPayment ? "You're subscribed" : "Personalize"}
-            </p>
-            <p className="truncate text-[15px] font-extrabold tracking-tight">
-              Tune Unikbiz to your business
-            </p>
-          </div>
-        </div>
-      </div>
+  const [meta, setMeta] = useState<PersonalizeStepMeta>(DEFAULT_META);
 
-      {/* The wizard renders chrome-less (embedded) and closes the sheet on finish/skip. */}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7 scrollbar-thin">
-        <SignupCard mode="personalize" embedded onDone={onClose} />
+  const handleStepMeta = useCallback((next: PersonalizeStepMeta) => {
+    setMeta(next);
+  }, []);
+
+  /** Closing (X / overlay) must keep resume cursor — never reset to step 0. */
+  const handleClose = useCallback(() => {
+    savePersonalizeCursorLocal(PERSONALIZE_START_STEP + meta.localStep);
+    onClose();
+  }, [meta.localStep, onClose]);
+
+  const eyebrow = afterPayment
+    ? "You're subscribed"
+    : meta.eyebrow || "Personalize";
+  // When resuming mid-flow, always show the current step title (not the intro).
+  const heroTitle =
+    meta.localStep === 0
+      ? afterPayment
+        ? "Customize your experience"
+        : "Tune Unikbiz to your business"
+      : meta.title;
+  const heroSub =
+    meta.localStep === 0
+      ? afterPayment
+        ? "Set role, goals & interests — feed and AI match your business."
+        : "Role, goals, industry & network · about 2 minutes"
+      : meta.sub || "Continue where you left off";
+
+  return (
+    <Modal
+      open={open}
+      onClose={handleClose}
+      size="lg"
+      bare
+      hideHandle
+      title="Personalize your experience"
+      className="min-h-0 overflow-hidden p-0 sm:max-h-[min(92dvh,720px)]"
+    >
+      <div className="ub-ob-sheet min-h-0 w-full">
+        {/* Grab handle (mobile) */}
+        <div className="ub-ob-sheet-handle sm:hidden" aria-hidden>
+          <span />
+        </div>
+
+        {/* Sticky hero + progress */}
+        <header className="ub-ob-sheet-hero">
+          <span className="ub-ob-sheet-hero-orb ub-ob-sheet-hero-orb--a" aria-hidden />
+          <span className="ub-ob-sheet-hero-orb ub-ob-sheet-hero-orb--b" aria-hidden />
+
+          <div className="relative flex items-start gap-3">
+            <span className="ub-ob-sheet-badge shrink-0">
+              <Sparkles className="size-5" strokeWidth={2} />
+            </span>
+            <div className="min-w-0 flex-1 pt-0.5">
+              <p className="text-[10.5px] font-bold tracking-[0.1em] text-white/75 uppercase">
+                {eyebrow}
+              </p>
+              <div key={meta.localStep} className="ub-ob-sheet-title-swap">
+                <p className="mt-0.5 truncate text-[15px] font-extrabold tracking-tight sm:text-[16px]">
+                  {heroTitle}
+                </p>
+                <p className="mt-0.5 line-clamp-1 text-[12px] font-medium text-white/70">
+                  {heroSub}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleClose}
+              aria-label="Close personalization"
+              className="ub-ob-sheet-close shrink-0"
+            >
+              <X className="size-4" strokeWidth={2.25} />
+            </button>
+          </div>
+
+          <div className="relative mt-3.5">
+            <ObPersonalizeProgress
+              localStep={meta.localStep}
+              localTotal={meta.localTotal}
+              phase={meta.phase}
+              compact
+              tone="dark"
+            />
+          </div>
+        </header>
+
+        {/* Wizard body — single scroll region */}
+        <div className={cn("ub-ob-sheet-body scrollbar-thin")}>
+          <SignupCard
+            mode="personalize"
+            embedded
+            onDone={onClose}
+            onStepMeta={handleStepMeta}
+          />
+        </div>
       </div>
     </Modal>
   );

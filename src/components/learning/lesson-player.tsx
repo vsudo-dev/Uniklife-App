@@ -11,6 +11,19 @@ export function LessonPlayer(props: {
   posterUrl?: string;
   className?: string;
   onEnded?: () => void;
+  onProgress?: (payload: {
+    currentTime: number;
+    duration: number;
+    ratio: number;
+    playing: boolean;
+  }) => void;
+  startAt?: number;
+  autoplay?: boolean;
+  compact?: boolean;
+  progressIntervalMs?: number;
+  onPopOut?: () => void;
+  onClose?: () => void;
+  onExpand?: () => void;
 }) {
   return <NativeMediaPlayer {...props} />;
 }

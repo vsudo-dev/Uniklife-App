@@ -1,20 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Award,
+  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Circle,
+  Clock3,
   Download,
   FileText,
   Flame,
   Loader2,
   Lock,
+  PictureInPicture2,
   Play,
+  Share2,
   Zap,
 } from "lucide-react";
 import { btn } from "@/components/ui/button";
@@ -23,21 +27,37 @@ import {
   enrollInCourse,
   fetchCourseBySlug,
   markLessonComplete,
+  recordLessonView,
   type LmsCourse,
   type LmsLesson,
 } from "@/lib/lms";
 import {
+  clearWatchProgress,
+  formatResumeLabel,
+  loadWatchProgress,
+  markLessonDoneLocal,
+  registerCourseCurriculum,
+  resumeTimeFromProgress,
+  saveWatchProgress,
+} from "@/lib/lms-watch-progress";
+import {
   awardCourseComplete,
   awardLessonComplete,
   loadLearningStats,
+  pushLocalScoreToLeaderboard,
 } from "@/lib/learning-gamification";
 import { toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { useLearningPlayer } from "./learning-player-context";
 import { LessonPlayer } from "./lesson-player";
 import { supabase } from "@/lib/supabase/client";
 
+type ContentTab = "overview" | "resources" | "curriculum";
+
 /**
- * Premium course player — Netflix-style media + Udemy-style curriculum.
+ * TagMango-style course player (desktop-first).
+ * Sticky course chrome · large media stage · sticky curriculum rail ·
+ * overview/resources tabs · progress + next-lesson CTAs.
  */
 export function CourseDetail({
   course: initialShell,
@@ -57,6 +77,8 @@ export function CourseDetail({
   const router = useRouter();
   const authUser = useStore((s) => s.authUser);
   const enrolledMap = useStore((s) => s.enrolled);
+  const { session: miniSession, poppedOut, popOut, dock, close: closeMini } =
+    useLearningPlayer();
 
   const [tree, setTree] = useState<LmsCourse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -65,6 +87,12 @@ export function CourseDetail({
   const [enrolled, setEnrolled] = useState(false);
   const [openMods, setOpenMods] = useState<Set<string>>(new Set());
   const [pointsFlash, setPointsFlash] = useState<string | null>(null);
+  const [tab, setTab] = useState<ContentTab>("overview");
+  /** Live playhead for pop-out handoff + local resume (not written to DB each tick). */
+  const [playhead, setPlayhead] = useState(0);
+  const [resumeHint, setResumeHint] = useState(0);
+  const lastCloudFlush = useRef(0);
+  const autoCompleteGuard = useRef<Set<string>>(new Set());
 
   const slugOrId = initialShell.id;
 
@@ -85,10 +113,12 @@ export function CourseDetail({
     }
     setTree(c);
     if (c) {
-      const first = c.modules.flatMap((m) => m.lessons)[0];
+      const flat = c.modules.flatMap((m) => m.lessons);
+      const first = flat[0];
       setActiveLessonId(first?.id ?? null);
       setOpenMods(new Set(c.modules.map((m) => m.id)));
       setEnrolled(!!enrolledMap[c.id]);
+      let completedIds: string[] = [];
       if (authUser?.id && supabase) {
         const { data } = await supabase
           .from("enrollments")
@@ -101,8 +131,19 @@ export function CourseDetail({
           .from("lesson_progress")
           .select("lesson_id")
           .eq("user_id", authUser.id);
-        if (prog) setDone(new Set(prog.map((p) => String(p.lesson_id))));
+        if (prog) {
+          completedIds = prog.map((p) => String(p.lesson_id));
+          setDone(new Set(completedIds));
+        }
       }
+      // Seed local course % (Continue Learning) from curriculum + cloud completions
+      registerCourseCurriculum(
+        authUser?.id,
+        c.id,
+        flat.map((l) => l.id),
+        completedIds,
+      );
+      pushLocalScoreToLeaderboard();
     }
     setLoading(false);
   }, [slugOrId, initialShell.title, authUser?.id, enrolledMap]);
@@ -118,11 +159,31 @@ export function CourseDetail({
   const active: LmsLesson | null =
     lessonsFlat.find((l) => l.id === activeLessonId) ?? lessonsFlat[0] ?? null;
 
+  // Load local resume point once per lesson (never on every mini playhead tick).
+  useEffect(() => {
+    if (!active?.id) {
+      setResumeHint(0);
+      setPlayhead(0);
+      return;
+    }
+    if (poppedOut && miniSession?.lessonId === active.id) {
+      setResumeHint(miniSession.startAt);
+      setPlayhead(miniSession.startAt);
+      return;
+    }
+    const saved = loadWatchProgress(authUser?.id, active.id);
+    const t = resumeTimeFromProgress(saved);
+    setResumeHint(t);
+    setPlayhead(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when lesson / popout ownership changes
+  }, [active?.id, authUser?.id, poppedOut, miniSession?.lessonId]);
+
   const total = lessonsFlat.length;
   const completed = lessonsFlat.filter((l) => done.has(l.id)).length;
   const pct = total ? Math.round((completed / total) * 100) : 0;
   const activeIndex = active ? lessonsFlat.findIndex((l) => l.id === active.id) : -1;
   const nextLesson = activeIndex >= 0 ? lessonsFlat[activeIndex + 1] : null;
+  const prevLesson = activeIndex > 0 ? lessonsFlat[activeIndex - 1] : null;
 
   const canPlay = (l: LmsLesson) => enrolled || l.isPreview;
 
@@ -144,17 +205,22 @@ export function CourseDetail({
       toast("Enroll to track progress", "info");
       return;
     }
+    clearWatchProgress(authUser.id, active.id);
+    markLessonDoneLocal(authUser.id, tree.id, active.id);
     const ok = await markLessonComplete(authUser.id, active.id);
     if (!ok) {
       toast("Could not save progress", "danger");
       return;
     }
     setDone((d) => new Set(d).add(active.id));
-    const { gained, isNew } = awardLessonComplete(active.id);
+    const { gained, isNew, stats } = awardLessonComplete(active.id);
     if (isNew && gained > 0) {
       setPointsFlash(`+${gained} pts`);
       window.setTimeout(() => setPointsFlash(null), 2200);
-      toast(`Lesson complete · +${gained} learning points`, "success");
+      toast(
+        `Lesson complete · +${gained} pts · streak ${stats.streak}d · ${stats.points} total`,
+        "success",
+      );
     } else {
       toast("Lesson complete", "success");
     }
@@ -167,6 +233,13 @@ export function CourseDetail({
         toast(`Course complete · +${courseAward.gained} points`, "success");
       }
     }
+    // Keep curriculum registry in sync for Continue Learning %
+    registerCourseCurriculum(
+      authUser.id,
+      tree.id,
+      lessonsFlat.map((l) => l.id),
+      Array.from(nextDone),
+    );
 
     if (nextLesson && canPlay(nextLesson)) {
       setActiveLessonId(nextLesson.id);
@@ -180,6 +253,85 @@ export function CourseDetail({
       else n.add(id);
       return n;
     });
+  }
+
+  function selectLesson(id: string) {
+    // Persist outgoing lesson locally before switch
+    if (active?.id && playhead > 2) {
+      saveWatchProgress(authUser?.id, active.id, playhead, 0, tree?.id, { force: true });
+    }
+    setActiveLessonId(id);
+    setTab("overview");
+  }
+
+  function handleLocalProgress(currentTime: number, duration: number) {
+    setPlayhead(currentTime);
+    if (!active || !tree) return;
+    // Local-only — free, frequent, enables mid-video resume + Continue Learning %
+    saveWatchProgress(authUser?.id, active.id, currentTime, duration, tree.id);
+    // Cloud analytics: rare (every 90s) so we don't burden Supabase
+    const now = Date.now();
+    if (now - lastCloudFlush.current > 90_000 && authUser?.id) {
+      lastCloudFlush.current = now;
+      void recordLessonView({
+        userId: authUser.id,
+        lessonId: active.id,
+        courseId: tree.id,
+        watchedSeconds: Math.floor(currentTime),
+        completed: done.has(active.id),
+      });
+    }
+    // Auto-complete near end so streak / points / leaderboard update without extra click
+    if (
+      authUser?.id &&
+      enrolled &&
+      duration > 15 &&
+      currentTime / duration >= 0.95 &&
+      !done.has(active.id) &&
+      !autoCompleteGuard.current.has(active.id)
+    ) {
+      autoCompleteGuard.current.add(active.id);
+      void onComplete();
+    }
+  }
+
+  function handlePopOut() {
+    if (!active || !tree || !canPlay(active)) return;
+    if (!(active.type === "video" || active.contentUrl?.trim())) {
+      toast("This lesson has no video to pop out", "info");
+      return;
+    }
+    saveWatchProgress(authUser?.id, active.id, playhead, 0, tree.id, { force: true });
+    popOut({
+      courseId: tree.id,
+      courseSlug: tree.slug,
+      courseTitle: tree.title,
+      lessonId: active.id,
+      lessonTitle: active.title,
+      url: active.contentUrl,
+      provider: active.videoProvider,
+      posterUrl: active.posterUrl || tree.coverUrl,
+      startAt: playhead > 3 ? playhead : resumeHint,
+      autoplay: true,
+    });
+    toast("Mini player on — keep exploring Unikbiz", "success");
+  }
+
+  const miniOwnsActive =
+    poppedOut && miniSession?.lessonId === active?.id && !!active;
+
+  async function shareCourse() {
+    const url = typeof window !== "undefined" ? window.location.href : "";
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: tree?.title || "Course", url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        toast("Link copied", "success");
+      }
+    } catch {
+      /* cancelled */
+    }
   }
 
   if (loading) {
@@ -203,73 +355,185 @@ export function CourseDetail({
   }
 
   const stats = loadLearningStats();
+  const lessonResources = active?.resources ?? [];
+  const allResources = [
+    ...lessonResources,
+    ...tree.resources.map((r) => ({ ...r, _course: true as const })),
+  ];
 
   return (
-    <div className="space-y-0">
-      {/* Top bar */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => router.push("/learning")}
-          className="inline-flex items-center gap-1 text-[12px] font-semibold text-ink-2 transition hover:text-ink"
-        >
-          <ArrowLeft className="size-4" /> Learning
-        </button>
-        <div className="flex items-center gap-2 text-[11px] font-semibold text-ink-3">
-          <span className="inline-flex items-center gap-1 rounded-full border border-line bg-card px-2 py-0.5 text-orange-600">
-            <Flame className="size-3" /> {stats.streak}d streak
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-full border border-line bg-card px-2 py-0.5 text-amber-600">
-            <Zap className="size-3" /> {stats.points} pts
-          </span>
-          {pointsFlash && (
-            <span className="animate-pop rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700">
-              {pointsFlash}
-            </span>
-          )}
-        </div>
-      </div>
+    <div className="ub-lms-player space-y-0">
+      {/* ── Sticky course chrome ─────────────────────────────────── */}
+      <header className="ub-lms-player-bar sticky top-[calc(var(--topbar-h,3.5rem)+0.15rem)] z-20 -mx-1 mb-3 px-1 sm:mb-4">
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line/80 bg-card/95 px-3 py-2.5 shadow-soft backdrop-blur-xl sm:gap-3 sm:px-4">
+          <button
+            type="button"
+            onClick={() => router.push("/learning")}
+            className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-line bg-bg text-ink-2 transition hover:bg-card-2 hover:text-ink"
+            aria-label="Back to Learning"
+          >
+            <ArrowLeft className="size-4" />
+          </button>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20.5rem] lg:items-start">
-        {/* Main column */}
-        <div className="min-w-0 space-y-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[13px] font-extrabold tracking-tight text-ink sm:text-[14px]">
+              {tree.title}
+            </p>
+            <p className="truncate text-[11px] font-medium text-ink-3">
+              {tree.mentorName}
+              {tree.duration ? ` · ${tree.duration}` : ""}
+              {active ? ` · ${active.title}` : ""}
+            </p>
+          </div>
+
+          <div className="hidden items-center gap-1.5 sm:flex">
+            <span className="inline-flex items-center gap-1 rounded-full border border-line bg-bg px-2 py-1 text-[11px] font-bold text-orange-600">
+              <Flame className="size-3" /> {stats.streak}d
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full border border-line bg-bg px-2 py-1 text-[11px] font-bold text-amber-600">
+              <Zap className="size-3" /> {stats.points}
+            </span>
+            {pointsFlash && (
+              <span className="animate-pop rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700">
+                {pointsFlash}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void shareCourse()}
+              className="inline-flex size-9 items-center justify-center rounded-xl border border-line bg-bg text-ink-2 transition hover:bg-card-2"
+              aria-label="Share"
+            >
+              <Share2 className="size-3.5" />
+            </button>
+            {!enrolled ? (
+              <button type="button" className={btn("primary", "sm")} onClick={() => void onEnroll()}>
+                Enroll
+              </button>
+            ) : (
+              <Chip className="hidden bg-success/10 font-bold text-success sm:inline-flex">
+                <CheckCircle2 className="size-3" /> Enrolled
+              </Chip>
+            )}
+          </div>
+        </div>
+
+        {/* Thin course progress under chrome */}
+        <div className="mx-1 mt-1.5 h-1 overflow-hidden rounded-full bg-line/70">
+          <div
+            className="h-full rounded-full bg-[var(--color-learn)] transition-[width] duration-500"
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      </header>
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_24rem]">
+        {/* ── Main stage ─────────────────────────────────────────── */}
+        <div className="min-w-0 space-y-3 sm:space-y-4">
           {active && canPlay(active) ? (
             <>
-              {/* Always mount player chrome for video/media lessons */}
               {(active.type === "video" || !!active.contentUrl?.trim()) && (
-                <div className="overflow-hidden rounded-2xl border border-line bg-[#0a0a0b] shadow-lift">
-                  <LessonPlayer
-                    key={active.id}
-                    url={active.contentUrl}
-                    provider={active.videoProvider}
-                    title={active.title}
-                    posterUrl={active.posterUrl || tree.coverUrl}
-                    className="!rounded-none !shadow-none !ring-0"
-                    onEnded={() => {
-                      if (!done.has(active.id)) void onComplete();
-                    }}
-                  />
+                <div className="ub-lms-stage overflow-hidden rounded-2xl border border-line bg-[#050508] shadow-lift ring-1 ring-black/10">
+                  {miniOwnsActive ? (
+                    <div className="flex h-full min-h-[12rem] flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#0a0a12] to-[#12121c] px-6 text-center">
+                      <span className="flex size-14 items-center justify-center rounded-2xl bg-learn/20 text-learn">
+                        <PictureInPicture2 className="size-7" />
+                      </span>
+                      <div>
+                        <p className="text-[15px] font-extrabold text-white">Playing in mini player</p>
+                        <p className="mt-1 max-w-sm text-[12.5px] leading-relaxed text-white/60">
+                          Video keeps going while you explore Unikbiz. Open the mini player or dock it back here.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap justify-center gap-2">
+                        <button
+                          type="button"
+                          className={cn(btn("primary", "sm"), "!bg-learn")}
+                          onClick={() => {
+                            // Dock mini → full stage remounts with same playhead
+                            dock();
+                          }}
+                        >
+                          Dock here
+                        </button>
+                        <button
+                          type="button"
+                          className={btn("outline", "sm", "border-white/20 text-white hover:bg-white/10")}
+                          onClick={() => closeMini()}
+                        >
+                          Stop mini player
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <LessonPlayer
+                      key={active.id}
+                      url={active.contentUrl}
+                      provider={active.videoProvider}
+                      title={active.title}
+                      posterUrl={active.posterUrl || tree.coverUrl}
+                      startAt={resumeHint}
+                      className="!rounded-none !shadow-none !ring-0"
+                      onPopOut={handlePopOut}
+                      onEnded={() => {
+                        clearWatchProgress(authUser?.id, active.id);
+                        if (authUser?.id) {
+                          void recordLessonView({
+                            userId: authUser.id,
+                            lessonId: active.id,
+                            courseId: tree.id,
+                            watchedSeconds: Math.floor(playhead),
+                            completed: true,
+                          });
+                        }
+                        if (!done.has(active.id)) void onComplete();
+                      }}
+                      onProgress={({ currentTime, duration }) => {
+                        handleLocalProgress(currentTime, duration);
+                      }}
+                    />
+                  )}
                 </div>
               )}
 
-              <div className="card border-line bg-card p-4 shadow-soft sm:p-5">
+              {/* Lesson title + actions */}
+              <div className="rounded-2xl border border-line bg-card p-4 shadow-soft sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-[11px] font-bold tracking-wide text-brand uppercase">
-                      {tree.title}
-                    </p>
-                    <h1 className="mt-0.5 text-lg font-extrabold tracking-tight text-ink sm:text-xl">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Chip className="bg-learn/10 text-[10px] font-bold text-learn">
+                        Lesson {activeIndex >= 0 ? activeIndex + 1 : "—"} / {total}
+                      </Chip>
+                      {active.durationLabel ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-3">
+                          <Clock3 className="size-3" /> {active.durationLabel}
+                        </span>
+                      ) : null}
+                      {resumeHint > 8 && !done.has(active.id) && !miniOwnsActive ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-learn/10 px-2 py-0.5 text-[10px] font-bold text-learn">
+                          Resume {formatResumeLabel(resumeHint)}
+                        </span>
+                      ) : null}
+                      {done.has(active.id) && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-success">
+                          <CheckCircle2 className="size-3.5" /> Completed
+                        </span>
+                      )}
+                    </div>
+                    <h1 className="mt-1.5 text-lg font-extrabold tracking-tight text-ink sm:text-xl">
                       {active.title}
                     </h1>
-                    <p className="mt-1 text-[12px] text-ink-3">
+                    <p className="mt-1 text-[12px] font-medium text-ink-3">
                       {tree.mentorName}
-                      {active.durationLabel ? ` · ${active.durationLabel}` : ""}
-                      {activeIndex >= 0 ? ` · Lesson ${activeIndex + 1} of ${total}` : ""}
+                      {tree.level ? ` · ${tree.level}` : ""}
                     </p>
                   </div>
                   <button
                     type="button"
-                    className={btn(done.has(active.id) ? "soft" : "primary", "sm")}
+                    className={btn(done.has(active.id) ? "soft" : "primary", "sm", "shrink-0")}
                     onClick={() => void onComplete()}
                   >
                     <CheckCircle2 className="size-3.5" />
@@ -277,223 +541,404 @@ export function CourseDetail({
                   </button>
                 </div>
 
-                {active.description && (
-                  <p className="mt-3 text-[13px] leading-relaxed text-ink-2">{active.description}</p>
-                )}
-                {active.bodyMd && (
-                  <div className="mt-3 whitespace-pre-wrap border-t border-line/70 pt-3 text-[13px] leading-relaxed text-ink-2">
-                    {active.bodyMd}
-                  </div>
-                )}
-
-                {active.resources.length > 0 && (
-                  <div className="mt-4 border-t border-line/70 pt-3">
-                    <p className="mb-2 text-[12px] font-bold text-ink-2">Lesson resources</p>
-                    <ul className="space-y-1.5">
-                      {active.resources.map((r) => (
-                        <li key={r.id}>
-                          <a
-                            href={r.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-2 text-[13px] font-semibold text-brand hover:underline"
-                          >
-                            <Download className="size-3.5" />
-                            {r.title}
-                          </a>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {nextLesson && canPlay(nextLesson) && (
+                {/* Prev / next / pop-out */}
+                <div className="mt-4 flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => setActiveLessonId(nextLesson.id)}
-                    className="mt-4 flex w-full items-center justify-between gap-2 rounded-xl border border-line bg-bg px-3 py-2.5 text-left transition hover:border-brand/30 hover:bg-brand/5"
+                    disabled={!prevLesson}
+                    onClick={() => prevLesson && selectLesson(prevLesson.id)}
+                    className={cn(btn("outline", "sm"), "disabled:opacity-40")}
                   >
-                    <span>
-                      <span className="block text-[10px] font-bold tracking-wide text-ink-3 uppercase">
-                        Up next
-                      </span>
-                      <span className="text-[13px] font-bold text-ink">{nextLesson.title}</span>
-                    </span>
-                    <Play className="size-4 shrink-0 text-brand" />
+                    Previous
                   </button>
-                )}
+                  {nextLesson && canPlay(nextLesson) ? (
+                    <button
+                      type="button"
+                      onClick={() => selectLesson(nextLesson.id)}
+                      className={btn("soft", "sm", "flex-1 sm:flex-none")}
+                    >
+                      Next: {nextLesson.title}
+                      <ChevronRight className="size-3.5" />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              {/* Content tabs — TagMango detail area */}
+              <div className="rounded-2xl border border-line bg-card shadow-soft">
+                <div
+                  role="tablist"
+                  className="flex gap-0.5 overflow-x-auto border-b border-line px-2 pt-2 [scrollbar-width:none] sm:px-3"
+                >
+                  {(
+                    [
+                      { id: "overview" as const, label: "Overview", mobileOnly: false },
+                      {
+                        id: "resources" as const,
+                        label: "Resources",
+                        badge: allResources.length || undefined,
+                        mobileOnly: false,
+                      },
+                      {
+                        id: "curriculum" as const,
+                        label: "Curriculum",
+                        badge: total || undefined,
+                        mobileOnly: true,
+                      },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === t.id}
+                      onClick={() => setTab(t.id)}
+                      className={cn(
+                        "shrink-0 border-b-2 px-3.5 py-2.5 text-[13px] font-bold transition",
+                        t.mobileOnly && "lg:hidden",
+                        tab === t.id
+                          ? "border-learn text-learn"
+                          : "border-transparent text-ink-3 hover:text-ink",
+                      )}
+                    >
+                      {t.label}
+                      {"badge" in t && t.badge ? (
+                        <span className="ml-1.5 rounded-full bg-card-2 px-1.5 py-0.5 text-[10px] tabular-nums text-ink-3">
+                          {t.badge}
+                        </span>
+                      ) : null}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="p-4 sm:p-5">
+                  {tab === "overview" && (
+                    <div className="space-y-4 animate-fade">
+                      {active.description ? (
+                        <p className="text-[14px] leading-relaxed text-ink-2">{active.description}</p>
+                      ) : (
+                        <p className="text-[13px] text-ink-3">
+                          Watch this lesson, mark it complete, and move to the next chapter.
+                        </p>
+                      )}
+                      {active.bodyMd ? (
+                        <div className="whitespace-pre-wrap rounded-xl border border-line bg-bg/60 px-3.5 py-3 text-[13.5px] leading-relaxed text-ink-2">
+                          {active.bodyMd}
+                        </div>
+                      ) : null}
+
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        <InfoTile label="Course" value={tree.title} />
+                        <InfoTile label="Mentor" value={tree.mentorName} />
+                        <InfoTile
+                          label="Progress"
+                          value={`${completed}/${total} · ${pct}%`}
+                        />
+                      </div>
+
+                      {nextLesson && canPlay(nextLesson) && (
+                        <button
+                          type="button"
+                          onClick={() => selectLesson(nextLesson.id)}
+                          className="flex w-full items-center justify-between gap-3 rounded-xl border border-learn/20 bg-learn/[0.06] px-3.5 py-3 text-left transition hover:bg-learn/10"
+                        >
+                          <span>
+                            <span className="block text-[10px] font-bold tracking-wide text-learn uppercase">
+                              Up next
+                            </span>
+                            <span className="text-[14px] font-extrabold text-ink">
+                              {nextLesson.title}
+                            </span>
+                          </span>
+                          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-learn text-white shadow-soft">
+                            <Play className="size-4 fill-white" />
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {tab === "resources" && (
+                    <div className="animate-fade">
+                      {allResources.length === 0 ? (
+                        <p className="py-8 text-center text-[13px] text-ink-3">
+                          No downloads for this lesson yet.
+                        </p>
+                      ) : (
+                        <ul className="space-y-2">
+                          {allResources.map((r) => (
+                            <li key={r.id}>
+                              <a
+                                href={r.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center gap-3 rounded-xl border border-line bg-bg px-3 py-2.5 transition hover:border-learn/30 hover:bg-learn/5"
+                              >
+                                <span className="flex size-9 items-center justify-center rounded-lg bg-card text-ink-2">
+                                  <Download className="size-4" />
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-[13px] font-bold text-ink">
+                                    {r.title}
+                                  </span>
+                                  <span className="text-[11px] text-ink-3">
+                                    {"_course" in r && r._course ? "Course resource" : "Lesson resource"}
+                                  </span>
+                                </span>
+                                <FileText className="size-4 shrink-0 text-ink-3" />
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+
+                  {tab === "curriculum" && (
+                    <div className="animate-fade lg:hidden">
+                      <CurriculumList
+                        tree={tree}
+                        openMods={openMods}
+                        toggleMod={toggleMod}
+                        activeId={active?.id}
+                        done={done}
+                        canPlay={canPlay}
+                        onSelect={selectLesson}
+                      />
+                    </div>
+                  )}
+                </div>
               </div>
             </>
           ) : active ? (
-            <div className="card flex flex-col items-center gap-3 p-12 text-center">
-              <span className="flex size-14 items-center justify-center rounded-2xl bg-card-2 text-ink-3">
-                <Lock className="size-7" />
+            <div className="flex flex-col items-center gap-4 rounded-2xl border border-line bg-card p-12 text-center shadow-soft">
+              <span className="flex size-16 items-center justify-center rounded-2xl bg-card-2 text-ink-3">
+                <Lock className="size-8" />
               </span>
-              <p className="text-sm font-bold">Enroll to unlock this lesson</p>
-              <p className="max-w-xs text-[12px] text-ink-3">
-                Preview lessons stay free — full curriculum unlocks after enrollment.
-              </p>
-              <button type="button" className={btn("primary", "sm")} onClick={() => void onEnroll()}>
+              <div>
+                <p className="text-base font-extrabold text-ink">Enroll to unlock this lesson</p>
+                <p className="mx-auto mt-1.5 max-w-sm text-[13px] leading-relaxed text-ink-3">
+                  Preview lessons stay free — the full curriculum unlocks after enrollment.
+                </p>
+              </div>
+              <button type="button" className={btn("primary", "md")} onClick={() => void onEnroll()}>
                 Enroll now
               </button>
             </div>
           ) : (
-            <div className="card p-12 text-center text-sm text-ink-3">
+            <div className="rounded-2xl border border-line bg-card p-12 text-center text-sm text-ink-3 shadow-soft">
               No lessons in this course yet.
             </div>
           )}
 
-          {tree.resources.length > 0 && (
-            <div className="card p-4">
-              <p className="mb-2 flex items-center gap-2 text-[13px] font-bold">
-                <FileText className="size-4 text-ink-3" /> Course resources
-              </p>
-              <ul className="space-y-1.5">
-                {tree.resources.map((r) => (
-                  <li key={r.id}>
-                    <a
-                      href={r.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[13px] font-semibold text-brand hover:underline"
-                    >
-                      {r.title}
-                    </a>
-                  </li>
-                ))}
-              </ul>
+          {pct === 100 && total > 0 && (
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-gold/30 bg-gold/10 px-4 py-4">
+              <Award className="size-8 text-gold" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[14px] font-extrabold text-ink">Course complete</p>
+                <p className="text-[12px] text-ink-2">
+                  You finished every lesson — claim the points and keep your streak going.
+                </p>
+              </div>
             </div>
           )}
         </div>
 
-        {/* Curriculum sidebar */}
-        <aside className="card flex max-h-[min(78dvh,40rem)] flex-col overflow-hidden border-line bg-card p-0 shadow-soft lg:sticky lg:top-[4.5rem]">
-          <div className="border-b border-line bg-bg/80 px-4 py-3">
-            <p className="text-[11px] font-bold tracking-wide text-ink-3 uppercase">Curriculum</p>
-            <h2 className="mt-0.5 line-clamp-2 text-[14px] font-extrabold tracking-tight text-ink">
-              {tree.title}
-            </h2>
-            <div className="mt-2.5">
+        {/* ── Curriculum rail (desktop) ──────────────────────────── */}
+        <aside className="ub-lms-curriculum hidden max-h-[min(82dvh,44rem)] flex-col overflow-hidden rounded-2xl border border-line bg-card shadow-lift lg:sticky lg:top-[calc(var(--topbar-h,3.5rem)+5.25rem)] lg:flex">
+          <div className="border-b border-line bg-gradient-to-br from-learn/[0.08] via-card to-card px-4 py-3.5">
+            <div className="flex items-start gap-2">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-learn/12 text-learn">
+                <BookOpen className="size-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[10px] font-bold tracking-[0.1em] text-ink-3 uppercase">
+                  Curriculum
+                </p>
+                <h2 className="mt-0.5 line-clamp-2 text-[13.5px] font-extrabold tracking-tight text-ink">
+                  {tree.title}
+                </h2>
+              </div>
+            </div>
+
+            <div className="mt-3">
               <div className="mb-1 flex justify-between text-[11px] font-semibold text-ink-3">
                 <span>
                   {completed}/{total} lessons
                 </span>
-                <span className="tabular-nums font-bold text-brand">{pct}%</span>
+                <span className="tabular-nums font-bold text-learn">{pct}%</span>
               </div>
               <div className="h-1.5 overflow-hidden rounded-full bg-line">
                 <div
-                  className="h-full rounded-full bg-brand transition-[width] duration-500"
+                  className="h-full rounded-full bg-learn transition-[width] duration-500"
                   style={{ width: `${pct}%` }}
                 />
               </div>
             </div>
-            {!enrolled && (
-              <button type="button" className={btn("primary", "sm", "mt-3 w-full")} onClick={() => void onEnroll()}>
+
+            {!enrolled ? (
+              <button
+                type="button"
+                className={btn("primary", "sm", "mt-3 w-full")}
+                onClick={() => void onEnroll()}
+              >
                 Enroll to unlock
               </button>
-            )}
-            {enrolled && (
-              <p className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-success">
-                <CheckCircle2 className="size-3.5" /> Enrolled
+            ) : (
+              <p className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-bold text-success">
+                <CheckCircle2 className="size-3.5" /> You&apos;re enrolled
               </p>
             )}
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2">
-            {tree.modules.map((mod) => {
-              const open = openMods.has(mod.id);
-              const modDone = mod.lessons.filter((l) => done.has(l.id)).length;
-              return (
-                <div key={mod.id} className="mb-1">
-                  <button
-                    type="button"
-                    onClick={() => toggleMod(mod.id)}
-                    className="flex w-full items-center gap-2 rounded-xl px-2 py-2.5 text-left transition hover:bg-card-2"
-                  >
-                    {open ? (
-                      <ChevronDown className="size-3.5 shrink-0 text-ink-3" />
-                    ) : (
-                      <ChevronRight className="size-3.5 shrink-0 text-ink-3" />
-                    )}
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[12px] font-bold text-ink">{mod.title}</span>
-                      <span className="text-[10px] text-ink-3">
-                        {modDone}/{mod.lessons.length} complete
-                      </span>
-                    </span>
-                  </button>
-                  {open && (
-                    <ul className="mb-1 ml-1 space-y-0.5 border-l border-line/70 pl-2">
-                      {mod.lessons.map((les) => {
-                        const locked = !canPlay(les);
-                        const isActive = les.id === active?.id;
-                        const isDone = done.has(les.id);
-                        return (
-                          <li key={les.id}>
-                            <button
-                              type="button"
-                              disabled={locked}
-                              onClick={() => setActiveLessonId(les.id)}
-                              className={cn(
-                                "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[12px] transition",
-                                isActive
-                                  ? "bg-brand/10 font-bold text-brand"
-                                  : "font-medium text-ink-2 hover:bg-bg",
-                                locked && "cursor-not-allowed opacity-50",
-                              )}
-                            >
-                              {isDone ? (
-                                <CheckCircle2 className="size-3.5 shrink-0 text-success" />
-                              ) : locked ? (
-                                <Lock className="size-3.5 shrink-0 text-ink-3" />
-                              ) : les.type === "video" ? (
-                                <Play className="size-3.5 shrink-0" />
-                              ) : (
-                                <Circle className="size-3.5 shrink-0" />
-                              )}
-                              <span className="min-w-0 flex-1 truncate">{les.title}</span>
-                              {les.isPreview && (
-                                <span className="text-[9px] font-bold text-community uppercase">
-                                  Free
-                                </span>
-                              )}
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </div>
-              );
-            })}
-            {tree.modules.length === 0 && (
-              <p className="px-2 py-8 text-center text-[12px] text-ink-3">No chapters yet.</p>
-            )}
+            <CurriculumList
+              tree={tree}
+              openMods={openMods}
+              toggleMod={toggleMod}
+              activeId={active?.id}
+              done={done}
+              canPlay={canPlay}
+              onSelect={selectLesson}
+            />
           </div>
 
-          {pct === 100 && total > 0 && (
-            <div className="border-t border-line bg-gold/10 px-4 py-3 text-center">
-              <Award className="mx-auto size-6 text-gold" />
-              <p className="mt-1 text-[12px] font-bold text-gold">Course complete</p>
-            </div>
-          )}
-
-          <div className="border-t border-line px-4 py-2.5 text-[10px] text-ink-3">
-            <p className="flex flex-wrap gap-x-2">
-              {tree.level && <span>{tree.level}</span>}
-              {tree.duration && <span>· {tree.duration}</span>}
-              {tree.category && <span>· {tree.category}</span>}
-            </p>
-            <div className="mt-1 flex flex-wrap gap-1">
+          <div className="border-t border-line px-4 py-2.5">
+            <div className="flex flex-wrap gap-1.5">
               {tree.isFree ? (
                 <Chip className="bg-success/10 text-[10px] font-semibold text-success">Free</Chip>
               ) : (
                 <Chip className="bg-card-2 text-[10px] font-semibold">₹{tree.price}</Chip>
               )}
+              {tree.level ? (
+                <Chip className="bg-bg text-[10px] font-semibold">{tree.level}</Chip>
+              ) : null}
+              {tree.category ? (
+                <Chip className="bg-bg text-[10px] font-semibold">{tree.category}</Chip>
+              ) : null}
             </div>
           </div>
         </aside>
       </div>
+    </div>
+  );
+}
+
+function InfoTile({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl border border-line bg-bg px-3 py-2.5">
+      <p className="text-[10px] font-bold tracking-wide text-ink-3 uppercase">{label}</p>
+      <p className="mt-0.5 truncate text-[12.5px] font-bold text-ink">{value}</p>
+    </div>
+  );
+}
+
+function CurriculumList({
+  tree,
+  openMods,
+  toggleMod,
+  activeId,
+  done,
+  canPlay,
+  onSelect,
+}: {
+  tree: LmsCourse;
+  openMods: Set<string>;
+  toggleMod: (id: string) => void;
+  activeId?: string;
+  done: Set<string>;
+  canPlay: (l: LmsLesson) => boolean;
+  onSelect: (id: string) => void;
+}) {
+  if (tree.modules.length === 0) {
+    return <p className="px-2 py-8 text-center text-[12px] text-ink-3">No chapters yet.</p>;
+  }
+
+  return (
+    <div className="space-y-1">
+      {tree.modules.map((mod, mi) => {
+        const open = openMods.has(mod.id);
+        const modDone = mod.lessons.filter((l) => done.has(l.id)).length;
+        return (
+          <div key={mod.id} className="rounded-xl">
+            <button
+              type="button"
+              onClick={() => toggleMod(mod.id)}
+              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2.5 text-left transition hover:bg-card-2"
+            >
+              {open ? (
+                <ChevronDown className="size-3.5 shrink-0 text-ink-3" />
+              ) : (
+                <ChevronRight className="size-3.5 shrink-0 text-ink-3" />
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[12px] font-bold text-ink">
+                  <span className="mr-1 text-ink-3">{mi + 1}.</span>
+                  {mod.title}
+                </span>
+                <span className="text-[10px] font-medium text-ink-3">
+                  {modDone}/{mod.lessons.length} complete
+                  {mod.lessons.length
+                    ? ` · ${mod.lessons.length} lesson${mod.lessons.length === 1 ? "" : "s"}`
+                    : ""}
+                </span>
+              </span>
+            </button>
+            {open && (
+              <ul className="mb-1 ml-2 space-y-0.5 border-l border-line/80 pl-2">
+                {mod.lessons.map((les, li) => {
+                  const locked = !canPlay(les);
+                  const isActive = les.id === activeId;
+                  const isDone = done.has(les.id);
+                  return (
+                    <li key={les.id}>
+                      <button
+                        type="button"
+                        disabled={locked}
+                        onClick={() => onSelect(les.id)}
+                        className={cn(
+                          "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[12px] transition",
+                          isActive
+                            ? "bg-learn/10 font-bold text-learn ring-1 ring-learn/20"
+                            : "font-medium text-ink-2 hover:bg-bg",
+                          locked && "cursor-not-allowed opacity-50",
+                        )}
+                      >
+                        {isDone ? (
+                          <CheckCircle2 className="size-3.5 shrink-0 text-success" />
+                        ) : locked ? (
+                          <Lock className="size-3.5 shrink-0 text-ink-3" />
+                        ) : isActive ? (
+                          <Play className="size-3.5 shrink-0 fill-learn" />
+                        ) : les.type === "video" ? (
+                          <Play className="size-3.5 shrink-0" />
+                        ) : (
+                          <Circle className="size-3.5 shrink-0" />
+                        )}
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate">
+                            {li + 1}. {les.title}
+                          </span>
+                          {les.durationLabel ? (
+                            <span className="text-[10px] font-medium text-ink-3">
+                              {les.durationLabel}
+                            </span>
+                          ) : null}
+                        </span>
+                        {les.isPreview && (
+                          <span className="text-[9px] font-bold tracking-wide text-community uppercase">
+                            Free
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

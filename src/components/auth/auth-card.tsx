@@ -53,29 +53,51 @@ export function AuthCard({
         </Link>
       )}
 
-      <header className="ub-auth-card-head shrink-0">
-        {eyebrow ? (
+      {/* Embedded sheet already has sticky hero chrome — compact step title only */}
+      <header
+        className={cn(
+          "ub-auth-card-head shrink-0",
+          embedded && "ub-auth-card-head--embedded",
+        )}
+      >
+        {eyebrow && !embedded ? (
           <p className="mb-2 text-[11px] font-bold tracking-[0.06em] text-brand uppercase">
             {eyebrow}
           </p>
         ) : null}
 
-        <h1 className="text-[1.5rem] font-extrabold leading-[1.15] tracking-[-0.035em] text-ink sm:text-[1.625rem] lg:text-[1.5rem] lg:font-bold">
+        <h1
+          className={cn(
+            "font-extrabold leading-[1.15] tracking-[-0.035em] text-ink",
+            embedded
+              ? "text-[1.2rem] sm:text-[1.3rem]"
+              : "text-[1.5rem] sm:text-[1.625rem] lg:text-[1.5rem] lg:font-bold",
+          )}
+        >
           {title}
         </h1>
         {sub ? (
-          <p className="mt-2 max-w-[36ch] text-[13.5px] leading-relaxed text-ink-2 sm:text-[14px]">
+          <p
+            className={cn(
+              "leading-relaxed text-ink-2",
+              embedded
+                ? "mt-1.5 max-w-[40ch] text-[13px]"
+                : "mt-2 max-w-[36ch] text-[13.5px] sm:text-[14px]",
+            )}
+          >
             {sub}
           </p>
         ) : null}
       </header>
 
-      {headerExtra ? <div className="mt-5 shrink-0">{headerExtra}</div> : null}
+      {headerExtra ? (
+        <div className={cn("shrink-0", embedded ? "mt-3.5" : "mt-5")}>{headerExtra}</div>
+      ) : null}
 
       <div
         className={cn(
           "ub-auth-card-body min-h-0 flex-1",
-          headerExtra ? "mt-5" : "mt-6",
+          embedded ? (headerExtra ? "mt-3.5" : "mt-4") : headerExtra ? "mt-5" : "mt-6",
         )}
       >
         {children}

@@ -13,6 +13,8 @@ import { PullToRefresh } from "@/components/layout/pull-to-refresh";
 import { TopBar } from "@/components/layout/topbar";
 import { ConfirmHost } from "@/components/ui/confirm-dialog";
 import { Toaster } from "@/components/ui/toaster";
+import { LearningPlayerProvider } from "@/components/learning/learning-player-context";
+import { LearningMiniPlayer } from "@/components/learning/mini-player";
 import { isPublicSharePath } from "@/lib/business-mode";
 
 /**
@@ -37,22 +39,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="min-h-dvh min-h-[100dvh] bg-bg ub-app-root">
-      <StoreHydrator />
-      <KeyboardShortcuts />
-      <PullToRefresh />
-      <div className="mx-auto flex w-full max-w-[1480px]">
-        <Sidebar />
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <TopBar />
-          <SyncStatus />
-          <AppContent>{children}</AppContent>
+    <LearningPlayerProvider>
+      <div className="min-h-dvh min-h-[100dvh] bg-bg ub-app-root">
+        <StoreHydrator />
+        <KeyboardShortcuts />
+        <PullToRefresh />
+        <div className="mx-auto flex w-full max-w-[1480px]">
+          <Sidebar />
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <TopBar />
+            <SyncStatus />
+            <AppContent>{children}</AppContent>
+          </div>
         </div>
+        <BottomNav />
+        <AppOverlays />
+        {/* Course continues while browsing — local progress, no DB spam */}
+        <LearningMiniPlayer />
+        <Toaster />
+        <ConfirmHost />
       </div>
-      <BottomNav />
-      <AppOverlays />
-      <Toaster />
-      <ConfirmHost />
-    </div>
+    </LearningPlayerProvider>
   );
 }

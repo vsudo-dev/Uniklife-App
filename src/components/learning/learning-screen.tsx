@@ -5,18 +5,21 @@ import Link from "next/link";
 import {
   BookOpen,
   CheckCircle2,
+  ChevronRight,
+  Clock3,
   Flame,
   GraduationCap,
   Loader2,
   Play,
+  Search,
   Star,
-  Trophy,
+  Users,
   Zap,
 } from "lucide-react";
 import { btn } from "@/components/ui/button";
 import { Chip } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Tabs } from "@/components/ui/tabs";
+import { LearningLeaderboard } from "@/components/learning/learning-leaderboard";
 import {
   enrollInCourse,
   fetchPublishedCourses,
@@ -25,16 +28,30 @@ import {
   type LmsCourse,
 } from "@/lib/lms";
 import {
+  LMS_STATS_EVENT,
   learningPointsBreakdown,
   loadLearningStats,
+  pushLocalScoreToLeaderboard,
   type LearningStats,
 } from "@/lib/learning-gamification";
+import {
+  LMS_PROGRESS_EVENT,
+  loadAllCourseProgressMap,
+  loadCourseProgress,
+  type CourseProgressSummary,
+} from "@/lib/lms-watch-progress";
 import { toast, toggleEnroll, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 type CourseShell = Omit<LmsCourse, "modules" | "resources">;
 
-/** Premium LMS hub — light-theme friendly, Udemy-style catalog. */
+type HubTab = "home" | "catalog" | "mine" | "board";
+
+/**
+ * TagMango-style Learning hub (desktop-first).
+ * Structure: sticky subnav · continue strip · category pills · featured hero ·
+ * course library grid · compact progress rail on xl.
+ */
 export function LearningScreen() {
   const authUser = useStore((s) => s.authUser);
   const enrolledMap = useStore((s) => s.enrolled);
@@ -42,13 +59,23 @@ export function LearningScreen() {
   const [enrolledIds, setEnrolledIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<LearningStats>(() => loadLearningStats());
+  const [progressMap, setProgressMap] = useState<Record<string, CourseProgressSummary>>({});
+  const [tab, setTab] = useState<HubTab>("home");
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<string>("All");
   const pts = learningPointsBreakdown();
+
+  const refreshLocal = () => {
+    setStats(loadLearningStats());
+    setProgressMap(loadAllCourseProgressMap(authUser?.id));
+  };
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
       setLoading(true);
-      setStats(loadLearningStats());
+      refreshLocal();
+      pushLocalScoreToLeaderboard();
       const list = await fetchPublishedCourses();
       if (cancelled) return;
       setCourses(list);
@@ -56,12 +83,42 @@ export function LearningScreen() {
         const ids = await fetchUserEnrollments(authUser.id);
         if (!cancelled) setEnrolledIds(ids);
       } else setEnrolledIds([]);
-      setLoading(false);
+      if (!cancelled) {
+        setProgressMap(loadAllCourseProgressMap(authUser?.id));
+        setLoading(false);
+      }
     }
     void load();
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authUser?.id]);
+
+  // Live updates when lessons complete / watch progress changes / tab focus
+  useEffect(() => {
+    const onStats = () => {
+      setStats(loadLearningStats());
+      pushLocalScoreToLeaderboard();
+    };
+    const onProg = () => setProgressMap(loadAllCourseProgressMap(authUser?.id));
+    const onVis = () => {
+      if (document.visibilityState === "visible") {
+        refreshLocal();
+        pushLocalScoreToLeaderboard();
+      }
+    };
+    window.addEventListener(LMS_STATS_EVENT, onStats);
+    window.addEventListener(LMS_PROGRESS_EVENT, onProg);
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("focus", onVis);
+    return () => {
+      window.removeEventListener(LMS_STATS_EVENT, onStats);
+      window.removeEventListener(LMS_PROGRESS_EVENT, onProg);
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("focus", onVis);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authUser?.id]);
 
   const enrolledSet = useMemo(
@@ -78,6 +135,15 @@ export function LearningScreen() {
     [courses, enrolledSet],
   );
 
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of courses) {
+      if (c.category?.trim()) set.add(c.category.trim());
+      else if (c.level?.trim()) set.add(c.level.trim());
+    }
+    return ["All", ...Array.from(set).sort((a, b) => a.localeCompare(b))];
+  }, [courses]);
+
   const featured = useMemo(() => {
     const list = [...courses];
     list.sort(
@@ -86,6 +152,29 @@ export function LearningScreen() {
     );
     return list[0] ?? null;
   }, [courses]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return courses.filter((c) => {
+      if (category !== "All") {
+        const cat = (c.category || c.level || "").trim();
+        if (cat !== category) return false;
+      }
+      if (!q) return true;
+      return (
+        c.title.toLowerCase().includes(q) ||
+        c.mentorName.toLowerCase().includes(q) ||
+        (c.description || "").toLowerCase().includes(q) ||
+        (c.category || "").toLowerCase().includes(q)
+      );
+    });
+  }, [courses, query, category]);
+
+  const popular = useMemo(() => {
+    return [...filtered]
+      .sort((a, b) => (b.learnerCount || 0) - (a.learnerCount || 0))
+      .slice(0, 8);
+  }, [filtered]);
 
   async function enroll(courseId: string) {
     if (!authUser?.id) {
@@ -105,157 +194,312 @@ export function LearningScreen() {
   if (loading) {
     return (
       <div className="flex flex-col items-center gap-2 py-24 text-ink-3">
-        <Loader2 className="size-8 animate-spin text-brand" />
+        <Loader2 className="size-8 animate-spin text-learn" />
         <p className="text-sm font-medium">Loading Learning…</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-5 sm:space-y-6">
-      {/* Clean light hero */}
-      <header className="overflow-hidden rounded-3xl border border-line bg-card p-5 shadow-soft sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 max-w-xl">
-            <p className="text-[11px] font-bold tracking-[0.12em] text-brand uppercase">
-              Learning
-            </p>
-            <h1 className="mt-1 text-2xl font-extrabold tracking-[-0.03em] text-ink sm:text-[1.75rem]">
-              Skills that grow your business
-            </h1>
-            <p className="mt-2 text-[13px] leading-relaxed text-ink-2 sm:text-sm">
-              Stream lessons in our player, keep a daily streak, and earn points for the leaderboard.
-            </p>
-          </div>
-          <Link href="/leaderboard" className={btn("outline", "sm", "shrink-0")}>
-            <Trophy className="size-3.5 text-gold" /> Leaderboard
-          </Link>
-        </div>
-
-        <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          <StatCard
-            icon={Flame}
-            iconCls="bg-orange-500/10 text-orange-600"
-            label="Day streak"
-            value={String(stats.streak)}
-            hint={stats.streak > 0 ? "Keep learning today" : "Complete a lesson"}
-          />
-          <StatCard
-            icon={Zap}
-            iconCls="bg-amber-500/10 text-amber-600"
-            label="Points"
-            value={String(stats.points)}
-            hint={`+${pts.lesson} lesson · +${pts.course} course`}
-          />
-          <StatCard
-            icon={CheckCircle2}
-            iconCls="bg-emerald-500/10 text-emerald-600"
-            label="Lessons done"
-            value={String(stats.lessonsCompleted)}
-            hint={`Best ${stats.longestStreak}d streak`}
-          />
-          <StatCard
-            icon={GraduationCap}
-            iconCls="bg-brand/10 text-brand"
-            label="Courses done"
-            value={String(stats.coursesCompleted)}
-            hint={`${mine.length} enrolled`}
-          />
-        </div>
-      </header>
-
-      {featured && (
-        <section className="card overflow-hidden p-0 shadow-soft">
-          <div className="grid sm:grid-cols-2">
-            <div
-              className="relative min-h-[12rem] bg-card-2 sm:min-h-full"
-              style={
-                featured.coverUrl
-                  ? {
-                      backgroundImage: `linear-gradient(to top, rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.15)), url(${featured.coverUrl})`,
-                      backgroundSize: "cover",
-                      backgroundPosition: "center",
-                    }
-                  : undefined
-              }
-            >
-              {!featured.coverUrl && (
-                <div className="absolute inset-0 bg-gradient-to-br from-brand/20 to-card-2" />
-              )}
-              <div className="absolute inset-x-0 bottom-0 p-4">
-                <Chip className="bg-white/90 font-bold text-ink shadow-soft">Featured</Chip>
-                <h2 className="mt-2 text-lg font-extrabold text-white drop-shadow-sm sm:text-xl">
-                  {featured.title}
-                </h2>
-              </div>
+    <div className="ub-lms space-y-5 sm:space-y-6">
+      {/* ── Sticky TagMango-style subnav ─────────────────────────── */}
+      <div className="ub-lms-subnav sticky top-[calc(var(--topbar-h,3.5rem)+0.25rem)] z-20 -mx-1 px-1">
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line/80 bg-card/90 px-3 py-2.5 shadow-soft backdrop-blur-xl sm:px-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-learn/12 text-learn">
+              <GraduationCap className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-[15px] font-extrabold tracking-tight text-ink">
+                Learning
+              </p>
+              <p className="hidden text-[11px] font-medium text-ink-3 sm:block">
+                Courses · streaks · certificates
+              </p>
             </div>
-            <div className="flex flex-col justify-between gap-4 bg-card p-5">
-              <div>
-                <p className="text-[12px] font-semibold text-ink-3">
-                  {featured.mentorName}
-                  {featured.duration ? ` · ${featured.duration}` : ""}
-                </p>
-                <p className="mt-2 line-clamp-3 text-[13px] leading-relaxed text-ink-2">
-                  {featured.description || "A practical course for Unikbiz operators and founders."}
-                </p>
-                <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-ink-3">
-                  {featured.rating > 0 && (
-                    <span className="inline-flex items-center gap-0.5 font-semibold text-ink">
-                      <Star className="size-3 fill-amber-400 text-amber-400" />{" "}
-                      {featured.rating.toFixed(1)}
-                    </span>
-                  )}
-                  <span>{featured.learnerCount} learners</span>
-                  <span className="font-semibold text-ink">
-                    {featured.isFree ? "Free" : `₹${featured.price}`}
-                  </span>
-                </div>
-              </div>
-              <div className="flex gap-2">
-                <Link href={`/course/${featured.slug}`} className={btn("primary", "sm", "flex-1")}>
-                  <Play className="size-3.5" />{" "}
-                  {enrolledSet.has(featured.id) ? "Continue" : "Start learning"}
-                </Link>
-                {!enrolledSet.has(featured.id) && (
-                  <button
-                    type="button"
-                    className={btn("outline", "sm")}
-                    onClick={() => void enroll(featured.id)}
-                  >
-                    Enroll
-                  </button>
+          </div>
+
+          <nav
+            className="flex flex-1 justify-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            aria-label="Learning sections"
+          >
+            {(
+              [
+                { id: "home" as const, label: "Home" },
+                { id: "catalog" as const, label: "Courses" },
+                { id: "mine" as const, label: "My learning" },
+                { id: "board" as const, label: "Leaders" },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={cn(
+                  "shrink-0 rounded-full px-3.5 py-1.5 text-[12.5px] font-bold transition",
+                  tab === t.id
+                    ? "bg-learn text-white shadow-soft"
+                    : "text-ink-2 hover:bg-card-2 hover:text-ink",
                 )}
-              </div>
+              >
+                {t.label}
+                {t.id === "mine" && mine.length > 0 ? (
+                  <span
+                    className={cn(
+                      "ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums",
+                      tab === t.id ? "bg-white/20" : "bg-card-2 text-ink-3",
+                    )}
+                  >
+                    {mine.length}
+                  </span>
+                ) : null}
+              </button>
+            ))}
+          </nav>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="hidden items-center gap-1.5 rounded-full border border-learn/20 bg-learn/[0.06] px-2.5 py-1 text-[11px] font-bold text-learn sm:inline-flex">
+              <Flame className="size-3.5 text-learn" />
+              {stats.streak}d
+              <span className="text-learn/30">·</span>
+              <Zap className="size-3.5" />
+              {stats.points} pts
             </div>
           </div>
-        </section>
-      )}
+        </div>
+      </div>
 
-      <Tabs
-        defaultId="catalog"
-        items={[
-          {
-            id: "catalog",
-            label: "Catalog",
-            badge: courses.length || undefined,
-            content: (
+      {/* ── Desktop: main + optional insight rail ───────────────── */}
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_17.5rem] xl:items-start">
+        <div className="min-w-0 space-y-5 sm:space-y-6">
+          {/* Search + categories */}
+          <div className="space-y-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-3" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search courses, mentors, skills…"
+                className="ub-lms-search w-full rounded-2xl border border-line bg-card py-3 pr-4 pl-10 text-[14px] font-medium text-ink shadow-soft outline-none transition placeholder:text-ink-3 focus:border-learn/40 focus:ring-4 focus:ring-learn/10"
+              />
+            </div>
+            <div className="flex gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    setCategory(cat);
+                    if (tab === "home") setTab("catalog");
+                  }}
+                  className={cn(
+                    "shrink-0 rounded-full border px-3.5 py-1.5 text-[12px] font-bold transition",
+                    category === cat
+                      ? "border-learn bg-learn text-white shadow-soft"
+                      : "border-line bg-card text-ink-2 hover:border-line-strong hover:bg-card-2",
+                  )}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* HOME */}
+          {tab === "home" && (
+            <>
+              {/* Continue learning */}
+              {mine.length > 0 && (
+                <section className="space-y-3">
+                  <SectionHead
+                    title="Continue learning"
+                    sub="Pick up where you left off"
+                    action={
+                      <button
+                        type="button"
+                        onClick={() => setTab("mine")}
+                        className="inline-flex items-center gap-0.5 text-[12px] font-bold text-learn hover:underline"
+                      >
+                        See all <ChevronRight className="size-3.5" />
+                      </button>
+                    }
+                  />
+                  <div className="flex gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    {mine.slice(0, 6).map((c) => (
+                      <ContinueCard
+                        key={c.id}
+                        course={c}
+                        progress={progressMap[c.id] ?? loadCourseProgress(authUser?.id, c.id)}
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* Featured hero */}
+              {featured && (
+                <section className="ub-lms-hero relative overflow-hidden rounded-[1.35rem] border border-line shadow-lift">
+                  <div
+                    className="absolute inset-0 bg-card-2"
+                    style={
+                      featured.coverUrl
+                        ? {
+                            backgroundImage: `linear-gradient(105deg, rgb(15 23 42 / 0.92) 0%, rgb(15 23 42 / 0.55) 48%, rgb(15 23 42 / 0.25) 100%), url(${featured.coverUrl})`,
+                            backgroundSize: "cover",
+                            backgroundPosition: "center",
+                          }
+                        : undefined
+                    }
+                  />
+                  {!featured.coverUrl && (
+                    <div className="absolute inset-0 bg-gradient-to-br from-learn via-brand to-ai opacity-90" />
+                  )}
+                  <div className="relative grid gap-6 p-5 sm:grid-cols-[1.2fr_0.8fr] sm:p-7 lg:p-8">
+                    <div className="min-w-0 text-white">
+                      <Chip className="border-0 bg-white/15 font-bold text-white backdrop-blur-md">
+                        Featured course
+                      </Chip>
+                      <h1 className="mt-3 max-w-xl text-[1.55rem] leading-[1.15] font-extrabold tracking-[-0.03em] sm:text-[1.85rem] lg:text-[2rem]">
+                        {featured.title}
+                      </h1>
+                      <p className="mt-2 max-w-lg text-[13px] leading-relaxed text-white/80 sm:text-[14px]">
+                        {featured.description ||
+                          "A practical course for Unikbiz operators and founders — watch, practice, earn points."}
+                      </p>
+                      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] font-semibold text-white/85">
+                        <span>{featured.mentorName}</span>
+                        {featured.duration ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Clock3 className="size-3.5 opacity-80" /> {featured.duration}
+                          </span>
+                        ) : null}
+                        {featured.rating > 0 && (
+                          <span className="inline-flex items-center gap-0.5">
+                            <Star className="size-3.5 fill-amber-300 text-amber-300" />
+                            {featured.rating.toFixed(1)}
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-1">
+                          <Users className="size-3.5 opacity-80" /> {featured.learnerCount} learners
+                        </span>
+                        <span className="rounded-full bg-white/15 px-2 py-0.5 font-bold">
+                          {featured.isFree ? "Free" : `₹${featured.price}`}
+                        </span>
+                      </div>
+                      <div className="mt-5 flex flex-wrap gap-2">
+                        <Link
+                          href={`/course/${featured.slug}`}
+                          className={cn(
+                            btn("primary", "md"),
+                            "bg-white !text-learn hover:bg-white/95",
+                          )}
+                        >
+                          <Play className="size-4 fill-learn text-learn" />
+                          {enrolledSet.has(featured.id) ? "Continue course" : "Start learning"}
+                        </Link>
+                        {!enrolledSet.has(featured.id) && (
+                          <button
+                            type="button"
+                            className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 text-[13px] font-bold text-white backdrop-blur-md transition hover:bg-white/15"
+                            onClick={() => void enroll(featured.id)}
+                          >
+                            Enroll free access
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="hidden sm:flex sm:items-end sm:justify-end">
+                      <div className="w-full max-w-[16rem] rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-md">
+                        <p className="text-[11px] font-bold tracking-wide text-white/70 uppercase">
+                          What you get
+                        </p>
+                        <ul className="mt-2.5 space-y-2 text-[12.5px] font-semibold text-white">
+                          {[
+                            "HD lesson player",
+                            "Progress & streak points",
+                            "Resources & downloads",
+                            "Certificate on completion",
+                          ].map((t) => (
+                            <li key={t} className="flex items-start gap-2">
+                              <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-emerald-300" />
+                              {t}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              {/* Popular */}
+              <section className="space-y-3">
+                <SectionHead
+                  title="Popular courses"
+                  sub={`${courses.length} published on Unikbiz`}
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => setTab("catalog")}
+                      className="inline-flex items-center gap-0.5 text-[12px] font-bold text-learn hover:underline"
+                    >
+                      Browse all <ChevronRight className="size-3.5" />
+                    </button>
+                  }
+                />
+                <CourseGrid
+                  courses={popular.length ? popular : filtered}
+                  enrolledIds={enrolledSet}
+                  onEnroll={(id) => void enroll(id)}
+                />
+              </section>
+            </>
+          )}
+
+          {/* CATALOG */}
+          {tab === "catalog" && (
+            <section className="space-y-3">
+              <SectionHead
+                title="Course library"
+                sub={
+                  query || category !== "All"
+                    ? `${filtered.length} match${filtered.length === 1 ? "" : "es"}`
+                    : "All published courses"
+                }
+              />
               <CourseGrid
-                courses={courses}
+                courses={filtered}
                 enrolledIds={enrolledSet}
                 onEnroll={(id) => void enroll(id)}
               />
-            ),
-          },
-          {
-            id: "mine",
-            label: "My learning",
-            badge: mine.length || undefined,
-            content:
-              mine.length === 0 ? (
+            </section>
+          )}
+
+          {/* MY LEARNING */}
+          {tab === "mine" && (
+            <section className="space-y-3">
+              <SectionHead
+                title="My learning"
+                sub={
+                  mine.length
+                    ? `${mine.length} enrolled · keep your streak alive`
+                    : "Enroll to build your library"
+                }
+              />
+              {mine.length === 0 ? (
                 <EmptyState
                   icon={BookOpen}
                   title="No enrollments yet"
                   description="Browse the catalog and enroll — your streak starts with the first completed lesson."
+                  action={
+                    <button
+                      type="button"
+                      className={btn("primary", "sm")}
+                      onClick={() => setTab("catalog")}
+                    >
+                      Browse courses
+                    </button>
+                  }
                 />
               ) : (
                 <CourseGrid
@@ -263,37 +507,204 @@ export function LearningScreen() {
                   enrolledIds={enrolledSet}
                   onEnroll={(id) => void enroll(id)}
                   continueMode
+                  progressMap={progressMap}
+                  userId={authUser?.id}
                 />
-              ),
-          },
-        ]}
-      />
+              )}
+            </section>
+          )}
+
+          {/* LEARNING LEADERBOARD (page-only) */}
+          {tab === "board" && (
+            <section className="space-y-3">
+              <SectionHead
+                title="Learning leaders"
+                sub="Ranked by LMS points — separate from the global Unikbiz board"
+              />
+              <LearningLeaderboard limit={25} />
+            </section>
+          )}
+        </div>
+
+        {/* ── Right insight rail (desktop) — learning-only leaderboard ─ */}
+        <aside className="hidden space-y-3 xl:sticky xl:top-[calc(var(--topbar-h,3.5rem)+4.25rem)] xl:block">
+          <div className="overflow-hidden rounded-2xl border border-learn/15 bg-card p-4 shadow-soft">
+            <p className="text-[11px] font-bold tracking-[0.08em] text-learn uppercase">
+              Your progress
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <MiniStat
+                icon={Flame}
+                iconCls="text-learn bg-learn/10"
+                label="Streak"
+                value={`${stats.streak}d`}
+              />
+              <MiniStat
+                icon={Zap}
+                iconCls="text-learn bg-learn/10"
+                label="Points"
+                value={String(stats.points)}
+              />
+              <MiniStat
+                icon={CheckCircle2}
+                iconCls="text-learn bg-learn/10"
+                label="Lessons"
+                value={String(stats.lessonsCompleted)}
+              />
+              <MiniStat
+                icon={GraduationCap}
+                iconCls="text-learn bg-learn/10"
+                label="Courses"
+                value={String(stats.coursesCompleted)}
+              />
+            </div>
+            <p className="mt-3 text-[11px] leading-snug text-ink-3">
+              +{pts.lesson} pts / lesson · +{pts.course} pts / course · Best {stats.longestStreak}d
+            </p>
+          </div>
+
+          <LearningLeaderboard compact limit={8} />
+
+          {mine[0] && (
+            <div className="overflow-hidden rounded-2xl border border-learn/15 bg-card shadow-soft">
+              <div
+                className="h-20 bg-card-2"
+                style={
+                  mine[0].coverUrl
+                    ? {
+                        backgroundImage: `linear-gradient(to top, rgb(0 0 0 / 0.5), transparent), url(${mine[0].coverUrl})`,
+                        backgroundSize: "cover",
+                        backgroundPosition: "center",
+                      }
+                    : undefined
+                }
+              />
+              <div className="p-3.5">
+                <p className="text-[10px] font-bold tracking-wide text-learn uppercase">
+                  Keep going
+                </p>
+                <p className="mt-0.5 line-clamp-2 text-[13px] font-extrabold text-ink">
+                  {mine[0].title}
+                </p>
+                <Link
+                  href={`/course/${mine[0].slug}`}
+                  className={cn(btn("primary", "sm"), "mt-3 w-full !bg-learn hover:!bg-learn/90")}
+                >
+                  <Play className="size-3.5" /> Resume
+                </Link>
+              </div>
+            </div>
+          )}
+        </aside>
+      </div>
     </div>
   );
 }
 
-function StatCard({
+function SectionHead({
+  title,
+  sub,
+  action,
+}: {
+  title: string;
+  sub?: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-end justify-between gap-3">
+      <div className="min-w-0">
+        <h2 className="text-[1.05rem] font-extrabold tracking-tight text-ink sm:text-[1.15rem]">
+          {title}
+        </h2>
+        {sub ? <p className="mt-0.5 text-[12px] font-medium text-ink-3">{sub}</p> : null}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function MiniStat({
   icon: Icon,
   iconCls,
   label,
   value,
-  hint,
 }: {
   icon: typeof Flame;
   iconCls: string;
   label: string;
   value: string;
-  hint: string;
 }) {
   return (
-    <div className="rounded-2xl border border-line bg-bg px-3 py-3 sm:px-3.5">
-      <span className={cn("flex size-8 items-center justify-center rounded-xl", iconCls)}>
-        <Icon className="size-4" />
+    <div className="rounded-xl border border-line bg-bg px-2.5 py-2">
+      <span className={cn("inline-flex size-7 items-center justify-center rounded-lg", iconCls)}>
+        <Icon className="size-3.5" />
       </span>
-      <p className="mt-2 text-xl font-extrabold tracking-tight tabular-nums text-ink">{value}</p>
-      <p className="text-[11px] font-bold text-ink">{label}</p>
-      <p className="mt-0.5 text-[10px] leading-snug text-ink-3">{hint}</p>
+      <p className="mt-1.5 text-[15px] font-extrabold tabular-nums text-ink">{value}</p>
+      <p className="text-[10px] font-semibold text-ink-3">{label}</p>
     </div>
+  );
+}
+
+function ContinueCard({
+  course,
+  progress,
+}: {
+  course: CourseShell;
+  progress: CourseProgressSummary | null;
+}) {
+  const pct = Math.min(100, Math.max(0, progress?.pct ?? 0));
+  const done = progress?.completedCount ?? 0;
+  const total = progress?.totalLessons ?? 0;
+  const label =
+    pct >= 100
+      ? "Completed"
+      : pct > 0
+        ? `${pct}% complete${total ? ` · ${done}/${total} lessons` : ""}`
+        : "Not started · open to begin";
+
+  return (
+    <Link
+      href={`/course/${course.slug}`}
+      className="group relative w-[16.5rem] shrink-0 overflow-hidden rounded-2xl border border-line bg-card shadow-soft transition hover:-translate-y-0.5 hover:shadow-lift"
+    >
+      <div
+        className="h-28 bg-card-2"
+        style={
+          course.coverUrl
+            ? {
+                backgroundImage: `linear-gradient(to top, rgb(0 0 0 / 0.65), transparent 55%), url(${course.coverUrl})`,
+                backgroundSize: "cover",
+                backgroundPosition: "center",
+              }
+            : undefined
+        }
+      >
+        {!course.coverUrl && (
+          <div className="absolute inset-0 h-28 bg-gradient-to-br from-learn/25 to-card-2" />
+        )}
+        <span className="absolute top-2.5 right-2.5 flex size-9 items-center justify-center rounded-full bg-white text-learn shadow-soft transition group-hover:scale-105">
+          <Play className="size-4 fill-learn" />
+        </span>
+        {pct > 0 && (
+          <span className="absolute bottom-2 left-2 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-extrabold text-white backdrop-blur-sm">
+            {pct}%
+          </span>
+        )}
+      </div>
+      <div className="p-3">
+        <p className="line-clamp-2 text-[13px] font-extrabold leading-snug text-ink">
+          {course.title}
+        </p>
+        <p className="mt-1 text-[11px] font-medium text-ink-3">{course.mentorName}</p>
+        <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-line">
+          <div
+            className="h-full rounded-full bg-learn transition-[width] duration-500"
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+        <p className="mt-1.5 text-[10px] font-bold text-ink-3">{label}</p>
+      </div>
+    </Link>
   );
 }
 
@@ -302,85 +713,124 @@ function CourseGrid({
   enrolledIds,
   onEnroll,
   continueMode,
+  progressMap,
+  userId,
 }: {
   courses: CourseShell[];
   enrolledIds: Set<string>;
   onEnroll: (id: string) => void;
   continueMode?: boolean;
+  progressMap?: Record<string, CourseProgressSummary>;
+  userId?: string | null;
 }) {
   if (courses.length === 0) {
     return (
       <EmptyState
         icon={GraduationCap}
-        title="No published courses"
-        description="New courses appear here when they go live."
+        title="No courses found"
+        description="Try another category or clear your search."
       />
     );
   }
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
       {courses.map((c) => {
         const enrolled = enrolledIds.has(c.id);
         const storeShape = toStoreCourse(c);
+        const prog =
+          progressMap?.[c.id] ?? (continueMode ? loadCourseProgress(userId, c.id) : null);
+        const pct = prog?.pct ?? 0;
         return (
           <article
             key={c.id}
-            className="card group flex flex-col overflow-hidden p-0 transition hover:shadow-lift"
+            className="ub-lms-card group flex flex-col overflow-hidden rounded-2xl border border-line bg-card shadow-soft transition hover:-translate-y-0.5 hover:shadow-lift"
           >
-            <div
-              className="relative h-36 bg-card-2"
-              style={
-                c.coverUrl
-                  ? {
-                      backgroundImage: `linear-gradient(to top, rgb(0 0 0 / 0.55), transparent 50%), url(${c.coverUrl})`,
-                      backgroundSize: "cover",
-                      backgroundPosition: "center",
-                    }
-                  : undefined
-              }
-            >
+            <Link href={`/course/${c.slug}`} className="relative block h-40 overflow-hidden bg-card-2">
+              <div
+                className="absolute inset-0 transition duration-500 group-hover:scale-[1.03]"
+                style={
+                  c.coverUrl
+                    ? {
+                        backgroundImage: `linear-gradient(to top, rgb(0 0 0 / 0.62) 0%, transparent 55%), url(${c.coverUrl})`,
+                        backgroundSize: "cover",
+                        backgroundPosition: "center",
+                      }
+                    : undefined
+                }
+              />
               {!c.coverUrl && (
-                <div className="absolute inset-0 bg-gradient-to-br from-brand/15 to-card-2" />
+                <div className="absolute inset-0 bg-gradient-to-br from-learn/20 via-brand/10 to-card-2" />
               )}
-              <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 p-3">
-                <p className="text-[10px] font-bold tracking-wide text-white uppercase drop-shadow">
+              <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
+                <span className="rounded-full bg-black/35 px-2 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase backdrop-blur-sm">
                   {c.category || c.level || "Course"}
-                </p>
-                {enrolled && (
-                  <Chip className="bg-white font-bold text-emerald-700 shadow-soft">Enrolled</Chip>
-                )}
+                </span>
+                <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-extrabold text-ink shadow-soft">
+                  {c.isFree ? "Free" : storeShape.price}
+                </span>
               </div>
-            </div>
-            <div className="flex flex-1 flex-col bg-card p-4">
-              <h3 className="line-clamp-2 text-[15px] font-extrabold leading-snug tracking-tight text-ink">
-                {c.title}
-              </h3>
-              <p className="mt-1 text-[12px] text-ink-3">
+              {enrolled && (
+                <span className="absolute top-2.5 left-2.5 rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-white shadow-soft">
+                  Enrolled
+                </span>
+              )}
+            </Link>
+
+            <div className="flex flex-1 flex-col p-4">
+              <Link href={`/course/${c.slug}`}>
+                <h3 className="line-clamp-2 text-[15px] font-extrabold leading-snug tracking-tight text-ink transition group-hover:text-learn">
+                  {c.title}
+                </h3>
+              </Link>
+              <p className="mt-1.5 text-[12px] font-medium text-ink-3">
                 {c.mentorName}
                 {c.duration ? ` · ${c.duration}` : ""}
               </p>
-              {c.description && (
-                <p className="mt-2 line-clamp-2 text-[13px] leading-relaxed text-ink-2">
+              {c.description ? (
+                <p className="mt-2 line-clamp-2 text-[12.5px] leading-relaxed text-ink-2">
                   {c.description}
                 </p>
-              )}
+              ) : null}
               <div className="mt-auto flex flex-wrap items-center gap-2 pt-3 text-[11px] text-ink-3">
                 {c.rating > 0 && (
                   <span className="inline-flex items-center gap-0.5 font-semibold text-ink">
                     <Star className="size-3 fill-amber-400 text-amber-400" /> {c.rating.toFixed(1)}
                   </span>
                 )}
-                <span className="font-semibold text-ink">{storeShape.price}</span>
-                <span>{c.learnerCount} learners</span>
+                <span className="inline-flex items-center gap-0.5">
+                  <Users className="size-3" /> {c.learnerCount}
+                </span>
+                {c.level ? <Chip className="bg-bg text-[10px] font-semibold">{c.level}</Chip> : null}
               </div>
+              {(continueMode || (enrolled && pct > 0)) && (
+                <div className="mt-2.5">
+                  <div className="mb-1 flex justify-between text-[10px] font-bold text-ink-3">
+                    <span>Progress</span>
+                    <span className="tabular-nums text-learn">{pct}%</span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-line">
+                    <div
+                      className="h-full rounded-full bg-learn transition-[width] duration-500"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              )}
               <div className="mt-3 flex gap-2">
-                <Link href={`/course/${c.slug}`} className={btn("primary", "sm", "flex-1")}>
+                <Link
+                  href={`/course/${c.slug}`}
+                  className={cn(btn("primary", "sm", "flex-1"), "!bg-learn hover:!bg-learn/90")}
+                >
                   <Play className="size-3.5" />{" "}
-                  {enrolled || continueMode ? "Continue" : "View"}
+                  {enrolled || continueMode ? (pct >= 100 ? "Review" : "Continue") : "View course"}
                 </Link>
                 {!enrolled && (
-                  <button type="button" className={btn("outline", "sm")} onClick={() => onEnroll(c.id)}>
+                  <button
+                    type="button"
+                    className={btn("outline", "sm")}
+                    onClick={() => onEnroll(c.id)}
+                  >
                     Enroll
                   </button>
                 )}

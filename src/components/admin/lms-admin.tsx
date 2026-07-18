@@ -6,11 +6,17 @@ import {
   BookOpen,
   Check,
   CloudUpload,
+  Eye,
   FilePlus,
+  Flame,
   GraduationCap,
   Loader2,
+  Play,
   Plus,
+  TrendingUp,
   Trash2,
+  Trophy,
+  Users,
   Video,
 } from "lucide-react";
 import { btn } from "@/components/ui/button";
@@ -31,12 +37,14 @@ import {
   deleteLessonResource,
   deleteModule,
   detectVideoProvider,
+  fetchAdminLmsAnalytics,
   fetchAllCoursesAdmin,
   fetchCourseById,
   updateCourse,
   updateLesson,
   updateModule,
   uploadCourseFile,
+  type AdminLmsAnalytics,
   type CourseStatus,
   type LessonType,
   type LmsCourse,
@@ -48,8 +56,8 @@ import { cn } from "@/lib/utils";
 import { Kpi, Panel, Pill, SectionHead, Table } from "./widgets";
 
 /**
- * Full LMS admin — create/edit courses, chapters (modules), lessons,
- * multi-source video, and resources. Data lives in Supabase.
+ * Full LMS admin — analytics (enrollments, trending, top videos, learning LB)
+ * + course builder (chapters, lessons, multi-source video, resources).
  */
 export function LmsAdmin() {
   const authUser = useStore((s) => s.authUser);
@@ -58,6 +66,8 @@ export function LmsAdmin() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
+  const [analytics, setAnalytics] = useState<AdminLmsAnalytics | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(true);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -66,9 +76,17 @@ export function LmsAdmin() {
     setLoading(false);
   }, []);
 
+  const reloadAnalytics = useCallback(async () => {
+    setAnalyticsLoading(true);
+    const a = await fetchAdminLmsAnalytics();
+    setAnalytics(a);
+    setAnalyticsLoading(false);
+  }, []);
+
   useEffect(() => {
     void reload();
-  }, [reload]);
+    void reloadAnalytics();
+  }, [reload, reloadAnalytics]);
 
   async function onCreate() {
     if (!authUser?.id) {
@@ -100,18 +118,20 @@ export function LmsAdmin() {
         onBack={() => {
           setEditingId(null);
           void reload();
+          void reloadAnalytics();
         }}
       />
     );
   }
 
   const published = courses.filter((c) => c.status === "published").length;
+  const a = analytics;
 
   return (
     <div className="space-y-4">
       <SectionHead
         title="Learning management"
-        sub="Architect-level LMS — courses, chapters, lessons, multi-source video & resources"
+        sub="Analytics, enrollments, trending courses & full LMS builder"
         actions={
           <button type="button" className={btn("primary", "sm")} onClick={() => setCreateOpen(true)}>
             <Plus className="size-3.5" /> New course
@@ -119,50 +139,103 @@ export function LmsAdmin() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Courses" value={String(courses.length)} icon={GraduationCap} tone="info" />
-        <Kpi label="Published" value={String(published)} icon={Check} tone="success" />
-        <Kpi label="Drafts" value={String(courses.length - published)} icon={BookOpen} tone="warning" />
-        <Kpi label="Source" value="Supabase" icon={CloudUpload} tone="brand" />
-      </div>
+      <Tabs
+        defaultId="analytics"
+        items={[
+          {
+            id: "analytics",
+            label: "Analytics",
+            content: analyticsLoading || !a ? (
+              <div className="flex justify-center py-16 text-ink-3">
+                <Loader2 className="size-8 animate-spin text-learn" />
+              </div>
+            ) : (
+              <AdminAnalyticsBoard a={a} onRefresh={() => void reloadAnalytics()} />
+            ),
+          },
+          {
+            id: "courses",
+            label: "Courses",
+            badge: courses.length || undefined,
+            content: (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  <Kpi label="Courses" value={String(courses.length)} icon={GraduationCap} tone="info" />
+                  <Kpi label="Published" value={String(published)} icon={Check} tone="success" />
+                  <Kpi
+                    label="Drafts"
+                    value={String(courses.length - published)}
+                    icon={BookOpen}
+                    tone="warning"
+                  />
+                  <Kpi
+                    label="Enrollments"
+                    value={String(a?.totalEnrollments ?? "—")}
+                    icon={Users}
+                    tone="brand"
+                  />
+                </div>
 
-      {loading ? (
-        <div className="flex justify-center py-16 text-ink-3">
-          <Loader2 className="size-8 animate-spin" />
-        </div>
-      ) : courses.length === 0 ? (
-        <div className="card p-10 text-center">
-          <GraduationCap className="mx-auto size-10 text-ink-3" />
-          <p className="mt-3 text-sm font-bold">No courses yet</p>
-          <p className="mt-1 text-xs text-ink-3">
-            Create your first course, add chapters and lessons, attach YouTube / Vimeo / Drive / MP4 or uploads.
-          </p>
-          <button type="button" className={btn("primary", "sm", "mt-4")} onClick={() => setCreateOpen(true)}>
-            <Plus className="size-3.5" /> Create course
-          </button>
-        </div>
-      ) : (
-        <Table head={["Course", "Status", "Mentor", "Level", "Price", ""]}>
-          {courses.map((c) => (
-            <tr key={c.id} className="hover:bg-card-2/40">
-              <td className="px-4 py-2.5 font-semibold">{c.title}</td>
-              <td className="px-4 py-2.5">
-                <Pill tone={c.status === "published" ? "success" : c.status === "archived" ? "muted" : "warning"}>
-                  {c.status}
-                </Pill>
-              </td>
-              <td className="px-4 py-2.5 text-ink-2">{c.mentorName}</td>
-              <td className="px-4 py-2.5 text-ink-2">{c.level}</td>
-              <td className="px-4 py-2.5">{c.isFree ? "Free" : `₹${c.price}`}</td>
-              <td className="px-4 py-2.5 text-right">
-                <button type="button" className={btn("soft", "sm")} onClick={() => setEditingId(c.id)}>
-                  Edit LMS
-                </button>
-              </td>
-            </tr>
-          ))}
-        </Table>
-      )}
+                {loading ? (
+                  <div className="flex justify-center py-16 text-ink-3">
+                    <Loader2 className="size-8 animate-spin" />
+                  </div>
+                ) : courses.length === 0 ? (
+                  <div className="card p-10 text-center">
+                    <GraduationCap className="mx-auto size-10 text-ink-3" />
+                    <p className="mt-3 text-sm font-bold">No courses yet</p>
+                    <p className="mt-1 text-xs text-ink-3">
+                      Create your first course, add chapters and lessons, attach YouTube / Vimeo / Drive / MP4
+                      or uploads.
+                    </p>
+                    <button
+                      type="button"
+                      className={btn("primary", "sm", "mt-4")}
+                      onClick={() => setCreateOpen(true)}
+                    >
+                      <Plus className="size-3.5" /> Create course
+                    </button>
+                  </div>
+                ) : (
+                  <Table head={["Course", "Status", "Mentor", "Learners", "Level", "Price", ""]}>
+                    {courses.map((c) => (
+                      <tr key={c.id} className="hover:bg-card-2/40">
+                        <td className="px-4 py-2.5 font-semibold">{c.title}</td>
+                        <td className="px-4 py-2.5">
+                          <Pill
+                            tone={
+                              c.status === "published"
+                                ? "success"
+                                : c.status === "archived"
+                                  ? "muted"
+                                  : "warning"
+                            }
+                          >
+                            {c.status}
+                          </Pill>
+                        </td>
+                        <td className="px-4 py-2.5 text-ink-2">{c.mentorName}</td>
+                        <td className="px-4 py-2.5 tabular-nums text-ink-2">{c.learnerCount}</td>
+                        <td className="px-4 py-2.5 text-ink-2">{c.level}</td>
+                        <td className="px-4 py-2.5">{c.isFree ? "Free" : `₹${c.price}`}</td>
+                        <td className="px-4 py-2.5 text-right">
+                          <button
+                            type="button"
+                            className={btn("soft", "sm")}
+                            onClick={() => setEditingId(c.id)}
+                          >
+                            Edit LMS
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </Table>
+                )}
+              </div>
+            ),
+          },
+        ]}
+      />
 
       <Modal
         open={createOpen}
@@ -192,6 +265,180 @@ export function LmsAdmin() {
       </Modal>
     </div>
   );
+}
+
+function AdminAnalyticsBoard({
+  a,
+  onRefresh,
+}: {
+  a: AdminLmsAnalytics;
+  onRefresh: () => void;
+}) {
+  const watchHours = Math.round((a.totalWatchSeconds / 3600) * 10) / 10;
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-end">
+        <button type="button" className={btn("soft", "sm")} onClick={onRefresh}>
+          Refresh data
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+        <Kpi label="Courses" value={String(a.totalCourses)} icon={GraduationCap} tone="info" />
+        <Kpi label="Published" value={String(a.publishedCourses)} icon={Check} tone="success" />
+        <Kpi label="Enrollments" value={String(a.totalEnrollments)} icon={Users} tone="brand" />
+        <Kpi label="Completions" value={String(a.totalLessonCompletions)} icon={BookOpen} tone="warning" />
+        <Kpi label="Lesson views" value={String(a.totalViews)} icon={Eye} tone="info" />
+        <Kpi label="Watch hours" value={String(watchHours)} icon={Play} tone="brand" />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel
+          title="Moving fast (7 days)"
+          sub="Courses with the most new enrollments this week"
+        >
+          {a.movingFast.length === 0 ? (
+            <EmptyMini text="No new enrollments in the last 7 days." />
+          ) : (
+            <ul className="divide-y divide-line/70">
+              {a.movingFast.map((c) => (
+                <li key={c.courseId} className="flex items-center gap-3 py-2.5">
+                  <span className="flex size-8 items-center justify-center rounded-lg bg-learn/10 text-learn">
+                    <TrendingUp className="size-3.5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-bold text-ink">{c.title}</p>
+                    <p className="text-[11px] text-ink-3">{c.totalEnrollments} total enrolled</p>
+                  </div>
+                  <span className="text-[13px] font-extrabold tabular-nums text-learn">
+                    +{c.enrollments7d}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel title="Heavy viewing" sub="Courses with the most lesson views & watch time">
+          {a.heavyViewing.length === 0 ? (
+            <EmptyMini text="No view data yet — plays record as learners watch." />
+          ) : (
+            <ul className="divide-y divide-line/70">
+              {a.heavyViewing.map((c) => (
+                <li key={c.courseId} className="flex items-center gap-3 py-2.5">
+                  <span className="flex size-8 items-center justify-center rounded-lg bg-brand/10 text-brand">
+                    <Eye className="size-3.5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-bold text-ink">{c.title}</p>
+                    <p className="text-[11px] text-ink-3">{c.watchHours}h watched</p>
+                  </div>
+                  <span className="text-[13px] font-extrabold tabular-nums text-ink">{c.views}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel title="Top videos" sub="Lessons with the most plays">
+          {a.topVideos.length === 0 ? (
+            <EmptyMini text="No video plays recorded yet." />
+          ) : (
+            <ul className="divide-y divide-line/70">
+              {a.topVideos.map((v, i) => (
+                <li key={v.lessonId} className="flex items-center gap-3 py-2.5">
+                  <span className="w-5 text-center text-[11px] font-bold text-ink-3">{i + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-bold text-ink">{v.title}</p>
+                    <p className="truncate text-[11px] text-ink-3">{v.courseTitle}</p>
+                  </div>
+                  <div className="text-right text-[11px] font-semibold text-ink-2">
+                    <p className="tabular-nums text-ink">{v.views} views</p>
+                    <p className="text-ink-3">{v.completions} done</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel title="Trending courses" sub="Weighted score: recent enrollments + views">
+          {a.trendingCourses.length === 0 ? (
+            <EmptyMini text="Trend data appears after enrollments and views." />
+          ) : (
+            <ul className="divide-y divide-line/70">
+              {a.trendingCourses.map((c) => (
+                <li key={c.courseId} className="flex items-center gap-3 py-2.5">
+                  <span className="flex size-8 items-center justify-center rounded-lg bg-orange-500/10 text-orange-600">
+                    <Flame className="size-3.5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-bold text-ink">{c.title}</p>
+                    <p className="text-[11px] text-ink-3">
+                      {c.enrollments} enrolled · {c.views} views
+                    </p>
+                  </div>
+                  <span className="text-[12px] font-extrabold tabular-nums text-orange-600">
+                    {c.score}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Learning leaderboard" sub="LMS points only (not global reputation)">
+          {a.leaderboard.length === 0 ? (
+            <EmptyMini text="No learning scores yet." />
+          ) : (
+            <ul className="divide-y divide-line/70">
+              {a.leaderboard.map((r) => (
+                <li key={r.userId} className="flex items-center gap-3 py-2.5">
+                  <span className="flex size-7 items-center justify-center rounded-lg bg-learn/10 text-[11px] font-extrabold text-learn">
+                    {r.rank <= 3 ? <Trophy className="size-3.5" /> : r.rank}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-bold text-ink">{r.name}</p>
+                    <p className="text-[11px] text-ink-3">
+                      {r.lessonsCompleted} lessons · {r.streak}d streak
+                    </p>
+                  </div>
+                  <span className="text-[13px] font-extrabold tabular-nums text-learn">{r.points}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel title="Recent enrollments" sub="Latest learners joining courses">
+          {a.recentEnrollments.length === 0 ? (
+            <EmptyMini text="No enrollments yet." />
+          ) : (
+            <ul className="divide-y divide-line/70">
+              {a.recentEnrollments.map((e, i) => (
+                <li key={`${e.userId}-${e.enrolledAt}-${i}`} className="flex items-center gap-3 py-2.5">
+                  <Users className="size-4 shrink-0 text-ink-3" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-bold text-ink">{e.userName}</p>
+                    <p className="truncate text-[11px] text-ink-3">{e.courseTitle}</p>
+                  </div>
+                  <span className="shrink-0 text-[10px] font-medium text-ink-3">
+                    {e.enrolledAt ? new Date(e.enrolledAt).toLocaleDateString() : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+function EmptyMini({ text }: { text: string }) {
+  return <p className="py-6 text-center text-[12px] text-ink-3">{text}</p>;
 }
 
 function CourseEditor({

@@ -47,25 +47,11 @@ export function useNav(): NavCtx {
   return ctx;
 }
 
-const PRIMARY_ROUTES = [
-  "/home",
-  "/explore",
-  "/marketplace",
-  "/messages",
-  "/notifications",
-  "/workspace",
-  "/communities",
-  "/leaderboard",
-  "/events",
-  "/learning",
-  "/directory",
-  "/ai",
-  "/profile",
-  "/settings",
-  "/analytics",
-  "/pricing",
-  "/refer",
-];
+/* Do not fan out prefetches on boot. The old list fetched every route 280ms
+   after paint, competing with Supabase hydration and making even the first
+   click feel blocked on slower connections. Pointer/touch prefetch below
+   still makes intentional navigation instant. */
+const WARM_ROUTES = ["/explore", "/messages"];
 
 function normalize(href: string) {
   return href.split("?")[0].split("#")[0] || "/";
@@ -133,12 +119,19 @@ export function NavProvider({ children }: { children: ReactNode }) {
     }
   }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* Warm primary routes after first paint / idle. */
+  /* Warm only the two highest-frequency destinations after the app is truly
+     idle, and respect metered / data-saver connections. */
   useEffect(() => {
     let cancelled = false;
     const warm = () => {
       if (cancelled) return;
-      for (const href of PRIMARY_ROUTES) {
+      const connection = (
+        navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
+      ).connection;
+      if (connection?.saveData || connection?.effectiveType === "2g" || connection?.effectiveType === "slow-2g") {
+        return;
+      }
+      for (const href of WARM_ROUTES) {
         try {
           router.prefetch(href);
         } catch {
@@ -146,10 +139,12 @@ export function NavProvider({ children }: { children: ReactNode }) {
         }
       }
     };
-    const id = window.setTimeout(warm, 280);
+    const idle = window.requestIdleCallback?.(warm, { timeout: 3500 });
+    const id = idle == null ? window.setTimeout(warm, 2500) : null;
     return () => {
       cancelled = true;
-      window.clearTimeout(id);
+      if (idle != null) window.cancelIdleCallback?.(idle);
+      if (id != null) window.clearTimeout(id);
     };
   }, [router]);
 

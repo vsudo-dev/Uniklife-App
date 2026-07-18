@@ -19,6 +19,10 @@ export function Modal({
   className,
   size = "md",
   layer = "default",
+  /** Full control of body layout — no default padding / scroll wrapper.
+      Use for complex sheets (onboarding) that manage their own sticky chrome. */
+  bare = false,
+  hideHandle = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -30,6 +34,8 @@ export function Modal({
   size?: "sm" | "md" | "lg" | "xl";
   /** Use "nested" when opening over another modal (e.g. crop editor). */
   layer?: "default" | "nested";
+  bare?: boolean;
+  hideHandle?: boolean;
 }) {
   const [mounted, setMounted] = useState(false);
 
@@ -79,12 +85,14 @@ export function Modal({
           className,
         )}
       >
-        {/* Mobile sheet handle */}
-        <div className="flex justify-center pt-2 sm:hidden" aria-hidden>
-          <span className="h-1 w-10 rounded-full bg-line-strong" />
-        </div>
+        {/* Mobile sheet handle — skip when bare consumers draw their own chrome */}
+        {!hideHandle && (
+          <div className="flex justify-center pt-2 sm:hidden" aria-hidden>
+            <span className="h-1 w-10 rounded-full bg-line-strong" />
+          </div>
+        )}
 
-        {(title || sub) && (
+        {!bare && (title || sub) && (
           <div className="flex items-start justify-between gap-4 border-b border-line px-5 pt-3 pb-4 sm:pt-5">
             <div className="min-w-0">
               {title && <h2 className="text-base font-bold tracking-tight">{title}</h2>}
@@ -100,8 +108,12 @@ export function Modal({
             </button>
           </div>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
-        {footer && <div className="border-t border-line p-4">{footer}</div>}
+        {bare ? (
+          children
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
+        )}
+        {!bare && footer && <div className="border-t border-line p-4">{footer}</div>}
       </div>
     </div>
   );

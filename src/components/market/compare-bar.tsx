@@ -4,9 +4,47 @@ import { useState } from "react";
 import { GitCompare, Sparkles, X } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { btn } from "@/components/ui/button";
+import { EnquiryModal } from "@/components/actions/enquiry-modal";
+import { createProductEnquiry, isRealId } from "@/lib/rfq";
 import { products as allProducts, type Product } from "@/lib/mock";
-import { clearCompare, sendEnquiry, useStore } from "@/lib/store";
+import { clearCompare, sendEnquiry, toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+
+/**
+ * Quote action inside the compare table. Opens the same enquiry modal the
+ * marketplace cards use — previously this fired a bare store action with no
+ * quantity, no message and no persisted row.
+ */
+function QuoteCell({ product }: { product: Product }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOpen(true)} className={btn("market", "sm")}>
+        Quote
+      </button>
+      <EnquiryModal
+        open={open}
+        onClose={() => setOpen(false)}
+        title={`Request a quote — ${product.title}`}
+        target={`${product.seller} · ${product.city}`}
+        cta="Request quote"
+        quantityDefault={product.moq.replace("MOQ ", "")}
+        onSubmit={({ quantity, message }) => {
+          // `product.id` is the slug — the row id lives on dbId.
+          if (!isRealId(product.dbId)) {
+            sendEnquiry(product.seller);
+            return;
+          }
+          void createProductEnquiry({ productId: product.dbId!, quantity, message }).then((r) => {
+            if (r.error) return toast(r.error, "danger");
+            sendEnquiry(product.seller);
+            toast("Enquiry sent — the seller will reply in Messages", "success");
+          });
+        }}
+      />
+    </>
+  );
+}
 
 export function CompareBar() {
   const ids = useStore((s) => s.compare);
@@ -82,9 +120,7 @@ function CompareTable({ items }: { items: Product[] }) {
               <td className="p-2 font-semibold text-ink-3">Action</td>
               {items.map((p) => (
                 <td key={p.id} className="p-2">
-                  <button onClick={() => sendEnquiry(p.seller)} className={btn("market", "sm")}>
-                    Quote
-                  </button>
+                  <QuoteCell product={p} />
                 </td>
               ))}
             </tr>

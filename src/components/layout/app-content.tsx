@@ -37,6 +37,13 @@ export function AppContent({ children }: { children: React.ReactNode }) {
     pathname === "/businesses/new" ||
     pathname?.startsWith("/businesses/new");
 
+  /* LMS (TagMango-style) needs a wider desktop canvas for catalog + player. */
+  const wideLms =
+    pathname === "/learning" ||
+    pathname?.startsWith("/learning/") ||
+    pathname === "/course" ||
+    pathname?.startsWith("/course/");
+
   return (
     <div
       className={cn(
@@ -44,9 +51,11 @@ export function AppContent({ children }: { children: React.ReactNode }) {
         "mx-auto w-full px-3 pt-3 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-4 sm:pt-5 sm:pb-28 lg:px-6 lg:pb-16",
         "max-md:transition-[padding] max-md:duration-200",
         hideRail
-          ? wideManage
-            ? "max-w-6xl"
-            : "max-w-3xl lg:max-w-4xl"
+          ? wideLms
+            ? "max-w-[1280px]"
+            : wideManage
+              ? "max-w-6xl"
+              : "max-w-3xl lg:max-w-4xl"
           : "max-w-[1120px]",
       )}
     >

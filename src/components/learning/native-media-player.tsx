@@ -7,11 +7,13 @@ import {
   Maximize2,
   Minimize2,
   Pause,
+  PictureInPicture2,
   Play,
   RotateCcw,
   RotateCw,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react";
 import { detectVideoProvider, type VideoProvider } from "@/lib/lms";
 import { cn } from "@/lib/utils";
@@ -23,6 +25,30 @@ type Props = {
   posterUrl?: string;
   className?: string;
   onEnded?: () => void;
+  /** Fired while watching — local resume should use ~1s; cloud analytics throttle separately. */
+  onProgress?: (payload: {
+    currentTime: number;
+    duration: number;
+    ratio: number;
+    playing: boolean;
+  }) => void;
+  /** Resume mid-video (seconds). Applied once when media is ready. */
+  startAt?: number;
+  /** Start playback when ready (mini player). */
+  autoplay?: boolean;
+  /** Progress emit interval ms (default 1000). */
+  progressIntervalMs?: number;
+  /**
+   * Mini player mode — only play/pause + mute (+ optional close via onClose).
+   * No scrubber, skip, speed, or fullscreen chrome.
+   */
+  compact?: boolean;
+  /** Full player: show pop-out on the video top bar. */
+  onPopOut?: () => void;
+  /** Compact mini: close button. */
+  onClose?: () => void;
+  /** Compact mini: expand / return to course. */
+  onExpand?: () => void;
 };
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
@@ -71,6 +97,14 @@ export function NativeMediaPlayer({
   posterUrl,
   className,
   onEnded,
+  onProgress,
+  startAt = 0,
+  autoplay = false,
+  progressIntervalMs = 1000,
+  compact = false,
+  onPopOut,
+  onClose,
+  onExpand,
 }: Props) {
   const uid = useId().replace(/:/g, "");
   const rootRef = useRef<HTMLDivElement>(null);
@@ -86,6 +120,13 @@ export function NativeMediaPlayer({
   const timeRef = useRef(0);
   const rateRef = useRef(1);
   const mutedRef = useRef(false);
+  const startAtRef = useRef(startAt);
+  const didResumeRef = useRef(false);
+  const autoplayRef = useRef(autoplay);
+  const onProgressRef = useRef(onProgress);
+  const onEndedRef = useRef(onEnded);
+  const progressIntervalRef = useRef(progressIntervalMs);
+  const lastProgressEmit = useRef(0);
 
   const engine = url?.trim() ? resolveEngine(url, provider) : null;
   engineRef.current = engine;
@@ -102,12 +143,30 @@ export function NativeMediaPlayer({
   const [error, setError] = useState<string | null>(null);
   const [speedOpen, setSpeedOpen] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
+  const [scrubHover, setScrubHover] = useState(false);
+  const [volume, setVolume] = useState(1);
 
   playingRef.current = playing;
   durationRef.current = duration;
   timeRef.current = time;
   rateRef.current = rate;
   mutedRef.current = muted;
+  autoplayRef.current = autoplay;
+  onProgressRef.current = onProgress;
+  onEndedRef.current = onEnded;
+  progressIntervalRef.current = progressIntervalMs;
+
+  // Capture resume offset when URL changes only (never mid-playback).
+  useEffect(() => {
+    startAtRef.current = startAt;
+    didResumeRef.current = false;
+    lastProgressEmit.current = 0;
+  }, [url]); // eslint-disable-line react-hooks/exhaustive-deps -- startAt read once per URL
+
+  // Keep startAt ref fresh before first resume, without resetting didResume.
+  useEffect(() => {
+    if (!didResumeRef.current) startAtRef.current = startAt;
+  }, [startAt]);
 
   const showFlash = useCallback((msg: string) => {
     setFlash(msg);
@@ -119,8 +178,23 @@ export function NativeMediaPlayer({
     if (hideTimer.current) window.clearTimeout(hideTimer.current);
     hideTimer.current = window.setTimeout(() => {
       if (playingRef.current && !speedOpen) setChromeOn(false);
-    }, 3000);
+    }, 2800);
   }, [speedOpen]);
+
+  /** Stable progress emitter — never put this in media-effect deps. */
+  const emitProgress = useCallback((t: number, d: number) => {
+    const cb = onProgressRef.current;
+    if (!cb) return;
+    const now = Date.now();
+    if (now - lastProgressEmit.current < progressIntervalRef.current) return;
+    lastProgressEmit.current = now;
+    cb({
+      currentTime: t,
+      duration: d,
+      ratio: d > 0 ? Math.min(1, t / d) : 0,
+      playing: playingRef.current,
+    });
+  }, []);
 
   const getTime = useCallback((): number => {
     const e = engineRef.current;
@@ -190,11 +264,16 @@ export function NativeMediaPlayer({
     }
   }, []);
 
+  const playRef = useRef(play);
+  const pauseRef = useRef(pause);
+  playRef.current = play;
+  pauseRef.current = pause;
+
   const togglePlay = useCallback(async () => {
     bumpChrome();
-    if (playingRef.current) await pause();
-    else await play();
-  }, [bumpChrome, pause, play]);
+    if (playingRef.current) await pauseRef.current();
+    else await playRef.current();
+  }, [bumpChrome]);
 
   const seekTo = useCallback(
     (seconds: number) => {
@@ -218,6 +297,50 @@ export function NativeMediaPlayer({
     },
     [bumpChrome, getDuration],
   );
+
+  /**
+   * Seek once after ready when startAt is set (resume mid-lesson).
+   * Fully ref-based so media useEffects never re-subscribe on parent re-renders.
+   */
+  const applyResume = useCallback(() => {
+    if (didResumeRef.current) return;
+    didResumeRef.current = true;
+    const at = startAtRef.current;
+    const e = engineRef.current;
+    const d =
+      e === "file" && videoRef.current
+        ? videoRef.current.duration || durationRef.current
+        : durationRef.current;
+
+    if (at >= 3) {
+      const target = d > 0 && Number.isFinite(d) ? Math.min(at, Math.max(0, d - 1)) : at;
+      try {
+        if (e === "file" && videoRef.current) {
+          videoRef.current.currentTime = target;
+        } else if (e === "youtube" && apiRef.current?.seekTo) {
+          apiRef.current.seekTo(target, true);
+        } else if (e === "vimeo" && apiRef.current?.setCurrentTime) {
+          void apiRef.current.setCurrentTime(target);
+        }
+      } catch {
+        /* ignore */
+      }
+      setTime(target);
+      timeRef.current = target;
+      showFlash(`Resumed ${fmt(target)}`);
+    }
+
+    if (autoplayRef.current) {
+      window.setTimeout(() => {
+        void playRef.current();
+      }, 200);
+    }
+  }, [showFlash]);
+
+  const applyResumeRef = useRef(applyResume);
+  applyResumeRef.current = applyResume;
+  const emitProgressRef = useRef(emitProgress);
+  emitProgressRef.current = emitProgress;
 
   const seekBy = useCallback(
     (delta: number) => {
@@ -456,15 +579,34 @@ export function NativeMediaPlayer({
     }
     void wire();
 
+    let resumed = false;
+    const tryResume = () => {
+      if (resumed || cancelled) return;
+      if (!el.duration || !Number.isFinite(el.duration)) return;
+      resumed = true;
+      setDuration(el.duration || 0);
+      durationRef.current = el.duration || 0;
+      setReady(true);
+      setBuffering(false);
+      applyResumeRef.current();
+    };
     const onMeta = () => {
       setDuration(el.duration || 0);
       durationRef.current = el.duration || 0;
       setReady(true);
       setBuffering(false);
+      tryResume();
     };
     const onTime = () => {
-      setTime(el.currentTime || 0);
-      timeRef.current = el.currentTime || 0;
+      const t = el.currentTime || 0;
+      const d = el.duration || 0;
+      setTime(t);
+      timeRef.current = t;
+      if (d > 0) {
+        setDuration(d);
+        durationRef.current = d;
+      }
+      emitProgressRef.current(t, d);
     };
     const onPlay = () => {
       setPlaying(true);
@@ -472,11 +614,14 @@ export function NativeMediaPlayer({
     };
     const onPause = () => setPlaying(false);
     const onWait = () => setBuffering(true);
-    const onCan = () => setBuffering(false);
+    const onCan = () => {
+      setBuffering(false);
+      tryResume();
+    };
     const onEnd = () => {
       setPlaying(false);
       setChromeOn(true);
-      onEnded?.();
+      onEndedRef.current?.();
     };
     const onErr = () => {
       setError("This video could not be played");
@@ -484,7 +629,6 @@ export function NativeMediaPlayer({
     };
 
     el.addEventListener("loadedmetadata", onMeta);
-    el.addEventListener("durationchange", onMeta);
     el.addEventListener("timeupdate", onTime);
     el.addEventListener("play", onPlay);
     el.addEventListener("pause", onPause);
@@ -496,7 +640,6 @@ export function NativeMediaPlayer({
     return () => {
       cancelled = true;
       el.removeEventListener("loadedmetadata", onMeta);
-      el.removeEventListener("durationchange", onMeta);
       el.removeEventListener("timeupdate", onTime);
       el.removeEventListener("play", onPlay);
       el.removeEventListener("pause", onPause);
@@ -512,7 +655,9 @@ export function NativeMediaPlayer({
       el.removeAttribute("src");
       el.load();
     };
-  }, [engine, url, onEnded]);
+    // Only re-init when media identity changes (never on parent re-render).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, url]);
 
   /* ---------- YOUTUBE ---------- */
   useEffect(() => {
@@ -544,13 +689,16 @@ export function NativeMediaPlayer({
           timeRef.current = t;
           setDuration(d);
           durationRef.current = d;
+          emitProgressRef.current(t, d);
           const st = player.getPlayerState();
-          setPlaying(st === 1);
+          // YT: 1 playing, 2 paused, 3 buffering, 0 ended
+          if (st === 1) setPlaying(true);
+          else if (st === 2 || st === 0) setPlaying(false);
           setBuffering(st === 3);
         } catch {
           /* ignore */
         }
-      }, 200);
+      }, 250);
     }
 
     function create() {
@@ -576,6 +724,7 @@ export function NativeMediaPlayer({
           rel: 0,
           showinfo: 0,
           cc_load_policy: 0,
+          origin: typeof window !== "undefined" ? window.location.origin : undefined,
         },
         events: {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -593,12 +742,13 @@ export function NativeMediaPlayer({
               /* ignore */
             }
             startPoll(e.target);
+            applyResumeRef.current();
           },
           onStateChange: (e: { data: number }) => {
             if (e.data === 0) {
               setPlaying(false);
               setChromeOn(true);
-              onEnded?.();
+              onEndedRef.current?.();
             }
             if (e.data === 1) setPlaying(true);
             if (e.data === 2) setPlaying(false);
@@ -651,7 +801,8 @@ export function NativeMediaPlayer({
       apiRef.current = null;
       if (surfaceRef.current) surfaceRef.current.innerHTML = "";
     };
-  }, [engine, url, uid, onEnded]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, url, uid]);
 
   /* ---------- VIMEO ---------- */
   useEffect(() => {
@@ -710,9 +861,17 @@ export function NativeMediaPlayer({
         } catch {
           /* ignore */
         }
-        player.on("timeupdate", (data: { seconds: number }) => {
-          setTime(data.seconds || 0);
-          timeRef.current = data.seconds || 0;
+        applyResumeRef.current();
+        player.on("timeupdate", (data: { seconds: number; duration?: number }) => {
+          const t = data.seconds || 0;
+          const d = data.duration || durationRef.current;
+          setTime(t);
+          timeRef.current = t;
+          if (d > 0) {
+            setDuration(d);
+            durationRef.current = d;
+          }
+          emitProgressRef.current(t, d);
         });
         player.on("play", () => {
           setPlaying(true);
@@ -722,7 +881,7 @@ export function NativeMediaPlayer({
         player.on("ended", () => {
           setPlaying(false);
           setChromeOn(true);
-          onEnded?.();
+          onEndedRef.current?.();
         });
         player.on("bufferstart", () => setBuffering(true));
         player.on("bufferend", () => setBuffering(false));
@@ -745,7 +904,8 @@ export function NativeMediaPlayer({
       apiRef.current = null;
       if (surfaceRef.current) surfaceRef.current.innerHTML = "";
     };
-  }, [engine, url, onEnded]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, url]);
 
   if (!engine) {
     return (
@@ -765,16 +925,154 @@ export function NativeMediaPlayer({
 
   const progress = duration > 0 ? Math.min(100, (time / duration) * 100) : 0;
 
+  /* ── Compact mini chrome: play / pause / mute / close only ─────────── */
+  if (compact) {
+    return (
+      <div
+        ref={rootRef}
+        tabIndex={0}
+        className={cn(
+          "ub-player ub-player--mini relative isolate overflow-hidden outline-none",
+          "bg-[#050508] aspect-video w-full touch-manipulation select-none",
+          className,
+        )}
+        role="application"
+        aria-label={title || "Mini player"}
+      >
+        <div className="absolute inset-0">
+          {engine === "file" ? (
+            <video
+              ref={videoRef}
+              className="absolute inset-0 size-full object-contain"
+              playsInline
+              poster={posterUrl || undefined}
+              muted={muted}
+              controls={false}
+              disablePictureInPicture
+            />
+          ) : (
+            <div
+              ref={surfaceRef}
+              className="pointer-events-none absolute inset-0 overflow-hidden [&_iframe]:pointer-events-none [&_iframe]:!size-full"
+            />
+          )}
+        </div>
+
+        {posterUrl && !ready && !error && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={posterUrl}
+            alt=""
+            className="pointer-events-none absolute inset-0 size-full object-cover opacity-70"
+          />
+        )}
+
+        {/* Soft bottom gradient always for control readability */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/90 to-transparent" />
+
+        {/* Tap video body to toggle play */}
+        <button
+          type="button"
+          className="absolute inset-0 z-[4] border-0 bg-transparent"
+          aria-label={playing ? "Pause" : "Play"}
+          onClick={(e) => {
+            e.stopPropagation();
+            void togglePlay();
+          }}
+        />
+
+        {buffering && !error && (
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+            <Loader2 className="size-7 animate-spin text-white/90" />
+          </div>
+        )}
+
+        {error && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/80 px-3 text-center">
+            <p className="text-[11px] font-semibold text-white">{error}</p>
+          </div>
+        )}
+
+        {/* Thin progress line only (no scrub handle) */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-[2.65rem] z-20 h-0.5 bg-white/15">
+          <div
+            className="h-full bg-[var(--color-learn)] transition-[width] duration-150"
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+
+        {/* Minimal controls: play · mute · expand · close */}
+        <div
+          className="absolute inset-x-0 bottom-0 z-30 flex items-center gap-0.5 px-1.5 pb-1.5 pt-1"
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            title={playing ? "Pause" : "Play"}
+            aria-label={playing ? "Pause" : "Play"}
+            onClick={() => void togglePlay()}
+            className="flex size-9 items-center justify-center rounded-full text-white hover:bg-white/15 active:scale-95"
+          >
+            {playing ? (
+              <Pause className="size-4 fill-current" />
+            ) : (
+              <Play className="size-4 fill-current pl-0.5" />
+            )}
+          </button>
+          <button
+            type="button"
+            title={muted ? "Unmute" : "Mute"}
+            aria-label={muted ? "Unmute" : "Mute"}
+            onClick={toggleMute}
+            className="flex size-9 items-center justify-center rounded-full text-white hover:bg-white/15 active:scale-95"
+          >
+            {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+          </button>
+          <span className="ml-0.5 min-w-0 flex-1 truncate text-[10px] font-semibold text-white/70">
+            {fmt(time)}
+            {duration > 0 ? (
+              <span className="text-white/40"> / {fmt(duration)}</span>
+            ) : null}
+          </span>
+          {onExpand ? (
+            <button
+              type="button"
+              title="Open course"
+              aria-label="Open full course"
+              onClick={onExpand}
+              className="flex size-9 items-center justify-center rounded-full text-white hover:bg-white/15 active:scale-95"
+            >
+              <Maximize2 className="size-3.5" />
+            </button>
+          ) : null}
+          {onClose ? (
+            <button
+              type="button"
+              title="Close"
+              aria-label="Close mini player"
+              onClick={onClose}
+              className="flex size-9 items-center justify-center rounded-full text-white hover:bg-white/15 active:scale-95"
+            >
+              <X className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+
+  /* ── Full player ───────────────────────────────────────────────────── */
   return (
     <div
       ref={rootRef}
       tabIndex={0}
       className={cn(
-        "ub-player relative isolate overflow-hidden rounded-2xl outline-none",
-        "bg-[#0a0a0b] shadow-[0_12px_40px_-12px_rgb(0_0_0/0.45)]",
-        "ring-1 ring-black/10",
-        "aspect-video w-full touch-manipulation",
-        "focus-visible:ring-2 focus-visible:ring-violet-400",
+        "ub-player group/player relative isolate overflow-hidden rounded-2xl outline-none",
+        "bg-[#050508] shadow-[0_20px_50px_-18px_rgb(0_0_0/0.55)]",
+        "ring-1 ring-white/5",
+        "aspect-video w-full touch-manipulation select-none",
+        "focus-visible:ring-2 focus-visible:ring-[var(--color-learn)]",
         className,
       )}
       onMouseMove={bumpChrome}
@@ -820,17 +1118,42 @@ export function NativeMediaPlayer({
 
       <div
         className={cn(
-          "pointer-events-none absolute inset-0 transition-opacity duration-300",
-          "bg-gradient-to-t from-black/90 via-transparent to-black/45",
+          "pointer-events-none absolute inset-0 transition-opacity duration-500 ease-out",
+          "bg-gradient-to-t from-black via-black/20 to-black/50",
           chromeOn || !playing ? "opacity-100" : "opacity-0",
         )}
       />
 
-      {/* Click-to-play layer (not covering controls) */}
+      {/* Double-tap skip zones (TagMango / mobile-fluid) */}
       <button
         type="button"
-        className="absolute inset-0 z-[5] cursor-pointer border-0 bg-transparent"
-        style={{ bottom: chromeOn || !playing ? 72 : 0 }}
+        className="absolute top-0 bottom-16 left-0 z-[5] w-1/3 cursor-pointer border-0 bg-transparent"
+        aria-label="Back 10 seconds"
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          seekBy(-SKIP);
+        }}
+        onClick={(e) => {
+          e.stopPropagation();
+          void togglePlay();
+        }}
+      />
+      <button
+        type="button"
+        className="absolute top-0 bottom-16 right-0 z-[5] w-1/3 cursor-pointer border-0 bg-transparent"
+        aria-label="Forward 10 seconds"
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          seekBy(SKIP);
+        }}
+        onClick={(e) => {
+          e.stopPropagation();
+          void togglePlay();
+        }}
+      />
+      <button
+        type="button"
+        className="absolute top-0 bottom-16 left-1/3 right-1/3 z-[5] cursor-pointer border-0 bg-transparent"
         aria-label={playing ? "Pause" : "Play"}
         onClick={(e) => {
           e.stopPropagation();
@@ -847,9 +1170,9 @@ export function NativeMediaPlayer({
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            void togglePlay();
+            void play();
           }}
-          className="absolute top-1/2 left-1/2 z-20 flex size-[4.25rem] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[#0a0a0b] shadow-[0_8px_30px_rgb(0_0_0/0.35)] transition hover:scale-105 active:scale-95"
+          className="ub-player-play absolute top-1/2 left-1/2 z-20 flex size-[4.5rem] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[#0a0a0b] shadow-[0_12px_40px_rgb(0_0_0/0.4)] transition duration-300 hover:scale-110 active:scale-95"
           aria-label="Play"
         >
           <Play className="size-8 fill-current pl-1" />
@@ -874,37 +1197,59 @@ export function NativeMediaPlayer({
         </div>
       )}
 
-      {/* Top bar */}
+      {/* Top bar — keep Learning label + title + pop-out on the video */}
       <div
         className={cn(
-          "absolute top-0 inset-x-0 z-20 flex items-start justify-between gap-2 p-3 transition-opacity duration-300",
-          chromeOn || !playing ? "opacity-100" : "opacity-0",
+          "absolute top-0 inset-x-0 z-20 flex items-start justify-between gap-2 p-3 transition-all duration-300 ease-out",
+          chromeOn || !playing ? "translate-y-0 opacity-100" : "-translate-y-2 opacity-0",
         )}
       >
-        <span className="rounded-md bg-black/55 px-2 py-1 text-[10px] font-bold tracking-wide text-white/90 uppercase backdrop-blur-sm">
-          Unikbiz Player
-        </span>
-        {title && (
-          <span className="max-w-[55%] truncate rounded-md bg-black/45 px-2 py-1 text-[11px] font-semibold text-white/90 backdrop-blur-sm">
-            {title}
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="shrink-0 rounded-lg bg-black/55 px-2.5 py-1 text-[10px] font-bold tracking-[0.08em] text-white/90 uppercase backdrop-blur-md">
+            Learning
           </span>
-        )}
+          {title ? (
+            <span className="max-w-[min(50vw,16rem)] truncate rounded-lg bg-black/40 px-2.5 py-1 text-[11px] font-semibold text-white/95 backdrop-blur-md sm:max-w-[20rem]">
+              {title}
+            </span>
+          ) : null}
+        </div>
+        {onPopOut ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onPopOut();
+            }}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-black/55 px-2.5 py-1.5 text-[11px] font-bold text-white backdrop-blur-md transition hover:bg-[var(--color-learn)]/90"
+            title="Pop out mini player — keep watching while you browse"
+            aria-label="Pop out mini player"
+          >
+            <PictureInPicture2 className="size-3.5" />
+            <span className="hidden sm:inline">Pop out</span>
+          </button>
+        ) : null}
       </div>
 
-      {/* Controls dock */}
+      {/* Controls dock — fluid TagMango-style */}
       <div
         className={cn(
-          "absolute inset-x-0 bottom-0 z-30 px-3 pb-3 pt-10 transition-all duration-300",
+          "absolute inset-x-0 bottom-0 z-30 px-3 pb-3.5 pt-12 transition-all duration-300 ease-out",
           chromeOn || !playing
             ? "translate-y-0 opacity-100"
-            : "pointer-events-none translate-y-4 opacity-0",
+            : "pointer-events-none translate-y-5 opacity-0",
         )}
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
       >
         {/* Scrubber */}
         <div
-          className="relative mb-3 h-2 cursor-pointer rounded-full bg-white/25"
+          className={cn(
+            "group/scrub relative mb-3.5 cursor-pointer rounded-full bg-white/20 transition-[height] duration-200",
+            scrubHover ? "h-2.5" : "h-1.5",
+          )}
+          onMouseEnter={() => setScrubHover(true)}
+          onMouseLeave={() => setScrubHover(false)}
           onClick={(e) => {
             e.stopPropagation();
             const r = e.currentTarget.getBoundingClientRect();
@@ -929,11 +1274,14 @@ export function NativeMediaPlayer({
           }}
         >
           <div
-            className="absolute inset-y-0 left-0 rounded-full bg-violet-500"
+            className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-[var(--color-learn)] to-violet-400 shadow-[0_0_12px_color-mix(in_srgb,var(--color-learn)_55%,transparent)] transition-[width] duration-75 ease-linear"
             style={{ width: `${progress}%` }}
           />
           <div
-            className="absolute top-1/2 size-3.5 -translate-y-1/2 rounded-full bg-white shadow-md ring-2 ring-violet-500"
+            className={cn(
+              "absolute top-1/2 size-3.5 -translate-y-1/2 rounded-full bg-white shadow-md ring-2 ring-[var(--color-learn)] transition-transform duration-150",
+              scrubHover ? "scale-110" : "scale-90 group-hover/scrub:scale-100",
+            )}
             style={{ left: `calc(${progress}% - 7px)` }}
           />
         </div>
@@ -961,9 +1309,41 @@ export function NativeMediaPlayer({
             {muted ? <VolumeX className="size-[18px]" /> : <Volume2 className="size-[18px]" />}
           </CtrlBtn>
 
+          {/* Volume slider (desktop) */}
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={muted ? 0 : volume}
+            aria-label="Volume"
+            className="hidden w-20 accent-[var(--color-learn)] sm:block"
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              setVolume(v);
+              setMuted(v === 0);
+              mutedRef.current = v === 0;
+              try {
+                if (engine === "file" && videoRef.current) {
+                  videoRef.current.volume = v;
+                  videoRef.current.muted = v === 0;
+                } else if (engine === "youtube" && apiRef.current?.setVolume) {
+                  apiRef.current.setVolume(v * 100);
+                  if (v === 0) apiRef.current.mute?.();
+                  else apiRef.current.unMute?.();
+                } else if (engine === "vimeo" && apiRef.current?.setVolume) {
+                  void apiRef.current.setVolume(v);
+                }
+              } catch {
+                /* ignore */
+              }
+              bumpChrome();
+            }}
+          />
+
           <span className="ml-1 text-[12px] font-semibold tabular-nums text-white/90">
             {fmt(time)}
-            <span className="text-white/50"> / {fmt(duration)}</span>
+            <span className="text-white/45"> / {fmt(duration)}</span>
           </span>
 
           <div className="relative ml-auto flex items-center gap-0.5">
@@ -979,15 +1359,17 @@ export function NativeMediaPlayer({
                 <span className="ml-0.5 text-[11px] font-bold tabular-nums">{rate}×</span>
               </CtrlBtn>
               {speedOpen && (
-                <div className="absolute right-0 bottom-full z-40 mb-2 min-w-[5.5rem] overflow-hidden rounded-xl border border-white/15 bg-black/90 py-1 shadow-lift backdrop-blur-md">
+                <div className="absolute right-0 bottom-full z-40 mb-2 min-w-[5.5rem] overflow-hidden rounded-xl border border-white/15 bg-black/92 py-1 shadow-lift backdrop-blur-md">
                   {SPEEDS.map((s) => (
                     <button
                       key={s}
                       type="button"
                       onClick={() => setPlaybackRate(s)}
                       className={cn(
-                        "flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-[12px] font-semibold",
-                        s === rate ? "bg-violet-500/30 text-white" : "text-white/80 hover:bg-white/10",
+                        "flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-[12px] font-semibold transition",
+                        s === rate
+                          ? "bg-[var(--color-learn)]/35 text-white"
+                          : "text-white/80 hover:bg-white/10",
                       )}
                     >
                       <span>{s}×</span>
@@ -1003,10 +1385,6 @@ export function NativeMediaPlayer({
             </CtrlBtn>
           </div>
         </div>
-
-        <p className="mt-1.5 hidden text-[9px] text-white/40 sm:block">
-          Space/K play · J/← −10s · L/→ +10s · F fullscreen · M mute · &lt;&gt; speed
-        </p>
       </div>
     </div>
   );

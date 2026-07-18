@@ -39,17 +39,26 @@ import {
   PRIMARY_INDUSTRIES,
   buildAiBusinessProfile,
   clearOnboardingSkippedLocal,
+  clearPersonalizeCursorLocal,
   emptyOnboardingDraft,
+  isDetailsComplete,
+  isLocationComplete,
   loadDraftLocal,
+  loadOnboardingPrefillFromAccount,
   loadRecommendedBusinesses,
   loadRecommendedLeaders,
   markOnboardingDoneLocal,
   markOnboardingSkippedLocal,
   markPersonalizationSkippedCloud,
+  mergeDraftPreferringAnswers,
   parseTagList,
   persistOnboardingToCloud,
+  PERSONALIZE_START_STEP,
   requestGps,
+  resolvePersonalizeResumeStep,
   saveDraftLocal,
+  savePersonalizeCursorLocal,
+  skipFilledProfileSteps,
   statesForCountry,
   type OnboardingDraft,
   type RecommendBiz,
@@ -79,6 +88,8 @@ import {
   SelectRow,
   StepNav,
   phaseForStepIndex,
+  personalizePhaseForStepIndex,
+  type PersonalizeStepMeta,
 } from "./onboarding-ui";
 import { OtpRow } from "./otp-input";
 
@@ -196,12 +207,15 @@ const COPY: Record<StepId, { title: string; sub: string; eyebrow?: string }> = {
 };
 
 /** First personalization step index (role). Account = 0–2. */
-const PERSONALIZE_START = 3;
+const PERSONALIZE_START = PERSONALIZE_START_STEP;
+/** Default copy for per-step skip (not “leave entire wizard”). */
+const SKIP_STEP_LABEL = "Skip this step";
 
 export function SignupCard({
   mode = "signup",
   embedded = false,
   onDone,
+  onStepMeta,
 }: {
   /** signup = full wizard; personalize = already signed in (post-payment / resume). */
   mode?: "signup" | "personalize";
@@ -209,6 +223,8 @@ export function SignupCard({
   embedded?: boolean;
   /** Called when personalization finishes or is skipped in embedded mode. */
   onDone?: () => void;
+  /** Live progress for the sticky sheet hero (embedded personalize). */
+  onStepMeta?: (meta: PersonalizeStepMeta) => void;
 }) {
   const router = useRouter();
   /** Leave the wizard. Embedded (in-app sheet) → close it and refresh state in
@@ -230,7 +246,9 @@ export function SignupCard({
     router.push(target);
   };
   const searchParams = useSearchParams();
-  const [step, setStep] = useState(mode === "personalize" ? PERSONALIZE_START : 0);
+  const [step, setStep] = useState(() =>
+    mode === "personalize" ? resolvePersonalizeResumeStep(loadDraftLocal()) : 0,
+  );
   const [draft, setDraft] = useState<OnboardingDraft>(emptyOnboardingDraft);
   const [loading, setLoading] = useState(false);
   const [otpChannel, setOtpChannel] = useState<"email" | "sms">("email");
@@ -245,6 +263,7 @@ export function SignupCard({
   const [recLoading, setRecLoading] = useState(false);
   const [handleOk, setHandleOk] = useState(false);
   const [stepDir, setStepDir] = useState<"forward" | "back">("forward");
+  const [hydrated, setHydrated] = useState(mode !== "personalize");
   const st = strength(draft.password);
   const refFromUrl = searchParams.get("ref") || searchParams.get("invite");
   const refCode = (refFromUrl || peekRefCode() || "").toUpperCase();
@@ -255,28 +274,50 @@ export function SignupCard({
   }, [refFromUrl]);
 
   useEffect(() => {
-    if (mode === "personalize") setStep(PERSONALIZE_START);
-  }, [mode]);
+    let active = true;
+    void (async () => {
+      const saved = loadDraftLocal();
+      let nextDraft = emptyOnboardingDraft();
+      if (saved) {
+        nextDraft = {
+          ...nextDraft,
+          ...saved,
+          password: "",
+          handle: saved.handle || "",
+          socialLinks: { ...nextDraft.socialLinks, ...saved.socialLinks },
+        };
+      }
 
-  useEffect(() => {
-    const saved = loadDraftLocal();
-    if (saved) {
-      setDraft((d) => ({
-        ...d,
-        ...saved,
-        password: d.password,
-        handle: saved.handle || d.handle,
-        socialLinks: { ...d.socialLinks, ...saved.socialLinks },
-      }));
-      if (saved.products?.length) setProductsRaw(saved.products.join(", "));
-      if (saved.services?.length) setServicesRaw(saved.services.join(", "));
-    }
-    void loadPlatformAuthConfig().then((c) => setGoogleOn(c.googleOAuth));
-    // Prefill from session when resuming personalization
+      // Pull profile + business profile so location / company are not re-asked.
+      if (mode === "personalize") {
+        const prefill = await loadOnboardingPrefillFromAccount();
+        if (!active) return;
+        nextDraft = mergeDraftPreferringAnswers(nextDraft, prefill);
+      }
+
+      if (!active) return;
+      setDraft(nextDraft);
+      if (nextDraft.products?.length) setProductsRaw(nextDraft.products.join(", "));
+      if (nextDraft.services?.length) setServicesRaw(nextDraft.services.join(", "));
+
+      // Resume at saved cursor, skipping location/details when already on account.
+      if (mode === "personalize") {
+        const resumeAt = resolvePersonalizeResumeStep(nextDraft);
+        setStep(resumeAt);
+        savePersonalizeCursorLocal(resumeAt);
+      }
+      setHydrated(true);
+    })();
+
+    void loadPlatformAuthConfig().then((c) => {
+      if (active) setGoogleOn(c.googleOAuth);
+    });
+
+    // Auth metadata fallback (email / name / handle)
     if (mode === "personalize" && supabase) {
       void supabase.auth.getUser().then(({ data }) => {
         const u = data.user;
-        if (!u) return;
+        if (!u || !active) return;
         setDraft((d) => ({
           ...d,
           email: d.email || u.email || "",
@@ -288,11 +329,25 @@ export function SignupCard({
         }));
       });
     }
+
+    return () => {
+      active = false;
+    };
   }, [mode]);
 
   useEffect(() => {
     saveDraftLocal(draft);
   }, [draft]);
+
+  // Persist cursor whenever the user is inside personalization steps.
+  useEffect(() => {
+    if (!hydrated) return;
+    if (mode === "personalize" || step >= PERSONALIZE_START) {
+      if (step >= PERSONALIZE_START && step < STEPS.length) {
+        savePersonalizeCursorLocal(step);
+      }
+    }
+  }, [step, mode, hydrated]);
 
   useEffect(() => {
     if (step !== 12 && step !== 13) return;
@@ -325,9 +380,38 @@ export function SignupCard({
   }
 
   function go(n: number) {
-    const next = Math.max(0, Math.min(STEPS.length - 1, n));
-    setStepDir(next >= step ? "forward" : "back");
+    const dir = n >= step ? "forward" : "back";
+    let next = Math.max(0, Math.min(STEPS.length - 1, n));
+    // Never re-ask location / company details when profile already has them.
+    if (next >= PERSONALIZE_START) {
+      next = skipFilledProfileSteps(next, draft, dir === "forward" ? "forward" : "back");
+    }
+    setStepDir(dir);
     setStep(next);
+    // Keep resume point in sync while moving through personalization.
+    if (next >= PERSONALIZE_START) savePersonalizeCursorLocal(next);
+  }
+
+  /** Advance past the current personalize step only — answers kept, next section opens. */
+  function skipThisStep(nextStep: number) {
+    go(nextStep);
+  }
+
+  /**
+   * Close the sheet / leave app without finishing. Progress (answers + step) stays
+   * so the next open continues from the same place — not from zero.
+   */
+  function pausePersonalization() {
+    if (step >= PERSONALIZE_START) savePersonalizeCursorLocal(step);
+    else savePersonalizeCursorLocal(PERSONALIZE_START);
+    saveDraftLocal(draft);
+    markOnboardingSkippedLocal();
+    void supabase?.auth.getUser().then(({ data }) => {
+      const uid = data.user?.id;
+      if (uid) void markPersonalizationSkippedCloud(uid);
+    });
+    toast("Progress saved — continue where you left off anytime", "success");
+    exitToApp(afterPayment ? "/home?welcome_paid=1" : "/home?skip_personalize=1");
   }
 
   function nextAccount() {
@@ -343,69 +427,6 @@ export function SignupCard({
     go(2);
     setOtpSent(false);
     setOtpCode("");
-  }
-
-  /** Leave personalization unfinished — enter app (resume later or after payment). */
-  async function skipAllPersonalization() {
-    setLoading(true);
-    try {
-      const { data } = (await supabase?.auth.getUser()) ?? { data: { user: null } };
-      const uid = data.user?.id;
-      if (!uid) {
-        // Account not created yet — create from draft first
-        if (!draft.email.includes("@") || draft.password.length < 8) {
-          toast("Finish email & password first", "info");
-          go(1);
-          setLoading(false);
-          return;
-        }
-        const err = await signUpUser({
-          email: draft.email.trim(),
-          password: draft.password,
-          name: draft.name.trim() || draft.email.split("@")[0],
-          handle: normalizeUsername(draft.handle) || undefined,
-          phone: draft.phone
-            ? `${draft.dial}${draft.phone.replace(/\D/g, "")}`
-            : undefined,
-          country: draft.country,
-        });
-        if (err) {
-          if (/already|registered|exists/i.test(err)) {
-            toast("That email already has an account — sign in, then continue", "danger");
-          } else toast(err, "danger");
-          setLoading(false);
-          return;
-        }
-        const again = await supabase?.auth.getUser();
-        const newId = again?.data.user?.id;
-        if (newId) {
-          await attachReferralOnSignup(newId);
-          await markPersonalizationSkippedCloud(newId);
-        }
-      } else {
-        await markPersonalizationSkippedCloud(uid);
-      }
-      markOnboardingSkippedLocal();
-      if (draft.name.trim()) {
-        updateUserProfile(
-          {
-            name: draft.name.trim(),
-            email: draft.email.trim(),
-            handle: normalizeUsername(draft.handle) || undefined,
-          },
-          { silent: true },
-        );
-      }
-      toast(
-        afterPayment
-          ? "You can personalize anytime from Home"
-          : "Account ready — personalize anytime from Home",
-        "success",
-      );
-      exitToApp(afterPayment ? "/home?welcome_paid=1" : "/home?skip_personalize=1");
-    } finally {
-      setLoading(false);
-    }
   }
 
   async function sendVerify() {
@@ -531,13 +552,23 @@ export function SignupCard({
     setLoading(false);
     markOnboardingDoneLocal();
     clearOnboardingSkippedLocal();
+    clearPersonalizeCursorLocal();
     toast(`Welcome to Unikbiz, ${draft.name.split(" ")[0] || "there"} 🎉`, "success");
     exitToApp("/home?onboarded=1");
   }
 
   const key = STEPS[step];
+  const isPersonalizeFlow = mode === "personalize";
+  const localTotal = STEPS.length - PERSONALIZE_START;
+  const localStep = Math.max(0, step - PERSONALIZE_START);
+  const personalizePhase = personalizePhaseForStepIndex(step);
+  const denom = Math.max(1, localTotal - 1);
+  const personalizePct = Math.round((Math.min(localStep, denom) / denom) * 100);
+
+  // Standalone personalize page keeps a warm intro on role; the in-app sheet
+  // already owns that story in the sticky hero — use normal step copy instead.
   const meta =
-    mode === "personalize" && key === "role"
+    isPersonalizeFlow && key === "role" && !embedded
       ? {
           eyebrow: afterPayment ? "You're subscribed" : "Personalize",
           title: afterPayment
@@ -552,30 +583,76 @@ export function SignupCard({
   const personalizing = step >= PERSONALIZE_START && key !== "ai";
   const phase = phaseForStepIndex(step);
 
+  // Push live step meta to the sticky sheet hero (embedded personalize only).
+  useEffect(() => {
+    if (!isPersonalizeFlow || !onStepMeta) return;
+    onStepMeta({
+      step,
+      localStep,
+      localTotal,
+      displayStep: Math.min(localStep + 1, localTotal),
+      pct: personalizePct,
+      phase: personalizePhase,
+      title: meta.title,
+      sub: meta.sub,
+      eyebrow: meta.eyebrow,
+    });
+  }, [
+    isPersonalizeFlow,
+    onStepMeta,
+    step,
+    localStep,
+    localTotal,
+    personalizePct,
+    personalizePhase,
+    meta.title,
+    meta.sub,
+    meta.eyebrow,
+  ]);
+
+  // Sheet hero owns progress when embedded; standalone signup keeps inline bar.
+  // "Save & continue later" pauses at the current step (resume next open).
   const headerExtra =
-    step > 0 && step < STEPS.length - 1 ? (
-      <div className="space-y-2">
-        <ObProgress step={step} total={STEPS.length} phase={phase} />
-        {personalizing ? (
-          <div className="flex justify-end">
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => void skipAllPersonalization()}
-              className="ub-ob-skip"
-            >
-              Skip personalization · enter app
-            </button>
-          </div>
-        ) : null}
-      </div>
-    ) : null;
+    embedded && isPersonalizeFlow
+      ? personalizing
+        ? (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => pausePersonalization()}
+                className="ub-ob-skip"
+              >
+                Save & continue later
+              </button>
+            </div>
+          )
+        : null
+      : step > 0 && step < STEPS.length - 1
+        ? (
+            <div className="space-y-2">
+              <ObProgress step={step} total={STEPS.length} phase={phase} />
+              {personalizing ? (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => pausePersonalization()}
+                    className="ub-ob-skip"
+                  >
+                    Save & continue later
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          )
+        : null;
 
   return (
     <AuthCard
       title={meta.title}
       sub={meta.sub}
-      eyebrow={meta.eyebrow}
+      eyebrow={embedded && isPersonalizeFlow ? undefined : meta.eyebrow}
       headerExtra={headerExtra}
       embedded={embedded}
     >
@@ -847,7 +924,8 @@ export function SignupCard({
           />
           <StepNav
             onBack={mode === "personalize" ? undefined : () => go(2)}
-            onSkip={() => void skipAllPersonalization()}
+            onSkip={() => skipThisStep(4)}
+            skipLabel={SKIP_STEP_LABEL}
             onNext={() => {
               if (!draft.role) return toast("Select your business role", "info");
               go(4);
@@ -874,7 +952,8 @@ export function SignupCard({
           />
           <StepNav
             onBack={() => go(3)}
-            onSkip={() => void skipAllPersonalization()}
+            onSkip={() => skipThisStep(5)}
+            skipLabel={SKIP_STEP_LABEL}
             onNext={() => {
               if (!draft.lookingFor.length) return toast("Pick at least one goal", "info");
               go(5);
@@ -920,7 +999,8 @@ export function SignupCard({
           </div>
           <StepNav
             onBack={() => go(4)}
-            onSkip={() => void skipAllPersonalization()}
+            onSkip={() => skipThisStep(6)}
+            skipLabel={SKIP_STEP_LABEL}
             onNext={() => {
               if (!draft.interests.length) return toast("Select at least one interest", "info");
               go(6);
@@ -943,8 +1023,8 @@ export function SignupCard({
               if (!draft.industry) return toast("Choose your primary industry", "info");
               go(7);
             }}
-          
-            onSkip={() => void skipAllPersonalization()}
+            onSkip={() => skipThisStep(7)}
+            skipLabel={SKIP_STEP_LABEL}
           />
         </ObStep>
       )}
@@ -952,6 +1032,15 @@ export function SignupCard({
       {/* ── Location ────────────────────────────────────────────── */}
       {key === "location" && (
         <ObStep stepKey="location" dir={stepDir} className="space-y-3.5">
+          {isLocationComplete(draft) ? (
+            <p className="rounded-[12px] border border-brand/20 bg-brand/[0.06] px-3 py-2 text-[12px] font-medium text-ink-2">
+              Using location from your profile
+              {draft.city || draft.state
+                ? ` · ${[draft.city, draft.state].filter(Boolean).join(", ")}`
+                : ""}
+              . You can edit below or continue.
+            </p>
+          ) : null}
           <div>
             <ObLabel icon={Globe2}>Country</ObLabel>
             <select
@@ -1031,11 +1120,13 @@ export function SignupCard({
           <StepNav
             onBack={() => go(6)}
             onNext={() => {
-              if (!draft.state) return toast("Select state", "info");
+              if (!draft.state?.trim() && !draft.city?.trim()) {
+                return toast("Select state or city", "info");
+              }
               go(8);
             }}
-          
-            onSkip={() => void skipAllPersonalization()}
+            onSkip={() => skipThisStep(8)}
+            skipLabel={SKIP_STEP_LABEL}
           />
         </ObStep>
       )}
@@ -1054,8 +1145,8 @@ export function SignupCard({
               if (!draft.experience) return toast("Select experience level", "info");
               go(9);
             }}
-          
-            onSkip={() => void skipAllPersonalization()}
+            onSkip={() => skipThisStep(9)}
+            skipLabel={SKIP_STEP_LABEL}
           />
         </ObStep>
       )}
@@ -1063,6 +1154,12 @@ export function SignupCard({
       {/* ── Business details ────────────────────────────────────── */}
       {key === "details" && (
         <ObStep stepKey="details" dir={stepDir} className="max-h-[min(52dvh,440px)] space-y-3.5 overflow-y-auto pr-0.5 scrollbar-thin">
+          {isDetailsComplete(draft) ? (
+            <p className="rounded-[12px] border border-brand/20 bg-brand/[0.06] px-3 py-2 text-[12px] font-medium text-ink-2">
+              Using company details from your business profile
+              {draft.company ? ` · ${draft.company}` : ""}. Edit only if something changed.
+            </p>
+          ) : null}
           <div>
             <ObLabel icon={Building2}>Business name</ObLabel>
             <input
@@ -1156,8 +1253,14 @@ export function SignupCard({
               });
               go(10);
             }}
-          
-            onSkip={() => void skipAllPersonalization()}
+            onSkip={() => {
+              patch({
+                products: parseTagList(productsRaw),
+                services: parseTagList(servicesRaw),
+              });
+              skipThisStep(10);
+            }}
+            skipLabel={SKIP_STEP_LABEL}
           />
         </ObStep>
       )}
@@ -1182,8 +1285,8 @@ export function SignupCard({
                 return toast("Select at least one expectation", "info");
               go(11);
             }}
-          
-            onSkip={() => void skipAllPersonalization()}
+            onSkip={() => skipThisStep(11)}
+            skipLabel={SKIP_STEP_LABEL}
           />
         </ObStep>
       )}
@@ -1210,8 +1313,8 @@ export function SignupCard({
               }
               go(12);
             }}
-          
-            onSkip={() => void skipAllPersonalization()}
+            onSkip={() => skipThisStep(12)}
+            skipLabel={SKIP_STEP_LABEL}
           />
         </ObStep>
       )}
@@ -1250,7 +1353,12 @@ export function SignupCard({
               ))}
             </ul>
           )}
-          <StepNav onBack={() => go(11)} onSkip={() => void skipAllPersonalization()} onNext={() => go(13)} />
+          <StepNav
+            onBack={() => go(11)}
+            onSkip={() => skipThisStep(13)}
+            skipLabel={SKIP_STEP_LABEL}
+            onNext={() => go(13)}
+          />
         </ObStep>
       )}
 
@@ -1306,8 +1414,23 @@ export function SignupCard({
               go(14);
               void runAiAndFinish();
             }}
-          
-            onSkip={() => void skipAllPersonalization()}
+            onSkip={() => {
+              // Skip network leaders → still finish personalization with what we have.
+              const ai = buildAiBusinessProfile({
+                ...draft,
+                products: parseTagList(productsRaw),
+                services: parseTagList(servicesRaw),
+              });
+              patch({
+                products: parseTagList(productsRaw),
+                services: parseTagList(servicesRaw),
+                headline: ai.headline,
+                about: ai.about,
+              });
+              go(14);
+              void runAiAndFinish();
+            }}
+            skipLabel="Skip & finish"
           />
         </ObStep>
       )}

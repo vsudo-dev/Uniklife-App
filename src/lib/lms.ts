@@ -579,6 +579,398 @@ export async function enrollInCourse(userId: string, courseId: string): Promise<
   return !error;
 }
 
+/** Record a lesson view / watch progress (powers admin “heavy viewing” analytics). */
+export async function recordLessonView(input: {
+  userId?: string | null;
+  lessonId: string;
+  courseId?: string | null;
+  watchedSeconds?: number;
+  completed?: boolean;
+}): Promise<boolean> {
+  if (!supabase || !input.lessonId) return false;
+  const row = {
+    lesson_id: input.lessonId,
+    course_id: input.courseId || null,
+    user_id: input.userId || null,
+    watched_seconds: Math.max(0, Math.floor(input.watchedSeconds ?? 0)),
+    completed: input.completed === true,
+    updated_at: new Date().toISOString(),
+  };
+  // Prefer updating the latest open view for this user+lesson within ~2h
+  if (input.userId) {
+    const since = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+    const { data: existing } = await supabase
+      .from("lesson_views")
+      .select("id, watched_seconds")
+      .eq("user_id", input.userId)
+      .eq("lesson_id", input.lessonId)
+      .gte("created_at", since)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (existing?.id) {
+      const prev = Number(existing.watched_seconds) || 0;
+      const { error } = await supabase
+        .from("lesson_views")
+        .update({
+          watched_seconds: Math.max(prev, row.watched_seconds),
+          completed: row.completed || false,
+          updated_at: row.updated_at,
+        })
+        .eq("id", existing.id);
+      return !error;
+    }
+  }
+  const { error } = await supabase.from("lesson_views").insert(row);
+  return !error;
+}
+
+export type LearningLeaderEntry = {
+  userId: string;
+  name: string;
+  handle: string;
+  avatarUrl: string;
+  points: number;
+  streak: number;
+  lessonsCompleted: number;
+  coursesCompleted: number;
+  rank: number;
+};
+
+/** Learning-page leaderboard only (not global reputation). */
+export async function fetchLearningLeaderboard(limit = 20): Promise<LearningLeaderEntry[]> {
+  if (!supabase) return [];
+  // Prefer embed; fall back to scores-only if FK embed fails
+  let data: Record<string, unknown>[] | null = null;
+  const embedded = await supabase
+    .from("learning_scores")
+    .select(
+      "user_id, points, streak, lessons_completed, courses_completed, profiles(id, name, handle, avatar_url)",
+    )
+    .order("points", { ascending: false })
+    .limit(limit);
+  if (!embedded.error && embedded.data) {
+    data = embedded.data as Record<string, unknown>[];
+  } else {
+    const plain = await supabase
+      .from("learning_scores")
+      .select("user_id, points, streak, lessons_completed, courses_completed")
+      .order("points", { ascending: false })
+      .limit(limit);
+    if (plain.error || !plain.data) return [];
+    data = plain.data as Record<string, unknown>[];
+    // Best-effort names
+    const ids = data.map((r) => String(r.user_id));
+    if (ids.length) {
+      const { data: profs } = await supabase
+        .from("profiles")
+        .select("id, name, handle, avatar_url")
+        .in("id", ids);
+      const byId = new Map((profs ?? []).map((p) => [String(p.id), p]));
+      data = data.map((r) => ({
+        ...r,
+        profiles: byId.get(String(r.user_id)) ?? null,
+      }));
+    }
+  }
+  return data.map((r, i) => {
+    const p = r.profiles as
+      | { id?: string; name?: string; handle?: string; avatar_url?: string }
+      | { id?: string; name?: string; handle?: string; avatar_url?: string }[]
+      | null;
+    const prof = Array.isArray(p) ? p[0] : p;
+    return {
+      userId: String(r.user_id),
+      name: s(prof?.name, "Learner"),
+      handle: s(prof?.handle),
+      avatarUrl: s(prof?.avatar_url),
+      points: n(r.points),
+      streak: n(r.streak),
+      lessonsCompleted: n(r.lessons_completed),
+      coursesCompleted: n(r.courses_completed),
+      rank: i + 1,
+    };
+  });
+}
+
+/** Upsert cloud score so the learning leaderboard stays live. */
+export async function syncLearningScore(input: {
+  userId: string;
+  points: number;
+  streak: number;
+  longestStreak?: number;
+  lessonsCompleted: number;
+  coursesCompleted: number;
+}): Promise<boolean> {
+  if (!supabase || !input.userId) return false;
+  const { error } = await supabase.from("learning_scores").upsert(
+    {
+      user_id: input.userId,
+      points: input.points,
+      streak: input.streak,
+      longest_streak: input.longestStreak ?? input.streak,
+      lessons_completed: input.lessonsCompleted,
+      courses_completed: input.coursesCompleted,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "user_id" },
+  );
+  return !error;
+}
+
+export type AdminLmsAnalytics = {
+  totalCourses: number;
+  publishedCourses: number;
+  totalEnrollments: number;
+  totalLessonCompletions: number;
+  totalViews: number;
+  totalWatchSeconds: number;
+  movingFast: {
+    courseId: string;
+    title: string;
+    enrollments7d: number;
+    totalEnrollments: number;
+    coverUrl: string;
+  }[];
+  heavyViewing: {
+    courseId: string;
+    title: string;
+    views: number;
+    watchHours: number;
+    coverUrl: string;
+  }[];
+  topVideos: {
+    lessonId: string;
+    title: string;
+    courseTitle: string;
+    views: number;
+    completions: number;
+    watchHours: number;
+  }[];
+  trendingCourses: {
+    courseId: string;
+    title: string;
+    score: number;
+    enrollments: number;
+    views: number;
+    coverUrl: string;
+  }[];
+  leaderboard: LearningLeaderEntry[];
+  recentEnrollments: {
+    userId: string;
+    userName: string;
+    courseTitle: string;
+    enrolledAt: string;
+  }[];
+};
+
+/** Admin LMS dashboard aggregates — enrollments, views, trending, top videos. */
+export async function fetchAdminLmsAnalytics(): Promise<AdminLmsAnalytics> {
+  const empty: AdminLmsAnalytics = {
+    totalCourses: 0,
+    publishedCourses: 0,
+    totalEnrollments: 0,
+    totalLessonCompletions: 0,
+    totalViews: 0,
+    totalWatchSeconds: 0,
+    movingFast: [],
+    heavyViewing: [],
+    topVideos: [],
+    trendingCourses: [],
+    leaderboard: [],
+    recentEnrollments: [],
+  };
+  if (!supabase) return empty;
+
+  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+
+  const [coursesRes, enrollRes, progressRes, viewsRes, recentEnrollRes, lb] =
+    await Promise.all([
+      supabase.from("courses").select("id, title, status, cover_url, learner_count"),
+      supabase.from("enrollments").select("course_id, user_id, enrolled_at"),
+      supabase.from("lesson_progress").select("lesson_id, user_id, completed_at"),
+      supabase
+        .from("lesson_views")
+        .select("lesson_id, course_id, watched_seconds, completed, created_at"),
+      supabase
+        .from("enrollments")
+        .select("user_id, course_id, enrolled_at, profiles(name), courses(title)")
+        .order("enrolled_at", { ascending: false })
+        .limit(12),
+      fetchLearningLeaderboard(10),
+    ]);
+
+  const courses = coursesRes.data ?? [];
+  const enrollments = enrollRes.data ?? [];
+  const progress = progressRes.data ?? [];
+  const views = viewsRes.data ?? [];
+
+  const courseMap = new Map(
+    courses.map((c) => [
+      String(c.id),
+      {
+        title: s(c.title),
+        coverUrl: s(c.cover_url),
+        status: s(c.status),
+        learnerCount: n(c.learner_count),
+      },
+    ]),
+  );
+
+  const enrollByCourse = new Map<string, number>();
+  const enroll7dByCourse = new Map<string, number>();
+  for (const e of enrollments) {
+    const cid = String(e.course_id);
+    enrollByCourse.set(cid, (enrollByCourse.get(cid) || 0) + 1);
+    if (String(e.enrolled_at) >= weekAgo) {
+      enroll7dByCourse.set(cid, (enroll7dByCourse.get(cid) || 0) + 1);
+    }
+  }
+
+  const viewsByCourse = new Map<string, { views: number; seconds: number }>();
+  const viewsByLesson = new Map<string, { views: number; seconds: number; completions: number }>();
+  let totalWatchSeconds = 0;
+  for (const v of views) {
+    const cid = s(v.course_id);
+    const lid = s(v.lesson_id);
+    const sec = n(v.watched_seconds);
+    totalWatchSeconds += sec;
+    if (cid) {
+      const cur = viewsByCourse.get(cid) || { views: 0, seconds: 0 };
+      cur.views += 1;
+      cur.seconds += sec;
+      viewsByCourse.set(cid, cur);
+    }
+    if (lid) {
+      const cur = viewsByLesson.get(lid) || { views: 0, seconds: 0, completions: 0 };
+      cur.views += 1;
+      cur.seconds += sec;
+      if (v.completed) cur.completions += 1;
+      viewsByLesson.set(lid, cur);
+    }
+  }
+
+  const completionsByLesson = new Map<string, number>();
+  for (const p of progress) {
+    const lid = String(p.lesson_id);
+    completionsByLesson.set(lid, (completionsByLesson.get(lid) || 0) + 1);
+  }
+
+  // Lesson titles for top videos
+  const lessonIds = Array.from(viewsByLesson.keys()).slice(0, 80);
+  const lessonTitleMap = new Map<string, { title: string; courseTitle: string }>();
+  if (lessonIds.length) {
+    const { data: lessonRows } = await supabase
+      .from("lessons")
+      .select("id, title, module_id, course_modules(course_id, courses(title))")
+      .in("id", lessonIds);
+    for (const l of lessonRows ?? []) {
+      const mod = l.course_modules as
+        | { course_id?: string; courses?: { title?: string } | { title?: string }[] }
+        | { course_id?: string; courses?: { title?: string } | { title?: string }[] }[]
+        | null;
+      const m = Array.isArray(mod) ? mod[0] : mod;
+      const c = m?.courses;
+      const course = Array.isArray(c) ? c[0] : c;
+      lessonTitleMap.set(String(l.id), {
+        title: s(l.title, "Lesson"),
+        courseTitle: s(course?.title, "Course"),
+      });
+    }
+  }
+
+  const movingFast = Array.from(enroll7dByCourse.entries())
+    .map(([courseId, enrollments7d]) => {
+      const meta = courseMap.get(courseId);
+      return {
+        courseId,
+        title: meta?.title || "Course",
+        enrollments7d,
+        totalEnrollments: enrollByCourse.get(courseId) || 0,
+        coverUrl: meta?.coverUrl || "",
+      };
+    })
+    .sort((a, b) => b.enrollments7d - a.enrollments7d)
+    .slice(0, 8);
+
+  const heavyViewing = Array.from(viewsByCourse.entries())
+    .map(([courseId, v]) => {
+      const meta = courseMap.get(courseId);
+      return {
+        courseId,
+        title: meta?.title || "Course",
+        views: v.views,
+        watchHours: Math.round((v.seconds / 3600) * 10) / 10,
+        coverUrl: meta?.coverUrl || "",
+      };
+    })
+    .sort((a, b) => b.views - a.views || b.watchHours - a.watchHours)
+    .slice(0, 8);
+
+  const topVideos = Array.from(viewsByLesson.entries())
+    .map(([lessonId, v]) => {
+      const meta = lessonTitleMap.get(lessonId);
+      return {
+        lessonId,
+        title: meta?.title || "Lesson",
+        courseTitle: meta?.courseTitle || "",
+        views: v.views,
+        completions: Math.max(v.completions, completionsByLesson.get(lessonId) || 0),
+        watchHours: Math.round((v.seconds / 3600) * 10) / 10,
+      };
+    })
+    .sort((a, b) => b.views - a.views || b.watchHours - a.watchHours)
+    .slice(0, 10);
+
+  const trendingCourses = Array.from(courseMap.entries())
+    .map(([courseId, meta]) => {
+      const enrollmentsN = enrollByCourse.get(courseId) || 0;
+      const enroll7 = enroll7dByCourse.get(courseId) || 0;
+      const v = viewsByCourse.get(courseId) || { views: 0, seconds: 0 };
+      // Weighted trend score: recent enrollments + views
+      const score = enroll7 * 5 + v.views * 2 + enrollmentsN;
+      return {
+        courseId,
+        title: meta.title,
+        score,
+        enrollments: enrollmentsN,
+        views: v.views,
+        coverUrl: meta.coverUrl,
+      };
+    })
+    .filter((c) => c.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 8);
+
+  const recentEnrollments = (recentEnrollRes.data ?? []).map((r) => {
+    const prof = r.profiles as { name?: string } | { name?: string }[] | null;
+    const course = r.courses as { title?: string } | { title?: string }[] | null;
+    const p = Array.isArray(prof) ? prof[0] : prof;
+    const c = Array.isArray(course) ? course[0] : course;
+    return {
+      userId: String(r.user_id),
+      userName: s(p?.name, "Member"),
+      courseTitle: s(c?.title, "Course"),
+      enrolledAt: String(r.enrolled_at || ""),
+    };
+  });
+
+  return {
+    totalCourses: courses.length,
+    publishedCourses: courses.filter((c) => s(c.status) === "published").length,
+    totalEnrollments: enrollments.length,
+    totalLessonCompletions: progress.length,
+    totalViews: views.length,
+    totalWatchSeconds,
+    movingFast,
+    heavyViewing,
+    topVideos,
+    trendingCourses,
+    leaderboard: lb,
+    recentEnrollments,
+  };
+}
+
 /** Upload file to course-content bucket; returns public URL. */
 export async function uploadCourseFile(
   userId: string,

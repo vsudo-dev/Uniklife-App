@@ -54,6 +54,22 @@ const GRADS = [
   "from-cyan-500/25 to-blue-500/25",
 ];
 
+/* Initial app boot must stay small. Directory-style screens can load further
+   pages on demand; pulling unbounded tables on every route made the first tap
+   wait behind thousands of rows and their client-side mappers. */
+const INITIAL_LIMITS = {
+  businesses: 60,
+  products: 60,
+  communities: 40,
+  courses: 30,
+  events: 30,
+  rfqs: 40,
+  posts: 20,
+  profiles: 24,
+  notifications: 30,
+  comments: 80,
+} as const;
+
 function kFmt(v: number): string {
   if (v >= 1000) {
     const k = v / 1000;
@@ -512,34 +528,35 @@ async function doRefetchAll(): Promise<boolean> {
       notices,
       promo,
     ] = await Promise.all([
-      sb.from("businesses").select("*").order("created_at", { ascending: true }),
-      sb.from("products").select("*").is("deleted_at", null).order("created_at", { ascending: true }),
+      sb.from("businesses").select("*").order("created_at", { ascending: true }).limit(INITIAL_LIMITS.businesses),
+      sb.from("products").select("*").is("deleted_at", null).order("created_at", { ascending: true }).limit(INITIAL_LIMITS.products),
       // Prefer soft-delete filter; fall back if column/query fails
       sb
         .from("communities")
         .select("*")
         .is("deleted_at", null)
         .order("created_at", { ascending: true })
+        .limit(INITIAL_LIMITS.communities)
         .then(async (res) => {
           if (!res.error) return res;
-          return sb.from("communities").select("*").order("created_at", { ascending: true });
+          return sb.from("communities").select("*").order("created_at", { ascending: true }).limit(INITIAL_LIMITS.communities);
         }),
-      sb.from("courses").select("*").order("created_at", { ascending: true }),
-      sb.from("events").select("*").is("deleted_at", null).order("starts_at", { ascending: true }),
-      sb.from("rfqs").select("*").order("created_at", { ascending: true }),
+      sb.from("courses").select("*").order("created_at", { ascending: true }).limit(INITIAL_LIMITS.courses),
+      sb.from("events").select("*").is("deleted_at", null).order("starts_at", { ascending: true }).limit(INITIAL_LIMITS.events),
+      sb.from("rfqs").select("*").order("created_at", { ascending: true }).limit(INITIAL_LIMITS.rfqs),
       sb
         .from("posts")
         .select(
           "*, author:profiles!posts_author_id_fkey(id, handle, name, role, company, city, verified, trust_score, avatar_url), media:post_media(id, kind, url, label, position)",
         )
         .order("created_at", { ascending: false })
-        .limit(40),
+        .limit(INITIAL_LIMITS.posts),
       (() => {
         let q = sb
           .from("profiles")
           .select("id, handle, name, role, company, city, verified, trust_score, avatar_url")
           .order("trust_score", { ascending: false })
-          .limit(40);
+          .limit(INITIAL_LIMITS.profiles);
         // Drop self at the source so "People to know" never includes me
         if (userId) q = q.neq("id", userId);
         return q;
@@ -550,7 +567,7 @@ async function doRefetchAll(): Promise<boolean> {
             .select("*, actor:profiles!notifications_actor_id_fkey(name)")
             .eq("user_id", userId)
             .order("created_at", { ascending: false })
-            .limit(80)
+            .limit(INITIAL_LIMITS.notifications)
         : Promise.resolve({ data: [] as Row[], error: null }),
       sb.from("system_settings").select("value").eq("key", "feed_promo").maybeSingle(),
     ]);
@@ -583,7 +600,7 @@ async function doRefetchAll(): Promise<boolean> {
         )
         .in("post_id", postIds)
         .order("created_at", { ascending: true })
-        .limit(200);
+        .limit(INITIAL_LIMITS.comments);
       for (const raw of cRows ?? []) {
         const c = raw as Row;
         const pid = s(c.post_id);
