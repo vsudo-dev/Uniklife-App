@@ -21,6 +21,8 @@ import { Avatar } from "@/components/ui/avatar";
 import { Chip, Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { EnquiryModal } from "@/components/actions/enquiry-modal";
+import { QuoteModal } from "@/components/market/quote-modal";
+import { createBusinessEnquiry, createProductEnquiry, isRealId } from "@/lib/rfq";
 import { cn } from "@/lib/utils";
 import { slugify } from "@/lib/entities";
 import {
@@ -28,6 +30,7 @@ import {
   respondToRfq,
   sendEnquiry,
   startChatWith,
+  toast,
   toggleCompare,
   useStore,
 } from "@/lib/store";
@@ -129,7 +132,17 @@ export function ProductCard({ product }: { product: Product }) {
         target={`${product.seller} · ${product.city}`}
         cta="Request quote"
         quantityDefault={product.moq.replace("MOQ ", "")}
-        onSubmit={() => sendEnquiry(product.seller)}
+        onSubmit={({ quantity, message }) => {
+          if (isRealId(product.id)) {
+            void createProductEnquiry({ productId: product.id, quantity, message }).then((r) => {
+              if (r.error) return toast(r.error, "danger");
+              sendEnquiry(product.seller);
+              toast("Enquiry sent — the seller will reply in Messages", "success");
+            });
+            return;
+          }
+          sendEnquiry(product.seller);
+        }}
       />
     </div>
   );
@@ -232,7 +245,17 @@ export function BusinessCard({ business }: { business: Business }) {
         onClose={() => setEnquiry(false)}
         title={`Enquire — ${business.name}`}
         target={`${business.category} · ${business.city}`}
-        onSubmit={() => sendEnquiry(business.name)}
+        onSubmit={({ quantity, message }) => {
+          if (isRealId(business.id)) {
+            void createBusinessEnquiry({ businessId: business.id, quantity, message }).then((r) => {
+              if (r.error) return toast(r.error, "danger");
+              sendEnquiry(business.name);
+              toast("Enquiry sent — they'll reply in Messages", "success");
+            });
+            return;
+          }
+          sendEnquiry(business.name);
+        }}
       />
     </div>
   );
@@ -284,15 +307,28 @@ export function RfqCard({ rfq }: { rfq: Rfq }) {
         </button>
       </div>
 
-      <EnquiryModal
-        open={open}
-        onClose={() => setOpen(false)}
-        title="Send a quote"
-        target={rfq.title}
-        cta="Submit quote"
-        quantityDefault={rfq.quantity}
-        onSubmit={({ message }) => respondToRfq(rfq.id, message)}
-      />
+      {/* Real requirements get the full quotation form (item, amount, lead time,
+          terms) which lands in the buyer's Messages; seeded demo RFQs keep the
+          lightweight local flow. */}
+      {isRealId(rfq.id) ? (
+        <QuoteModal
+          open={open}
+          onClose={() => setOpen(false)}
+          rfqId={rfq.id}
+          rfqTitle={rfq.title}
+          defaultItem={rfq.quantity}
+        />
+      ) : (
+        <EnquiryModal
+          open={open}
+          onClose={() => setOpen(false)}
+          title="Send a quote"
+          target={rfq.title}
+          cta="Submit quote"
+          quantityDefault={rfq.quantity}
+          onSubmit={({ message }) => respondToRfq(rfq.id, message)}
+        />
+      )}
     </div>
   );
 }

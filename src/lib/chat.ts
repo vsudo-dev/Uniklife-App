@@ -75,6 +75,8 @@ export function mapDbMessage(row: Row, myUserId: string): ChatMessage {
         terms: s(body.terms),
         total: s(body.total),
         lead: s(body.lead),
+        quoteId: s(body.quote_id) || undefined,
+        rfqId: s(body.rfq_id) || undefined,
       };
     case "invoice":
       return {

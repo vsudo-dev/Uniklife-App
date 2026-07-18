@@ -17,7 +17,8 @@ import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import type { ChatMessage } from "@/lib/mock";
 import { profilePath } from "@/lib/profiles";
-import { acceptQuote, counterQuote, retryMessage, useStore } from "@/lib/store";
+import { acceptQuote, counterQuote, retryMessage, toast, useStore } from "@/lib/store";
+import { acceptQuote as acceptQuoteRpc } from "@/lib/rfq";
 import { cn } from "@/lib/utils";
 
 function BizCard({ mine, children }: { mine: boolean; children: React.ReactNode }) {
@@ -69,7 +70,27 @@ export function MessageBubble({ m, convId }: { m: ChatMessage; convId?: string }
         </div>
         {!mine && (
           <div className="mt-3 flex gap-2">
-            <button type="button" onClick={() => acceptQuote(m.ref)} className={btn("community", "sm", "flex-1")}>
+            <button
+              type="button"
+              onClick={() => {
+                // Real server-sent quotation → award it through the RPC (which
+                // also declines the others). Seeded demo messages have no
+                // quoteId, so they keep the local optimistic behaviour.
+                if (m.quoteId) {
+                  void acceptQuoteRpc(m.quoteId).then(({ error }) => {
+                    if (error) {
+                      toast(error, "danger");
+                      return;
+                    }
+                    acceptQuote(m.ref);
+                    toast(`Quotation ${m.ref} accepted — requirement awarded`, "success");
+                  });
+                  return;
+                }
+                acceptQuote(m.ref);
+              }}
+              className={btn("community", "sm", "flex-1")}
+            >
               Accept
             </button>
             <button type="button" onClick={counterQuote} className={btn("outline", "sm", "flex-1")}>

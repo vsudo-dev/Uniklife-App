@@ -192,6 +192,28 @@ export async function createProductEnquiry(input: {
   return { enquiryId: r.enquiry_id, conversationId: r.conversation_id };
 }
 
+/** Business-level "Request a quote" (no specific product). */
+export async function createBusinessEnquiry(input: {
+  businessId: string;
+  quantity?: string;
+  message?: string;
+}): Promise<{ enquiryId?: string; conversationId?: string; error?: string }> {
+  if (!supabase) return { error: "Marketplace offline" };
+  const { data, error } = await supabase.rpc("create_business_enquiry", {
+    p_business_id: input.businessId,
+    p_quantity: input.quantity ?? "",
+    p_message: input.message ?? "",
+  });
+  if (error) return { error: error.message };
+  const r = (data ?? {}) as { enquiry_id?: string; conversation_id?: string };
+  return { enquiryId: r.enquiry_id, conversationId: r.conversation_id };
+}
+
+/** Real rows are uuids; seeded demo entities aren't — guard RPC calls with this. */
+export function isRealId(id?: string | null): boolean {
+  return !!id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+}
+
 export async function setEnquiryStatus(
   id: string,
   status: ProductEnquiry["status"],

@@ -33,6 +33,7 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { Tabs } from "@/components/ui/tabs";
 import { ProductCard } from "@/components/market/market-cards";
 import { EnquiryModal } from "@/components/actions/enquiry-modal";
+import { createBusinessEnquiry, isRealId } from "@/lib/rfq";
 import { ShareSheet } from "@/components/feed/share-sheet";
 import { BusinessReviewsPanel } from "@/components/business/business-reviews-panel";
 import { BusinessHoursDisplay } from "@/components/business/business-hours-display";
@@ -349,7 +350,18 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
         title={`Request a quote — ${business.name}`}
         target={`${business.category} · ${business.city}`}
         cta="Request quote"
-        onSubmit={() => sendEnquiry(business.name)}
+        onSubmit={({ quantity, message }) => {
+          // Lands in the seller's workspace → Enquiries and opens a chat thread.
+          if (isRealId(business.id)) {
+            void createBusinessEnquiry({ businessId: business.id, quantity, message }).then((r) => {
+              if (r.error) return toast(r.error, "danger");
+              sendEnquiry(business.name);
+              toast("Enquiry sent — they'll reply in Messages", "success");
+            });
+            return;
+          }
+          sendEnquiry(business.name);
+        }}
       />
       <ShareSheet open={share} onClose={() => setShare(false)} title={business.name} seed={business.id} />
     </div>

@@ -274,6 +274,10 @@ export type ChatMessage =
       terms: string;
       total: string;
       lead: string;
+      /** Real quotes row id — present on server-sent quotes so the buyer can
+          accept straight from the chat (absent on seeded demo messages). */
+      quoteId?: string;
+      rfqId?: string;
       time: string;
     } & ChatMeta)
   | ({
