@@ -157,15 +157,16 @@ export function PostCard({ post, index, onDeleted }: Props) {
       <View style={styles.header}>
         <Avatar name={author.name} uri={author.avatar_url} />
         <View style={styles.author}>
-          <Text style={styles.name}>
-            {author.name}{" "}
-            {author.verified ? <Text style={styles.verify}>✓</Text> : null}
+          <Text style={styles.name} numberOfLines={1}>
+            {author.name}
+            {author.verified ? <Text style={styles.verify}> ✓</Text> : null}
+            <Text style={styles.metaInline}>{"  ·  " + relTime(post.created_at)}</Text>
           </Text>
-          <Text style={styles.meta} numberOfLines={1}>
-            {[author.role, author.company, author.city].filter(Boolean).join(" · ")}
-            {author.role || author.company ? " · " : ""}
-            {relTime(post.created_at)}
-          </Text>
+          {[author.role, author.company, author.city].filter(Boolean).length ? (
+            <Text style={styles.meta} numberOfLines={1}>
+              {[author.role, author.company, author.city].filter(Boolean).join(" · ")}
+            </Text>
+          ) : null}
         </View>
         {kindMeta ? (
           <View style={[styles.kindChip, { backgroundColor: kindMeta.bg }]}>
@@ -333,6 +334,7 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontWeight: "700", fontSize: 15 },
   verify: { color: colors.blue },
   meta: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  metaInline: { color: colors.muted, fontSize: 12, fontWeight: "500" },
   kindChip: {
     flexDirection: "row",
     alignItems: "center",

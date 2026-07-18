@@ -127,6 +127,9 @@ export function PostCard({
   const hasPollVoted = myPollVotes.length > 0;
   const vis = VIS[post.visibility ?? "public"];
   const VisIcon = vis.icon;
+  // Public is the default — labelling it just adds a noisy third meta line
+  // (X/LinkedIn don't). Only surface visibility when it's NOT public.
+  const isPublic = (post.visibility ?? "public") === "public";
   const mediaAttachment = post.attachment?.type === "media" ? post.attachment : null;
   const mediaItems: PostMediaItem[] =
     mediaAttachment?.items?.length
@@ -256,25 +259,28 @@ export function PostCard({
               </>
             ) : null}
           </div>
-          {authorSub ? (
-            <p className="mt-0.5 truncate text-[12px] leading-snug text-ink-3">{authorSub}</p>
-          ) : null}
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-[11px] text-ink-3">
-            <VisIcon className="size-3 shrink-0 opacity-80" aria-hidden />
-            <span>{vis.label}</span>
-            {kind && KindIcon && (
-              <>
-                <span aria-hidden>·</span>
-                <span className={cn("inline-flex items-center gap-0.5 font-semibold sm:hidden", kind.cls.replace(/bg-\S+/g, "").trim())}>
-                  <KindIcon className="size-3" />
-                  {kind.label}
-                </span>
-              </>
-            )}
-          </p>
+          {/* One concise subtitle line — role · company · city. Visibility only
+              shows (as a leading icon + label) when it's not public; the post
+              type lives once in the chip, so no "Public · Requirement" noise. */}
+          {(authorSub || !isPublic) && (
+            <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[12px] leading-snug text-ink-3">
+              {!isPublic && (
+                <>
+                  <VisIcon className="size-3 shrink-0 opacity-80" aria-hidden />
+                  <span className="shrink-0">{vis.label}</span>
+                  {authorSub && (
+                    <span aria-hidden className="shrink-0 opacity-60">
+                      ·
+                    </span>
+                  )}
+                </>
+              )}
+              {authorSub && <span className="truncate">{authorSub}</span>}
+            </p>
+          )}
         </div>
         {kind && KindIcon && (
-          <Chip className={cn("mt-0.5 hidden shrink-0 font-semibold sm:inline-flex", kind.cls)}>
+          <Chip className={cn("mt-0.5 shrink-0 font-semibold", kind.cls)}>
             <KindIcon className="size-3.5" />
             {kind.label}
           </Chip>
