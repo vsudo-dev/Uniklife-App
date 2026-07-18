@@ -25,11 +25,36 @@ export type RazorpayOptions = {
   prefill?: { name?: string; email?: string; contact?: string };
   notes?: Record<string, string>;
   theme?: { color?: string };
+  /** Pre-select a method so checkout opens straight to it (UPI → its QR). */
+  config?: {
+    display?: {
+      blocks?: Record<string, { name: string; instruments: { method: string }[] }>;
+      sequence?: string[];
+      preferences?: { show_default_blocks?: boolean };
+    };
+  };
   handler: (response: RazorpaySuccess) => void;
-  modal?: { ondismiss?: () => void };
+  modal?: { ondismiss?: () => void; confirm_close?: boolean };
   /** Called on a failed payment attempt (modal stays open for retry). */
   onFailed?: (reason: string) => void;
 };
+
+export type RazorpayMethod = "upi" | "card" | "netbanking" | "wallet";
+
+/**
+ * Open checkout directly on the method the user already chose in our UI, so it
+ * reads as a continuation of our flow rather than a generic gateway screen.
+ * Picking UPI lands straight on its QR + collect. Other methods stay reachable.
+ */
+export function methodConfig(method: RazorpayMethod): RazorpayOptions["config"] {
+  return {
+    display: {
+      blocks: { chosen: { name: "Pay with", instruments: [{ method }] } },
+      sequence: ["block.chosen"],
+      preferences: { show_default_blocks: true },
+    },
+  };
+}
 
 type RazorpayInstance = {
   open: () => void;

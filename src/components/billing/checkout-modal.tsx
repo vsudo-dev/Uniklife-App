@@ -12,7 +12,7 @@ import {
   validateCoupon,
   verifyRazorpayPayment,
 } from "@/lib/monetization";
-import { openRazorpay } from "@/lib/razorpay";
+import { methodConfig, openRazorpay, type RazorpayMethod } from "@/lib/razorpay";
 import { setPlan, toast, useStore } from "@/lib/store";
 import {
   applyCoupon,
@@ -29,11 +29,11 @@ import {
 import { cn } from "@/lib/utils";
 
 const METHODS = [
-  { label: "UPI", icon: Smartphone },
-  { label: "Card", icon: ShieldCheck },
-  { label: "Net Banking", icon: Landmark },
-  { label: "Wallets", icon: Wallet },
-];
+  { key: "upi", label: "UPI", icon: Smartphone },
+  { key: "card", label: "Card", icon: ShieldCheck },
+  { key: "netbanking", label: "Net Banking", icon: Landmark },
+  { key: "wallet", label: "Wallets", icon: Wallet },
+] as const;
 
 export function CheckoutModal({
   open,
@@ -144,8 +144,15 @@ export function CheckoutModal({
           currency: "INR",
           name: "Unikbiz",
           description: `${plan.name} plan · ${cycle}`,
-          prefill: { name: userProfile?.name || undefined, email: authUser.email ?? undefined },
+          image: "/icons/icon-192.png",
+          prefill: {
+            name: userProfile?.name || undefined,
+            email: authUser.email ?? undefined,
+            contact: userProfile?.phone || undefined,
+          },
           theme: { color: "#1d4ed8" },
+          // Open on the method chosen in our UI (UPI → straight to its QR).
+          config: methodConfig(METHODS[method].key as RazorpayMethod),
           handler: async (resp) => {
             // Success → verify the signature server-side before granting.
             const v = await verifyRazorpayPayment({
@@ -163,6 +170,8 @@ export function CheckoutModal({
           },
           onFailed: (reason) => toast(reason, "danger"),
           modal: {
+            // Guard against an accidental click dropping a payment in progress.
+            confirm_close: true,
             ondismiss: () => {
               setPaying(false);
               toast("Payment cancelled", "info");
