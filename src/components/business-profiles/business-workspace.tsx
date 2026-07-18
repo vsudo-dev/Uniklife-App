@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RfqStudio } from "@/components/market/rfq-studio";
 import { EnquiriesPanel } from "@/components/business-profiles/enquiries-panel";
+import { CataloguePanel } from "@/components/business-profiles/catalogue-panel";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -75,9 +76,12 @@ export function BusinessWorkspace({ slug }: { slug: string }) {
       setLoading(true);
       const list = await listMyBusinesses(authUser?.id);
       if (!active) return;
+      // Prefer a match carrying the real uuid — panels query by business_id.
+      const matches = list.filter(
+        (x) => x.slug === slug || x.id === slug || x.slug.startsWith(slug),
+      );
       const b =
-        list.find((x) => x.slug === slug || x.id === slug) ||
-        list.find((x) => x.slug.startsWith(slug));
+        matches.find((x) => /^[0-9a-f-]{36}$/i.test(x.id)) ?? matches[0];
       setBusiness(b ?? null);
       if (b) void setActiveBusinessId(b.id, authUser?.id);
       setLoading(false);
@@ -228,12 +232,15 @@ function tabTitle(tab: string) {
 function WorkspacePanel({ tab, business }: { tab: string; business: MyBusiness }) {
   if (tab === "dashboard") return <DashboardPanel business={business} />;
   if (tab === "edit" || tab === "settings") return <EditBusinessPanel />;
-  if (tab === "catalog" || tab === "products") return <CatalogPanel business={business} />;
+  {/* Catalogue = everything; Products / Services = the two kinds, each shown
+      with the fields that actually apply to it. */}
+  if (tab === "catalog") return <CataloguePanel business={business} />;
+  if (tab === "products") return <CataloguePanel business={business} kind="product" />;
   if (tab === "marketplace") return <MarketplacePanel />;
   if (tab === "feed") return <FeedPanel business={business} />;
   if (tab === "rfqs") return <RfqStudio />;
   if (tab === "enquiries") return <EnquiriesPanel business={business} />;
-  if (tab === "services") return <ServicesPanel business={business} />;
+  if (tab === "services") return <CataloguePanel business={business} kind="service" />;
   /* Business CRM — the real sections (shared with /crm, always in sync). */
   if (tab === "crm") return <LeadsSection />;
   if (tab === "followers") return <FollowersSection />;
@@ -607,92 +614,6 @@ function EditBusinessPanel() {
 }
 
 /* ============================== Catalogue ============================== */
-
-function CatalogPanel({ business }: { business: MyBusiness }) {
-  const products = useStore((s) => s.products);
-  const dealReviews = useStore((s) => s.dealReviews);
-  const userBusiness = useStore((s) => s.userBusiness);
-  const company = useStore((s) => s.userProfile.company);
-
-  const mine = useMemo(() => {
-    const names = new Set(
-      [business.name, userBusiness.name, company, "Unik Ventures"].filter(Boolean),
-    );
-    return products.filter((p) => names.has(p.seller));
-  }, [products, business.name, userBusiness.name, company]);
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-[16px] font-extrabold tracking-tight">Catalogue</h2>
-          <p className="text-[12px] text-ink-3">
-            {mine.length} product{mine.length === 1 ? "" : "s"} for {business.name}
-          </p>
-        </div>
-        <button type="button" className={btn("market", "sm")} onClick={() => openComposer("product")}>
-          <Plus className="size-3.5" /> Add product
-        </button>
-      </div>
-
-      {mine.length === 0 ? (
-        <EmptyState
-          icon={Package}
-          title="No products listed"
-          description="Add products to your catalogue — they appear in marketplace and on your public business page."
-          action={
-            <button type="button" className={btn("market", "sm")} onClick={() => openComposer("product")}>
-              <Plus className="size-3.5" /> Add first product
-            </button>
-          }
-        />
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {mine.map((p) => {
-            const live = productLiveRating(p.id, dealReviews, p.rating);
-            return (
-              <ProductCard
-                key={p.id}
-                product={{
-                  ...p,
-                  rating: live.count > 0 ? live.rating : p.rating,
-                }}
-              />
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ServicesPanel({ business }: { business: MyBusiness }) {
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-[16px] font-extrabold tracking-tight">Services</h2>
-          <p className="text-[12px] text-ink-3">Service offerings for {business.name}</p>
-        </div>
-        <button type="button" className={btn("market", "sm")} onClick={() => openComposer("product")}>
-          <Plus className="size-3.5" /> Add service
-        </button>
-      </div>
-      <EmptyState
-        icon={Package}
-        title="List services as catalogue items"
-        description="Use Add product/service to publish offerings under this business name."
-        action={
-          <button type="button" className={btn("market", "sm")} onClick={() => openComposer("product")}>
-            Add listing
-          </button>
-        }
-      />
-    </div>
-  );
-}
-
-/* ============================== Marketplace ============================== */
 
 function MarketplacePanel() {
   return (

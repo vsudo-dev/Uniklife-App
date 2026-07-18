@@ -250,7 +250,13 @@ function mergeById(items: MyBusiness[]): MyBusiness[] {
   const map = new Map<string, MyBusiness>();
   for (const b of items) {
     if (!b.name?.trim()) continue;
-    const key = b.id || b.slug || b.name.toLowerCase();
+    /* Key on SLUG first. The locally-cached copy of a business and its database
+       row carry different ids (the cache may hold `own-<uid>` or a stale id),
+       so keying on id listed the same business twice — and the workspace could
+       then pick the non-uuid copy, breaking anything that queries by
+       business_id (catalogue, enquiries). Slug is the stable public identity;
+       the richer row below still wins, so the real uuid survives the merge. */
+    const key = (b.slug || b.id || b.name).trim().toLowerCase();
     const prev = map.get(key);
     if (!prev) {
       map.set(key, b);
