@@ -1335,12 +1335,14 @@ export async function persistOnboardingToCloud(
   // Follow leaders only (profiles). Business IDs stay in followed_businesses JSON —
   // public.follows is profile→profile, not businesses.
   try {
-    for (const lid of d.followedLeaders.slice(0, 20)) {
-      if (lid === userId) continue;
-      await supabase.from("follows").upsert(
-        { follower_id: userId, following_id: lid },
-        { onConflict: "follower_id,following_id" },
-      );
+    const followRows = d.followedLeaders
+      .slice(0, 20)
+      .filter((lid) => lid !== userId)
+      .map((lid) => ({ follower_id: userId, following_id: lid }));
+    if (followRows.length) {
+      await supabase
+        .from("follows")
+        .upsert(followRows, { onConflict: "follower_id,following_id" });
     }
   } catch {
     /* follows optional */

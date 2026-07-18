@@ -139,7 +139,7 @@ export function DirectoryScreen() {
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <span className="flex size-9 items-center justify-center rounded-xl bg-brand/10 text-brand">
-              <Building2 className="size-4.5" />
+              <Building2 className="size-5" />
             </span>
             <div className="min-w-0">
               <h1 className="text-[1.35rem] font-extrabold tracking-tight text-ink sm:text-[1.5rem]">

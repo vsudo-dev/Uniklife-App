@@ -42,8 +42,9 @@ import {
   TeamSection,
 } from "@/components/crm/sections";
 import {
-  listMyBusinesses,
+  peekMyBusinessFromStore,
   planLabel,
+  resolveMyBusiness,
   roleLabel,
   setActiveBusinessId,
   type MyBusiness,
@@ -66,29 +67,42 @@ export function BusinessWorkspace({ slug }: { slug: string }) {
   const search = useSearchParams();
   const tab = search.get("tab") || "dashboard";
   const authUser = useStore((s) => s.authUser);
-  const [business, setBusiness] = useState<MyBusiness | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Instant paint from store — never block the whole shell on network
+  const [business, setBusiness] = useState<MyBusiness | null>(() =>
+    peekMyBusinessFromStore(slug, authUser?.id),
+  );
+  const [loading, setLoading] = useState(() => !peekMyBusinessFromStore(slug, authUser?.id));
+  const [refreshing, setRefreshing] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
-    void (async () => {
-      setLoading(true);
-      const list = await listMyBusinesses(authUser?.id);
-      if (!active) return;
-      // Prefer a match carrying the real uuid — panels query by business_id.
-      const matches = list.filter(
-        (x) => x.slug === slug || x.id === slug || x.slug.startsWith(slug),
-      );
-      const b =
-        matches.find((x) => /^[0-9a-f-]{36}$/i.test(x.id)) ?? matches[0];
-      setBusiness(b ?? null);
-      if (b) void setActiveBusinessId(b.id, authUser?.id);
+    const peek = peekMyBusinessFromStore(slug, authUser?.id);
+    if (peek) {
+      setBusiness(peek);
       setLoading(false);
+    } else if (!business) {
+      setLoading(true);
+    }
+
+    void (async () => {
+      if (peek) setRefreshing(true);
+      try {
+        const b = await resolveMyBusiness(slug, authUser?.id);
+        if (!active) return;
+        setBusiness(b);
+        if (b) void setActiveBusinessId(b.id, authUser?.id);
+      } finally {
+        if (active) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
     })();
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-resolve on slug / user
   }, [slug, authUser?.id]);
 
   /* Close drawer when tab/slug changes (navigation) */
@@ -106,10 +120,11 @@ export function BusinessWorkspace({ slug }: { slug: string }) {
     };
   }, [navOpen]);
 
-  if (loading) {
+  if (loading && !business) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center gap-2 text-ink-3">
-        <Loader2 className="size-5 animate-spin" /> Loading workspace…
+      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-ink-3">
+        <Loader2 className="size-6 animate-spin text-brand" />
+        <p className="text-[13px] font-semibold">Opening workspace…</p>
       </div>
     );
   }
@@ -130,8 +145,8 @@ export function BusinessWorkspace({ slug }: { slug: string }) {
   }
 
   return (
-    /* Full business chrome — app sidebar/rail are hidden by layout when this route is active */
-    <div className="fixed inset-0 z-30 flex bg-bg">
+    /* Full business chrome — app sidebar/rail hidden by layout on this route */
+    <div className="ub-biz-workspace fixed inset-0 z-30 flex bg-bg">
       <BusinessSidebar
         business={business}
         open={navOpen}
@@ -140,27 +155,35 @@ export function BusinessWorkspace({ slug }: { slug: string }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header
           className={cn(
-            "flex h-14 shrink-0 items-center gap-2 border-b border-line/70 bg-card/50 px-3 backdrop-blur-sm sm:gap-3 sm:px-5 lg:px-6",
+            "flex h-14 shrink-0 items-center gap-2 border-b border-line bg-card px-3 sm:gap-3 sm:px-5 lg:px-6",
             "pt-[env(safe-area-inset-top)]",
           )}
         >
           <button
             type="button"
             onClick={() => setNavOpen(true)}
-            className="flex size-10 shrink-0 items-center justify-center rounded-xl text-ink-2 transition hover:bg-card-2 active:scale-95 lg:hidden"
+            className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-bg text-ink-2 transition hover:bg-card-2 active:scale-95 lg:hidden"
             aria-label="Open menu"
           >
             <Menu className="size-5" />
           </button>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[14px] font-bold tracking-tight sm:text-[15px]">
-              {tabTitle(tab)}
+            <div className="flex items-center gap-2">
+              <p className="truncate text-[15px] font-extrabold tracking-tight text-ink">
+                {tabTitle(tab)}
+              </p>
+              {refreshing ? (
+                <Loader2 className="size-3.5 shrink-0 animate-spin text-ink-3" aria-label="Syncing" />
+              ) : null}
+            </div>
+            <p className="truncate text-[11px] font-medium text-ink-3">
+              {business.name}
+              {business.city ? ` · ${business.city}` : ""}
             </p>
-            <p className="truncate text-[11px] text-ink-3">{business.name}</p>
           </div>
           <Link
             href={`/business/${business.slug}`}
-            className={cn(btn("outline", "sm"), "hidden touch-manipulation sm:inline-flex")}
+            className={cn(btn("outline", "sm"), "hidden min-h-9 touch-manipulation sm:inline-flex")}
           >
             <ExternalLink className="size-3.5" />
             <span className="hidden md:inline">Public page</span>
@@ -175,7 +198,7 @@ export function BusinessWorkspace({ slug }: { slug: string }) {
           </Link>
           <button
             type="button"
-            className={cn(btn("market", "sm"), "hidden touch-manipulation sm:inline-flex")}
+            className={cn(btn("primary", "sm"), "hidden min-h-9 touch-manipulation sm:inline-flex")}
             onClick={() => openComposer("product")}
           >
             <Plus className="size-3.5" />
@@ -184,14 +207,14 @@ export function BusinessWorkspace({ slug }: { slug: string }) {
           </button>
           <button
             type="button"
-            className="flex size-10 items-center justify-center rounded-xl bg-market text-white shadow-soft transition active:scale-95 sm:hidden"
+            className="flex size-10 items-center justify-center rounded-xl bg-brand text-white shadow-soft transition active:scale-95 sm:hidden"
             onClick={() => openComposer("product")}
             aria-label="Add product"
           >
             <Plus className="size-4" />
           </button>
         </header>
-        <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-5 sm:py-5 lg:px-8">
+        <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-bg px-3 py-4 sm:px-5 sm:py-5 lg:px-8">
           <div className="mx-auto w-full max-w-5xl pb-[max(4rem,env(safe-area-inset-bottom))]">
             <WorkspacePanel tab={tab} business={business} />
           </div>
@@ -281,100 +304,157 @@ function DashboardPanel({ business }: { business: MyBusiness }) {
     [products, userBusiness, profile, dealReviews, responseSamples, replyStats],
   );
 
+  const cover = business.coverUrl || userBusiness.coverUrl;
+  const logo = business.logoUrl || userBusiness.logoUrl || undefined;
+
   return (
-    <div className="space-y-4 sm:space-y-5">
-      <div className="card overflow-hidden">
+    <div className="space-y-5">
+      {/* Hero — modern SaaS profile strip */}
+      <section className="overflow-hidden rounded-2xl border border-line bg-card shadow-soft">
         <div
-          className="h-24 bg-gradient-to-r from-market/25 via-brand/10 to-analytics/15 sm:h-28 md:h-32"
+          className="relative h-28 bg-gradient-to-br from-brand/20 via-brand/5 to-card sm:h-32"
           style={
-            business.coverUrl || userBusiness.coverUrl
+            cover
               ? {
-                  backgroundImage: `url(${business.coverUrl || userBusiness.coverUrl})`,
+                  backgroundImage: `linear-gradient(to top, rgb(var(--card-rgb, 255 255 255) / 0.15), transparent), url(${cover})`,
                   backgroundSize: "cover",
                   backgroundPosition: "center",
                 }
               : undefined
           }
         />
-        <div className="p-3.5 sm:p-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+        <div className="px-4 pb-4 sm:px-5 sm:pb-5">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex min-w-0 items-end gap-3">
               <Avatar
                 name={business.name}
-                src={business.logoUrl || userBusiness.logoUrl || undefined}
-                size={56}
+                src={logo}
+                size={64}
                 shape="squircle"
-                className="-mt-10 ring-4 ring-card sm:size-16 sm:-mt-12"
+                className="-mt-10 ring-[3px] ring-card shadow-soft sm:-mt-12"
               />
               <div className="min-w-0 flex-1 pb-0.5">
-                <h1 className="flex items-center gap-1.5 text-lg font-extrabold tracking-tight sm:text-xl">
-                  <span className="truncate">{business.name}</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="truncate text-[1.2rem] font-extrabold tracking-tight text-ink sm:text-[1.35rem]">
+                    {business.name}
+                  </h1>
                   {(business.verified || userBusiness.gst) && (
-                    <Verified className="size-4 shrink-0 sm:size-5" />
+                    <Verified className="size-5 shrink-0" />
                   )}
-                </h1>
-                <p className="truncate text-[12px] font-semibold text-brand sm:text-[13px]">
+                  <Chip className="bg-brand/10 text-[10px] font-bold text-brand">
+                    {planLabel(business.planKey).replace(" Plan", "")}
+                  </Chip>
+                </div>
+                <p className="mt-0.5 truncate text-[13px] font-semibold text-brand">
                   @{business.slug}
                 </p>
-                <p className="truncate text-[12px] text-ink-3 sm:text-[13px]">
-                  {business.industry || business.category}
-                  {business.city ? ` · ${business.city}` : ""} · {roleLabel(business.role)}
+                <p className="truncate text-[12px] font-medium text-ink-3">
+                  {business.industry || business.category || "Business"}
+                  {business.city ? ` · ${business.city}` : ""}
+                  {" · "}
+                  {roleLabel(business.role)}
                 </p>
               </div>
             </div>
-            <Link
-              href={`/businesses/${business.slug}/workspace?tab=edit`}
-              className={cn(btn("primary", "sm"), "min-h-11 w-full touch-manipulation justify-center sm:min-h-8 sm:w-auto")}
-            >
-              <PenLine className="size-3.5" /> Edit business
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                href={`/business/${business.slug}`}
+                className={cn(btn("outline", "sm"), "min-h-9 flex-1 justify-center sm:flex-none")}
+              >
+                <ExternalLink className="size-3.5" /> View public
+              </Link>
+              <Link
+                href={`/businesses/${business.slug}/workspace?tab=edit`}
+                className={cn(btn("primary", "sm"), "min-h-9 flex-1 justify-center sm:flex-none")}
+              >
+                <PenLine className="size-3.5" /> Edit business
+              </Link>
+            </div>
           </div>
           {(business.blurb || userBusiness.blurb) && (
-            <p className="mt-3 text-[13px] leading-relaxed text-ink-2">
+            <p className="mt-3 max-w-2xl text-[13px] leading-relaxed text-ink-2">
               {userBusiness.blurb || business.blurb}
             </p>
           )}
         </div>
-      </div>
+      </section>
 
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <Metric label="Catalogue" value={String(metrics.productCount)} hint="Live listings" />
-        <Metric
-          label="Rating"
-          value={metrics.rating != null ? metrics.rating.toFixed(1) : "—"}
-          hint={metrics.reviewCount ? `${metrics.reviewCount} reviews` : "No reviews yet"}
-        />
-        <Metric label="Response" value={metrics.responseLabel} hint="From messages" />
-        <Metric label="Reply rate" value={`${metrics.responseRate}%`} hint="Threads answered" />
-        <Metric label="Followers" value={business.followerCount} hint="Business-scoped" />
-        <Metric label="Fans" value={business.fanCount} hint="Business-scoped" />
-        <Metric label="Trust" value={business.trustScore || "—"} hint="Trust score" />
-        <Metric label="Plan" value={planLabel(business.planKey).replace(" Plan", "")} hint="This business" />
-      </div>
+      {/* KPI grid */}
+      <section>
+        <div className="mb-2.5 flex items-end justify-between gap-2">
+          <div>
+            <h2 className="text-[14px] font-extrabold tracking-tight text-ink">Performance</h2>
+            <p className="text-[12px] text-ink-3">Live signals for this business</p>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+          <Metric label="Catalogue" value={String(metrics.productCount)} hint="Live listings" />
+          <Metric
+            label="Rating"
+            value={metrics.rating != null ? metrics.rating.toFixed(1) : "—"}
+            hint={metrics.reviewCount ? `${metrics.reviewCount} reviews` : "No reviews yet"}
+          />
+          <Metric label="Response" value={metrics.responseLabel} hint="From messages" />
+          <Metric label="Reply rate" value={`${metrics.responseRate}%`} hint="Threads answered" />
+          <Metric label="Followers" value={business.followerCount} hint="Business-scoped" />
+          <Metric label="Fans" value={business.fanCount} hint="Business-scoped" />
+          <Metric label="Trust" value={business.trustScore || "—"} hint="Trust score" />
+          <Metric
+            label="Plan"
+            value={planLabel(business.planKey).replace(" Plan", "")}
+            hint="This business"
+          />
+        </div>
+      </section>
 
-      <div className="grid gap-2 sm:grid-cols-3 sm:gap-3">
-        <QuickCard
-          title="Catalogue"
-          sub="Add and manage products"
-          href={`/businesses/${business.slug}/workspace?tab=catalog`}
-          icon={<Package className="size-5" />}
-          cls="bg-market/10 text-market"
-        />
-        <QuickCard
-          title="Marketplace"
-          sub="RFQs, orders, discovery"
-          href={`/businesses/${business.slug}/workspace?tab=marketplace`}
-          icon={<Star className="size-5" />}
-          cls="bg-brand/10 text-brand"
-        />
-        <QuickCard
-          title="Edit business"
-          sub="Logo, hours, location, GST"
-          href={`/businesses/${business.slug}/workspace?tab=edit`}
-          icon={<PenLine className="size-5" />}
-          cls="bg-analytics/10 text-analytics"
-        />
-      </div>
+      {/* Quick actions — CRM-style shortcuts */}
+      <section>
+        <h2 className="mb-2.5 text-[14px] font-extrabold tracking-tight text-ink">Quick actions</h2>
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          <QuickCard
+            title="Catalogue"
+            sub="Products & services"
+            href={`/businesses/${business.slug}/workspace?tab=catalog`}
+            icon={<Package className="size-4" />}
+            cls="bg-brand/10 text-brand"
+          />
+          <QuickCard
+            title="Enquiries"
+            sub="Inbound buyer leads"
+            href={`/businesses/${business.slug}/workspace?tab=enquiries`}
+            icon={<Plus className="size-4" />}
+            cls="bg-brand/10 text-brand"
+          />
+          <QuickCard
+            title="CRM & leads"
+            sub="Pipeline & contacts"
+            href={`/businesses/${business.slug}/workspace?tab=crm`}
+            icon={<Star className="size-4" />}
+            cls="bg-brand/10 text-brand"
+          />
+          <QuickCard
+            title="Marketplace"
+            sub="RFQs & discovery"
+            href={`/businesses/${business.slug}/workspace?tab=marketplace`}
+            icon={<Building2 className="size-4" />}
+            cls="bg-brand/10 text-brand"
+          />
+          <QuickCard
+            title="RFQs & quotes"
+            sub="Respond to buyers"
+            href={`/businesses/${business.slug}/workspace?tab=rfqs`}
+            icon={<PenLine className="size-4" />}
+            cls="bg-brand/10 text-brand"
+          />
+          <QuickCard
+            title="Edit business"
+            sub="Logo, hours, GST, map"
+            href={`/businesses/${business.slug}/workspace?tab=edit`}
+            icon={<PenLine className="size-4" />}
+            cls="bg-brand/10 text-brand"
+          />
+        </div>
+      </section>
     </div>
   );
 }
@@ -457,10 +537,10 @@ function EditBusinessPanel() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4 shadow-soft sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <div className="min-w-0">
-          <h2 className="text-[15px] font-extrabold tracking-tight sm:text-[16px]">Edit business</h2>
-          <p className="text-[12px] text-ink-3">
+          <h2 className="text-[16px] font-extrabold tracking-tight text-ink">Edit business</h2>
+          <p className="mt-0.5 text-[12.5px] leading-relaxed text-ink-3">
             Same listing as directory, public page and marketplace — updates go live on save.
           </p>
         </div>
@@ -470,14 +550,14 @@ function EditBusinessPanel() {
           disabled={saving || !slugOk}
           className={cn(
             btn("primary", "sm", "disabled:opacity-40"),
-            "min-h-11 w-full touch-manipulation justify-center sm:min-h-8 sm:w-auto",
+            "min-h-10 w-full touch-manipulation justify-center sm:w-auto",
           )}
         >
           {saving ? "Saving…" : "Save changes"}
         </button>
       </div>
 
-      <div className="card space-y-4 p-3.5 sm:p-5">
+      <div className="space-y-4 rounded-2xl border border-line bg-card p-3.5 shadow-soft sm:p-5">
         <div className="grid gap-3 sm:grid-cols-2">
           <PhotoSlot
             slot="business_logo"
@@ -721,13 +801,15 @@ function ModulePanel({ tab, business }: { tab: string; business: MyBusiness }) {
 
   return (
     <div className="space-y-4">
-      <h2 className="text-[16px] font-extrabold tracking-tight">{m.title}</h2>
-      <div className="card p-5">
-        <p className="text-[13px] leading-relaxed text-ink-2">{m.body}</p>
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          <Chip className="bg-market/10 font-semibold text-market">{business.name}</Chip>
-          <Chip className="bg-card-2 font-semibold">{roleLabel(business.role)}</Chip>
-          <Chip className="bg-card-2 font-semibold">{planLabel(business.planKey)}</Chip>
+      <div>
+        <h2 className="text-[16px] font-extrabold tracking-tight text-ink">{m.title}</h2>
+        <p className="mt-1 text-[13px] leading-relaxed text-ink-3">{m.body}</p>
+      </div>
+      <div className="rounded-2xl border border-line bg-card p-5 shadow-soft">
+        <div className="flex flex-wrap gap-1.5">
+          <Chip className="bg-brand/10 font-semibold text-brand">{business.name}</Chip>
+          <Chip className="bg-bg font-semibold text-ink-2">{roleLabel(business.role)}</Chip>
+          <Chip className="bg-bg font-semibold text-ink-2">{planLabel(business.planKey)}</Chip>
         </div>
         {m.cta && (
           <div className="mt-4">
@@ -759,23 +841,21 @@ function Metric({
   hint?: string;
 }) {
   return (
-    <div className="card p-3 sm:p-3.5">
-      <p className="text-[10px] font-semibold tracking-wide text-ink-3 uppercase sm:text-[11px]">
-        {label}
-      </p>
-      <p className="mt-1 truncate text-[16px] font-extrabold tracking-tight tabular-nums sm:text-[18px]">
+    <div className="rounded-2xl border border-line bg-card p-3.5 shadow-soft sm:p-4">
+      <p className="text-[10px] font-bold tracking-[0.06em] text-ink-3 uppercase">{label}</p>
+      <p className="mt-1.5 truncate text-[1.25rem] font-extrabold tracking-tight tabular-nums text-ink">
         {value}
       </p>
-      {hint && <p className="mt-0.5 truncate text-[10px] text-ink-3">{hint}</p>}
+      {hint ? <p className="mt-0.5 truncate text-[11px] font-medium text-ink-3">{hint}</p> : null}
     </div>
   );
 }
 
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg bg-card px-2.5 py-2">
-      <p className="text-[10px] text-ink-3">{label}</p>
-      <p className="text-[13px] font-bold tabular-nums">{value}</p>
+    <div className="rounded-xl border border-line bg-card px-2.5 py-2">
+      <p className="text-[10px] font-bold text-ink-3">{label}</p>
+      <p className="text-[13px] font-extrabold tabular-nums text-ink">{value}</p>
     </div>
   );
 }
@@ -796,14 +876,22 @@ function QuickCard({
   return (
     <Link
       href={href}
-      className="card card-hover flex min-h-[4.5rem] items-start gap-3 p-3.5 touch-manipulation active:scale-[0.99] sm:p-4"
+      className={cn(
+        "flex min-h-[4.75rem] items-start gap-3 rounded-2xl border border-line bg-card p-3.5 shadow-soft",
+        "transition hover:border-brand/25 hover:shadow-lift active:scale-[0.99]",
+      )}
     >
-      <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", cls)}>
+      <span
+        className={cn(
+          "flex size-10 shrink-0 items-center justify-center rounded-xl",
+          cls,
+        )}
+      >
         {icon}
       </span>
-      <span className="min-w-0">
-        <span className="block text-[13px] font-bold">{title}</span>
-        <span className="block text-[11px] leading-snug text-ink-3">{sub}</span>
+      <span className="min-w-0 pt-0.5">
+        <span className="block text-[13px] font-extrabold tracking-tight text-ink">{title}</span>
+        <span className="mt-0.5 block text-[11.5px] leading-snug text-ink-3">{sub}</span>
       </span>
     </Link>
   );

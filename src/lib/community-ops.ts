@@ -350,7 +350,9 @@ export async function postDiscussionReply(input: {
 
 export async function searchProfiles(q: string, limit = 12): Promise<ProfileHit[]> {
   if (!supabase) return [];
-  const term = q.trim();
+  // Strip PostgREST filter metacharacters — a comma or paren in the term would
+  // rewrite the .or() filter structure (same guard as search.ts).
+  const term = q.replace(/[%_*,()]/g, " ").replace(/\s+/g, " ").trim();
   if (term.length < 2) return [];
   const { data } = await supabase
     .from("profiles")

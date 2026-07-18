@@ -20,6 +20,78 @@ import {
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
 
+/** Short in-memory cache so workspace / switcher don't re-hit Supabase every open. */
+let myBizCache: { uid: string; at: number; remote: MyBusiness[] } | null = null;
+const MY_BIZ_CACHE_MS = 45_000;
+
+export function invalidateMyBusinessesCache() {
+  myBizCache = null;
+}
+
+/** Instant local resolve — no network. Used to paint workspace immediately. */
+export function peekMyBusinessFromStore(
+  slug: string,
+  userId?: string | null,
+): MyBusiness | null {
+  try {
+    const st = getState();
+    const authId = userId || st.authUser?.id || null;
+    const want = slug.trim().toLowerCase();
+    if (!want) return null;
+
+    if (st.userBusiness?.name?.trim()) {
+      const mine = userBusinessToMine(st.userBusiness, authId, "owner");
+      if (mine) {
+        const sslug = (mine.slug || "").toLowerCase();
+        if (
+          sslug === want ||
+          mine.id === slug ||
+          sslug.startsWith(want) ||
+          want.startsWith(sslug)
+        ) {
+          return mine;
+        }
+      }
+    }
+    for (const b of st.businesses || []) {
+      if (!(b.isOwn || (authId && b.ownerId === authId))) continue;
+      const mapped = directoryBusinessToMine(b, "owner");
+      const sslug = (mapped.slug || "").toLowerCase();
+      if (
+        sslug === want ||
+        mapped.id === slug ||
+        sslug.startsWith(want) ||
+        want.startsWith(sslug)
+      ) {
+        return mapped;
+      }
+    }
+  } catch {
+    /* store not ready */
+  }
+  return null;
+}
+
+function collectFromStore(uid: string | null | undefined): MyBusiness[] {
+  const fromStore: MyBusiness[] = [];
+  try {
+    const st = getState();
+    const authId = uid || st.authUser?.id;
+    if (st.userBusiness?.name?.trim()) {
+      const mine = userBusinessToMine(st.userBusiness, authId, "owner");
+      if (mine) fromStore.push(mine);
+    }
+    for (const b of st.businesses || []) {
+      if (b.isOwn || (authId && b.ownerId === authId)) {
+        fromStore.push(directoryBusinessToMine(b, "owner"));
+      }
+    }
+  } catch {
+    /* store not ready */
+  }
+  return fromStore;
+}
+
 export type BusinessMemberRole =
   | "owner"
   | "co_owner"
@@ -281,17 +353,18 @@ function mergeById(items: MyBusiness[]): MyBusiness[] {
   return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Ensure owner is on business_members (idempotent). */
-async function ensureOwnerMembership(businessId: string, userId: string) {
-  if (!supabase || !/^[0-9a-f-]{36}$/i.test(businessId)) return;
+/** Ensure owners are on business_members (idempotent, single batched write). */
+async function ensureOwnerMemberships(businessIds: string[], userId: string) {
+  const ids = businessIds.filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  if (!supabase || ids.length === 0) return;
   try {
     await supabase.from("business_members").upsert(
-      {
-        business_id: businessId,
+      ids.map((business_id) => ({
+        business_id,
         user_id: userId,
         role: "owner",
         status: "active",
-      },
+      })),
       { onConflict: "business_id,user_id" },
     );
   } catch {
@@ -306,57 +379,59 @@ async function ensureOwnerMembership(businessId: string, userId: string) {
  * 3) Supabase owner_id rows (previous + new)
  * 4) business_members roles
  */
-export async function listMyBusinesses(userId?: string | null): Promise<MyBusiness[]> {
+export async function listMyBusinesses(
+  userId?: string | null,
+  opts?: { fresh?: boolean },
+): Promise<MyBusiness[]> {
   let uid = userId;
   if (!uid && supabase) {
     const { data } = await supabase.auth.getUser();
     uid = data.user?.id ?? null;
   }
 
-  const fromStore: MyBusiness[] = [];
-  try {
-    const st = getState();
-    const authId = uid || st.authUser?.id;
-    if (st.userBusiness?.name?.trim()) {
-      const mine = userBusinessToMine(st.userBusiness, authId, "owner");
-      if (mine) fromStore.push(mine);
-    }
-    for (const b of st.businesses || []) {
-      if (b.isOwn || (authId && b.ownerId === authId)) {
-        fromStore.push(directoryBusinessToMine(b, "owner"));
-      }
-    }
-  } catch {
-    /* store not ready */
-  }
+  const fromStore = collectFromStore(uid);
 
   if (!supabase || !uid) return mergeById(fromStore);
 
+  // Serve cache instantly when still warm (workspace open / tab switches).
+  if (
+    !opts?.fresh &&
+    myBizCache &&
+    myBizCache.uid === uid &&
+    Date.now() - myBizCache.at < MY_BIZ_CACHE_MS
+  ) {
+    return mergeById([...fromStore, ...myBizCache.remote]);
+  }
+
   const remote: MyBusiness[] = [];
 
-  // All businesses owned by this user (legacy + new) — main table
-  const { data: owned, error: ownedErr } = await supabase
-    .from("businesses")
-    .select("*")
-    .eq("owner_id", uid)
-    .order("created_at", { ascending: true });
+  // Parallel fetch: owned rows + memberships (was sequential — slow).
+  const [ownedRes, membershipsRes] = await Promise.all([
+    supabase
+      .from("businesses")
+      .select("*")
+      .eq("owner_id", uid)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("business_members")
+      .select("business_id, role, status")
+      .eq("user_id", uid)
+      .eq("status", "active"),
+  ]);
 
-  if (!ownedErr && owned?.length) {
-    for (const row of owned) {
+  if (!ownedRes.error && ownedRes.data?.length) {
+    for (const row of ownedRes.data) {
       const r = row as Record<string, unknown>;
       if (s(r.status) === "deleted") continue;
       remote.push(mapRow(r, "owner"));
-      void ensureOwnerMembership(s(r.id), uid);
     }
+    void ensureOwnerMemberships(
+      remote.map((b) => b.id),
+      uid,
+    );
   }
 
-  // Team memberships (managed businesses)
-  const { data: memberships } = await supabase
-    .from("business_members")
-    .select("business_id, role, status")
-    .eq("user_id", uid)
-    .eq("status", "active");
-
+  const memberships = membershipsRes.data;
   if (memberships?.length) {
     const ids = memberships
       .map((m) => m.business_id as string)
@@ -364,7 +439,10 @@ export async function listMyBusinesses(userId?: string | null): Promise<MyBusine
     if (ids.length) {
       const { data: teamBiz } = await supabase.from("businesses").select("*").in("id", ids);
       const roleById = new Map(
-        memberships.map((m) => [m.business_id as string, s(m.role, "manager") as BusinessMemberRole]),
+        memberships.map((m) => [
+          m.business_id as string,
+          s(m.role, "manager") as BusinessMemberRole,
+        ]),
       );
       for (const row of teamBiz ?? []) {
         const r = row as Record<string, unknown>;
@@ -374,7 +452,32 @@ export async function listMyBusinesses(userId?: string | null): Promise<MyBusine
     }
   }
 
+  myBizCache = { uid, at: Date.now(), remote };
   return mergeById([...fromStore, ...remote]);
+}
+
+/** Resolve one business by slug/id for workspace — prefers cache / store. */
+export async function resolveMyBusiness(
+  slugOrId: string,
+  userId?: string | null,
+): Promise<MyBusiness | null> {
+  const want = slugOrId.trim();
+  if (!want) return null;
+
+  const peek = peekMyBusinessFromStore(want, userId);
+  const list = await listMyBusinesses(userId);
+  const matches = list.filter(
+    (x) =>
+      x.slug === want ||
+      x.id === want ||
+      x.slug.toLowerCase() === want.toLowerCase() ||
+      x.slug.toLowerCase().startsWith(want.toLowerCase()),
+  );
+  const b =
+    matches.find((x) => /^[0-9a-f-]{36}$/i.test(x.id)) ??
+    matches[0] ??
+    peek;
+  return b ?? null;
 }
 
 export async function getBusinessQuota(userId?: string | null): Promise<BusinessQuota> {
@@ -482,7 +585,8 @@ export async function createBusiness(
   if (!row) return { ok: false, error: "Create failed" };
 
   const id = s((row as { id: string }).id);
-  await ensureOwnerMembership(id, uid);
+  await ensureOwnerMemberships([id], uid);
+  invalidateMyBusinessesCache();
   await activateBusinessInApp(mapRow(row as Record<string, unknown>, "owner"), uid);
 
   return { ok: true, business: mapRow(row as Record<string, unknown>, "owner") };
@@ -555,6 +659,8 @@ export async function deleteBusiness(
       .eq("id", businessId);
     if (error) return { ok: false, error: error.message };
   }
+
+  invalidateMyBusinessesCache();
 
   // Clear local session / directory card if this was the active business
   try {

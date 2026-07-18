@@ -109,15 +109,26 @@ export function BusinessProfilesScreen() {
   }
 
   return (
-    <div className="w-full space-y-4 sm:space-y-5">
-      {/* Header */}
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0 flex-1">
-          <h1 className="page-title">Business Profiles</h1>
-          <p className="page-sub max-w-xl">
-            Manage every business here. Set one as <strong className="font-semibold text-ink">Primary</strong> for
-            your profile header.
-          </p>
+    <div className="ub-biz-manage mx-auto w-full max-w-5xl space-y-5">
+      {/* Header — matches modern directory / learning chrome */}
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-brand/10 text-brand">
+            <Building2 className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold tracking-[0.08em] text-brand uppercase">
+              Businesses
+            </p>
+            <h1 className="text-[1.35rem] font-extrabold tracking-tight text-ink sm:text-[1.5rem]">
+              Your businesses
+            </h1>
+            <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-ink-3">
+              Manage every company, set a{" "}
+              <strong className="font-semibold text-ink">Primary</strong> listing for your profile,
+              and open a full CRM workspace.
+            </p>
+          </div>
         </div>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
           <div className="min-w-0 sm:w-56">
@@ -125,7 +136,7 @@ export function BusinessProfilesScreen() {
           </div>
           <Link
             href={canCreate ? "/businesses/new" : "/pricing"}
-            className={cn(btn("primary", "md"), "w-full justify-center sm:w-auto")}
+            className={cn(btn("primary", "md"), "min-h-10 w-full justify-center sm:w-auto")}
           >
             <Plus className="size-4" />
             {canCreate ? "Create business" : "Upgrade"}
@@ -133,22 +144,22 @@ export function BusinessProfilesScreen() {
         </div>
       </header>
 
-      {/* Quota */}
+      {/* Quota — soft SaaS meter */}
       {quota && (
-        <div className="card flex items-center gap-3 p-3.5">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-brand/10 text-brand">
+        <div className="flex items-center gap-3 rounded-2xl border border-line bg-card p-4 shadow-soft">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
             <Building2 className="size-4" />
           </span>
           <div className="min-w-0 flex-1 text-[13px] leading-snug">
-            <p>
-              <strong className="tabular-nums">
+            <p className="font-semibold text-ink">
+              <span className="tabular-nums font-extrabold">
                 {quota.used}
                 {quota.included < 0 ? "" : ` / ${quota.included + quota.extra}`}
-              </strong>{" "}
+              </span>{" "}
               businesses used
               {quota.extra > 0 ? <span className="text-ink-3"> · {quota.extra} extra</span> : null}
             </p>
-            <p className="mt-0.5 text-[12px] text-ink-3">
+            <p className="mt-0.5 text-[12px] font-medium text-ink-3">
               {quota.remaining === -1
                 ? "Unlimited on your plan"
                 : `${quota.remaining} remaining on your plan`}
@@ -204,14 +215,14 @@ export function BusinessProfilesScreen() {
           <Link
             href={canCreate ? "/businesses/new" : "/pricing"}
             className={cn(
-              "card card-hover flex min-h-[140px] flex-col items-center justify-center gap-2 border-dashed p-5 text-center",
-              "transition active:scale-[0.99]",
+              "flex min-h-[160px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line bg-card p-5 text-center shadow-soft",
+              "transition hover:border-brand/35 hover:bg-brand/[0.02] active:scale-[0.99]",
             )}
           >
-            <span className="flex size-11 items-center justify-center rounded-[14px] bg-brand/10 text-brand">
+            <span className="flex size-12 items-center justify-center rounded-2xl bg-brand/10 text-brand">
               <Plus className="size-5" />
             </span>
-            <span className="text-[13px] font-bold tracking-tight">
+            <span className="text-[13px] font-extrabold tracking-tight text-ink">
               {canCreate ? "Create business" : "Get another slot"}
             </span>
             <span className="max-w-[15rem] text-[12px] leading-snug text-ink-3">
@@ -306,17 +317,17 @@ function BusinessCard({
   return (
     <article
       className={cn(
-        "card flex flex-col overflow-hidden",
+        "flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-card shadow-soft transition hover:shadow-lift",
         b.status === "deleted" && "opacity-60",
-        isPrimary && "ring-2 ring-brand/30",
+        isPrimary && "border-brand/30 ring-1 ring-brand/25",
       )}
     >
       <div
-        className="relative h-16 shrink-0 bg-gradient-to-r from-brand/20 via-analytics/10 to-community/15 sm:h-[4.5rem]"
+        className="relative h-[4.25rem] shrink-0 bg-gradient-to-br from-brand/20 via-brand/5 to-card sm:h-[4.75rem]"
         style={
           b.coverUrl
             ? {
-                backgroundImage: `url(${b.coverUrl})`,
+                backgroundImage: `linear-gradient(to top, transparent, transparent), url(${b.coverUrl})`,
                 backgroundSize: "cover",
                 backgroundPosition: "center",
               }
@@ -324,7 +335,7 @@ function BusinessCard({
         }
       >
         {isPrimary && (
-          <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-white">
+          <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">
             <Star className="size-2.5 fill-current" /> Primary
           </span>
         )}
@@ -394,18 +405,18 @@ function BusinessCard({
         </div>
 
         {b.status !== "deleted" && (
-          <div className="mt-auto flex flex-col gap-2 pt-3">
+          <div className="mt-auto flex flex-col gap-2 pt-3.5">
             <div className="grid grid-cols-2 gap-2">
               <Link
                 href={workspaceHref}
-                className={cn(btn("primary", "sm"), "w-full justify-center")}
+                className={cn(btn("primary", "sm"), "min-h-9 w-full justify-center")}
                 onClick={() => void onOpen()}
               >
                 Workspace
               </Link>
               <Link
                 href={publicHref}
-                className={cn(btn("outline", "sm"), "w-full justify-center")}
+                className={cn(btn("outline", "sm"), "min-h-9 w-full justify-center")}
                 onClick={() => void onOpen()}
               >
                 <ExternalLink className="size-3.5" />

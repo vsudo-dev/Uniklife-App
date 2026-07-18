@@ -280,7 +280,7 @@ export function BusinessCard({ business }: { business: Business }) {
           sendEnquiry(business.name);
         }}
       />
-    </div>
+    </article>
   );
 }
 

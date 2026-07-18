@@ -463,26 +463,26 @@ Deno.serve(async (req) => {
     const results: Array<{ url: string; ok: boolean; error?: string }> = [];
     const errors: string[] = [];
 
-    for (const url of urls) {
+    // Each URL's authorize+delete is independent — run them concurrently in
+    // small batches (sequential processing was up to ~8 round-trips × 40 URLs
+    // of serial latency per request).
+    const BATCH = 10;
+    async function processOne(url: string): Promise<{ url: string; ok: boolean; error?: string }> {
       try {
         const allowed = await authorizeDelete(user.id, url, isStaff);
-        if (!allowed) {
-          results.push({ url, ok: false, error: "Not allowed" });
-          errors.push(`Not allowed: ${url.slice(0, 80)}`);
-          continue;
-        }
+        if (!allowed) return { url, ok: false, error: "Not allowed" };
         const r = await deleteOneUrl(url, cfg);
-        if (r.ok) {
-          deleted += 1;
-          results.push({ url, ok: true });
-        } else {
-          results.push({ url, ok: false, error: r.error });
-          if (r.error) errors.push(r.error);
-        }
+        return r.ok ? { url, ok: true } : { url, ok: false, error: r.error || "Delete failed" };
       } catch (e) {
-        const msg = (e as Error).message;
-        results.push({ url, ok: false, error: msg });
-        errors.push(msg);
+        return { url, ok: false, error: (e as Error).message };
+      }
+    }
+    for (let i = 0; i < urls.length; i += BATCH) {
+      const batch = await Promise.all(urls.slice(i, i + BATCH).map(processOne));
+      for (const r of batch) {
+        results.push(r);
+        if (r.ok) deleted += 1;
+        else if (r.error) errors.push(r.error === "Not allowed" ? `Not allowed: ${r.url.slice(0, 80)}` : r.error);
       }
     }
 

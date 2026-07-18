@@ -706,14 +706,14 @@ async function doRefetchAll(): Promise<boolean> {
         (activeId ? ownedList.find((r) => s(r.id) === activeId) : undefined) ??
         ownedList[0] ??
         null;
-      // Best-effort: register owner memberships so Business Profiles lists them
-      for (const row of ownedList) {
-        const bid = s(row.id);
-        if (!bid) continue;
-        void sb.from("business_members").upsert(
-          { business_id: bid, user_id: userId, role: "owner", status: "active" },
-          { onConflict: "business_id,user_id" },
-        );
+      // Best-effort: register owner memberships so Business Profiles lists them.
+      // Single batched upsert — this runs on every hydrate.
+      const ownerRows = ownedList
+        .map((row) => s(row.id))
+        .filter(Boolean)
+        .map((bid) => ({ business_id: bid, user_id: userId, role: "owner", status: "active" }));
+      if (ownerRows.length) {
+        void sb.from("business_members").upsert(ownerRows, { onConflict: "business_id,user_id" });
       }
     }
 
