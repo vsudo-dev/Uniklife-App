@@ -14,6 +14,9 @@ export function AuthCard({
   children,
   className,
   headerExtra,
+  /** Rendered inside a Modal/sheet (e.g. in-app personalization) — drop the
+      page chrome and the login Logo since the container supplies them. */
+  embedded = false,
 }: {
   title: string;
   sub?: string;
@@ -21,27 +24,34 @@ export function AuthCard({
   children: React.ReactNode;
   className?: string;
   headerExtra?: React.ReactNode;
+  embedded?: boolean;
 }) {
   return (
     <div
       className={cn(
-        /* Mobile / tablet sheet */
-        "ub-auth-card relative flex min-h-0 flex-1 flex-col",
-        "rounded-[28px] border border-line/80 bg-card/95 p-5 shadow-lift backdrop-blur-xl",
-        "ring-1 ring-black/[0.03] dark:ring-white/[0.06]",
-        "sm:rounded-[32px] sm:p-7",
-        /* Desktop: dissolve into column */
-        "lg:flex-none lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:ring-0 lg:backdrop-blur-none",
+        embedded
+          ? "relative flex min-h-0 flex-1 flex-col"
+          : cn(
+              /* Mobile / tablet sheet */
+              "ub-auth-card relative flex min-h-0 flex-1 flex-col",
+              "rounded-[28px] border border-line/80 bg-card/95 p-5 shadow-lift backdrop-blur-xl",
+              "ring-1 ring-black/[0.03] dark:ring-white/[0.06]",
+              "sm:rounded-[32px] sm:p-7",
+              /* Desktop: dissolve into column */
+              "lg:flex-none lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:ring-0 lg:backdrop-blur-none",
+            ),
         className,
       )}
     >
-      <Link
-        href="/login"
-        className="mb-6 hidden rounded-xl transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none lg:inline-flex"
-        aria-label="Unikbiz"
-      >
-        <Logo size={36} />
-      </Link>
+      {!embedded && (
+        <Link
+          href="/login"
+          className="mb-6 hidden rounded-xl transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none lg:inline-flex"
+          aria-label="Unikbiz"
+        >
+          <Logo size={36} />
+        </Link>
+      )}
 
       <header className="ub-auth-card-head shrink-0">
         {eyebrow ? (

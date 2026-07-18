@@ -154,7 +154,7 @@ export function CheckoutModal({
         // Let success UI show briefly, then guide into personalization
         window.setTimeout(() => {
           try {
-            window.location.assign("/onboarding?after_payment=1");
+            window.location.assign("/home?welcome_paid=1");
           } catch {
             /* ignore */
           }
@@ -181,7 +181,7 @@ export function CheckoutModal({
               close();
               void import("@/lib/onboarding").then(async ({ needsPersonalization }) => {
                 const need = await needsPersonalization(authUser?.id);
-                if (need) window.location.assign("/onboarding?after_payment=1");
+                if (need) window.location.assign("/home?welcome_paid=1");
               });
             }}
             className={btn("primary", "md", "mt-1")}

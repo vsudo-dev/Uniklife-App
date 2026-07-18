@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
 import { Bookmark, Newspaper, Sparkles, Store, Users, X } from "lucide-react";
+import { OnboardingSheet } from "@/components/auth/onboarding-sheet";
 import { Composer } from "@/components/feed/composer";
 import { FeedFlipRail } from "@/components/feed/feed-flip-rail";
 import { PersonalizedRails } from "@/components/feed/personalized-rails";
@@ -42,8 +43,13 @@ export function HomeScreen() {
   const justOnboarded = searchParams?.get("onboarded") === "1";
   const skipPersonalize = searchParams?.get("skip_personalize") === "1";
   const welcomePaid = searchParams?.get("welcome_paid") === "1";
+  /** Explicit "open personalization" intents redirected here (old /onboarding,
+      OAuth return, force links) — auto-open the sheet on arrival. */
+  const openIntent =
+    searchParams?.get("personalize") === "1" || searchParams?.get("force") === "1";
   const [tab, setTab] = useState<TabId>("foryou");
   const [showPersonalize, setShowPersonalize] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   useEffect(() => {
     if (!authUser?.id) {
@@ -52,12 +58,23 @@ export function HomeScreen() {
     }
     let active = true;
     void needsPersonalization(authUser.id).then((need) => {
-      if (active) setShowPersonalize(need || skipPersonalize || welcomePaid);
+      if (!active) return;
+      setShowPersonalize(need || skipPersonalize || welcomePaid || openIntent);
+      // Straight after checkout / an explicit intent, open the sheet — no extra tap.
+      if ((welcomePaid || openIntent) && need) setSheetOpen(true);
     });
     return () => {
       active = false;
     };
-  }, [authUser?.id, skipPersonalize, welcomePaid]);
+  }, [authUser?.id, skipPersonalize, welcomePaid, openIntent]);
+
+  // On close, re-check: if they finished, drop the prompt card too.
+  function handleSheetClose() {
+    setSheetOpen(false);
+    if (authUser?.id) {
+      void needsPersonalization(authUser.id).then((need) => setShowPersonalize(need));
+    }
+  }
 
   const connected = new Set(
     Object.entries(conn)
@@ -92,6 +109,7 @@ export function HomeScreen() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
+      <OnboardingSheet open={sheetOpen} onClose={handleSheetClose} afterPayment={welcomePaid} />
       {showPersonalize ? (
         <div
           className={cn(
@@ -121,9 +139,13 @@ export function HomeScreen() {
                 Takes about two minutes — skip anytime and come back.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <Link href="/onboarding?force=1" className={btn("primary", "sm")}>
+                <button
+                  type="button"
+                  className={btn("primary", "sm")}
+                  onClick={() => setSheetOpen(true)}
+                >
                   Continue personalization
-                </Link>
+                </button>
                 <button
                   type="button"
                   className={btn("soft", "sm")}

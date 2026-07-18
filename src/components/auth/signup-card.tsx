@@ -200,11 +200,35 @@ const PERSONALIZE_START = 3;
 
 export function SignupCard({
   mode = "signup",
+  embedded = false,
+  onDone,
 }: {
   /** signup = full wizard; personalize = already signed in (post-payment / resume). */
   mode?: "signup" | "personalize";
+  /** Rendered inside an in-app sheet (no page chrome, no navigation on finish). */
+  embedded?: boolean;
+  /** Called when personalization finishes or is skipped in embedded mode. */
+  onDone?: () => void;
 }) {
   const router = useRouter();
+  /** Leave the wizard. Embedded (in-app sheet) → close it and refresh state in
+      place; standalone → navigate. Either way we never bounce through /login. */
+  const exitToApp = (target: string) => {
+    if (embedded && onDone) {
+      onDone();
+      // Reflect the just-completed state without a full navigation.
+      try {
+        const q = target.split("?")[1];
+        if (q && typeof window !== "undefined") {
+          window.history.replaceState(null, "", `/home?${q}`);
+        }
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+    router.push(target);
+  };
   const searchParams = useSearchParams();
   const [step, setStep] = useState(mode === "personalize" ? PERSONALIZE_START : 0);
   const [draft, setDraft] = useState<OnboardingDraft>(emptyOnboardingDraft);
@@ -378,7 +402,7 @@ export function SignupCard({
           : "Account ready — personalize anytime from Home",
         "success",
       );
-      router.push(afterPayment ? "/home?welcome_paid=1" : "/home?skip_personalize=1");
+      exitToApp(afterPayment ? "/home?welcome_paid=1" : "/home?skip_personalize=1");
     } finally {
       setLoading(false);
     }
@@ -508,7 +532,7 @@ export function SignupCard({
     markOnboardingDoneLocal();
     clearOnboardingSkippedLocal();
     toast(`Welcome to Unikbiz, ${draft.name.split(" ")[0] || "there"} 🎉`, "success");
-    router.push("/home?onboarded=1");
+    exitToApp("/home?onboarded=1");
   }
 
   const key = STEPS[step];
@@ -553,6 +577,7 @@ export function SignupCard({
       sub={meta.sub}
       eyebrow={meta.eyebrow}
       headerExtra={headerExtra}
+      embedded={embedded}
     >
       {/* ── Welcome ─────────────────────────────────────────────── */}
       {key === "welcome" && mode === "signup" && (
