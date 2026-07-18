@@ -41,3 +41,6 @@ mobile/ios/
 
 # OS / editor
 Thumbs.db
+
+# Supabase CLI local state
+supabase/.temp/
