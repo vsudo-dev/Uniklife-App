@@ -1026,7 +1026,7 @@ function FinComps() {
   const comps = useStore((s) => s.comps);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [plan, setPlan] = useState<PlanId>("professional");
+  const [plan, setPlan] = useState<PlanId>("pro");
   const [months, setMonths] = useState(12);
 
   function grant() {

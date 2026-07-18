@@ -6,7 +6,7 @@ import { BadgeCheck, Rocket, Sparkles, TrendingUp } from "lucide-react";
    pricing cards, feature matrix, checkout and billing screens.
 --------------------------------------------------------------------------- */
 
-export type PlanId = "free" | "starter" | "professional" | "business" | "enterprise";
+export type PlanId = "free" | "pro" | "max";
 export type BillingCycle = "monthly" | "yearly";
 
 export type Plan = {
@@ -39,72 +39,40 @@ export const PLANS: Plan[] = [
     ],
   },
   {
-    id: "starter",
-    name: "Starter",
-    tagline: "Start selling and get found",
+    id: "pro",
+    name: "Pro",
+    tagline: "For active founders, SMEs & professionals",
     monthly: 499,
-    yearly: 4790,
+    yearly: 4999,
+    popular: true,
+    aiCredits: "100 / mo",
+    storage: "5 GB",
+    highlights: [
+      "Everything in Free",
+      "Full messaging & networking",
+      "Business enquiries & quotations",
+      "Collaborations & city clubs",
+      "Standard AI + basic analytics",
+      "Verified business eligibility",
+      "100 posts/mo · 50 catalogue · 5 GB",
+    ],
+  },
+  {
+    id: "max",
+    name: "Max",
+    tagline: "Maximum functionality for serious businesses",
+    monthly: 799,
+    yearly: 7999,
     aiCredits: "500 / mo",
     storage: "20 GB",
     highlights: [
-      "1 business included",
-      "Everything in Free",
-      "Product catalogue",
-      "Business insights + basic CRM",
-      "Priority search + custom URL",
-      "Verification request",
-    ],
-  },
-  {
-    id: "professional",
-    name: "Professional",
-    tagline: "Grow faster with AI & automation",
-    monthly: 1499,
-    yearly: 14390,
-    popular: true,
-    aiCredits: "2,000 / mo",
-    storage: "100 GB",
-    highlights: [
-      "3 businesses included",
-      "Everything in Starter",
-      "Unlimited products & services",
-      "AI Business Advisor",
-      "Advanced analytics + reports",
-      "Lead management + automation",
-    ],
-  },
-  {
-    id: "business",
-    name: "Business",
-    tagline: "Scale your whole team",
-    monthly: 3999,
-    yearly: 38390,
-    aiCredits: "10,000 / mo",
-    storage: "1 TB",
-    highlights: [
-      "10 businesses included",
-      "Everything in Professional",
-      "Team, roles & branches",
-      "Advanced CRM + sales pipeline",
-      "Workflow automation + API",
-      "Premium badge & priority",
-    ],
-  },
-  {
-    id: "enterprise",
-    name: "Enterprise",
-    tagline: "Custom, secure and dedicated",
-    monthly: null,
-    yearly: null,
-    aiCredits: "Unlimited",
-    storage: "Unlimited",
-    highlights: [
-      "Unlimited businesses",
-      "Everything in Business",
-      "Unlimited team + SSO",
-      "Private AI + custom domain",
-      "Enterprise analytics + compliance",
-      "Dedicated success manager",
+      "Everything in Pro",
+      "Advanced business & lead analytics",
+      "Advanced AI access",
+      "Premium LMS & events",
+      "Priority business visibility",
+      "Unlimited posts & connections (fair use)",
+      "250 catalogue · 20 GB · 250 MB uploads",
     ],
   },
 ];
@@ -112,13 +80,11 @@ export const PLANS: Plan[] = [
 /** Included business profiles by account subscription (Business Profiles module). */
 export const INCLUDED_BUSINESSES: Record<PlanId, number> = {
   free: 1,
-  starter: 1,
-  professional: 3,
-  business: 10,
-  enterprise: -1, // unlimited
+  pro: 1,
+  max: 3,
 };
 
-export const PLAN_ORDER: PlanId[] = ["free", "starter", "professional", "business", "enterprise"];
+export const PLAN_ORDER: PlanId[] = ["free", "pro", "max"];
 export const planRank = (id: PlanId) => PLAN_ORDER.indexOf(id);
 export const getPlan = (id: PlanId | string): Plan =>
   PLANS.find((p) => p.id === id) ?? {
@@ -157,18 +123,20 @@ export function chargeFor(plan: Plan, cycle: BillingCycle): number | null {
 export type MatrixRow = { label: string; values: Record<PlanId, string | boolean> };
 
 export const MATRIX: MatrixRow[] = [
-  { label: "Business profile", values: { free: true, starter: true, professional: true, business: true, enterprise: true } },
-  { label: "Marketplace listings", values: { free: "3", starter: "50", professional: "Unlimited", business: "Unlimited", enterprise: "Unlimited" } },
-  { label: "Messages", values: { free: "Limited", starter: true, professional: true, business: true, enterprise: true } },
-  { label: "AI credits / mo", values: { free: "100", starter: "500", professional: "2,000", business: "10,000", enterprise: "Unlimited" } },
-  { label: "CRM", values: { free: false, starter: "Basic", professional: "Full", business: "Advanced", enterprise: "Enterprise" } },
-  { label: "Analytics", values: { free: "Basic", starter: "Basic", professional: "Advanced", business: "Advanced", enterprise: "Enterprise" } },
-  { label: "Automation", values: { free: false, starter: false, professional: true, business: true, enterprise: true } },
-  { label: "Team members", values: { free: "1", starter: "1", professional: "3", business: "Unlimited", enterprise: "Unlimited" } },
-  { label: "Storage", values: { free: "2 GB", starter: "20 GB", professional: "100 GB", business: "1 TB", enterprise: "Unlimited" } },
-  { label: "API access", values: { free: false, starter: false, professional: false, business: true, enterprise: true } },
-  { label: "Premium trust badge", values: { free: false, starter: false, professional: false, business: true, enterprise: true } },
-  { label: "Support", values: { free: "Community", starter: "Email", professional: "Priority", business: "Priority", enterprise: "Dedicated" } },
+  { label: "Direct messaging", values: { free: false, pro: true, max: true } },
+  { label: "Posts / mo", values: { free: "10", pro: "100", max: "Unlimited" } },
+  { label: "Connections / mo", values: { free: "10", pro: "100", max: "Unlimited" } },
+  { label: "Quotations / mo", values: { free: false, pro: "100", max: "Unlimited" } },
+  { label: "Catalogue items", values: { free: "3", pro: "50", max: "250" } },
+  { label: "Storage", values: { free: "100 MB", pro: "5 GB", max: "20 GB" } },
+  { label: "Max upload size", values: { free: "5 MB", pro: "50 MB", max: "250 MB" } },
+  { label: "AI requests / mo", values: { free: false, pro: "100", max: "500" } },
+  { label: "Business analytics", values: { free: false, pro: "Basic", max: "Advanced" } },
+  { label: "Collaborations & city clubs", values: { free: false, pro: true, max: true } },
+  { label: "Premium LMS & events", values: { free: false, pro: false, max: true } },
+  { label: "Verification eligibility", values: { free: false, pro: true, max: "Premium" } },
+  { label: "Search visibility", values: { free: "Standard", pro: "Boosted", max: "Highest" } },
+  { label: "Support", values: { free: "Community", pro: "Priority", max: "Priority" } },
 ];
 
 /* ------------------------------- add-ons --------------------------------- */
@@ -217,8 +185,8 @@ export type Coupon = {
 
 export const SEED_COUPONS: Coupon[] = [
   { code: "GROW20", kind: "percent", value: 20, appliesTo: "all", active: true, uses: 342, maxUses: null, expiry: "31 Dec 2026" },
-  { code: "STARTUP50", kind: "percent", value: 50, appliesTo: "professional", active: true, uses: 88, maxUses: 500, expiry: "30 Sep 2026" },
-  { code: "FLAT500", kind: "flat", value: 500, appliesTo: "business", active: false, uses: 12, maxUses: 100, expiry: "Expired" },
+  { code: "STARTUP50", kind: "percent", value: 50, appliesTo: "pro", active: true, uses: 88, maxUses: 500, expiry: "30 Sep 2026" },
+  { code: "FLAT500", kind: "flat", value: 500, appliesTo: "max", active: false, uses: 12, maxUses: 100, expiry: "Expired" },
 ];
 
 export function couponLabel(c: Coupon): string {
@@ -235,6 +203,6 @@ export function applyCoupon(amount: number, c: Coupon): number {
 export type CompMember = { name: string; email: string; plan: PlanId; months: number; reason: string };
 
 export const SEED_COMPS: CompMember[] = [
-  { name: "Ananya Iyer", email: "ananya@scaleup.studio", plan: "business", months: 12, reason: "Mentor partner" },
-  { name: "Surat Textile Exporters", email: "admin@surattex.in", plan: "enterprise", months: 6, reason: "Community partner" },
+  { name: "Ananya Iyer", email: "ananya@scaleup.studio", plan: "pro", months: 12, reason: "Mentor partner" },
+  { name: "Surat Textile Exporters", email: "admin@surattex.in", plan: "max", months: 6, reason: "Community partner" },
 ];

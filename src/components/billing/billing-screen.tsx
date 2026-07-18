@@ -21,25 +21,19 @@ import { setBillingCycle, setPlan, toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 const AI_LIMIT: Record<PlanId, number> = {
-  free: 100,
-  starter: 500,
-  professional: 2000,
-  business: 10000,
-  enterprise: Infinity,
+  free: 0,
+  pro: 100,
+  max: 500,
 };
 const STORAGE_GB: Record<PlanId, number> = {
-  free: 2,
-  starter: 20,
-  professional: 100,
-  business: 1000,
-  enterprise: Infinity,
+  free: 0.1, // 100 MB
+  pro: 5,
+  max: 20,
 };
 const SEATS: Record<PlanId, number> = {
   free: 1,
-  starter: 1,
-  professional: 3,
-  business: 25,
-  enterprise: Infinity,
+  pro: 1,
+  max: 3,
 };
 
 function Meter({

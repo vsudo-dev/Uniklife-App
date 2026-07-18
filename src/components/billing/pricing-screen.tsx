@@ -26,7 +26,7 @@ export function PricingScreen() {
       setCatalog(ui);
       // Keep checkout/billing price helpers in sync with admin edits.
       for (const p of ui) {
-        if (["free", "starter", "professional", "business", "enterprise"].includes(p.id)) {
+        if (["free", "pro", "max"].includes(p.id)) {
           updatePlanPrice(p.id as PlanId, p.monthly, p.yearly, { quiet: true });
         }
       }
@@ -35,11 +35,12 @@ export function PricingScreen() {
 
   async function choose(id: PlanId) {
     if (id === current) return;
-    if (id === "enterprise") {
-      toast("Thanks! Our enterprise team will reach out within 1 business day.", "success");
+    const plan = plans.find((p) => p.id === id)!;
+    // Custom / contact-sales plans (no self-serve price).
+    if (plan && plan.monthly === null) {
+      toast("Thanks! Our team will reach out within 1 business day.", "success");
       return;
     }
-    const plan = plans.find((p) => p.id === id)!;
     // Paid upgrade → checkout (coupons + gateway). Free / ₹0 / downgrade → direct.
     const needsPay = planRank(id) > planRank(current) && plan.monthly != null && plan.monthly > 0;
     if (needsPay) {
@@ -87,11 +88,11 @@ export function PricingScreen() {
       </div>
 
       {/* Plan cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-3 mx-auto max-w-4xl">
         {plans.map((plan) => {
           const price = priceFor(plan, cycle);
           const isCurrent = plan.id === current;
-          const label = isCurrent ? "Current plan" : plan.id === "enterprise" ? "Contact sales" : planRank(plan.id) > planRank(current) ? "Upgrade" : "Downgrade";
+          const label = isCurrent ? "Current plan" : plan.monthly === null ? "Contact sales" : planRank(plan.id) > planRank(current) ? "Upgrade" : "Downgrade";
           return (
             <div
               key={plan.id}

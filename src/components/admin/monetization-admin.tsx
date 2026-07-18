@@ -560,7 +560,7 @@ function CompsTab({
 }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [plan, setPlan] = useState("professional");
+  const [plan, setPlan] = useState("pro");
   const [months, setMonths] = useState(12);
   const [reason, setReason] = useState("");
 
