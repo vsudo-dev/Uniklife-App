@@ -18,6 +18,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PostCard } from "@/components/post-card";
 import { Avatar } from "@/components/avatar";
 import { GlassTopBar, glassTopBarHeight } from "@/components/glass-top-bar";
+import { PersonalizeSheet } from "@/components/personalize-sheet";
+import { useSession } from "@/providers/session-provider";
+import { supabase } from "@/lib/supabase";
 import { colors } from "@/lib/theme";
 import { fetchFeedPosts, fetchUpcomingEvents } from "@/lib/feed";
 import type { FeedEvent, FeedPost } from "@/lib/types";
@@ -43,11 +46,32 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const scrollY = useSharedValue(0);
   const headerH = glassTopBarHeight(insets.top, 52);
+  const { session } = useSession();
+  const userId = session?.user?.id ?? null;
 
   const [posts, setPosts] = useState<FeedPost[]>([welcome]);
   const [events, setEvents] = useState<FeedEvent[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [needsPersonalize, setNeedsPersonalize] = useState(false);
+
+  // First run after auth: open the personalization sheet if the profile hasn't
+  // completed it (onboarding_completed_at is null). Mirrors the web Home sheet.
+  useEffect(() => {
+    if (!userId || !supabase) return;
+    let active = true;
+    void (async () => {
+      const { data } = await supabase
+        .from("profiles")
+        .select("onboarding_completed_at")
+        .eq("id", userId)
+        .maybeSingle();
+      if (active && data && !data.onboarding_completed_at) setNeedsPersonalize(true);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
   const load = useCallback(async () => {
     try {
@@ -74,6 +98,11 @@ export default function Home() {
 
   return (
     <View style={styles.page}>
+      <PersonalizeSheet
+        visible={needsPersonalize}
+        userId={userId}
+        onDone={() => setNeedsPersonalize(false)}
+      />
       {/* Feed scrolls under status bar + glass nav (X-style) */}
       <Animated.FlatList
         data={posts}
