@@ -55,6 +55,27 @@ function matchesCategory(bizCategory: string, label: string): boolean {
   return lc === ll || lc.includes(ll) || ll.includes(lc);
 }
 
+/**
+ * The single canonical browse-category for a business. Every business maps to
+ * exactly one bucket — a matching META label, else its own raw category — so
+ * the category counts ALWAYS sum to the total (no business is dropped or
+ * double-counted). Previously businesses whose category matched none of the
+ * fixed 8 metas (e.g. "Trade") vanished from the browse while still counting
+ * in the total, so "2 businesses" could show only "1" across the cards.
+ */
+function categoryOf(bizCategory: string | null | undefined): string {
+  const raw = (bizCategory ?? "").trim();
+  const meta = CATEGORY_META.find((m) => m.match.test(raw));
+  if (meta) return meta.label;
+  const lc = raw.toLowerCase();
+  const byLabel = CATEGORY_META.find((m) => {
+    const ll = m.label.toLowerCase();
+    return lc === ll || lc.includes(ll) || ll.includes(lc);
+  });
+  if (byLabel) return byLabel.label;
+  return raw || "Other";
+}
+
 export function ExploreScreen() {
   const communities = useStore((s) => s.communities);
   const businesses = useStore((s) => s.businesses);
@@ -118,12 +139,26 @@ export function ExploreScreen() {
     };
   }, [q, query, authUser?.id]);
 
-  /** Real category chips: only those with at least one live business, with real counts. */
+  /** Real category chips — every business bucketed once, so counts sum to the
+      total. Known categories keep their icon/colour; anything else gets a
+      neutral fallback rather than disappearing. */
   const categories = useMemo(() => {
-    return CATEGORY_META.map((meta) => {
-      const count = businesses.filter((b) => matchesCategory(b.category, meta.label)).length;
-      return { ...meta, count };
-    }).filter((c) => c.count > 0);
+    const counts = new Map<string, number>();
+    for (const b of businesses) {
+      const label = categoryOf(b.category);
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .map(([label, count]) => {
+        const meta = CATEGORY_META.find((m) => m.label === label);
+        return {
+          label,
+          count,
+          icon: meta?.icon ?? Building2,
+          cls: meta?.cls ?? "bg-card-2 text-ink-2",
+        };
+      })
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
   }, [businesses]);
 
   /** Quick search chips from live cities/categories — no invented hashtag stats. */
@@ -144,7 +179,8 @@ export function ExploreScreen() {
 
   const shownBusinesses = useMemo(() => {
     if (category) {
-      return businesses.filter((b) => matchesCategory(b.category, category));
+      // Same bucketing as the count, so the list matches the card's number.
+      return businesses.filter((b) => categoryOf(b.category) === category);
     }
     if (!q) return businesses.slice(0, 4);
     const local = businesses.filter(
