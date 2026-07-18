@@ -197,12 +197,64 @@ Deno.serve(async (req) => {
     .single();
   if (payErr) return json({ error: "Could not start checkout" }, 500);
 
+  const paymentId = (pay as { id: string }).id;
+
+  // Create a real Razorpay order (POST /v1/orders) so the client can open
+  // Standard Checkout. Amount is in paise (>= 100). The internal payment id is
+  // stamped in notes so BOTH verify-payment and the webhook can match it back.
+  // KEY_SECRET is read from Deno.env — it never leaves the server.
+  const rzpKey = Deno.env.get("RAZORPAY_KEY_ID");
+  const rzpSecret = Deno.env.get("RAZORPAY_KEY_SECRET");
+  let razorpayOrderId: string | null = null;
+  let razorpayKeyId: string | null = null;
+
+  if (rzpKey && rzpSecret) {
+    const paise = Math.round(amount * 100);
+    if (paise < 100) return json({ error: "Amount below the ₹1 minimum" }, 400);
+    try {
+      const orderRes = await fetch("https://api.razorpay.com/v1/orders", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: "Basic " + btoa(`${rzpKey}:${rzpSecret}`),
+        },
+        body: JSON.stringify({
+          amount: paise,
+          currency: "INR",
+          receipt: paymentId,
+          notes: { internal_payment_id: paymentId, user_id: user.id, plan_key: planKey, cycle },
+        }),
+      });
+      if (orderRes.ok) {
+        const order = await orderRes.json();
+        razorpayOrderId = order.id;
+        razorpayKeyId = rzpKey;
+        await sb
+          .from("payments")
+          .update({
+            external_id: order.id,
+            gateway_vendor: "razorpay",
+            meta: { processor: "razorpay", coupon_id: couponId, razorpay_order_id: order.id },
+          })
+          .eq("id", paymentId);
+      } else {
+        // Order creation failed → leave the payment pending (manual follow-up),
+        // but don't leak the upstream error body to the client.
+        console.error("razorpay order create failed", orderRes.status);
+      }
+    } catch (_e) {
+      console.error("razorpay order create threw");
+    }
+  }
+
   return json({
     requiresPayment: true,
-    paymentId: (pay as { id: string }).id,
+    paymentId,
     amount,
     currency: "INR",
     planKey,
     cycle,
+    razorpayOrderId,
+    razorpayKeyId,
   });
 });

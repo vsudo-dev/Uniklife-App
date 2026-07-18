@@ -725,6 +725,9 @@ export async function completeCheckout(input: {
       gateway payment (completed via payments-webhook). */
   requiresPayment?: boolean;
   amount?: number;
+  /** Razorpay order to open Standard Checkout with (null if RZP not configured). */
+  razorpayOrderId?: string | null;
+  razorpayKeyId?: string | null;
 }> {
   if (!supabase) return { error: "Supabase not configured" };
 
@@ -753,6 +756,8 @@ export async function completeCheckout(input: {
     requiresPayment?: boolean;
     paymentId?: string;
     amount?: number;
+    razorpayOrderId?: string | null;
+    razorpayKeyId?: string | null;
   };
   if (res.error) return { error: res.error };
 
@@ -761,7 +766,31 @@ export async function completeCheckout(input: {
     activated: !!res.activated,
     requiresPayment: !!res.requiresPayment,
     amount: res.amount,
+    razorpayOrderId: res.razorpayOrderId ?? null,
+    razorpayKeyId: res.razorpayKeyId ?? null,
   };
+}
+
+/**
+ * Verify a Razorpay Standard Checkout success server-side (HMAC signature) and
+ * grant the subscription. The KEY_SECRET check happens in the verify-payment
+ * edge function — the browser only forwards the three Razorpay tokens.
+ */
+export async function verifyRazorpayPayment(input: {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+  payment_id: string;
+}): Promise<{ success: boolean; error?: string; planKey?: string }> {
+  if (!supabase) return { success: false, error: "Billing offline" };
+  const { data, error } = await supabase.functions.invoke("verify-payment", { body: input });
+  if (error) {
+    const msg = (data as { error?: string } | null)?.error || "Payment verification failed";
+    return { success: false, error: msg };
+  }
+  const res = (data ?? {}) as { success?: boolean; error?: string; planKey?: string };
+  if (!res.success) return { success: false, error: res.error || "Payment verification failed" };
+  return { success: true, planKey: res.planKey };
 }
 
 /** Pull the error string out of a Supabase FunctionsHttpError response body. */

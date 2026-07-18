@@ -10,7 +10,9 @@ import {
   listGateways,
   listPlans,
   validateCoupon,
+  verifyRazorpayPayment,
 } from "@/lib/monetization";
+import { openRazorpay } from "@/lib/razorpay";
 import { setPlan, toast, useStore } from "@/lib/store";
 import {
   applyCoupon,
@@ -53,6 +55,7 @@ export function CheckoutModal({
   const [livePlan, setLivePlan] = useState<Plan | null>(null);
   const planPrices = useStore((s) => s.planPrices);
   const authUser = useStore((s) => s.authUser);
+  const userProfile = useStore((s) => s.userProfile);
 
   useEffect(() => {
     if (!open) return;
@@ -123,35 +126,78 @@ export function CheckoutModal({
       return;
     }
     setPaying(true);
-    const { error, activated, requiresPayment } = await completeCheckout({
-      planKey: plan.id,
-      cycle,
-      couponCode: coupon?.code,
-    });
-    setPaying(false);
-    if (error) {
-      toast(error, "danger");
+    const res = await completeCheckout({ planKey: plan.id, cycle, couponCode: coupon?.code });
+    if (res.error) {
+      setPaying(false);
+      toast(res.error, "danger");
       return;
     }
-    if (requiresPayment) {
-      // Server priced this above ₹0. A paid subscription is granted only after
-      // a real, signature-verified gateway payment (payments-webhook) — it is
-      // never activated client-side. Until a live gateway charge is wired, the
-      // order is recorded as pending rather than falsely shown as complete.
+
+    // Paid plan → open Razorpay Standard Checkout. The order was created
+    // server-side; the browser only receives the order id + public key.
+    if (res.requiresPayment) {
+      if (res.razorpayOrderId && res.razorpayKeyId && res.paymentId) {
+        const opened = await openRazorpay({
+          key: res.razorpayKeyId,
+          order_id: res.razorpayOrderId,
+          amount: Math.round((res.amount ?? 0) * 100),
+          currency: "INR",
+          name: "Unikbiz",
+          description: `${plan.name} plan · ${cycle}`,
+          prefill: { name: userProfile?.name || undefined, email: authUser.email ?? undefined },
+          theme: { color: "#1d4ed8" },
+          handler: async (resp) => {
+            // Success → verify the signature server-side before granting.
+            const v = await verifyRazorpayPayment({
+              razorpay_order_id: resp.razorpay_order_id,
+              razorpay_payment_id: resp.razorpay_payment_id,
+              razorpay_signature: resp.razorpay_signature,
+              payment_id: res.paymentId!,
+            });
+            setPaying(false);
+            if (!v.success) {
+              toast(v.error || "Payment could not be verified", "danger");
+              return;
+            }
+            onPaidSuccess();
+          },
+          onFailed: (reason) => toast(reason, "danger"),
+          modal: {
+            ondismiss: () => {
+              setPaying(false);
+              toast("Payment cancelled", "info");
+            },
+          },
+        });
+        if (!opened.ok) {
+          setPaying(false);
+          toast(opened.error || "Could not open checkout", "danger");
+        }
+        return;
+      }
+      // Razorpay not configured on the server → record pending, manual follow-up.
+      setPaying(false);
       toast("Payment required to activate this plan. Our team will reach out to complete it.", "info");
       return;
     }
-    if (!activated) {
+
+    // Free / ₹0 path — server already activated it.
+    setPaying(false);
+    if (!res.activated) {
       toast("Checkout could not be completed", "danger");
       return;
     }
+    onPaidSuccess();
+  }
+
+  /** Post-payment success UX: reflect the plan, show the done state, and resume
+      personalization if the user skipped it during signup. */
+  function onPaidSuccess() {
     setPlan(plan.id, cycle);
     setDone(true);
-    // After paid subscription, resume personalization if they skipped signup steps
     void import("@/lib/onboarding").then(async ({ needsPersonalization }) => {
-      const need = await needsPersonalization(authUser.id);
+      const need = await needsPersonalization(authUser?.id);
       if (need) {
-        // Let success UI show briefly, then guide into personalization
         window.setTimeout(() => {
           try {
             window.location.assign("/home?welcome_paid=1");

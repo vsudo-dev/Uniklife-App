@@ -25,16 +25,18 @@ const SUPABASE_WS = "wss://tbajavepfxxgncnfunvz.supabase.co";
 const contentSecurityPolicy = [
   "default-src 'self'",
   // 'unsafe-inline' required for theme-init + GA inline snippets + Next hydration.
-  `script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://cdn.jsdelivr.net`,
+  `script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://cdn.jsdelivr.net https://checkout.razorpay.com`,
   // Tailwind / MapLibre inject inline styles.
   "style-src 'self' 'unsafe-inline'",
   // Avatars/media come from Supabase storage, Bunny CDN, map tiles, data/blob.
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  `connect-src 'self' ${SUPABASE_ORIGIN} ${SUPABASE_WS} https://api.mymemory.translated.net https://tile.openstreetmap.org https://*.basemaps.cartocdn.com https://demotiles.maplibre.org https://www.googletagmanager.com https://www.google-analytics.com`,
+  `connect-src 'self' ${SUPABASE_ORIGIN} ${SUPABASE_WS} https://api.mymemory.translated.net https://tile.openstreetmap.org https://*.basemaps.cartocdn.com https://demotiles.maplibre.org https://www.googletagmanager.com https://www.google-analytics.com https://api.razorpay.com https://lumberjack.razorpay.com`,
   // Service worker + MapLibre spin up blob: workers.
   "worker-src 'self' blob:",
   "media-src 'self' https: blob:",
+  // Razorpay Standard Checkout renders its payment UI in an iframe.
+  "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
   "frame-ancestors 'self'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -61,6 +63,9 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  /* Lets CI / a local verification build use an isolated cache when a dev
+     server has .next open. Production defaults remain the normal .next. */
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   reactStrictMode: true,
   /* NOTE: do not set `output: "standalone"` — the Cloudflare adapter
      (@opennextjs/cloudflare) drives its own build. Re-add it only if you go
