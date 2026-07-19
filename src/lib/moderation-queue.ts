@@ -17,6 +17,8 @@ import { logAuditEvent } from "@/lib/platform-staff-ops";
 export type ModKind = "post" | "requirement" | "product";
 export type ModStatus = "active" | "hidden" | "removed";
 export type ModAction = "hide" | "unhide" | "remove" | "restore";
+export type ModMediaKind = "image" | "video" | "doc";
+export type ModMedia = { url: string; kind: ModMediaKind; label?: string };
 
 export type ModItem = {
   id: string;
@@ -32,6 +34,7 @@ export type ModItem = {
   reportReason?: string;
   href?: string;
   meta: string;
+  media: ModMedia[];
 };
 
 const TABLE: Record<ModKind, string> = { post: "posts", requirement: "rfqs", product: "products" };
@@ -113,6 +116,38 @@ export async function fetchModerationItems(
     bizById.set(s(b.id), { name: s(b.name, "Business"), owner: s(b.owner_id) });
   }
 
+  // Batch media (full public URLs) — first consumer of real product_media rows.
+  const postIds = posts.map((p) => s(p.id)).filter(Boolean);
+  const prodIds = prods.map((p) => s(p.id)).filter(Boolean);
+  const [postMediaRes, prodMediaRes] = await Promise.all([
+    postIds.length
+      ? sb.from("post_media").select("post_id, url, kind, label, position").in("post_id", postIds).order("position")
+      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+    prodIds.length
+      ? sb.from("product_media").select("product_id, url, kind, label, position").in("product_id", prodIds).order("position")
+      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+  ]);
+  const mediaByPost = new Map<string, ModMedia[]>();
+  for (const m of (postMediaRes.data ?? []) as Record<string, unknown>[]) {
+    const key = s(m.post_id);
+    if (!s(m.url)) continue;
+    (mediaByPost.get(key) ?? mediaByPost.set(key, []).get(key)!).push({
+      url: s(m.url),
+      kind: (s(m.kind, "image") as ModMediaKind) || "image",
+      label: s(m.label) || undefined,
+    });
+  }
+  const mediaByProd = new Map<string, ModMedia[]>();
+  for (const m of (prodMediaRes.data ?? []) as Record<string, unknown>[]) {
+    const key = s(m.product_id);
+    if (!s(m.url)) continue;
+    (mediaByProd.get(key) ?? mediaByProd.set(key, []).get(key)!).push({
+      url: s(m.url),
+      kind: (s(m.kind, "image") as ModMediaKind) || "image",
+      label: s(m.label) || undefined,
+    });
+  }
+
   const items: ModItem[] = [];
 
   for (const p of posts) {
@@ -132,6 +167,7 @@ export async function fetchModerationItems(
       reportReason: reportBy.get(id),
       href: `/post/${id}`,
       meta: `${n(p.like_count)} likes · ${n(p.comment_count)} comments`,
+      media: mediaByPost.get(id) ?? [],
     });
   }
 
@@ -150,6 +186,7 @@ export async function fetchModerationItems(
       reported: reportBy.has(id),
       reportReason: reportBy.get(id),
       meta: [s(r.category), s(r.budget)].filter(Boolean).join(" · ") || "Requirement",
+      media: [],
     });
   }
 
@@ -171,6 +208,7 @@ export async function fetchModerationItems(
       reportReason: reportBy.get(id),
       href: s(p.slug) ? `/product/${s(p.slug)}` : undefined,
       meta: price ? `₹${price.toLocaleString("en-IN")}${s(p.unit) ? ` / ${s(p.unit)}` : ""}` : "On quote",
+      media: mediaByProd.get(id) ?? [],
     });
   }
 
@@ -222,4 +260,43 @@ export async function moderateContent(input: {
     meta: { table },
   });
   return {};
+}
+
+/* --------------------------------- analytics ------------------------------ */
+
+export type ModTypeStat = {
+  kind: string;
+  total: number;
+  active: number;
+  hidden: number;
+  removed: number;
+};
+
+export type ModAuthorStat = {
+  id: string;
+  name: string;
+  total: number;
+  hidden: number;
+  removed: number;
+};
+
+export type ModAnalytics = {
+  byType: ModTypeStat[];
+  totals: { total: number; active: number; hidden: number; removed: number; reported: number };
+  media: { postsWithMedia: number; productsWithMedia: number; images: number; videos: number };
+  topAuthors: ModAuthorStat[];
+  actionTotals: { hide: number; unhide: number; remove: number; restore: number };
+  actionsDaily: number[];
+};
+
+/** Enterprise moderation analytics, aggregated in the DB (staff only). */
+export async function fetchModerationAnalytics(): Promise<{
+  data?: ModAnalytics;
+  error?: string;
+}> {
+  const sb = supabase;
+  if (!sb) return { error: "Supabase is not configured" };
+  const { data, error } = await sb.rpc("moderation_analytics");
+  if (error) return { error: error.message };
+  return { data: data as ModAnalytics };
 }
