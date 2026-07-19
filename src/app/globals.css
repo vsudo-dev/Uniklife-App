@@ -1317,12 +1317,523 @@ select.ub-auth-input.ub-auth-dial {
 }
 
 /* ---------------------------------------------------------------------------
-   Auth · mobile / PWA shell (Framer-density product login)
-   Desktop (lg+) keeps the split brand + form column unchanged.
+   Auth · login form (modern product density · mobile-safe)
 --------------------------------------------------------------------------- */
+
+.ub-login {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+.ub-login-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.ub-login-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+.ub-login-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.ub-login-label {
+  display: block;
+  padding-left: 0.1rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--ink-2);
+}
+
+/* Single-row field shell */
+.ub-login-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 3rem;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    background-color 140ms ease;
+}
+.ub-login-field:hover {
+  border-color: var(--line-strong);
+}
+.ub-login-field:focus-within {
+  border-color: color-mix(in srgb, var(--brand) 55%, transparent);
+  background: var(--card);
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--brand) 13%, transparent);
+}
+.ub-login-field--err {
+  border-color: color-mix(in srgb, var(--color-danger, #ef4444) 50%, transparent);
+  background: color-mix(in srgb, var(--color-danger, #ef4444) 4%, var(--card));
+}
+.ub-login-field--err:focus-within {
+  border-color: color-mix(in srgb, var(--color-danger, #ef4444) 60%, transparent);
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--color-danger, #ef4444) 12%, transparent);
+}
+.ub-login-ico {
+  flex: 0 0 auto;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-left: 0.9rem;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+.ub-login-field:focus-within .ub-login-ico {
+  color: var(--brand);
+}
+.ub-login-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  min-height: 3rem;
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  padding: 0.75rem 0.9rem;
+  font-family: inherit;
+  font-size: 1rem; /* iOS zoom-lock */
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+  color: var(--ink);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.ub-login-input--eye {
+  padding-right: 2.85rem;
+}
+.ub-login-input::placeholder {
+  color: color-mix(in srgb, var(--ink-3) 90%, transparent);
+  font-weight: 400;
+  opacity: 1;
+}
+.ub-login-eye {
+  position: absolute;
+  top: 50%;
+  right: 0.3rem;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  transform: translateY(-50%);
+  border-radius: 10px;
+  color: var(--ink-3);
+  touch-action: manipulation;
+}
+.ub-login-eye:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink);
+}
+.ub-login-eye:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 35%, transparent);
+}
+
+/* Phone composite */
+.ub-login-field--phone {
+  padding-left: 0.1rem;
+}
+.ub-login-dial {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.85rem;
+  padding: 0 0.45rem 0 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.ub-login-sep {
+  flex: 0 0 1px;
+  align-self: stretch;
+  width: 1px;
+  margin: 0.65rem 0;
+  background: var(--line);
+}
+.ub-login-field--phone .ub-login-input {
+  padding-left: 0.75rem;
+}
+.ub-login-field-err {
+  margin: 0;
+  padding-left: 0.1rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--color-danger, #ef4444);
+}
+.ub-login-alert {
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--color-danger, #ef4444) 28%, transparent);
+  background: color-mix(in srgb, var(--color-danger, #ef4444) 9%, transparent);
+  padding: 0.65rem 0.8rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--color-danger, #ef4444);
+}
+
+/* Meta */
+.ub-login-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: -0.1rem;
+}
+.ub-login-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--ink-2);
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+}
+.ub-login-check {
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 0.25rem;
+  accent-color: var(--brand);
+  flex-shrink: 0;
+}
+.ub-login-forgot {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  font-size: 0.8rem;
+  font-weight: 750;
+  color: var(--brand);
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+.ub-login-forgot:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Segmented method control */
+.ub-login-seg {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.22rem;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card-2) 92%, transparent);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.03);
+}
+.ub-login-seg--2 {
+  grid-template-columns: 1fr 1fr;
+}
+.ub-login-seg--3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.ub-login-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2.45rem;
+  min-width: 0;
+  border-radius: 11px;
+  padding: 0 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  color: var(--ink-3);
+  touch-action: manipulation;
+  transition:
+    color 120ms ease,
+    background-color 120ms ease,
+    box-shadow 120ms ease;
+}
+.ub-login-seg-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ub-login-seg-btn:hover {
+  color: var(--ink-2);
+}
+.ub-login-seg-btn.is-on {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.06),
+    0 0 0 1px color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.ub-login-seg-btn.is-on svg {
+  color: var(--brand);
+}
+.ub-login-seg-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 40%, transparent);
+}
+
+/* Config loading skeleton for tabs */
+.ub-login-skel {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 0.35rem;
+  padding: 0.25rem;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--card-2);
+}
+.ub-login-skel > span {
+  height: 2.2rem;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+/* Dual channel (SMS + WhatsApp only) */
+.ub-login-channel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+}
+.ub-login-channel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2.55rem;
+  border-radius: 12px;
+  padding: 0 0.65rem;
+  font-size: 0.8rem;
+  font-weight: 750;
+  color: var(--ink-2);
+  background: var(--card-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  touch-action: manipulation;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    box-shadow 120ms ease;
+}
+.ub-login-channel-btn.is-on {
+  color: #fff;
+  background: var(--brand);
+  box-shadow: none;
+}
+.ub-login-channel-btn.is-wa {
+  color: #fff;
+  background: var(--color-community, #10b981);
+  box-shadow: none;
+}
+.ub-login-channel-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 40%, transparent);
+}
+
+/* OTP */
+.ub-login-otp-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--brand) 5%, var(--card));
+}
+.ub-login-otp-title {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 750;
+  color: var(--ink);
+}
+.ub-login-otp-sub {
+  margin: 0.15rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--ink-2);
+  word-break: break-word;
+}
+.ub-login-otp {
+  width: 100%;
+}
+.ub-login-otp .ub-otp-row {
+  gap: 0.4rem;
+}
+.ub-login-otp .ub-otp-cell,
+.ub-login-otp input {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  height: 3rem;
+  border-radius: 12px;
+  font-size: 1.125rem;
+}
+.ub-login-otp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.ub-login-textbtn {
+  min-height: 2rem;
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--ink-3);
+  touch-action: manipulation;
+}
+.ub-login-textbtn:hover {
+  color: var(--ink);
+}
+.ub-login-textbtn--brand {
+  font-weight: 750;
+  color: var(--brand);
+}
+.ub-login-textbtn--brand:hover {
+  text-decoration: underline;
+}
+.ub-login-textbtn:disabled {
+  opacity: 0.45;
+}
+.ub-login-resend-wait {
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
+/* Actions */
+.ub-login-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  margin-top: 1.15rem;
+}
+.ub-login-cta {
+  min-height: 3.05rem !important;
+  border-radius: 14px !important;
+  font-weight: 750 !important;
+  letter-spacing: -0.02em;
+  touch-action: manipulation;
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.14) inset,
+    0 10px 26px -12px color-mix(in srgb, var(--brand) 52%, transparent) !important;
+}
+.ub-login-cta:disabled {
+  box-shadow: none !important;
+}
+.ub-login-google {
+  min-height: 3.05rem !important;
+  border-radius: 14px !important;
+  background: var(--card);
+  touch-action: manipulation;
+}
+.ub-login-or {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.05rem 0;
+}
+.ub-login-or > i {
+  display: block;
+  height: 1px;
+  flex: 1;
+  background: var(--line);
+  font-style: normal;
+}
+.ub-login-or > span {
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.ub-login-signup {
+  margin: 0.15rem 0 0;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: var(--ink-3);
+}
+.ub-login-signup-link {
+  font-weight: 750;
+  color: var(--brand);
+}
+.ub-login-signup-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ub-login-trust {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 0.68rem;
+  font-weight: 550;
+  color: var(--ink-3);
+}
+
+/* Desktop */
+@media (min-width: 1024px) {
+  /* The form column dissolves into the experience panel: transparent at the
+     seam (the shared backdrop shows through), easing to solid card where the
+     form lives. No border, no shadow — the two halves share one canvas. */
+  .ub-auth-main {
+    background: linear-gradient(
+      90deg,
+      transparent 0,
+      color-mix(in srgb, var(--card) 38%, transparent) 4.5rem,
+      color-mix(in srgb, var(--card) 78%, transparent) 9.5rem,
+      var(--card) 15rem
+    );
+  }
+  .ub-auth-card {
+    flex: none;
+  }
+  .ub-login-field,
+  .ub-login-input {
+    min-height: 2.9rem;
+  }
+  .ub-login-input {
+    font-size: 0.9375rem;
+  }
+  .ub-login-cta,
+  .ub-login-google {
+    min-height: 2.9rem !important;
+  }
+  .ub-login-actions {
+    margin-top: 1.25rem;
+    gap: 0.75rem;
+  }
+  .ub-auth-title {
+    text-wrap: balance;
+  }
+  .ub-auth-sub {
+    text-wrap: pretty;
+  }
+}
+
+/* Mobile / tablet / PWA */
 @media (max-width: 1023.98px) {
   .ub-auth-root {
-    /* App frame — no awkward browser chrome bounce on phones */
     min-height: 100dvh;
     min-height: -webkit-fill-available;
   }
@@ -1332,49 +1843,44 @@ select.ub-auth-input.ub-auth-dial {
   .ub-auth-stage {
     max-width: 28rem;
     margin-inline: auto;
-    gap: 0;
-  }
-  /* Taller touch fields */
-  .ub-login-input.input,
-  .ub-login-input.input-auth {
-    min-height: 3rem;
-    padding-top: 0.7rem;
-    padding-bottom: 0.7rem;
-    font-size: 16px; /* iOS zoom-lock */
-    border-radius: 14px !important;
-  }
-  .ub-login-cta {
-    border-radius: 14px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    box-shadow:
-      0 1px 0 rgb(255 255 255 / 0.12) inset,
-      0 10px 28px -12px color-mix(in srgb, var(--brand) 55%, transparent);
-  }
-  .ub-login-seg {
-    /* Segmented control feels native */
-    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.04);
   }
   .ub-auth-card {
-    /* Sheet sits over soft map wash */
+    flex: 0 0 auto;
     animation: ub-auth-sheet 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .ub-auth-form-slot {
+    flex: 0 0 auto;
   }
   .ub-auth-mobile-hero {
     animation: ub-auth-fade 0.45s ease-out both;
   }
+  .ub-auth-sub {
+    max-width: 34ch;
+  }
+  @media (max-height: 700px) {
+    .ub-auth-mobile-stats {
+      display: none;
+    }
+    .ub-auth-mobile-hero {
+      margin-bottom: 0.65rem;
+    }
+  }
+  @media (max-height: 560px) {
+    .ub-auth-mobile-hero h2 {
+      font-size: 1.05rem;
+    }
+    .ub-auth-mobile-hero p.line-clamp-2 {
+      display: none;
+    }
+  }
 }
 
-/* Installed PWA — denser status / home-indicator aware */
 html.ub-standalone .ub-auth-stage {
   padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
 }
 html.ub-standalone .ub-auth-card {
   border-radius: 24px;
-}
-html.ub-standalone .ub-login-actions {
-  /* Keep CTA clear of home indicator */
-  padding-bottom: 0.25rem;
 }
 
 @keyframes ub-auth-sheet {

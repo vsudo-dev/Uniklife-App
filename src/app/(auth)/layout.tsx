@@ -11,9 +11,9 @@ import { Toaster } from "@/components/ui/toaster";
 
 /*
   Auth shell
-  · Desktop: brand experience left · form column right
+  · Desktop: brand experience left · form column right (product density)
   · Phone / PWA: full-height app frame — compact hero, sheet-style form,
-    safe-area padding, sticky primary actions (see .ub-auth-mobile)
+    safe-area padding, sticky primary actions (see .ub-auth-mobile / globals)
 */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -22,17 +22,19 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <AuthBackdrop />
       <ExperiencePanel />
 
-      <main className="ub-auth-main relative z-10 flex flex-1 flex-col overflow-y-auto safe-pt safe-pb lg:basis-[42%] lg:items-center lg:justify-center lg:border-l lg:border-line lg:bg-card lg:px-10 lg:shadow-[-16px_0_48px_-24px_rgba(15,23,42,0.22)] xl:basis-[38%]">
+      {/* Desktop: no hard seam — the column's own background is a horizontal
+          fade (see .ub-auth-main), so left panel and form melt together. */}
+      <main className="ub-auth-main relative z-10 flex flex-1 flex-col overflow-y-auto safe-pt safe-pb lg:basis-[42%] lg:items-center lg:justify-center lg:px-10 xl:basis-[38%] xl:px-12">
         {/* Phone wash — soft gradient over map, never competes with form */}
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-bg/20 via-bg/75 to-bg lg:hidden"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-bg/15 via-bg/78 to-bg lg:hidden"
         />
         <MobileMapWatermark />
 
-        <div className="ub-auth-stage relative flex w-full flex-1 flex-col px-4 pt-3 pb-4 sm:px-6 sm:pt-5 sm:pb-6 lg:my-auto lg:max-w-[440px] lg:flex-none lg:px-0 lg:py-8">
+        <div className="ub-auth-stage relative flex w-full flex-1 flex-col px-4 pt-2.5 pb-3 sm:px-6 sm:pt-4 sm:pb-5 lg:my-auto lg:max-w-[420px] lg:flex-none lg:px-0 lg:py-10 xl:max-w-[440px]">
           <MobileAuthHero />
-          <div className="ub-auth-form-slot relative flex min-h-0 flex-1 flex-col lg:flex-none">
+          <div className="ub-auth-form-slot relative w-full lg:flex-none">
             {children}
           </div>
           <AuthFooter />

@@ -367,7 +367,7 @@ export function ExperiencePanel() {
   }
 
   return (
-    <aside className="relative hidden min-h-dvh basis-[58%] overflow-hidden xl:basis-[60%] lg:flex lg:flex-col">
+    <aside className="ub-auth-experience relative hidden min-h-dvh basis-[58%] overflow-hidden [mask-image:linear-gradient(to_right,black_calc(100%-11rem),transparent)] xl:basis-[60%] lg:flex lg:flex-col">
       <div className="absolute inset-y-[3%] right-[2%] left-[18%] z-[1] xl:left-[16%]">
         <IndiaNetwork
           className="h-full w-full origin-center scale-[1.06] xl:scale-[1.1]"
@@ -380,31 +380,30 @@ export function ExperiencePanel() {
         />
       </div>
 
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-y-0 right-0 z-[2] w-10 bg-gradient-to-l from-bg/40 to-transparent"
-      />
+      {/* The aside itself is masked to transparent over its last 11rem (see
+          the container), so all panel layers dissolve into the shared backdrop
+          and .ub-auth-main's transparent-to-card fade picks up from there. */}
       <div
         aria-hidden
         className="pointer-events-none absolute inset-y-0 left-0 z-[2] w-16 bg-gradient-to-r from-bg/50 to-transparent"
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-[52%] bg-gradient-to-t from-bg via-bg/80 to-transparent"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-[54%] bg-gradient-to-t from-bg via-bg/82 to-transparent"
       />
 
-      <div className="relative z-10 flex flex-1 flex-col p-8 xl:p-12">
+      <div className="relative z-10 flex flex-1 flex-col p-8 xl:p-12 2xl:p-14">
         <Wordmark />
-        <div className="mt-auto mb-12 max-w-[min(100%,18rem)] xl:mb-16 xl:max-w-sm">
+        <div className="mt-auto mb-12 max-w-[min(100%,20rem)] xl:mb-16 xl:max-w-md">
           <div key={i} className="animate-fade">
-            <h2 className="text-3xl leading-tight font-extrabold tracking-tight xl:text-4xl">
+            <h2 className="text-3xl leading-[1.12] font-extrabold tracking-[-0.035em] text-balance xl:text-[2.35rem] 2xl:text-4xl">
               {hero[i]?.title}
             </h2>
-            <p className="mt-3 text-[14px] leading-relaxed text-ink-2 xl:text-[15px]">
+            <p className="mt-3 max-w-[36ch] text-[14px] leading-relaxed text-pretty text-ink-2 xl:mt-3.5 xl:text-[15px]">
               {hero[i]?.sub}
             </p>
           </div>
-          <div className="mt-5 flex gap-1.5">
+          <div className="mt-5 flex gap-1.5" aria-hidden>
             {hero.map((_, d) => (
               <span
                 key={d}
@@ -431,6 +430,7 @@ export function ExperiencePanel() {
 /**
  * Phone / PWA only — Framer-style top chrome.
  * Compact brand row + one rotating value prop + micro metrics.
+ * Kept short so the form remains above the fold on ~700px viewports.
  * (Desktop uses ExperiencePanel.)
  */
 export function MobileAuthHero() {
@@ -451,31 +451,31 @@ export function MobileAuthHero() {
   }, [hero.length]);
 
   return (
-    <div className="ub-auth-mobile-hero relative mb-4 w-full shrink-0 lg:hidden">
+    <div className="ub-auth-mobile-hero relative mb-3 w-full shrink-0 lg:hidden">
       {/* App bar */}
       <div className="flex items-center justify-between gap-3">
         <Wordmark />
         <span className="inline-flex items-center gap-1.5 rounded-full border border-line/70 bg-card/80 px-2.5 py-1 text-[10px] font-bold tracking-wide text-ink-2 shadow-soft backdrop-blur-md">
-          <span className="size-1.5 rounded-full bg-success" aria-hidden />
+          <span className="size-1.5 animate-pulse rounded-full bg-success" aria-hidden />
           Live · India
         </span>
       </div>
 
-      {/* Value prop — single block, no clutter */}
-      <div key={i} className="animate-fade mt-3.5">
-        <p className="text-[11px] font-bold tracking-[0.08em] text-brand uppercase">
+      {/* Value prop — single line title on short screens, 2-line sub max */}
+      <div key={i} className="animate-fade mt-2.5 sm:mt-3">
+        <p className="text-[10.5px] font-bold tracking-[0.09em] text-brand uppercase">
           India&apos;s business OS
         </p>
-        <h2 className="mt-1 text-[1.25rem] leading-[1.2] font-extrabold tracking-[-0.03em] text-ink sm:text-[1.4rem]">
+        <h2 className="mt-0.5 text-[1.15rem] leading-[1.18] font-extrabold tracking-[-0.03em] text-ink sm:mt-1 sm:text-[1.3rem]">
           {hero[i]?.title}
         </h2>
-        <p className="mt-1.5 line-clamp-2 max-w-[34ch] text-[12.5px] leading-relaxed text-ink-2 sm:text-[13px]">
+        <p className="mt-1 line-clamp-2 max-w-[36ch] text-[12px] leading-relaxed text-ink-2 sm:text-[13px]">
           {hero[i]?.sub}
         </p>
       </div>
 
       {/* Progress dots */}
-      <div className="mt-2.5 flex gap-1.5" aria-hidden>
+      <div className="mt-2 flex gap-1.5" aria-hidden>
         {hero.map((_, d) => (
           <span
             key={d}
@@ -487,25 +487,25 @@ export function MobileAuthHero() {
         ))}
       </div>
 
-      {/* Micro metrics — horizontal chips, not a heavy grid */}
-      <div className="scroll-rail mt-3.5 flex gap-2">
+      {/* Micro metrics — horizontal chips; hide on very short viewports via CSS */}
+      <div className="ub-auth-mobile-stats scroll-rail mt-2.5 flex gap-2 sm:mt-3">
         {stats.map((s) => (
           <div
             key={s.key}
             className={cn(
-              "flex min-w-[4.5rem] shrink-0 flex-col rounded-2xl border border-line/70",
-              "bg-card/75 px-3 py-2 shadow-soft backdrop-blur-md",
+              "flex min-w-[4.25rem] shrink-0 flex-col rounded-[14px] border border-line/70",
+              "bg-card/75 px-2.5 py-1.5 shadow-soft backdrop-blur-md sm:min-w-[4.5rem] sm:px-3 sm:py-2",
             )}
           >
             <span
               className={cn(
-                "text-[13px] font-extrabold tracking-tight tabular-nums text-ink",
+                "text-[12.5px] font-extrabold tracking-tight tabular-nums text-ink sm:text-[13px]",
                 !loaded && "animate-pulse text-ink-3",
               )}
             >
               {loaded ? formatCount(s.value) : "—"}
             </span>
-            <span className="mt-0.5 text-[9.5px] font-semibold tracking-wide text-ink-3 uppercase">
+            <span className="mt-0.5 text-[9px] font-semibold tracking-wide text-ink-3 uppercase sm:text-[9.5px]">
               {s.label}
             </span>
           </div>
