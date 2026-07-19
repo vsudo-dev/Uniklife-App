@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "reicon": {
+      "command": "cmd",
+      "args": ["/c", "npx", "-y", "reicon-mcp"]
+    }
+  }
+}
