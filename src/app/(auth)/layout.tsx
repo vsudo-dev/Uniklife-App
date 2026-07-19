@@ -8,31 +8,35 @@ import { AuthFooter } from "@/components/auth/auth-card";
 import { StoreHydrator } from "@/components/layout/store-hydrator";
 import { ConfirmHost } from "@/components/ui/confirm-dialog";
 import { Toaster } from "@/components/ui/toaster";
+import { AuthSplash } from "@/components/auth/auth-splash";
 
 /*
-  Auth shell
-  · Desktop: brand experience left · form column right (product density)
-  · Phone / PWA: full-height app frame — compact hero, sheet-style form,
-    safe-area padding, sticky primary actions (see .ub-auth-mobile / globals)
+  Auth shell — premium continuous canvas (layout unchanged).
+  · Desktop: map + form dissolve via ~170px atmospheric seam
+  · Phone: frosted sheet over soft map wash
 */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="ub-auth-root relative flex min-h-dvh flex-col bg-bg lg:flex-row lg:overflow-hidden">
+    <div className="ub-auth-root relative flex min-h-dvh flex-col lg:flex-row lg:overflow-hidden">
+      <AuthSplash />
       <StoreHydrator />
       <AuthBackdrop />
       <ExperiencePanel />
 
-      {/* Desktop: no hard seam — the column's own background is a horizontal
-          fade (see .ub-auth-main), so left panel and form melt together. */}
+      {/* 160–180px atmospheric bridge — layered radials + soft fog */}
+      <div className="ub-auth-seam" aria-hidden />
+
       <main className="ub-auth-main relative z-10 flex flex-1 flex-col overflow-y-auto safe-pt safe-pb lg:basis-[42%] lg:items-center lg:justify-center lg:px-10 xl:basis-[38%] xl:px-12">
-        {/* Phone wash — soft gradient over map, never competes with form */}
+        {/* Translucent frosted surface (desktop) */}
+        <div className="ub-auth-main-wash" aria-hidden />
+
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-bg/15 via-bg/78 to-bg lg:hidden"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#FCFCFD]/40 via-[#FCFCFD]/85 to-white lg:hidden dark:from-bg/20 dark:via-bg/80 dark:to-bg"
         />
         <MobileMapWatermark />
 
-        <div className="ub-auth-stage relative flex w-full flex-1 flex-col px-4 pt-2.5 pb-3 sm:px-6 sm:pt-4 sm:pb-5 lg:my-auto lg:max-w-[420px] lg:flex-none lg:px-0 lg:py-10 xl:max-w-[440px]">
+        <div className="ub-auth-stage relative z-[1] flex w-full flex-1 flex-col px-4 pt-2.5 pb-3 sm:px-6 sm:pt-4 sm:pb-5 lg:my-auto lg:max-w-[420px] lg:flex-none lg:px-0 lg:py-10 xl:max-w-[440px]">
           <MobileAuthHero />
           <div className="ub-auth-form-slot relative w-full lg:flex-none">
             {children}

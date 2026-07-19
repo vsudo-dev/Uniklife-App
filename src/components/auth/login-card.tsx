@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Eye,
   EyeOff,
-  Fingerprint,
+  KeyRound,
   Loader2,
   Lock,
   Mail,
   MessageCircle,
+  ShieldCheck,
   Smartphone,
 } from "lucide-react";
 import { btn } from "@/components/ui/button";
@@ -28,6 +29,9 @@ import {
 import { supabase } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { AuthCard } from "./auth-card";
+import { OtpRow } from "./otp-input";
+
+const REMEMBER_KEY = "ub-login-email";
 
 function safeNext(raw: string | null): string {
   if (!raw) return "/home";
@@ -44,27 +48,63 @@ function safeNext(raw: string | null): string {
 
 type Mode = "password" | "email-otp" | "phone-otp";
 
+function digitsOnly(v: string) {
+  return v.replace(/\D/g, "");
+}
+
+function formatPhoneDisplay(raw: string) {
+  const d = digitsOnly(raw).slice(0, 10);
+  if (d.length <= 5) return d;
+  return `${d.slice(0, 5)} ${d.slice(5)}`;
+}
+
+function isEmail(v: string) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+}
+
 export function LoginCard() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = safeNext(searchParams.get("next"));
+  const formId = useId();
+  const emailRef = useRef<HTMLInputElement>(null);
+  const phoneRef = useRef<HTMLInputElement>(null);
+  const pwRef = useRef<HTMLInputElement>(null);
+
   const [config, setConfig] = useState<PlatformAuthConfig | null>(null);
   const [mode, setMode] = useState<Mode>("password");
   const [id, setId] = useState("");
   const [pw, setPw] = useState("");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
+  const [otpKey, setOtpKey] = useState(0);
   const [phoneChannel, setPhoneChannel] = useState<"sms" | "whatsapp">("sms");
   const [show, setShow] = useState(false);
   const [remember, setRemember] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState<{ id?: string; pw?: string; otp?: string; form?: string }>(
+    {},
+  );
+  const [resendLeft, setResendLeft] = useState(0);
+  const [touched, setTouched] = useState(false);
 
   useEffect(() => {
     void loadPlatformAuthConfig().then((c) => {
       setConfig(c);
       if (!c.emailPassword && c.emailOtp) setMode("email-otp");
       else if (!c.emailPassword && (c.phoneOtp || c.whatsappOtp)) setMode("phone-otp");
+      if (!c.phoneOtp && c.whatsappOtp) setPhoneChannel("whatsapp");
+      else if (c.phoneOtp) setPhoneChannel("sms");
     });
+    try {
+      const saved = localStorage.getItem(REMEMBER_KEY);
+      if (saved) {
+        setId(saved);
+        setRemember(true);
+      }
+    } catch {
+      /* private mode */
+    }
   }, []);
 
   useEffect(() => {
@@ -73,56 +113,112 @@ export function LoginCard() {
     });
   }, [router, nextPath]);
 
+  useEffect(() => {
+    if (resendLeft <= 0) return;
+    const t = window.setTimeout(() => setResendLeft((s) => s - 1), 1000);
+    return () => window.clearTimeout(t);
+  }, [resendLeft]);
+
+  function clearErrors() {
+    setErrors({});
+  }
+
+  function persistRememberedEmail(email: string) {
+    try {
+      if (remember && email.includes("@")) localStorage.setItem(REMEMBER_KEY, email);
+      else localStorage.removeItem(REMEMBER_KEY);
+    } catch {
+      /* private mode */
+    }
+  }
+
   async function submitPassword() {
-    if (!id.trim() || !pw) {
-      toast("Enter your email and password", "info");
+    setTouched(true);
+    const next: typeof errors = {};
+    if (!id.trim()) next.id = "Email is required";
+    else if (!isEmail(id)) next.id = "Enter a valid email";
+    if (!pw) next.pw = "Password is required";
+    if (next.id || next.pw) {
+      setErrors(next);
       return;
     }
     setLoading(true);
+    clearErrors();
     const error = await signIn(id.trim(), pw);
     setLoading(false);
     if (error) {
-      toast(error.includes("Invalid") ? "Invalid email or password" : error, "danger");
+      const msg = error.includes("Invalid") ? "Invalid email or password" : error;
+      setErrors({ form: msg });
+      toast(msg, "danger");
       return;
     }
+    persistRememberedEmail(id.trim());
     toast("Welcome back 👋", "success");
     router.push(nextPath);
   }
 
   async function sendOtp() {
-    if (!id.trim()) {
-      toast(mode === "email-otp" ? "Enter your email" : "Enter your mobile number", "info");
+    setTouched(true);
+    const next: typeof errors = {};
+    if (mode === "email-otp") {
+      if (!id.trim()) next.id = "Email is required";
+      else if (!isEmail(id)) next.id = "Enter a valid email";
+    } else {
+      if (digitsOnly(id).length < 10) next.id = "Enter a 10-digit mobile number";
+    }
+    if (next.id) {
+      setErrors(next);
       return;
     }
     setLoading(true);
+    clearErrors();
+    const payload = mode === "phone-otp" ? `+91${digitsOnly(id)}` : id.trim();
     const err =
       mode === "email-otp"
-        ? await sendEmailOtp(id.trim())
-        : await sendPhoneOtp(id.trim(), phoneChannel);
+        ? await sendEmailOtp(payload)
+        : await sendPhoneOtp(payload, phoneChannel);
     setLoading(false);
     if (err) {
+      setErrors({ form: err });
       toast(err, "danger");
       return;
     }
+    if (mode === "email-otp") persistRememberedEmail(id.trim());
     setOtpSent(true);
-    toast("OTP sent", "success");
+    setOtp("");
+    setOtpKey((k) => k + 1);
+    setResendLeft(30);
+    toast(
+      mode === "email-otp"
+        ? "Code sent to your email"
+        : phoneChannel === "whatsapp"
+          ? "Code sent on WhatsApp"
+          : "Code sent by SMS",
+      "success",
+    );
   }
 
-  async function verifyOtp() {
-    if (!otp.trim()) {
-      toast("Enter the OTP", "info");
+  async function verifyOtp(code?: string) {
+    setTouched(true);
+    const value = (code ?? otp).trim();
+    if (value.length < 6) {
+      setErrors({ otp: "Enter the 6-digit code" });
       return;
     }
     setLoading(true);
+    clearErrors();
+    const payload = mode === "phone-otp" ? `+91${digitsOnly(id)}` : id.trim();
     const err =
       mode === "email-otp"
-        ? await verifyEmailOtp(id.trim(), otp)
-        : await verifyPhoneOtp(id.trim(), otp);
+        ? await verifyEmailOtp(payload, value)
+        : await verifyPhoneOtp(payload, value);
     setLoading(false);
     if (err) {
+      setErrors({ otp: err, form: err });
       toast(err, "danger");
       return;
     }
+    if (mode === "email-otp") persistRememberedEmail(id.trim());
     toast("Welcome back 👋", "success");
     router.push(nextPath);
   }
@@ -138,35 +234,107 @@ export function LoginCard() {
     if (err) toast(err, "danger");
   }
 
-  const cfg = config;
-
   function switchMode(next: Mode) {
     setMode(next);
     setOtpSent(false);
     setOtp("");
+    setErrors({});
+    setResendLeft(0);
+    setTouched(false);
+    if (next === "phone-otp") {
+      setId((prev) => (prev.includes("@") ? "" : prev));
+      return;
+    }
+    if (!id.includes("@")) {
+      try {
+        const saved = localStorage.getItem(REMEMBER_KEY);
+        setId(saved || "");
+      } catch {
+        setId("");
+      }
+    }
   }
 
+  function resetOtpIdentity() {
+    setOtpSent(false);
+    setOtp("");
+    setErrors({});
+    setResendLeft(0);
+    window.setTimeout(() => {
+      if (mode === "phone-otp") phoneRef.current?.focus();
+      else emailRef.current?.focus();
+    }, 0);
+  }
+
+  const cfg = config;
   const modeCount =
     (cfg?.emailPassword ? 1 : 0) +
     (cfg?.emailOtp ? 1 : 0) +
     (cfg?.phoneOtp || cfg?.whatsappOtp ? 1 : 0);
+  const phoneHasDualChannel = !!(cfg?.phoneOtp && cfg?.whatsappOtp);
+  const phoneChannelLabel = phoneChannel === "whatsapp" ? "WhatsApp" : "SMS";
+
+  const copy = useMemo(() => {
+    if (otpSent) {
+      return {
+        eyebrow: "Verify",
+        title: "Enter your code",
+        sub:
+          mode === "phone-otp"
+            ? `We sent a 6-digit code to ${identityLine(mode, id)} via ${phoneChannelLabel}.`
+            : `We sent a 6-digit code to ${identityLine(mode, id)}.`,
+      };
+    }
+    if (mode === "email-otp") {
+      return {
+        eyebrow: "Sign in",
+        title: "Email code",
+        sub: "No password needed — we'll email a one-time code.",
+      };
+    }
+    if (mode === "phone-otp") {
+      return {
+        eyebrow: "Sign in",
+        title: "Phone code",
+        sub: "No password needed — we'll text a one-time code.",
+      };
+    }
+    return {
+      eyebrow: "Sign in",
+      title: "Welcome back",
+      sub: "Sign in to your workspace — network, deals and messages in one place.",
+    };
+  }, [mode, otpSent, id, phoneChannelLabel]);
+
+  function otpSendLabel(): string {
+    if (mode === "email-otp") return "Send code";
+    if (phoneHasDualChannel) {
+      return phoneChannel === "whatsapp" ? "Send WhatsApp code" : "Send SMS code";
+    }
+    return "Send code";
+  }
 
   return (
-    <AuthCard
-      title="Welcome back"
-      sub="Sign in to your workspace — network, deals and messages in one place."
-      eyebrow="Sign in"
-    >
-      <div className="ub-login-body flex h-full min-h-0 flex-col">
-        {/* Fields grow; CTA stays at bottom on phone */}
-        <div className="ub-login-fields min-h-0 flex-1 space-y-4">
-          {/* Segmented control — full-width on phone (iOS / Framer pattern) */}
-          {cfg && modeCount > 1 && (
+    <AuthCard title={copy.title} sub={copy.sub} eyebrow={copy.eyebrow}>
+      <form
+        id={formId}
+        className="ub-login relative"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (mode === "password") void submitPassword();
+          else if (otpSent) void verifyOtp();
+          else void sendOtp();
+        }}
+        noValidate
+      >
+        <div className="ub-login-fields">
+          {/* Method tabs — only when config offers more than one path */}
+          {cfg && modeCount > 1 && !otpSent && (
             <div
               className={cn(
-                "ub-login-seg grid gap-1 rounded-[14px] border border-line/80 bg-card-2/80 p-1",
-                modeCount === 2 && "grid-cols-2",
-                modeCount >= 3 && "grid-cols-3",
+                "ub-login-seg",
+                modeCount === 2 && "ub-login-seg--2",
+                modeCount >= 3 && "ub-login-seg--3",
               )}
               role="tablist"
               aria-label="Sign-in method"
@@ -175,182 +343,280 @@ export function LoginCard() {
                 <ModeSeg
                   active={mode === "password"}
                   onClick={() => switchMode("password")}
-                >
-                  Password
-                </ModeSeg>
+                  icon={Lock}
+                  label="Password"
+                />
               )}
               {cfg.emailOtp && (
                 <ModeSeg
                   active={mode === "email-otp"}
                   onClick={() => switchMode("email-otp")}
-                >
-                  Email OTP
-                </ModeSeg>
+                  icon={Mail}
+                  label="Email"
+                />
               )}
               {(cfg.phoneOtp || cfg.whatsappOtp) && (
                 <ModeSeg
                   active={mode === "phone-otp"}
                   onClick={() => switchMode("phone-otp")}
-                >
-                  Mobile
-                </ModeSeg>
+                  icon={Smartphone}
+                  label="Phone"
+                />
               )}
             </div>
           )}
 
+          {!cfg && (
+            <div className="ub-login-skel" aria-hidden>
+              <span />
+              <span />
+              <span />
+            </div>
+          )}
+
+          {errors.form ? (
+            <div role="alert" className="ub-login-alert">
+              {errors.form}
+            </div>
+          ) : null}
+
+          {/* Password path */}
           {mode === "password" && (
-            <div className="space-y-3.5">
-              <label className="ub-login-field block">
-                <span className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-ink-2">
-                  <Mail className="size-3.5 text-ink-3" strokeWidth={2} /> Email
-                </span>
-                <input
-                  value={id}
-                  onChange={(e) => setId(e.target.value)}
-                  autoFocus
-                  autoComplete="username"
-                  inputMode="email"
-                  enterKeyHint="next"
-                  placeholder="you@company.in"
-                  className="input input-auth ub-login-input w-full"
-                />
-              </label>
-              <label className="ub-login-field block">
-                <span className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-ink-2">
-                  <Lock className="size-3.5 text-ink-3" strokeWidth={2} /> Password
-                </span>
-                <div className="relative">
+            <div className="ub-login-stack">
+              <Field
+                id={`${formId}-email`}
+                label="Email"
+                error={touched ? errors.id : undefined}
+              >
+                <div className={cn("ub-login-field", errors.id && "ub-login-field--err")}>
+                  <Mail className="ub-login-ico" strokeWidth={2} aria-hidden />
                   <input
+                    id={`${formId}-email`}
+                    ref={emailRef}
+                    value={id}
+                    onChange={(e) => {
+                      setId(e.target.value);
+                      if (errors.id || errors.form) clearErrors();
+                    }}
+                    autoComplete="username"
+                    inputMode="email"
+                    enterKeyHint="next"
+                    type="email"
+                    name="email"
+                    placeholder="you@company.in"
+                    className="ub-login-input"
+                    aria-invalid={!!errors.id}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        pwRef.current?.focus();
+                      }
+                    }}
+                  />
+                </div>
+              </Field>
+
+              <Field
+                id={`${formId}-password`}
+                label="Password"
+                error={touched ? errors.pw : undefined}
+              >
+                <div className={cn("ub-login-field", errors.pw && "ub-login-field--err")}>
+                  <Lock className="ub-login-ico" strokeWidth={2} aria-hidden />
+                  <input
+                    id={`${formId}-password`}
+                    ref={pwRef}
                     value={pw}
-                    onChange={(e) => setPw(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && void submitPassword()}
+                    onChange={(e) => {
+                      setPw(e.target.value);
+                      if (errors.pw || errors.form) clearErrors();
+                    }}
                     type={show ? "text" : "password"}
                     autoComplete="current-password"
                     enterKeyHint="go"
+                    name="password"
                     placeholder="Your password"
-                    className="input input-auth ub-login-input w-full pr-12"
+                    className="ub-login-input ub-login-input--eye"
+                    aria-invalid={!!errors.pw}
                   />
                   <button
                     type="button"
                     onClick={() => setShow((v) => !v)}
                     aria-label={show ? "Hide password" : "Show password"}
-                    className="icon-btn-sm absolute top-1/2 right-1.5 size-10 -translate-y-1/2 touch-manipulation"
+                    className="ub-login-eye"
+                    tabIndex={-1}
                   >
-                    {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                    {show ? <EyeOff className="size-4" strokeWidth={2} /> : <Eye className="size-4" strokeWidth={2} />}
                   </button>
                 </div>
-              </label>
-              <div className="flex items-center justify-between gap-3 text-[12.5px]">
-                <label className="flex min-h-11 cursor-pointer items-center gap-2.5 font-medium text-ink-2 touch-manipulation">
+              </Field>
+
+              <div className="ub-login-meta">
+                <label className="ub-login-remember">
                   <input
                     type="checkbox"
                     checked={remember}
                     onChange={() => setRemember((v) => !v)}
-                    className="size-4 rounded accent-brand"
+                    className="ub-login-check"
                   />
-                  Remember me
+                  Remember email
                 </label>
-                <Link
-                  href="/forgot"
-                  className="min-h-11 py-3 font-bold text-brand touch-manipulation hover:underline"
-                >
+                <Link href="/forgot" className="ub-login-forgot">
                   Forgot?
                 </Link>
               </div>
             </div>
           )}
 
+          {/* OTP paths */}
           {(mode === "email-otp" || mode === "phone-otp") && (
-            <div className="space-y-3.5">
-              <label className="ub-login-field block">
-                <span className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-ink-2">
+            <div className="ub-login-stack">
+              {!otpSent ? (
+                <>
                   {mode === "email-otp" ? (
-                    <Mail className="size-3.5 text-ink-3" strokeWidth={2} />
+                    <Field
+                      id={`${formId}-email-otp`}
+                      label="Email"
+                      error={touched ? errors.id : undefined}
+                    >
+                      <div className={cn("ub-login-field", errors.id && "ub-login-field--err")}>
+                        <Mail className="ub-login-ico" strokeWidth={2} aria-hidden />
+                        <input
+                          id={`${formId}-email-otp`}
+                          ref={emailRef}
+                          value={id}
+                          onChange={(e) => {
+                            setId(e.target.value);
+                            if (errors.id || errors.form) clearErrors();
+                          }}
+                          autoComplete="email"
+                          inputMode="email"
+                          enterKeyHint="send"
+                          type="email"
+                          name="email"
+                          placeholder="you@company.in"
+                          className="ub-login-input"
+                          aria-invalid={!!errors.id}
+                        />
+                      </div>
+                    </Field>
                   ) : (
-                    <Smartphone className="size-3.5 text-ink-3" strokeWidth={2} />
-                  )}
-                  {mode === "email-otp" ? "Email" : "Mobile number"}
-                </span>
-                <input
-                  value={id}
-                  onChange={(e) => setId(e.target.value)}
-                  autoFocus
-                  enterKeyHint="next"
-                  placeholder={mode === "email-otp" ? "you@company.in" : "+91 98xxxxxxx"}
-                  className="input input-auth ub-login-input w-full"
-                />
-              </label>
-              {mode === "phone-otp" && cfg && (
-                <div className="flex gap-2">
-                  {cfg.phoneOtp && (
-                    <button
-                      type="button"
-                      className={cn(
-                        "min-h-10 flex-1 rounded-xl px-3 text-[12px] font-bold transition touch-manipulation",
-                        phoneChannel === "sms"
-                          ? "bg-brand text-white shadow-soft"
-                          : "bg-card-2 text-ink-2 ring-1 ring-line",
-                      )}
-                      onClick={() => setPhoneChannel("sms")}
+                    <Field
+                      id={`${formId}-phone`}
+                      label="Mobile number"
+                      error={touched ? errors.id : undefined}
                     >
-                      SMS
-                    </button>
+                      <div
+                        className={cn(
+                          "ub-login-field ub-login-field--phone",
+                          errors.id && "ub-login-field--err",
+                        )}
+                      >
+                        <span className="ub-login-dial">+91</span>
+                        <span className="ub-login-sep" aria-hidden />
+                        <input
+                          id={`${formId}-phone`}
+                          ref={phoneRef}
+                          value={formatPhoneDisplay(id)}
+                          onChange={(e) => {
+                            setId(digitsOnly(e.target.value).slice(0, 10));
+                            if (errors.id || errors.form) clearErrors();
+                          }}
+                          autoComplete="tel-national"
+                          inputMode="numeric"
+                          enterKeyHint="send"
+                          name="phone"
+                          placeholder="98765 43210"
+                          className="ub-login-input"
+                          maxLength={11}
+                          aria-invalid={!!errors.id}
+                        />
+                      </div>
+                    </Field>
                   )}
-                  {cfg.whatsappOtp && (
-                    <button
-                      type="button"
-                      className={cn(
-                        "inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-[12px] font-bold transition touch-manipulation",
-                        phoneChannel === "whatsapp"
-                          ? "bg-community text-white shadow-soft"
-                          : "bg-card-2 text-ink-2 ring-1 ring-line",
-                      )}
-                      onClick={() => setPhoneChannel("whatsapp")}
+
+                  {mode === "phone-otp" && phoneHasDualChannel && (
+                    <div
+                      className="ub-login-channel"
+                      role="group"
+                      aria-label="How should we send the code?"
                     >
-                      <MessageCircle className="size-3.5" /> WhatsApp
-                    </button>
+                      <ChannelBtn
+                        active={phoneChannel === "sms"}
+                        onClick={() => setPhoneChannel("sms")}
+                        icon={Smartphone}
+                        label="SMS"
+                      />
+                      <ChannelBtn
+                        active={phoneChannel === "whatsapp"}
+                        onClick={() => setPhoneChannel("whatsapp")}
+                        icon={MessageCircle}
+                        label="WhatsApp"
+                        accent="wa"
+                      />
+                    </div>
                   )}
-                </div>
-              )}
-              {otpSent && (
-                <label className="ub-login-field block">
-                  <span className="mb-1.5 text-[12px] font-semibold text-ink-2">OTP code</span>
-                  <input
-                    value={otp}
-                    onChange={(e) => setOtp(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && void verifyOtp()}
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    enterKeyHint="go"
-                    placeholder="6-digit code"
-                    className="input input-auth ub-login-input w-full tracking-[0.2em]"
-                  />
-                </label>
-              )}
-              {otpSent && (
-                <button
-                  type="button"
-                  className="w-full py-2 text-center text-[12.5px] font-semibold text-ink-3 touch-manipulation hover:text-brand"
-                  onClick={() => {
-                    setOtpSent(false);
-                    setOtp("");
-                  }}
-                >
-                  Use a different {mode === "email-otp" ? "email" : "number"}
-                </button>
+                </>
+              ) : (
+                <>
+                  <div className="ub-login-otp-head">
+                    <KeyRound className="size-4 text-brand" strokeWidth={2.2} />
+                    <div>
+                      <p className="ub-login-otp-title">6-digit code</p>
+                      <p className="ub-login-otp-sub">
+                        {identityLine(mode, id)}
+                        {mode === "phone-otp" ? ` · ${phoneChannelLabel}` : ""}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className={cn("ub-login-otp", errors.otp && "ub-login-otp--err")}>
+                    <OtpRow
+                      key={otpKey}
+                      onComplete={(code) => {
+                        setOtp(code);
+                        void verifyOtp(code);
+                      }}
+                      invalid={!!errors.otp}
+                    />
+                  </div>
+                  {errors.otp ? (
+                    <p className="ub-login-field-err" role="alert">
+                      {errors.otp}
+                    </p>
+                  ) : null}
+
+                  <div className="ub-login-otp-bar">
+                    <button type="button" className="ub-login-textbtn" onClick={resetOtpIdentity}>
+                      Change {mode === "email-otp" ? "email" : "number"}
+                    </button>
+                    {resendLeft > 0 ? (
+                      <span className="ub-login-resend-wait">
+                        Resend 0:{String(resendLeft).padStart(2, "0")}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={loading}
+                        className="ub-login-textbtn ub-login-textbtn--brand"
+                        onClick={() => void sendOtp()}
+                      >
+                        Resend code
+                      </button>
+                    )}
+                  </div>
+                </>
               )}
             </div>
           )}
         </div>
 
-        {/* Primary actions — sticky foot on phone / PWA */}
-        <div className="ub-login-actions mt-5 space-y-3 shrink-0 pt-1 lg:mt-6">
+        <div className="ub-login-actions">
           {mode === "password" && (
             <button
-              type="button"
-              onClick={() => void submitPassword()}
+              type="submit"
               disabled={loading}
-              className={cn(btn("primary", "lg", "w-full"), "ub-login-cta min-h-12 touch-manipulation")}
+              className={cn(btn("primary", "lg", "w-full"), "ub-login-cta")}
             >
               {loading ? (
                 <>
@@ -364,35 +630,35 @@ export function LoginCard() {
 
           {(mode === "email-otp" || mode === "phone-otp") && (
             <button
-              type="button"
-              onClick={() => void (otpSent ? verifyOtp() : sendOtp())}
+              type="submit"
               disabled={loading}
-              className={cn(btn("primary", "lg", "w-full"), "ub-login-cta min-h-12 touch-manipulation")}
+              className={cn(btn("primary", "lg", "w-full"), "ub-login-cta")}
             >
               {loading ? (
-                <Loader2 className="size-4 animate-spin" />
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  {otpSent ? " Verifying…" : " Sending…"}
+                </>
               ) : otpSent ? (
                 "Verify & sign in"
               ) : (
-                "Send OTP"
+                otpSendLabel()
               )}
             </button>
           )}
 
-          {cfg?.googleOAuth && (
+          {cfg?.googleOAuth && !otpSent && (
             <>
-              <div className="flex items-center gap-3 py-0.5">
-                <span className="h-px flex-1 bg-line" />
-                <span className="text-[11px] font-semibold tracking-wide text-ink-3 uppercase">
-                  or
-                </span>
-                <span className="h-px flex-1 bg-line" />
+              <div className="ub-login-or" aria-hidden>
+                <i />
+                <span>or</span>
+                <i />
               </div>
               <button
                 type="button"
                 disabled={loading}
                 onClick={() => void google()}
-                className={cn(btn("outline", "md", "w-full"), "min-h-12 touch-manipulation")}
+                className={cn(btn("outline", "md", "w-full"), "ub-login-google")}
               >
                 <GoogleMark />
                 Continue with Google
@@ -400,42 +666,83 @@ export function LoginCard() {
             </>
           )}
 
-          {cfg?.passkeysEnabled && (
-            <button
-              type="button"
-              onClick={() =>
-                toast("Use a passkey after signing in once from Settings → Security", "info")
-              }
-              className={cn(btn("ghost", "sm", "w-full"), "min-h-10 touch-manipulation")}
-            >
-              <Fingerprint className="size-4" /> Passkeys after enrollment
-            </button>
-          )}
-
-          <p className="pt-1 text-center text-[13px] text-ink-3">
+          <p className="ub-login-signup">
             New to Unikbiz?{" "}
-            <Link
-              href="/signup"
-              className="font-bold text-brand touch-manipulation hover:underline"
-            >
+            <Link href="/signup" className="ub-login-signup-link">
               Create account
             </Link>
           </p>
+
+          <p className="ub-login-trust">
+            <ShieldCheck className="size-3.5 shrink-0 text-success" strokeWidth={2.2} />
+            Encrypted · Business-only · India
+          </p>
         </div>
-      </div>
+        {loading ? <LoginProgress mode={mode} otpSent={otpSent} /> : null}
+      </form>
     </AuthCard>
   );
 }
 
-/** Full-width segment tab (mobile-first). */
+function LoginProgress({ mode, otpSent }: { mode: Mode; otpSent: boolean }) {
+  const label = mode === "password" ? "Signing you in" : otpSent ? "Verifying your code" : "Sending your secure code";
+  return (
+    <div className="ub-login-progress" role="status" aria-live="polite">
+      <div className="ub-login-progress-mark"><LogoMark /></div>
+      <div className="ub-login-progress-copy">
+        <p>{label}</p>
+        <span>Securing your workspace…</span>
+      </div>
+      <div className="ub-login-progress-track" aria-hidden><i /></div>
+    </div>
+  );
+}
+
+function LogoMark() {
+  return <span className="ub-login-progress-u" aria-hidden>U</span>;
+}
+
+function identityLine(mode: Mode, id: string) {
+  if (mode === "phone-otp") return `+91 ${formatPhoneDisplay(id) || "••••• •••••"}`;
+  return id.trim() || "your email";
+}
+
+function Field({
+  id,
+  label,
+  error,
+  children,
+}: {
+  id: string;
+  label: string;
+  error?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="ub-login-group">
+      <label htmlFor={id} className="ub-login-label">
+        {label}
+      </label>
+      {children}
+      {error ? (
+        <p className="ub-login-field-err" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function ModeSeg({
   active,
   onClick,
-  children,
+  icon: Icon,
+  label,
 }: {
   active: boolean;
   onClick: () => void;
-  children: React.ReactNode;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  label: string;
 }) {
   return (
     <button
@@ -443,15 +750,38 @@ function ModeSeg({
       role="tab"
       aria-selected={active}
       onClick={onClick}
+      className={cn("ub-login-seg-btn", active && "is-on")}
+    >
+      <Icon className="size-3.5 shrink-0" strokeWidth={2.25} />
+      <span>{label}</span>
+    </button>
+  );
+}
+
+function ChannelBtn({
+  active,
+  onClick,
+  icon: Icon,
+  label,
+  accent = "brand",
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  accent?: "brand" | "wa";
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
       className={cn(
-        "min-h-10 rounded-[10px] px-2 text-[12px] font-bold tracking-tight transition touch-manipulation",
-        "focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none",
-        active
-          ? "bg-card text-ink shadow-soft ring-1 ring-black/[0.04] dark:ring-white/[0.08]"
-          : "text-ink-3 hover:text-ink-2",
+        "ub-login-channel-btn",
+        active && (accent === "wa" ? "is-wa" : "is-on"),
       )}
     >
-      {children}
+      <Icon className="size-3.5" />
+      {label}
     </button>
   );
 }

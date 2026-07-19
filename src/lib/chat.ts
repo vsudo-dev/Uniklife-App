@@ -40,7 +40,10 @@ function clockFromIso(iso?: string | null): string {
 }
 
 function bodyPreview(kind: string, body: Row): string {
-  if (kind === "text") return s(body.text, "");
+  if (kind === "text") {
+    if (s(body.audio_url)) return "🎤 Voice message";
+    return s(body.text, "");
+  }
   if (kind === "quote") return `Quotation ${s(body.ref)}`;
   if (kind === "invoice") return `Invoice ${s(body.ref)}`;
   if (kind === "meeting") return `Meeting · ${s(body.title)}`;
@@ -120,14 +123,31 @@ export function mapDbMessage(row: Row, myUserId: string): ChatMessage {
       };
     case "ai":
       return { ...base, kind: "ai", text: s(body.text) };
-    default:
-      return { ...base, kind: "text", text: s(body.text) };
+    default: {
+      const audioUrl = s(body.audio_url) || undefined;
+      const durationSec = n(body.duration_sec) || undefined;
+      return {
+        ...base,
+        kind: "text",
+        text: s(body.text) || (audioUrl ? "Voice message" : ""),
+        audioUrl,
+        durationSec: durationSec || undefined,
+      };
+    }
   }
 }
 
 function messageBody(msg: ChatMessage): Record<string, unknown> {
   switch (msg.kind) {
     case "text":
+      if (msg.audioUrl) {
+        return {
+          text: msg.text || "Voice message",
+          audio_url: msg.audioUrl,
+          duration_sec: msg.durationSec ?? null,
+        };
+      }
+      return { text: msg.text };
     case "ai":
       return { text: msg.text };
     case "quote":
@@ -257,6 +277,80 @@ export async function markConversationRead(conversationId: string): Promise<void
     .update({ unread_count: 0, last_read_at: new Date().toISOString() })
     .eq("conversation_id", conversationId)
     .eq("user_id", uid);
+}
+
+/** Peer's last_read_at for read receipts (double blue ticks). */
+export async function getPeerLastReadAt(
+  conversationId: string,
+): Promise<string | null> {
+  if (!supabase || !conversationId) return null;
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) return null;
+  const { data: parts } = await supabase
+    .from("conversation_participants")
+    .select("user_id, last_read_at")
+    .eq("conversation_id", conversationId);
+  const peer = (parts ?? []).find((p) => s((p as Row).user_id) !== uid) as
+    | Row
+    | undefined;
+  return peer?.last_read_at ? s(peer.last_read_at) : null;
+}
+
+/** Subscribe when the other party updates last_read_at (read receipts). */
+export function subscribePeerReadReceipts(
+  conversationId: string,
+  onPeerRead: (lastReadAt: string | null) => void,
+): () => void {
+  if (!supabase || !conversationId) return () => {};
+  const name = nextChannelName(`read-${conversationId.slice(0, 8)}`);
+  const channel = supabase.channel(name);
+  channel
+    .on(
+      "postgres_changes",
+      {
+        event: "UPDATE",
+        schema: "public",
+        table: "conversation_participants",
+        filter: `conversation_id=eq.${conversationId}`,
+      },
+      (payload) => {
+        void (async () => {
+          const { data: auth } = await supabase!.auth.getUser();
+          const uid = auth.user?.id;
+          const row = payload.new as Row;
+          if (!uid || s(row.user_id) === uid) return;
+          onPeerRead(row.last_read_at ? s(row.last_read_at) : null);
+        })();
+      },
+    )
+    .subscribe();
+  return () => hardRemoveChannel(channel);
+}
+
+/** Upload a voice blob to storage; returns public URL. */
+export async function uploadChatAudio(
+  blob: Blob,
+  userId: string,
+): Promise<{ url?: string; error?: string }> {
+  if (!supabase) return { error: "Offline" };
+  const ext = blob.type.includes("mp4") || blob.type.includes("m4a") ? "m4a" : "webm";
+  const path = `chat-audio/${userId}/${Date.now()}.${ext}`;
+  try {
+    // Prefer post-media bucket (already used by app); fall back to public
+    const bucket = "post-media";
+    const { error } = await supabase.storage
+      .from(bucket)
+      .upload(path, blob, {
+        contentType: blob.type || "audio/webm",
+        upsert: false,
+      });
+    if (error) return { error: error.message };
+    const { data } = supabase.storage.from(bucket).getPublicUrl(path);
+    return { url: data.publicUrl };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Upload failed" };
+  }
 }
 
 /** Create or reuse a 1:1 conversation with peerUserId. */

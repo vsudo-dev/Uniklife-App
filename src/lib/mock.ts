@@ -167,16 +167,30 @@ export const stories: Person[] = [
 
 export type ProductIcon = "cog" | "shirt" | "box" | "leaf" | "lamp" | "zap";
 
+export type ProductMedia = {
+  id: string;
+  kind: "image" | "video" | "doc" | string;
+  url: string;
+  label?: string;
+  position?: number;
+};
+
 export type Product = {
-  /** Routing/display key — the slug. NOT the database id. */
+  /**
+   * Routing/display key — prefer real slug; may be uuid when slug missing.
+   * Prefer `dbId` for writes; prefer `slug` for public URLs when present.
+   */
   id: string;
   /**
    * Real `products.id` uuid, present only for rows loaded from Supabase.
    * Needed by anything that writes a row against the product (enquiries),
-   * because `id` above is the slug and would fail the uuid guard.
+   * because `id` above may be the slug and would fail the uuid guard.
    */
   dbId?: string;
+  /** Public URL slug when known */
+  slug?: string;
   title: string;
+  description?: string;
   price: string;
   unit: string;
   moq: string;
@@ -184,8 +198,20 @@ export type Product = {
   city: string;
   rating: number;
   response: string;
+  /** Fallback gradient when no image */
   grad: string;
   icon: ProductIcon;
+  /** Real gallery URLs from product_media (images first) */
+  imageUrls?: string[];
+  media?: ProductMedia[];
+  /** Specs from product_specs */
+  specs?: { key: string; value: string }[];
+  businessId?: string;
+  businessSlug?: string;
+  sellerVerified?: boolean;
+  sellerLogoUrl?: string;
+  sellerCategory?: string;
+  sellerRating?: number;
 };
 
 /** Empty — products load from Supabase only (demo admin toggle uses empty too). */
@@ -265,13 +291,25 @@ export const conversations: Conversation[] = [
 
 /** Optional realtime metadata on every chat bubble. */
 type ChatMeta = {
-  status?: "sending" | "sent" | "failed";
+  /** sending → sent → read (peer last_read_at ≥ createdAt) */
+  status?: "sending" | "sent" | "delivered" | "read" | "failed";
   senderId?: string;
   createdAt?: string;
+  /** Voice note (stored in body as audio_url; kind remains text for enum compat) */
+  audioUrl?: string;
+  durationSec?: number;
 };
 
 export type ChatMessage =
-  | ({ id: string; from: "them" | "me"; kind: "text"; text: string; time: string } & ChatMeta)
+  | ({
+      id: string;
+      from: "them" | "me";
+      kind: "text";
+      text: string;
+      time: string;
+      audioUrl?: string;
+      durationSec?: number;
+    } & ChatMeta)
   | ({
       id: string;
       from: "them" | "me";

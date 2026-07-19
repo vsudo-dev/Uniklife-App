@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProductDetail } from "@/components/market/product-detail";
 import { JsonLd } from "@/components/seo/json-ld";
-import { getProductBySlug } from "@/lib/data";
+import { getProductBySlug, getRelatedProducts } from "@/lib/data";
 import { absoluteFromSeo, fetchSeoSettings, productJsonLd } from "@/lib/seo";
 import { pageMetadataFromSeo } from "@/lib/seo-metadata";
 
@@ -36,21 +36,23 @@ export default async function ProductEntityPage({ params }: Props) {
   const product = await getProductBySlug(key);
   if (!product) notFound();
 
+  const related = await getRelatedProducts(product, 4);
   const seo = await fetchSeoSettings();
-  const pathSlug = (product as { slug?: string }).slug || key;
+  const pathSlug = product.slug || product.dbId || key;
   const json = productJsonLd(seo, {
     name: product.title,
-    description: `${product.title} — ${product.seller}`,
+    description: (product.description || `${product.title} — ${product.seller}`).slice(0, 300),
     url: absoluteFromSeo(seo, `/product/${pathSlug}`),
     price: product.price,
     brand: product.seller,
-    sku: product.id,
+    sku: product.dbId || product.id,
+    image: product.imageUrls?.[0],
   });
 
   return (
     <>
       <JsonLd data={json} />
-      <ProductDetail product={product} />
+      <ProductDetail product={product} related={related} />
     </>
   );
 }

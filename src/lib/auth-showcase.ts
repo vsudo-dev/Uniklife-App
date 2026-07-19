@@ -71,6 +71,38 @@ export const MAP_LINKS: [number, number][] = [
   [4, 8], [7, 0],
 ];
 
+/**
+ * Premium auth map — always-on business network cities
+ * (Delhi, Mumbai, Hyderabad, Bangalore, Chennai, Pune, Ahmedabad, Kolkata).
+ */
+export const NETWORK_CITY_IDS = [
+  "delhi",
+  "mumbai",
+  "hyderabad",
+  "bengaluru",
+  "chennai",
+  "pune",
+  "ahmedabad",
+  "kolkata",
+] as const;
+
+/** Animated corridors between the premium network cities (by hub id). */
+export const NETWORK_PATHS: [string, string][] = [
+  ["delhi", "mumbai"],
+  ["delhi", "kolkata"],
+  ["delhi", "ahmedabad"],
+  ["delhi", "hyderabad"],
+  ["mumbai", "pune"],
+  ["mumbai", "ahmedabad"],
+  ["mumbai", "hyderabad"],
+  ["pune", "hyderabad"],
+  ["hyderabad", "bengaluru"],
+  ["hyderabad", "chennai"],
+  ["hyderabad", "kolkata"],
+  ["bengaluru", "chennai"],
+  ["ahmedabad", "pune"],
+];
+
 const empty: AuthShowcase = {
   stats: [
     { key: "businesses", label: "Businesses", value: 0 },

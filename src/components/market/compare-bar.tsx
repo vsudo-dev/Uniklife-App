@@ -6,7 +6,7 @@ import { Modal } from "@/components/ui/modal";
 import { btn } from "@/components/ui/button";
 import { EnquiryModal } from "@/components/actions/enquiry-modal";
 import { createProductEnquiry, isRealId } from "@/lib/rfq";
-import { products as allProducts, type Product } from "@/lib/mock";
+import type { Product } from "@/lib/mock";
 import { clearCompare, sendEnquiry, toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -48,9 +48,15 @@ function QuoteCell({ product }: { product: Product }) {
 
 export function CompareBar() {
   const ids = useStore((s) => s.compare);
+  const storeProducts = useStore((s) => s.products);
   const [open, setOpen] = useState(false);
 
-  const items = ids.map((id) => allProducts.find((p) => p.id === id)).filter(Boolean) as Product[];
+  const items = ids
+    .map(
+      (id) =>
+        storeProducts.find((p) => p.id === id || p.dbId === id) ?? null,
+    )
+    .filter(Boolean) as Product[];
   if (items.length === 0) return null;
 
   return (
@@ -58,9 +64,26 @@ export function CompareBar() {
       <div className="pointer-events-none fixed inset-x-0 bottom-20 z-40 flex justify-center px-4 lg:bottom-6">
         <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-line bg-card px-3 py-2 shadow-lift">
           <div className="flex -space-x-2">
-            {items.map((p) => (
-              <span key={p.id} className={cn("size-8 rounded-lg bg-gradient-to-br ring-2 ring-card", p.grad)} />
-            ))}
+            {items.map((p) => {
+              const cover = p.imageUrls?.[0];
+              return cover ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  key={p.dbId || p.id}
+                  src={cover}
+                  alt=""
+                  className="size-8 rounded-lg object-cover ring-2 ring-card"
+                />
+              ) : (
+                <span
+                  key={p.dbId || p.id}
+                  className={cn(
+                    "size-8 rounded-lg bg-gradient-to-br ring-2 ring-card",
+                    p.grad,
+                  )}
+                />
+              );
+            })}
           </div>
           <span className="hidden text-xs font-semibold sm:block">{items.length} to compare</span>
           <button onClick={() => setOpen(true)} className={btn("primary", "sm")}>

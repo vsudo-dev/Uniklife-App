@@ -45,16 +45,25 @@ const PRODUCT_ICON: Record<ProductIcon, LucideIcon> = {
   zap: Zap,
 };
 
+function productPath(product: Product): string {
+  const key = product.slug || product.dbId || product.id;
+  return `/product/${encodeURIComponent(key)}`;
+}
+
 export function ProductCard({ product }: { product: Product }) {
-  const Icon = PRODUCT_ICON[product.icon];
+  const Icon = PRODUCT_ICON[product.icon] || PRODUCT_ICON.box;
   const router = useRouter();
   const [quoteOpen, setQuoteOpen] = useState(false);
-  const inCompare = useStore((s) => s.compare.includes(product.id));
+  const compareKey = product.dbId || product.id;
+  const inCompare = useStore((s) => s.compare.includes(compareKey));
   const reviews = useStore((s) => s.dealReviews);
-  const live = productLiveRating(product.id, reviews, product.rating);
-  const href = `/product/${slugify(product.title)}`;
+  const live = productLiveRating(compareKey, reviews, product.rating);
+  const href = productPath(product);
   const rating = live.count > 0 ? live.rating : product.rating;
   const hasRating = rating > 0 || live.count > 0;
+  const cover =
+    product.imageUrls?.[0] ||
+    product.media?.find((m) => m.url && (m.kind === "image" || !m.kind))?.url;
 
   function chat() {
     startChatWith(product.seller);
@@ -63,20 +72,34 @@ export function ProductCard({ product }: { product: Product }) {
 
   return (
     <article className="card flex h-full flex-col overflow-hidden transition hover:shadow-lift">
-      <div
+      <Link
+        href={href}
         className={cn(
-          "relative flex h-[7.25rem] items-center justify-center bg-gradient-to-br sm:h-32",
-          product.grad,
+          "relative flex h-[7.25rem] items-center justify-center overflow-hidden bg-gradient-to-br sm:h-32",
+          !cover && product.grad,
         )}
       >
-        <Icon className="size-9 text-ink-2 opacity-80" />
+        {cover ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={cover}
+            alt={product.title}
+            className="absolute inset-0 size-full object-cover"
+          />
+        ) : (
+          <Icon className="size-9 text-ink-2 opacity-80" />
+        )}
         <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
           <BadgeCheck className="size-3" />
           Verified
         </span>
         <button
           type="button"
-          onClick={() => toggleCompare(product.id)}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            toggleCompare(compareKey);
+          }}
           aria-label={inCompare ? "Remove from comparison" : "Add to comparison"}
           title="Compare"
           className={cn(
@@ -86,7 +109,7 @@ export function ProductCard({ product }: { product: Product }) {
         >
           <GitCompare className="size-3.5" />
         </button>
-      </div>
+      </Link>
 
       <div className="flex flex-1 flex-col p-4">
         <Link

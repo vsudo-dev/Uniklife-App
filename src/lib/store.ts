@@ -400,6 +400,8 @@ export type ConvState = {
   last: string;
   time: string;
   online?: boolean;
+  /** Peer's last_read_at ISO — drives blue double-ticks on my messages */
+  peerLastReadAt?: string | null;
 };
 
 /** Facebook Messenger–style floating chat window. */
@@ -1896,28 +1898,87 @@ async function persistMembership(table: string, col: string, entityId: string, o
   }
 }
 
-/** Create a product in the signed-in user's business catalogue. */
+/** Create a product in the signed-in user's business catalogue (+ real media). */
 async function persistProductToSupabase(payload: CreatePayload) {
   const sb = supabase;
   const uid = state.authUser?.id;
   if (!sb || !uid) return;
   try {
-    const { data: biz } = await sb.from("businesses").select("id").eq("owner_id", uid).limit(1).maybeSingle();
+    const { data: biz } = await sb
+      .from("businesses")
+      .select("id")
+      .eq("owner_id", uid)
+      .limit(1)
+      .maybeSingle();
     if (!biz?.id) return; // no business yet — nothing to attach the product to
     const title = payload.title?.trim() || "New product";
     const priceNum = Number((payload.price || "").replace(/[^0-9.]/g, "")) || 0;
-    await sb.from("products").insert({
-      business_id: biz.id,
-      title,
-      slug: `${slugify(title)}-${uid.slice(0, 6)}`,
-      price: priceNum,
-      unit: payload.unit?.trim() || null,
-      moq: payload.moq?.trim() || null,
-      city: payload.city?.trim() || null,
-      icon: "box",
-    });
+    const slug = `${slugify(title)}-${uid.slice(0, 6)}-${Date.now().toString(36).slice(-4)}`;
+    const { data: row, error } = await sb
+      .from("products")
+      .insert({
+        business_id: biz.id,
+        title,
+        slug,
+        description: payload.text?.trim() || null,
+        price: priceNum,
+        unit: payload.unit?.trim() || null,
+        moq: payload.moq?.trim() || null,
+        city: payload.city?.trim() || null,
+        icon: "box",
+        kind: "product",
+        active: true,
+      })
+      .select("id")
+      .maybeSingle();
+    if (error || !row?.id) {
+      // Retry without optional columns on older schemas
+      const { data: again } = await sb
+        .from("products")
+        .insert({
+          business_id: biz.id,
+          title,
+          slug,
+          description: payload.text?.trim() || null,
+          price: priceNum,
+          unit: payload.unit?.trim() || null,
+          moq: payload.moq?.trim() || null,
+          city: payload.city?.trim() || null,
+          icon: "box",
+        })
+        .select("id")
+        .maybeSingle();
+      if (!again?.id) return;
+      await persistProductMedia(again.id, payload);
+      return;
+    }
+    await persistProductMedia(row.id as string, payload);
   } catch {
     /* offline / schema */
+  }
+}
+
+async function persistProductMedia(productId: string, payload: CreatePayload) {
+  const sb = supabase;
+  if (!sb || !productId) return;
+  const media = (payload.media ?? []).filter((m) => m.url);
+  if (!media.length) return;
+  const rows = media.map((m, i) => {
+    const k = String(m.kind || "image");
+    const kind =
+      k === "video" ? "video" : k === "doc" || k === "file" ? "doc" : "image";
+    return {
+      product_id: productId,
+      kind,
+      url: m.url,
+      label: m.label || null,
+      position: i,
+    };
+  });
+  try {
+    await sb.from("product_media").insert(rows);
+  } catch {
+    /* offline / rls */
   }
 }
 
@@ -3962,15 +4023,30 @@ export function selectConversation(id: string) {
     activeConvId: id,
     conv: { ...s.conv, [id]: { ...s.conv[id], unread: 0 } },
   }));
-  // Load history + mark read in background (realtime chat)
-  void import("./chat").then(async ({ loadMessages, markConversationRead }) => {
+  // Load history + mark read + peer read receipts
+  void import("./chat").then(async ({
+    loadMessages,
+    markConversationRead,
+    getPeerLastReadAt,
+    subscribePeerReadReceipts,
+  }) => {
     const uid = state.authUser?.id;
     if (!uid || !isUuid(id)) return;
-    const { messages, error } = await loadMessages(id, uid);
+    const [{ messages, error }, peerRead] = await Promise.all([
+      loadMessages(id, uid),
+      getPeerLastReadAt(id),
+    ]);
     if (error) {
       toast(error, "danger");
       return;
     }
+    const readMs = peerRead ? new Date(peerRead).getTime() : 0;
+    const withReceipts = messages.map((m) => {
+      if (m.from !== "me" || !m.createdAt || !readMs) return m;
+      const t = new Date(m.createdAt).getTime();
+      if (t <= readMs) return { ...m, status: "read" as const };
+      return { ...m, status: m.status === "sending" ? m.status : ("sent" as const) };
+    });
     set((s) => {
       const existing = s.threads[id] || [];
       // Keep optimistic bubbles not yet on the server
@@ -3980,7 +4056,7 @@ export function selectConversation(id: string) {
           m.status === "failed" ||
           (m.from === "me" && !isUuid(m.id)),
       );
-      const byId = new Map(messages.map((m) => [m.id, m]));
+      const byId = new Map(withReceipts.map((m) => [m.id, m]));
       for (const p of pending) {
         if (!byId.has(p.id)) byId.set(p.id, p);
       }
@@ -3990,10 +4066,33 @@ export function selectConversation(id: string) {
         if (ta && tb) return ta - tb;
         return 0;
       });
-      return { ...s, threads: { ...s.threads, [id]: merged } };
+      return {
+        ...s,
+        threads: { ...s.threads, [id]: merged },
+        conv: {
+          ...s.conv,
+          [id]: {
+            ...s.conv[id],
+            unread: 0,
+            peerLastReadAt: peerRead,
+          },
+        },
+      };
     });
     void markConversationRead(id);
     void flushUnsyncedMessages(id);
+    // Live read receipts while this chat is open
+    try {
+      const prev = (globalThis as unknown as { __ubReadUnsub?: Record<string, () => void> })
+        .__ubReadUnsub;
+      const map = prev || {};
+      map[id]?.();
+      map[id] = subscribePeerReadReceipts(id, (at) => applyPeerLastRead(id, at));
+      (globalThis as unknown as { __ubReadUnsub: Record<string, () => void> }).__ubReadUnsub =
+        map;
+    } catch {
+      /* optional */
+    }
   });
 }
 
@@ -4081,9 +4180,13 @@ export function closeAllChatWindows() {
   }), false);
 }
 
-export function sendMessage(text: string, convId?: string) {
+export function sendMessage(
+  text: string,
+  convId?: string,
+  opts?: { audioUrl?: string; durationSec?: number },
+) {
   const t = text.trim();
-  if (!t) return;
+  if (!t && !opts?.audioUrl) return;
   if (!state.authUser?.id) {
     toast("Sign in to send messages", "info");
     return;
@@ -4097,11 +4200,13 @@ export function sendMessage(text: string, convId?: string) {
     id: tempId,
     from: "me",
     kind: "text",
-    text: t,
+    text: t || (opts?.audioUrl ? "Voice message" : ""),
     time: clockTime(),
     status: "sending",
     senderId: state.authUser.id,
     createdAt: new Date().toISOString(),
+    audioUrl: opts?.audioUrl,
+    durationSec: opts?.durationSec,
   };
 
   set((s) => {
@@ -4115,11 +4220,12 @@ export function sendMessage(text: string, convId?: string) {
       replied += 1;
       delete pending[id];
     }
+    const preview = opts?.audioUrl ? "🎤 Voice message" : t;
     return {
       ...s,
       activeConvId: id,
       threads: { ...s.threads, [id]: [...(s.threads[id] || []), msg] },
-      conv: { ...s.conv, [id]: { ...s.conv[id], last: t, time: "now", unread: 0 } },
+      conv: { ...s.conv, [id]: { ...s.conv[id], last: preview, time: "now", unread: 0 } },
       convOrder: [id, ...s.convOrder.filter((x) => x !== id)],
       responseSamples,
       replyStats: { ...s.replyStats, replied, pending },
@@ -4148,13 +4254,35 @@ export function sendMessage(text: string, convId?: string) {
           },
         };
       }
-      // Swap temp id → server id (realtime may also deliver; dedupe by id)
-      const withoutDup = list.filter((m) => m.id !== res.id && m.id !== tempId);
+      // Swap temp id → server id; drop realtime twin if it already arrived
+      const withoutDup = list.filter(
+        (m) =>
+          m.id !== res.id &&
+          m.id !== tempId &&
+          !(
+            m.from === "me" &&
+            m.kind === "text" &&
+            m.id !== tempId &&
+            m.text === msg.text &&
+            (m.audioUrl || "") === (msg.audioUrl || "") &&
+            m.status === "sent" &&
+            Math.abs(
+              new Date(m.createdAt || 0).getTime() -
+                new Date(msg.createdAt || 0).getTime(),
+            ) < 15_000
+          ),
+      );
+      const peerRead = s.conv[id]?.peerLastReadAt;
+      const createdAt = res.createdAt || msg.createdAt;
+      const isRead =
+        peerRead &&
+        createdAt &&
+        new Date(peerRead).getTime() >= new Date(createdAt).getTime();
       const confirmed: ChatMessage = {
         ...msg,
         id: res.id,
-        status: "sent",
-        createdAt: res.createdAt || msg.createdAt,
+        status: isRead ? "read" : "sent",
+        createdAt,
       };
       return {
         ...s,
@@ -4219,6 +4347,45 @@ export function retryMessage(conversationId: string, messageId: string) {
   });
 }
 
+/** True when an optimistic "sending" bubble is the same payload as a remote echo. */
+function optimisticMatches(local: ChatMessage, remote: ChatMessage): boolean {
+  if (local.from !== "me" || remote.from !== "me") return false;
+  if (local.status !== "sending" && local.status !== "sent") return false;
+  if (local.kind !== remote.kind) return false;
+  if (local.kind === "text" && remote.kind === "text") {
+    if (local.audioUrl || remote.audioUrl) {
+      return !!(
+        local.audioUrl &&
+        remote.audioUrl &&
+        local.audioUrl === remote.audioUrl
+      );
+    }
+    return local.text === remote.text;
+  }
+  if (local.kind === "product" && remote.kind === "product") {
+    return local.title === remote.title && local.price === remote.price;
+  }
+  if (
+    (local.kind === "quote" && remote.kind === "quote") ||
+    (local.kind === "invoice" && remote.kind === "invoice")
+  ) {
+    return local.ref === remote.ref;
+  }
+  if (local.kind === "meeting" && remote.kind === "meeting") {
+    return local.title === remote.title && local.when === remote.when;
+  }
+  if (local.kind === "card" && remote.kind === "card") {
+    return local.name === remote.name;
+  }
+  if (local.kind === "location" && remote.kind === "location") {
+    return local.place === remote.place;
+  }
+  if (local.kind === "ai" && remote.kind === "ai") {
+    return local.text === remote.text;
+  }
+  return false;
+}
+
 /** Apply a remote message (Realtime INSERT). Dedupes optimistic/own echoes. */
 export function applyRemoteChatMessage(
   conversationId: string,
@@ -4228,37 +4395,43 @@ export function applyRemoteChatMessage(
   set((s) => {
     const list = s.threads[conversationId] || [];
     if (list.some((m) => m.id === msg.id)) return s;
-    // Drop matching optimistic text from me
-    const cleaned =
-      msg.from === "me" && msg.kind === "text"
-        ? list.filter(
-            (m) =>
-              !(
-                m.status === "sending" &&
-                m.kind === "text" &&
-                m.from === "me" &&
-                m.text === msg.text
-              ),
-          )
-        : list;
+    // Drop matching optimistic bubbles (text AND attachments) so they never double
+    const cleaned = list.filter((m) => !optimisticMatches(m, msg));
+
+    const peerRead = s.conv[conversationId]?.peerLastReadAt;
+    const withReceipt: ChatMessage =
+      msg.from === "me" && peerRead && msg.createdAt
+        ? {
+            ...msg,
+            status:
+              new Date(peerRead).getTime() >= new Date(msg.createdAt).getTime()
+                ? "read"
+                : msg.status || "sent",
+          }
+        : msg;
 
     const focused =
       s.activeConvId === conversationId ||
       s.messenger.windows.some((w) => w.id === conversationId && !w.minimized);
     const prevUnread = s.conv[conversationId]?.unread ?? 0;
     const preview =
-      msg.kind === "text" || msg.kind === "ai" ? msg.text : "New message";
+      withReceipt.kind === "text" && withReceipt.audioUrl
+        ? "🎤 Voice message"
+        : withReceipt.kind === "text" || withReceipt.kind === "ai"
+          ? withReceipt.text
+          : "New message";
 
     return {
       ...s,
-      threads: { ...s.threads, [conversationId]: [...cleaned, msg] },
+      threads: { ...s.threads, [conversationId]: [...cleaned, withReceipt] },
       conv: {
         ...s.conv,
         [conversationId]: {
-          unread: focused || msg.from === "me" || !opts?.bumpUnread ? 0 : prevUnread + 1,
+          unread: focused || withReceipt.from === "me" || !opts?.bumpUnread ? 0 : prevUnread + 1,
           last: preview,
           time: "now",
           online: s.conv[conversationId]?.online,
+          peerLastReadAt: s.conv[conversationId]?.peerLastReadAt,
         },
       },
       convOrder: [
@@ -4266,12 +4439,56 @@ export function applyRemoteChatMessage(
         ...s.convOrder.filter((x) => x !== conversationId),
       ],
       replyStats:
-        msg.from === "them"
+        withReceipt.from === "them"
           ? {
               ...s.replyStats,
               pending: { ...s.replyStats.pending, [conversationId]: Date.now() },
             }
           : s.replyStats,
+    };
+  });
+}
+
+/** Mark my outbound messages as read when peer's last_read_at advances. */
+export function applyPeerLastRead(conversationId: string, lastReadAt: string | null) {
+  if (!lastReadAt) return;
+  const readMs = new Date(lastReadAt).getTime();
+  if (!Number.isFinite(readMs)) return;
+  set((s) => {
+    const list = s.threads[conversationId] || [];
+    let changed = false;
+    const next = list.map((m) => {
+      if (m.from !== "me" || m.status === "failed" || m.status === "sending") return m;
+      if (!m.createdAt) return m;
+      const t = new Date(m.createdAt).getTime();
+      if (t <= readMs && m.status !== "read") {
+        changed = true;
+        return { ...m, status: "read" as const };
+      }
+      return m;
+    });
+    if (!changed) {
+      return {
+        ...s,
+        conv: {
+          ...s.conv,
+          [conversationId]: {
+            ...s.conv[conversationId],
+            peerLastReadAt: lastReadAt,
+          },
+        },
+      };
+    }
+    return {
+      ...s,
+      threads: { ...s.threads, [conversationId]: next },
+      conv: {
+        ...s.conv,
+        [conversationId]: {
+          ...s.conv[conversationId],
+          peerLastReadAt: lastReadAt,
+        },
+      },
     };
   });
 }

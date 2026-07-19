@@ -15,7 +15,8 @@ import {
   fetchAuthShowcase,
   formatCount,
   MAP_HUBS,
-  MAP_LINKS,
+  NETWORK_CITY_IDS,
+  NETWORK_PATHS,
   type AuthHubCard,
   type AuthShowcase,
   type AuthStat,
@@ -23,6 +24,7 @@ import {
 import { cn } from "@/lib/utils";
 
 const BRAND = "var(--color-brand, #2563EB)";
+const NETWORK_SET = new Set<string>(NETWORK_CITY_IDS);
 
 const KIND_UI: Record<
   AuthHubCard["kind"],
@@ -87,12 +89,19 @@ function StatsRow({
   );
 }
 
-/* Map + network; hub cards only for real platform data */
+/**
+ * Premium India map + business network.
+ * · Full map visible (object-contain, no crop)
+ * · Fill ~12–18% opacity via SVG; crisp state strokes
+ * · Always-on network nodes for major business cities
+ * · Animated dashed corridors
+ */
 function IndiaNetwork({
   className,
   showLabels = true,
   dim = false,
   interactive = false,
+  float = false,
   activeId,
   onActiveChange,
   hubCards,
@@ -102,10 +111,11 @@ function IndiaNetwork({
   showLabels?: boolean;
   dim?: boolean;
   interactive?: boolean;
+  /** Slow 22s float (desktop hero map) */
+  float?: boolean;
   activeId?: string | null;
   onActiveChange?: (id: string | null) => void;
   hubCards: AuthHubCard[];
-  /** City names that have at least one published business */
   activeCityNames: string[];
 }) {
   const uid = useId();
@@ -118,9 +128,8 @@ function IndiaNetwork({
   }, [hubCards]);
 
   const liveHubIds = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<string>(NETWORK_SET);
     for (const h of hubCards) set.add(h.hubId);
-    // Also mark hubs that match active city names even without a card
     for (const city of activeCityNames) {
       const c = city.toLowerCase();
       for (const hub of MAP_HUBS) {
@@ -132,8 +141,13 @@ function IndiaNetwork({
     return set;
   }, [hubCards, activeCityNames]);
 
+  const hubById = useMemo(() => {
+    const m = new Map(MAP_HUBS.map((h) => [h.id, h]));
+    return m;
+  }, []);
+
   const activeCard = activeId ? cardByHub.get(activeId) : null;
-  const activeHub = activeId ? MAP_HUBS.find((h) => h.id === activeId) : null;
+  const activeHub = activeId ? hubById.get(activeId) : null;
 
   const cardStyle =
     activeHub && activeCard
@@ -147,148 +161,156 @@ function IndiaNetwork({
         }
       : undefined;
 
+  /** Visible pins: always network cities + any live hub with data */
+  const visibleHubs = useMemo(
+    () =>
+      MAP_HUBS.filter(
+        (c) => NETWORK_SET.has(c.id) || liveHubIds.has(c.id) || cardByHub.has(c.id),
+      ),
+    [liveHubIds, cardByHub],
+  );
+
   return (
     <div className={cn("relative", className)}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/auth/india-map.svg"
-        alt=""
-        draggable={false}
-        className={cn(
-          "pointer-events-none h-full w-full object-contain select-none",
-          dim ? "opacity-40" : "opacity-90",
-        )}
-      />
+      <div className={cn("ub-auth-map-stage absolute inset-0", float && "ub-auth-map-float")}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/auth/india-map.svg"
+          alt=""
+          draggable={false}
+          className={cn(
+            "ub-auth-map-img pointer-events-none h-full w-full object-contain object-center select-none",
+            dim && "opacity-70",
+          )}
+        />
 
-      <svg
-        viewBox="0 0 1000 1000"
-        className={cn(
-          "absolute inset-0 h-full w-full",
-          interactive ? "pointer-events-auto" : "pointer-events-none",
-        )}
-        focusable="false"
-        preserveAspectRatio="xMidYMid meet"
-        aria-hidden={!interactive}
-      >
-        <defs>
-          <filter id={`${uid}-glow`} x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="3" result="b" />
-            <feMerge>
-              <feMergeNode in="b" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
+        <svg
+          viewBox="0 0 1000 1000"
+          className={cn(
+            "absolute inset-0 h-full w-full",
+            interactive ? "pointer-events-auto" : "pointer-events-none",
+          )}
+          focusable="false"
+          preserveAspectRatio="xMidYMid meet"
+          aria-hidden={!interactive}
+        >
+          <defs>
+            <filter id={`${uid}-glow`} x="-80%" y="-80%" width="260%" height="260%">
+              <feGaussianBlur stdDeviation="2.4" result="b" />
+              <feMerge>
+                <feMergeNode in="b" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
 
-        {MAP_LINKS.map(([ai, bi], k) => {
-          const a = MAP_HUBS[ai];
-          const b = MAP_HUBS[bi];
-          if (!a || !b) return null;
-          // Only draw corridors between hubs that have real activity
-          const aLive = liveHubIds.has(a.id);
-          const bLive = liveHubIds.has(b.id);
-          if (!aLive && !bLive && liveHubIds.size > 0) return null;
-          const lit = activeId && (a.id === activeId || b.id === activeId);
-          const bothLive = aLive && bLive;
-          return (
-            <line
-              key={k}
-              x1={a.x}
-              y1={a.y}
-              x2={b.x}
-              y2={b.y}
-              stroke={BRAND}
-              strokeOpacity={lit ? 0.75 : bothLive ? (dim ? 0.22 : 0.4) : dim ? 0.08 : 0.14}
-              strokeWidth={lit ? 2 : bothLive ? 1.5 : 1}
-              strokeDasharray="6 8"
-              strokeLinecap="round"
-              className="animate-dashflow pointer-events-none"
-              style={{ animationDelay: `${-(k * 0.45)}s` }}
-            />
-          );
-        })}
-
-        {MAP_HUBS.map((c, k) => {
-          const hasCard = cardByHub.has(c.id);
-          const isLive = liveHubIds.has(c.id);
-          const isActive = c.id === activeId;
-          // Hide idle pins when we have live data — only real activity shows
-          if (liveHubIds.size > 0 && !isLive && !hasCard) return null;
-          return (
-            <g
-              key={c.id}
-              className={cn(hasCard && interactive && "cursor-pointer")}
-              onMouseEnter={() => {
-                if (hasCard && interactive) onActiveChange?.(c.id);
-              }}
-              onMouseLeave={() => {
-                if (hasCard && interactive) onActiveChange?.(null);
-              }}
-              onFocus={() => {
-                if (hasCard && interactive) onActiveChange?.(c.id);
-              }}
-              onBlur={() => {
-                if (hasCard && interactive) onActiveChange?.(null);
-              }}
-              tabIndex={hasCard && interactive ? 0 : undefined}
-              role={hasCard && interactive ? "button" : undefined}
-              aria-label={
-                hasCard && interactive
-                  ? `${c.name}: ${cardByHub.get(c.id)!.title}`
-                  : undefined
-              }
-            >
-              {hasCard && interactive && (
-                <circle cx={c.x} cy={c.y} r="28" fill="transparent" />
-              )}
-              <circle
-                cx={c.x}
-                cy={c.y}
-                r={isActive ? 18 : hasCard ? 15 : 12}
-                fill="none"
+          {/* Animated business corridors */}
+          {NETWORK_PATHS.map(([aId, bId], k) => {
+            const a = hubById.get(aId);
+            const b = hubById.get(bId);
+            if (!a || !b) return null;
+            const lit = activeId === aId || activeId === bId;
+            return (
+              <line
+                key={`${aId}-${bId}`}
+                x1={a.x}
+                y1={a.y}
+                x2={b.x}
+                y2={b.y}
                 stroke={BRAND}
-                strokeOpacity={isActive ? 0.55 : isLive ? (dim ? 0.2 : 0.32) : 0.12}
-                className="animate-ping pointer-events-none"
-                style={{
-                  animationDuration: "3.4s",
-                  animationDelay: `${-(k * 0.4)}s`,
-                  transformOrigin: `${c.x}px ${c.y}px`,
+                strokeOpacity={dim ? 0.12 : lit ? 0.55 : 0.28}
+                strokeWidth={lit ? 1.75 : 1.25}
+                strokeDasharray="5 7"
+                strokeLinecap="round"
+                className="ub-auth-dash pointer-events-none"
+                style={{ animationDelay: `${-(k * 0.55)}s` }}
+              />
+            );
+          })}
+
+          {visibleHubs.map((c, k) => {
+            const hasCard = cardByHub.has(c.id);
+            const isNetwork = NETWORK_SET.has(c.id);
+            const isActive = c.id === activeId;
+            const rRing = isActive ? 16 : isNetwork ? 13 : 10;
+            const rCore = isActive ? 6.5 : isNetwork ? 5.5 : 4;
+
+            return (
+              <g
+                key={c.id}
+                className={cn(hasCard && interactive && "cursor-pointer")}
+                onMouseEnter={() => {
+                  if (hasCard && interactive) onActiveChange?.(c.id);
                 }}
-              />
-              <circle
-                cx={c.x}
-                cy={c.y}
-                r={isActive ? 7 : hasCard ? 6 : isLive ? 5 : 3.5}
-                fill={BRAND}
-                fillOpacity={dim ? 0.5 : isLive || hasCard ? 0.95 : 0.45}
-                className="pointer-events-none"
-                filter={isActive ? `url(#${uid}-glow)` : undefined}
-              />
-              <circle
-                cx={c.x}
-                cy={c.y}
-                r={isActive ? 2.6 : 2}
-                fill="var(--color-card, #fff)"
-                fillOpacity="0.95"
-                className="pointer-events-none"
-              />
-              {showLabels && (c.label || hasCard || isLive) && (
-                <text
-                  x={c.x + 12}
-                  y={c.y + 5}
-                  fontSize="17"
-                  fontWeight="600"
-                  fill="currentColor"
-                  className="text-ink pointer-events-none select-none"
-                  opacity={isActive ? 0.9 : isLive ? (dim ? 0.4 : 0.6) : 0.35}
-                >
-                  {c.name}
-                </text>
-              )}
-            </g>
-          );
-        })}
-      </svg>
+                onMouseLeave={() => {
+                  if (hasCard && interactive) onActiveChange?.(null);
+                }}
+                onFocus={() => {
+                  if (hasCard && interactive) onActiveChange?.(c.id);
+                }}
+                onBlur={() => {
+                  if (hasCard && interactive) onActiveChange?.(null);
+                }}
+                tabIndex={hasCard && interactive ? 0 : undefined}
+                role={hasCard && interactive ? "button" : undefined}
+                aria-label={
+                  hasCard && interactive
+                    ? `${c.name}: ${cardByHub.get(c.id)!.title}`
+                    : c.name
+                }
+              >
+                {hasCard && interactive && (
+                  <circle cx={c.x} cy={c.y} r="30" fill="transparent" />
+                )}
+                <circle
+                  cx={c.x}
+                  cy={c.y}
+                  r={rRing}
+                  fill="none"
+                  stroke={BRAND}
+                  strokeOpacity={isActive ? 0.5 : isNetwork ? 0.32 : 0.18}
+                  className="animate-ping pointer-events-none"
+                  style={{
+                    animationDuration: isNetwork ? "3.2s" : "4s",
+                    animationDelay: `${-(k * 0.35)}s`,
+                    transformOrigin: `${c.x}px ${c.y}px`,
+                  }}
+                />
+                <circle
+                  cx={c.x}
+                  cy={c.y}
+                  r={rCore}
+                  fill={BRAND}
+                  fillOpacity={dim ? 0.45 : isNetwork || hasCard ? 0.92 : 0.5}
+                  className="pointer-events-none"
+                  filter={isActive || isNetwork ? `url(#${uid}-glow)` : undefined}
+                />
+                <circle
+                  cx={c.x}
+                  cy={c.y}
+                  r={isActive ? 2.4 : 1.9}
+                  fill="var(--color-card, #fff)"
+                  fillOpacity="0.95"
+                  className="pointer-events-none"
+                />
+                {showLabels && (isNetwork || hasCard || c.label) && (
+                  <text
+                    x={c.x + 11}
+                    y={c.y + 4}
+                    fontSize="15"
+                    fontWeight="600"
+                    fill="currentColor"
+                    className="text-ink pointer-events-none select-none"
+                    opacity={isActive ? 0.88 : isNetwork ? (dim ? 0.35 : 0.55) : 0.32}
+                  >
+                    {c.name === "Bengaluru" ? "Bangalore" : c.name}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+      </div>
 
       {interactive && activeCard && activeHub && cardStyle && (
         <div
@@ -306,13 +328,13 @@ function HubCardBubble({ card, city }: { card: AuthHubCard; city: string }) {
   const ui = KIND_UI[card.kind];
   const Icon = ui.icon;
   return (
-    <div className="rounded-2xl border border-line/80 bg-card/95 p-3.5 shadow-lift backdrop-blur-md ring-1 ring-brand/15">
-      <p className="flex items-center gap-1.5 text-[12px] font-bold">
+    <div className="ub-auth-glass-card rounded-2xl px-3.5 py-3">
+      <p className="flex items-center gap-1.5 text-[12px] font-bold tracking-tight text-ink">
         <Icon className={cn("size-4 shrink-0", ui.iconClass)} />
         <span className="truncate">{card.title}</span>
       </p>
-      <p className="mt-0.5 text-[11px] leading-snug text-ink-3">{card.sub}</p>
-      <p className="mt-2 text-[10px] font-semibold tracking-wide text-brand uppercase">
+      <p className="mt-0.5 text-[11px] leading-snug text-ink-2/90">{card.sub}</p>
+      <p className="mt-2 text-[10px] font-semibold tracking-[0.06em] text-brand uppercase">
         {city}
       </p>
     </div>
@@ -367,12 +389,17 @@ export function ExperiencePanel() {
   }
 
   return (
-    <aside className="ub-auth-experience relative hidden min-h-dvh basis-[58%] overflow-hidden [mask-image:linear-gradient(to_right,black_calc(100%-11rem),transparent)] xl:basis-[60%] lg:flex lg:flex-col">
-      <div className="absolute inset-y-[3%] right-[2%] left-[18%] z-[1] xl:left-[16%]">
+    <aside className="ub-auth-experience relative hidden min-h-dvh basis-[58%] overflow-hidden xl:basis-[60%] lg:flex lg:flex-col">
+      {/*
+        Map frame: ~88% of panel height, full silhouette visible (no crop).
+        object-contain keeps entire India; slow float on the stage.
+      */}
+      <div className="ub-auth-map-frame absolute z-[1]">
         <IndiaNetwork
-          className="h-full w-full origin-center scale-[1.06] xl:scale-[1.1]"
+          className="h-full w-full"
           showLabels
           interactive
+          float
           activeId={activeId}
           onActiveChange={handleActiveChange}
           hubCards={hubs}
@@ -380,17 +407,16 @@ export function ExperiencePanel() {
         />
       </div>
 
-      {/* The aside itself is masked to transparent over its last 11rem (see
-          the container), so all panel layers dissolve into the shared backdrop
-          and .ub-auth-main's transparent-to-card fade picks up from there. */}
+      {/* Soft edge washes — dissolve only, never a hard panel cut */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-y-0 left-0 z-[2] w-16 bg-gradient-to-r from-bg/50 to-transparent"
+        className="pointer-events-none absolute inset-y-0 left-0 z-[2] w-20 bg-gradient-to-r from-[#FCFCFD]/90 to-transparent dark:from-bg/60"
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-[54%] bg-gradient-to-t from-bg via-bg/82 to-transparent"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-[48%] bg-gradient-to-t from-[#FCFCFD] via-[#FCFCFD]/75 to-transparent dark:from-bg dark:via-bg/80"
       />
+      <div className="ub-auth-experience-fade" aria-hidden />
 
       <div className="relative z-10 flex flex-1 flex-col p-8 xl:p-12 2xl:p-14">
         <Wordmark />
@@ -523,7 +549,7 @@ export function MobileMapWatermark() {
       className="pointer-events-none absolute inset-0 overflow-hidden opacity-[0.55] lg:hidden"
     >
       <IndiaNetwork
-        className="absolute top-[18%] left-1/2 h-[min(70vh,520px)] w-[min(120vw,480px)] -translate-x-1/2 scale-[1.05]"
+        className="absolute top-[18%] left-1/2 h-[min(70vh,520px)] w-[min(120vw,480px)] -translate-x-1/2"
         showLabels={false}
         dim
         hubCards={showcase?.hubs ?? []}

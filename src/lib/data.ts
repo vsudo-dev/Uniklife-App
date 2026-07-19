@@ -147,24 +147,81 @@ function toCourse(r: Row): Course {
   };
 }
 
-function toProduct(r: Row): Product {
+function toProduct(r: Row, extras?: {
+  media?: Product["media"];
+  specs?: Product["specs"];
+}): Product {
   const slug = s(r.slug) || s(r.id);
-  const biz = (r.business ?? {}) as Row;
+  const bizRaw = r.business;
+  const biz = (
+    Array.isArray(bizRaw) ? bizRaw[0] : bizRaw
+  ) as Row | null | undefined;
+  const media = extras?.media ?? [];
+  const imageUrls = media
+    .filter((m) => m.url && (m.kind === "image" || !m.kind || m.kind === "photo"))
+    .map((m) => m.url);
+  // Also accept a top-level image if present on older schemas
+  const cover =
+    s(r.image_url) || s(r.cover_url) || s(r.thumbnail_url) || "";
+  if (cover && !imageUrls.includes(cover)) imageUrls.unshift(cover);
+
   return {
     id: slug,
+    slug,
     // The slug above is the routing key; enquiries need the real row id.
     dbId: s(r.id),
     title: s(r.title),
-    price: rupees(num(r.price)),
+    description: s(r.description) || undefined,
+    price: num(r.price) > 0 ? rupees(num(r.price)) : s(r.price) || "On quote",
     unit: s(r.unit),
     moq: s(r.moq),
-    seller: s(biz.name, "Verified seller"),
-    city: s(r.city),
+    seller: s(biz?.name, "Verified seller"),
+    city: s(r.city) || s(biz?.city),
     rating: num(r.rating),
     response: s(r.response_time, "~1 hr"),
     grad: gradFor(slug),
     icon: (s(r.icon) || "box") as Product["icon"],
+    imageUrls: imageUrls.length ? imageUrls : undefined,
+    media: media.length ? media : undefined,
+    specs: extras?.specs,
+    businessId: s(r.business_id) || s(biz?.id) || undefined,
+    businessSlug: s(biz?.slug) || undefined,
+    sellerVerified: biz?.verified === true || biz?.gst === true,
+    sellerLogoUrl: s(biz?.logo_url) || undefined,
+    sellerCategory: s(biz?.category) || undefined,
+    sellerRating: biz?.rating != null ? num(biz.rating) : undefined,
   };
+}
+
+async function loadProductMedia(productId: string): Promise<NonNullable<Product["media"]>> {
+  if (!supabase || !productId) return [];
+  const { data } = await supabase
+    .from("product_media")
+    .select("id, kind, url, label, position")
+    .eq("product_id", productId)
+    .order("position", { ascending: true });
+  return ((data ?? []) as Row[])
+    .map((m) => ({
+      id: s(m.id) || `${productId}-${s(m.url).slice(-8)}`,
+      kind: s(m.kind, "image") || "image",
+      url: s(m.url),
+      label: s(m.label) || undefined,
+      position: num(m.position),
+    }))
+    .filter((m) => !!m.url);
+}
+
+async function loadProductSpecs(
+  productId: string,
+): Promise<NonNullable<Product["specs"]>> {
+  if (!supabase || !productId) return [];
+  const { data } = await supabase
+    .from("product_specs")
+    .select("key, value")
+    .eq("product_id", productId);
+  return ((data ?? []) as Row[])
+    .map((r) => ({ key: s(r.key), value: s(r.value) }))
+    .filter((r) => r.key && r.value);
 }
 
 /* ------------------------------- fetchers -------------------------------- */
@@ -291,6 +348,18 @@ export async function getEventBySlug(slug: string): Promise<EventItem | null> {
   return hit ? toEvent(hit as Row) : null;
 }
 
+const PRODUCT_SELECT =
+  "*, business:businesses(id, name, slug, city, category, logo_url, verified, gst, rating)";
+
+async function hydrateProduct(row: Row): Promise<Product> {
+  const id = s(row.id);
+  const [media, specs] = await Promise.all([
+    loadProductMedia(id),
+    loadProductSpecs(id),
+  ]);
+  return toProduct(row, { media, specs });
+}
+
 export async function getProductBySlug(slug: string): Promise<Product | null> {
   if (!supabase || !slug) return null;
   const safe = decodeURIComponent(slug).trim();
@@ -299,23 +368,23 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
   if (/^[0-9a-f-]{36}$/i.test(safe)) {
     const byId = await supabase
       .from("products")
-      .select("*, business:businesses(name, slug)")
+      .select(PRODUCT_SELECT)
       .eq("id", safe)
       .maybeSingle();
-    if (!byId.error && byId.data) return toProduct(byId.data as Row);
+    if (!byId.error && byId.data) return hydrateProduct(byId.data as Row);
   }
 
   const { data, error } = await supabase
     .from("products")
-    .select("*, business:businesses(name, slug)")
+    .select(PRODUCT_SELECT)
     .eq("slug", safe)
     .maybeSingle();
-  if (!error && data) return toProduct(data as Row);
+  if (!error && data) return hydrateProduct(data as Row);
 
   // Soft title match via ilike on slug prefix
   const { data: rows } = await supabase
     .from("products")
-    .select("*, business:businesses(name, slug)")
+    .select(PRODUCT_SELECT)
     .ilike("slug", `${safe}%`)
     .limit(8);
   if (rows?.length) {
@@ -323,7 +392,63 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
       rows.find((r) => s((r as Row).slug) === safe) ??
       rows.find((r) => s((r as Row).slug).startsWith(`${safe}-`)) ??
       null;
-    if (best) return toProduct(best as Row);
+    if (best) return hydrateProduct(best as Row);
   }
+
+  // Title-slugify match for older rows without stable slug routing
+  const want = safe.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const { data: titled } = await supabase
+    .from("products")
+    .select(PRODUCT_SELECT)
+    .limit(80);
+  const hit = (titled ?? []).find((r) => {
+    const title = s((r as Row).title)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    return title === want || s((r as Row).slug).toLowerCase() === want;
+  });
+  if (hit) return hydrateProduct(hit as Row);
   return null;
+}
+
+/** Related live products (same business first, then recent). Never mock. */
+export async function getRelatedProducts(
+  product: Product,
+  limit = 4,
+): Promise<Product[]> {
+  if (!supabase) return [];
+  const exclude = product.dbId || product.id;
+  let rows: Row[] = [];
+
+  if (product.businessId) {
+    const { data } = await supabase
+      .from("products")
+      .select(PRODUCT_SELECT)
+      .eq("business_id", product.businessId)
+      .neq("id", exclude)
+      .order("updated_at", { ascending: false })
+      .limit(limit);
+    rows = (data ?? []) as Row[];
+  }
+
+  if (rows.length < limit) {
+    const { data } = await supabase
+      .from("products")
+      .select(PRODUCT_SELECT)
+      .neq("id", exclude)
+      .order("updated_at", { ascending: false })
+      .limit(limit * 2);
+    const more = ((data ?? []) as Row[]).filter(
+      (r) => !rows.some((x) => s(x.id) === s(r.id)),
+    );
+    rows = [...rows, ...more].slice(0, limit);
+  }
+
+  const out: Product[] = [];
+  for (const r of rows.slice(0, limit)) {
+    const media = await loadProductMedia(s(r.id));
+    out.push(toProduct(r, { media }));
+  }
+  return out;
 }

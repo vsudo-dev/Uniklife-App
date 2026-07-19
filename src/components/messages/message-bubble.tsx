@@ -218,6 +218,8 @@ export function MessageBubble({ m, convId }: { m: ChatMessage; convId?: string }
     );
   }
 
+  const isVoice = m.kind === "text" && !!m.audioUrl;
+
   return (
     <div
       className={cn(
@@ -228,7 +230,29 @@ export function MessageBubble({ m, convId }: { m: ChatMessage; convId?: string }
         m.status === "failed" && mine && "ring-1 ring-danger/50",
       )}
     >
-      <p className="whitespace-pre-wrap break-words">{m.text}</p>
+      {isVoice ? (
+        <div className="flex min-w-[12rem] flex-col gap-1.5">
+          <audio
+            controls
+            preload="metadata"
+            src={m.audioUrl}
+            className="h-9 w-full max-w-[16rem]"
+          />
+          {m.durationSec ? (
+            <span
+              className={cn(
+                "text-[10px] font-semibold",
+                mine ? "text-white/70" : "text-ink-3",
+              )}
+            >
+              {Math.floor(m.durationSec / 60)}:
+              {String(m.durationSec % 60).padStart(2, "0")}
+            </span>
+          ) : null}
+        </div>
+      ) : (
+        <p className="whitespace-pre-wrap break-words">{m.text}</p>
+      )}
       <span
         className={cn(
           "mt-1 flex items-center justify-end gap-1 text-[10px] tabular-nums",
@@ -247,9 +271,22 @@ export function MessageBubble({ m, convId }: { m: ChatMessage; convId?: string }
         ) : (
           m.time
         )}
-        {mine && m.status === "sending" && <Clock className="size-3 opacity-80" />}
-        {mine && m.status === "sent" && <CheckCheck className="size-3 opacity-90" />}
-        {mine && !m.status && <Check className="size-3 opacity-80" />}
+        {/* WhatsApp-style ticks: clock → single → double → blue double when read */}
+        {mine && m.status === "sending" && (
+          <Clock className="size-3 opacity-80" />
+        )}
+        {mine && (m.status === "sent" || m.status === "delivered") && (
+          <CheckCheck className="size-3.5 opacity-80" strokeWidth={2.2} />
+        )}
+        {mine && m.status === "read" && (
+          <CheckCheck
+            className="size-3.5 text-sky-300"
+            strokeWidth={2.4}
+          />
+        )}
+        {mine && !m.status && (
+          <Check className="size-3 opacity-80" strokeWidth={2.2} />
+        )}
       </span>
     </div>
   );

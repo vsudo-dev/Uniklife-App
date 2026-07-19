@@ -35,19 +35,27 @@ export function OtpRow({ onComplete, invalid }: { onComplete: (code: string) => 
   }
 
   return (
-    <div className="flex justify-between gap-2" onPaste={paste}>
+    <div
+      className="ub-otp-row flex w-full justify-between gap-1.5 sm:gap-2"
+      onPaste={paste}
+      role="group"
+      aria-label="One-time code"
+    >
       {vals.map((v, i) => (
         <input
           key={i}
-          ref={(el) => { refs.current[i] = el; }}
+          ref={(el) => {
+            refs.current[i] = el;
+          }}
           value={v}
           onChange={(e) => change(i, e.target.value)}
           onKeyDown={(e) => key(i, e)}
           inputMode="numeric"
           autoComplete={i === 0 ? "one-time-code" : "off"}
           aria-label={`Digit ${i + 1}`}
+          aria-invalid={invalid || undefined}
           className={cn(
-            "size-12 rounded-xl border bg-card text-center text-lg font-extrabold outline-none transition",
+            "ub-otp-cell size-11 min-w-0 flex-1 rounded-xl border bg-card text-center text-base font-extrabold outline-none transition sm:size-12 sm:flex-none sm:text-lg",
             "focus-visible:outline-none focus:border-brand/60 focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--brand)_16%,transparent)]",
             invalid ? "border-danger" : v ? "border-brand bg-brand/5" : "border-line",
           )}

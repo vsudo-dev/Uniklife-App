@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   CalendarClock,
@@ -13,6 +13,8 @@ import {
   Receipt,
   Send,
   Smile,
+  Square,
+  X,
 } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import {
@@ -24,8 +26,10 @@ import {
   sendMessage,
   sendProductCard,
   sendQuotation,
+  toast,
   useStore,
 } from "@/lib/store";
+import { uploadChatAudio } from "@/lib/chat";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -35,76 +39,240 @@ type Props = {
   autoFocus?: boolean;
 };
 
+const EMOJI_PACK = [
+  "😀", "😁", "😂", "🤣", "😊", "😍", "🥰", "😘", "😎", "🤗",
+  "👍", "👎", "👏", "🙌", "🙏", "💪", "🔥", "✨", "💯", "🎉",
+  "❤️", "💙", "💚", "💛", "🧡", "💜", "🤝", "✅", "❌", "⚡",
+  "📦", "💼", "📈", "💬", "📞", "📍", "🧾", "📎", "🗓️", "🚀",
+];
+
 export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
   const [draft, setDraft] = useState("");
   const [attach, setAttach] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [recSecs, setRecSecs] = useState(0);
+  const [uploadingAudio, setUploadingAudio] = useState(false);
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  const mediaRec = useRef<MediaRecorder | null>(null);
+  const chunks = useRef<Blob[]>([]);
+  const timer = useRef<number | null>(null);
+  const authUser = useStore((s) => s.authUser);
+
+  useEffect(() => {
+    return () => {
+      if (timer.current) window.clearInterval(timer.current);
+      mediaRec.current?.stream.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  function insertEmoji(e: string) {
+    setDraft((d) => d + e);
+    setEmojiOpen(false);
+    requestAnimationFrame(() => taRef.current?.focus());
+  }
 
   function send() {
-    if (!draft.trim() || !convId) return;
+    if ((!draft.trim() && !uploadingAudio) || !convId) return;
     const text = draft;
     setDraft("");
+    setEmojiOpen(false);
     sendMessage(text, convId);
   }
 
-  const canSend = !!draft.trim();
+  async function startRecording() {
+    if (recording || uploadingAudio) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/webm")
+          ? "audio/webm"
+          : "";
+      const rec = mime
+        ? new MediaRecorder(stream, { mimeType: mime })
+        : new MediaRecorder(stream);
+      chunks.current = [];
+      rec.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunks.current.push(ev.data);
+      };
+      rec.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        void finalizeRecording(rec.mimeType || "audio/webm");
+      };
+      mediaRec.current = rec;
+      rec.start(200);
+      setRecording(true);
+      setRecSecs(0);
+      if (timer.current) window.clearInterval(timer.current);
+      timer.current = window.setInterval(() => setRecSecs((s) => s + 1), 1000);
+    } catch {
+      toast("Microphone permission needed for voice notes", "danger");
+    }
+  }
+
+  function stopRecording(cancel = false) {
+    if (!recording) return;
+    if (timer.current) {
+      window.clearInterval(timer.current);
+      timer.current = null;
+    }
+    setRecording(false);
+    if (cancel) {
+      mediaRec.current?.stream.getTracks().forEach((t) => t.stop());
+      mediaRec.current = null;
+      chunks.current = [];
+      return;
+    }
+    mediaRec.current?.stop();
+  }
+
+  async function finalizeRecording(mimeType: string) {
+    const blob = new Blob(chunks.current, { type: mimeType });
+    chunks.current = [];
+    mediaRec.current = null;
+    if (blob.size < 800) {
+      toast("Recording too short", "info");
+      return;
+    }
+    if (!authUser?.id) {
+      toast("Sign in to send voice notes", "info");
+      return;
+    }
+    setUploadingAudio(true);
+    const res = await uploadChatAudio(blob, authUser.id);
+    setUploadingAudio(false);
+    if (res.error || !res.url) {
+      toast(res.error || "Could not upload voice note", "danger");
+      return;
+    }
+    sendMessage("Voice message", convId, {
+      audioUrl: res.url,
+      durationSec: recSecs || 1,
+    });
+    setRecSecs(0);
+  }
+
+  const canSend = !!draft.trim() && !recording && !uploadingAudio;
 
   return (
     <>
       <div
         className={cn(
-          "flex shrink-0 items-end gap-1.5 border-t border-line/80 bg-card/90 p-2.5 backdrop-blur-xl sm:gap-2 sm:p-3",
+          "relative flex shrink-0 items-end gap-1.5 border-t border-line/80 bg-card/90 p-2.5 backdrop-blur-xl sm:gap-2 sm:p-3",
           className,
         )}
       >
         <button
           type="button"
-          onClick={() => setAttach(true)}
+          onClick={() => {
+            setAttach(true);
+            setEmojiOpen(false);
+          }}
           className={cn(
             "flex size-10 shrink-0 items-center justify-center rounded-[12px]",
             "text-ink-2 transition hover:bg-card-2 hover:text-ink",
           )}
           aria-label="Attach business content"
+          disabled={recording}
         >
           <Paperclip className="size-[18px]" strokeWidth={1.9} />
         </button>
 
         <div className="relative min-w-0 flex-1">
-          <textarea
-            rows={1}
-            className={cn(
-              "input max-h-28 min-h-10 w-full resize-none rounded-[14px] border-line bg-card-2/50 py-2.5 pr-10 text-[14px] leading-snug shadow-soft",
-              "placeholder:text-ink-3 focus:bg-card",
-              compact && "min-h-9 rounded-[12px] py-2 text-[13px]",
-            )}
-            placeholder="Write a message…"
-            value={draft}
-            autoFocus={autoFocus}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                send();
-              }
-            }}
-          />
-          <button
-            type="button"
-            className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1 text-ink-3 transition hover:bg-card-2 hover:text-ink"
-            aria-label="Emoji"
-          >
-            <Smile className="size-4" strokeWidth={1.9} />
-          </button>
+          {recording ? (
+            <div className="flex min-h-10 items-center gap-2 rounded-[14px] border border-danger/30 bg-danger/5 px-3 py-2.5">
+              <span className="size-2 animate-pulse rounded-full bg-danger" />
+              <span className="text-[13px] font-bold text-danger">
+                Recording {Math.floor(recSecs / 60)}:
+                {String(recSecs % 60).padStart(2, "0")}
+              </span>
+              <button
+                type="button"
+                onClick={() => stopRecording(true)}
+                className="ml-auto rounded-lg p-1 text-ink-3 hover:bg-card-2"
+                aria-label="Cancel recording"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+          ) : (
+            <textarea
+              ref={taRef}
+              rows={1}
+              className={cn(
+                "input max-h-28 min-h-10 w-full resize-none rounded-[14px] border-line bg-card-2/50 py-2.5 pr-10 text-[14px] leading-snug shadow-soft",
+                "placeholder:text-ink-3 focus:bg-card",
+                compact && "min-h-9 rounded-[12px] py-2 text-[13px]",
+              )}
+              placeholder="Write a message…"
+              value={draft}
+              autoFocus={autoFocus}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  send();
+                }
+              }}
+            />
+          )}
+          {!recording ? (
+            <button
+              type="button"
+              onClick={() => setEmojiOpen((v) => !v)}
+              className={cn(
+                "absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1 transition hover:bg-card-2",
+                emojiOpen ? "text-brand" : "text-ink-3 hover:text-ink",
+              )}
+              aria-label="Emoji"
+              aria-expanded={emojiOpen}
+            >
+              <Smile className="size-4" strokeWidth={1.9} />
+            </button>
+          ) : null}
+
+          {emojiOpen ? (
+            <div className="absolute right-0 bottom-[calc(100%+6px)] z-30 w-[min(100vw-2rem,17rem)] rounded-2xl border border-line bg-card p-2 shadow-lift">
+              <div className="grid grid-cols-8 gap-0.5">
+                {EMOJI_PACK.map((em) => (
+                  <button
+                    key={em}
+                    type="button"
+                    className="flex size-8 items-center justify-center rounded-lg text-lg transition hover:bg-card-2"
+                    onClick={() => insertEmoji(em)}
+                  >
+                    {em}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
 
-        {!compact && (
+        {!compact && !canSend ? (
           <button
             type="button"
-            className="hidden size-10 shrink-0 items-center justify-center rounded-[12px] text-ink-2 transition hover:bg-card-2 hover:text-ink sm:flex"
-            aria-label="Voice note"
+            onClick={() =>
+              recording ? stopRecording(false) : void startRecording()
+            }
+            disabled={uploadingAudio}
+            className={cn(
+              "flex size-10 shrink-0 items-center justify-center rounded-[12px] transition",
+              recording
+                ? "bg-danger text-white"
+                : "text-ink-2 hover:bg-card-2 hover:text-ink",
+              uploadingAudio && "opacity-50",
+            )}
+            aria-label={recording ? "Stop and send voice note" : "Voice note"}
           >
-            <Mic className="size-[18px]" strokeWidth={1.9} />
+            {recording ? (
+              <Square className="size-3.5 fill-current" />
+            ) : (
+              <Mic className="size-[18px]" strokeWidth={1.9} />
+            )}
           </button>
-        )}
+        ) : null}
 
         <button
           type="button"
@@ -144,6 +312,7 @@ function AttachMenu({
   const profile = useStore((s) => s.userProfile);
   const business = useStore((s) => s.userBusiness);
   const products = useStore((s) => s.products);
+  const busy = useRef(false);
 
   const company = business.name?.trim() || profile.company?.trim() || "My business";
   const city = business.city?.trim() || profile.city?.trim() || "";
@@ -151,16 +320,22 @@ function AttachMenu({
     (p) => p.seller === business.name || p.seller === profile.company,
   );
 
-  const items: { label: string; hint: string; icon: LucideIcon; cls: string; run: () => void }[] = [
+  const items: {
+    label: string;
+    hint: string;
+    icon: LucideIcon;
+    cls: string;
+    run: () => void;
+  }[] = [
     {
       label: "Product",
-      hint: firstProduct ? "Share from your catalogue" : "Add products in marketplace first",
+      hint: firstProduct
+        ? "Share from your catalogue"
+        : "Add products in marketplace first",
       icon: Package,
       cls: "bg-market/10 text-market",
       run: () => {
-        if (!firstProduct) {
-          return;
-        }
+        if (!firstProduct) return;
         sendProductCard(
           {
             title: firstProduct.title,
@@ -243,7 +418,12 @@ function AttachMenu({
   ];
 
   return (
-    <Modal open={open} onClose={onClose} title="Share into this chat" sub="Turn the conversation into business">
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Share into this chat"
+      sub="Turn the conversation into business"
+    >
       <div className="grid grid-cols-2 gap-2">
         {items.map((a) => {
           const Icon = a.icon;
@@ -252,21 +432,36 @@ function AttachMenu({
               key={a.label}
               type="button"
               onClick={() => {
+                // Guard double-tap — attach once only
+                if (busy.current) return;
+                busy.current = true;
                 selectConversation(convId);
                 a.run();
                 onClose();
+                window.setTimeout(() => {
+                  busy.current = false;
+                }, 600);
               }}
               className={cn(
                 "flex items-center gap-3 rounded-[14px] border border-line bg-card p-3 text-left",
                 "shadow-soft transition hover:border-line-strong hover:bg-card-2/60",
               )}
             >
-              <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-[12px]", a.cls)}>
+              <span
+                className={cn(
+                  "flex size-10 shrink-0 items-center justify-center rounded-[12px]",
+                  a.cls,
+                )}
+              >
                 <Icon className="size-[18px]" strokeWidth={1.9} />
               </span>
               <span className="min-w-0">
-                <span className="block text-[13px] leading-tight font-semibold tracking-tight">{a.label}</span>
-                <span className="mt-0.5 block truncate text-[11px] text-ink-3">{a.hint}</span>
+                <span className="block text-[13px] leading-tight font-semibold tracking-tight">
+                  {a.label}
+                </span>
+                <span className="mt-0.5 block truncate text-[11px] text-ink-3">
+                  {a.hint}
+                </span>
               </span>
             </button>
           );

@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 /**
  * Shared auth card
  * · Phone / PWA: elevated “sheet” card (rounded-3xl, soft ring, denser type)
- * · Desktop: flat form column (no card chrome)
+ * · Desktop: flat form column (no card chrome) with product-density rhythm
  */
 export function AuthCard({
   title,
@@ -32,12 +32,12 @@ export function AuthCard({
         embedded
           ? "relative flex min-h-0 flex-1 flex-col"
           : cn(
-              /* Mobile / tablet sheet */
-              "ub-auth-card relative flex min-h-0 flex-1 flex-col",
-              "rounded-[28px] border border-line/80 bg-card/95 p-5 shadow-lift backdrop-blur-xl",
-              "ring-1 ring-black/[0.03] dark:ring-white/[0.06]",
-              "sm:rounded-[32px] sm:p-7",
-              /* Desktop: dissolve into column */
+              /* Mobile sheet */
+              "ub-auth-card relative flex w-full flex-col",
+              "rounded-[26px] border border-white/60 bg-white/80 p-[1.15rem] shadow-soft backdrop-blur-[18px]",
+              "ring-1 ring-black/[0.04] dark:border-white/[0.08] dark:bg-card/80 dark:ring-white/[0.06]",
+              "sm:rounded-[28px] sm:p-6",
+              /* Desktop: sits on frosted panel wash — no separate card chrome */
               "lg:flex-none lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:ring-0 lg:backdrop-blur-none",
             ),
         className,
@@ -46,10 +46,10 @@ export function AuthCard({
       {!embedded && (
         <Link
           href="/login"
-          className="mb-6 hidden rounded-xl transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none lg:inline-flex"
+          className="ub-auth-logo mb-7 hidden rounded-xl transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none lg:inline-flex"
           aria-label="Unikbiz"
         >
-          <Logo size={36} />
+          <Logo size={38} />
         </Link>
       )}
 
@@ -61,17 +61,17 @@ export function AuthCard({
         )}
       >
         {eyebrow && !embedded ? (
-          <p className="mb-2 text-[11px] font-bold tracking-[0.06em] text-brand uppercase">
+          <p className="ub-auth-eyebrow mb-2 text-[11px] font-bold tracking-[0.08em] text-brand uppercase">
             {eyebrow}
           </p>
         ) : null}
 
         <h1
           className={cn(
-            "font-extrabold leading-[1.15] tracking-[-0.035em] text-ink",
+            "ub-auth-title font-extrabold leading-[1.12] tracking-[-0.038em] text-ink",
             embedded
               ? "text-[1.2rem] sm:text-[1.3rem]"
-              : "text-[1.5rem] sm:text-[1.625rem] lg:text-[1.5rem] lg:font-bold",
+              : "text-[1.35rem] sm:text-[1.5rem] lg:text-[1.65rem] lg:tracking-[-0.04em]",
           )}
         >
           {title}
@@ -79,10 +79,10 @@ export function AuthCard({
         {sub ? (
           <p
             className={cn(
-              "leading-relaxed text-ink-2",
+              "ub-auth-sub leading-relaxed text-ink-2",
               embedded
                 ? "mt-1.5 max-w-[40ch] text-[13px]"
-                : "mt-2 max-w-[36ch] text-[13.5px] sm:text-[14px]",
+                : "mt-1.5 max-w-[38ch] text-[13px] sm:text-[13.5px] lg:mt-2 lg:text-[14px] lg:leading-[1.55]",
             )}
           >
             {sub}
@@ -91,13 +91,17 @@ export function AuthCard({
       </header>
 
       {headerExtra ? (
-        <div className={cn("shrink-0", embedded ? "mt-3.5" : "mt-5")}>{headerExtra}</div>
+        <div className={cn("shrink-0", embedded ? "mt-3.5" : "mt-5 lg:mt-6")}>{headerExtra}</div>
       ) : null}
 
       <div
         className={cn(
-          "ub-auth-card-body min-h-0 flex-1",
-          embedded ? (headerExtra ? "mt-3.5" : "mt-4") : headerExtra ? "mt-5" : "mt-6",
+          "ub-auth-card-body",
+          embedded
+            ? cn("min-h-0 flex-1", headerExtra ? "mt-3.5" : "mt-4")
+            : headerExtra
+              ? "mt-4 sm:mt-5"
+              : "mt-4 sm:mt-5 lg:mt-6",
         )}
       >
         {children}
@@ -107,20 +111,26 @@ export function AuthCard({
 }
 
 export function AuthFooter() {
+  const links = [
+    { label: "Terms", href: "/content/legal/terms" },
+    { label: "Privacy", href: "/content/legal/privacy" },
+    { label: "Support", href: "/content/help/getting-started" },
+  ] as const;
+
   return (
-    <div className="ub-auth-footer mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 px-1 text-[11px] text-ink-3 sm:mt-6 sm:text-[12px] lg:mt-8">
+    <div className="ub-auth-footer mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 px-1 text-[11px] text-ink-3 sm:mt-5 sm:text-[12px] lg:mt-8">
       <span className="font-medium">© 2026 Unikbiz</span>
       <span className="hidden text-line sm:inline" aria-hidden>
         ·
       </span>
-      {["Terms", "Privacy", "Support"].map((l) => (
-        <button
-          key={l}
-          type="button"
-          className="cursor-pointer font-medium transition hover:text-ink focus-visible:text-ink focus-visible:outline-none"
+      {links.map((l) => (
+        <Link
+          key={l.label}
+          href={l.href}
+          className="cursor-pointer font-medium transition hover:text-ink focus-visible:text-ink focus-visible:outline-none focus-visible:underline"
         >
-          {l}
-        </button>
+          {l.label}
+        </Link>
       ))}
     </div>
   );

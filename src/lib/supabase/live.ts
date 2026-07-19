@@ -129,13 +129,25 @@ function mapBusinesses(rows: Row[]): Business[] {
   });
 }
 
-function mapProducts(rows: Row[], sellerNames: Map<string, string>): Product[] {
+function mapProducts(
+  rows: Row[],
+  sellerNames: Map<string, string>,
+  mediaByProduct?: Map<string, { url: string; kind: string; label?: string; id?: string }[]>,
+): Product[] {
   return rows.map((r, i) => {
+    const id = s(r.id);
+    const slug = s(r.slug) || id;
+    const media = (mediaByProduct?.get(id) ?? []).filter((m) => m.url);
+    const imageUrls = media
+      .filter((m) => !m.kind || m.kind === "image" || m.kind === "photo")
+      .map((m) => m.url);
     return {
-      id: s(r.id), // real Postgres uuid
-      dbId: s(r.id), // enquiry writes key off dbId on every Product shape
+      id, // real Postgres uuid for store compare/keys
+      dbId: id,
+      slug,
       title: s(r.title),
-      price: rupees(n(r.price)),
+      description: s(r.description) || undefined,
+      price: n(r.price) > 0 ? rupees(n(r.price)) : "On quote",
       unit: s(r.unit),
       moq: s(r.moq),
       seller: sellerNames.get(s(r.business_id)) || "Seller",
@@ -144,6 +156,16 @@ function mapProducts(rows: Row[], sellerNames: Map<string, string>): Product[] {
       response: s(r.response_time) || "—",
       grad: GRADS[i % GRADS.length],
       icon: (s(r.icon) || "box") as Product["icon"],
+      imageUrls: imageUrls.length ? imageUrls : undefined,
+      media: media.length
+        ? media.map((m, mi) => ({
+            id: m.id || `${id}-m${mi}`,
+            kind: m.kind || "image",
+            url: m.url,
+            label: m.label,
+          }))
+        : undefined,
+      businessId: s(r.business_id) || undefined,
     };
   });
 }
@@ -778,7 +800,35 @@ async function doRefetchAll(): Promise<boolean> {
       }
       patch.businesses = list;
     }
-    if (!products.error) patch.products = mapProducts(products.data ?? [], sellers);
+    if (!products.error) {
+      const prodRows = (products.data ?? []) as Row[];
+      const prodIds = prodRows.map((r) => s(r.id)).filter(Boolean);
+      const mediaByProduct = new Map<
+        string,
+        { url: string; kind: string; label?: string; id?: string }[]
+      >();
+      if (prodIds.length) {
+        const { data: mediaRows } = await sb
+          .from("product_media")
+          .select("id, product_id, url, kind, label, position")
+          .in("product_id", prodIds)
+          .order("position", { ascending: true });
+        for (const m of (mediaRows ?? []) as Row[]) {
+          const pid = s(m.product_id);
+          const url = s(m.url);
+          if (!pid || !url) continue;
+          const list = mediaByProduct.get(pid) ?? [];
+          list.push({
+            id: s(m.id) || undefined,
+            url,
+            kind: s(m.kind, "image") || "image",
+            label: s(m.label) || undefined,
+          });
+          mediaByProduct.set(pid, list);
+        }
+      }
+      patch.products = mapProducts(prodRows, sellers, mediaByProduct);
+    }
     if (!communities.error) {
       const mapped = mapCommunities(communities.data ?? []);
       // Stamp membership so UI works even before joined map merges

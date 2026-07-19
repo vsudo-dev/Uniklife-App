@@ -1,48 +1,51 @@
-/* Full-page animated backdrop for the auth experience. Spans BOTH panels so the
-   right side reads as part of one continuous scene (a soft shade blends the
-   seam in the layout). Pure CSS — GPU transforms/opacity only. */
+/**
+ * Full-page auth atmosphere — continuous canvas (Linear / Stripe / Apple).
+ * Three soft radial glows + low-opacity dot field. Seam dissolve is separate.
+ */
 export function AuthBackdrop() {
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-      {/* gradient mesh */}
-      <div className="absolute inset-0 bg-gradient-to-br from-brand/14 via-transparent to-ai/12" />
-      <div className="absolute inset-0 bg-gradient-to-t from-bg/40 via-transparent to-transparent lg:from-transparent" />
+    <div aria-hidden className="ub-auth-backdrop pointer-events-none absolute inset-0 overflow-hidden">
+      {/* Base off-white lift */}
+      <div className="absolute inset-0 bg-gradient-to-br from-[#FCFCFD] via-[#F8FAFC] to-white dark:from-bg dark:via-bg dark:to-card" />
 
-      <div className="animate-drift absolute -top-32 -left-24 size-[min(520px,80vw)] rounded-full bg-brand/20 blur-3xl" />
-      <div
-        className="animate-drift absolute top-1/4 left-[38%] size-[min(420px,70vw)] rounded-full bg-ai/18 blur-3xl"
-        style={{ animationDelay: "-5s" }}
-      />
-      <div
-        className="animate-drift absolute -bottom-40 left-[12%] size-[min(520px,75vw)] rounded-full bg-analytics/15 blur-3xl"
-        style={{ animationDelay: "-9s" }}
-      />
-      <div
-        className="animate-drift absolute -right-32 top-[8%] size-[min(420px,65vw)] rounded-full bg-events/10 blur-3xl"
-        style={{ animationDelay: "-12s" }}
-      />
+      {/* Soft brand wash — never a hard panel fill */}
+      <div className="absolute inset-0 bg-gradient-to-br from-brand/[0.07] via-transparent to-ai/[0.05]" />
 
-      {/* rotating conic glow — desktop emphasis near the map */}
+      {/* Three overlapping ambient radials (blue · purple · white fog) */}
       <div
-        className="animate-spin-slow absolute top-[22%] left-[18%] size-[min(640px,90vw)] rounded-full opacity-20 lg:opacity-25"
+        className="absolute inset-0"
         style={{
-          background:
-            "conic-gradient(from 0deg, transparent, rgba(37,99,235,0.14), transparent 30%, rgba(124,58,237,0.12), transparent 65%)",
+          background: [
+            "radial-gradient(ellipse 55% 50% at 28% 42%, color-mix(in srgb, var(--brand) 16%, transparent) 0%, transparent 68%)",
+            "radial-gradient(ellipse 48% 45% at 52% 38%, color-mix(in srgb, #7c3aed 12%, transparent) 0%, transparent 65%)",
+            "radial-gradient(ellipse 50% 55% at 72% 48%, color-mix(in srgb, var(--card) 70%, transparent) 0%, transparent 70%)",
+          ].join(", "),
         }}
       />
 
-      {/* dot grid — city lights */}
+      {/* Extra soft blue near the desktop join */}
       <div
-        className="absolute inset-0 opacity-[0.14] [mask-image:radial-gradient(ellipse_70%_65%_at_40%_45%,black,transparent)] lg:opacity-[0.16]"
+        className="absolute top-[12%] left-[54%] hidden size-[min(520px,46vw)] -translate-x-1/2 rounded-full bg-brand/[0.08] blur-[72px] lg:block"
+      />
+      <div
+        className="absolute top-[22%] left-[48%] hidden size-[min(420px,36vw)] -translate-x-1/2 rounded-full bg-ai/[0.07] blur-[64px] lg:block"
+      />
+      <div
+        className="absolute top-[8%] right-[8%] hidden size-[min(380px,30vw)] rounded-full bg-white/50 blur-[80px] dark:bg-card/40 lg:block"
+      />
+
+      {/* Dot grid ~18% — city lights, soft mask */}
+      <div
+        className="absolute inset-0 opacity-[0.18] [mask-image:radial-gradient(ellipse_72%_68%_at_34%_44%,black,transparent)]"
         style={{
           backgroundImage: "radial-gradient(currentColor 1px, transparent 1px)",
-          backgroundSize: "24px 24px",
+          backgroundSize: "26px 26px",
           color: "var(--color-brand, #2563EB)",
         }}
       />
 
-      {/* cinematic light sweep */}
-      <div className="animate-sweep absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/[0.05] to-transparent" />
+      {/* Gentle top/bottom vignette */}
+      <div className="absolute inset-0 bg-gradient-to-t from-[#FCFCFD]/80 via-transparent to-white/40 dark:from-bg/50 dark:to-transparent" />
     </div>
   );
 }

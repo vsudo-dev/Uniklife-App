@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { isGuestAllowedPath, safeNextPath } from "@/lib/business-mode";
 import { supabase } from "@/lib/supabase/client";
@@ -14,25 +14,30 @@ function loginWithReturn(path: string, search: string) {
  * Login required for private app areas.
  *
  * Guests may only open Explore, Marketplace, Pricing, and shareable
- * entity deep links (post / product / business / content / invite).
- * All other (app) routes require a live Supabase session — after logout
- * they hard-redirect to login and never re-render private UI.
+ * entity deep links. All other (app) routes require a live Supabase session.
+ *
+ * Critical: never flip `authed` back to `null` once proven true — that
+ * unmounted the entire app shell and caused pages (e.g. /businesses) to
+ * remount and flicker loading forever when searchParams/router deps churned.
  */
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname() || "/home";
   const searchParams = useSearchParams();
+  // Stable string — not the searchParams object (new ref every render in some Next versions)
+  const searchKey = searchParams?.toString() ?? "";
   const guestOk = isGuestAllowedPath(pathname);
   const [authed, setAuthed] = useState<boolean | null>(guestOk ? true : null);
+  const authedRef = useRef(authed);
+  authedRef.current = authed;
 
   useEffect(() => {
     let active = true;
-    const search = searchParams?.toString() ? `?${searchParams.toString()}` : "";
+    const search = searchKey ? `?${searchKey}` : "";
 
     // Guest browse routes — always allow (session optional)
     if (guestOk) {
       setAuthed(true);
-      // Still clear identity on SIGNED_OUT so chrome doesn't keep "me"
       if (!supabase) return;
       const { data: sub } = supabase.auth.onAuthStateChange((event) => {
         if (!active) return;
@@ -53,9 +58,10 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    setAuthed(null);
+    // Do NOT setAuthed(null) here when already true — that unmounts children
+    // and restarts every page's local loading state (flicker loop).
 
-    supabase.auth.getSession().then(({ data }) => {
+    void supabase.auth.getSession().then(({ data }) => {
       if (!active) return;
       const ok = !!data.session?.user;
       setAuthed(ok);
@@ -71,19 +77,28 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         setAuthed(true);
         return;
       }
-      // SIGNED_OUT or missing session on a private page
-      setAuthed(false);
-      void import("@/lib/store").then((m) => m.clearSessionIdentity()).catch(() => {});
-      router.replace(loginWithReturn(pathname, search));
+      // Only hard-fail on real sign-out / missing session after initial events.
+      // TOKEN_REFRESHED always carries a session when healthy.
+      if (event === "SIGNED_OUT") {
+        setAuthed(false);
+        void import("@/lib/store").then((m) => m.clearSessionIdentity()).catch(() => {});
+        router.replace(loginWithReturn(pathname, search));
+        return;
+      }
+      if (!session && authedRef.current !== true) {
+        setAuthed(false);
+        void import("@/lib/store").then((m) => m.clearSessionIdentity()).catch(() => {});
+        router.replace(loginWithReturn(pathname, search));
+      }
     });
 
     return () => {
       active = false;
       sub.subscription.unsubscribe();
     };
-  }, [router, pathname, searchParams, guestOk]);
+  }, [router, pathname, searchKey, guestOk]);
 
-  // Private route: block paint until session proven
+  // Private route: block paint until session proven (first visit only)
   if (!guestOk && authed !== true) {
     return (
       <div className="grid min-h-dvh place-items-center bg-bg text-sm text-ink-3">
