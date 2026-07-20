@@ -104,14 +104,19 @@ export function CompareBar() {
 
 function CompareTable({ items }: { items: Product[] }) {
   const rows: [string, (p: Product) => string][] = [
-    ["Price", (p) => `${p.price}${p.unit}`],
-    ["MOQ", (p) => p.moq.replace("MOQ ", "")],
-    ["Rating", (p) => `${p.rating}★`],
-    ["Response", (p) => p.response],
-    ["Seller", (p) => p.seller],
-    ["Location", (p) => p.city],
+    // Separator matters: `${price}${unit}` ran together as "₹12,3661".
+    ["Price", (p) => (p.unit ? `${p.price} · ${p.unit}` : p.price)],
+    ["MOQ", (p) => p.moq.replace("MOQ ", "") || "—"],
+    // Unrated products showed a misleading "0★"; blanks now read as "—".
+    ["Rating", (p) => (p.rating > 0 ? `${p.rating}★` : "Not rated")],
+    ["Response", (p) => p.response || "—"],
+    ["Seller", (p) => p.seller || "—"],
+    ["Location", (p) => p.city || "—"],
   ];
   const best = items.reduce((a, b) => (b.rating > a.rating ? b : a), items[0]);
+  /* Only claim a winner when something actually separates them — with every
+     product unrated the old copy asserted "best rating" over a field of 0s. */
+  const hasRatings = items.some((p) => p.rating > 0);
 
   return (
     <div className="space-y-3">
@@ -133,7 +138,13 @@ function CompareTable({ items }: { items: Product[] }) {
               <tr key={label} className="border-t border-line">
                 <td className="p-2 font-semibold text-ink-3">{label}</td>
                 {items.map((p) => (
-                  <td key={p.id} className={cn("p-2 font-medium", p.id === best.id && label === "Rating" && "text-success")}>
+                  <td
+                    key={p.id}
+                    className={cn(
+                      "p-2 font-medium",
+                      hasRatings && p.id === best.id && label === "Rating" && "text-success",
+                    )}
+                  >
                     {fn(p)}
                   </td>
                 ))}
@@ -155,8 +166,18 @@ function CompareTable({ items }: { items: Product[] }) {
         <p className="flex items-start gap-1.5 text-xs leading-relaxed text-ink-2">
           <Sparkles className="mt-0.5 size-3.5 shrink-0 text-ai" />
           <span>
-            <span className="font-semibold text-ink">AI pick: {best.title}</span> — best rating and
-            response time for the price in your shortlist.
+            {hasRatings ? (
+              <>
+                <span className="font-semibold text-ink">AI pick: {best.title}</span> — best rating
+                and response time for the price in your shortlist.
+              </>
+            ) : (
+              <>
+                <span className="font-semibold text-ink">Nothing to separate these yet</span> — none
+                of your shortlist has ratings or reviews. Compare price and MOQ, or request a quote
+                from each seller.
+              </>
+            )}
           </span>
         </p>
       </div>
