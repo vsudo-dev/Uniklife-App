@@ -12,6 +12,10 @@ const DISMISS_KEY = "unikbiz_cms_banner_dismissed";
 /**
  * Home (and optional global) promo strip driven by published CMS banners
  * with meta.placement = "home".
+ *
+ * Dismiss is permanent (localStorage, keyed to the banner id) — once a user
+ * closes a given banner it never returns, even after refresh or reopening the
+ * tab. Publishing a NEW banner (new id) shows again, which is intended.
  */
 export function SiteBanner({ className }: { className?: string }) {
   const [banner, setBanner] = useState<CmsDocument | null>(null);
@@ -26,7 +30,14 @@ export function SiteBanner({ className }: { className?: string }) {
       setBanner(home);
       if (home) {
         try {
-          const id = sessionStorage.getItem(DISMISS_KEY);
+          // Permanent per-banner dismiss (was sessionStorage — reappeared on
+          // tab close). Migrate any legacy session flag over.
+          const legacy = window.sessionStorage.getItem(DISMISS_KEY);
+          if (legacy && !window.localStorage.getItem(DISMISS_KEY)) {
+            window.localStorage.setItem(DISMISS_KEY, legacy);
+            window.sessionStorage.removeItem(DISMISS_KEY);
+          }
+          const id = window.localStorage.getItem(DISMISS_KEY);
           setDismissed(id === home.id);
         } catch {
           setDismissed(false);
@@ -47,7 +58,7 @@ export function SiteBanner({ className }: { className?: string }) {
   function dismiss() {
     setDismissed(true);
     try {
-      sessionStorage.setItem(DISMISS_KEY, banner!.id);
+      window.localStorage.setItem(DISMISS_KEY, banner!.id);
     } catch {
       /* ignore */
     }
