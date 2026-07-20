@@ -45,7 +45,10 @@ export function Tabs({
                 <span
                   className={cn(
                     "ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums",
-                    isActive ? "bg-bg/25 text-bg" : "bg-card text-ink-3",
+                    /* The active tab is a light `--card` pill with `--ink` text,
+                       so `text-bg` rendered near-white-on-white — an invisible
+                       count in a grey blob. Track the tab's own foreground. */
+                    isActive ? "bg-ink/10 text-ink" : "bg-card text-ink-2",
                   )}
                 >
                   {t.badge > 99 ? "99+" : t.badge}
@@ -98,7 +101,7 @@ export function SegmentTabs<T extends string>({
               <span
                 className={cn(
                   "ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums",
-                  isActive ? "bg-bg/25 text-bg" : "bg-card-2 text-ink-3",
+                  isActive ? "bg-ink/10 text-ink" : "bg-card-2 text-ink-2",
                 )}
               >
                 {t.badge > 99 ? "99+" : t.badge}

@@ -124,7 +124,7 @@ export function UsernameField({
       <div className="relative">
         <span
           className={cn(
-            "pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3",
+            "pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-2",
             auth ? "text-[14px]" : "text-[13px]",
           )}
         >
@@ -150,7 +150,9 @@ export function UsernameField({
           }}
           placeholder={kind === "profile" ? "yourname" : "your-business"}
           className={cn(
-            auth ? "ub-auth-input pl-8 pr-10" : "input pl-8 pr-10",
+            /* `!` on the left pad: globals' `.input` sets padding-left:0.875rem
+               and wins over the utility, so the value rendered under the "@". */
+            auth ? "ub-auth-input pl-8! pr-10" : "input pl-8! pr-10!",
             status === "ok" && "border-success/40",
             status === "error" && "border-danger/40",
           )}
