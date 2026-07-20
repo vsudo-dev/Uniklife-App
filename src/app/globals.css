@@ -2923,18 +2923,19 @@ html.ub-standalone .ub-auth-card {
 }
 
 /* Soft top/bottom edge fade while a panel can scroll. */
+/* Bottom-only fade. The rail already starts below the top bar, so a top fade
+   just clipped the first card's rounded header (the Unik AI brief). Keep the
+   soft bottom edge as the "more below" scroll cue. */
 .scroll-panel-fade {
   mask-image: linear-gradient(
     to bottom,
-    transparent 0,
-    #000 10px,
+    #000 0,
     #000 calc(100% - 14px),
     transparent 100%
   );
   -webkit-mask-image: linear-gradient(
     to bottom,
-    transparent 0,
-    #000 10px,
+    #000 0,
     #000 calc(100% - 14px),
     transparent 100%
   );

@@ -59,7 +59,10 @@ export function RightRail() {
       aria-label="Insights"
     >
       {/* Only the insights stack scrolls — premium overlay scrollbar, soft edge fade */}
-      <div className="scroll-panel scroll-panel-nav scroll-panel-fade flex max-h-[calc(100dvh-3.5rem-1.5rem)] flex-col gap-3 pb-6">
+      {/* [&>*]:shrink-0 — without it the flex column squishes each card to fit
+          the max-height (the AI brief collapsed to ~48px and clipped its body);
+          keeping natural heights lets the panel scroll instead. */}
+      <div className="scroll-panel scroll-panel-nav scroll-panel-fade flex max-h-[calc(100dvh-3.5rem-1.5rem)] flex-col gap-3 pb-6 [&>*]:shrink-0">
         {/* AI brief — lead module */}
         <RailCard className="relative overflow-hidden border-ai/15 bg-gradient-to-br from-ai/[0.07] via-card to-brand/[0.04]">
           <div
