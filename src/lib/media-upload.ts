@@ -24,6 +24,8 @@ const IMAGE_TYPES = new Set([
   "image/heic",
   "image/heif",
   "image/avif",
+  // Rendered via <img> everywhere, so embedded scripts never execute.
+  "image/svg+xml",
 ]);
 const GIF_TYPES = new Set(["image/gif"]);
 const VIDEO_TYPES = new Set([
@@ -36,6 +38,7 @@ const VIDEO_TYPES = new Set([
 
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024; // 12 MB
 const MAX_VIDEO_BYTES = 80 * 1024 * 1024; // 80 MB
+const MAX_DOC_BYTES = 25 * 1024 * 1024; // 25 MB
 const MAX_FILES = 10;
 
 export function detectMediaKind(file: File): PostMediaItem["kind"] | null {
@@ -43,15 +46,21 @@ export function detectMediaKind(file: File): PostMediaItem["kind"] | null {
   if (GIF_TYPES.has(t) || file.name.toLowerCase().endsWith(".gif")) return "gif";
   if (IMAGE_TYPES.has(t) || t.startsWith("image/")) return "image";
   if (VIDEO_TYPES.has(t) || t.startsWith("video/")) return "video";
-  if (t === "application/pdf" || t.startsWith("application/")) return "doc";
+  if (t === "application/pdf" || t.startsWith("application/") || t.startsWith("text/"))
+    return "doc";
+  // Some Windows configs report empty mime for office files — go by extension.
+  if (!t && /\.(pdf|docx?|pptx?|xlsx?|csv|txt|md)$/i.test(file.name)) return "doc";
   return null;
 }
 
-export function acceptFor(kind: "image" | "video" | "gif" | "any"): string {
-  if (kind === "image") return "image/jpeg,image/png,image/webp,image/heic,image/avif";
+export function acceptFor(kind: "image" | "video" | "gif" | "doc" | "any"): string {
+  if (kind === "image")
+    return "image/jpeg,image/png,image/webp,image/heic,image/avif,image/svg+xml,.svg";
   if (kind === "gif") return "image/gif";
   if (kind === "video") return "video/mp4,video/webm,video/quicktime,.mp4,.mov,.webm";
-  return "image/*,video/*,.gif,.mp4,.mov,.webm,.png,.jpg,.jpeg,.webp";
+  if (kind === "doc")
+    return ".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt,.md,application/pdf";
+  return "image/*,video/*,.gif,.mp4,.mov,.webm,.png,.jpg,.jpeg,.webp,.svg,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt";
 }
 
 export function filesToDrafts(files: FileList | File[]): { drafts: LocalMediaDraft[]; errors: string[] } {
@@ -69,7 +78,8 @@ export function filesToDrafts(files: FileList | File[]): { drafts: LocalMediaDra
       errors.push(`Unsupported file: ${file.name}`);
       continue;
     }
-    const max = kind === "video" ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+    const max =
+      kind === "video" ? MAX_VIDEO_BYTES : kind === "doc" ? MAX_DOC_BYTES : MAX_IMAGE_BYTES;
     if (file.size > max) {
       errors.push(`${file.name} is too large (max ${Math.round(max / (1024 * 1024))} MB).`);
       continue;

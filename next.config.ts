@@ -35,8 +35,10 @@ const contentSecurityPolicy = [
   // Service worker + MapLibre spin up blob: workers.
   "worker-src 'self' blob:",
   "media-src 'self' https: blob:",
-  // Razorpay Standard Checkout renders its payment UI in an iframe.
-  "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
+  // Razorpay Standard Checkout renders its payment UI in an iframe. PDFs
+  // preview in iframes straight off Supabase storage; office docs render via
+  // the Microsoft Office web viewer.
+  `frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com ${SUPABASE_ORIGIN} https://view.officeapps.live.com`,
   "frame-ancestors 'self'",
   "base-uri 'self'",
   "form-action 'self'",

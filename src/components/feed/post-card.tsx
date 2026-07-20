@@ -10,6 +10,7 @@ import {
   CircleHelp,
   ClipboardList,
   Ellipsis,
+  FileText,
   Flag,
   Globe,
   Image as ImageIcon,
@@ -733,6 +734,18 @@ function PostMediaCarousel({
                       </span>
                     </span>
                   </>
+                ) : m.kind === "doc" ? (
+                  <span className="flex size-full flex-col items-center justify-center gap-2.5 bg-card-2 px-6">
+                    <span className="flex size-14 items-center justify-center rounded-2xl bg-card ring-1 ring-line">
+                      <FileText className="size-7 text-brand" />
+                    </span>
+                    <span className="max-w-full truncate text-[13px] font-bold text-ink">
+                      {m.label || fallbackLabel}
+                    </span>
+                    <span className="text-[11px] font-semibold tracking-wide text-ink-3 uppercase">
+                      {(m.label || "").split(".").pop() || "file"} · Tap to view
+                    </span>
+                  </span>
                 ) : (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img

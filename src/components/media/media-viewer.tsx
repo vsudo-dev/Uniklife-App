@@ -16,6 +16,7 @@ import {
   Share2,
   X,
 } from "lucide-react";
+import { FilePreview } from "@/components/media/file-preview";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import { ShareSheet } from "@/components/feed/share-sheet";
@@ -379,7 +380,11 @@ export function MediaViewer() {
       const objectUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = objectUrl;
-      a.download = `unikbiz-${cur.id || safeIndex}.${ext}`;
+      // Docs keep their real filename (label) so the extension survives.
+      a.download =
+        cur.kind === "doc" && /\.\w{2,5}$/.test(cur.label || "")
+          ? cur.label
+          : `unikbiz-${cur.id || safeIndex}.${ext}`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -586,6 +591,20 @@ export function MediaViewer() {
                     <span className="flex size-16 items-center justify-center rounded-full bg-black/45 text-white">
                       <Play className="size-7 fill-current" />
                     </span>
+                  </div>
+                ) : item.kind === "doc" && item.url ? (
+                  // Documents render in-app: pdf via the browser viewer, office
+                  // files via the Office web viewer, text inline. White stage —
+                  // documents are unreadable letterboxed on black.
+                  <div
+                    className="flex h-full max-h-[calc(100%-1rem)] w-full max-w-5xl items-center justify-center overflow-hidden rounded-xl bg-card sm:max-h-[calc(100%-2rem)]"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <FilePreview
+                      url={item.url}
+                      name={item.label || "Document"}
+                      onDownload={() => void downloadCurrent()}
+                    />
                   </div>
                 ) : item.kind === "doc" ? (
                   <div className="flex flex-col items-center gap-3 text-white/80">

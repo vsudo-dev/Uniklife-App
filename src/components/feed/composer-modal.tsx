@@ -11,6 +11,7 @@ import {
   CircleHelp,
   ClipboardList,
   FileImage,
+  FileText,
   Film,
   Globe,
   Image as ImageIcon,
@@ -147,6 +148,7 @@ export function ComposerModal() {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const gifInputRef = useRef<HTMLInputElement>(null);
+  const docInputRef = useRef<HTMLInputElement>(null);
   const productImageRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -893,6 +895,7 @@ export function ComposerModal() {
               <MediaTool label="Video" icon={Film} cls="text-events" onClick={() => videoInputRef.current?.click()} />
               <MediaTool label="GIF" icon={Smile} cls="text-gold" active={showGifTray} onClick={() => setShowGifTray((v) => !v)} />
               <MediaTool label="Upload GIF" icon={FileImage} cls="text-learn" onClick={() => gifInputRef.current?.click()} />
+              <MediaTool label="Document" icon={FileText} cls="text-community" onClick={() => docInputRef.current?.click()} />
             </div>
           )}
           <div className="flex items-center gap-2">
@@ -933,6 +936,7 @@ export function ComposerModal() {
       <input ref={imageInputRef} type="file" accept={acceptFor("image")} multiple className="hidden" onChange={(e) => { addFiles(e.target.files, { imagesOnly: true }); e.target.value = ""; }} />
       <input ref={videoInputRef} type="file" accept={acceptFor("video")} multiple className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
       <input ref={gifInputRef} type="file" accept={acceptFor("gif")} multiple className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+      <input ref={docInputRef} type="file" accept={acceptFor("doc")} multiple className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
       <input
         ref={productImageRef}
         type="file"
@@ -1123,6 +1127,16 @@ function FeedStyleFields({
               >
                 {m.kind === "video" ? (
                   <video src={m.previewUrl} className="size-full object-cover" muted playsInline preload="metadata" />
+                ) : m.kind === "doc" ? (
+                  <div className="flex size-full flex-col items-center justify-center gap-2 px-4">
+                    <FileText className="size-9 text-ink-3" />
+                    <p className="max-w-full truncate text-[12px] font-semibold text-ink">
+                      {m.name}
+                    </p>
+                    <p className="text-[10px] font-bold tracking-wide text-ink-3 uppercase">
+                      {m.name.split(".").pop()}
+                    </p>
+                  </div>
                 ) : (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={m.previewUrl} alt="" className="size-full object-cover" />

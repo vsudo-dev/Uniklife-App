@@ -208,11 +208,15 @@ export async function uploadLockerFile(
   return { ok: true };
 }
 
-/** Short-lived signed URL — only mintable while the locker is unlocked. */
-export async function lockerFileUrl(path: string): Promise<string | null> {
+/**
+ * Short-lived signed URL — only mintable while the locker is unlocked.
+ * Default 10 min: long enough for in-app preview (video seeking, the Office
+ * viewer's server-side fetch) without leaving a long-lived public link.
+ */
+export async function lockerFileUrl(path: string, expiresIn = 600): Promise<string | null> {
   const sb = supabase;
   if (!sb) return null;
-  const { data, error } = await sb.storage.from(LOCKER_BUCKET).createSignedUrl(path, 120);
+  const { data, error } = await sb.storage.from(LOCKER_BUCKET).createSignedUrl(path, expiresIn);
   if (error || !data?.signedUrl) return null;
   return data.signedUrl;
 }
