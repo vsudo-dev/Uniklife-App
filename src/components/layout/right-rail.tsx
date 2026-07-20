@@ -62,7 +62,9 @@ export function RightRail() {
       {/* [&>*]:shrink-0 — without it the flex column squishes each card to fit
           the max-height (the AI brief collapsed to ~48px and clipped its body);
           keeping natural heights lets the panel scroll instead. */}
-      <div className="scroll-panel scroll-panel-nav scroll-panel-fade flex max-h-[calc(100dvh-3.5rem-1.5rem)] flex-col gap-3 pb-6 [&>*]:shrink-0">
+      {/* pb-20 clears the fixed "Grow my business" pill, which otherwise sat on
+          top of the rail's footer links. */}
+      <div className="scroll-panel scroll-panel-nav scroll-panel-fade flex max-h-[calc(100dvh-3.5rem-1.5rem)] flex-col gap-3 pb-20 [&>*]:shrink-0">
         {/* AI brief — lead module */}
         <RailCard className="relative overflow-hidden border-ai/15 bg-gradient-to-br from-ai/[0.07] via-card to-brand/[0.04]">
           <div

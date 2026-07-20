@@ -102,8 +102,11 @@ export function ProductCard({ product }: { product: Product }) {
           }}
           aria-label={inCompare ? "Remove from comparison" : "Add to comparison"}
           title="Compare"
+          /* 28px visual chip, but a 44px tap target via the negative-inset
+             ::before so it's comfortably clickable on touch. */
           className={cn(
             "absolute top-2.5 right-2.5 flex size-7 items-center justify-center rounded-lg backdrop-blur-sm transition",
+            "before:absolute before:-inset-2 before:content-['']",
             inCompare ? "bg-market text-white shadow-sm" : "bg-black/40 text-white hover:bg-black/60",
           )}
         >

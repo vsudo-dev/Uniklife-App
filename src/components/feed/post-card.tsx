@@ -776,7 +776,9 @@ function PostMediaCarousel({
             }}
             className={cn(
               "absolute top-1/2 left-2 z-[1] flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white shadow-md backdrop-blur-sm transition hover:bg-black/65 disabled:pointer-events-none disabled:opacity-0",
-              "sm:opacity-0 sm:group-hover/media:opacity-100",
+              /* Subtly visible at rest so multi-image posts are discoverable —
+                 fully opaque on hover. (Was opacity-0: no affordance at all.) */
+              "sm:opacity-70 sm:group-hover/media:opacity-100",
               (hovering || index > 0) && "max-sm:opacity-100",
               index <= 0 && "opacity-0",
             )}
@@ -793,7 +795,9 @@ function PostMediaCarousel({
             }}
             className={cn(
               "absolute top-1/2 right-2 z-[1] flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white shadow-md backdrop-blur-sm transition hover:bg-black/65 disabled:pointer-events-none disabled:opacity-0",
-              "sm:opacity-0 sm:group-hover/media:opacity-100",
+              /* Subtly visible at rest so multi-image posts are discoverable —
+                 fully opaque on hover. (Was opacity-0: no affordance at all.) */
+              "sm:opacity-70 sm:group-hover/media:opacity-100",
               index < count - 1 && "max-sm:opacity-100",
               index >= count - 1 && "opacity-0",
             )}

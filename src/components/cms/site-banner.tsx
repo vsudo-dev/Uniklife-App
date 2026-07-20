@@ -100,7 +100,8 @@ export function SiteBanner({ className }: { className?: string }) {
       <button
         type="button"
         onClick={dismiss}
-        className="absolute top-2 right-2 rounded-md p-1 text-ink-3 transition hover:bg-card hover:text-ink"
+        /* 44px tap target (was a 22px icon-only hit box). */
+        className="absolute top-1 right-1 flex size-11 items-center justify-center rounded-md text-ink-3 transition hover:bg-card hover:text-ink"
         aria-label="Dismiss banner"
       >
         <X className="size-3.5" />
