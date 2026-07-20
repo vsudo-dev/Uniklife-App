@@ -50,7 +50,10 @@ export function RightRail() {
   return (
     <aside
       className={cn(
-        "sticky top-[calc(3.5rem+0.75rem)] hidden w-[300px] shrink-0 xl:block",
+        /* Show the insights rail (Unik AI brief) from ~1120px up — not just xl.
+           Below xl it's a touch narrower so the feed column stays readable on
+           laptops (e.g. a 1440px panel at 125% scaling = 1152 CSS px). */
+        "sticky top-[calc(3.5rem+0.75rem)] hidden w-[272px] shrink-0 min-[1120px]:block xl:w-[300px]",
         "max-h-[calc(100dvh-3.5rem-1.5rem)]",
       )}
       aria-label="Insights"
