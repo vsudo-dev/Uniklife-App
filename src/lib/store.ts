@@ -5161,20 +5161,14 @@ export function declineConnectionRequest(id: string, actor: string) {
 }
 
 /**
- * Delete notifications older than 15 days.
- * Prefers security-definer RPC (global); falls back to this user's rows under RLS.
+ * Delete this signed-in user's notifications older than 15 days (RLS-scoped).
+ * Global purge runs via pg_cron + purge_old_notifications() (service_role).
  */
 export async function purgeExpiredNoticesRemote() {
   const sb = supabase;
   const uid = state.authUser?.id;
   if (!sb || !uid) return;
   const cutoff = noticeCutoffIso();
-  try {
-    const rpc = await sb.rpc("purge_old_notifications");
-    if (!rpc.error) return;
-  } catch {
-    /* RPC missing — use scoped delete */
-  }
   try {
     await sb
       .from("notifications")

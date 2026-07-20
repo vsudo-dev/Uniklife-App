@@ -2,7 +2,7 @@
  * Chat thread — web ChatThread + ChatHeader + ChatComposer density.
  * Realtime inserts, mine/theirs bubbles, rich card kinds, modern composer.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -372,13 +372,12 @@ export default function Chat() {
         />
       )}
 
-      {/* Composer */}
+      {/* Composer — soft pill field, mic↔send, recording strip */}
       <View
         style={[
           s.composer,
           {
             paddingBottom: Math.max(insets.bottom, 10),
-            borderTopColor: colors.border,
             backgroundColor: isDark ? colors.surface : colors.card,
           },
         ]}
@@ -401,14 +400,50 @@ export default function Chat() {
         ) : null}
         {recording ? (
           <View style={s.recBar}>
+            <Pressable
+              onPress={() => {
+                // Cancel: stop without upload
+                void (async () => {
+                  try {
+                    if (recTimer.current) clearInterval(recTimer.current);
+                    recTimer.current = null;
+                    const rec = recordingRef.current;
+                    setRecording(false);
+                    setRecSecs(0);
+                    if (rec) {
+                      await rec.stopAndUnloadAsync();
+                      recordingRef.current = null;
+                    }
+                  } catch {
+                    setRecording(false);
+                  }
+                })();
+              }}
+              style={s.recCancel}
+              hitSlop={6}
+            >
+              <Ionicons name="trash-outline" size={18} color={colors.danger} />
+            </Pressable>
             <View style={s.recDot} />
+            <View style={s.recWave}>
+              {Array.from({ length: 14 }).map((_, i) => (
+                <View
+                  key={i}
+                  style={[
+                    s.recWaveBar,
+                    {
+                      height: 6 + ((i * 5 + recSecs) % 7) * 2,
+                    },
+                  ]}
+                />
+              ))}
+            </View>
             <Text style={s.recLabel}>
-              Recording {Math.floor(recSecs / 60)}:
+              {Math.floor(recSecs / 60)}:
               {String(recSecs % 60).padStart(2, "0")}
             </Text>
-            <Pressable onPress={() => void toggleRecord()} style={s.recStop}>
-              <Ionicons name="stop" size={16} color="#fff" />
-              <Text style={s.recStopText}>Send</Text>
+            <Pressable onPress={() => void toggleRecord()} style={s.recSend}>
+              <Ionicons name="send" size={16} color="#fff" />
             </Pressable>
           </View>
         ) : (
@@ -428,7 +463,7 @@ export default function Chat() {
               <TextInput
                 value={text}
                 onChangeText={setText}
-                placeholder="Write a message…"
+                placeholder="Message"
                 placeholderTextColor={colors.muted3}
                 style={s.input}
                 multiline
@@ -440,8 +475,9 @@ export default function Chat() {
                 onPress={() => void toggleRecord()}
                 disabled={sending}
                 style={s.micBtn}
+                hitSlop={4}
               >
-                <Ionicons name="mic" size={20} color={colors.blue} />
+                <Ionicons name="mic" size={22} color={colors.muted} />
               </Pressable>
             ) : (
               <Pressable
@@ -452,7 +488,7 @@ export default function Chat() {
                 {sending ? (
                   <ActivityIndicator color="#fff" size="small" />
                 ) : (
-                  <Ionicons name="arrow-up" color="#fff" size={20} />
+                  <Ionicons name="send" color="#fff" size={18} />
                 )}
               </Pressable>
             )}
@@ -460,6 +496,141 @@ export default function Chat() {
         )}
       </View>
     </KeyboardAvoidingView>
+  );
+}
+
+/** Deterministic waveform heights from URL seed. */
+function voiceBars(src: string, count = 22): number[] {
+  let h = 0;
+  for (let i = 0; i < src.length; i++) h = (h * 31 + src.charCodeAt(i)) >>> 0;
+  const out: number[] = [];
+  for (let i = 0; i < count; i++) {
+    h = (h * 1664525 + 1013904223) >>> 0;
+    const t = i / (count - 1);
+    const envelope = 0.55 + 0.45 * Math.sin(t * Math.PI);
+    const noise = 0.35 + ((h % 100) / 100) * 0.65;
+    out.push(Math.min(1, Math.max(0.28, envelope * noise)));
+  }
+  return out;
+}
+
+function fmtSec(sec: number) {
+  const s = Math.max(0, Math.floor(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function VoiceNote({
+  url,
+  durationSec,
+  mine,
+}: {
+  url: string;
+  durationSec?: number;
+  mine: boolean;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const soundRef = useRef<Audio.Sound | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const bars = useMemo(() => voiceBars(url), [url]);
+
+  useEffect(() => {
+    return () => {
+      void soundRef.current?.unloadAsync();
+      soundRef.current = null;
+    };
+  }, [url]);
+
+  async function toggle() {
+    try {
+      if (!soundRef.current) {
+        await Audio.setAudioModeAsync({
+          allowsRecordingIOS: false,
+          playsInSilentModeIOS: true,
+        });
+        const { sound } = await Audio.Sound.createAsync(
+          { uri: url },
+          { shouldPlay: true },
+          (status) => {
+            if (!status.isLoaded) return;
+            if (status.didJustFinish) {
+              setPlaying(false);
+              setProgress(0);
+              void soundRef.current?.setPositionAsync(0);
+              return;
+            }
+            const dur = status.durationMillis || (durationSec || 1) * 1000;
+            setProgress(Math.min(1, (status.positionMillis || 0) / dur));
+            setPlaying(status.isPlaying);
+          },
+        );
+        soundRef.current = sound;
+        setPlaying(true);
+        return;
+      }
+      const st = await soundRef.current.getStatusAsync();
+      if (!st.isLoaded) return;
+      if (st.isPlaying) {
+        await soundRef.current.pauseAsync();
+        setPlaying(false);
+      } else {
+        if ((st.positionMillis || 0) >= (st.durationMillis || 1) - 40) {
+          await soundRef.current.setPositionAsync(0);
+        }
+        await soundRef.current.playAsync();
+        setPlaying(true);
+      }
+    } catch {
+      setPlaying(false);
+    }
+  }
+
+  const display = playing || progress > 0
+    ? fmtSec((durationSec || 0) * progress)
+    : fmtSec(durationSec || 0);
+
+  return (
+    <View style={s.voiceRow}>
+      <Pressable
+        onPress={() => void toggle()}
+        style={[s.voicePlay, mine ? s.voicePlayMine : s.voicePlayThem]}
+        hitSlop={4}
+      >
+        <Ionicons
+          name={playing ? "pause" : "play"}
+          size={16}
+          color={mine ? "#fff" : "#fff"}
+          style={!playing ? { marginLeft: 2 } : undefined}
+        />
+      </Pressable>
+      <View style={s.voiceWaveCol}>
+        <View style={s.voiceWave}>
+          {bars.map((h, i) => {
+            const filled = i / bars.length <= progress;
+            return (
+              <View
+                key={i}
+                style={[
+                  s.voiceBar,
+                  {
+                    height: Math.max(3, Math.round(h * 22)),
+                    backgroundColor: mine
+                      ? filled
+                        ? "rgba(255,255,255,0.95)"
+                        : "rgba(255,255,255,0.32)"
+                      : filled
+                        ? colors.blue
+                        : colors.borderStrong,
+                  },
+                ]}
+              />
+            );
+          })}
+        </View>
+        <Text style={[s.voiceDur, mine && s.voiceDurMine]}>{display}</Text>
+      </View>
+    </View>
   );
 }
 
@@ -591,19 +762,11 @@ function Bubble({ m }: { m: ChatMsg }) {
         ]}
       >
         {m.audioUrl ? (
-          <View style={s.voiceRow}>
-            <Ionicons
-              name="mic"
-              size={16}
-              color={mine ? "#fff" : colors.blue}
-            />
-            <Text style={[s.bubbleText, mine && s.bubbleTextMine]}>
-              Voice ·{" "}
-              {m.durationSec
-                ? `${Math.floor(m.durationSec / 60)}:${String(m.durationSec % 60).padStart(2, "0")}`
-                : "note"}
-            </Text>
-          </View>
+          <VoiceNote
+            url={m.audioUrl}
+            durationSec={m.durationSec}
+            mine={mine}
+          />
         ) : (
           <Text style={[s.bubbleText, mine && s.bubbleTextMine]}>
             {m.text || "Message"}
@@ -631,7 +794,7 @@ const useStyles = createThemedStyles((c) => ({
     paddingBottom: 10,
     backgroundColor: c.surface,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c.border,
+    borderBottomColor: c.border + "88",
   },
   headerBtn: {
     width: 40,
@@ -675,7 +838,7 @@ const useStyles = createThemedStyles((c) => ({
   thread: {
     paddingHorizontal: 12,
     paddingVertical: 12,
-    gap: 6,
+    gap: 4,
     flexGrow: 1,
   },
   threadEmpty: {
@@ -727,7 +890,7 @@ const useStyles = createThemedStyles((c) => ({
   bubbleRow: {
     flexDirection: "row" as const,
     justifyContent: "flex-start" as const,
-    marginBottom: 4,
+    marginBottom: 3,
   },
   bubbleRowMine: {
     justifyContent: "flex-end" as const,
@@ -735,29 +898,32 @@ const useStyles = createThemedStyles((c) => ({
   bubble: {
     maxWidth: "82%",
     paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 8,
-    borderRadius: 18,
+    paddingTop: 9,
+    paddingBottom: 7,
   },
+  /** Soft fill only — no hairline border chrome */
   bubbleThem: {
-    backgroundColor: c.card,
-    borderBottomLeftRadius: 6,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
+    backgroundColor: c.card2,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    borderBottomRightRadius: 18,
+    borderBottomLeftRadius: 5,
   },
   bubbleMine: {
     backgroundColor: c.blue,
-    borderBottomRightRadius: 6,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    borderBottomLeftRadius: 18,
+    borderBottomRightRadius: 5,
   },
   bubbleFailed: {
     opacity: 0.75,
-    borderWidth: 1,
-    borderColor: c.danger,
   },
   bubbleText: {
     fontSize: 15,
     lineHeight: 21,
-    fontWeight: "500" as const,
+    fontWeight: "400" as const,
+    letterSpacing: -0.15,
     color: c.text,
   },
   bubbleTextMine: {
@@ -768,7 +934,7 @@ const useStyles = createThemedStyles((c) => ({
     alignItems: "center" as const,
     justifyContent: "flex-end" as const,
     gap: 4,
-    marginTop: 4,
+    marginTop: 3,
   },
   bubbleTime: {
     fontSize: 10.5,
@@ -776,7 +942,7 @@ const useStyles = createThemedStyles((c) => ({
     color: c.muted3,
   },
   bubbleTimeMine: {
-    color: "rgba(255,255,255,0.72)",
+    color: "rgba(255,255,255,0.65)",
   },
 
   aiCard: {
@@ -784,10 +950,8 @@ const useStyles = createThemedStyles((c) => ({
     maxWidth: "90%",
     marginVertical: 8,
     padding: 14,
-    borderRadius: 16,
+    borderRadius: 18,
     backgroundColor: c.softPurple,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.ai + "33",
   },
   aiHead: {
     flexDirection: "row" as const,
@@ -815,9 +979,7 @@ const useStyles = createThemedStyles((c) => ({
     marginBottom: 6,
     padding: 14,
     borderRadius: 16,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
+    backgroundColor: c.card2,
     borderBottomLeftRadius: 6,
   },
   bizCardMine: {
@@ -868,66 +1030,65 @@ const useStyles = createThemedStyles((c) => ({
     paddingHorizontal: 10,
     paddingTop: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: c.border + "66",
     gap: 6,
   },
   composerRow: {
     flexDirection: "row" as const,
     alignItems: "flex-end" as const,
-    gap: 8,
+    gap: 6,
   },
   attachBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: c.card2,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    marginBottom: 2,
+    marginBottom: 3,
   },
+  /** Borderless soft pill — no double-ring field */
   inputWrap: {
     flex: 1,
-    minHeight: 42,
+    minHeight: 40,
     maxHeight: 120,
-    borderRadius: 18,
+    borderRadius: 22,
     backgroundColor: c.inputBg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
     paddingHorizontal: 14,
-    paddingVertical: Platform.OS === "ios" ? 10 : 6,
+    paddingVertical: Platform.OS === "ios" ? 9 : 6,
     justifyContent: "center" as const,
   },
   input: {
-    fontSize: 15,
-    fontWeight: "500" as const,
+    fontSize: 15.5,
+    fontWeight: "400" as const,
+    letterSpacing: -0.15,
     color: c.text,
     maxHeight: 100,
     padding: 0,
   },
   send: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: c.blue,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    marginBottom: 2,
+    marginBottom: 1,
   },
-  sendOff: { opacity: 0.4 },
+  sendOff: { opacity: 0.35 },
   micBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: c.blueSoft,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    marginBottom: 2,
+    marginBottom: 1,
   },
   emojiPanel: {
     flexDirection: "row" as const,
     flexWrap: "wrap" as const,
     gap: 4,
     padding: 8,
-    borderRadius: 14,
+    borderRadius: 16,
     backgroundColor: c.card2,
   },
   emojiBtn: {
@@ -940,41 +1101,96 @@ const useStyles = createThemedStyles((c) => ({
   recBar: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 14,
+    gap: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 22,
     backgroundColor: c.softRed,
+    minHeight: 48,
+  },
+  recCancel: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
   },
   recDot: {
-    width: 8,
-    height: 8,
+    width: 7,
+    height: 7,
     borderRadius: 4,
     backgroundColor: c.danger,
   },
-  recLabel: {
+  recWave: {
     flex: 1,
+    flexDirection: "row" as const,
+    alignItems: "flex-end" as const,
+    gap: 2.5,
+    height: 22,
+  },
+  recWaveBar: {
+    width: 3,
+    borderRadius: 2,
+    backgroundColor: c.danger + "CC",
+  },
+  recLabel: {
     fontSize: 13,
     fontWeight: "800" as const,
     color: c.danger,
+    fontVariant: ["tabular-nums"] as const,
+    minWidth: 36,
+    textAlign: "right" as const,
   },
-  recStop: {
-    flexDirection: "row" as const,
+  recSend: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: c.blue,
     alignItems: "center" as const,
-    gap: 4,
-    backgroundColor: c.danger,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-  },
-  recStopText: {
-    color: "#fff",
-    fontWeight: "800" as const,
-    fontSize: 12,
+    justifyContent: "center" as const,
   },
   voiceRow: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 8,
+    gap: 10,
+    minWidth: 168,
+    maxWidth: 240,
+  },
+  voicePlay: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  voicePlayMine: {
+    backgroundColor: "rgba(255,255,255,0.22)",
+  },
+  voicePlayThem: {
+    backgroundColor: c.blue,
+  },
+  voiceWaveCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 3,
+  },
+  voiceWave: {
+    flexDirection: "row" as const,
+    alignItems: "flex-end" as const,
+    gap: 2,
+    height: 22,
+  },
+  voiceBar: {
+    width: 2.5,
+    borderRadius: 2,
+  },
+  voiceDur: {
+    fontSize: 10,
+    fontWeight: "700" as const,
+    color: c.muted3,
+    fontVariant: ["tabular-nums"] as const,
+  },
+  voiceDurMine: {
+    color: "rgba(255,255,255,0.68)",
   },
 }));
