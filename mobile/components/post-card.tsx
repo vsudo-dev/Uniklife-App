@@ -1,104 +1,204 @@
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
+  Share,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import Animated, {
+  FadeIn,
   FadeInDown,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
   withSpring,
 } from "react-native-reanimated";
+import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
 import { Avatar } from "@/components/avatar";
-import { PressableScale } from "@/components/pressable-scale";
+import { EnquirySheet } from "@/components/enquiry-sheet";
 import { PostMediaCarousel } from "@/components/post-media";
 import { PostPoll } from "@/components/post-poll";
+import { QuoteSheet } from "@/components/quote-sheet";
+import { ReactGlyph, reactionColor } from "@/components/reaction-icons";
+import { ReactionSummary } from "@/components/reaction-summary";
 import { ReportSheet } from "@/components/report-sheet";
-import { deletePostRemote, REACTION_META, relTime, setPostReaction } from "@/lib/feed";
-import type { FeedPost, Poll, ReactionKind } from "@/lib/types";
+import { deletePostRemote, relTime, setPostReaction } from "@/lib/feed";
+import { supabase } from "@/lib/supabase";
+import { isRealId } from "@/lib/rfq";
+import {
+  emptyReactionCounts,
+  REACTION_UI,
+  totalFromCounts,
+} from "@/lib/reactions";
+import { loadSavedPostIds, profilePath, toggleSavedPost } from "@/lib/profiles";
+import type { FeedPost, Poll, ReactionCounts, ReactionKind, Reactor } from "@/lib/types";
 import { useSession } from "@/providers/session-provider";
 import { colors } from "@/lib/theme";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
+import { confirm, toastError, toastSuccess, toastWarn } from "@/lib/feedback";
 
-const KIND: Record<
-  string,
-  { label: string; icon: keyof typeof Ionicons.glyphMap; bg: string; fg: string }
-> = {
-  requirement: {
-    label: "Requirement",
-    icon: "briefcase-outline",
-    bg: "#38271a",
-    fg: "#fdba74",
-  },
-  achievement: {
-    label: "Achievement",
-    icon: "trophy-outline",
-    bg: "#3b2f12",
-    fg: "#fbbf24",
-  },
-  question: {
-    label: "Question",
-    icon: "help-circle-outline",
-    bg: "#1e2a3d",
-    fg: "#93c5fd",
-  },
-  poll: {
-    label: "Poll",
-    icon: "stats-chart-outline",
-    bg: "#1a2e35",
-    fg: "#5eead4",
-  },
-  event: {
-    label: "Event",
-    icon: "calendar-outline",
-    bg: "#2d1f33",
-    fg: "#e9d5ff",
-  },
-};
+/** Kind chips — soft badge density (resolved per theme) */
+function kindMetaFor(
+  kind: string,
+  c: typeof colors,
+): { label: string; icon: keyof typeof Ionicons.glyphMap; bg: string; fg: string } | null {
+  const map: Record<
+    string,
+    { label: string; icon: keyof typeof Ionicons.glyphMap; bg: string; fg: string }
+  > = {
+    requirement: { label: "Requirement", icon: "clipboard-outline", bg: c.softOrange, fg: c.orange },
+    achievement: { label: "Win", icon: "trophy-outline", bg: c.softGold, fg: c.gold },
+    question: { label: "Q", icon: "help-circle-outline", bg: c.softBlue, fg: c.blue },
+    poll: { label: "Poll", icon: "stats-chart-outline", bg: c.softTeal, fg: c.events },
+    event: { label: "Event", icon: "calendar-outline", bg: c.softPurple, fg: c.ai },
+    product: { label: "Product", icon: "cube-outline", bg: c.softGold, fg: c.market },
+  };
+  return map[kind] ?? null;
+}
+
+/** Strip embedded RFQ meta lines from body when card shows structured fields. */
+function cleanRfqBody(text: string): string {
+  return text
+    .split("\n")
+    .filter((line) => {
+      const t = line.trim();
+      if (!t) return false;
+      if (/^(Category|Qty|Quantity|Budget|Deliver to|City|Closes|Deadline)\s*:/i.test(t)) {
+        return false;
+      }
+      // Compact "Category: X · Qty: Y" footer line
+      if (/Category\s*:/i.test(t) && /Qty\s*:/i.test(t)) return false;
+      return true;
+    })
+    .join("\n")
+    .trim();
+}
+
+function cleanProductBody(text: string, title: string): string {
+  return text
+    .replace(/\n*#product:[0-9a-f-]{36}/gi, "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => {
+      if (!l) return false;
+      if (l === title) return false;
+      if (/^₹/.test(l) || /MOQ\s*:/i.test(l)) return false;
+      return true;
+    })
+    .join("\n")
+    .trim();
+}
 
 type Props = {
   post: FeedPost;
   index: number;
-  /** Called after a successful delete so the feed can drop the row. */
   onDeleted?: (postId: string) => void;
+  /** Full-bleed feed row (X / LinkedIn) vs card (Explore) */
+  variant?: "feed" | "card";
 };
 
-export function PostCard({ post, index, onDeleted }: Props) {
+export function PostCard({ post, index, onDeleted, variant = "feed" }: Props) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+
   const { session } = useSession();
   const myId = session?.user?.id;
   const isOwner = !!(myId && post.author_id && post.author_id === myId);
 
   const [reaction, setReaction] = useState<ReactionKind | null>(post.my_reaction ?? null);
   const [likes, setLikes] = useState(post.like_count ?? 0);
+  const [counts, setCounts] = useState<ReactionCounts>(
+    post.reaction_counts ?? emptyReactionCounts(),
+  );
+  const [reactors, setReactors] = useState<Reactor[]>(post.reactors ?? []);
   const [picker, setPicker] = useState(false);
   const [poll, setPoll] = useState<Poll | undefined>(post.poll);
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [commentOpen, setCommentOpen] = useState(false);
+  const [commentDraft, setCommentDraft] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [hidden, setHidden] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [comments, setComments] = useState(post.comment_count ?? 0);
+  const [quoteOpen, setQuoteOpen] = useState(false);
+  const [enquiryOpen, setEnquiryOpen] = useState(false);
+  const [rfqResponses, setRfqResponses] = useState(post.rfq?.responses ?? 0);
 
   const scale = useSharedValue(1);
   const anim = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
   useEffect(() => {
     setPoll(post.poll);
-  }, [post.id, post.poll]);
+    setReaction(post.my_reaction ?? null);
+    setLikes(post.like_count ?? 0);
+    setCounts(post.reaction_counts ?? emptyReactionCounts());
+    setReactors(post.reactors ?? []);
+    setComments(post.comment_count ?? 0);
+    setRfqResponses(post.rfq?.responses ?? 0);
+  }, [
+    post.id,
+    post.poll,
+    post.my_reaction,
+    post.like_count,
+    post.comment_count,
+    post.reaction_counts,
+    post.reactors,
+    post.rfq?.responses,
+  ]);
 
-  const author = post.author ?? {
-    id: "",
-    name: "Unikbiz member",
-  };
-  const kind = poll ? "poll" : post.kind;
-  const kindMeta = kind && kind !== "update" ? KIND[kind] : null;
-  const body = (post.text || "").trim();
+  useEffect(() => {
+    let active = true;
+    void loadSavedPostIds().then((ids) => {
+      if (active) setSaved(ids.has(post.id));
+    });
+    return () => {
+      active = false;
+    };
+  }, [post.id]);
+
+  const author = post.author ?? { id: post.author_id || "", name: "Unikbiz member" };
+  const rfq = post.rfq;
+  const product = post.product;
+  const kind = poll ? "poll" : product && post.kind === "update" ? "product" : post.kind;
+  const kindMeta = kind && kind !== "update" ? kindMetaFor(kind, colors) : null;
+  const rawBody = (post.text || "").trim();
+  const body = rfq
+    ? cleanRfqBody(rawBody)
+    : product
+      ? cleanProductBody(rawBody, product.title)
+      : rawBody;
   const hasMedia = (post.media?.length ?? 0) > 0;
-  const activeReaction = REACTION_META.find((r) => r.id === reaction);
+  const canQuote = !!(rfq?.rfqId && isRealId(rfq.rfqId) && !isOwner);
+  const canEnquire = !!(product?.productId && isRealId(product.productId) && !isOwner);
+  const activeReaction = REACTION_UI.find((r) => r.id === reaction);
+  const isFeed = variant === "feed";
+  const authorId = author.id || post.author_id || "";
+  const reactionTotal = Math.max(likes, totalFromCounts(counts));
+  const hasEngagement = reactionTotal > 0 || comments > 0 || post.share_count > 0;
+  const meName =
+    (session?.user?.user_metadata?.name as string | undefined) ||
+    session?.user?.email?.split("@")[0] ||
+    "You";
+
+  function openAuthorProfile() {
+    if (!authorId || authorId === "u") return;
+    const path = profilePath({
+      id: authorId,
+      handle: author.handle,
+      selfId: myId,
+    });
+    router.push(path as never);
+  }
 
   async function applyReaction(next: ReactionKind | null) {
     const prev = reaction;
@@ -106,77 +206,154 @@ export function PostCard({ post, index, onDeleted }: Props) {
     const cleared = same || next === null;
     const newReaction = cleared ? null : next;
 
-    setReaction(newReaction);
-    if (!prev && newReaction) setLikes((v) => v + 1);
-    else if (prev && !newReaction) setLikes((v) => Math.max(0, v - 1));
+    // Optimistic counts + reactors (web applyLocalReactionChange)
+    const prevCounts = { ...counts };
+    const prevReactors = reactors;
+    const prevLikes = likes;
 
-    scale.value = withSequence(withSpring(1.25), withSpring(1));
+    const nextCounts = { ...counts };
+    if (prev) nextCounts[prev] = Math.max(0, (nextCounts[prev] || 0) - 1);
+    if (newReaction) nextCounts[newReaction] = (nextCounts[newReaction] || 0) + 1;
+
+    let nextReactors = reactors.filter((r) => r.userId !== myId);
+    if (newReaction && myId) {
+      nextReactors = [
+        {
+          userId: myId,
+          name: meName,
+          reaction: newReaction,
+        },
+        ...nextReactors,
+      ];
+    }
+
+    setReaction(newReaction);
+    setCounts(nextCounts);
+    setReactors(nextReactors);
+    setLikes(totalFromCounts(nextCounts) || (newReaction ? Math.max(1, prevLikes) : Math.max(0, prevLikes - (prev ? 1 : 0))));
+
+    scale.value = withSequence(withSpring(1.22, { damping: 12 }), withSpring(1));
     setPicker(false);
 
     const ok = await setPostReaction(post.id, newReaction);
     if (!ok) {
       setReaction(prev);
-      if (!prev && newReaction) setLikes((v) => Math.max(0, v - 1));
-      else if (prev && !newReaction) setLikes((v) => v + 1);
+      setCounts(prevCounts);
+      setReactors(prevReactors);
+      setLikes(prevLikes);
     }
   }
 
-  function confirmDelete() {
+  async function confirmDelete() {
     setMenuOpen(false);
-    Alert.alert("Delete this post?", "This cannot be undone.", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete post",
-        style: "destructive",
-        onPress: () => void doDelete(),
-      },
-    ]);
+    const ok = await confirm({
+      title: "Delete this post?",
+      message: "This cannot be undone.",
+      confirmLabel: "Delete post",
+      cancelLabel: "Cancel",
+      tone: "danger",
+    });
+    if (ok) void doDelete();
   }
 
   async function doDelete() {
     setDeleting(true);
-    // Optimistic hide
     setHidden(true);
     const res = await deletePostRemote(post.id);
     setDeleting(false);
     if (res.error) {
       setHidden(false);
-      Alert.alert("Could not delete", res.error);
+      toastError("Could not delete", res.error);
       return;
     }
     onDeleted?.(post.id);
+  }
+
+  async function sharePost() {
+    try {
+      await Share.share({
+        message: body
+          ? `${author.name} on Unikbiz:\n${body.slice(0, 280)}`
+          : `Post by ${author.name} on Unikbiz`,
+      });
+    } catch {
+      /* cancelled */
+    }
+  }
+
+  async function onSave() {
+    const next = await toggleSavedPost(post.id);
+    setSaved(next);
+  }
+
+  async function submitComment() {
+    const t = commentDraft.trim();
+    if (!t) return;
+
+    // Optimistic — but actually persist to the same comments table web uses.
+    setComments((c) => c + 1);
+    setCommentDraft("");
+    setCommentOpen(false);
+
+    if (!supabase || !myId || !isRealId(post.id)) {
+      // Local-only post (welcome card) or signed out — nothing to persist.
+      toastSuccess("Comment added");
+      return;
+    }
+    const { error } = await supabase
+      .from("comments")
+      .insert({ post_id: post.id, author_id: myId, text: t });
+    if (error) {
+      setComments((c) => Math.max(0, c - 1));
+      setCommentDraft(t);
+      toastError("Couldn’t post comment", error.message);
+      return;
+    }
+    toastSuccess("Comment added");
   }
 
   if (hidden) return null;
 
   return (
     <Animated.View
-      entering={FadeInDown.delay(Math.min(index * 40, 320)).springify()}
-      style={styles.card}
+      entering={FadeIn.delay(Math.min(index * 28, 200)).duration(220)}
+      style={[styles.root, isFeed ? styles.feedRow : styles.card]}
     >
+      {/* Header — tappable author → profile */}
       <View style={styles.header}>
-        <Avatar name={author.name} uri={author.avatar_url} />
-        <View style={styles.author}>
-          <Text style={styles.name} numberOfLines={1}>
-            {author.name}
-            {author.verified ? <Text style={styles.verify}> ✓</Text> : null}
-            <Text style={styles.metaInline}>{"  ·  " + relTime(post.created_at)}</Text>
-          </Text>
+        <Pressable onPress={openAuthorProfile} hitSlop={4} accessibilityRole="button" accessibilityLabel={`${author.name} profile`}>
+          <Avatar name={author.name} uri={author.avatar_url} size={44} />
+        </Pressable>
+        <Pressable style={styles.author} onPress={openAuthorProfile}>
+          <View style={styles.nameRow}>
+            <Text style={styles.name} numberOfLines={1}>
+              {author.name}
+            </Text>
+            {author.verified ? (
+              <Ionicons name="checkmark-circle" size={15} color={colors.blue} style={{ marginLeft: 3 }} />
+            ) : null}
+            <Text style={styles.dot}>·</Text>
+            <Text style={styles.time}>{relTime(post.created_at)}</Text>
+          </View>
           {[author.role, author.company, author.city].filter(Boolean).length ? (
             <Text style={styles.meta} numberOfLines={1}>
               {[author.role, author.company, author.city].filter(Boolean).join(" · ")}
             </Text>
-          ) : null}
-        </View>
+          ) : (
+            <Text style={styles.meta}>
+              {author.handle ? `@${author.handle}` : "Business network"}
+            </Text>
+          )}
+        </Pressable>
         {kindMeta ? (
           <View style={[styles.kindChip, { backgroundColor: kindMeta.bg }]}>
-            <Ionicons name={kindMeta.icon} size={13} color={kindMeta.fg} />
+            <Ionicons name={kindMeta.icon} size={12} color={kindMeta.fg} />
             <Text style={[styles.kindText, { color: kindMeta.fg }]}>{kindMeta.label}</Text>
           </View>
         ) : null}
         <Pressable
           onPress={() => setMenuOpen(true)}
-          hitSlop={10}
+          hitSlop={12}
           style={styles.moreBtn}
           accessibilityLabel="More options"
         >
@@ -188,7 +365,11 @@ export function PostCard({ post, index, onDeleted }: Props) {
         </Pressable>
       </View>
 
-      {body ? <Text style={styles.body}>{body}</Text> : null}
+      {body ? (
+        <Pressable onLongPress={() => setMenuOpen(true)}>
+          <Text style={styles.body}>{body}</Text>
+        </Pressable>
+      ) : null}
 
       {poll ? (
         <PostPoll
@@ -199,89 +380,338 @@ export function PostCard({ post, index, onDeleted }: Props) {
         />
       ) : null}
 
-      {post.kind === "requirement" && !poll && (
-        <View style={styles.requirement}>
-          <Ionicons name="briefcase-outline" size={18} color={colors.orange} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.requirementTitle}>Business requirement</Text>
-            <Text style={styles.requirementSub}>
-              {post.rfq?.qty || post.rfq?.budget || post.rfq?.city
-                ? [post.rfq.qty, post.rfq.budget, post.rfq.city].filter(Boolean).join(" · ")
-                : "Looking for suppliers / partners — respond if you can help"}
+      {/* Requirement / RFQ card — web post-card attachment parity */}
+      {rfq && !poll && (
+        <View style={styles.rfqCard}>
+          <View style={styles.rfqHead}>
+            <View style={styles.rfqHeadLeft}>
+              <View style={styles.rfqIcon}>
+                <Ionicons name="clipboard-outline" size={16} color={colors.orange} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.rfqKicker}>Requirement</Text>
+                <Text style={styles.rfqMeta} numberOfLines={1}>
+                  {[rfq.category, rfq.closes].filter(Boolean).join(" · ") || "Open RFQ"}
+                </Text>
+              </View>
+            </View>
+            <View style={styles.rfqOpenPill}>
+              <Text style={styles.rfqOpenText}>
+                {rfq.status && rfq.status !== "open"
+                  ? rfq.status.replace(/_/g, " ")
+                  : "Open"}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.rfqGrid}>
+            <View style={styles.rfqCell}>
+              <Text style={styles.rfqCellLabel}>Quantity</Text>
+              <Text style={styles.rfqCellValue} numberOfLines={2}>
+                {rfq.qty || "—"}
+              </Text>
+            </View>
+            <View style={styles.rfqCell}>
+              <Text style={styles.rfqCellLabel}>Budget</Text>
+              <Text style={styles.rfqCellValue} numberOfLines={2}>
+                {rfq.budget || "—"}
+              </Text>
+            </View>
+            <View style={styles.rfqCell}>
+              <Text style={styles.rfqCellLabel}>Deliver to</Text>
+              <Text style={styles.rfqCellValue} numberOfLines={2}>
+                {rfq.city || "—"}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.rfqFoot}>
+            <Text style={styles.rfqResponses}>
+              {rfqResponses === 0
+                ? "No quotes yet — be the first"
+                : `${rfqResponses} supplier${rfqResponses === 1 ? "" : "s"} responded`}
             </Text>
+            {!isOwner ? (
+              <Pressable
+                onPress={() => {
+                  if (!canQuote) {
+                    toastWarn(
+                      "Quote unavailable",
+                      "This requirement is not linked to the marketplace yet. Ask the buyer to re-post it.",
+                    );
+                    return;
+                  }
+                  setQuoteOpen(true);
+                }}
+                style={styles.rfqCta}
+              >
+                <Text style={styles.rfqCtaText}>Respond with quote</Text>
+              </Pressable>
+            ) : (
+              <Text style={styles.rfqOwnerHint}>Your RFQ</Text>
+            )}
           </View>
         </View>
       )}
 
-      {hasMedia ? <PostMediaCarousel items={post.media} /> : null}
+      {/* Product catalogue card — marketplace style */}
+      {product && !poll && !rfq && (
+        <View style={styles.productCard}>
+          <View style={styles.productHero}>
+            {hasMedia && post.media[0]?.url ? (
+              <Image
+                source={{ uri: post.media[0].url }}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
+              />
+            ) : (
+              <Ionicons name="cube" size={36} color={colors.muted} style={{ opacity: 0.7 }} />
+            )}
+            <View style={styles.productBadge}>
+              <Ionicons name="shield-checkmark" size={10} color="#fff" />
+              <Text style={styles.productBadgeText}>Marketplace</Text>
+            </View>
+          </View>
+          <View style={styles.productBody}>
+            <Text style={styles.productTitle} numberOfLines={2}>
+              {product.title}
+            </Text>
+            <View style={styles.productPriceRow}>
+              <Text style={styles.productPrice}>{product.price}</Text>
+              {(product.unit || product.moq) && (
+                <Text style={styles.productUnit}>
+                  {[product.unit, product.moq ? `MOQ ${product.moq}` : null]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </Text>
+              )}
+            </View>
+            {!isOwner ? (
+              <Pressable
+                onPress={() => {
+                  if (!canEnquire) {
+                    void (async () => {
+                      const ok = await confirm({
+                        title: "Message the seller",
+                        message:
+                          "Enquiry needs a published catalogue product. Open Messages to contact them.",
+                        confirmLabel: "Messages",
+                        cancelLabel: "Cancel",
+                        tone: "brand",
+                      });
+                      if (ok) router.push("/(tabs)/messages" as never);
+                    })();
+                    return;
+                  }
+                  setEnquiryOpen(true);
+                }}
+                style={styles.productCta}
+              >
+                <Text style={styles.productCtaText}>Get quote</Text>
+              </Pressable>
+            ) : (
+              <Text style={styles.rfqOwnerHint}>Your listing</Text>
+            )}
+          </View>
+        </View>
+      )}
 
-      <View style={styles.stats}>
-        <Text style={styles.statsText}>
-          {activeReaction ? `${activeReaction.emoji} ` : ""}
-          {likes} · {post.comment_count} comments · {post.share_count} shares
-        </Text>
-      </View>
+      {hasMedia && !product ? (
+        <View style={isFeed ? styles.mediaBleed : undefined}>
+          <PostMediaCarousel items={post.media} />
+        </View>
+      ) : null}
 
+      {/* Who reacted — stacked chips (web ReactionSummary), tappable */}
+      {hasEngagement ? (
+        <View style={styles.stats}>
+          <View style={styles.statsLeft}>
+            {reactionTotal > 0 ? (
+              <ReactionSummary
+                post={post}
+                counts={counts}
+                total={reactionTotal}
+                reactors={reactors}
+              />
+            ) : null}
+            {(comments > 0 || post.share_count > 0) && (
+              <Text style={styles.statsText} numberOfLines={1}>
+                {[
+                  reactionTotal > 0 ? "·" : null,
+                  comments > 0 ? `${comments} comment${comments === 1 ? "" : "s"}` : null,
+                  post.share_count > 0
+                    ? `${post.share_count} share${post.share_count === 1 ? "" : "s"}`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join("  ")}
+              </Text>
+            )}
+          </View>
+        </View>
+      ) : null}
+
+      {/*
+        Action strip — modern Material thumb-up · compact 36px row
+        long-press → emoji reaction tray
+      */}
       <View style={styles.actions}>
         <View style={styles.reactWrap}>
           <Pressable
             onPress={() => applyReaction(reaction ? null : "like")}
             onLongPress={() => setPicker((v) => !v)}
-            delayLongPress={280}
+            delayLongPress={220}
+            hitSlop={6}
             style={styles.action}
+            accessibilityLabel="React"
+            accessibilityHint="Long press for more reactions"
           >
-            <Animated.View style={anim}>
-              {activeReaction ? (
-                <Text style={styles.emoji}>{activeReaction.emoji}</Text>
-              ) : (
-                <Ionicons name="thumbs-up-outline" size={21} color={colors.muted} />
-              )}
+            <Animated.View style={[styles.actionHit, anim]}>
+              <ReactGlyph kind={reaction} size={19} mutedColor={colors.muted} />
+              <Text
+                style={[
+                  reaction ? styles.count : styles.countIdle,
+                  reaction
+                    ? { color: reactionColor(reaction, colors.muted) }
+                    : null,
+                ]}
+              >
+                {reaction ? activeReaction?.label ?? "Liked" : "Like"}
+              </Text>
             </Animated.View>
-            <Text
-              style={[
-                styles.count,
-                activeReaction ? { color: activeReaction.color, fontWeight: "800" } : null,
-              ]}
-            >
-              {activeReaction?.label ?? "Like"}
-            </Text>
           </Pressable>
 
-          {picker && (
-            <View style={styles.picker}>
-              {REACTION_META.map((r) => (
-                <Pressable
-                  key={r.id}
-                  onPress={() => applyReaction(r.id)}
-                  style={[styles.pickerItem, reaction === r.id && styles.pickerOn]}
-                >
-                  <Text style={styles.pickerEmoji}>{r.emoji}</Text>
-                  <Text style={styles.pickerLabel}>{r.label}</Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
+          {picker ? (
+            <Animated.View entering={FadeInDown.duration(140).springify()} style={styles.picker}>
+              <View
+                style={[
+                  styles.pickerInner,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                {REACTION_UI.map((r) => {
+                  const on = reaction === r.id;
+                  return (
+                    <Pressable
+                      key={r.id}
+                      onPress={() => applyReaction(r.id)}
+                      style={[styles.pickerItem, on && { backgroundColor: `${r.color}22` }]}
+                      accessibilityLabel={r.label}
+                    >
+                      <Text style={styles.pickerEmoji}>{r.emoji}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </Animated.View>
+          ) : null}
         </View>
 
-        <PressableScale style={styles.action}>
-          <Ionicons name="chatbubble-outline" size={20} color={colors.muted} />
-          <Text style={styles.count}>Comment</Text>
-        </PressableScale>
-        <PressableScale style={styles.action}>
-          <Ionicons name="paper-plane-outline" size={20} color={colors.muted} />
-          <Text style={styles.count}>Share</Text>
-        </PressableScale>
+        <Pressable
+          style={styles.action}
+          onPress={() => setCommentOpen(true)}
+          hitSlop={6}
+          accessibilityLabel="Comment"
+        >
+          <View style={styles.actionHit}>
+            <Ionicons name="chatbubble-outline" size={17} color={colors.muted} />
+            {comments > 0 ? (
+              <Text style={styles.count}>{comments}</Text>
+            ) : (
+              <Text style={styles.countIdle}>Comment</Text>
+            )}
+          </View>
+        </Pressable>
+
+        <Pressable
+          style={styles.action}
+          onPress={() => void sharePost()}
+          hitSlop={6}
+          accessibilityLabel="Share"
+        >
+          <View style={styles.actionHit}>
+            <Ionicons name="arrow-redo-outline" size={18} color={colors.muted} />
+            <Text style={styles.countIdle}>Share</Text>
+          </View>
+        </Pressable>
+
+        <Pressable
+          style={styles.action}
+          onPress={() => void onSave()}
+          hitSlop={6}
+          accessibilityLabel={saved ? "Unsave" : "Save"}
+        >
+          <View style={styles.actionHit}>
+            <Ionicons
+              name={saved ? "bookmark" : "bookmark-outline"}
+              size={17}
+              color={saved ? colors.blue : colors.muted}
+            />
+            <Text style={[styles.countIdle, saved && { color: colors.blue, fontWeight: "700" }]}>
+              {saved ? "Saved" : "Save"}
+            </Text>
+          </View>
+        </Pressable>
       </View>
 
-      {/* Overflow menu — same actions as web: delete (owner) / report (others) */}
+      {/* Comment sheet */}
       <Modal
-        visible={menuOpen}
+        visible={commentOpen}
         transparent
-        animationType="fade"
-        onRequestClose={() => setMenuOpen(false)}
+        animationType="slide"
+        onRequestClose={() => setCommentOpen(false)}
       >
+        <KeyboardAvoidingView
+          style={styles.commentSheet}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <Pressable style={styles.commentBackdrop} onPress={() => setCommentOpen(false)} />
+          <View style={styles.commentCard}>
+            <View style={styles.commentHandle} />
+            <Text style={styles.commentTitle}>Comments</Text>
+            <Text style={styles.commentHint}>
+              {comments > 0
+                ? `${comments} on this post — add yours below.`
+                : "Be the first to leave a thoughtful business note."}
+            </Text>
+            <View style={styles.commentComposer}>
+              <Avatar name={session?.user?.email || "You"} size={36} />
+              <TextInput
+                value={commentDraft}
+                onChangeText={setCommentDraft}
+                placeholder="Write a comment…"
+                placeholderTextColor={colors.muted}
+                style={styles.commentInput}
+                multiline
+              />
+              <Pressable
+                onPress={submitComment}
+                style={[styles.commentSend, !commentDraft.trim() && { opacity: 0.4 }]}
+                disabled={!commentDraft.trim()}
+              >
+                <Ionicons name="send" size={18} color="#fff" />
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
         <Pressable style={styles.menuBackdrop} onPress={() => setMenuOpen(false)}>
           <View style={styles.menuCard}>
+            <Pressable
+              onPress={() => {
+                setMenuOpen(false);
+                openAuthorProfile();
+              }}
+              style={styles.menuItem}
+            >
+              <Ionicons name="person-outline" size={18} color={colors.text} />
+              <Text style={styles.menuText}>View profile</Text>
+            </Pressable>
             {isOwner ? (
               <Pressable onPress={confirmDelete} style={styles.menuItem}>
                 <Ionicons name="trash-outline" size={18} color={colors.danger} />
@@ -312,121 +742,463 @@ export function PostCard({ post, index, onDeleted }: Props) {
         subjectId={post.id}
         subjectLabel={author.name}
         onSubmitted={() =>
-          Alert.alert("Report submitted", "Thanks — our team will review this post.")
+          toastSuccess("Report submitted", "Thanks — our team will review this post.")
         }
       />
+
+      {rfq?.rfqId ? (
+        <QuoteSheet
+          visible={quoteOpen}
+          onClose={() => setQuoteOpen(false)}
+          rfqId={rfq.rfqId}
+          rfqTitle={body.slice(0, 80) || rawBody.slice(0, 80)}
+          buyerName={author.company || author.name}
+          defaultItem={rfq.qty && rfq.qty !== "—" ? rfq.qty : ""}
+          onSent={() => setRfqResponses((n) => n + 1)}
+        />
+      ) : null}
+
+      {product ? (
+        <EnquirySheet
+          visible={enquiryOpen}
+          onClose={() => setEnquiryOpen(false)}
+          productId={product.productId}
+          productTitle={product.title}
+          sellerName={author.company || author.name}
+        />
+      ) : null}
     </Animated.View>
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
+const useStyles = createThemedStyles((colors) => ({
+  root: {
     backgroundColor: colors.card,
+  },
+  feedRow: {
+    paddingTop: 12,
+    paddingBottom: 4,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+  },
+  card: {
     marginHorizontal: 12,
-    marginBottom: 12,
-    borderRadius: 18,
-    padding: 14,
-    borderWidth: 1,
+    marginBottom: 10,
+    borderRadius: 16,
+    paddingTop: 12,
+    paddingBottom: 6,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  header: { flexDirection: "row", alignItems: "center" },
-  author: { flex: 1, marginLeft: 10, minWidth: 0 },
-  name: { color: colors.text, fontWeight: "700", fontSize: 15 },
-  verify: { color: colors.blue },
-  meta: { color: colors.muted, fontSize: 12, marginTop: 2 },
-  metaInline: { color: colors.muted, fontSize: 12, fontWeight: "500" },
+  header: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    paddingHorizontal: 14,
+  },
+  author: { flex: 1, marginLeft: 10, minWidth: 0, paddingTop: 1 },
+  nameRow: { flexDirection: "row", alignItems: "center", minWidth: 0 },
+  name: {
+    color: colors.text,
+    fontWeight: "800",
+    fontSize: 15,
+    letterSpacing: -0.2,
+    maxWidth: "52%",
+  },
+  dot: { color: colors.muted, marginHorizontal: 5, fontSize: 12 },
+  time: { color: colors.muted, fontSize: 12, fontWeight: "600" },
+  meta: { color: colors.muted, fontSize: 12, marginTop: 2, fontWeight: "500" },
   kindChip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 3,
     paddingHorizontal: 8,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: 999,
-    marginRight: 4,
+    marginRight: 2,
+    marginTop: 2,
   },
-  kindText: { fontSize: 11, fontWeight: "800" },
+  kindText: { fontSize: 10, fontWeight: "800" },
   moreBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: "center",
-    justifyContent: "center",
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginTop: -2,
   },
   body: {
     color: colors.text,
-    fontSize: 16,
-    lineHeight: 24,
-    marginTop: 12,
-  },
-  requirement: {
-    flexDirection: "row",
-    gap: 10,
-    alignItems: "flex-start",
-    backgroundColor: "#38271a",
-    borderRadius: 12,
-    padding: 12,
-    marginTop: 12,
-  },
-  requirementTitle: { color: "#fdba74", fontWeight: "800", fontSize: 13 },
-  requirementSub: { color: "#fdba74cc", fontSize: 12, marginTop: 2, lineHeight: 17 },
-  stats: { marginTop: 12 },
-  statsText: { color: colors.muted, fontSize: 12, fontWeight: "600" },
-  actions: {
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
+    fontSize: 15.5,
+    lineHeight: 22,
     marginTop: 10,
-    paddingTop: 8,
-    flexDirection: "row",
-    justifyContent: "space-around",
+    paddingHorizontal: 14,
+    letterSpacing: -0.1,
   },
-  reactWrap: { position: "relative" },
-  action: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
+  /* RFQ — web attachment card */
+  rfqCard: {
+    marginTop: 12,
+    marginHorizontal: 14,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.orange + "40",
+    backgroundColor: colors.softOrange,
+    overflow: "hidden" as const,
   },
-  count: { color: colors.muted, fontSize: 13, fontWeight: "600" },
-  emoji: { fontSize: 18 },
-  picker: {
-    position: "absolute",
-    bottom: 40,
-    left: -8,
-    flexDirection: "row",
-    backgroundColor: colors.surface,
+  rfqHead: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.orange + "28",
+  },
+  rfqHeadLeft: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    flex: 1,
+    minWidth: 0,
+  },
+  rfqIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: colors.orange + "22",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  rfqKicker: {
+    fontSize: 11,
+    fontWeight: "800" as const,
+    color: colors.orange,
+    letterSpacing: 0.4,
+    textTransform: "uppercase" as const,
+  },
+  rfqMeta: {
+    marginTop: 1,
+    fontSize: 12,
+    fontWeight: "700" as const,
+    color: colors.text,
+  },
+  rfqOpenPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: 999,
-    padding: 6,
-    gap: 2,
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: "#000",
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 6,
-    zIndex: 10,
+    backgroundColor: colors.softMint,
   },
-  pickerItem: {
-    alignItems: "center",
+  rfqOpenText: {
+    fontSize: 11,
+    fontWeight: "800" as const,
+    color: colors.green,
+    textTransform: "capitalize" as const,
+  },
+  rfqGrid: {
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+  rfqCell: {
+    flexGrow: 1,
+    minWidth: "28%",
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  rfqCellLabel: {
+    fontSize: 10,
+    fontWeight: "700" as const,
+    color: colors.muted3,
+    letterSpacing: 0.3,
+    textTransform: "uppercase" as const,
+  },
+  rfqCellValue: {
+    marginTop: 3,
+    fontSize: 13,
+    fontWeight: "800" as const,
+    color: colors.text,
+  },
+  rfqFoot: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.orange + "22",
+  },
+  rfqResponses: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: "600" as const,
+    color: colors.muted,
+  },
+  rfqCta: {
+    backgroundColor: colors.orange,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  rfqCtaText: {
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "800" as const,
+  },
+  rfqOwnerHint: {
+    fontSize: 11,
+    fontWeight: "700" as const,
+    color: colors.muted,
+  },
+
+  /* Product marketplace card */
+  productCard: {
+    marginTop: 12,
+    marginHorizontal: 14,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+    overflow: "hidden" as const,
+  },
+  productHero: {
+    height: 120,
+    backgroundColor: colors.softGold,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    overflow: "hidden" as const,
+  },
+  productBadge: {
+    position: "absolute" as const,
+    top: 10,
+    left: 10,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 4,
+    backgroundColor: "rgba(0,0,0,0.5)",
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 12,
-    minWidth: 52,
+    borderRadius: 999,
   },
-  pickerOn: { backgroundColor: colors.softBlue },
-  pickerEmoji: { fontSize: 20 },
-  pickerLabel: { fontSize: 9, fontWeight: "700", color: colors.muted, marginTop: 2 },
+  productBadgeText: {
+    color: "#fff",
+    fontSize: 10,
+    fontWeight: "800" as const,
+  },
+  productBody: {
+    padding: 14,
+    gap: 8,
+  },
+  productTitle: {
+    fontSize: 15,
+    fontWeight: "800" as const,
+    color: colors.text,
+    letterSpacing: -0.2,
+  },
+  productPriceRow: {
+    flexDirection: "row" as const,
+    alignItems: "baseline" as const,
+    flexWrap: "wrap" as const,
+    gap: 6,
+  },
+  productPrice: {
+    fontSize: 16,
+    fontWeight: "800" as const,
+    color: colors.text,
+  },
+  productUnit: {
+    fontSize: 12,
+    fontWeight: "600" as const,
+    color: colors.muted,
+  },
+  productCta: {
+    marginTop: 4,
+    alignSelf: "flex-start" as const,
+    backgroundColor: colors.market,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 999,
+  },
+  productCtaText: {
+    color: "#fff",
+    fontSize: 13,
+    fontWeight: "800" as const,
+  },
+  mediaBleed: { marginTop: 10 },
+
+  /* Stats — 28px strip */
+  stats: {
+    paddingHorizontal: 14,
+    paddingTop: 8,
+    paddingBottom: 2,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+  },
+  statsLeft: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 5,
+    flex: 1,
+    minWidth: 0,
+  },
+  statsText: {
+    color: colors.muted,
+    fontSize: 12,
+    fontWeight: "600" as const,
+    flexShrink: 1,
+  },
+
+  /*
+   * Action strip — 36px total (Framer / LinkedIn mobile)
+   * No circle wells · horizontal icon + micro label/count
+   */
+  actions: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    marginTop: 6,
+    marginHorizontal: 6,
+    paddingVertical: 2,
+    minHeight: 36,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+  },
+  reactWrap: {
+    position: "relative" as const,
+    flex: 1,
+  },
+  action: {
+    flex: 1,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  actionHit: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 5,
+    minHeight: 22,
+  },
+  count: {
+    color: colors.muted,
+    fontSize: 12,
+    fontWeight: "700" as const,
+    fontVariant: ["tabular-nums"] as ("tabular-nums")[],
+    letterSpacing: -0.2,
+  },
+  countIdle: {
+    color: colors.muted,
+    fontSize: 12,
+    fontWeight: "600" as const,
+    letterSpacing: -0.15,
+  },
+
+  /* Reaction tray — emoji-only pill (Instagram / LinkedIn) */
+  picker: {
+    position: "absolute" as const,
+    bottom: 34,
+    left: 0,
+    zIndex: 40,
+  },
+  pickerInner: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 5,
+    gap: 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    shadowColor: "#000",
+    shadowOpacity: 0.16,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 12,
+  },
+  pickerItem: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  pickerEmoji: { fontSize: 22 },
+
+  commentSheet: { flex: 1, justifyContent: "flex-end" },
+  commentBackdrop: { flex: 1, backgroundColor: colors.overlay },
+  commentCard: {
+    backgroundColor: colors.card,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 16,
+    paddingBottom: 28,
+  },
+  commentHandle: {
+    alignSelf: "center",
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.hairline,
+    marginBottom: 12,
+  },
+  commentTitle: {
+    fontSize: 17,
+    fontWeight: "800",
+    color: colors.text,
+    letterSpacing: -0.3,
+  },
+  commentHint: {
+    marginTop: 4,
+    fontSize: 13,
+    color: colors.muted,
+    fontWeight: "500",
+    marginBottom: 14,
+  },
+  commentComposer: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 10,
+  },
+  commentInput: {
+    flex: 1,
+    minHeight: 44,
+    maxHeight: 100,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+    backgroundColor: colors.bg,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    color: colors.text,
+    fontSize: 14.5,
+    fontWeight: "500",
+  },
+  commentSend: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.blue,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
   menuBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(15,23,42,0.4)",
+    backgroundColor: colors.overlay,
     justifyContent: "flex-end",
     padding: 16,
   },
   menuCard: {
     backgroundColor: colors.surface,
-    borderRadius: 18,
+    borderRadius: 16,
     overflow: "hidden",
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
   menuItem: {
@@ -440,4 +1212,4 @@ const styles = StyleSheet.create({
   },
   menuCancel: { justifyContent: "center", borderBottomWidth: 0 },
   menuText: { color: colors.text, fontSize: 15, fontWeight: "700" },
-});
+}));

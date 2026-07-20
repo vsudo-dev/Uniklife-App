@@ -14,7 +14,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let alive = true;
 
-    // Always clear loading even if Supabase hangs or is missing
+    // Always clear loading even if cloud hangs or is missing
     const safety = setTimeout(() => {
       if (alive) setLoading(false);
     }, 4000);

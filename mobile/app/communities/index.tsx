@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   Pressable,
   RefreshControl,
@@ -24,8 +23,14 @@ import {
   type Community,
 } from "@/lib/communities";
 import { colors } from "@/lib/theme";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
+import { toastError } from "@/lib/feedback";
 
 export default function CommunitiesScreen() {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   const insets = useSafeAreaInsets();
   const [rows, setRows] = useState<Community[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,7 +59,7 @@ export default function CommunitiesScreen() {
 
   async function onJoin(c: Community) {
     const res = await toggleJoinCommunity(c.id, !!c.joined);
-    if (res.error) return Alert.alert("Could not update", res.error);
+    if (res.error) return toastError("Could not update", res.error);
     setRows((prev) =>
       prev.map((x) =>
         x.id === c.id
@@ -74,7 +79,7 @@ export default function CommunitiesScreen() {
     const res = await createCommunity({ name, blurb, category });
     setSaving(false);
     if (res.error || !res.community) {
-      return Alert.alert("Could not create", res.error || "Try again");
+      return toastError("Could not create", res.error || "Try again");
     }
     setCreateOpen(false);
     setName("");
@@ -140,7 +145,7 @@ export default function CommunitiesScreen() {
             rows.length === 0 ? (
               <Empty
                 title="No communities yet"
-                copy="Be the first to create one — it saves to Supabase."
+                copy="Be the first to create one — it saves live for everyone."
                 actionLabel="Create"
                 onAction={() => setCreateOpen(true)}
               />
@@ -195,6 +200,9 @@ function open(c: Community) {
 }
 
 function Section({ title, sub }: { title: string; sub: string }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   return (
     <View style={s.sectionHead}>
       <Text style={s.sectionTitle}>{title}</Text>
@@ -214,6 +222,9 @@ function Empty({
   actionLabel?: string;
   onAction?: () => void;
 }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   return (
     <View style={s.empty}>
       <Text style={s.emptyTitle}>{title}</Text>
@@ -236,6 +247,9 @@ function CommunityRow({
   onPress: () => void;
   onJoin: () => void;
 }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   return (
     <Pressable onPress={onPress} style={s.row}>
       <Avatar name={c.name} uri={c.avatarUrl} size={48} />
@@ -268,6 +282,9 @@ function CommunityCard({
   onPress: () => void;
   onJoin: () => void;
 }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   return (
     <Pressable onPress={onPress} style={s.card}>
       {c.coverUrl ? (
@@ -306,6 +323,9 @@ function Field({
   placeholder?: string;
   multiline?: boolean;
 }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   return (
     <View style={{ marginBottom: 12 }}>
       <Text style={s.fieldLabel}>{label}</Text>
@@ -321,7 +341,7 @@ function Field({
   );
 }
 
-const s = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   topBar: {
     flexDirection: "row",
@@ -477,4 +497,4 @@ const s = StyleSheet.create({
     justifyContent: "center",
   },
   modalSaveText: { color: "#fff", fontWeight: "800" },
-});
+}));

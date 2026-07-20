@@ -1,4 +1,13 @@
 import { supabase } from "@/lib/supabase";
+import {
+  emptyReactionCounts,
+  loadReactionsForPosts,
+} from "@/lib/reactions";
+import {
+  mapRfqRow,
+  parseProductFromText,
+  parseRfqFromText,
+} from "@/lib/rfq";
 import type { FeedEvent, FeedPost, Poll, PostMedia, Profile, ReactionKind } from "@/lib/types";
 
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
@@ -13,6 +22,7 @@ function asAuthor(raw: unknown): Profile | null {
   return {
     id: s(a.id),
     name: s(a.name, "Member"),
+    handle: s(a.handle) || undefined,
     role: s(a.role) || undefined,
     company: s(a.company) || undefined,
     city: s(a.city) || undefined,
@@ -69,8 +79,8 @@ export async function fetchFeedPosts(limit = 40): Promise<FeedPost[]> {
   const { data, error } = await supabase
     .from("posts")
     .select(
-      `id, text, kind, created_at, like_count, comment_count, share_count, author_id,
-       author:profiles!posts_author_id_fkey(id, name, role, company, city, avatar_url, verified, trust_score),
+      `id, text, kind, created_at, like_count, comment_count, share_count, author_id, rfq_id,
+       author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score),
        media:post_media(id, kind, url, label, position)`,
     )
     .eq("visibility", "public")
@@ -82,8 +92,8 @@ export async function fetchFeedPosts(limit = 40): Promise<FeedPost[]> {
     const { data: plain } = await supabase
       .from("posts")
       .select(
-        `id, text, kind, created_at, like_count, comment_count, share_count, author_id,
-         author:profiles!posts_author_id_fkey(id, name, role, company, city, avatar_url, verified, trust_score)`,
+        `id, text, kind, created_at, like_count, comment_count, share_count, author_id, rfq_id,
+         author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score)`,
       )
       .eq("visibility", "public")
       .order("created_at", { ascending: false })
@@ -91,23 +101,26 @@ export async function fetchFeedPosts(limit = 40): Promise<FeedPost[]> {
 
     const posts = (plain ?? []).map((r) => mapPostRow(r as Record<string, unknown>));
     await attachMedia(posts);
-    await attachMyReactions(posts);
+    await attachRfqs(posts, plain as Record<string, unknown>[] | null);
+    await attachReactions(posts);
     await attachPolls(posts);
     return posts;
   }
 
   const posts = (data ?? []).map((r) => mapPostRow(r as Record<string, unknown>));
-  await attachMyReactions(posts);
+  await attachRfqs(posts, data as Record<string, unknown>[] | null);
+  await attachReactions(posts);
   await attachPolls(posts);
   return posts;
 }
 
 function mapPostRow(r: Record<string, unknown>): FeedPost {
   const text = s(r.text).trim();
-  return {
+  const kind = s(r.kind, "update");
+  const post: FeedPost = {
     id: s(r.id),
     text,
-    kind: s(r.kind, "update"),
+    kind,
     created_at: s(r.created_at),
     like_count: n(r.like_count),
     comment_count: n(r.comment_count),
@@ -116,7 +129,83 @@ function mapPostRow(r: Record<string, unknown>): FeedPost {
     author: asAuthor(r.author),
     media: mapMedia(r.media),
     my_reaction: null,
+    reaction_counts: emptyReactionCounts(),
+    reactors: [],
   };
+
+  // Product-shaped update posts (mobile catalogue announce)
+  if (kind === "update" || kind === "product") {
+    const product = parseProductFromText(text);
+    if (product) post.product = product;
+  }
+
+  // Legacy requirement body without rfq_id
+  if (kind === "requirement") {
+    const parsed = parseRfqFromText(text);
+    if (parsed) {
+      post.rfq = {
+        qty: parsed.qty,
+        budget: parsed.budget,
+        city: parsed.city,
+        responses: parsed.responses ?? 0,
+        category: parsed.category,
+        closes: parsed.closes,
+      };
+    }
+  }
+
+  return post;
+}
+
+/** Link RFQ rows (web mapPosts + rfqById). */
+async function attachRfqs(
+  posts: FeedPost[],
+  rawRows: Record<string, unknown>[] | null,
+) {
+  if (!supabase || !posts.length) return;
+
+  const rfqIdByPost = new Map<string, string>();
+  for (const r of rawRows ?? []) {
+    const pid = s(r.id);
+    const rid = s(r.rfq_id);
+    if (pid && rid) rfqIdByPost.set(pid, rid);
+  }
+
+  // Also pull rfq ids if mapPostRow couldn't see them
+  const missingIds = [...new Set([...rfqIdByPost.values()].filter(Boolean))];
+  if (!missingIds.length) {
+    // No linked ids — keep text-parsed rfq only
+    return;
+  }
+
+  const { data } = await supabase
+    .from("rfqs")
+    .select("id, title, category, city, budget, quantity, quote_count, closes_at, status")
+    .in("id", missingIds);
+
+  const byId = new Map<string, ReturnType<typeof mapRfqRow>>();
+  for (const row of data ?? []) {
+    const mapped = mapRfqRow(row as Record<string, unknown>);
+    if (mapped.rfqId) byId.set(mapped.rfqId, mapped);
+  }
+
+  for (const p of posts) {
+    const rid = rfqIdByPost.get(p.id);
+    if (!rid) continue;
+    const rfq = byId.get(rid);
+    if (!rfq) continue;
+    p.kind = p.kind === "update" ? "requirement" : p.kind;
+    p.rfq = {
+      rfqId: rfq.rfqId,
+      qty: rfq.qty,
+      budget: rfq.budget,
+      city: rfq.city,
+      responses: rfq.responses,
+      category: rfq.category,
+      closes: rfq.closes,
+      status: rfq.status,
+    };
+  }
 }
 
 async function attachMedia(posts: FeedPost[]) {
@@ -141,24 +230,23 @@ async function attachMedia(posts: FeedPost[]) {
   }
 }
 
-async function attachMyReactions(posts: FeedPost[]) {
+/** Attach full reaction payload (counts + reactors + my reaction) — web parity. */
+async function attachReactions(posts: FeedPost[]) {
   if (!supabase || !posts.length) return;
   const { data: sess } = await supabase.auth.getUser();
-  const uid = sess.user?.id;
-  if (!uid) return;
+  const uid = sess.user?.id ?? null;
   const ids = posts.map((p) => p.id).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
   if (!ids.length) return;
-  const { data } = await supabase
-    .from("reactions")
-    .select("post_id, reaction")
-    .eq("user_id", uid)
-    .in("post_id", ids);
-  const map = new Map<string, ReactionKind>();
-  for (const row of data ?? []) {
-    map.set(s((row as { post_id: string }).post_id), s((row as { reaction: string }).reaction) as ReactionKind);
-  }
+
+  const map = await loadReactionsForPosts(ids, uid);
   for (const p of posts) {
-    p.my_reaction = map.get(p.id) ?? null;
+    const r = map.get(p.id);
+    if (!r) continue;
+    p.reaction_counts = r.counts;
+    p.reactors = r.reactors;
+    p.my_reaction = r.myReaction;
+    // Keep like_count in sync with live reaction total when available
+    if (r.total > 0) p.like_count = r.total;
   }
 }
 
@@ -183,7 +271,7 @@ export async function setPostReaction(
 
 /** Hard-delete a post (author or admin via RLS) + purge cloud media. Local-only ids are no-ops. */
 export async function deletePostRemote(postId: string): Promise<{ error?: string }> {
-  if (!supabase) return { error: "Supabase is not configured" };
+  if (!supabase) return { error: "Cloud is offline" };
   if (!/^[0-9a-f-]{36}$/i.test(postId)) return {};
 
   let mediaUrls: string[] = [];
@@ -199,7 +287,7 @@ export async function deletePostRemote(postId: string): Promise<{ error?: string
   const { error } = await supabase.from("posts").delete().eq("id", postId);
   if (error) return { error: error.message };
 
-  // Best-effort storage purge via edge function (R2 / Bunny / Supabase)
+  // Best-effort storage purge via edge function (R2 / Bunny / cloud storage)
   if (mediaUrls.length) {
     try {
       await supabase.functions.invoke("storage", {
@@ -208,7 +296,7 @@ export async function deletePostRemote(postId: string): Promise<{ error?: string
     } catch {
       /* cost-saving best effort */
     }
-    // Direct Supabase bucket fallback
+    // Direct storage bucket fallback
     for (const url of mediaUrls) {
       try {
         const m = url.match(/\/storage\/v1\/object\/(?:public|sign)\/([^/]+)\/(.+)/);
@@ -239,7 +327,7 @@ export async function submitReport(input: {
   detail?: string;
   subjectLabel?: string;
 }): Promise<{ error?: string }> {
-  if (!supabase) return { error: "Supabase is not configured" };
+  if (!supabase) return { error: "Cloud is offline" };
   const { data: auth } = await supabase.auth.getUser();
   const uid = auth.user?.id;
   if (!uid) return { error: "Sign in to report content" };
@@ -371,7 +459,7 @@ export async function persistPollVote(input: {
   previousOptionIds: string[];
 }): Promise<{ error?: string }> {
   const sb = supabase;
-  if (!sb) return { error: "Supabase not configured" };
+  if (!sb) return { error: "Cloud is offline" };
   const { data: auth } = await sb.auth.getUser();
   const uid = auth.user?.id;
   if (!uid) return { error: "Sign in to vote" };
@@ -495,7 +583,7 @@ export async function savePostPoll(input: {
   allowMultiple: boolean;
 }): Promise<{ error?: string; optionIds?: string[] }> {
   const sb = supabase;
-  if (!sb) return { error: "Supabase not configured" };
+  if (!sb) return { error: "Cloud is offline" };
 
   const { error: pe } = await sb.from("post_polls").insert({
     post_id: input.postId,
@@ -521,10 +609,13 @@ export async function savePostPoll(input: {
 
 export async function fetchUpcomingEvents(limit = 8): Promise<FeedEvent[]> {
   if (!supabase) return [];
+  // Only events that haven't started yet — "upcoming" must exclude past dates.
+  const nowIso = new Date().toISOString();
   const { data, error } = await supabase
     .from("events")
     .select("id, title, host_name, city, mode, starts_at, cover_url, attendee_count, slug")
     .is("deleted_at", null)
+    .gte("starts_at", nowIso)
     .order("starts_at", { ascending: true })
     .limit(limit);
   if (error) {
@@ -532,6 +623,7 @@ export async function fetchUpcomingEvents(limit = 8): Promise<FeedEvent[]> {
     const { data: plain } = await supabase
       .from("events")
       .select("id, title, host_name, city, mode, starts_at, cover_url, attendee_count, slug")
+      .gte("starts_at", nowIso)
       .order("starts_at", { ascending: true })
       .limit(limit);
     return (plain ?? []).map(mapEvent);
@@ -553,15 +645,5 @@ function mapEvent(r: Record<string, unknown>): FeedEvent {
   };
 }
 
-export const REACTION_META: {
-  id: ReactionKind;
-  label: string;
-  emoji: string;
-  color: string;
-}[] = [
-  { id: "like", label: "Like", emoji: "👍", color: "#2166E5" },
-  { id: "celebrate", label: "Celebrate", emoji: "🎉", color: "#D97706" },
-  { id: "support", label: "Support", emoji: "❤️", color: "#E5484D" },
-  { id: "insightful", label: "Insightful", emoji: "💡", color: "#0891B2" },
-  { id: "interested", label: "Interested", emoji: "✨", color: "#7C3AED" },
-];
+/** @deprecated use REACTION_UI from @/lib/reactions */
+export { REACTION_UI as REACTION_META } from "@/lib/reactions";

@@ -70,13 +70,16 @@ export async function listChannelMessages(
   limit = 80,
 ): Promise<CommunityChatMessage[]> {
   if (!supabase || !channelId) return [];
+  // Newest `limit` (descending) then reversed to chronological — ascending+limit
+  // returned the oldest 80 and never showed recent chat.
   const plain = await supabase
     .from("community_messages")
     .select("id, channel_id, author_id, text, created_at")
     .eq("channel_id", channelId)
-    .order("created_at", { ascending: true })
+    .order("created_at", { ascending: false })
     .limit(limit);
   if (!plain.data?.length) return [];
+  plain.data.reverse();
   const ids = [...new Set(plain.data.map((r) => s((r as { author_id: string }).author_id)))];
   const { data: profiles } = await supabase.from("profiles").select("id, name, avatar_url").in("id", ids);
   const byId = new Map((profiles ?? []).map((p) => [s((p as { id: string }).id), p as Record<string, unknown>]));
@@ -102,7 +105,7 @@ export async function sendChannelMessage(
   authorId: string,
   text: string,
 ): Promise<{ error: string | null; id?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Cloud is offline" };
   const t = text.trim();
   if (!t) return { error: "Message is empty" };
   const { data, error } = await supabase
@@ -151,7 +154,7 @@ export async function createDiscussion(input: {
   title: string;
   body: string;
 }): Promise<{ error: string | null }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Cloud is offline" };
   const title = input.title.trim();
   if (!title) return { error: "Title is required" };
   const { error } = await supabase.from("discussions").insert({
@@ -169,7 +172,7 @@ export async function addCommunityMember(
   userId: string,
   role: "member" | "moderator" | "admin" = "member",
 ): Promise<{ error: string | null }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Cloud is offline" };
   const { error } = await supabase.from("community_members").upsert(
     { community_id: communityId, user_id: userId, role },
     { onConflict: "community_id,user_id" },
@@ -181,7 +184,7 @@ export async function removeCommunityMember(
   communityId: string,
   userId: string,
 ): Promise<{ error: string | null }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Cloud is offline" };
   const { error } = await supabase
     .from("community_members")
     .delete()

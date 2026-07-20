@@ -1,0 +1,1265 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  LayoutChangeEvent,
+  Linking,
+  Modal,
+  Platform,
+  Pressable,
+  StatusBar,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { BlurView } from "expo-blur";
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
+import * as ScreenOrientation from "expo-screen-orientation";
+import { useVideoPlayer, VideoView } from "expo-video";
+import { WebView } from "react-native-webview";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+} from "react-native-reanimated";
+import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  detectVideoProvider,
+  resolvePlayback,
+  type VideoProvider,
+} from "@/lib/lms";
+
+const SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
+const SKIP = 10;
+const HIDE_MS = 3200;
+
+/** Full view = landscape cinema (YouTube / Netflix style). */
+async function enterLandscapeFullscreen() {
+  try {
+    await ScreenOrientation.lockAsync(
+      ScreenOrientation.OrientationLock.LANDSCAPE,
+    );
+  } catch {
+    try {
+      await ScreenOrientation.lockAsync(
+        ScreenOrientation.OrientationLock.LANDSCAPE_RIGHT,
+      );
+    } catch {
+      /* web / unsupported */
+    }
+  }
+}
+
+async function exitLandscapeFullscreen() {
+  try {
+    await ScreenOrientation.lockAsync(
+      ScreenOrientation.OrientationLock.PORTRAIT_UP,
+    );
+  } catch {
+    try {
+      await ScreenOrientation.unlockAsync();
+    } catch {
+      /* web / unsupported */
+    }
+  }
+}
+
+export type LessonPlayerProps = {
+  url: string;
+  provider?: VideoProvider | null;
+  title?: string;
+  subtitle?: string;
+  posterUrl?: string;
+  /** Next lesson title for end card */
+  nextTitle?: string;
+  onEnded?: () => void;
+  onNext?: () => void;
+  onProgress?: (p: { currentTime: number; duration: number; ratio: number; playing: boolean }) => void;
+  startAt?: number;
+  autoplay?: boolean;
+};
+
+function fmt(t: number) {
+  if (!Number.isFinite(t) || t < 0) return "0:00";
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const s = Math.floor(t % 60);
+  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/** Cinema-grade lesson player — Netflix / YouTube density. */
+export function LessonPlayer(props: LessonPlayerProps) {
+  const resolved = useMemo(
+    () => resolvePlayback(props.url, props.provider ?? detectVideoProvider(props.url)),
+    [props.url, props.provider],
+  );
+
+  if (!props.url) {
+    return (
+      <View style={styles.stage}>
+        <EmptyStage message="No media for this lesson yet" icon="videocam-off-outline" />
+      </View>
+    );
+  }
+
+  if (resolved.mode === "video") {
+    return (
+      <CinemaShell {...props} mode="native" src={resolved.src} />
+    );
+  }
+
+  if (resolved.mode === "iframe" && resolved.src) {
+    return <CinemaShell {...props} mode="embed" src={resolved.src} />;
+  }
+
+  return (
+    <View style={styles.stage}>
+      <EmptyStage
+        message={props.title || "Open lesson media"}
+        icon="link-outline"
+        actionLabel="Open link"
+        onAction={() => void Linking.openURL(props.url)}
+      />
+    </View>
+  );
+}
+
+type ShellProps = LessonPlayerProps & {
+  mode: "native" | "embed";
+  src: string;
+};
+
+function CinemaShell(props: ShellProps) {
+  const [fullscreen, setFullscreen] = useState(false);
+  const { width, height } = useWindowDimensions();
+  // After landscape lock, the long edge is width
+  const landscape = width > height;
+
+  const openFullscreen = useCallback(() => {
+    setFullscreen(true);
+    void enterLandscapeFullscreen();
+  }, []);
+
+  const closeFullscreen = useCallback(() => {
+    setFullscreen(false);
+    void exitLandscapeFullscreen();
+  }, []);
+
+  // Lock landscape while FS is open; always restore portrait on unmount
+  useEffect(() => {
+    if (fullscreen) {
+      void enterLandscapeFullscreen();
+      return;
+    }
+    void exitLandscapeFullscreen();
+  }, [fullscreen]);
+
+  useEffect(() => {
+    return () => {
+      void exitLandscapeFullscreen();
+    };
+  }, []);
+
+  const player =
+    props.mode === "native" ? (
+      <NativeCinema
+        {...props}
+        fullscreen={fullscreen}
+        onToggleFullscreen={fullscreen ? closeFullscreen : openFullscreen}
+      />
+    ) : (
+      <EmbedCinema
+        {...props}
+        fullscreen={fullscreen}
+        onToggleFullscreen={fullscreen ? closeFullscreen : openFullscreen}
+      />
+    );
+
+  return (
+    <>
+      {/* Keep stage height in portrait so the feed layout doesn't jump */}
+      <View style={[styles.stage, fullscreen && styles.stageHidden]} pointerEvents={fullscreen ? "none" : "auto"}>
+        {!fullscreen ? player : <View style={styles.stagePlaceholder} />}
+      </View>
+
+      <Modal
+        visible={fullscreen}
+        animationType="fade"
+        presentationStyle="fullScreen"
+        supportedOrientations={["landscape", "landscape-left", "landscape-right"]}
+        statusBarTranslucent
+        onRequestClose={closeFullscreen}
+      >
+        <StatusBar hidden />
+        <View
+          style={[
+            styles.fsRoot,
+            landscape
+              ? { width, height }
+              : { width: Math.max(width, height), height: Math.min(width, height) },
+          ]}
+        >
+          {player}
+        </View>
+      </Modal>
+    </>
+  );
+}
+
+/* ───────────────────────── Native MP4 / HLS ───────────────────────── */
+
+function NativeCinema({
+  src,
+  title,
+  subtitle,
+  posterUrl,
+  nextTitle,
+  onEnded,
+  onNext,
+  onProgress,
+  startAt = 0,
+  autoplay = true,
+  fullscreen,
+  onToggleFullscreen,
+}: ShellProps & { fullscreen: boolean; onToggleFullscreen: () => void }) {
+  const insets = useSafeAreaInsets();
+  const player = useVideoPlayer(src, (p) => {
+    p.loop = false;
+    p.timeUpdateEventInterval = 0.25;
+    p.preservesPitch = true;
+    if (startAt > 0) p.currentTime = startAt;
+    if (autoplay) p.play();
+  });
+
+  const [playing, setPlaying] = useState(true);
+  const [muted, setMuted] = useState(false);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [rate, setRate] = useState(1);
+  const [buffering, setBuffering] = useState(true);
+  const [chromeOn, setChromeOn] = useState(true);
+  const [speedOpen, setSpeedOpen] = useState(false);
+  const [ended, setEnded] = useState(false);
+  const [scrubbing, setScrubbing] = useState(false);
+  const [scrubT, setScrubT] = useState(0);
+  const [trackW, setTrackW] = useState(0);
+  const [seekFlash, setSeekFlash] = useState<"left" | "right" | null>(null);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTap = useRef<{ side: "left" | "right"; at: number } | null>(null);
+  const playScale = useSharedValue(1);
+
+  const playStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: playScale.value }],
+  }));
+
+  const bumpPlay = useCallback(() => {
+    playScale.value = withSequence(
+      withSpring(0.88, { damping: 14 }),
+      withSpring(1, { damping: 12 }),
+    );
+  }, [playScale]);
+
+  const scheduleHide = useCallback(() => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => {
+      if (playing && !scrubbing && !speedOpen) setChromeOn(false);
+    }, HIDE_MS);
+  }, [playing, scrubbing, speedOpen]);
+
+  const showChrome = useCallback(() => {
+    setChromeOn(true);
+    scheduleHide();
+  }, [scheduleHide]);
+
+  useEffect(() => {
+    const subs = [
+      player.addListener("playingChange", ({ isPlaying }) => {
+        setPlaying(isPlaying);
+        setBuffering(false);
+      }),
+      player.addListener("timeUpdate", ({ currentTime }) => {
+        if (!scrubbing) setTime(currentTime);
+        const d = player.duration || 0;
+        if (d > 0) setDuration(d);
+        onProgress?.({
+          currentTime,
+          duration: d,
+          ratio: d > 0 ? currentTime / d : 0,
+          playing: player.playing,
+        });
+      }),
+      player.addListener("statusChange", ({ status }) => {
+        setBuffering(status === "loading");
+        if (status === "readyToPlay") setBuffering(false);
+      }),
+      player.addListener("playToEnd", () => {
+        setEnded(true);
+        setPlaying(false);
+        setChromeOn(true);
+        onEnded?.();
+      }),
+    ];
+    return () => {
+      for (const s of subs) s.remove();
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+    };
+  }, [player, scrubbing, onEnded, onProgress]);
+
+  useEffect(() => {
+    // re-source handled by hook key via parent remount on url change
+    setEnded(false);
+    setTime(0);
+    setDuration(0);
+    setBuffering(true);
+    showChrome();
+  }, [src]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (playing && !scrubbing && !speedOpen) scheduleHide();
+    else {
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+      setChromeOn(true);
+    }
+  }, [playing, scrubbing, speedOpen, scheduleHide]);
+
+  function togglePlay() {
+    bumpPlay();
+    if (ended) {
+      player.currentTime = 0;
+      setEnded(false);
+      player.play();
+      return;
+    }
+    if (player.playing) player.pause();
+    else player.play();
+    showChrome();
+  }
+
+  function skip(dir: -1 | 1) {
+    player.seekBy(dir * SKIP);
+    setSeekFlash(dir < 0 ? "left" : "right");
+    setTimeout(() => setSeekFlash(null), 600);
+    showChrome();
+  }
+
+  function onZoneTap(side: "left" | "right") {
+    const now = Date.now();
+    const prev = lastTap.current;
+    if (prev && prev.side === side && now - prev.at < 280) {
+      skip(side === "left" ? -1 : 1);
+      lastTap.current = null;
+      return;
+    }
+    lastTap.current = { side, at: now };
+    // single tap toggles chrome / play on center handled separately
+    if (chromeOn && playing) setChromeOn(false);
+    else showChrome();
+  }
+
+  function seekToRatio(r: number) {
+    const d = player.duration || duration;
+    if (d <= 0) return;
+    const t = Math.max(0, Math.min(d, r * d));
+    player.currentTime = t;
+    setTime(t);
+  }
+
+  function onTrackLayout(e: LayoutChangeEvent) {
+    setTrackW(e.nativeEvent.layout.width);
+  }
+
+  function onTrackPress(x: number) {
+    if (trackW <= 0) return;
+    seekToRatio(Math.max(0, Math.min(1, x / trackW)));
+    showChrome();
+  }
+
+  const displayT = scrubbing ? scrubT : time;
+  const progress = duration > 0 ? Math.max(0, Math.min(1, displayT / duration)) : 0;
+
+  const padTop = fullscreen ? Math.max(insets.top, 12) : 10;
+  const padBottom = fullscreen ? Math.max(insets.bottom, 16) : 12;
+
+  return (
+    <View style={[styles.fill, fullscreen && styles.fsFill]}>
+      {/* Video surface */}
+      <VideoView
+        player={player}
+        style={StyleSheet.absoluteFill}
+        contentFit="contain"
+        nativeControls={false}
+        fullscreenOptions={{ enable: false }}
+      />
+
+      {/* Poster while buffering at start */}
+      {buffering && posterUrl && time < 0.5 ? (
+        <Image
+          source={{ uri: posterUrl }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+        />
+      ) : null}
+
+      {/* Dim scrim when chrome on */}
+      {chromeOn && (
+        <Animated.View
+          entering={FadeIn.duration(160)}
+          exiting={FadeOut.duration(180)}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        >
+          <LinearGradient
+            colors={["rgba(0,0,0,0.72)", "transparent", "transparent", "rgba(0,0,0,0.78)"]}
+            locations={[0, 0.28, 0.55, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
+      )}
+
+      {/* Tap zones — double-tap seek like YouTube */}
+      <View style={styles.zones} pointerEvents="box-none">
+        <Pressable style={styles.zone} onPress={() => onZoneTap("left")} />
+        <Pressable style={styles.zoneCenter} onPress={togglePlay} />
+        <Pressable style={styles.zone} onPress={() => onZoneTap("right")} />
+      </View>
+
+      {/* Seek flash */}
+      {seekFlash && (
+        <Animated.View
+          entering={FadeIn.duration(80)}
+          exiting={FadeOut.duration(200)}
+          style={[styles.seekFlash, seekFlash === "left" ? styles.seekLeft : styles.seekRight]}
+          pointerEvents="none"
+        >
+          <Ionicons
+            name={seekFlash === "left" ? "play-back" : "play-forward"}
+            size={28}
+            color="#fff"
+          />
+          <Text style={styles.seekFlashText}>{SKIP}s</Text>
+        </Animated.View>
+      )}
+
+      {/* Buffering */}
+      {buffering && (
+        <View style={styles.centerAbs} pointerEvents="none">
+          <ActivityIndicator size="large" color="#fff" />
+        </View>
+      )}
+
+      {/* End card — Netflix up next */}
+      {ended && (
+        <Animated.View entering={FadeIn.duration(220)} style={styles.endCard}>
+          <LinearGradient
+            colors={["rgba(0,0,0,0.2)", "rgba(0,0,0,0.88)"]}
+            style={StyleSheet.absoluteFill}
+          />
+          <Text style={styles.endKicker}>Lesson complete</Text>
+          <Text style={styles.endTitle} numberOfLines={2}>
+            {title || "Great work"}
+          </Text>
+          <View style={styles.endActions}>
+            <Pressable
+              style={styles.endSecondary}
+              onPress={() => {
+                player.currentTime = 0;
+                setEnded(false);
+                player.play();
+              }}
+            >
+              <Ionicons name="refresh" size={18} color="#fff" />
+              <Text style={styles.endSecondaryText}>Replay</Text>
+            </Pressable>
+            {onNext && nextTitle ? (
+              <Pressable style={styles.endPrimary} onPress={onNext}>
+                <Ionicons name="play" size={16} color="#0F172A" />
+                <Text style={styles.endPrimaryText} numberOfLines={1}>
+                  Next · {nextTitle}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </Animated.View>
+      )}
+
+      {/* Chrome overlay */}
+      {chromeOn && !ended && (
+        <Animated.View
+          entering={FadeIn.duration(140)}
+          exiting={FadeOut.duration(160)}
+          style={[styles.chrome, { paddingTop: padTop, paddingBottom: padBottom }]}
+          pointerEvents="box-none"
+        >
+          {/* Top bar */}
+          <View style={styles.topChrome} pointerEvents="box-none">
+            {fullscreen ? (
+              <Pressable onPress={onToggleFullscreen} style={styles.chromeIcon} hitSlop={10}>
+                <Ionicons name="chevron-down" size={26} color="#fff" />
+              </Pressable>
+            ) : (
+              <View style={styles.livePill}>
+                <View style={styles.liveDot} />
+                <Text style={styles.liveText}>LEARNING</Text>
+              </View>
+            )}
+            <View style={styles.topMeta}>
+              {title ? (
+                <Text style={styles.chromeTitle} numberOfLines={1}>
+                  {title}
+                </Text>
+              ) : null}
+              {subtitle ? (
+                <Text style={styles.chromeSub} numberOfLines={1}>
+                  {subtitle}
+                </Text>
+              ) : null}
+            </View>
+            <Pressable
+              onPress={() => {
+                player.muted = !player.muted;
+                setMuted(player.muted);
+                showChrome();
+              }}
+              style={styles.chromeIcon}
+              hitSlop={10}
+            >
+              <Ionicons name={muted ? "volume-mute" : "volume-high"} size={22} color="#fff" />
+            </Pressable>
+          </View>
+
+          {/* Center transport */}
+          <View style={styles.centerRow} pointerEvents="box-none">
+            <Pressable onPress={() => skip(-1)} style={styles.skipBtn} hitSlop={12}>
+              <Ionicons name="play-back" size={26} color="#fff" />
+              <Text style={styles.skipLabel}>{SKIP}</Text>
+            </Pressable>
+
+            <Pressable onPress={togglePlay}>
+              <Animated.View style={[styles.playOrb, playStyle]}>
+                {Platform.OS === "ios" ? (
+                  <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />
+                ) : (
+                  <View style={[StyleSheet.absoluteFill, styles.playOrbBg]} />
+                )}
+                <Ionicons name={playing ? "pause" : "play"} size={34} color="#fff" style={playing ? undefined : { marginLeft: 3 }} />
+              </Animated.View>
+            </Pressable>
+
+            <Pressable onPress={() => skip(1)} style={styles.skipBtn} hitSlop={12}>
+              <Ionicons name="play-forward" size={26} color="#fff" />
+              <Text style={styles.skipLabel}>{SKIP}</Text>
+            </Pressable>
+          </View>
+
+          {/* Bottom: scrubber + tools */}
+          <View style={styles.bottomChrome} pointerEvents="box-none">
+            <View style={styles.timeRow}>
+              <Text style={styles.timeText}>{fmt(displayT)}</Text>
+              <Text style={styles.timeSep}>/</Text>
+              <Text style={styles.timeTextMuted}>{fmt(duration)}</Text>
+            </View>
+
+            <Pressable
+              style={styles.scrubWrap}
+              onLayout={onTrackLayout}
+              onPress={(e) => onTrackPress(e.nativeEvent.locationX)}
+            >
+              <View style={styles.scrubTrack}>
+                <View style={[styles.scrubFill, { width: `${progress * 100}%` }]} />
+                <View style={[styles.scrubThumb, { left: `${progress * 100}%` }]} />
+              </View>
+              {/* Drag overlay — horizontal pan via move */}
+              <View
+                style={StyleSheet.absoluteFill}
+                onStartShouldSetResponder={() => true}
+                onMoveShouldSetResponder={() => true}
+                onResponderGrant={(e) => {
+                  setScrubbing(true);
+                  const x = e.nativeEvent.locationX;
+                  const r = trackW > 0 ? Math.max(0, Math.min(1, x / trackW)) : 0;
+                  setScrubT(r * (duration || 0));
+                }}
+                onResponderMove={(e) => {
+                  const x = e.nativeEvent.locationX;
+                  const r = trackW > 0 ? Math.max(0, Math.min(1, x / trackW)) : 0;
+                  setScrubT(r * (duration || 0));
+                }}
+                onResponderRelease={(e) => {
+                  const x = e.nativeEvent.locationX;
+                  const r = trackW > 0 ? Math.max(0, Math.min(1, x / trackW)) : 0;
+                  seekToRatio(r);
+                  setScrubbing(false);
+                  showChrome();
+                }}
+              />
+            </Pressable>
+
+            <View style={styles.toolRow}>
+              <Pressable
+                onPress={() => {
+                  setSpeedOpen((v) => !v);
+                  showChrome();
+                }}
+                style={styles.toolBtn}
+              >
+                <Ionicons name="speedometer-outline" size={18} color="#fff" />
+                <Text style={styles.toolLabel}>{rate === 1 ? "Speed" : `${rate}x`}</Text>
+              </Pressable>
+
+              <Pressable onPress={onToggleFullscreen} style={styles.toolBtn}>
+                <Ionicons
+                  name={fullscreen ? "contract-outline" : "expand-outline"}
+                  size={20}
+                  color="#fff"
+                />
+                <Text style={styles.toolLabel}>{fullscreen ? "Exit" : "Full"}</Text>
+              </Pressable>
+            </View>
+
+            {speedOpen && (
+              <View style={styles.speedSheet}>
+                {SPEEDS.map((sp) => (
+                  <Pressable
+                    key={sp}
+                    onPress={() => {
+                      player.playbackRate = sp;
+                      setRate(sp);
+                      setSpeedOpen(false);
+                      showChrome();
+                    }}
+                    style={[styles.speedChip, rate === sp && styles.speedChipOn]}
+                  >
+                    <Text style={[styles.speedChipText, rate === sp && styles.speedChipTextOn]}>
+                      {sp}x
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+          </View>
+        </Animated.View>
+      )}
+
+      {/* Thin progress when chrome hidden — YouTube style */}
+      {!chromeOn && !ended && duration > 0 && (
+        <View style={styles.miniBar} pointerEvents="none">
+          <View style={[styles.miniFill, { width: `${progress * 100}%` }]} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/* ───────────────────────── Embed (YT / Vimeo / Drive) ───────────────────────── */
+
+function EmbedCinema({
+  src,
+  title,
+  subtitle,
+  posterUrl,
+  nextTitle,
+  onEnded,
+  onNext,
+  fullscreen,
+  onToggleFullscreen,
+}: ShellProps & { fullscreen: boolean; onToggleFullscreen: () => void }) {
+  const insets = useSafeAreaInsets();
+  const [loading, setLoading] = useState(true);
+  const [chromeOn, setChromeOn] = useState(true);
+  const [ended, setEnded] = useState(false);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showChrome = useCallback(() => {
+    setChromeOn(true);
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setChromeOn(false), HIDE_MS);
+  }, []);
+
+  useEffect(() => {
+    setLoading(true);
+    setEnded(false);
+    showChrome();
+    return () => {
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+    };
+  }, [src]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const padTop = fullscreen ? Math.max(insets.top, 12) : 10;
+  const padBottom = fullscreen ? Math.max(insets.bottom, 12) : 10;
+
+  // Autoplay + modest branding strip for YouTube embeds
+  const embedSrc = useMemo(() => {
+    try {
+      const u = new URL(src);
+      if (u.hostname.includes("youtube") || u.hostname.includes("youtu.be")) {
+        u.searchParams.set("playsinline", "1");
+        u.searchParams.set("rel", "0");
+        u.searchParams.set("modestbranding", "1");
+        u.searchParams.set("autoplay", "1");
+      }
+      return u.toString();
+    } catch {
+      return src;
+    }
+  }, [src]);
+
+  return (
+    <View style={[styles.fill, fullscreen && styles.fsFill]}>
+      {posterUrl && loading ? (
+        <Image source={{ uri: posterUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+      ) : null}
+
+      <WebView
+        source={{ uri: embedSrc }}
+        style={styles.web}
+        allowsFullscreenVideo
+        allowsInlineMediaPlayback
+        mediaPlaybackRequiresUserAction={false}
+        javaScriptEnabled
+        domStorageEnabled
+        startInLoadingState={false}
+        onLoadEnd={() => setLoading(false)}
+        onError={() => setLoading(false)}
+        // Dark page so letterbox matches cinema stage
+        injectedJavaScriptBeforeContentLoaded={`
+          document.documentElement.style.background='#000';
+          document.body && (document.body.style.background='#000');
+          true;
+        `}
+      />
+
+      {loading && (
+        <View style={styles.centerAbs} pointerEvents="none">
+          <ActivityIndicator size="large" color="#fff" />
+          <Text style={styles.loadingLabel}>Loading player…</Text>
+        </View>
+      )}
+
+      {/* Edge chrome for embed — tap top band to reveal */}
+      <Pressable style={styles.embedTapTop} onPress={showChrome} />
+
+      {chromeOn && (
+        <Animated.View
+          entering={FadeIn.duration(140)}
+          exiting={FadeOut.duration(160)}
+          style={[styles.embedChrome, { paddingTop: padTop }]}
+          pointerEvents="box-none"
+        >
+          <LinearGradient
+            colors={["rgba(0,0,0,0.85)", "rgba(0,0,0,0)"]}
+            style={styles.embedGrad}
+            pointerEvents="none"
+          />
+          <View style={styles.topChrome}>
+            {fullscreen ? (
+              <Pressable onPress={onToggleFullscreen} style={styles.chromeIcon} hitSlop={10}>
+                <Ionicons name="chevron-down" size={26} color="#fff" />
+              </Pressable>
+            ) : (
+              <View style={styles.livePill}>
+                <View style={styles.liveDot} />
+                <Text style={styles.liveText}>LEARNING</Text>
+              </View>
+            )}
+            <View style={styles.topMeta}>
+              {title ? (
+                <Text style={styles.chromeTitle} numberOfLines={1}>
+                  {title}
+                </Text>
+              ) : null}
+              {subtitle ? (
+                <Text style={styles.chromeSub} numberOfLines={1}>
+                  {subtitle}
+                </Text>
+              ) : null}
+            </View>
+            <Pressable onPress={onToggleFullscreen} style={styles.chromeIcon} hitSlop={10}>
+              <Ionicons
+                name={fullscreen ? "contract-outline" : "expand-outline"}
+                size={22}
+                color="#fff"
+              />
+            </Pressable>
+          </View>
+        </Animated.View>
+      )}
+
+      {/* Bottom tools for embed */}
+      {chromeOn && (
+        <Animated.View
+          entering={FadeIn.duration(140)}
+          exiting={FadeOut.duration(160)}
+          style={[styles.embedBottom, { paddingBottom: padBottom }]}
+          pointerEvents="box-none"
+        >
+          <LinearGradient
+            colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.8)"]}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+          <View style={styles.embedBottomRow}>
+            <Text style={styles.embedHint}>Use player controls · double-tap FS</Text>
+            <Pressable
+              style={styles.fsPill}
+              onPress={onToggleFullscreen}
+            >
+              <Ionicons
+                name={fullscreen ? "contract" : "expand"}
+                size={16}
+                color="#0F172A"
+              />
+              <Text style={styles.fsPillText}>{fullscreen ? "Exit full" : "Full view"}</Text>
+            </Pressable>
+          </View>
+        </Animated.View>
+      )}
+
+      {ended && nextTitle && onNext ? (
+        <View style={styles.endCard}>
+          <Text style={styles.endKicker}>Up next</Text>
+          <Text style={styles.endTitle}>{nextTitle}</Text>
+          <Pressable style={styles.endPrimary} onPress={onNext}>
+            <Ionicons name="play" size={16} color="#0F172A" />
+            <Text style={styles.endPrimaryText}>Play next</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {/* Mark complete affordance for embeds (native uses playToEnd) */}
+      {fullscreen && onEnded && (
+        <View style={[styles.markDoneFsWrap, { bottom: padBottom + 52 }]} pointerEvents="box-none">
+          <Pressable
+            style={styles.markDoneFs}
+            onPress={() => {
+              setEnded(true);
+              onEnded();
+            }}
+          >
+            <Ionicons name="checkmark-circle" size={18} color="#fff" />
+            <Text style={styles.markDoneFsText}>Mark complete</Text>
+          </Pressable>
+        </View>
+      )}
+    </View>
+  );
+}
+
+function EmptyStage({
+  message,
+  icon,
+  actionLabel,
+  onAction,
+}: {
+  message: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <View style={styles.emptyInner}>
+      <View style={styles.emptyOrb}>
+        <Ionicons name={icon} size={30} color="rgba(255,255,255,0.85)" />
+      </View>
+      <Text style={styles.emptyText}>{message}</Text>
+      {actionLabel && onAction ? (
+        <Pressable style={styles.openBtn} onPress={onAction}>
+          <Text style={styles.openBtnText}>{actionLabel}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  stage: {
+    width: "100%",
+    aspectRatio: 16 / 9,
+    backgroundColor: "#000",
+    overflow: "hidden",
+  },
+  stageHidden: {
+    opacity: 0,
+  },
+  stagePlaceholder: {
+    flex: 1,
+    backgroundColor: "#000",
+  },
+  fill: {
+    flex: 1,
+    width: "100%",
+    height: "100%",
+    backgroundColor: "#000",
+  },
+  fsRoot: {
+    flex: 1,
+    backgroundColor: "#000",
+    ...Platform.select({
+      android: { elevation: 0 },
+      default: {},
+    }),
+  },
+  /** Fullscreen landscape fills the rotated window */
+  fsFill: {
+    flex: 1,
+    width: "100%",
+    height: "100%",
+  },
+  web: {
+    flex: 1,
+    backgroundColor: "#000",
+  },
+
+  zones: {
+    ...StyleSheet.absoluteFill,
+    flexDirection: "row",
+  },
+  zone: { flex: 1 },
+  zoneCenter: { flex: 1.15 },
+
+  seekFlash: {
+    position: "absolute",
+    top: "38%",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.45)",
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    gap: 2,
+  },
+  seekLeft: { left: "12%" },
+  seekRight: { right: "12%" },
+  seekFlashText: { color: "#fff", fontSize: 11, fontWeight: "800" },
+
+  centerAbs: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+  },
+  loadingLabel: {
+    color: "rgba(255,255,255,0.75)",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+
+  chrome: {
+    ...StyleSheet.absoluteFill,
+    justifyContent: "space-between",
+    paddingHorizontal: 12,
+  },
+  topChrome: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  topMeta: { flex: 1, minWidth: 0 },
+  chromeTitle: {
+    color: "#fff",
+    fontSize: 15,
+    fontWeight: "800",
+    letterSpacing: -0.2,
+  },
+  chromeSub: {
+    color: "rgba(255,255,255,0.72)",
+    fontSize: 12,
+    fontWeight: "600",
+    marginTop: 2,
+  },
+  chromeIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.1)",
+  },
+  livePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(255,255,255,0.12)",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#EF4444",
+  },
+  liveText: {
+    color: "#fff",
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 0.8,
+  },
+
+  centerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 28,
+  },
+  skipBtn: { alignItems: "center", gap: 2, minWidth: 44 },
+  skipLabel: { color: "rgba(255,255,255,0.85)", fontSize: 10, fontWeight: "800" },
+  playOrb: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    borderColor: "rgba(255,255,255,0.35)",
+  },
+  playOrbBg: {
+    backgroundColor: "rgba(20,20,24,0.72)",
+  },
+
+  bottomChrome: { gap: 8 },
+  timeRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  timeText: { color: "#fff", fontSize: 12, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  timeSep: { color: "rgba(255,255,255,0.4)", fontSize: 12, fontWeight: "600" },
+  timeTextMuted: {
+    color: "rgba(255,255,255,0.65)",
+    fontSize: 12,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  scrubWrap: {
+    height: 28,
+    justifyContent: "center",
+  },
+  scrubTrack: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "rgba(255,255,255,0.25)",
+    overflow: "visible",
+  },
+  scrubFill: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: "#E50914", // Netflix red accent on progress
+    borderRadius: 2,
+  },
+  scrubThumb: {
+    position: "absolute",
+    top: -5,
+    marginLeft: -7,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: "#fff",
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.35,
+        shadowRadius: 4,
+        shadowOffset: { width: 0, height: 2 },
+      },
+      android: { elevation: 3 },
+    }),
+  },
+  toolRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 8,
+  },
+  toolBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.12)",
+  },
+  toolLabel: { color: "#fff", fontSize: 12, fontWeight: "800" },
+  speedSheet: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 4,
+  },
+  speedChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.1)",
+  },
+  speedChipOn: { backgroundColor: "#fff" },
+  speedChipText: { color: "#fff", fontSize: 13, fontWeight: "800" },
+  speedChipTextOn: { color: "#0F172A" },
+
+  miniBar: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 3,
+    backgroundColor: "rgba(255,255,255,0.15)",
+  },
+  miniFill: {
+    height: "100%",
+    backgroundColor: "#E50914",
+  },
+
+  endCard: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+    gap: 8,
+  },
+  endKicker: {
+    color: "rgba(255,255,255,0.7)",
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 1.2,
+    textTransform: "uppercase",
+  },
+  endTitle: {
+    color: "#fff",
+    fontSize: 20,
+    fontWeight: "900",
+    textAlign: "center",
+    letterSpacing: -0.4,
+    maxWidth: 320,
+  },
+  endActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    marginTop: 16,
+    justifyContent: "center",
+  },
+  endPrimary: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#fff",
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: 999,
+    maxWidth: 260,
+  },
+  endPrimaryText: { color: "#0F172A", fontWeight: "900", fontSize: 14 },
+  endSecondary: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "rgba(255,255,255,0.14)",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 999,
+  },
+  endSecondaryText: { color: "#fff", fontWeight: "800", fontSize: 14 },
+
+  embedTapTop: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 48,
+  },
+  embedChrome: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 12,
+    paddingBottom: 28,
+  },
+  embedGrad: {
+    ...StyleSheet.absoluteFill,
+  },
+  embedBottom: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 12,
+    paddingTop: 28,
+  },
+  embedBottomRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  embedHint: {
+    flex: 1,
+    color: "rgba(255,255,255,0.65)",
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  fsPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "#fff",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 999,
+  },
+  fsPillText: { color: "#0F172A", fontWeight: "900", fontSize: 12.5 },
+  markDoneFsWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    alignItems: "center",
+  },
+  markDoneFs: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: "rgba(13,148,136,0.92)",
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 999,
+  },
+  markDoneFsText: { color: "#fff", fontWeight: "800", fontSize: 13 },
+
+  emptyInner: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+    gap: 10,
+  },
+  emptyOrb: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "rgba(255,255,255,0.1)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  emptyText: {
+    color: "rgba(255,255,255,0.78)",
+    fontSize: 14,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  openBtn: {
+    marginTop: 6,
+    backgroundColor: "#fff",
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 999,
+  },
+  openBtnText: { color: "#0F172A", fontWeight: "900", fontSize: 13.5 },
+});

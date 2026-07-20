@@ -13,6 +13,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { REPORT_REASONS, submitReport } from "@/lib/feed";
 import { colors } from "@/lib/theme";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
 
 type Props = {
   visible: boolean;
@@ -29,6 +31,9 @@ export function ReportSheet({
   subjectLabel,
   onSubmitted,
 }: Props) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+
   const insets = useSafeAreaInsets();
   const [reason, setReason] = useState<string | null>(null);
   const [detail, setDetail] = useState("");
@@ -137,7 +142,7 @@ export function ReportSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   backdrop: {
     flex: 1,
     backgroundColor: "rgba(15,23,42,0.45)",
@@ -242,4 +247,4 @@ const styles = StyleSheet.create({
   },
   submitOff: { opacity: 0.45 },
   submitText: { color: "#fff", fontWeight: "800", fontSize: 15 },
-});
+}));

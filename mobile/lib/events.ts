@@ -1,0 +1,398 @@
+/* Events data layer — same cloud tables as web (events, event_registrations). */
+
+import { supabase } from "@/lib/supabase";
+
+export type EventMode = "Online" | "In-person";
+export type EventRsvpStatus = "interested" | "going";
+
+export type EventOrgPartner = {
+  name: string;
+  tier?: string;
+  blurb?: string;
+  logoUrl?: string;
+  website?: string;
+};
+
+export type EventGalleryItem = { url: string; label?: string };
+
+export type UbEvent = {
+  id: string;
+  slug: string;
+  title: string;
+  host: string;
+  hostId?: string;
+  mode: EventMode;
+  city?: string;
+  attendees: string;
+  attendeeCount: number;
+  day: string;
+  month: string;
+  time?: string;
+  timezone: string;
+  venue?: string;
+  price: string;
+  capacity?: string;
+  seatsLeft?: string;
+  category?: string;
+  about?: string;
+  startsAt?: string;
+  coverUrl?: string;
+  logoUrl?: string;
+  gallery: EventGalleryItem[];
+  sponsors: EventOrgPartner[];
+  partners: EventOrgPartner[];
+  adminStatus: "active" | "pending" | "suspended" | "rejected";
+};
+
+/** Brand accent for Events (cyan — distinct from Learning teal). */
+export const EVENTS = {
+  solid: "#0891B2",
+  soft: "#ECFEFF",
+  mid: "#06B6D4",
+  text: "#0E7490",
+  border: "#A5F3FC",
+};
+
+const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
+const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
+
+type Row = Record<string, unknown>;
+
+function parseGallery(raw: unknown): EventGalleryItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => {
+      if (typeof item === "string" && item.trim()) return { url: item.trim() };
+      if (item && typeof item === "object") {
+        const o = item as Record<string, unknown>;
+        const url = s(o.url);
+        if (!url) return null;
+        return { url, label: s(o.label) || undefined };
+      }
+      return null;
+    })
+    .filter(Boolean) as EventGalleryItem[];
+}
+
+function parseOrgPartners(raw: unknown): EventOrgPartner[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      const o = item as Record<string, unknown>;
+      const name = s(o.name).trim();
+      if (!name) return null;
+      return {
+        name,
+        tier: s(o.tier) || undefined,
+        blurb: s(o.blurb) || undefined,
+        logoUrl: s(o.logo_url) || s(o.logoUrl) || undefined,
+        website: s(o.website) || undefined,
+      };
+    })
+    .filter(Boolean) as EventOrgPartner[];
+}
+
+export function normalizeEventMode(raw: unknown): EventMode {
+  const v = s(raw).trim().toLowerCase();
+  if (!v) return "In-person";
+  if (v === "online" || v === "virtual" || v === "webinar" || v.includes("online")) {
+    return "Online";
+  }
+  return "In-person";
+}
+
+export function mapEventRow(r: Row): UbEvent {
+  const startsRaw = r.starts_at ? s(r.starts_at) : "";
+  const at = startsRaw ? new Date(startsRaw) : null;
+  const valid = at && !Number.isNaN(at.getTime()) ? at : null;
+  const slug = s(r.slug) || s(r.id);
+  const eventTime = s(r.event_time).trim();
+  const status = s(r.admin_status, "active");
+  return {
+    id: s(r.id),
+    slug,
+    day: valid ? String(valid.getDate()).padStart(2, "0") : "—",
+    month: valid ? valid.toLocaleString("en-US", { month: "short" }) : "",
+    title: s(r.title) || "Untitled event",
+    host: s(r.host_name, "Host") || "Host",
+    hostId: s(r.host_id) || undefined,
+    mode: normalizeEventMode(r.mode),
+    city: s(r.city) || undefined,
+    attendees: n(r.attendee_count).toLocaleString("en-IN"),
+    attendeeCount: n(r.attendee_count),
+    time:
+      eventTime ||
+      (valid
+        ? valid.toLocaleTimeString("en-IN", {
+            hour: "numeric",
+            minute: "2-digit",
+            hour12: true,
+          })
+        : undefined),
+    timezone: s(r.timezone) || "IST",
+    venue: s(r.venue) || undefined,
+    price: s(r.price) || "Free",
+    capacity: s(r.capacity) || undefined,
+    seatsLeft: s(r.seats_left) || undefined,
+    category: s(r.category) || undefined,
+    about: s(r.description) || undefined,
+    startsAt: startsRaw || undefined,
+    coverUrl: s(r.cover_url) || undefined,
+    logoUrl: s(r.logo_url) || undefined,
+    gallery: parseGallery(r.gallery),
+    sponsors: parseOrgPartners(r.sponsors),
+    partners: parseOrgPartners(r.partners),
+    adminStatus:
+      status === "pending" || status === "suspended" || status === "rejected"
+        ? status
+        : "active",
+  };
+}
+
+export function eventPath(event: Pick<UbEvent, "id" | "slug" | "title">): string {
+  const slug = (event.slug || event.id || "").trim();
+  return `/event/${encodeURIComponent(slug)}`;
+}
+
+export function parseEventStart(event: Pick<UbEvent, "startsAt">): Date | null {
+  if (!event.startsAt) return null;
+  const d = new Date(event.startsAt);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export function eventDateParts(event: Pick<UbEvent, "startsAt" | "day" | "month">): {
+  day: string;
+  month: string;
+  year: string;
+} {
+  const d = parseEventStart(event);
+  if (d) {
+    return {
+      day: String(d.getDate()).padStart(2, "0"),
+      month: d.toLocaleString("en-US", { month: "short" }),
+      year: String(d.getFullYear()),
+    };
+  }
+  return {
+    day: event.day && event.day !== "—" ? event.day.padStart(2, "0") : "—",
+    month: event.month || "—",
+    year: "",
+  };
+}
+
+export function formatEventWhen(event: UbEvent): string {
+  const d = parseEventStart(event);
+  const tz = (event.timezone || "IST").trim();
+  if (d) {
+    const date = d.toLocaleDateString("en-IN", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+    const time =
+      (event.time || "").trim() ||
+      d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
+    return [date, time, tz].filter(Boolean).join(" · ");
+  }
+  const parts = eventDateParts(event);
+  const dateLabel =
+    parts.day !== "—" && parts.month !== "—"
+      ? `${parts.day} ${parts.month}${parts.year ? ` ${parts.year}` : ""}`
+      : "";
+  return [dateLabel, event.time, dateLabel || event.time ? tz : ""].filter(Boolean).join(" · ") || "Date TBA";
+}
+
+export function formatEventWhenShort(event: UbEvent): string {
+  const d = parseEventStart(event);
+  if (d) {
+    const date = d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+    const time =
+      (event.time || "").trim() ||
+      d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
+    return [date, time].filter(Boolean).join(" · ");
+  }
+  const parts = eventDateParts(event);
+  if (parts.day === "—" && parts.month === "—") return (event.time || "").trim() || "Date TBA";
+  return [`${parts.day} ${parts.month}`, event.time].filter(Boolean).join(" · ");
+}
+
+export type CountdownStatus = "upcoming" | "live" | "ended" | "tba";
+
+export function getEventCountdown(
+  startsAt: string | null | undefined,
+  nowMs = Date.now(),
+): { status: CountdownStatus; label: string; headline: string } {
+  if (!startsAt) return { status: "tba", label: "TBA", headline: "Date to be announced" };
+  const start = new Date(startsAt).getTime();
+  if (Number.isNaN(start)) return { status: "tba", label: "TBA", headline: "Date to be announced" };
+  const liveWindow = 3 * 60 * 60 * 1000;
+  const diff = start - nowMs;
+  if (diff > 0) {
+    const days = Math.floor(diff / 86400000);
+    const hours = Math.floor((diff % 86400000) / 3600000);
+    const mins = Math.floor((diff % 3600000) / 60000);
+    const label =
+      days > 0 ? `${days}d ${hours}h` : hours > 0 ? `${hours}h ${mins}m` : `${Math.max(1, mins)}m`;
+    return { status: "upcoming", label, headline: `Starts in ${label}` };
+  }
+  if (nowMs - start < liveWindow) {
+    return { status: "live", label: "Live", headline: "Happening now" };
+  }
+  return { status: "ended", label: "Ended", headline: "This event has ended" };
+}
+
+export async function fetchEvents(limit = 60): Promise<UbEvent[]> {
+  if (!supabase) return [];
+
+  // Prefer active + not rejected
+  const withStatus = await supabase
+    .from("events")
+    .select("*")
+    .neq("admin_status", "rejected")
+    .order("starts_at", { ascending: true })
+    .limit(limit);
+
+  if (!withStatus.error && withStatus.data) {
+    return (withStatus.data as Row[])
+      .map(mapEventRow)
+      .filter((e) => e.adminStatus !== "suspended");
+  }
+
+  const { data, error } = await supabase
+    .from("events")
+    .select("*")
+    .order("starts_at", { ascending: true })
+    .limit(limit);
+  if (error || !data) {
+    const plain = await supabase.from("events").select("*").limit(limit);
+    return (plain.data ?? []).map((r) => mapEventRow(r as Row));
+  }
+  return (data as Row[]).map(mapEventRow);
+}
+
+export async function fetchEventByKey(key: string): Promise<{ event: UbEvent | null; error?: string }> {
+  if (!supabase || !key?.trim()) return { event: null, error: "Missing event" };
+  const safe = decodeURIComponent(key).trim();
+
+  if (/^[0-9a-f-]{36}$/i.test(safe)) {
+    const byId = await supabase.from("events").select("*").eq("id", safe).maybeSingle();
+    if (!byId.error && byId.data) return { event: mapEventRow(byId.data as Row) };
+  }
+
+  const bySlug = await supabase.from("events").select("*").eq("slug", safe).maybeSingle();
+  if (!bySlug.error && bySlug.data) return { event: mapEventRow(bySlug.data as Row) };
+
+  const { data: rows } = await supabase
+    .from("events")
+    .select("*")
+    .ilike("title", `%${safe.replace(/-/g, " ")}%`)
+    .limit(8);
+  const match = (rows ?? []).find((r) => {
+    const t = s((r as Row).title)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    return t === safe || s((r as Row).slug) === safe;
+  });
+  if (match) return { event: mapEventRow(match as Row) };
+  return { event: null, error: "Event not found" };
+}
+
+/** Map of eventId → rsvp status for the signed-in user. */
+export async function fetchMyEventRsvps(
+  userId: string,
+): Promise<Record<string, EventRsvpStatus>> {
+  if (!supabase || !userId) return {};
+  const { data } = await supabase
+    .from("event_registrations")
+    .select("event_id, status")
+    .eq("user_id", userId);
+  const map: Record<string, EventRsvpStatus> = {};
+  for (const row of data ?? []) {
+    const r = row as Row;
+    const id = s(r.event_id);
+    const st = s(r.status, "going");
+    if (id) map[id] = st === "interested" ? "interested" : "going";
+  }
+  return map;
+}
+
+export async function setEventRsvp(
+  eventId: string,
+  status: EventRsvpStatus | null,
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Cloud is offline" };
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) return { error: "Sign in required" };
+  if (!eventId || !/^[0-9a-f-]{36}$/i.test(eventId)) return { error: "Invalid event" };
+
+  if (status === null) {
+    const { error } = await supabase
+      .from("event_registrations")
+      .delete()
+      .eq("event_id", eventId)
+      .eq("user_id", uid);
+    return error ? { error: error.message } : {};
+  }
+
+  const { error } = await supabase.from("event_registrations").upsert(
+    { event_id: eventId, user_id: uid, status },
+    { onConflict: "event_id,user_id" },
+  );
+  return error ? { error: error.message } : {};
+}
+
+export type EventAttendee = {
+  userId: string;
+  status: EventRsvpStatus;
+  name: string;
+  company?: string;
+  city?: string;
+  avatarUrl?: string;
+};
+
+export async function fetchEventAttendees(
+  eventId: string,
+): Promise<{ attendees: EventAttendee[]; error?: string }> {
+  if (!supabase) return { attendees: [], error: "Cloud is offline" };
+  if (!eventId || !/^[0-9a-f-]{36}$/i.test(eventId)) {
+    return { attendees: [], error: "Invalid event" };
+  }
+
+  const { data: regs, error } = await supabase
+    .from("event_registrations")
+    .select("user_id, status, created_at")
+    .eq("event_id", eventId)
+    .order("created_at", { ascending: false });
+
+  if (error) return { attendees: [], error: error.message };
+  if (!regs?.length) return { attendees: [] };
+
+  const ids = regs.map((r) => s((r as Row).user_id)).filter(Boolean);
+  const { data: profiles } = await supabase
+    .from("profiles")
+    .select("id, name, company, city, avatar_url")
+    .in("id", ids);
+
+  const byId = new Map((profiles ?? []).map((p) => [s((p as Row).id), p as Row]));
+
+  return {
+    attendees: regs.map((r) => {
+      const row = r as Row;
+      const uid = s(row.user_id);
+      const p = byId.get(uid) ?? {};
+      const st = s(row.status, "going");
+      return {
+        userId: uid,
+        status: st === "interested" ? "interested" : "going",
+        name: s(p.name, "Member"),
+        company: s(p.company) || undefined,
+        city: s(p.city) || undefined,
+        avatarUrl: s(p.avatar_url) || undefined,
+      };
+    }),
+  };
+}

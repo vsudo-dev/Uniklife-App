@@ -26,6 +26,8 @@ import Animated, {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { colors } from "@/lib/theme";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
 import { supabase } from "@/lib/supabase";
 
 /* In-app personalization — mirrors the web sheet.
@@ -130,6 +132,8 @@ export function PersonalizeSheet({
   userId: string | null;
   onDone: () => void;
 }) {
+  const styles = useStyles();
+
   const [ready, setReady] = useState(false);
   const [step, setStep] = useState(0);
   const [role, setRole] = useState<string | null>(null);
@@ -214,7 +218,7 @@ export function PersonalizeSheet({
     }
     setSaving(true);
     try {
-      await supabase
+      const { error } = await supabase
         .from("profiles")
         .update({
           business_role: role,
@@ -223,9 +227,12 @@ export function PersonalizeSheet({
           onboarding_completed_at: new Date().toISOString(),
         })
         .eq("id", userId);
-      await clearProgress();
+      // Only clear the saved draft when the write actually succeeded — Supabase
+      // returns { error } rather than throwing, so the old catch never fired and
+      // a failed save still wiped the user's answers.
+      if (!error) await clearProgress();
     } catch {
-      /* non-blocking — let them into the app regardless */
+      /* non-blocking — keep the draft, let them into the app regardless */
     }
     setSaving(false);
     onDone();
@@ -405,6 +412,9 @@ function Chip({
   selected: boolean;
   onPress: () => void;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+
   const scale = useSharedValue(1);
   const anim = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
@@ -431,7 +441,7 @@ function Chip({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   backdrop: { flex: 1, backgroundColor: "rgba(3,10,20,0.55)", justifyContent: "flex-end" },
   sheet: {
     backgroundColor: colors.surface,
@@ -580,4 +590,4 @@ const styles = StyleSheet.create({
   },
   nextBtnOff: { opacity: 0.45, shadowOpacity: 0, elevation: 0 },
   nextText: { color: "#fff", fontSize: 15, fontWeight: "800" },
-});
+}));

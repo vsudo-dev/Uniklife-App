@@ -1,7 +1,17 @@
-import { useMemo, useState, type ReactNode } from "react";
+/**
+ * Post composer — Instagram / X / Reddit density.
+ *
+ * Layout (Framer-clean):
+ *  ┌ Close ························· Post ┐
+ *  │  ○  Name                             │
+ *  │     Audience · Type chips            │
+ *  │  ········· body text ·············  │
+ *  │  [ media carousel / poll / fields ]  │
+ *  ├ photo cam video gif poll ··· ring ──┤
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -11,12 +21,11 @@ import {
   TextInput,
   View,
 } from "react-native";
-import Animated, { FadeIn, FadeInDown, FadeInRight, Layout } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown, Layout } from "react-native-reanimated";
 import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
 import { MediaEditor } from "@/components/composer/media-editor";
@@ -36,13 +45,55 @@ import {
   type Visibility,
 } from "@/lib/composer";
 import { savePostPoll } from "@/lib/feed";
+import { createCatalogueProduct, createRfqRow } from "@/lib/rfq";
 import { useSession } from "@/providers/session-provider";
 import { supabase } from "@/lib/supabase";
-import { colors } from "@/lib/theme";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
+import { toastError, toastInfo, toastWarn } from "@/lib/feedback";
+
+const QUICK_TYPES: CreateKind[] = [
+  "update",
+  "poll",
+  "requirement",
+  "event",
+  "product",
+  "question",
+  "achievement",
+  "community",
+];
+
+const VALID_KINDS = new Set<string>(QUICK_TYPES);
+
+function parseKind(raw: string | string[] | undefined): CreateKind | null {
+  const v = Array.isArray(raw) ? raw[0] : raw;
+  if (!v) return null;
+  const key = v.toLowerCase().trim();
+  // Aliases from feed shortcuts
+  if (key === "rfq" || key === "requirement") return "requirement";
+  if (key === "win" || key === "wins") return "achievement";
+  if (VALID_KINDS.has(key)) return key as CreateKind;
+  return null;
+}
+
+function parseMediaIntent(
+  raw: string | string[] | undefined,
+): "image" | "video" | "mixed" | null {
+  const v = Array.isArray(raw) ? raw[0] : raw;
+  if (!v) return null;
+  const key = v.toLowerCase().trim();
+  if (key === "photo" || key === "image" || key === "images") return "image";
+  if (key === "video" || key === "videos") return "video";
+  if (key === "mixed" || key === "media") return "mixed";
+  return null;
+}
 
 export default function Create() {
+  const { colors, isDark } = useTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const { session } = useSession();
+  const params = useLocalSearchParams<{ kind?: string; media?: string }>();
   const displayName =
     (session?.user?.user_metadata?.name as string | undefined) ||
     session?.user?.email?.split("@")[0] ||
@@ -55,8 +106,9 @@ export default function Create() {
   const [saving, setSaving] = useState(false);
   const [showGif, setShowGif] = useState(false);
   const [showVis, setShowVis] = useState(false);
+  /** Prevent double media picker when focus re-fires with same params */
+  const handledIntentKey = useRef<string>("");
 
-  // Type-specific
   const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
   const [pollAllowMultiple, setPollAllowMultiple] = useState(false);
   const [achievementLabel, setAchievementLabel] = useState("");
@@ -74,7 +126,6 @@ export default function Create() {
   const [unit, setUnit] = useState("");
   const [moq, setMoq] = useState("");
 
-  // Media editor
   const [editingId, setEditingId] = useState<string | null>(null);
   const editing = media.find((m) => m.id === editingId) ?? null;
 
@@ -101,16 +152,21 @@ export default function Create() {
     return !!(text.trim() || media.length);
   }, [kind, text, filledOpts, achievementLabel, title, date, price, media.length]);
 
-  async function pickMedia(modePick: "image" | "video" | "mixed" = "mixed") {
+  const charLen = text.length;
+  const charLimit = kind === "poll" ? 280 : 2000;
+  const charRatio = Math.min(1, charLen / charLimit);
+  const charWarn = charLen > charLimit * 0.9;
+
+  const pickMedia = useCallback(async (modePick: "image" | "video" | "mixed" = "mixed") => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      return Alert.alert("Photos permission needed", "Allow access to attach media.");
+      return toastWarn("Photos permission needed", "Allow access to attach media.");
     }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes:
         modePick === "image" ? ["images"] : modePick === "video" ? ["videos"] : ["images", "videos"],
       allowsMultipleSelection: modePick !== "video",
-      selectionLimit: 10 - media.length,
+      selectionLimit: 10,
       quality: 0.9,
       videoMaxDuration: 120,
     });
@@ -133,16 +189,51 @@ export default function Create() {
     });
     setMedia((prev) => [...prev, ...next].slice(0, 10));
     setShowGif(false);
-
-    // Open editor for first new image automatically
     const firstImage = next.find((m) => m.kind === "image");
     if (firstImage) setEditingId(firstImage.id);
-  }
+  }, []);
+
+  /** Apply kind + media intent from home shortcuts (poll / video / RFQ / photo). */
+  useFocusEffect(
+    useCallback(() => {
+      const nextKind = parseKind(params.kind);
+      const mediaIntent = parseMediaIntent(params.media);
+      const intentKey = `${nextKind ?? ""}|${mediaIntent ?? ""}|${String(params.kind ?? "")}|${String(params.media ?? "")}`;
+
+      if (!nextKind && !mediaIntent) {
+        return;
+      }
+      // Same deep-link already applied this session — still re-apply kind when re-tapped
+      if (handledIntentKey.current === intentKey && !mediaIntent) {
+        if (nextKind) setKind(nextKind);
+        return;
+      }
+      handledIntentKey.current = intentKey;
+
+      if (nextKind) {
+        setKind(nextKind);
+        if (nextKind === "poll") {
+          setPollOptions((opts) => (opts.length >= 2 ? opts : ["", ""]));
+        }
+      } else if (mediaIntent) {
+        // Photo / video shortcuts are still update posts
+        setKind("update");
+      }
+
+      if (mediaIntent) {
+        // Defer picker so tab transition finishes
+        const t = setTimeout(() => {
+          void pickMedia(mediaIntent);
+        }, 350);
+        return () => clearTimeout(t);
+      }
+    }, [params.kind, params.media, pickMedia]),
+  );
 
   async function takePhoto() {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
-      return Alert.alert("Camera permission needed", "Allow camera to take a photo.");
+      return toastWarn("Camera permission needed", "Allow camera to take a photo.");
     }
     const result = await ImagePicker.launchCameraAsync({
       quality: 0.9,
@@ -190,8 +281,16 @@ export default function Create() {
     });
   }
 
+  function selectKind(k: CreateKind) {
+    setKind(k);
+    setShowGif(false);
+    if (k === "poll" && pollOptions.length < 2) {
+      setPollOptions(["", ""]);
+    }
+  }
+
   async function uploadOne(userId: string, postId: string, item: ComposerMedia, position: number) {
-    if (!supabase) throw new Error("Supabase not configured");
+    if (!supabase) throw new Error("Cloud is offline");
     if (item.kind === "gif" && item.uri.startsWith("http")) {
       const { error } = await supabase.from("post_media").insert({
         post_id: postId,
@@ -232,7 +331,7 @@ export default function Create() {
     if (!canPublish) return;
     const client = supabase;
     if (!client) {
-      return Alert.alert("Configuration needed", "Add Supabase environment values before publishing.");
+      return toastError("Configuration needed", "Cloud is not connected. Check your app configuration before publishing.");
     }
     setSaving(true);
     try {
@@ -244,16 +343,6 @@ export default function Create() {
       let body = text.trim();
       if (kind === "achievement" && achievementLabel.trim()) {
         body = achievementLabel.trim() + (body ? `\n\n${body}` : "");
-      }
-      if (kind === "requirement") {
-        const bits = [
-          category && `Category: ${category}`,
-          qty && `Qty: ${qty}`,
-          budget && `Budget: ${budget}`,
-          city && `Deliver to: ${city}`,
-          deadline && `Closes: ${deadline}`,
-        ].filter(Boolean);
-        if (bits.length) body = `${body}\n\n${bits.join(" · ")}`;
       }
       if (kind === "event") {
         body = [
@@ -267,25 +356,73 @@ export default function Create() {
           .filter(Boolean)
           .join("\n");
       }
+      // Product: catalogue first (web), then optional feed announce card
+      let productId: string | undefined;
       if (kind === "product") {
+        const cat = await createCatalogueProduct({
+          userId: user.id,
+          title: title.trim(),
+          price: price.trim(),
+          unit: unit.trim() || undefined,
+          moq: moq.trim() || undefined,
+          city: city.trim() || undefined,
+        });
+        if (cat.error && !cat.productId) {
+          // Still allow feed announce if no business yet
+          toastInfo(
+            "Catalogue note",
+            cat.error + "\n\nWe'll still share a product post on your feed.",
+          );
+        }
+        productId = cat.productId;
         body = [
           title.trim(),
-          price && `₹${price}${unit ? ` / ${unit}` : ""}`,
-          moq && `MOQ: ${moq}`,
+          price && `₹${price.trim()}${unit.trim() ? ` / ${unit.trim()}` : ""}`,
+          moq.trim() && `MOQ: ${moq.trim()}`,
           text.trim(),
         ]
           .filter(Boolean)
           .join("\n");
       }
+
+      // Requirement: create RFQ row first so quotes work (web persist post to cloud)
+      let realRfqId: string | null = null;
+      if (kind === "requirement") {
+        const rfqTitle = body || "New requirement";
+        const created = await createRfqRow({
+          buyerId: user.id,
+          title: rfqTitle,
+          category: category.trim() || "General",
+          city: city.trim() || undefined,
+          budget: budget.trim() || undefined,
+          quantity: qty.trim() || undefined,
+          deadline: deadline.trim() || undefined,
+        });
+        if (created.error || !created.rfqId) {
+          throw new Error(created.error || "Could not save requirement to marketplace");
+        }
+        realRfqId = created.rfqId;
+        // Keep post text as the buyer's description only (structured fields live on RFQ)
+      }
+
       if (!body && media.length) body = " ";
+      if (kind === "requirement" && !body) body = "New requirement";
+
+      const postKind =
+        kind === "product" || kind === "event" || kind === "community"
+          ? "update"
+          : kind === "requirement"
+            ? "requirement"
+            : kind;
 
       const { data: post, error } = await client
         .from("posts")
         .insert({
           author_id: user.id,
-          kind: kind === "product" || kind === "event" || kind === "community" ? "update" : kind,
+          kind: postKind,
           text: body || " ",
           visibility,
+          rfq_id: realRfqId,
         })
         .select("id")
         .single();
@@ -307,9 +444,24 @@ export default function Create() {
         }
       }
 
+      // Soft-link product id into media label for enquiry (optional; productId on row is enough via text parse)
+      if (kind === "product" && productId) {
+        try {
+          await client
+            .from("posts")
+            .update({ text: `${body}\n\n#product:${productId}` })
+            .eq("id", post.id);
+        } catch {
+          /* ignore */
+        }
+      }
+
+      // Reset the draft — the Create tab stays mounted, so leaving a stale
+      // draft here let users re-tap Post and publish a duplicate.
+      resetDraft();
       router.replace("/(tabs)/home");
     } catch (error) {
-      Alert.alert(
+      toastError(
         "Could not publish",
         error instanceof Error ? error.message : "Try again in a moment.",
       );
@@ -318,37 +470,52 @@ export default function Create() {
     }
   }
 
+  function resetDraft() {
+    setKind("update");
+    setText("");
+    setMedia([]);
+    setShowGif(false);
+    setPollOptions(["", ""]);
+    setPollAllowMultiple(false);
+    setQty("");
+    setBudget("");
+    setCity("");
+    setCategory("");
+    setDeadline("");
+    setTitle("");
+    setPrice("");
+    setUnit("");
+    setMoq("");
+    setEditingId(null);
+  }
+
   const vis = VIS_OPTIONS.find((v) => v.id === visibility) ?? VIS_OPTIONS[0];
+  const singleMedia = media.length === 1;
 
   return (
     <View style={[styles.page, { paddingTop: Math.max(insets.top, 8) }]}>
-      <LinearGradient
-        colors={["#F4F7FC", "#EEF3FB", "#F7F9FC"]}
-        style={StyleSheet.absoluteFill}
-      />
-
-      {/* Top bar */}
+      {/* ── Top chrome (X / IG) ── */}
       <View style={styles.topBar}>
         <Pressable
           onPress={() => router.navigate("/(tabs)/home")}
-          style={styles.iconCircle}
-          hitSlop={8}
+          hitSlop={14}
+          style={styles.closeHit}
+          accessibilityLabel="Close"
         >
-          <Ionicons name="close" size={20} color={colors.text} />
+          <Ionicons name="close" size={26} color={colors.text} />
         </Pressable>
-        <View style={styles.topCenter}>
-          <Text style={styles.topTitle}>New post</Text>
-          <Text style={styles.topSub}>{meta.sub}</Text>
-        </View>
+
+        <Text style={styles.topTitle}>New post</Text>
+
         <Pressable
           disabled={saving || !canPublish}
           onPress={() => void publish()}
-          style={[styles.postPill, (!canPublish || saving) && styles.postPillOff]}
+          style={[styles.postBtn, (!canPublish || saving) && styles.postBtnOff]}
         >
           {saving ? (
             <ActivityIndicator color="#fff" size="small" />
           ) : (
-            <Text style={styles.postPillText}>{ctaLabel(kind)}</Text>
+            <Text style={styles.postBtnText}>{ctaLabel(kind)}</Text>
           )}
         </Pressable>
       </View>
@@ -356,463 +523,542 @@ export default function Create() {
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={8}
+        keyboardVerticalOffset={0}
       >
         <ScrollView
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scroll}
+          bounces
         >
-          {/* Type rail */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.typeRail}
-          >
-            {CREATE_TYPES.map((t, i) => {
-              const on = kind === t.id;
-              return (
-                <Animated.View key={t.id} entering={FadeInRight.delay(i * 30).springify()}>
-                  <Pressable
-                    onPress={() => {
-                      setKind(t.id);
-                      setShowGif(false);
-                    }}
-                    style={[
-                      styles.typeChip,
-                      on && { backgroundColor: t.accent, borderColor: t.accent },
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.typeIcon,
-                        { backgroundColor: on ? "rgba(255,255,255,0.2)" : t.soft },
-                      ]}
-                    >
-                      <Ionicons name={t.icon} size={16} color={on ? "#fff" : t.accent} />
-                    </View>
-                    <Text style={[styles.typeLabel, on && styles.typeLabelOn]}>{t.label}</Text>
-                  </Pressable>
-                </Animated.View>
-              );
-            })}
-          </ScrollView>
+          {/* Thread row — avatar | content (X) */}
+          <View style={styles.thread}>
+            <View style={styles.threadRail}>
+              <Avatar name={displayName} size={42} />
+              <View style={styles.threadLine} />
+            </View>
 
-          {/* Author + visibility */}
-          <View style={styles.authorRow}>
-            <Avatar name={displayName} size={44} />
-            <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={styles.threadBody}>
               <Text style={styles.authorName} numberOfLines={1}>
                 {displayName}
               </Text>
-              <Pressable onPress={() => setShowVis((v) => !v)} style={styles.visChip}>
-                <Ionicons name={vis.icon} size={13} color={colors.blue} />
-                <Text style={styles.visText}>{vis.label}</Text>
-                <Ionicons name="chevron-down" size={12} color={colors.blue} />
+
+              {/* Audience pill */}
+              <Pressable
+                onPress={() => setShowVis((v) => !v)}
+                style={styles.audience}
+                hitSlop={6}
+              >
+                <Ionicons name={vis.icon} size={12} color={colors.blue} />
+                <Text style={styles.audienceText}>{vis.label}</Text>
+                <Ionicons name="chevron-down" size={11} color={colors.blue} />
               </Pressable>
-            </View>
-          </View>
 
-          {showVis && (
-            <Animated.View entering={FadeIn} style={styles.visMenu}>
-              {VIS_OPTIONS.map((o) => {
-                const on = visibility === o.id;
-                return (
-                  <Pressable
-                    key={o.id}
-                    onPress={() => {
-                      setVisibility(o.id);
-                      setShowVis(false);
-                    }}
-                    style={[styles.visItem, on && styles.visItemOn]}
-                  >
-                    <Ionicons name={o.icon} size={16} color={on ? colors.blue : colors.muted} />
-                    <Text style={[styles.visItemText, on && { color: colors.blue }]}>{o.label}</Text>
-                    {on ? <Ionicons name="checkmark" size={16} color={colors.blue} /> : null}
-                  </Pressable>
-                );
-              })}
-            </Animated.View>
-          )}
+              {showVis ? (
+                <Animated.View entering={FadeIn.duration(120)} style={styles.visMenu}>
+                  {VIS_OPTIONS.map((o) => {
+                    const on = visibility === o.id;
+                    return (
+                      <Pressable
+                        key={o.id}
+                        onPress={() => {
+                          setVisibility(o.id);
+                          setShowVis(false);
+                        }}
+                        style={[styles.visItem, on && styles.visItemOn]}
+                      >
+                        <Ionicons
+                          name={o.icon}
+                          size={16}
+                          color={on ? colors.blue : colors.muted}
+                        />
+                        <Text style={[styles.visItemText, on && { color: colors.blue }]}>
+                          {o.label}
+                        </Text>
+                        {on ? (
+                          <Ionicons name="checkmark" size={16} color={colors.blue} />
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
+                </Animated.View>
+              ) : null}
 
-          {/* Editor card */}
-          <Animated.View layout={Layout.springify()} style={styles.cardWrap}>
-            <View style={styles.card}>
-              {/* Type banner for non-update */}
-              {kind !== "update" && (
-                <View style={styles.banner}>
-                  <View style={[styles.bannerIcon, { backgroundColor: meta.soft }]}>
-                    <Ionicons name={meta.icon} size={16} color={meta.accent} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.bannerTitle}>{meta.label}</Text>
-                    <Text style={styles.bannerSub}>{meta.sub}</Text>
-                  </View>
-                </View>
-              )}
+              {/* Type chips — Reddit-style horizontal */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.typeChips}
+                style={styles.typeChipsScroll}
+              >
+                {QUICK_TYPES.map((id) => {
+                  const t = typeMeta(id);
+                  const on = kind === id;
+                  return (
+                    <Pressable
+                      key={id}
+                      onPress={() => selectKind(id)}
+                      style={[
+                        styles.typeChip,
+                        on && {
+                          backgroundColor: isDark ? `${t.accent}22` : t.soft,
+                          borderColor: t.accent,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={t.icon}
+                        size={13}
+                        color={on ? t.accent : colors.muted}
+                      />
+                      <Text
+                        style={[styles.typeChipText, on && { color: t.accent }]}
+                      >
+                        {t.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
 
+              {/* Headlines for structured types */}
               {kind === "achievement" && (
                 <TextInput
                   value={achievementLabel}
                   onChangeText={setAchievementLabel}
-                  placeholder="Headline — e.g. Crossed 200 shipments 🚀"
-                  placeholderTextColor={colors.muted}
-                  style={styles.headlineInput}
+                  placeholder="Win headline — e.g. Closed Series A 🚀"
+                  placeholderTextColor={colors.muted3}
+                  style={styles.headline}
                 />
               )}
-
               {(kind === "event" || kind === "product") && (
                 <TextInput
                   value={title}
                   onChangeText={setTitle}
                   placeholder={kind === "event" ? "Event title" : "Product name"}
-                  placeholderTextColor={colors.muted}
-                  style={styles.headlineInput}
+                  placeholderTextColor={colors.muted3}
+                  style={styles.headline}
                 />
               )}
 
+              {/* Main body */}
               <TextInput
                 multiline
                 value={text}
                 onChangeText={setText}
                 placeholder={placeholderFor(kind)}
-                placeholderTextColor={colors.muted}
-                style={[
-                  styles.input,
-                  {
-                    minHeight: kind === "poll" || kind === "event" || kind === "product" ? 72 : 120,
-                  },
-                ]}
+                placeholderTextColor={colors.muted3}
+                style={styles.body}
+                textAlignVertical="top"
+                maxLength={charLimit}
+                autoFocus
               />
-
-              {/* Media strip */}
-              {media.length > 0 && (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.mediaStrip}
-                >
-                  {media.map((m) => {
-                    const frame = FRAME_STYLES.find((f) => f.id === m.style) ?? FRAME_STYLES[0];
-                    return (
-                      <Animated.View key={m.id} entering={FadeIn} style={styles.mediaCard}>
-                        <View
-                          style={[
-                            styles.mediaThumb,
-                            {
-                              borderRadius: frame.radius,
-                              borderWidth: frame.border ? 1 : 0,
-                              borderColor: "rgba(255,255,255,0.35)",
-                              padding: frame.padding ? 4 : 0,
-                              backgroundColor: frame.bg ?? "#0F172A",
-                            },
-                          ]}
-                        >
-                          <Image
-                            source={{ uri: m.uri }}
-                            style={[
-                              styles.mediaImg,
-                              { borderRadius: Math.max(0, frame.radius - 4) },
-                            ]}
-                            contentFit="cover"
-                          />
-                          {m.kind === "video" && (
-                            <View style={styles.mediaBadge}>
-                              <Ionicons name="play" size={12} color="#fff" />
-                            </View>
-                          )}
-                          {m.kind === "gif" && (
-                            <View style={[styles.mediaBadge, { left: 8, right: undefined }]}>
-                              <Text style={styles.gifBadge}>GIF</Text>
-                            </View>
-                          )}
-                          {m.kind === "image" && (
-                            <Pressable
-                              onPress={() => setEditingId(m.id)}
-                              style={styles.editFab}
-                            >
-                              <Ionicons name="sparkles" size={14} color="#fff" />
-                              <Text style={styles.editFabText}>Edit</Text>
-                            </Pressable>
-                          )}
-                          <Pressable onPress={() => removeMedia(m.id)} style={styles.removeFab}>
-                            <Ionicons name="close" size={14} color="#fff" />
-                          </Pressable>
-                        </View>
-                      </Animated.View>
-                    );
-                  })}
-                  {supportsMedia && media.length < 10 && (
-                    <Pressable onPress={() => void pickMedia("mixed")} style={styles.addMore}>
-                      <Ionicons name="add" size={28} color={colors.blue} />
-                      <Text style={styles.addMoreText}>Add</Text>
-                    </Pressable>
-                  )}
-                </ScrollView>
-              )}
-
-              {/* Requirement fields */}
-              {kind === "requirement" && (
-                <View style={styles.fieldsGrid}>
-                  <FieldChip label="Category">
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                      <View style={styles.chipRow}>
-                        {RFQ_CATEGORIES.map((c) => (
-                          <Pressable
-                            key={c}
-                            onPress={() => setCategory(c)}
-                            style={[styles.miniChip, category === c && styles.miniChipOn]}
-                          >
-                            <Text
-                              style={[styles.miniChipText, category === c && styles.miniChipTextOn]}
-                            >
-                              {c}
-                            </Text>
-                          </Pressable>
-                        ))}
-                      </View>
-                    </ScrollView>
-                  </FieldChip>
-                  <View style={styles.row2}>
-                    <SoftInput
-                      label="Quantity"
-                      value={qty}
-                      onChangeText={setQty}
-                      placeholder="5,000 m / mo"
-                      dark={false}
-                    />
-                    <SoftInput
-                      label="Budget"
-                      value={budget}
-                      onChangeText={setBudget}
-                      placeholder="₹11–12L"
-                      dark={false}
-                    />
-                  </View>
-                  <View style={styles.row2}>
-                    <SoftInput
-                      label="Deliver to"
-                      value={city}
-                      onChangeText={setCity}
-                      placeholder="City"
-                      dark={false}
-                    />
-                    <SoftInput
-                      label="Closes in"
-                      value={deadline}
-                      onChangeText={setDeadline}
-                      placeholder="7 days"
-                      dark={false}
-                    />
-                  </View>
-                </View>
-              )}
-
-              {/* Poll */}
-              {kind === "poll" && (
-                <View style={styles.pollBlock}>
-                  <Text style={styles.sectionLabel}>Options</Text>
-                  {pollOptions.map((opt, i) => (
-                    <View key={i} style={styles.optionRow}>
-                      <View style={styles.optionNum}>
-                        <Text style={styles.optionNumText}>{i + 1}</Text>
-                      </View>
-                      <TextInput
-                        value={opt}
-                        onChangeText={(v) => setOption(i, v)}
-                        placeholder={`Option ${i + 1}`}
-                        placeholderTextColor={colors.muted}
-                        style={styles.optionInput}
-                      />
-                      {pollOptions.length > 2 ? (
-                        <Pressable
-                          onPress={() =>
-                            setPollOptions((o) => o.filter((_, j) => j !== i))
-                          }
-                          hitSlop={8}
-                        >
-                          <Ionicons name="close-circle" size={20} color={colors.muted} />
-                        </Pressable>
-                      ) : (
-                        <View style={{ width: 20 }} />
-                      )}
-                    </View>
-                  ))}
-                  {pollOptions.length < 6 && (
-                    <Pressable
-                      onPress={() => setPollOptions((o) => [...o, ""])}
-                      style={styles.addOption}
-                    >
-                      <Ionicons name="add" size={18} color={colors.blue} />
-                      <Text style={styles.addOptionText}>Add option</Text>
-                    </Pressable>
-                  )}
-                  <View style={styles.rules}>
-                    <Pressable
-                      onPress={() => setPollAllowMultiple(false)}
-                      style={[styles.ruleCard, !pollAllowMultiple && styles.ruleOn]}
-                    >
-                      <Text style={styles.ruleTitle}>Single</Text>
-                      <Text style={styles.ruleSub}>One choice</Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => setPollAllowMultiple(true)}
-                      style={[styles.ruleCard, pollAllowMultiple && styles.ruleOn]}
-                    >
-                      <Text style={styles.ruleTitle}>Multiple</Text>
-                      <Text style={styles.ruleSub}>Select many</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              )}
-
-              {/* Event */}
-              {kind === "event" && (
-                <View style={styles.fieldsGrid}>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                    <View style={styles.chipRow}>
-                      {EVENT_CATEGORIES.map((c) => (
-                        <Pressable
-                          key={c}
-                          onPress={() => setCategory(c)}
-                          style={[styles.miniChip, category === c && styles.miniChipOn]}
-                        >
-                          <Text
-                            style={[styles.miniChipText, category === c && styles.miniChipTextOn]}
-                          >
-                            {c}
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  </ScrollView>
-                  <View style={styles.row2}>
-                    <SoftInput
-                      label="Date"
-                      value={date}
-                      onChangeText={setDate}
-                      placeholder="2026-08-01"
-                      dark={false}
-                    />
-                    <SoftInput
-                      label="Time"
-                      value={time}
-                      onChangeText={setTime}
-                      placeholder="18:00"
-                      dark={false}
-                    />
-                  </View>
-                  <View style={styles.rules}>
-                    <Pressable
-                      onPress={() => setMode("In-person")}
-                      style={[styles.ruleCard, mode === "In-person" && styles.ruleOn]}
-                    >
-                      <Text style={styles.ruleTitle}>In-person</Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => setMode("Online")}
-                      style={[styles.ruleCard, mode === "Online" && styles.ruleOn]}
-                    >
-                      <Text style={styles.ruleTitle}>Online</Text>
-                    </Pressable>
-                  </View>
-                  <SoftInput
-                    label="Venue / link"
-                    value={venue}
-                    onChangeText={setVenue}
-                    placeholder={mode === "Online" ? "Meeting link" : "Venue"}
-                    dark={false}
-                  />
-                </View>
-              )}
-
-              {/* Product */}
-              {kind === "product" && (
-                <View style={styles.fieldsGrid}>
-                  <View style={styles.row2}>
-                    <SoftInput
-                      label="Price"
-                      value={price}
-                      onChangeText={setPrice}
-                      placeholder="999"
-                      dark={false}
-                    />
-                    <SoftInput
-                      label="Unit"
-                      value={unit}
-                      onChangeText={setUnit}
-                      placeholder="piece"
-                      dark={false}
-                    />
-                  </View>
-                  <SoftInput
-                    label="MOQ"
-                    value={moq}
-                    onChangeText={setMoq}
-                    placeholder="Minimum order qty"
-                    dark={false}
-                  />
-                </View>
-              )}
             </View>
-          </Animated.View>
+          </View>
+
+          {/* Media — IG large cards */}
+          {media.length > 0 && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.mediaStrip}
+              decelerationRate="fast"
+              snapToInterval={singleMedia ? undefined : 236}
+            >
+              {media.map((m) => {
+                const frame = FRAME_STYLES.find((f) => f.id === m.style) ?? FRAME_STYLES[0];
+                return (
+                  <Animated.View
+                    key={m.id}
+                    entering={FadeIn.duration(160)}
+                    layout={Layout.springify()}
+                  >
+                    <View
+                      style={[
+                        styles.mediaCard,
+                        singleMedia && styles.mediaCardSolo,
+                        { borderRadius: Math.min(16, frame.radius || 16) },
+                      ]}
+                    >
+                      <Image
+                        source={{ uri: m.uri }}
+                        style={styles.mediaImg}
+                        contentFit="cover"
+                      />
+                      {m.kind === "video" && (
+                        <View style={styles.mediaBadge}>
+                          <Ionicons name="play" size={12} color="#fff" />
+                          <Text style={styles.mediaBadgeText}>Video</Text>
+                        </View>
+                      )}
+                      {m.kind === "gif" && (
+                        <View style={[styles.mediaBadge, styles.gifTag]}>
+                          <Text style={styles.mediaBadgeText}>GIF</Text>
+                        </View>
+                      )}
+                      {m.kind === "image" && (
+                        <Pressable
+                          onPress={() => setEditingId(m.id)}
+                          style={styles.mediaEdit}
+                          hitSlop={4}
+                        >
+                          <Ionicons name="options-outline" size={14} color="#fff" />
+                        </Pressable>
+                      )}
+                      <Pressable
+                        onPress={() => removeMedia(m.id)}
+                        style={styles.mediaRemove}
+                        hitSlop={4}
+                      >
+                        <Ionicons name="close" size={14} color="#fff" />
+                      </Pressable>
+                    </View>
+                  </Animated.View>
+                );
+              })}
+              {supportsMedia && media.length < 10 && (
+                <Pressable
+                  onPress={() => void pickMedia("mixed")}
+                  style={[styles.mediaAdd, singleMedia && styles.mediaAddTall]}
+                >
+                  <View style={styles.mediaAddInner}>
+                    <Ionicons name="add" size={26} color={colors.muted} />
+                    <Text style={styles.mediaAddLabel}>Add</Text>
+                  </View>
+                </Pressable>
+              )}
+            </ScrollView>
+          )}
+
+          {/* Poll — Reddit option list */}
+          {kind === "poll" && (
+            <Animated.View entering={FadeInDown.duration(160)} style={styles.block}>
+              <Text style={styles.blockLabel}>Options</Text>
+              {pollOptions.map((opt, i) => (
+                <View key={i} style={styles.pollRow}>
+                  <View style={styles.pollLetter}>
+                    <Text style={styles.pollLetterText}>
+                      {String.fromCharCode(65 + i)}
+                    </Text>
+                  </View>
+                  <TextInput
+                    value={opt}
+                    onChangeText={(v) => setOption(i, v)}
+                    placeholder={`Option ${i + 1}`}
+                    placeholderTextColor={colors.muted3}
+                    style={styles.pollInput}
+                  />
+                  {pollOptions.length > 2 ? (
+                    <Pressable
+                      onPress={() => setPollOptions((o) => o.filter((_, j) => j !== i))}
+                      hitSlop={10}
+                      style={styles.pollRemove}
+                    >
+                      <Ionicons name="close" size={18} color={colors.muted} />
+                    </Pressable>
+                  ) : (
+                    <View style={{ width: 32 }} />
+                  )}
+                </View>
+              ))}
+              {pollOptions.length < 6 && (
+                <Pressable
+                  onPress={() => setPollOptions((o) => [...o, ""])}
+                  style={styles.addRow}
+                >
+                  <Ionicons name="add-circle-outline" size={18} color={colors.blue} />
+                  <Text style={styles.addRowText}>Add option</Text>
+                </Pressable>
+              )}
+              <View style={styles.seg}>
+                <Pressable
+                  onPress={() => setPollAllowMultiple(false)}
+                  style={[styles.segItem, !pollAllowMultiple && styles.segOn]}
+                >
+                  <Text style={[styles.segText, !pollAllowMultiple && styles.segTextOn]}>
+                    Single choice
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setPollAllowMultiple(true)}
+                  style={[styles.segItem, pollAllowMultiple && styles.segOn]}
+                >
+                  <Text style={[styles.segText, pollAllowMultiple && styles.segTextOn]}>
+                    Multiple
+                  </Text>
+                </Pressable>
+              </View>
+            </Animated.View>
+          )}
+
+          {/* RFQ */}
+          {kind === "requirement" && (
+            <Animated.View entering={FadeInDown.duration(160)} style={styles.block}>
+              <Text style={styles.blockLabel}>Category</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                <View style={styles.chipRow}>
+                  {RFQ_CATEGORIES.map((c) => (
+                    <Pressable
+                      key={c}
+                      onPress={() => setCategory(c)}
+                      style={[styles.chip, category === c && styles.chipOn]}
+                    >
+                      <Text style={[styles.chipText, category === c && styles.chipTextOn]}>
+                        {c}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </ScrollView>
+              <View style={styles.fieldGrid}>
+                <IconField
+                  icon="layers-outline"
+                  label="Qty"
+                  value={qty}
+                  onChangeText={setQty}
+                  placeholder="5,000 units"
+                />
+                <IconField
+                  icon="cash-outline"
+                  label="Budget"
+                  value={budget}
+                  onChangeText={setBudget}
+                  placeholder="₹ range"
+                />
+                <IconField
+                  icon="location-outline"
+                  label="City"
+                  value={city}
+                  onChangeText={setCity}
+                  placeholder="Deliver to"
+                />
+                <IconField
+                  icon="time-outline"
+                  label="Closes"
+                  value={deadline}
+                  onChangeText={setDeadline}
+                  placeholder="7 days"
+                />
+              </View>
+            </Animated.View>
+          )}
+
+          {/* Event */}
+          {kind === "event" && (
+            <Animated.View entering={FadeInDown.duration(160)} style={styles.block}>
+              <Text style={styles.blockLabel}>Details</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                <View style={styles.chipRow}>
+                  {EVENT_CATEGORIES.map((c) => (
+                    <Pressable
+                      key={c}
+                      onPress={() => setCategory(c)}
+                      style={[styles.chip, category === c && styles.chipOn]}
+                    >
+                      <Text style={[styles.chipText, category === c && styles.chipTextOn]}>
+                        {c}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </ScrollView>
+              <View style={styles.fieldGrid}>
+                <IconField
+                  icon="calendar-outline"
+                  label="Date"
+                  value={date}
+                  onChangeText={setDate}
+                  placeholder="YYYY-MM-DD"
+                />
+                <IconField
+                  icon="time-outline"
+                  label="Time"
+                  value={time}
+                  onChangeText={setTime}
+                  placeholder="18:00"
+                />
+              </View>
+              <View style={styles.seg}>
+                <Pressable
+                  onPress={() => setMode("In-person")}
+                  style={[styles.segItem, mode === "In-person" && styles.segOn]}
+                >
+                  <Ionicons
+                    name="business-outline"
+                    size={14}
+                    color={mode === "In-person" ? colors.text : colors.muted}
+                  />
+                  <Text style={[styles.segText, mode === "In-person" && styles.segTextOn]}>
+                    In person
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setMode("Online")}
+                  style={[styles.segItem, mode === "Online" && styles.segOn]}
+                >
+                  <Ionicons
+                    name="videocam-outline"
+                    size={14}
+                    color={mode === "Online" ? colors.text : colors.muted}
+                  />
+                  <Text style={[styles.segText, mode === "Online" && styles.segTextOn]}>
+                    Online
+                  </Text>
+                </Pressable>
+              </View>
+              <IconField
+                icon={mode === "Online" ? "link-outline" : "map-outline"}
+                label={mode === "Online" ? "Link" : "Venue"}
+                value={venue}
+                onChangeText={setVenue}
+                placeholder={mode === "Online" ? "Meeting URL" : "Venue name"}
+                full
+              />
+            </Animated.View>
+          )}
+
+          {/* Product */}
+          {kind === "product" && (
+            <Animated.View entering={FadeInDown.duration(160)} style={styles.block}>
+              <Text style={styles.blockLabel}>Pricing</Text>
+              <View style={styles.fieldGrid}>
+                <IconField
+                  icon="pricetag-outline"
+                  label="Price"
+                  value={price}
+                  onChangeText={setPrice}
+                  placeholder="999"
+                />
+                <IconField
+                  icon="cube-outline"
+                  label="Unit"
+                  value={unit}
+                  onChangeText={setUnit}
+                  placeholder="piece"
+                />
+                <IconField
+                  icon="layers-outline"
+                  label="MOQ"
+                  value={moq}
+                  onChangeText={setMoq}
+                  placeholder="Min order"
+                  full
+                />
+              </View>
+            </Animated.View>
+          )}
 
           {/* GIF tray */}
           {showGif && (
-            <Animated.View entering={FadeInDown} style={styles.gifTray}>
-              <Text style={styles.sectionLabel}>Pick a GIF</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+            <Animated.View entering={FadeInDown.duration(140)} style={styles.gifTray}>
+              <Text style={styles.blockLabel}>Pick a GIF</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.gifRow}
+              >
                 {GIF_PACK.map((g) => (
                   <Pressable key={g.id} onPress={() => addGif(g)} style={styles.gifItem}>
                     <Image source={{ uri: g.url }} style={styles.gifImg} contentFit="cover" />
-                    <Text style={styles.gifLabel}>{g.label}</Text>
+                    <Text style={styles.gifLabel} numberOfLines={1}>
+                      {g.label}
+                    </Text>
                   </Pressable>
                 ))}
               </ScrollView>
             </Animated.View>
           )}
 
-          <View style={{ height: 100 }} />
+          <View style={{ height: 20 }} />
         </ScrollView>
 
-        {/* Bottom dock */}
-        {supportsMedia && (
-          <View style={[styles.dock, { paddingBottom: Math.max(insets.bottom, 12) + 78 }]}>
-            <View style={styles.dockInner}>
-              <DockBtn
-                icon="image-outline"
-                label="Photo"
-                color="#2166E5"
-                onPress={() => void pickMedia("image")}
-              />
-              <DockBtn
-                icon="videocam-outline"
-                label="Video"
-                color="#7C3AED"
-                onPress={() => void pickMedia("video")}
-              />
-              <DockBtn
-                icon="camera-outline"
-                label="Camera"
-                color="#0E9F6E"
-                onPress={() => void takePhoto()}
-              />
-              <DockBtn
-                icon="happy-outline"
-                label="GIF"
-                color="#D97706"
-                active={showGif}
-                onPress={() => setShowGif((v) => !v)}
-              />
-              <DockBtn
-                icon="stats-chart-outline"
-                label="Poll"
-                color="#0891B2"
-                onPress={() => setKind("poll")}
-              />
-            </View>
+        {/* ── Sticky tool dock ── */}
+        <View
+          style={[
+            styles.dock,
+            {
+              paddingBottom: Math.max(insets.bottom, 10),
+              borderTopColor: colors.border,
+            },
+          ]}
+        >
+          <View style={styles.dockTools}>
+            <Tool
+              icon="image-outline"
+              onPress={() => void pickMedia("image")}
+              disabled={!supportsMedia}
+              label="Photo"
+            />
+            <Tool
+              icon="camera-outline"
+              onPress={() => void takePhoto()}
+              disabled={!supportsMedia}
+              label="Camera"
+            />
+            <Tool
+              icon="videocam-outline"
+              onPress={() => void pickMedia("video")}
+              disabled={!supportsMedia}
+              label="Video"
+            />
+            <Tool
+              icon="happy-outline"
+              onPress={() => setShowGif((v) => !v)}
+              active={showGif}
+              disabled={!supportsMedia}
+              label="GIF"
+            />
+            <Tool
+              icon="stats-chart-outline"
+              onPress={() => selectKind(kind === "poll" ? "update" : "poll")}
+              active={kind === "poll"}
+              label="Poll"
+            />
+            <Tool
+              icon="briefcase-outline"
+              onPress={() => selectKind(kind === "requirement" ? "update" : "requirement")}
+              active={kind === "requirement"}
+              label="RFQ"
+            />
           </View>
-        )}
+
+          {/* Character ring (X-style) */}
+          <View style={styles.charWrap}>
+            {charLen > 0 ? (
+              <>
+                <View style={styles.charRing}>
+                  <View
+                    style={[
+                      styles.charRingTrack,
+                      { borderColor: isDark ? "#2A2A30" : colors.border },
+                    ]}
+                  />
+                  <View
+                    style={[
+                      styles.charRingFill,
+                      {
+                        borderColor: charWarn ? colors.orange : colors.blue,
+                        // Approximate progress via opacity + border (full ring UI)
+                        opacity: 0.35 + charRatio * 0.65,
+                      },
+                    ]}
+                  />
+                </View>
+                <Text
+                  style={[
+                    styles.charCount,
+                    charWarn && { color: colors.orange },
+                    charLen >= charLimit && { color: colors.danger },
+                  ]}
+                >
+                  {charLimit - charLen < 40 ? charLimit - charLen : ""}
+                </Text>
+              </>
+            ) : (
+              <View style={styles.charDot} />
+            )}
+          </View>
+        </View>
       </KeyboardAvoidingView>
 
       {editing && editing.kind === "image" ? (
@@ -844,392 +1090,613 @@ export default function Create() {
   );
 }
 
-function DockBtn({
+function Tool({
   icon,
-  label,
-  color,
   onPress,
   active,
+  disabled,
+  label,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  color: string;
   onPress: () => void;
   active?: boolean;
+  disabled?: boolean;
+  label: string;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
-    <Pressable onPress={onPress} style={[styles.dockBtn, active && { backgroundColor: `${color}18` }]}>
-      <View style={[styles.dockIcon, { backgroundColor: `${color}18` }]}>
-        <Ionicons name={icon} size={18} color={color} />
-      </View>
-      <Text style={styles.dockLabel}>{label}</Text>
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityLabel={label}
+      style={[
+        styles.toolBtn,
+        active && styles.toolBtnOn,
+        disabled && { opacity: 0.32 },
+      ]}
+      hitSlop={4}
+    >
+      <Ionicons
+        name={icon}
+        size={22}
+        color={active ? colors.blue : colors.muted}
+      />
     </Pressable>
   );
 }
 
-function FieldChip({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <View style={{ gap: 6 }}>
-      <Text style={styles.fieldLabel}>{label}</Text>
-      {children}
-    </View>
-  );
-}
-
-function SoftInput({
+function IconField({
+  icon,
   label,
   value,
   onChangeText,
   placeholder,
-  dark,
+  full,
 }: {
+  icon: keyof typeof Ionicons.glyphMap;
   label: string;
   value: string;
   onChangeText: (v: string) => void;
   placeholder?: string;
-  dark?: boolean;
+  full?: boolean;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
-    <View style={{ flex: 1, gap: 4 }}>
-      <Text style={[styles.fieldLabel, dark && { color: "rgba(255,255,255,0.65)" }]}>{label}</Text>
+    <View style={[styles.iconField, full && styles.iconFieldFull]}>
+      <View style={styles.iconFieldHead}>
+        <Ionicons name={icon} size={13} color={colors.muted} />
+        <Text style={styles.iconFieldLabel}>{label}</Text>
+      </View>
       <TextInput
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor={dark ? "rgba(255,255,255,0.35)" : colors.muted}
-        style={[
-          styles.softInput,
-          dark && {
-            backgroundColor: "rgba(255,255,255,0.08)",
-            borderColor: "rgba(255,255,255,0.12)",
-            color: "#F8FAFC",
-          },
-        ]}
+        placeholderTextColor={colors.muted3}
+        style={styles.iconFieldInput}
       />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.bg },
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 14,
-    paddingBottom: 10,
-    gap: 10,
+const useStyles = createThemedStyles((c) => ({
+  page: {
+    flex: 1,
+    backgroundColor: c.surface,
   },
-  iconCircle: {
+
+  /* Top bar */
+  topBar: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+    paddingHorizontal: 10,
+    paddingBottom: 10,
+    paddingTop: 2,
+  },
+  closeHit: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
   },
-  topCenter: { flex: 1 },
-  topTitle: { color: colors.text, fontSize: 17, fontWeight: "800" },
-  topSub: { color: colors.muted, fontSize: 11, marginTop: 1, fontWeight: "600" },
-  postPill: {
-    backgroundColor: colors.blue,
-    borderRadius: 999,
+  topTitle: {
+    fontSize: 16,
+    fontWeight: "700" as const,
+    color: c.text,
+    letterSpacing: -0.3,
+  },
+  postBtn: {
+    backgroundColor: c.blue,
     paddingHorizontal: 16,
-    height: 38,
-    alignItems: "center",
-    justifyContent: "center",
-    minWidth: 88,
-  },
-  postPillOff: { opacity: 0.4 },
-  postPillText: { color: "#fff", fontWeight: "800", fontSize: 13 },
-  scroll: { paddingBottom: 24 },
-  typeRail: { paddingHorizontal: 14, gap: 8, paddingVertical: 6 },
-  typeChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
     paddingVertical: 8,
-    paddingHorizontal: 12,
     borderRadius: 999,
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: colors.border,
+    minWidth: 68,
+    minHeight: 34,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    ...Platform.select({
+      ios: {
+        shadowColor: c.blue,
+        shadowOpacity: 0.28,
+        shadowRadius: 8,
+        shadowOffset: { width: 0, height: 3 },
+      },
+      android: { elevation: 3 },
+    }),
   },
-  typeIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
+  postBtnOff: {
+    opacity: 0.38,
+    shadowOpacity: 0,
+    elevation: 0,
   },
-  typeLabel: { color: colors.text, fontSize: 13, fontWeight: "800" },
-  typeLabelOn: { color: "#fff" },
-  authorRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 16,
-    marginTop: 12,
+  postBtnText: {
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: "800" as const,
+    letterSpacing: -0.2,
   },
-  authorName: { color: colors.text, fontWeight: "800", fontSize: 15 },
-  visChip: {
-    marginTop: 4,
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: colors.softBlue,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
+
+  scroll: {
+    paddingBottom: 8,
+    flexGrow: 1,
   },
-  visText: { color: colors.blue, fontSize: 12, fontWeight: "800" },
-  visMenu: {
-    marginTop: 10,
-    marginHorizontal: 16,
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: "hidden",
-  },
-  visItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
+
+  /* Thread (X) */
+  thread: {
+    flexDirection: "row" as const,
     paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
+    paddingTop: 6,
+    gap: 12,
   },
-  visItemOn: { backgroundColor: colors.softBlue },
-  visItemText: { flex: 1, color: colors.text, fontWeight: "700", fontSize: 13 },
-  sectionLabel: {
-    color: colors.text,
-    fontSize: 12,
-    fontWeight: "800",
+  threadRail: {
+    width: 42,
+    alignItems: "center" as const,
+  },
+  threadLine: {
+    flex: 1,
+    width: 2,
+    marginTop: 8,
+    borderRadius: 1,
+    backgroundColor: c.border,
+    minHeight: 24,
+    opacity: 0.7,
+  },
+  threadBody: {
+    flex: 1,
+    minWidth: 0,
+    paddingBottom: 4,
+  },
+  authorName: {
+    fontSize: 15,
+    fontWeight: "800" as const,
+    color: c.text,
+    letterSpacing: -0.25,
+    marginBottom: 6,
+  },
+  audience: {
+    alignSelf: "flex-start" as const,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: c.blue,
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
     marginBottom: 10,
   },
-  cardWrap: { marginTop: 14, marginHorizontal: 14 },
-  card: {
-    borderRadius: 24,
-    padding: 16,
-    minHeight: 200,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: "hidden",
-    backgroundColor: colors.surface,
+  audienceText: {
+    fontSize: 12,
+    fontWeight: "700" as const,
+    color: c.blue,
   },
-  banner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
+
+  visMenu: {
+    marginBottom: 10,
     borderRadius: 14,
-    padding: 10,
-    marginBottom: 12,
-    backgroundColor: colors.bg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    backgroundColor: c.card2,
+    overflow: "hidden" as const,
   },
-  bannerIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
+  visItem: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: c.border,
   },
-  bannerTitle: { fontWeight: "800", fontSize: 13, color: colors.text },
-  bannerSub: { fontSize: 11, marginTop: 1, fontWeight: "600", color: colors.muted },
-  headlineInput: {
-    fontSize: 17,
-    fontWeight: "800",
-    marginBottom: 8,
-    paddingBottom: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    color: colors.text,
+  visItemOn: {
+    backgroundColor: c.blueSoft,
   },
-  input: {
-    fontSize: 16,
-    lineHeight: 24,
-    textAlignVertical: "top",
-    minHeight: 120,
-    color: colors.text,
+  visItemText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: "600" as const,
+    color: c.text,
   },
-  mediaStrip: { gap: 12, paddingTop: 14, paddingBottom: 4 },
-  mediaCard: { width: 148 },
-  mediaThumb: {
-    width: 148,
-    height: 168,
-    overflow: "hidden",
+
+  typeChipsScroll: {
+    marginBottom: 6,
+    marginHorizontal: -2,
   },
-  mediaImg: { width: "100%", height: "100%" },
-  mediaBadge: {
-    position: "absolute",
-    right: 8,
-    bottom: 8,
-    backgroundColor: "rgba(0,0,0,0.55)",
+  typeChips: {
+    gap: 6,
+    paddingVertical: 2,
+    paddingRight: 8,
+  },
+  typeChip: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    backgroundColor: c.card2,
+  },
+  typeChipText: {
+    fontSize: 12.5,
+    fontWeight: "700" as const,
+    color: c.muted,
+    letterSpacing: -0.15,
+  },
+
+  headline: {
+    marginTop: 8,
+    fontSize: 19,
+    fontWeight: "800" as const,
+    color: c.text,
+    letterSpacing: -0.4,
+    paddingVertical: 4,
+  },
+  body: {
+    marginTop: 4,
+    minHeight: 120,
+    fontSize: 17,
+    lineHeight: 25,
+    fontWeight: "400" as const,
+    color: c.text,
+    letterSpacing: -0.2,
+    paddingVertical: 6,
+    paddingRight: 4,
+  },
+
+  /* Media */
+  mediaStrip: {
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    gap: 10,
+  },
+  mediaCard: {
+    width: 220,
+    height: 280,
+    borderRadius: 16,
+    overflow: "hidden" as const,
+    backgroundColor: c.card2,
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.12,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 4 },
+      },
+      android: { elevation: 3 },
+    }),
+  },
+  mediaCardSolo: {
+    width: 300,
+    height: 360,
+  },
+  mediaImg: {
+    width: "100%",
+    height: "100%",
+  },
+  mediaBadge: {
+    position: "absolute" as const,
+    left: 10,
+    bottom: 10,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 4,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
-  gifBadge: { color: "#fff", fontSize: 10, fontWeight: "900" },
-  editFab: {
-    position: "absolute",
-    left: 8,
-    bottom: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "rgba(37,99,235,0.92)",
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+  gifTag: {},
+  mediaBadgeText: {
+    color: "#fff",
+    fontSize: 11,
+    fontWeight: "800" as const,
   },
-  editFabText: { color: "#fff", fontSize: 11, fontWeight: "800" },
-  removeFab: {
-    position: "absolute",
-    top: 8,
-    right: 8,
+  mediaEdit: {
+    position: "absolute" as const,
+    right: 10,
+    bottom: 10,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  mediaRemove: {
+    position: "absolute" as const,
+    top: 10,
+    right: 10,
     width: 28,
     height: 28,
     borderRadius: 14,
     backgroundColor: "rgba(0,0,0,0.55)",
-    alignItems: "center",
-    justifyContent: "center",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
   },
-  addMore: {
+  mediaAdd: {
     width: 100,
-    height: 168,
-    borderRadius: 18,
+    height: 280,
+    borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: colors.border,
-    borderStyle: "dashed",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.5)",
+    borderColor: c.border,
+    borderStyle: "dashed" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    backgroundColor: c.card2,
+  },
+  mediaAddTall: {
+    height: 360,
+  },
+  mediaAddInner: {
+    alignItems: "center" as const,
     gap: 4,
   },
-  addMoreText: { color: colors.blue, fontWeight: "800", fontSize: 12 },
-  fieldsGrid: { marginTop: 14, gap: 12 },
-  row2: { flexDirection: "row", gap: 10 },
-  fieldLabel: { color: colors.muted, fontSize: 11, fontWeight: "800" },
-  softInput: {
-    backgroundColor: "rgba(255,255,255,0.85)",
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: Platform.OS === "ios" ? 11 : 8,
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: "600",
+  mediaAddLabel: {
+    fontSize: 12,
+    fontWeight: "700" as const,
+    color: c.muted,
   },
-  chipRow: { flexDirection: "row", gap: 8 },
-  miniChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.75)",
-    borderWidth: 1,
-    borderColor: colors.border,
+
+  /* Blocks */
+  block: {
+    marginTop: 14,
+    marginHorizontal: 14,
+    gap: 10,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: c.border,
   },
-  miniChipOn: { backgroundColor: colors.blue, borderColor: colors.blue },
-  miniChipText: { color: colors.text, fontSize: 12, fontWeight: "700" },
-  miniChipTextOn: { color: "#fff" },
-  pollBlock: { marginTop: 12, gap: 8 },
-  optionRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  optionNum: {
+  blockLabel: {
+    fontSize: 12,
+    fontWeight: "800" as const,
+    color: c.muted,
+    letterSpacing: 0.5,
+    textTransform: "uppercase" as const,
+    marginBottom: 2,
+  },
+
+  pollRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    borderRadius: 14,
+    paddingLeft: 8,
+    paddingRight: 4,
+    backgroundColor: c.inputBg,
+    minHeight: 48,
+  },
+  pollLetter: {
     width: 28,
     height: 28,
-    borderRadius: 10,
-    backgroundColor: "rgba(255,255,255,0.9)",
-    alignItems: "center",
-    justifyContent: "center",
+    borderRadius: 8,
+    backgroundColor: c.blueSoft,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
   },
-  optionNumText: { fontWeight: "800", fontSize: 11, color: colors.muted },
-  optionInput: {
+  pollLetterText: {
+    fontSize: 12,
+    fontWeight: "800" as const,
+    color: c.blue,
+  },
+  pollInput: {
     flex: 1,
-    backgroundColor: "rgba(255,255,255,0.92)",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 12,
-    paddingVertical: Platform.OS === "ios" ? 11 : 8,
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  addOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
     paddingVertical: 12,
+    fontSize: 15,
+    fontWeight: "500" as const,
+    color: c.text,
+  },
+  pollRemove: {
+    width: 32,
+    height: 32,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  addRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 2,
+  },
+  addRowText: {
+    fontSize: 14,
+    fontWeight: "700" as const,
+    color: c.blue,
+  },
+
+  seg: {
+    flexDirection: "row" as const,
+    backgroundColor: c.card2,
     borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.75)",
-    borderWidth: 1,
-    borderColor: colors.border,
+    padding: 3,
+    gap: 3,
   },
-  addOptionText: { color: colors.blue, fontWeight: "800", fontSize: 13 },
-  rules: { flexDirection: "row", gap: 8, marginTop: 4 },
-  ruleCard: {
+  segItem: {
     flex: 1,
-    borderRadius: 14,
-    padding: 12,
-    backgroundColor: "rgba(255,255,255,0.75)",
-    borderWidth: 1,
-    borderColor: colors.border,
+    flexDirection: "row" as const,
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
   },
-  ruleOn: {
-    borderColor: colors.blue,
-    backgroundColor: colors.softBlue,
+  segOn: {
+    backgroundColor: c.surface,
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.07,
+        shadowRadius: 4,
+        shadowOffset: { width: 0, height: 1 },
+      },
+      android: { elevation: 1 },
+    }),
   },
-  ruleTitle: { fontWeight: "800", fontSize: 13, color: colors.text },
-  ruleSub: { marginTop: 2, fontSize: 11, color: colors.muted, fontWeight: "600" },
+  segText: {
+    fontSize: 13,
+    fontWeight: "600" as const,
+    color: c.muted,
+  },
+  segTextOn: {
+    color: c.text,
+    fontWeight: "800" as const,
+  },
+
+  chipRow: { flexDirection: "row" as const, gap: 6, paddingBottom: 2 },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: c.card2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+  },
+  chipOn: {
+    backgroundColor: c.blueSoft,
+    borderColor: c.blue,
+  },
+  chipText: {
+    fontSize: 12.5,
+    fontWeight: "700" as const,
+    color: c.muted,
+  },
+  chipTextOn: {
+    color: c.blue,
+  },
+
+  fieldGrid: {
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    gap: 8,
+  },
+  iconField: {
+    width: "48%",
+    flexGrow: 1,
+    minWidth: "46%",
+    gap: 5,
+  },
+  iconFieldFull: {
+    width: "100%",
+    minWidth: "100%",
+  },
+  iconFieldHead: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 5,
+  },
+  iconFieldLabel: {
+    fontSize: 11,
+    fontWeight: "700" as const,
+    color: c.muted,
+    letterSpacing: 0.2,
+  },
+  iconFieldInput: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    backgroundColor: c.inputBg,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    fontSize: 14,
+    fontWeight: "500" as const,
+    color: c.text,
+  },
+
   gifTray: {
     marginTop: 12,
     marginHorizontal: 14,
-    backgroundColor: "#fff",
-    borderRadius: 18,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: c.border,
+    gap: 10,
   },
-  gifItem: { width: 100 },
-  gifImg: { width: 100, height: 80, borderRadius: 12, backgroundColor: colors.border },
-  gifLabel: {
-    marginTop: 6,
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.muted,
-    textAlign: "center",
+  gifRow: {
+    gap: 10,
+    paddingBottom: 4,
   },
-  dock: {
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: "rgba(255,255,255,0.96)",
-    paddingTop: 8,
-    paddingHorizontal: 8,
-  },
-  dockInner: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    alignItems: "center",
-  },
-  dockBtn: {
-    alignItems: "center",
+  gifItem: {
+    width: 96,
     gap: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
+  },
+  gifImg: {
+    width: 96,
+    height: 96,
     borderRadius: 14,
-    minWidth: 60,
+    backgroundColor: c.card2,
   },
-  dockIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
+  gifLabel: {
+    fontSize: 11,
+    fontWeight: "600" as const,
+    color: c.muted,
+    textAlign: "center" as const,
   },
-  dockLabel: { fontSize: 10, fontWeight: "800", color: colors.muted },
-});
+
+  /* Dock */
+  dock: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    backgroundColor: c.surface,
+    paddingTop: 4,
+    paddingHorizontal: 6,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+  },
+  dockTools: {
+    flex: 1,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "flex-start" as const,
+    gap: 0,
+  },
+  toolBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  toolBtnOn: {
+    backgroundColor: c.blueSoft,
+  },
+
+  charWrap: {
+    width: 40,
+    height: 40,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginRight: 4,
+  },
+  charRing: {
+    width: 22,
+    height: 22,
+    position: "absolute" as const,
+  },
+  charRingTrack: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: 11,
+    borderWidth: 2.5,
+  },
+  charRingFill: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: 11,
+    borderWidth: 2.5,
+  },
+  charCount: {
+    fontSize: 10,
+    fontWeight: "700" as const,
+    color: c.muted3,
+    fontVariant: ["tabular-nums"] as ("tabular-nums")[],
+  },
+  charDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: c.border,
+  },
+}));

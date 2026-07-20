@@ -1,6 +1,2086 @@
-import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
-import { Stack } from "expo-router";
+/**
+ * Settings — redesigned control surface (Figma-grade).
+ * Identity hero · accent segments · iOS density groups · live cloud sync.
+ */
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
-import { colors } from "@/lib/theme";
+import { Stack, router, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Avatar } from "@/components/avatar";
+import {
+  ChoiceChip,
+  EmptyInset,
+  IdentityHero,
+  SectionIntro,
+  SegmentRail,
+  SettingsChrome,
+  SettingsGroup,
+  SettingsInfoRow,
+  SettingsNavRow,
+  SettingsToggleRow,
+  StatusChip,
+  type SegmentItem,
+  type SettingsAccent,
+} from "@/components/settings/primitives";
+import {
+  CURRENCIES,
+  LANGUAGES,
+  NATIVE_LANGUAGES,
+  TIMEZONES,
+  langName,
+  langTag,
+  type LocaleId,
+  type NativeLangId,
+} from "@/lib/i18n";
+import {
+  formatInr,
+  getPlan,
+  normalizePlanId,
+  priceFor,
+  type BillingCycle,
+  type PlanId,
+} from "@/lib/plans";
+import {
+  changePassword,
+  listAuthSessions,
+  listMyPayments,
+  loadAuthSessionInfo,
+  loadUserSettings,
+  loadUserSubscription,
+  patchUserSettings,
+  securityBand,
+  securityScore,
+  subscribeUserSettings,
+  type AuthSessionInfo,
+  type PaymentRow,
+  type UserSettings,
+} from "@/lib/user-settings";
+import { fetchMyProfile } from "@/lib/profiles";
+import { useSession } from "@/providers/session-provider";
+import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
-export default function Settings(){const {mode,setMode}=useTheme();return <View style={s.page}><Stack.Screen options={{headerShown:true,title:"Settings",headerStyle:{backgroundColor:colors.surface},headerTintColor:colors.text}}/><Text style={s.label}>APPEARANCE</Text><View style={s.row}><View style={s.icon}><Ionicons name={mode==="dark"?"moon":"sunny"} color={colors.blue} size={21}/></View><View style={s.copy}><Text style={s.title}>Dark mode</Text><Text style={s.caption}>Use the light experience by default.</Text></View><Switch value={mode==="dark"} onValueChange={v=>setMode(v?"dark":"light")} trackColor={{false:"#CBD5E1",true:colors.blue}}/></View><Text style={s.label}>ACCOUNT</Text><Pressable style={s.row}><View style={s.icon}><Ionicons name="notifications-outline" color={colors.blue} size={21}/></View><View style={s.copy}><Text style={s.title}>Notifications</Text><Text style={s.caption}>Messages, marketplace and network activity.</Text></View><Ionicons name="chevron-forward" color={colors.muted} size={20}/></Pressable></View>};const s=StyleSheet.create({page:{flex:1,backgroundColor:colors.bg,padding:16},label:{color:colors.muted,fontSize:12,fontWeight:"800",marginTop:12,marginBottom:8},row:{minHeight:76,backgroundColor:colors.surface,borderRadius:16,padding:14,flexDirection:"row",alignItems:"center",gap:12,marginBottom:8},icon:{height:42,width:42,borderRadius:13,backgroundColor:colors.softBlue,alignItems:"center",justifyContent:"center"},copy:{flex:1},title:{color:colors.text,fontWeight:"800",fontSize:16},caption:{color:colors.muted,fontSize:13,marginTop:3,lineHeight:18}});
+import { confirm, toastError, toastSuccess, toastWarn } from "@/lib/feedback";
+import { useLocale, useT } from "@/providers/locale-provider";
+import { supabase } from "@/lib/supabase";
+
+type TabId = "general" | "billing" | "security" | "language" | "sync";
+
+const SEGMENTS: SegmentItem<TabId>[] = [
+  { id: "general", label: "General", icon: "options-outline", accent: "brand" },
+  { id: "billing", label: "Plan", icon: "diamond-outline", accent: "gold" },
+  {
+    id: "security",
+    label: "Security",
+    icon: "shield-checkmark-outline",
+    accent: "green",
+  },
+  { id: "language", label: "Locale", icon: "globe-outline", accent: "learn" },
+  { id: "sync", label: "Sync", icon: "cloud-outline", accent: "events" },
+];
+
+const TAB_META: Record<
+  TabId,
+  { eyebrow: string; title: string; body: string; accent: SettingsAccent }
+> = {
+  general: {
+    eyebrow: "PREFERENCES",
+    title: "How Unikbiz works for you",
+    body: "Notifications, privacy, theme — everything that shapes daily use.",
+    accent: "brand",
+  },
+  billing: {
+    eyebrow: "SUBSCRIPTION",
+    title: "Plan & usage",
+    body: "Live from your account. Upgrade anytime on the web checkout.",
+    accent: "gold",
+  },
+  security: {
+    eyebrow: "PROTECTION",
+    title: "Security & privacy",
+    body: "Password, alerts, profile visibility and data consent.",
+    accent: "green",
+  },
+  language: {
+    eyebrow: "REGION",
+    title: "Language & formats",
+    body: "Saved to your account and synced across devices.",
+    accent: "learn",
+  },
+  sync: {
+    eyebrow: "CLOUD",
+    title: "Sync & offline",
+    body: "Connection health and how settings travel between devices.",
+    accent: "events",
+  },
+};
+
+function tabFromParam(raw: string | string[] | undefined): TabId {
+  const v = Array.isArray(raw) ? raw[0] : raw;
+  if (v === "billing" || v === "security" || v === "language" || v === "sync")
+    return v;
+  return "general";
+}
+
+export default function SettingsScreen() {
+  const { colors, isDark, mode, setMode } = useTheme();
+  const t = useT();
+  const {
+    locale: appLocale,
+    setLocale: applyLocale,
+    setNativeLang: applyNativeLang,
+    setCurrency: applyCurrency,
+    setTimezone: applyTimezone,
+    applyFromSettings,
+  } = useLocale();
+  const s = useStyles();
+  const insets = useSafeAreaInsets();
+  const { session } = useSession();
+  const myId = session?.user?.id ?? null;
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<TabId>(() => tabFromParam(params.tab));
+
+  const [settings, setSettings] = useState<UserSettings | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState<string | null>(null);
+  const [profileName, setProfileName] = useState("");
+  const [bizName, setBizName] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState<string | undefined>();
+  const [planLabel, setPlanLabel] = useState("Free");
+
+  // Keep settings.locale in sync when app language changes elsewhere
+  useEffect(() => {
+    setSettings((prev) =>
+      prev && prev.locale !== appLocale ? { ...prev, locale: appLocale } : prev,
+    );
+  }, [appLocale]);
+
+  useEffect(() => {
+    setTab(tabFromParam(params.tab));
+  }, [params.tab]);
+
+  const load = useCallback(async () => {
+    if (!myId) {
+      setSettings(null);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    const [st, prof, sub] = await Promise.all([
+      loadUserSettings(myId),
+      fetchMyProfile(myId),
+      loadUserSubscription(),
+    ]);
+    setSettings(st);
+    applyFromSettings({
+      locale: st.locale,
+      nativeLang: st.nativeLang,
+      currency: st.currency,
+      timezone: st.timezone,
+    });
+    setProfileName(prof?.name || "");
+    setBizName(prof?.company || "");
+    setAvatarUrl(prof?.avatarUrl || undefined);
+    if (sub) setPlanLabel(getPlan(sub.planKey).name);
+    setLoading(false);
+  }, [myId, applyFromSettings]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!myId) return;
+    return subscribeUserSettings(myId, setSettings);
+  }, [myId]);
+
+  async function toggle(key: keyof UserSettings, next: boolean) {
+    if (!settings || !myId) return;
+    const prev = settings;
+    setSettings({ ...settings, [key]: next });
+    setSaving(String(key));
+    const res = await patchUserSettings({ [key]: next }, myId);
+    setSaving(null);
+    if (!res.ok) {
+      setSettings(prev);
+      toastError("Could not save", res.error || "Try again.");
+      return;
+    }
+    if (res.settings) setSettings(res.settings);
+  }
+
+  async function savePatch(patch: Partial<UserSettings>) {
+    if (!settings || !myId) return;
+    const prev = settings;
+    setSettings({ ...settings, ...patch });
+    setSaving("patch");
+
+    // Apply language / region to live app chrome immediately
+    if (patch.locale) {
+      await applyLocale(patch.locale, { persistCloud: false });
+    }
+    if (patch.nativeLang) {
+      await applyNativeLang(patch.nativeLang, { persistCloud: false });
+    }
+    if (patch.currency) {
+      await applyCurrency(patch.currency, { persistCloud: false });
+    }
+    if (patch.timezone) {
+      await applyTimezone(patch.timezone, { persistCloud: false });
+    }
+
+    const res = await patchUserSettings(patch, myId);
+    setSaving(null);
+    if (!res.ok) {
+      setSettings(prev);
+      // roll back locale if cloud failed
+      if (patch.locale) await applyLocale(prev.locale, { persistCloud: false });
+      toastError("Could not save", res.error || "Try again.");
+      return;
+    }
+    if (res.settings) setSettings(res.settings);
+    if (patch.locale) {
+      toastSuccess(t("App language updated"), langName(patch.locale));
+    }
+  }
+
+  const segments = useMemo(
+    () =>
+      SEGMENTS.map((seg) => ({
+        ...seg,
+        label: t(seg.label),
+      })),
+    [t],
+  );
+
+  const displayName =
+    profileName ||
+    (session?.user?.user_metadata?.name as string | undefined) ||
+    session?.user?.email?.split("@")[0] ||
+    "Member";
+  const email = session?.user?.email || "—";
+
+  const score = settings
+    ? securityScore(settings, {
+        hasTotp: settings.twofaEnabled,
+        passkeyCount: settings.passkeyEnabled ? 1 : 0,
+      })
+    : 0;
+  const band = securityBand(score);
+  const meta = TAB_META[tab];
+
+  if (!myId) {
+    return (
+      <View style={[s.page, s.centered, { paddingTop: insets.top + 40 }]}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={s.gateIcon}>
+          <Ionicons name="lock-closed" size={28} color={colors.blue} />
+        </View>
+        <Text style={s.gateTitle}>Sign in to manage settings</Text>
+        <Text style={s.gateCopy}>
+          Preferences sync live to your Unikbiz account across devices.
+        </Text>
+        <Pressable
+          style={s.cta}
+          onPress={() => router.push("/(auth)/login" as never)}
+        >
+          <Text style={s.ctaText}>Sign in</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return (
+    <View style={s.page}>
+      <Stack.Screen options={{ headerShown: false }} />
+
+      <SettingsChrome
+        title={t("Settings")}
+        subtitle={t("Account control")}
+        onBack={() => router.back()}
+        topInset={insets.top}
+        trailing={
+          saving ? (
+            <StatusChip label={t("Saving…")} tone="brand" />
+          ) : settings?.updatedAt ? (
+            <StatusChip label={t("Synced")} tone="green" />
+          ) : (
+            <View style={{ width: 8 }} />
+          )
+        }
+      />
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          paddingBottom: 48 + insets.bottom,
+        }}
+        keyboardShouldPersistTaps="handled"
+      >
+        <IdentityHero
+          name={displayName}
+          email={email}
+          planLabel={planLabel}
+          score={score}
+          scoreLabel={band.label}
+          avatar={
+            <Avatar name={displayName} uri={avatarUrl} size={58} />
+          }
+          onPressProfile={() => router.push("/(tabs)/profile" as never)}
+        />
+
+        <SegmentRail items={segments} value={tab} onChange={setTab} />
+
+        <View style={s.content}>
+          <SectionIntro
+            eyebrow={t(meta.eyebrow)}
+            title={t(meta.title)}
+            body={meta.body}
+            accent={meta.accent}
+          />
+
+          {loading || !settings ? (
+            <View style={s.loadingBlock}>
+              <ActivityIndicator color={colors.blue} size="large" />
+              <Text style={s.loadingCopy}>{t("Loading your preferences…")}</Text>
+            </View>
+          ) : (
+            <>
+              {tab === "general" && (
+                <GeneralPanel
+                  settings={settings}
+                  saving={saving}
+                  profileName={displayName}
+                  email={email}
+                  bizName={bizName}
+                  isDark={isDark}
+                  mode={mode}
+                  setMode={setMode}
+                  onToggle={toggle}
+                />
+              )}
+              {tab === "billing" && <BillingPanel />}
+              {tab === "security" && (
+                <SecurityPanel
+                  settings={settings}
+                  email={email}
+                  saving={saving}
+                  onToggle={toggle}
+                  userId={myId}
+                />
+              )}
+              {tab === "language" && (
+                <LanguagePanel
+                  settings={settings}
+                  saving={saving}
+                  onSave={savePatch}
+                  onToggle={toggle}
+                  activeLocale={appLocale}
+                />
+              )}
+              {tab === "sync" && (
+                <SyncPanel
+                  settings={settings}
+                  saving={saving}
+                  onToggle={toggle}
+                  onSave={savePatch}
+                  onReload={load}
+                />
+              )}
+            </>
+          )}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   GENERAL
+═══════════════════════════════════════════════════════════════════════ */
+
+function GeneralPanel({
+  settings,
+  saving,
+  profileName,
+  email,
+  bizName,
+  isDark,
+  mode,
+  setMode,
+  onToggle,
+}: {
+  settings: UserSettings;
+  saving: string | null;
+  profileName: string;
+  email: string;
+  bizName: string;
+  isDark: boolean;
+  mode: "light" | "dark";
+  setMode: (m: "light" | "dark") => void;
+  onToggle: (key: keyof UserSettings, next: boolean) => void;
+}) {
+  const { colors } = useTheme();
+  const t = useT();
+  const s = useStyles();
+
+  async function doSignOut() {
+    const ok = await confirm({
+      title: t("Sign out?"),
+      message: "You can sign back in anytime with the same account.",
+      confirmLabel: t("Sign out"),
+      cancelLabel: t("Stay"),
+      tone: "danger",
+      icon: "log-out-outline",
+    });
+    if (!ok) return;
+    await supabase?.auth.signOut();
+    router.replace("/(auth)/login" as never);
+  }
+
+  return (
+    <View style={s.stack}>
+      <SettingsGroup title={t("Account")} accent="brand">
+        <SettingsNavRow
+          icon="person-outline"
+          label={t("Profile details")}
+          value={profileName}
+          onPress={() => router.push("/(tabs)/profile" as never)}
+        />
+        <SettingsNavRow
+          icon="business-outline"
+          label={t("Business profiles")}
+          value={bizName || "Manage"}
+          accent="events"
+          onPress={() => router.push("/businesses" as never)}
+        />
+        <SettingsNavRow
+          icon="mail-outline"
+          label="Email"
+          value={email}
+          accent="muted"
+        />
+        <SettingsNavRow
+          icon="gift-outline"
+          label={t("Invite members")}
+          description={t("Share your link and earn rewards")}
+          accent="gold"
+          onPress={() => router.push("/refer" as never)}
+          last
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title={t("Preferences")} accent="brand">
+        <SettingsToggleRow
+          icon="notifications-outline"
+          label={t("Notifications")}
+          description="Push, email and in-app alerts"
+          on={settings.notificationsEnabled}
+          busy={saving === "notificationsEnabled"}
+          onToggle={() =>
+            onToggle("notificationsEnabled", !settings.notificationsEnabled)
+          }
+        />
+        <SettingsToggleRow
+          icon="volume-medium-outline"
+          label="Alert sound"
+          description="Soft chime when toasts appear"
+          on={settings.toastSound}
+          busy={saving === "toastSound"}
+          onToggle={() => onToggle("toastSound", !settings.toastSound)}
+        />
+        <SettingsToggleRow
+          icon="lock-closed-outline"
+          label={t("Private profile")}
+          description="Only connections see your full profile"
+          on={settings.privateProfile}
+          busy={saving === "privateProfile"}
+          accent="green"
+          onToggle={() => onToggle("privateProfile", !settings.privateProfile)}
+          last
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title={t("Appearance")} hint="Matches web tokens" accent="learn">
+        <View style={s.themePick}>
+          <ThemeCard
+            mode="light"
+            active={mode === "light"}
+            label={t("Light")}
+            onPress={() => setMode("light")}
+          />
+          <ThemeCard
+            mode="dark"
+            active={mode === "dark"}
+            label={t("Dark")}
+            onPress={() => setMode("dark")}
+          />
+        </View>
+        <Text style={s.themeHint}>
+          {isDark
+            ? "OLED shell · pure black, #0C0C0E cards"
+            : "Light product shell · #F5F5F7 wash, white cards"}
+        </Text>
+      </SettingsGroup>
+
+      <SettingsGroup title={t("Discover")} accent="gold">
+        <SettingsNavRow
+          icon="trophy-outline"
+          label={t("Leaderboard")}
+          description={t("Reputation rankings and how points work")}
+          accent="gold"
+          onPress={() => router.push("/leaderboard" as never)}
+        />
+        <SettingsNavRow
+          icon="help-circle-outline"
+          label={t("Help Center")}
+          onPress={() =>
+            void Linking.openURL(
+              "https://unikbiz.in/content/help/getting-started",
+            )
+          }
+          last
+        />
+      </SettingsGroup>
+
+      <Pressable
+        style={({ pressed }) => [s.signOut, pressed && { opacity: 0.85 }]}
+        onPress={() => void doSignOut()}
+      >
+        <View style={s.signOutIcon}>
+          <Ionicons name="log-out-outline" size={18} color={colors.danger} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.signOutLabel}>{t("Sign out")}</Text>
+          <Text style={s.signOutSub}>Ends this session on this device</Text>
+        </View>
+      </Pressable>
+
+      {settings.updatedAt ? (
+        <Text style={s.footerMeta}>
+          Last synced{" "}
+          {new Date(settings.updatedAt).toLocaleString("en-IN", {
+            dateStyle: "medium",
+            timeStyle: "short",
+          })}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function ThemeCard({
+  mode,
+  active,
+  label,
+  onPress,
+}: {
+  mode: "light" | "dark";
+  active: boolean;
+  label: string;
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const dark = mode === "dark";
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[
+        s.themeCard,
+        dark ? s.themeCardDark : s.themeCardLight,
+        active && {
+          borderColor: colors.blue,
+          borderWidth: 2,
+        },
+      ]}
+    >
+      <View style={s.themeChrome}>
+        <View
+          style={[
+            s.themeDot,
+            { backgroundColor: dark ? "#3B82F6" : "#1D4ED8" },
+          ]}
+        />
+        <View
+          style={[
+            s.themeBar,
+            { backgroundColor: dark ? "#222228" : "#E8E8ED" },
+          ]}
+        />
+      </View>
+      <View
+        style={[
+          s.themeBody,
+          { backgroundColor: dark ? "#0C0C0E" : "#FFFFFF" },
+        ]}
+      >
+        <View
+          style={[
+            s.themeLine,
+            { backgroundColor: dark ? "#FAFAFA" : "#0A0A0B", width: "55%" },
+          ]}
+        />
+        <View
+          style={[
+            s.themeLine,
+            {
+              backgroundColor: dark ? "#63636B" : "#A1A1AA",
+              width: "80%",
+              marginTop: 6,
+            },
+          ]}
+        />
+      </View>
+      <View style={s.themeFoot}>
+        <Text style={[s.themeName, { color: dark ? "#FAFAFA" : "#0A0A0B" }]}>
+          {label}
+        </Text>
+        {active ? (
+          <Ionicons name="checkmark-circle" size={16} color={colors.blue} />
+        ) : (
+          <View style={[s.themeRadio, { borderColor: dark ? "#3A3A42" : "#D2D2D7" }]} />
+        )}
+      </View>
+    </Pressable>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   BILLING
+═══════════════════════════════════════════════════════════════════════ */
+
+function BillingPanel() {
+  const { colors, isDark } = useTheme();
+  const s = useStyles();
+  const [loading, setLoading] = useState(true);
+  const [planId, setPlanId] = useState<PlanId>("free");
+  const [cycle, setCycle] = useState<BillingCycle>("monthly");
+  const [status, setStatus] = useState("active");
+  const [periodEnd, setPeriodEnd] = useState<string | null>(null);
+  const [payments, setPayments] = useState<PaymentRow[]>([]);
+
+  useEffect(() => {
+    void (async () => {
+      setLoading(true);
+      const [sub, pays] = await Promise.all([
+        loadUserSubscription(),
+        listMyPayments(30),
+      ]);
+      if (sub) {
+        setPlanId(normalizePlanId(sub.planKey));
+        setCycle(sub.cycle === "yearly" ? "yearly" : "monthly");
+        setStatus(sub.status);
+        setPeriodEnd(sub.periodEnd);
+      }
+      setPayments(pays);
+      setLoading(false);
+    })();
+  }, []);
+
+  const plan = getPlan(planId);
+  const price = priceFor(plan, cycle);
+  const paid = (plan.monthly ?? 0) > 0;
+
+  if (loading) {
+    return (
+      <View style={s.loadingBlock}>
+        <ActivityIndicator color={colors.gold} />
+        <Text style={s.loadingCopy}>Loading plan…</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={s.stack}>
+      <LinearGradient
+        colors={
+          isDark
+            ? ["#2A1F0A", "#0C0C0E", "#1A1205"]
+            : ["#FFFBEB", "#FFFFFF", "#FEF3C7"]
+        }
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={s.planHero}
+      >
+        <View style={s.planTop}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.planEyebrow}>CURRENT PLAN</Text>
+            <Text style={s.planName}>{plan.name}</Text>
+            <Text style={s.planTag}>{plan.tagline}</Text>
+            <View style={s.planPills}>
+              <StatusChip label={cycle} tone="gold" />
+              <StatusChip
+                label={status}
+                tone={
+                  status === "active" || status === "comp" ? "green" : "gold"
+                }
+              />
+            </View>
+          </View>
+          <View style={s.planPriceBlock}>
+            <Text style={s.planPrice}>
+              {price.amount === 0 || price.amount == null
+                ? "Free"
+                : formatInr(price.amount)}
+            </Text>
+            {price.amount != null && price.amount > 0 ? (
+              <Text style={s.planPer}>{price.per}</Text>
+            ) : null}
+            {price.sub ? <Text style={s.planSub}>{price.sub}</Text> : null}
+          </View>
+        </View>
+        {paid && periodEnd ? (
+          <Text style={s.renews}>
+            Renews {new Date(periodEnd).toLocaleDateString("en-IN")}
+          </Text>
+        ) : null}
+        <View style={s.planActions}>
+          <Pressable
+            style={s.btnPrimary}
+            onPress={() => void Linking.openURL("https://unikbiz.in/pricing")}
+          >
+            <Ionicons name="arrow-up-outline" size={15} color="#fff" />
+            <Text style={s.btnPrimaryText}>Change plan</Text>
+          </Pressable>
+          <Pressable
+            style={s.btnSoft}
+            onPress={() =>
+              setCycle((c) => (c === "yearly" ? "monthly" : "yearly"))
+            }
+          >
+            <Text style={s.btnSoftText}>
+              Prefer {cycle === "yearly" ? "monthly" : "yearly"}
+            </Text>
+          </Pressable>
+        </View>
+      </LinearGradient>
+
+      <View style={s.meterRow}>
+        <UsageMeter
+          label="AI"
+          used={0}
+          limit={planId === "max" ? 500 : 100}
+          unit=""
+          accent="#7C3AED"
+        />
+        <UsageMeter
+          label="Storage"
+          used={0}
+          limit={planId === "max" ? 20 : planId === "pro" ? 5 : 2}
+          unit="GB"
+          accent={colors.blue}
+        />
+        <UsageMeter
+          label="Seats"
+          used={1}
+          limit={planId === "max" ? 3 : 1}
+          unit=""
+          accent={colors.events}
+        />
+      </View>
+
+      <SettingsGroup title="Included" accent="gold">
+        {plan.highlights.map((h, i) => (
+          <View
+            key={h}
+            style={[
+              s.highlight,
+              i < plan.highlights.length - 1 && s.rowLine,
+            ]}
+          >
+            <Ionicons name="checkmark-circle" size={16} color={colors.gold} />
+            <Text style={s.highlightText}>{h}</Text>
+          </View>
+        ))}
+      </SettingsGroup>
+
+      <SettingsGroup title="Payment history" accent="gold">
+        {payments.length === 0 ? (
+          <EmptyInset
+            icon="receipt-outline"
+            title="No payments yet"
+            body="Receipts appear here after a successful checkout."
+          />
+        ) : (
+          payments.map((p, i) => (
+            <View
+              key={p.id}
+              style={[
+                s.payRow,
+                i < payments.length - 1 && s.rowLine,
+              ]}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={s.payTitle}>
+                  {p.planKey} · {p.cycle}
+                </Text>
+                <Text style={s.payMeta}>
+                  {p.createdAt
+                    ? new Date(p.createdAt).toLocaleDateString("en-IN")
+                    : "—"}{" "}
+                  · {p.status}
+                </Text>
+              </View>
+              <Text style={s.payAmt}>{formatInr(p.amountInr)}</Text>
+            </View>
+          ))
+        )}
+      </SettingsGroup>
+    </View>
+  );
+}
+
+function UsageMeter({
+  label,
+  used,
+  limit,
+  unit,
+  accent,
+}: {
+  label: string;
+  used: number;
+  limit: number;
+  unit: string;
+  accent: string;
+}) {
+  const s = useStyles();
+  const pct = Math.min(100, Math.round((used / Math.max(1, limit)) * 100));
+  return (
+    <View style={s.meter}>
+      <Text style={s.meterLabel}>{label}</Text>
+      <Text style={s.meterVal}>
+        {used}
+        {unit ? ` ${unit}` : ""}
+        <Text style={s.meterLim}>
+          {" "}
+          / {limit}
+          {unit ? ` ${unit}` : ""}
+        </Text>
+      </Text>
+      <View style={s.meterTrack}>
+        <View
+          style={[
+            s.meterFill,
+            { width: `${Math.max(pct, 4)}%`, backgroundColor: accent },
+          ]}
+        />
+      </View>
+    </View>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   SECURITY
+═══════════════════════════════════════════════════════════════════════ */
+
+function SecurityPanel({
+  settings,
+  email,
+  saving,
+  onToggle,
+  userId,
+}: {
+  settings: UserSettings;
+  email: string;
+  saving: string | null;
+  onToggle: (key: keyof UserSettings, next: boolean) => void;
+  userId: string;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const [authInfo, setAuthInfo] = useState<AuthSessionInfo | null>(null);
+  const [sessions, setSessions] = useState<
+    { id: string; userAgent: string | null; createdAt: string; current: boolean }[]
+  >([]);
+  const [pw, setPw] = useState("");
+  const [pw2, setPw2] = useState("");
+  const [pwBusy, setPwBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    void (async () => {
+      setLoading(true);
+      const [a, sess] = await Promise.all([
+        loadAuthSessionInfo(),
+        listAuthSessions(),
+      ]);
+      setAuthInfo(a);
+      setSessions(sess);
+      setLoading(false);
+    })();
+  }, [userId]);
+
+  const score = securityScore(settings, {
+    hasTotp: settings.twofaEnabled,
+    passkeyCount: settings.passkeyEnabled ? 1 : 0,
+  });
+  const band = securityBand(score);
+  const bandColor =
+    band.tone === "success"
+      ? colors.green
+      : band.tone === "warning"
+        ? colors.gold
+        : colors.blue;
+
+  async function savePassword() {
+    if (pw !== pw2) {
+      toastWarn("Passwords do not match");
+      return;
+    }
+    setPwBusy(true);
+    const res = await changePassword(pw);
+    setPwBusy(false);
+    if (!res.ok) {
+      toastError("Could not update password", res.error);
+      return;
+    }
+    setPw("");
+    setPw2("");
+    toastSuccess("Password updated");
+  }
+
+  if (loading) {
+    return (
+      <View style={s.loadingBlock}>
+        <ActivityIndicator color={colors.green} />
+        <Text style={s.loadingCopy}>Loading security…</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={s.stack}>
+      <View style={s.scoreCard}>
+        <View style={[s.scoreRing, { borderColor: bandColor }]}>
+          <Text style={[s.scoreNum, { color: bandColor }]}>{score}</Text>
+          <Text style={s.scoreOf}>/100</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <View style={s.scoreHead}>
+            <Text style={s.scoreTitle}>Security score</Text>
+            <StatusChip label={band.label} tone="green" />
+          </View>
+          <Text style={s.scoreDesc}>
+            Based on 2FA, passkeys, login alerts and recovery — live from your
+            account.
+          </Text>
+          <View style={s.scoreTrack}>
+            <View
+              style={[
+                s.scoreFill,
+                { width: `${score}%`, backgroundColor: bandColor },
+              ]}
+            />
+          </View>
+        </View>
+      </View>
+
+      <SettingsGroup title="Identity" accent="green">
+        <SettingsInfoRow
+          icon="mail-outline"
+          label="Email"
+          value={authInfo?.email || email || "—"}
+          hint={authInfo?.emailConfirmed ? "Verified" : "Not verified"}
+          accent="green"
+        />
+        <SettingsInfoRow
+          icon="call-outline"
+          label="Phone"
+          value={
+            authInfo?.phone || (settings.phoneLinked ? "Linked" : "Not linked")
+          }
+          hint={settings.phoneLinked ? "Linked" : "Optional"}
+        />
+        <SettingsInfoRow
+          icon="time-outline"
+          label="Last sign-in"
+          value={
+            authInfo?.lastSignIn
+              ? new Date(authInfo.lastSignIn).toLocaleString("en-IN")
+              : "—"
+          }
+          last
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="Login & MFA" accent="green">
+        <SettingsToggleRow
+          icon="notifications-outline"
+          label="Login alerts"
+          description="Notify when a new device signs in"
+          on={settings.loginAlerts}
+          busy={saving === "loginAlerts"}
+          accent="green"
+          onToggle={() => onToggle("loginAlerts", !settings.loginAlerts)}
+        />
+        <SettingsToggleRow
+          icon="shield-checkmark-outline"
+          label="Authenticator 2FA"
+          description="Flag 2FA (enroll QR on web)"
+          on={settings.twofaEnabled}
+          busy={saving === "twofaEnabled"}
+          accent="green"
+          onToggle={() => onToggle("twofaEnabled", !settings.twofaEnabled)}
+        />
+        <SettingsToggleRow
+          icon="finger-print-outline"
+          label="Passkey ready"
+          description="Passkey enrollment on web"
+          on={settings.passkeyEnabled}
+          busy={saving === "passkeyEnabled"}
+          onToggle={() => onToggle("passkeyEnabled", !settings.passkeyEnabled)}
+        />
+        <SettingsToggleRow
+          icon="key-outline"
+          label="Recovery codes saved"
+          on={settings.recoverySaved}
+          busy={saving === "recoverySaved"}
+          onToggle={() => onToggle("recoverySaved", !settings.recoverySaved)}
+          last
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="Password" accent="green">
+        <View style={s.pwBlock}>
+          <TextInput
+            value={pw}
+            onChangeText={setPw}
+            placeholder="New password (min 8)"
+            placeholderTextColor={colors.muted3}
+            secureTextEntry
+            style={s.input}
+          />
+          <TextInput
+            value={pw2}
+            onChangeText={setPw2}
+            placeholder="Confirm password"
+            placeholderTextColor={colors.muted3}
+            secureTextEntry
+            style={s.input}
+          />
+          <Pressable
+            style={[s.btnPrimary, (!pw || pwBusy) && { opacity: 0.45 }]}
+            disabled={!pw || pwBusy}
+            onPress={() => void savePassword()}
+          >
+            {pwBusy ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={s.btnPrimaryText}>Update password</Text>
+            )}
+          </Pressable>
+        </View>
+      </SettingsGroup>
+
+      <SettingsGroup title="Profile privacy" accent="green">
+        <SettingsToggleRow
+          icon="eye-outline"
+          label="Show email"
+          on={settings.showEmail}
+          busy={saving === "showEmail"}
+          onToggle={() => onToggle("showEmail", !settings.showEmail)}
+        />
+        <SettingsToggleRow
+          icon="call-outline"
+          label="Show phone"
+          on={settings.showPhone}
+          busy={saving === "showPhone"}
+          onToggle={() => onToggle("showPhone", !settings.showPhone)}
+        />
+        <SettingsToggleRow
+          icon="location-outline"
+          label="Show location"
+          on={settings.showLocation}
+          busy={saving === "showLocation"}
+          onToggle={() => onToggle("showLocation", !settings.showLocation)}
+        />
+        <SettingsToggleRow
+          icon="search-outline"
+          label="Searchable"
+          description="Appear in directory and search"
+          on={settings.searchable}
+          busy={saving === "searchable"}
+          onToggle={() => onToggle("searchable", !settings.searchable)}
+        />
+        <SettingsToggleRow
+          icon="pulse-outline"
+          label="Activity visible"
+          on={settings.activityVisible}
+          busy={saving === "activityVisible"}
+          onToggle={() =>
+            onToggle("activityVisible", !settings.activityVisible)
+          }
+        />
+        <SettingsToggleRow
+          icon="chatbubble-ellipses-outline"
+          label="Read receipts"
+          on={settings.readReceipts}
+          busy={saving === "readReceipts"}
+          onToggle={() => onToggle("readReceipts", !settings.readReceipts)}
+          last
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="Consent" accent="learn">
+        <SettingsToggleRow
+          icon="megaphone-outline"
+          label="Marketing emails"
+          accent="learn"
+          on={settings.marketingConsent}
+          busy={saving === "marketingConsent"}
+          onToggle={() =>
+            onToggle("marketingConsent", !settings.marketingConsent)
+          }
+        />
+        <SettingsToggleRow
+          icon="analytics-outline"
+          label="Product analytics"
+          accent="learn"
+          on={settings.analyticsConsent}
+          busy={saving === "analyticsConsent"}
+          onToggle={() =>
+            onToggle("analyticsConsent", !settings.analyticsConsent)
+          }
+        />
+        <SettingsToggleRow
+          icon="sparkles"
+          label="AI training"
+          description="Anonymized usage improves Unik AI"
+          accent="learn"
+          on={settings.aiTrainingConsent}
+          busy={saving === "aiTrainingConsent"}
+          onToggle={() =>
+            onToggle("aiTrainingConsent", !settings.aiTrainingConsent)
+          }
+        />
+        <SettingsToggleRow
+          icon="hardware-chip-outline"
+          label="AI history"
+          accent="learn"
+          on={settings.aiHistory}
+          busy={saving === "aiHistory"}
+          onToggle={() => onToggle("aiHistory", !settings.aiHistory)}
+          last
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="This device" accent="green">
+        {sessions.map((sess, i) => (
+          <View
+            key={sess.id}
+            style={[
+              s.sessionRow,
+              i < sessions.length - 1 && s.rowLine,
+            ]}
+          >
+            <View style={s.sessionIcon}>
+              <Ionicons
+                name="phone-portrait-outline"
+                size={18}
+                color={colors.green}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.payTitle}>
+                {sess.current ? "Current session" : "Session"}
+              </Text>
+              <Text style={s.payMeta} numberOfLines={2}>
+                {sess.userAgent || "Device"} ·{" "}
+                {new Date(sess.createdAt).toLocaleString("en-IN")}
+              </Text>
+            </View>
+            {sess.current ? <StatusChip label="Active" tone="green" /> : null}
+          </View>
+        ))}
+      </SettingsGroup>
+    </View>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   LANGUAGE
+═══════════════════════════════════════════════════════════════════════ */
+
+function LanguagePanel({
+  settings,
+  saving,
+  onSave,
+  onToggle,
+  activeLocale,
+}: {
+  settings: UserSettings;
+  saving: string | null;
+  onSave: (patch: Partial<UserSettings>) => void | Promise<void>;
+  onToggle: (key: keyof UserSettings, next: boolean) => void;
+  activeLocale: LocaleId;
+}) {
+  const s = useStyles();
+  const t = useT();
+  // Prefer live app locale so selection highlights immediately
+  const locale = activeLocale || settings.locale;
+  const nativeLang = settings.nativeLang;
+  const currency = settings.currency;
+  const tag = langTag(locale);
+  const numLocale = settings.numberFormat === "intl" ? "en-US" : "en-IN";
+
+  const money = useMemo(() => {
+    try {
+      return new Intl.NumberFormat(numLocale, {
+        style: "currency",
+        currency,
+        maximumFractionDigits: 0,
+      }).format(123456);
+    } catch {
+      return "₹1,23,456";
+    }
+  }, [numLocale, currency]);
+
+  const previewDate = useMemo(() => {
+    try {
+      return new Intl.DateTimeFormat(tag, {
+        dateStyle: "long",
+        timeZone: settings.timezone,
+      }).format(new Date());
+    } catch {
+      return new Date().toLocaleDateString("en-IN");
+    }
+  }, [tag, settings.timezone]);
+
+  return (
+    <View style={s.stack}>
+      <SettingsGroup title={t("App language")} accent="learn">
+        <View style={s.chipGrid}>
+          {LANGUAGES.map((l) => (
+            <ChoiceChip
+              key={l.id}
+              label={l.native}
+              sub={l.en}
+              selected={locale === l.id}
+              accent="learn"
+              onPress={() => void onSave({ locale: l.id as LocaleId })}
+            />
+          ))}
+        </View>
+      </SettingsGroup>
+
+      <SettingsGroup
+        title={t("Translate into")}
+        hint="Post translate target"
+        accent="learn"
+      >
+        <View style={s.chipGrid}>
+          {NATIVE_LANGUAGES.map((l) => (
+            <ChoiceChip
+              key={l.id}
+              label={l.native}
+              sub={l.en}
+              selected={nativeLang === l.id}
+              accent="learn"
+              onPress={() => void onSave({ nativeLang: l.id as NativeLangId })}
+            />
+          ))}
+        </View>
+      </SettingsGroup>
+
+      <SettingsGroup title={t("Currency")} accent="learn">
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.hChips}
+        >
+          {CURRENCIES.map((c) => (
+            <ChoiceChip
+              key={c.code}
+              label={c.code}
+              sub={c.label.split(" ")[0]}
+              selected={currency === c.code}
+              accent="learn"
+              onPress={() => onSave({ currency: c.code })}
+            />
+          ))}
+        </ScrollView>
+      </SettingsGroup>
+
+      <SettingsGroup title={t("Timezone")} accent="learn">
+        <View style={s.vChips}>
+          {TIMEZONES.map((tz) => (
+            <ChoiceChip
+              key={tz.id}
+              label={tz.label}
+              selected={settings.timezone === tz.id}
+              accent="learn"
+              wide
+              onPress={() => void onSave({ timezone: tz.id })}
+            />
+          ))}
+        </View>
+      </SettingsGroup>
+
+      <SettingsGroup title={t("Formats")} accent="learn">
+        <Text style={s.fieldLab}>Date</Text>
+        <View style={s.hChipsWrap}>
+          {["DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"].map((f) => (
+            <ChoiceChip
+              key={f}
+              label={f}
+              selected={settings.dateFormat === f}
+              accent="learn"
+              onPress={() => onSave({ dateFormat: f })}
+            />
+          ))}
+        </View>
+        <Text style={s.fieldLab}>Numbers</Text>
+        <View style={s.hChipsWrap}>
+          {(
+            [
+              { id: "in" as const, label: "Indian" },
+              { id: "intl" as const, label: "International" },
+            ] as const
+          ).map((f) => (
+            <ChoiceChip
+              key={f.id}
+              label={f.label}
+              selected={settings.numberFormat === f.id}
+              accent="learn"
+              onPress={() => onSave({ numberFormat: f.id })}
+            />
+          ))}
+        </View>
+        <Text style={s.fieldLab}>Measurement</Text>
+        <View style={s.hChipsWrap}>
+          {["Metric", "Imperial"].map((m) => (
+            <ChoiceChip
+              key={m}
+              label={m}
+              selected={settings.measure === m}
+              accent="learn"
+              onPress={() => onSave({ measure: m })}
+            />
+          ))}
+        </View>
+        <SettingsToggleRow
+          icon="text-outline"
+          label="Show original after translate"
+          accent="learn"
+          on={settings.showOriginal}
+          busy={saving === "showOriginal"}
+          onToggle={() => onToggle("showOriginal", !settings.showOriginal)}
+          last
+        />
+      </SettingsGroup>
+
+      <View style={s.preview}>
+        <Text style={s.previewEye}>LIVE PREVIEW</Text>
+        <Text style={s.previewMain}>
+          {langName(locale)} · {money}
+        </Text>
+        <Text style={s.previewSub}>
+          {previewDate} · {settings.timezone}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   SYNC
+═══════════════════════════════════════════════════════════════════════ */
+
+function SyncPanel({
+  settings,
+  saving,
+  onToggle,
+  onSave,
+  onReload,
+}: {
+  settings: UserSettings;
+  saving: string | null;
+  onToggle: (key: keyof UserSettings, next: boolean) => void;
+  onSave: (patch: Partial<UserSettings>) => void;
+  onReload: () => Promise<void>;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const [online, setOnline] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [lastSync, setLastSync] = useState<Date | null>(
+    settings.updatedAt ? new Date(settings.updatedAt) : new Date(),
+  );
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        await supabase?.auth.getSession();
+        setOnline(true);
+      } catch {
+        setOnline(false);
+      }
+    })();
+  }, []);
+
+  async function syncNow() {
+    setSyncing(true);
+    try {
+      await supabase?.auth.getSession();
+      await onReload();
+      setLastSync(new Date());
+      setOnline(true);
+    } catch {
+      setOnline(false);
+      toastError("Sync failed", "Check your connection and try again.");
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  const strategies = [
+    { id: "last_write", label: "Last write wins", sub: "Recommended" },
+    { id: "server", label: "Prefer server", sub: "Cloud wins" },
+    { id: "client", label: "Prefer this device", sub: "Local wins" },
+  ];
+
+  return (
+    <View style={s.stack}>
+      <View style={[s.syncCard, online ? s.syncOn : s.syncOff]}>
+        <View
+          style={[
+            s.syncIcon,
+            {
+              backgroundColor: online
+                ? colors.green + "22"
+                : colors.card2,
+            },
+          ]}
+        >
+          <Ionicons
+            name={online ? "wifi" : "cloud-offline-outline"}
+            size={22}
+            color={online ? colors.green : colors.muted}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.syncTitle}>{online ? "Online" : "Offline"}</Text>
+          <Text style={s.syncSub}>
+            {online
+              ? "Cloud reachable · settings sync live"
+              : "Changes save when you're back online"}
+          </Text>
+          <Text style={s.syncTime}>
+            Last sync{" "}
+            {lastSync
+              ? lastSync.toLocaleString("en-IN", {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })
+              : "—"}
+          </Text>
+        </View>
+        <Pressable
+          style={[
+            s.btnPrimary,
+            s.btnCompact,
+            (syncing || !online) && { opacity: 0.45 },
+          ]}
+          disabled={syncing || !online}
+          onPress={() => void syncNow()}
+        >
+          {syncing ? (
+            <ActivityIndicator color="#fff" size="small" />
+          ) : (
+            <>
+              <Ionicons name="refresh" size={14} color="#fff" />
+              <Text style={s.btnPrimaryText}>Sync</Text>
+            </>
+          )}
+        </Pressable>
+      </View>
+
+      <SettingsGroup title="Preferences" accent="events">
+        <SettingsToggleRow
+          icon="sync-outline"
+          label="Background sync"
+          description="Keep profile & settings updated while open"
+          accent="events"
+          on={settings.backgroundSync}
+          busy={saving === "backgroundSync"}
+          onToggle={() =>
+            onToggle("backgroundSync", !settings.backgroundSync)
+          }
+        />
+        <SettingsToggleRow
+          icon="wifi-outline"
+          label="Wi‑Fi only"
+          description="Prefer Wi‑Fi for larger media"
+          accent="events"
+          on={settings.wifiOnlySync}
+          busy={saving === "wifiOnlySync"}
+          onToggle={() => onToggle("wifiOnlySync", !settings.wifiOnlySync)}
+        />
+        <SettingsToggleRow
+          icon="battery-half-outline"
+          label="Low power mode"
+          description="Reduce background refresh"
+          accent="events"
+          on={settings.lowPowerSync}
+          busy={saving === "lowPowerSync"}
+          onToggle={() => onToggle("lowPowerSync", !settings.lowPowerSync)}
+        />
+        <SettingsToggleRow
+          icon="download-outline"
+          label="Auto-download learning"
+          description="Courses when on Wi‑Fi"
+          accent="events"
+          on={settings.autoDownload}
+          busy={saving === "autoDownload"}
+          onToggle={() => onToggle("autoDownload", !settings.autoDownload)}
+          last
+        />
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="Conflict strategy"
+        hint="Multi-device"
+        accent="events"
+      >
+        <Text style={s.conflictHint}>
+          When the same setting changes on two devices, Unikbiz uses cloud
+          last-write-wins by default.
+        </Text>
+        <View style={s.vChips}>
+          {strategies.map((st) => (
+            <ChoiceChip
+              key={st.id}
+              label={st.label}
+              sub={st.sub}
+              selected={settings.conflictStrategy === st.id}
+              accent="events"
+              wide
+              onPress={() => onSave({ conflictStrategy: st.id })}
+            />
+          ))}
+        </View>
+      </SettingsGroup>
+    </View>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   STYLES
+═══════════════════════════════════════════════════════════════════════ */
+
+const useStyles = createThemedStyles((c) => ({
+  page: { flex: 1, backgroundColor: c.bg },
+  centered: {
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    padding: 32,
+    gap: 10,
+  },
+  content: {
+    paddingHorizontal: 14,
+    paddingTop: 16,
+    gap: 16,
+  },
+  stack: { gap: 16 },
+  loadingBlock: {
+    alignItems: "center" as const,
+    paddingVertical: 48,
+    gap: 10,
+  },
+  loadingCopy: {
+    fontSize: 13,
+    fontWeight: "600" as const,
+    color: c.muted,
+  },
+  gateIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
+    backgroundColor: c.blueSoft,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginBottom: 8,
+  },
+  gateTitle: {
+    fontSize: 20,
+    fontWeight: "900" as const,
+    color: c.text,
+    letterSpacing: -0.4,
+    textAlign: "center" as const,
+  },
+  gateCopy: {
+    fontSize: 14,
+    color: c.muted,
+    textAlign: "center" as const,
+    lineHeight: 20,
+    maxWidth: 280,
+  },
+  cta: {
+    marginTop: 12,
+    backgroundColor: c.blue,
+    paddingHorizontal: 22,
+    paddingVertical: 14,
+    borderRadius: 14,
+  },
+  ctaText: { color: "#fff", fontWeight: "800" as const, fontSize: 15 },
+
+  themePick: {
+    flexDirection: "row" as const,
+    gap: 10,
+    padding: 12,
+  },
+  themeCard: {
+    flex: 1,
+    borderRadius: 16,
+    overflow: "hidden" as const,
+    borderWidth: 1.5,
+    borderColor: c.border,
+  },
+  themeCardLight: { backgroundColor: "#F5F5F7" },
+  themeCardDark: { backgroundColor: "#000000" },
+  themeChrome: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 6,
+    padding: 10,
+  },
+  themeDot: { width: 8, height: 8, borderRadius: 4 },
+  themeBar: { flex: 1, height: 6, borderRadius: 3 },
+  themeBody: { marginHorizontal: 8, borderRadius: 10, padding: 10 },
+  themeLine: { height: 5, borderRadius: 2.5 },
+  themeFoot: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+    padding: 10,
+  },
+  themeName: { fontSize: 13, fontWeight: "800" as const },
+  themeRadio: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 1.5,
+  },
+  themeHint: {
+    paddingHorizontal: 14,
+    paddingBottom: 12,
+    fontSize: 11.5,
+    fontWeight: "500" as const,
+    color: c.muted3,
+  },
+
+  signOut: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 12,
+    padding: 14,
+    borderRadius: 18,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.softRed,
+  },
+  signOutIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: c.softRed,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  signOutLabel: {
+    fontSize: 14.5,
+    fontWeight: "700" as const,
+    color: c.danger,
+  },
+  signOutSub: {
+    marginTop: 2,
+    fontSize: 11.5,
+    fontWeight: "500" as const,
+    color: c.muted,
+  },
+  footerMeta: {
+    textAlign: "center" as const,
+    fontSize: 11,
+    fontWeight: "500" as const,
+    color: c.muted3,
+  },
+
+  planHero: {
+    borderRadius: 22,
+    padding: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    gap: 14,
+    ...Platform.select({
+      ios: {
+        shadowColor: c.gold,
+        shadowOpacity: 0.1,
+        shadowRadius: 14,
+        shadowOffset: { width: 0, height: 4 },
+      },
+      android: { elevation: 2 },
+    }),
+  },
+  planTop: { flexDirection: "row" as const, gap: 12 },
+  planEyebrow: {
+    fontSize: 9.5,
+    fontWeight: "800" as const,
+    letterSpacing: 0.9,
+    color: c.gold,
+    marginBottom: 4,
+  },
+  planName: {
+    fontSize: 26,
+    fontWeight: "900" as const,
+    color: c.text,
+    letterSpacing: -0.6,
+  },
+  planTag: {
+    marginTop: 4,
+    fontSize: 13,
+    fontWeight: "500" as const,
+    color: c.muted,
+    lineHeight: 18,
+  },
+  planPills: {
+    flexDirection: "row" as const,
+    gap: 6,
+    marginTop: 10,
+  },
+  planPriceBlock: { alignItems: "flex-end" as const },
+  planPrice: {
+    fontSize: 24,
+    fontWeight: "900" as const,
+    color: c.text,
+    letterSpacing: -0.5,
+  },
+  planPer: {
+    fontSize: 12,
+    fontWeight: "600" as const,
+    color: c.muted,
+  },
+  planSub: {
+    marginTop: 2,
+    fontSize: 10,
+    color: c.muted3,
+    fontWeight: "500" as const,
+    textAlign: "right" as const,
+    maxWidth: 100,
+  },
+  renews: {
+    fontSize: 12,
+    fontWeight: "600" as const,
+    color: c.muted,
+  },
+  planActions: {
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    gap: 8,
+  },
+  btnPrimary: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 6,
+    backgroundColor: c.blue,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 13,
+    minHeight: 44,
+  },
+  btnCompact: { paddingHorizontal: 12, paddingVertical: 10, minHeight: 40 },
+  btnPrimaryText: {
+    color: "#fff",
+    fontWeight: "800" as const,
+    fontSize: 13.5,
+  },
+  btnSoft: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 13,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    justifyContent: "center" as const,
+  },
+  btnSoftText: {
+    fontSize: 13,
+    fontWeight: "700" as const,
+    color: c.text,
+  },
+
+  meterRow: { flexDirection: "row" as const, gap: 8 },
+  meter: {
+    flex: 1,
+    backgroundColor: c.card,
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+  },
+  meterLabel: {
+    fontSize: 11,
+    fontWeight: "800" as const,
+    color: c.muted,
+    letterSpacing: 0.3,
+  },
+  meterVal: {
+    marginTop: 4,
+    fontSize: 14,
+    fontWeight: "900" as const,
+    color: c.text,
+  },
+  meterLim: {
+    fontSize: 11,
+    fontWeight: "600" as const,
+    color: c.muted3,
+  },
+  meterTrack: {
+    marginTop: 8,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: c.card2,
+    overflow: "hidden" as const,
+  },
+  meterFill: { height: "100%", borderRadius: 3 },
+
+  highlight: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  highlightText: {
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: "600" as const,
+    color: c.text,
+  },
+  rowLine: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: c.border,
+  },
+  payRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+  },
+  payTitle: {
+    fontSize: 14,
+    fontWeight: "700" as const,
+    color: c.text,
+    textTransform: "capitalize" as const,
+  },
+  payMeta: {
+    marginTop: 2,
+    fontSize: 11.5,
+    fontWeight: "500" as const,
+    color: c.muted,
+  },
+  payAmt: {
+    fontSize: 15,
+    fontWeight: "900" as const,
+    color: c.text,
+  },
+
+  scoreCard: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 14,
+    padding: 16,
+    borderRadius: 20,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+  },
+  scoreRing: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 3.5,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    backgroundColor: c.card2,
+  },
+  scoreNum: {
+    fontSize: 22,
+    fontWeight: "900" as const,
+    letterSpacing: -0.5,
+  },
+  scoreOf: {
+    fontSize: 9,
+    fontWeight: "700" as const,
+    color: c.muted3,
+    marginTop: -2,
+  },
+  scoreHead: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 8,
+    marginBottom: 4,
+  },
+  scoreTitle: {
+    fontSize: 15,
+    fontWeight: "800" as const,
+    color: c.text,
+  },
+  scoreDesc: {
+    fontSize: 12,
+    fontWeight: "500" as const,
+    color: c.muted,
+    lineHeight: 16,
+  },
+  scoreTrack: {
+    marginTop: 10,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: c.card2,
+    overflow: "hidden" as const,
+  },
+  scoreFill: { height: "100%", borderRadius: 3 },
+
+  pwBlock: { padding: 14, gap: 10 },
+  input: {
+    backgroundColor: c.inputBg,
+    borderRadius: 13,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    fontSize: 14.5,
+    fontWeight: "600" as const,
+    color: c.text,
+  },
+  sessionRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+  },
+  sessionIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: c.softMint,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+
+  chipGrid: {
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    gap: 8,
+    padding: 12,
+  },
+  hChips: { gap: 8, padding: 12 },
+  hChipsWrap: {
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingBottom: 8,
+  },
+  vChips: { gap: 8, padding: 12 },
+  fieldLab: {
+    marginTop: 8,
+    marginHorizontal: 14,
+    marginBottom: 6,
+    fontSize: 10.5,
+    fontWeight: "800" as const,
+    color: c.muted3,
+    letterSpacing: 0.5,
+    textTransform: "uppercase" as const,
+  },
+  preview: {
+    padding: 16,
+    borderRadius: 18,
+    backgroundColor: c.softPurple,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.learn + "33",
+    gap: 4,
+  },
+  previewEye: {
+    fontSize: 9.5,
+    fontWeight: "800" as const,
+    letterSpacing: 0.8,
+    color: c.learn,
+    marginBottom: 4,
+  },
+  previewMain: {
+    fontSize: 16,
+    fontWeight: "800" as const,
+    color: c.text,
+  },
+  previewSub: {
+    fontSize: 13,
+    fontWeight: "500" as const,
+    color: c.muted,
+  },
+
+  syncCard: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 12,
+    padding: 14,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  syncOn: {
+    backgroundColor: c.softMint,
+    borderColor: c.green + "33",
+  },
+  syncOff: {
+    backgroundColor: c.card,
+    borderColor: c.border,
+  },
+  syncIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 15,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  syncTitle: {
+    fontSize: 16,
+    fontWeight: "900" as const,
+    color: c.text,
+  },
+  syncSub: {
+    marginTop: 2,
+    fontSize: 12,
+    fontWeight: "500" as const,
+    color: c.muted,
+  },
+  syncTime: {
+    marginTop: 4,
+    fontSize: 11,
+    fontWeight: "600" as const,
+    color: c.muted3,
+  },
+  conflictHint: {
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 4,
+    fontSize: 12,
+    fontWeight: "500" as const,
+    color: c.muted,
+    lineHeight: 17,
+  },
+
+}));

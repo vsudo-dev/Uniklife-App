@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -44,6 +43,9 @@ import {
 } from "@/lib/community-ops";
 import { useSession } from "@/providers/session-provider";
 import { colors } from "@/lib/theme";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
+import { confirm, toastError, toastInfo } from "@/lib/feedback";
 
 type TabId = "feed" | "chat" | "discussions" | "members" | "about";
 
@@ -56,6 +58,9 @@ const TABS: { id: TabId; label: string }[] = [
 ];
 
 export default function CommunityDetail() {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const insets = useSafeAreaInsets();
   const { session } = useSession();
@@ -109,7 +114,7 @@ export default function CommunityDetail() {
     setJoining(true);
     const res = await toggleJoinCommunity(community.id, !!community.joined);
     setJoining(false);
-    if (res.error) return Alert.alert("Could not update", res.error);
+    if (res.error) return toastError("Could not update", res.error);
     setCommunity({ ...community, joined: res.joined });
     const m = await fetchCommunityMembers(community.id);
     setMembers(m);
@@ -129,18 +134,17 @@ export default function CommunityDetail() {
 
   async function onDelete() {
     if (!community) return;
-    Alert.alert("Delete community?", "This cannot be undone.", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: async () => {
-          const res = await deleteCommunityRemote(community.id);
-          if (res.error) Alert.alert("Could not delete", res.error);
-          else router.replace("/communities");
-        },
-      },
-    ]);
+    const ok = await confirm({
+      title: "Delete community?",
+      message: "This cannot be undone.",
+      confirmLabel: "Delete",
+      cancelLabel: "Cancel",
+      tone: "danger",
+    });
+    if (!ok) return;
+    const res = await deleteCommunityRemote(community.id);
+    if (res.error) toastError("Could not delete", res.error);
+    else router.replace("/communities");
   }
 
   if (loading) {
@@ -406,6 +410,9 @@ export default function CommunityDetail() {
 /* ----------------------------- Sub-views -------------------------------- */
 
 function Meta({ icon, text, highlight }: { icon: keyof typeof Ionicons.glyphMap; text: string; highlight?: boolean }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   return (
     <View style={s.metaItem}>
       <Ionicons name={icon} size={13} color={highlight ? "#0E9F6E" : colors.muted} />
@@ -415,6 +422,9 @@ function Meta({ icon, text, highlight }: { icon: keyof typeof Ionicons.glyphMap;
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   return (
     <View style={s.stat}>
       <Text style={s.statValue} numberOfLines={1}>
@@ -438,6 +448,9 @@ function MenuItem({
   danger?: boolean;
   muted?: boolean;
 }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   return (
     <Pressable onPress={onPress} style={s.menuItem}>
       <Ionicons name={icon} size={18} color={danger ? colors.danger : muted ? colors.muted : colors.text} />
@@ -449,6 +462,9 @@ function MenuItem({
 }
 
 function FeedTab({ communityName, isMember }: { communityName: string; isMember: boolean }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   return (
     <View style={s.panel}>
       <Pressable
@@ -487,6 +503,9 @@ function ChatTab({
   myName: string;
   onNeedJoin: () => void;
 }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   const [messages, setMessages] = useState<CommunityChatMessage[]>([]);
   const [channelId, setChannelId] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -529,7 +548,7 @@ function ChatTab({
     setSending(false);
     if (res.error) {
       setMessages((m) => m.filter((x) => x.id !== optimistic.id));
-      Alert.alert("Could not send", res.error);
+      toastError("Could not send", res.error);
       return;
     }
     if (res.id) {
@@ -602,6 +621,9 @@ function DiscussionsTab({
   myId: string | null;
   canPost: boolean;
 }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   const [items, setItems] = useState<CommunityDiscussion[]>([]);
   const [loading, setLoading] = useState(true);
   const [compose, setCompose] = useState(false);
@@ -624,11 +646,11 @@ function DiscussionsTab({
   }, [load]);
 
   async function post() {
-    if (!myId) return Alert.alert("Sign in required");
+    if (!myId) return toastInfo("Sign in required");
     setSaving(true);
     const res = await createDiscussion({ communityId, authorId: myId, title, body });
     setSaving(false);
-    if (res.error) return Alert.alert("Could not post", res.error);
+    if (res.error) return toastError("Could not post", res.error);
     setCompose(false);
     setTitle("");
     setBody("");
@@ -725,22 +747,24 @@ function MembersTab({
   onAdd: () => void;
   onChanged: () => void;
 }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   const leadership = members.filter((m) => m.role !== "member");
   const rest = members.filter((m) => m.role === "member");
 
   async function remove(userId: string) {
-    Alert.alert("Remove member?", "They will lose access to this community.", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Remove",
-        style: "destructive",
-        onPress: async () => {
-          const res = await removeCommunityMember(communityId, userId);
-          if (res.error) Alert.alert("Could not remove", res.error);
-          else onChanged();
-        },
-      },
-    ]);
+    const ok = await confirm({
+      title: "Remove member?",
+      message: "They will lose access to this community.",
+      confirmLabel: "Remove",
+      cancelLabel: "Cancel",
+      tone: "danger",
+    });
+    if (!ok) return;
+    const res = await removeCommunityMember(communityId, userId);
+    if (res.error) toastError("Could not remove", res.error);
+    else onChanged();
   }
 
   function list(title: string, rows: CommunityMember[]) {
@@ -815,6 +839,9 @@ function AboutTab({
   onDelete: () => void;
   onLeave: () => void;
 }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   const rules = [
     "Be respectful — no personal attacks or spam.",
     "Share real business value: leads, knowledge, intros.",
@@ -871,6 +898,9 @@ function AboutTab({
 }
 
 function AboutCell({ k, v }: { k: string; v: string }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   return (
     <View style={s.aboutCell}>
       <Text style={s.aboutKey}>{k}</Text>
@@ -890,6 +920,9 @@ function EditModal({
   onClose: () => void;
   onSaved: (p: Partial<Community>) => void;
 }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   const [name, setName] = useState(community.name);
   const [blurb, setBlurb] = useState(community.blurb || "");
   const [category, setCategory] = useState(community.category || "");
@@ -906,11 +939,13 @@ function EditModal({
   }, [open, community]);
 
   async function save() {
+    // Never save an empty name — it would blank the community's title in the DB.
+    if (!name.trim()) return toastError("Name required", "Give the community a name.");
     setSaving(true);
-    const patch = { name, blurb, category, location };
+    const patch = { name: name.trim(), blurb, category, location };
     const res = await updateCommunityRemote(community.id, patch);
     setSaving(false);
-    if (res.error) return Alert.alert("Could not save", res.error);
+    if (res.error) return toastError("Could not save", res.error);
     onSaved(patch);
   }
 
@@ -934,7 +969,11 @@ function EditModal({
             <Pressable onPress={onClose} style={s.modalCancel}>
               <Text style={s.modalCancelText}>Cancel</Text>
             </Pressable>
-            <Pressable onPress={() => void save()} disabled={saving} style={s.modalSave}>
+            <Pressable
+              onPress={() => void save()}
+              disabled={saving || !name.trim()}
+              style={[s.modalSave, (saving || !name.trim()) && { opacity: 0.5 }]}
+            >
               <Text style={s.modalSaveText}>{saving ? "Saving…" : "Save"}</Text>
             </Pressable>
           </View>
@@ -957,6 +996,9 @@ function AddMembersModal({
   onClose: () => void;
   onAdded: () => void;
 }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<{ id: string; name: string; company?: string; avatarUrl?: string }[]>([]);
   const [busy, setBusy] = useState(false);
@@ -973,7 +1015,7 @@ function AddMembersModal({
     setBusy(true);
     const res = await addCommunityMember(communityId, userId, "member");
     setBusy(false);
-    if (res.error) Alert.alert("Could not add", res.error);
+    if (res.error) toastError("Could not add", res.error);
     else onAdded();
   }
 
@@ -1023,7 +1065,7 @@ function AddMembersModal({
 
 /* -------------------------------- Styles -------------------------------- */
 
-const s = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   center: { alignItems: "center", justifyContent: "center" },
   missingTitle: { color: colors.text, fontSize: 18, fontWeight: "800", marginBottom: 16 },
@@ -1124,7 +1166,8 @@ const s = StyleSheet.create({
   },
   tabOn: { backgroundColor: colors.text, borderColor: colors.text },
   tabText: { color: colors.muted, fontWeight: "800", fontSize: 13 },
-  tabTextOn: { color: "#fff" },
+  // Invert with the pill (colors.text) — a hardcoded #fff was white-on-white in dark mode.
+  tabTextOn: { color: colors.bg },
   badge: {
     backgroundColor: colors.softBlue,
     borderRadius: 999,
@@ -1370,4 +1413,4 @@ const s = StyleSheet.create({
     justifyContent: "center",
   },
   modalSaveText: { color: "#fff", fontWeight: "800" },
-});
+}));

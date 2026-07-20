@@ -552,6 +552,53 @@ export async function insertMessageRemote(input: {
   return { id: s((data as Row).id), createdAt: s((data as Row).created_at) };
 }
 
+/**
+ * Delete a message for everyone (WhatsApp / Hangouts style — the row is removed,
+ * so no "message was deleted" placeholder remains). RLS allows the sender (or
+ * platform staff) only; a blocked delete returns 0 rows rather than throwing.
+ */
+export async function deleteMessageRemote(
+  messageId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!/^[0-9a-f-]{36}$/i.test(messageId)) return { ok: true }; // optimistic-only bubble
+  const { data, error } = await supabase
+    .from("messages")
+    .delete()
+    .eq("id", messageId)
+    .select("id");
+  if (error) return { ok: false, error: error.message };
+  if (!data || data.length === 0) {
+    return { ok: false, error: "You can only delete your own messages" };
+  }
+  return { ok: true };
+}
+
+/**
+ * Re-point a conversation's inbox preview at whatever message is now last.
+ * Without this the deleted text keeps showing in the conversation list even
+ * though the message itself is gone.
+ */
+export async function refreshConversationPreview(conversationId: string): Promise<void> {
+  if (!supabase) return;
+  const { data } = await supabase
+    .from("messages")
+    .select("kind, body, created_at")
+    .eq("conversation_id", conversationId)
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const last = (data ?? [])[0] as Row | undefined;
+  const body = (last?.body && typeof last.body === "object" ? last.body : {}) as Row;
+  const preview = last ? bodyPreview(s(last.kind, "text"), body) : "";
+  await supabase
+    .from("conversations")
+    .update({
+      last_message: preview.slice(0, 280),
+      last_message_at: last ? s(last.created_at) : null,
+    })
+    .eq("id", conversationId);
+}
+
 export type MessageInsertPayload = {
   id: string;
   conversation_id: string;
@@ -572,6 +619,8 @@ let globalMsgsChannel: RealtimeChannel | null = null;
 let globalMsgsHandler: ((row: MessageInsertPayload) => void) | null = null;
 let globalConvListChannel: RealtimeChannel | null = null;
 let globalConvListHandler: (() => void) | null = null;
+let globalDelChannel: RealtimeChannel | null = null;
+let globalDelHandler: ((row: { id: string; conversation_id: string }) => void) | null = null;
 let channelSeq = 0;
 
 function nextChannelName(prefix: string): string {
@@ -667,11 +716,53 @@ export function subscribeToMessages(
   };
 }
 
+/**
+ * Subscribe to message deletions so a "delete for everyone" disappears from the
+ * peer's open thread live. Needs REPLICA IDENTITY FULL on messages (0060) for
+ * the old record to carry conversation_id.
+ */
+export function subscribeToMessageDeletes(
+  onDelete: (row: { id: string; conversation_id: string }) => void,
+): () => void {
+  if (!supabase) return () => {};
+  globalDelHandler = onDelete;
+  if (globalDelChannel) {
+    return () => {
+      if (globalDelHandler === onDelete) globalDelHandler = null;
+    };
+  }
+  const channel = supabase.channel(nextChannelName("msgs-del"));
+  channel.on(
+    "postgres_changes",
+    { event: "DELETE", schema: "public", table: "messages" },
+    (payload) => {
+      const handler = globalDelHandler;
+      if (!handler) return;
+      const o = payload.old as Row;
+      const id = s(o.id);
+      if (!id) return;
+      handler({ id, conversation_id: s(o.conversation_id) });
+    },
+  );
+  channel.subscribe();
+  globalDelChannel = channel;
+  return () => {
+    if (globalDelHandler === onDelete) globalDelHandler = null;
+    if (globalDelChannel === channel) {
+      hardRemoveChannel(channel);
+      globalDelChannel = null;
+    }
+  };
+}
+
 /** Force-close the global message bus (auth logout / full rehydrate). */
 export function resetMessageSubscriptions() {
   hardRemoveChannel(globalMsgsChannel);
   globalMsgsChannel = null;
   globalMsgsHandler = null;
+  hardRemoveChannel(globalDelChannel);
+  globalDelChannel = null;
+  globalDelHandler = null;
   hardRemoveChannel(globalConvListChannel);
   globalConvListChannel = null;
   globalConvListHandler = null;

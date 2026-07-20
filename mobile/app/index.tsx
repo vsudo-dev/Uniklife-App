@@ -1,42 +1,16 @@
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { useCallback, useState } from "react";
 import { Redirect } from "expo-router";
+import { LaunchSplash } from "@/components/launch-splash";
 import { useSession } from "@/providers/session-provider";
-import { colors } from "@/lib/theme";
 
-/** Never return null — blank white freezes feel like a crash. */
+/** Native boot sequence: never expose a blank frame while auth restores. */
 export default function Index() {
   const { session, loading } = useSession();
+  const [splashComplete, setSplashComplete] = useState(false);
+  const completeSplash = useCallback(() => setSplashComplete(true), []);
 
-  if (loading) {
-    return (
-      <View style={styles.boot}>
-        <Text style={styles.logo}>unikbiz</Text>
-        <ActivityIndicator color={colors.blue} style={{ marginTop: 18 }} />
-        <Text style={styles.hint}>Loading…</Text>
-      </View>
-    );
+  if (!splashComplete || loading) {
+    return <LaunchSplash ready={!loading} onComplete={completeSplash} />;
   }
-
   return <Redirect href={session ? "/(tabs)/home" : "/(auth)/login"} />;
 }
-
-const styles = StyleSheet.create({
-  boot: {
-    flex: 1,
-    backgroundColor: colors.bg,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  logo: {
-    fontSize: 32,
-    fontWeight: "900",
-    color: colors.blue,
-    letterSpacing: -1,
-  },
-  hint: {
-    marginTop: 12,
-    color: colors.muted,
-    fontWeight: "600",
-    fontSize: 13,
-  },
-});

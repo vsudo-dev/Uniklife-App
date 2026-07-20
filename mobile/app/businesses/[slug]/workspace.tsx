@@ -1,0 +1,1560 @@
+/**
+ * Business workspace — web BusinessWorkspace mobile dock parity.
+ * Tabs: Dashboard · Catalogue · Enquiries · Edit · More
+ */
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Modal,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import Animated, { FadeIn, FadeInDown, FadeInRight } from "react-native-reanimated";
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
+import { Stack, router, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Avatar } from "@/components/avatar";
+import { BusinessSwitcher } from "@/components/business-switcher";
+import {
+  loadBusinessEnquiries,
+  loadBusinessProducts,
+  planLabel,
+  resolveMyBusiness,
+  roleLabel,
+  setActiveBusinessId,
+  updateMyBusiness,
+  type BusinessEnquiry,
+  type MyBusiness,
+} from "@/lib/business-profiles";
+import { useSession } from "@/providers/session-provider";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
+import { toastError, toastSuccess, toastWarn } from "@/lib/feedback";
+
+type Tab = "dashboard" | "catalog" | "enquiries" | "edit";
+
+const DOCK: { id: Tab | "more"; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { id: "dashboard", label: "Home", icon: "grid-outline" },
+  { id: "catalog", label: "Catalogue", icon: "cube-outline" },
+  { id: "enquiries", label: "Inbox", icon: "mail-outline" },
+  { id: "edit", label: "Edit", icon: "create-outline" },
+  { id: "more", label: "More", icon: "menu-outline" },
+];
+
+const TAB_TITLE: Record<Tab, string> = {
+  dashboard: "Dashboard",
+  catalog: "Catalogue",
+  enquiries: "Enquiries",
+  edit: "Edit business",
+};
+
+export default function BusinessWorkspace() {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const insets = useSafeAreaInsets();
+  const { slug, tab: tabParam } = useLocalSearchParams<{ slug: string; tab?: string }>();
+  const { session } = useSession();
+  const myId = session?.user?.id ?? null;
+
+  const initialTab = (["dashboard", "catalog", "enquiries", "edit"] as Tab[]).includes(
+    tabParam as Tab,
+  )
+    ? (tabParam as Tab)
+    : "dashboard";
+
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const [business, setBusiness] = useState<MyBusiness | null>(null);
+  const [products, setProducts] = useState<
+    Awaited<ReturnType<typeof loadBusinessProducts>>
+  >([]);
+  const [enquiries, setEnquiries] = useState<BusinessEnquiry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!slug) return;
+    const b = await resolveMyBusiness(String(slug), myId);
+    setBusiness(b);
+    if (b) {
+      void setActiveBusinessId(b.id, myId);
+      const [prods, enqs] = await Promise.all([
+        loadBusinessProducts(b.id),
+        loadBusinessEnquiries(b.id),
+      ]);
+      setProducts(prods);
+      setEnquiries(enqs);
+    } else {
+      setProducts([]);
+      setEnquiries([]);
+    }
+    setLoading(false);
+  }, [slug, myId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (tabParam && (["dashboard", "catalog", "enquiries", "edit"] as string[]).includes(tabParam)) {
+      setTab(tabParam as Tab);
+    }
+  }, [tabParam]);
+
+  const newEnquiries = useMemo(
+    () => enquiries.filter((e) => e.status === "new").length,
+    [enquiries],
+  );
+
+  if (loading && !business) {
+    return (
+      <View style={[s.page, s.centered, { paddingTop: insets.top }]}>
+        <ActivityIndicator color={colors.blue} size="large" />
+        <Text style={s.loadingCopy}>Opening workspace…</Text>
+      </View>
+    );
+  }
+
+  if (!business) {
+    return (
+      <View style={[s.page, s.centered, { paddingTop: insets.top }]}>
+        <Ionicons name="business-outline" size={36} color={colors.muted} />
+        <Text style={s.emptyTitle}>Business not found</Text>
+        <Text style={s.emptyCopy}>
+          You may not be a member of this business, or it was removed.
+        </Text>
+        <Pressable style={s.primaryBtn} onPress={() => router.replace("/businesses" as never)}>
+          <Text style={s.primaryBtnText}>All businesses</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return (
+    <View style={[s.page, { paddingTop: insets.top }]}>
+      <Stack.Screen options={{ headerShown: false }} />
+
+      {/* Header */}
+      <View style={s.header}>
+        <Pressable onPress={() => router.back()} style={s.iconBtn} hitSlop={8}>
+          <Ionicons name="chevron-back" size={22} color={colors.text} />
+        </Pressable>
+        <View style={s.headerMeta}>
+          <Text style={s.headerTitle}>{TAB_TITLE[tab]}</Text>
+          <Text style={s.headerSub} numberOfLines={1}>
+            {business.name}
+            {business.city ? ` · ${business.city}` : ""}
+          </Text>
+        </View>
+        <Pressable
+          onPress={() =>
+            router.push(`/business/${encodeURIComponent(business.slug || business.id)}` as never)
+          }
+          style={s.iconBtnGhost}
+          hitSlop={8}
+        >
+          <Ionicons name="open-outline" size={18} color={colors.muted} />
+        </Pressable>
+        <Pressable
+          onPress={() =>
+            router.navigate({
+              pathname: "/(tabs)/create",
+              params: { kind: "product" },
+            } as never)
+          }
+          style={s.addBtn}
+          hitSlop={8}
+        >
+          <Ionicons name="add" size={22} color="#fff" />
+        </Pressable>
+      </View>
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          paddingBottom: 100 + Math.max(insets.bottom, 8),
+          paddingHorizontal: 14,
+          paddingTop: 14,
+        }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={async () => {
+              setRefreshing(true);
+              await load();
+              setRefreshing(false);
+            }}
+            tintColor={colors.blue}
+          />
+        }
+      >
+        {tab === "dashboard" && (
+          <Dashboard
+            business={business}
+            productCount={products.length}
+            enquiryCount={enquiries.length}
+            newEnquiries={newEnquiries}
+            onOpenCatalog={() => setTab("catalog")}
+            onOpenEnquiries={() => setTab("enquiries")}
+            onOpenPublic={() =>
+              router.push(`/business/${encodeURIComponent(business.slug || business.id)}` as never)
+            }
+          />
+        )}
+        {tab === "catalog" && (
+          <CatalogPanel
+            products={products}
+            onAdd={() =>
+              router.navigate({
+                pathname: "/(tabs)/create",
+                params: { kind: "product" },
+              } as never)
+            }
+          />
+        )}
+        {tab === "enquiries" && <EnquiriesPanel enquiries={enquiries} />}
+        {tab === "edit" && (
+          <EditPanel
+            business={business}
+            onSaved={(next) => setBusiness(next)}
+          />
+        )}
+      </ScrollView>
+
+      {/* Bottom dock */}
+      <View
+        style={[
+          s.dock,
+          {
+            paddingBottom: Math.max(insets.bottom, 8),
+            borderTopColor: colors.border,
+          },
+        ]}
+      >
+        {DOCK.map((d) => {
+          const active = d.id !== "more" && tab === d.id;
+          const badge = d.id === "enquiries" && newEnquiries > 0 ? newEnquiries : 0;
+          return (
+            <Pressable
+              key={d.id}
+              style={s.dockItem}
+              onPress={() => {
+                if (d.id === "more") setMoreOpen(true);
+                else setTab(d.id);
+              }}
+            >
+              <View>
+                <Ionicons
+                  name={d.icon}
+                  size={22}
+                  color={active ? colors.blue : colors.muted}
+                />
+                {badge > 0 ? (
+                  <View style={s.dockBadge}>
+                    <Text style={s.dockBadgeText}>{badge > 9 ? "9+" : badge}</Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={[s.dockLabel, active && { color: colors.blue }]}>{d.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {/* More sheet */}
+      <Modal visible={moreOpen} animationType="slide" transparent onRequestClose={() => setMoreOpen(false)}>
+        <Pressable style={s.scrim} onPress={() => setMoreOpen(false)} />
+        <View style={[s.moreSheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+          <View style={s.handle} />
+          <Text style={s.moreTitle}>Workspace</Text>
+          <View style={{ paddingHorizontal: 14, marginBottom: 12 }}>
+            <BusinessSwitcher
+              stayOnManage
+              onSwitched={(b) => {
+                setMoreOpen(false);
+                router.replace(
+                  `/businesses/${encodeURIComponent(b.slug || b.id)}/workspace` as never,
+                );
+              }}
+            />
+          </View>
+          {[
+            {
+              icon: "storefront-outline" as const,
+              label: "Marketplace",
+              onPress: () => {
+                setMoreOpen(false);
+                router.push("/marketplace" as never);
+              },
+            },
+            {
+              icon: "people-outline" as const,
+              label: "All businesses",
+              onPress: () => {
+                setMoreOpen(false);
+                router.push("/businesses" as never);
+              },
+            },
+            {
+              icon: "open-outline" as const,
+              label: "Public page",
+              onPress: () => {
+                setMoreOpen(false);
+                router.push(
+                  `/business/${encodeURIComponent(business.slug || business.id)}` as never,
+                );
+              },
+            },
+            {
+              icon: "clipboard-outline" as const,
+              label: "Post requirement",
+              onPress: () => {
+                setMoreOpen(false);
+                router.navigate({
+                  pathname: "/(tabs)/create",
+                  params: { kind: "requirement" },
+                } as never);
+              },
+            },
+          ].map((item) => (
+            <Pressable
+              key={item.label}
+              style={s.moreRow}
+              onPress={item.onPress}
+            >
+              <Ionicons name={item.icon} size={18} color={colors.blue} />
+              <Text style={s.moreRowText}>{item.label}</Text>
+              <Ionicons name="chevron-forward" size={16} color={colors.muted3} />
+            </Pressable>
+          ))}
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+function Dashboard({
+  business,
+  productCount,
+  enquiryCount,
+  newEnquiries,
+  onOpenCatalog,
+  onOpenEnquiries,
+  onOpenPublic,
+}: {
+  business: MyBusiness;
+  productCount: number;
+  enquiryCount: number;
+  newEnquiries: number;
+  onOpenCatalog: () => void;
+  onOpenEnquiries: () => void;
+  onOpenPublic: () => void;
+}) {
+  const { colors, isDark } = useTheme();
+  const s = useStyles();
+
+  return (
+    <View style={{ gap: 16 }}>
+      {/* Cinematic hero */}
+      <Animated.View entering={FadeIn.duration(280)} style={s.heroCard}>
+        <View style={s.heroCover}>
+          {business.coverUrl ? (
+            <Image
+              source={{ uri: business.coverUrl }}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+            />
+          ) : (
+            <LinearGradient
+              colors={
+                isDark
+                  ? ["#0B1B3A", "#1E1B4B", "#0C4A6E"]
+                  : ["#1D4ED8", "#4F46E5", "#0EA5E9"]
+              }
+              style={StyleSheet.absoluteFill}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+            />
+          )}
+          <LinearGradient
+            colors={["transparent", "rgba(0,0,0,0.55)"]}
+            style={StyleSheet.absoluteFill}
+          />
+          {/* Floating metrics on cover */}
+          <View style={s.heroCoverStats}>
+            <View style={s.heroCoverChip}>
+              <Text style={s.heroCoverChipVal}>{productCount}</Text>
+              <Text style={s.heroCoverChipLab}>products</Text>
+            </View>
+            <View style={s.heroCoverChip}>
+              <Text style={s.heroCoverChipVal}>
+                {business.rating > 0 ? business.rating.toFixed(1) : "—"}
+              </Text>
+              <Text style={s.heroCoverChipLab}>rating</Text>
+            </View>
+            {newEnquiries > 0 ? (
+              <View style={[s.heroCoverChip, s.heroCoverChipHot]}>
+                <Text style={s.heroCoverChipVal}>{newEnquiries}</Text>
+                <Text style={s.heroCoverChipLab}>new inbox</Text>
+              </View>
+            ) : null}
+          </View>
+        </View>
+
+        <View style={s.heroBody}>
+          <View style={s.heroAvatar}>
+            <Avatar name={business.name} uri={business.logoUrl || undefined} size={64} />
+          </View>
+          <View style={s.heroText}>
+            <View style={s.nameRow}>
+              <Text style={s.heroName} numberOfLines={2}>
+                {business.name}
+              </Text>
+              {business.verified || business.gst ? (
+                <Ionicons name="checkmark-circle" size={18} color={colors.blue} />
+              ) : null}
+            </View>
+            <Text style={s.heroMeta} numberOfLines={1}>
+              {roleLabel(business.role)} · {planLabel(business.planKey)}
+              {business.city ? ` · ${business.city}` : ""}
+            </Text>
+            <View style={s.heroTags}>
+              {business.published ? (
+                <View style={[s.pill, s.pillMint]}>
+                  <View style={s.liveDot} />
+                  <Text style={s.pillMintText}>Live</Text>
+                </View>
+              ) : (
+                <View style={s.pill}>
+                  <Text style={s.pillText}>Draft</Text>
+                </View>
+              )}
+              {business.gst ? (
+                <View style={[s.pill, s.pillBrand]}>
+                  <Text style={s.pillBrandText}>GST</Text>
+                </View>
+              ) : null}
+              {business.exporter ? (
+                <View style={s.pill}>
+                  <Text style={s.pillText}>Exporter</Text>
+                </View>
+              ) : null}
+            </View>
+          </View>
+        </View>
+        {business.blurb ? (
+          <Text style={s.heroBlurb} numberOfLines={3}>
+            {business.blurb}
+          </Text>
+        ) : (
+          <View style={s.heroHint}>
+            <Ionicons name="sparkles" size={13} color={colors.blue} />
+            <Text style={s.heroHintText}>
+              Add a short about in Edit to lift trust on your public page
+            </Text>
+          </View>
+        )}
+      </Animated.View>
+
+      {/* KPI strip */}
+      <Animated.View entering={FadeInDown.delay(60).duration(280)} style={s.statsGrid}>
+        <Stat
+          icon="cube"
+          tint={colors.softBlue}
+          iconColor={colors.blue}
+          label="Products"
+          value={String(productCount)}
+          onPress={onOpenCatalog}
+        />
+        <Stat
+          icon="mail"
+          tint={colors.softOrange}
+          iconColor={colors.orange}
+          label="Enquiries"
+          value={String(enquiryCount)}
+          hint={newEnquiries > 0 ? `${newEnquiries} new` : undefined}
+          onPress={onOpenEnquiries}
+        />
+        <Stat
+          icon="star"
+          tint={colors.softGold}
+          iconColor={colors.gold}
+          label="Rating"
+          value={business.rating > 0 ? business.rating.toFixed(1) : "—"}
+          hint={
+            business.reviewCount > 0 ? `${business.reviewCount} reviews` : "No reviews"
+          }
+        />
+        <Stat
+          icon="shield-checkmark"
+          tint={colors.softMint}
+          iconColor={colors.green}
+          label="Trust"
+          value={business.trustScore > 0 ? String(Math.round(business.trustScore)) : "—"}
+        />
+      </Animated.View>
+
+      {/* Quick actions */}
+      <Animated.View entering={FadeInDown.delay(100).duration(280)}>
+        <Text style={s.sectionEyebrow}>COMMANDS</Text>
+        <Text style={s.sectionLabel}>What do you want to do?</Text>
+        <View style={s.actionsGrid}>
+          <Action
+            icon="cube-outline"
+            label="Add product"
+            sub="Catalogue"
+            accent={colors.market}
+            onPress={() =>
+              router.navigate({
+                pathname: "/(tabs)/create",
+                params: { kind: "product" },
+              } as never)
+            }
+          />
+          <Action
+            icon="mail-outline"
+            label="Inbox"
+            sub={newEnquiries > 0 ? `${newEnquiries} waiting` : "Enquiries"}
+            accent={colors.blue}
+            onPress={onOpenEnquiries}
+          />
+          <Action
+            icon="open-outline"
+            label="Public page"
+            sub="Share profile"
+            accent={colors.ai}
+            onPress={onOpenPublic}
+          />
+          <Action
+            icon="clipboard-outline"
+            label="Post RFQ"
+            sub="Source"
+            accent={colors.orange}
+            onPress={() =>
+              router.navigate({
+                pathname: "/(tabs)/create",
+                params: { kind: "requirement" },
+              } as never)
+            }
+          />
+        </View>
+      </Animated.View>
+    </View>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  hint,
+  onPress,
+  icon,
+  tint,
+  iconColor,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  onPress?: () => void;
+  icon: keyof typeof Ionicons.glyphMap;
+  tint: string;
+  iconColor: string;
+}) {
+  const s = useStyles();
+  return (
+    <Pressable
+      style={({ pressed }) => [s.statCard, pressed && s.pressed]}
+      onPress={onPress}
+      disabled={!onPress}
+    >
+      <View style={[s.statIcon, { backgroundColor: tint }]}>
+        <Ionicons name={icon} size={14} color={iconColor} />
+      </View>
+      <Text style={s.statValue}>{value}</Text>
+      <Text style={s.statLabel}>{label}</Text>
+      {hint ? <Text style={s.statHint}>{hint}</Text> : null}
+    </Pressable>
+  );
+}
+
+function Action({
+  icon,
+  label,
+  sub,
+  accent,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  sub: string;
+  accent: string;
+  onPress: () => void;
+}) {
+  const s = useStyles();
+  return (
+    <Pressable
+      style={({ pressed }) => [s.actionCard, pressed && s.pressed]}
+      onPress={onPress}
+    >
+      <View style={[s.actionIcon, { backgroundColor: accent + "18" }]}>
+        <Ionicons name={icon} size={20} color={accent} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={s.actionLabel}>{label}</Text>
+        <Text style={s.actionSub}>{sub}</Text>
+      </View>
+      <Ionicons name="arrow-forward" size={14} color={accent} />
+    </Pressable>
+  );
+}
+
+function CatalogPanel({
+  products,
+  onAdd,
+}: {
+  products: Awaited<ReturnType<typeof loadBusinessProducts>>;
+  onAdd: () => void;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
+  if (!products.length) {
+    return (
+      <Animated.View entering={FadeIn.duration(240)} style={s.emptyBlock}>
+        <LinearGradient
+          colors={[colors.softGold, colors.softOrange]}
+          style={s.emptyOrb}
+        >
+          <Ionicons name="cube" size={30} color={colors.market} />
+        </LinearGradient>
+        <Text style={s.emptyTitle}>Catalogue is empty</Text>
+        <Text style={s.emptyCopy}>
+          List your first product — buyers find you in Marketplace and request quotes.
+        </Text>
+        <Pressable style={s.primaryBtn} onPress={onAdd}>
+          <Ionicons name="add" size={18} color="#fff" />
+          <Text style={s.primaryBtnText}>Add product</Text>
+        </Pressable>
+      </Animated.View>
+    );
+  }
+
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={s.catalogHead}>
+        <View>
+          <Text style={s.sectionEyebrow}>CATALOGUE</Text>
+          <Text style={s.sectionLabel}>{products.length} listings</Text>
+        </View>
+        <Pressable style={s.addChip} onPress={onAdd}>
+          <Ionicons name="add" size={16} color="#fff" />
+          <Text style={s.addChipText}>Add</Text>
+        </Pressable>
+      </View>
+      {products.map((p, i) => (
+        <Animated.View
+          key={p.id}
+          entering={FadeInRight.delay(Math.min(i * 40, 200)).duration(220)}
+          style={s.productRow}
+        >
+          <View style={s.productThumb}>
+            {p.imageUrl ? (
+              <Image source={{ uri: p.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+            ) : (
+              <LinearGradient
+                colors={[colors.softGold, colors.softOrange]}
+                style={StyleSheet.absoluteFill}
+              />
+            )}
+            {!p.imageUrl ? (
+              <Ionicons name="cube" size={22} color={colors.muted} />
+            ) : null}
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={s.productTitle} numberOfLines={1}>
+              {p.title}
+            </Text>
+            <Text style={s.productPrice}>
+              {p.price}
+              {p.unit ? ` / ${p.unit}` : ""}
+            </Text>
+            {p.moq ? <Text style={s.productMoq}>MOQ {p.moq}</Text> : null}
+          </View>
+          <View style={s.productChevron}>
+            <Ionicons name="chevron-forward" size={16} color={colors.muted3} />
+          </View>
+        </Animated.View>
+      ))}
+    </View>
+  );
+}
+
+function EnquiriesPanel({ enquiries }: { enquiries: BusinessEnquiry[] }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
+  if (!enquiries.length) {
+    return (
+      <Animated.View entering={FadeIn.duration(240)} style={s.emptyBlock}>
+        <LinearGradient colors={[colors.softBlue, colors.softPurple]} style={s.emptyOrb}>
+          <Ionicons name="mail-open" size={28} color={colors.blue} />
+        </LinearGradient>
+        <Text style={s.emptyTitle}>Inbox zero</Text>
+        <Text style={s.emptyCopy}>
+          When buyers request quotes on your products, they land here with chat threads.
+        </Text>
+      </Animated.View>
+    );
+  }
+
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={s.sectionEyebrow}>INBOX</Text>
+      <Text style={s.sectionLabel}>{enquiries.length} enquiries</Text>
+      {enquiries.map((e, i) => (
+        <Animated.View
+          key={e.id}
+          entering={FadeInDown.delay(Math.min(i * 36, 180)).duration(220)}
+          style={s.enquiryCard}
+        >
+          <View style={s.enquiryTop}>
+            <View
+              style={[
+                s.statusPill,
+                {
+                  backgroundColor:
+                    e.status === "new"
+                      ? colors.blueSoft
+                      : e.status === "quoted"
+                        ? colors.softMint
+                        : colors.card2,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  s.statusDot,
+                  {
+                    backgroundColor:
+                      e.status === "new"
+                        ? colors.blue
+                        : e.status === "quoted"
+                          ? colors.green
+                          : colors.muted3,
+                  },
+                ]}
+              />
+              <Text
+                style={[
+                  s.enquiryStatus,
+                  {
+                    color:
+                      e.status === "new"
+                        ? colors.blue
+                        : e.status === "quoted"
+                          ? colors.green
+                          : colors.muted,
+                  },
+                ]}
+              >
+                {e.status}
+              </Text>
+            </View>
+            <Text style={s.enquiryTime}>
+              {e.createdAt
+                ? new Date(e.createdAt).toLocaleDateString([], {
+                    month: "short",
+                    day: "numeric",
+                  })
+                : ""}
+            </Text>
+          </View>
+          {e.quantity ? (
+            <Text style={s.enquiryQty}>Qty · {e.quantity}</Text>
+          ) : null}
+          <Text style={s.enquiryMsg} numberOfLines={4}>
+            {e.message || "No message"}
+          </Text>
+          {e.conversationId ? (
+            <Pressable
+              style={s.replyBtn}
+              onPress={() => router.push(`/chat/${e.conversationId}` as never)}
+            >
+              <Ionicons name="chatbubble" size={14} color="#fff" />
+              <Text style={s.replyBtnText}>Open chat</Text>
+            </Pressable>
+          ) : null}
+        </Animated.View>
+      ))}
+    </View>
+  );
+}
+
+function EditPanel({
+  business,
+  onSaved,
+}: {
+  business: MyBusiness;
+  onSaved: (b: MyBusiness) => void;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const [name, setName] = useState(business.name);
+  const [category, setCategory] = useState(business.category);
+  const [city, setCity] = useState(business.city);
+  const [blurb, setBlurb] = useState(business.blurb);
+  const [phone, setPhone] = useState(business.phone);
+  const [website, setWebsite] = useState(business.website);
+  const [email, setEmail] = useState(business.email);
+  const [published, setPublished] = useState(business.published);
+  const [gst, setGst] = useState(business.gst);
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    if (!name.trim()) {
+      return toastWarn("Name required", "Business name cannot be empty.");
+    }
+    setBusy(true);
+    const res = await updateMyBusiness(business.id, {
+      name: name.trim(),
+      category: category.trim(),
+      city: city.trim(),
+      blurb: blurb.trim(),
+      phone: phone.trim(),
+      website: website.trim(),
+      email: email.trim(),
+      published,
+      gst,
+    });
+    setBusy(false);
+    if (res.error) {
+      return toastError("Could not save", res.error);
+    }
+    onSaved({
+      ...business,
+      name: name.trim(),
+      category: category.trim(),
+      city: city.trim(),
+      blurb: blurb.trim(),
+      phone: phone.trim(),
+      website: website.trim(),
+      email: email.trim(),
+      published,
+      gst,
+      verified: gst || business.verified,
+    });
+    toastSuccess("Saved", "Business profile updated.");
+  }
+
+  return (
+    <View style={{ gap: 12 }}>
+      <EditField label="Name" value={name} onChangeText={setName} />
+      <EditField label="Category" value={category} onChangeText={setCategory} />
+      <EditField label="City" value={city} onChangeText={setCity} />
+      <EditField label="About" value={blurb} onChangeText={setBlurb} multiline />
+      <EditField label="Phone" value={phone} onChangeText={setPhone} />
+      <EditField label="Email" value={email} onChangeText={setEmail} />
+      <EditField label="Website" value={website} onChangeText={setWebsite} />
+
+      <View style={s.switchRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.switchLabel}>Published</Text>
+          <Text style={s.switchHint}>Visible in directory & marketplace</Text>
+        </View>
+        <Switch value={published} onValueChange={setPublished} trackColor={{ true: colors.blue }} />
+      </View>
+      <View style={s.switchRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.switchLabel}>GST registered</Text>
+          <Text style={s.switchHint}>Shows verified badge</Text>
+        </View>
+        <Switch value={gst} onValueChange={setGst} trackColor={{ true: colors.blue }} />
+      </View>
+
+      <Pressable
+        style={[s.primaryBtn, busy && { opacity: 0.6 }]}
+        onPress={() => void save()}
+        disabled={busy}
+      >
+        {busy ? (
+          <ActivityIndicator color="#fff" />
+        ) : (
+          <Text style={s.primaryBtnText}>Save changes</Text>
+        )}
+      </Pressable>
+    </View>
+  );
+}
+
+function EditField({
+  label,
+  value,
+  onChangeText,
+  multiline,
+}: {
+  label: string;
+  value: string;
+  onChangeText: (v: string) => void;
+  multiline?: boolean;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  return (
+    <View style={s.field}>
+      <Text style={s.fieldLabel}>{label}</Text>
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        style={[s.fieldInput, multiline && { minHeight: 80, textAlignVertical: "top" }]}
+        multiline={multiline}
+        placeholderTextColor={colors.muted3}
+      />
+    </View>
+  );
+}
+
+const useStyles = createThemedStyles((c) => ({
+  page: { flex: 1, backgroundColor: c.bg },
+  centered: {
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 10,
+    padding: 28,
+  },
+  loadingCopy: { fontSize: 13, fontWeight: "600" as const, color: c.muted },
+
+  header: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingBottom: 12,
+    backgroundColor: c.surface,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: c.border,
+  },
+  iconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    backgroundColor: c.card2,
+  },
+  iconBtnGhost: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  addBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    backgroundColor: c.blue,
+    ...Platform.select({
+      ios: {
+        shadowColor: c.blue,
+        shadowOpacity: 0.35,
+        shadowRadius: 8,
+        shadowOffset: { width: 0, height: 3 },
+      },
+      android: { elevation: 4 },
+    }),
+  },
+  headerMeta: { flex: 1, minWidth: 0 },
+  headerTitle: {
+    fontSize: 17,
+    fontWeight: "900" as const,
+    color: c.text,
+    letterSpacing: -0.3,
+  },
+  headerSub: {
+    marginTop: 2,
+    fontSize: 12,
+    fontWeight: "600" as const,
+    color: c.muted,
+  },
+
+  pressed: { opacity: 0.88, transform: [{ scale: 0.985 }] },
+
+  heroCard: {
+    borderRadius: 24,
+    overflow: "hidden" as const,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    ...Platform.select({
+      ios: {
+        shadowColor: "#1D4ED8",
+        shadowOpacity: 0.12,
+        shadowRadius: 20,
+        shadowOffset: { width: 0, height: 8 },
+      },
+      android: { elevation: 5 },
+    }),
+  },
+  heroCover: {
+    height: 132,
+    backgroundColor: c.softBlue,
+    justifyContent: "flex-end" as const,
+  },
+  heroCoverStats: {
+    flexDirection: "row" as const,
+    gap: 8,
+    padding: 12,
+  },
+  heroCoverChip: {
+    backgroundColor: "rgba(0,0,0,0.4)",
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    minWidth: 64,
+  },
+  heroCoverChipHot: {
+    backgroundColor: "rgba(239,68,68,0.75)",
+  },
+  heroCoverChipVal: {
+    color: "#fff",
+    fontSize: 15,
+    fontWeight: "900" as const,
+    letterSpacing: -0.3,
+  },
+  heroCoverChipLab: {
+    color: "rgba(255,255,255,0.75)",
+    fontSize: 9,
+    fontWeight: "700" as const,
+    textTransform: "uppercase" as const,
+    letterSpacing: 0.3,
+    marginTop: 1,
+  },
+  heroBody: {
+    flexDirection: "row" as const,
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingTop: 0,
+    marginTop: -32,
+    alignItems: "flex-end" as const,
+  },
+  heroAvatar: {
+    borderRadius: 20,
+    borderWidth: 3,
+    borderColor: c.card,
+    backgroundColor: c.card,
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.15,
+        shadowRadius: 8,
+        shadowOffset: { width: 0, height: 3 },
+      },
+      android: { elevation: 4 },
+    }),
+  },
+  heroText: { flex: 1, minWidth: 0, paddingBottom: 2 },
+  nameRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 5,
+  },
+  heroName: {
+    fontSize: 20,
+    fontWeight: "900" as const,
+    color: c.text,
+    letterSpacing: -0.5,
+    flexShrink: 1,
+  },
+  heroMeta: {
+    marginTop: 3,
+    fontSize: 12.5,
+    fontWeight: "600" as const,
+    color: c.muted,
+  },
+  heroTags: {
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    gap: 6,
+    marginTop: 8,
+  },
+  pill: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: c.card2,
+  },
+  pillText: {
+    fontSize: 10.5,
+    fontWeight: "800" as const,
+    color: c.muted,
+  },
+  pillMint: { backgroundColor: c.softMint },
+  pillMintText: {
+    fontSize: 10.5,
+    fontWeight: "800" as const,
+    color: c.green,
+  },
+  pillBrand: { backgroundColor: c.blueSoft },
+  pillBrandText: {
+    fontSize: 10.5,
+    fontWeight: "800" as const,
+    color: c.blue,
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: c.green,
+  },
+  heroBlurb: {
+    paddingHorizontal: 14,
+    paddingBottom: 14,
+    paddingTop: 10,
+    fontSize: 13.5,
+    lineHeight: 20,
+    fontWeight: "500" as const,
+    color: c.muted,
+  },
+  heroHint: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 6,
+    marginHorizontal: 14,
+    marginBottom: 14,
+    marginTop: 8,
+    padding: 10,
+    borderRadius: 12,
+    backgroundColor: c.blueSoft,
+  },
+  heroHintText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "600" as const,
+    color: c.blue,
+    lineHeight: 16,
+  },
+
+  statsGrid: {
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    gap: 10,
+  },
+  statCard: {
+    width: "48%",
+    flexGrow: 1,
+    minWidth: "46%",
+    padding: 14,
+    borderRadius: 18,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+  },
+  statIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginBottom: 8,
+  },
+  statValue: {
+    fontSize: 24,
+    fontWeight: "900" as const,
+    color: c.text,
+    letterSpacing: -0.6,
+  },
+  statLabel: {
+    marginTop: 2,
+    fontSize: 12,
+    fontWeight: "700" as const,
+    color: c.muted,
+  },
+  statHint: {
+    marginTop: 3,
+    fontSize: 11,
+    fontWeight: "700" as const,
+    color: c.blue,
+  },
+
+  sectionEyebrow: {
+    fontSize: 10,
+    fontWeight: "800" as const,
+    color: c.muted3,
+    letterSpacing: 0.8,
+    marginBottom: 4,
+  },
+  sectionLabel: {
+    fontSize: 17,
+    fontWeight: "900" as const,
+    color: c.text,
+    letterSpacing: -0.3,
+    marginBottom: 12,
+  },
+  actionsGrid: {
+    gap: 8,
+  },
+  actionCard: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 12,
+    padding: 14,
+    borderRadius: 18,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+  },
+  actionIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  actionLabel: {
+    fontSize: 14.5,
+    fontWeight: "800" as const,
+    color: c.text,
+    letterSpacing: -0.2,
+  },
+  actionSub: {
+    marginTop: 1,
+    fontSize: 11.5,
+    fontWeight: "600" as const,
+    color: c.muted,
+  },
+
+  catalogHead: {
+    flexDirection: "row" as const,
+    alignItems: "flex-end" as const,
+    justifyContent: "space-between" as const,
+    marginBottom: 4,
+  },
+  addChip: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 4,
+    backgroundColor: c.blue,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  addChipText: {
+    color: "#fff",
+    fontSize: 13,
+    fontWeight: "800" as const,
+  },
+  productRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 12,
+    padding: 12,
+    borderRadius: 18,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+  },
+  productThumb: {
+    width: 58,
+    height: 58,
+    borderRadius: 14,
+    backgroundColor: c.softGold,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    overflow: "hidden" as const,
+  },
+  productTitle: {
+    fontSize: 14.5,
+    fontWeight: "800" as const,
+    color: c.text,
+    letterSpacing: -0.2,
+  },
+  productPrice: {
+    marginTop: 3,
+    fontSize: 13,
+    fontWeight: "800" as const,
+    color: c.text,
+  },
+  productMoq: {
+    marginTop: 2,
+    fontSize: 11,
+    fontWeight: "600" as const,
+    color: c.muted,
+  },
+  productChevron: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: c.card2,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+
+  enquiryCard: {
+    padding: 16,
+    borderRadius: 18,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    gap: 8,
+  },
+  enquiryTop: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 8,
+  },
+  statusPill: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  statusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  enquiryStatus: {
+    fontSize: 11.5,
+    fontWeight: "800" as const,
+    textTransform: "capitalize" as const,
+  },
+  enquiryTime: {
+    marginLeft: "auto" as const,
+    fontSize: 11,
+    fontWeight: "600" as const,
+    color: c.muted3,
+  },
+  enquiryQty: {
+    fontSize: 12,
+    fontWeight: "700" as const,
+    color: c.muted,
+  },
+  enquiryMsg: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "500" as const,
+    color: c.text,
+  },
+  replyBtn: {
+    alignSelf: "flex-start" as const,
+    marginTop: 4,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 6,
+    backgroundColor: c.blue,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  replyBtnText: {
+    fontSize: 13,
+    fontWeight: "800" as const,
+    color: "#fff",
+  },
+
+  field: { gap: 6 },
+  fieldLabel: {
+    fontSize: 12,
+    fontWeight: "700" as const,
+    color: c.muted,
+  },
+  fieldInput: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    backgroundColor: c.card,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    fontWeight: "500" as const,
+    color: c.text,
+  },
+  switchRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 12,
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+  },
+  switchLabel: {
+    fontSize: 14,
+    fontWeight: "800" as const,
+    color: c.text,
+  },
+  switchHint: {
+    marginTop: 2,
+    fontSize: 12,
+    fontWeight: "500" as const,
+    color: c.muted,
+  },
+
+  dock: {
+    position: "absolute" as const,
+    left: 10,
+    right: 10,
+    bottom: 0,
+    flexDirection: "row" as const,
+    backgroundColor: c.surface,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    paddingTop: 8,
+    marginBottom: 4,
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOpacity: 0.14,
+        shadowRadius: 18,
+        shadowOffset: { width: 0, height: 6 },
+      },
+      android: { elevation: 14 },
+    }),
+  },
+  dockItem: {
+    flex: 1,
+    alignItems: "center" as const,
+    gap: 3,
+    paddingVertical: 4,
+  },
+  dockLabel: {
+    fontSize: 10,
+    fontWeight: "700" as const,
+    color: c.muted,
+  },
+  dockBadge: {
+    position: "absolute" as const,
+    top: -5,
+    right: -11,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: c.danger,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    paddingHorizontal: 4,
+    borderWidth: 1.5,
+    borderColor: c.surface,
+  },
+  dockBadgeText: {
+    color: "#fff",
+    fontSize: 9,
+    fontWeight: "800" as const,
+  },
+
+  scrim: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: c.overlay,
+  },
+  moreSheet: {
+    marginTop: "auto" as const,
+    backgroundColor: c.surface,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+  },
+  handle: {
+    alignSelf: "center" as const,
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: c.borderStrong,
+    marginTop: 10,
+    marginBottom: 6,
+  },
+  moreTitle: {
+    fontSize: 16,
+    fontWeight: "800" as const,
+    color: c.text,
+    paddingHorizontal: 16,
+    marginBottom: 8,
+  },
+  moreRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: c.border,
+  },
+  moreRowText: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: "700" as const,
+    color: c.text,
+  },
+
+  emptyBlock: {
+    alignItems: "center" as const,
+    paddingTop: 48,
+    gap: 10,
+  },
+  emptyOrb: {
+    width: 72,
+    height: 72,
+    borderRadius: 24,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginBottom: 6,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: "900" as const,
+    color: c.text,
+    letterSpacing: -0.3,
+  },
+  emptyCopy: {
+    fontSize: 14,
+    fontWeight: "500" as const,
+    color: c.muted,
+    textAlign: "center" as const,
+    lineHeight: 20,
+    maxWidth: 280,
+  },
+  primaryBtn: {
+    marginTop: 12,
+    flexDirection: "row" as const,
+    gap: 6,
+    backgroundColor: c.blue,
+    paddingHorizontal: 20,
+    paddingVertical: 13,
+    borderRadius: 16,
+    alignItems: "center" as const,
+    minHeight: 48,
+    justifyContent: "center" as const,
+    ...Platform.select({
+      ios: {
+        shadowColor: c.blue,
+        shadowOpacity: 0.3,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 4 },
+      },
+      android: { elevation: 4 },
+    }),
+  },
+  primaryBtnText: {
+    color: "#fff",
+    fontSize: 14.5,
+    fontWeight: "800" as const,
+  },
+}));

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { forwardRef, useRef, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -10,6 +10,8 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { colors } from "@/lib/theme";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
 
 type Props = TextInputProps & {
   label: string;
@@ -18,14 +20,21 @@ type Props = TextInputProps & {
   onFocusField?: () => void;
 };
 
-export function AuthField({
-  label,
-  isPassword,
-  style,
-  onFocusField,
-  ...rest
-}: Props) {
+export const AuthField = forwardRef<TextInput, Props>(function AuthField(
+  { label, isPassword, style, onFocusField, ...rest },
+  forwardedRef,
+) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+
   const inputRef = useRef<TextInput>(null);
+  // Merge the internal ref (used to re-focus on show/hide) with the parent's
+  // forwarded ref, so a previous field can focus() this one on "Next".
+  const setInputRef = (node: TextInput | null) => {
+    inputRef.current = node;
+    if (typeof forwardedRef === "function") forwardedRef(node);
+    else if (forwardedRef) forwardedRef.current = node;
+  };
   const [focused, setFocused] = useState(false);
   const [show, setShow] = useState(false);
   const secure = !!isPassword && !show;
@@ -68,7 +77,7 @@ export function AuthField({
           style={styles.leadingIcon}
         />
         <TextInput
-          ref={inputRef}
+          ref={setInputRef}
           {...rest}
           secureTextEntry={secure}
           style={[styles.input, style]}
@@ -109,9 +118,9 @@ export function AuthField({
       </View>
     </View>
   );
-}
+});
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   wrap: { marginBottom: 14 },
   labelRow: {
     flexDirection: "row",
@@ -141,7 +150,7 @@ const styles = StyleSheet.create({
     minHeight: 54,
     borderWidth: 1.5,
     borderColor: colors.border,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: colors.inputBg,
     borderRadius: 14,
     flexDirection: "row",
     alignItems: "center",
@@ -149,7 +158,7 @@ const styles = StyleSheet.create({
   },
   boxFocus: {
     borderColor: colors.blue,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
   },
   leadingIcon: { marginRight: 8 },
   input: {
@@ -172,4 +181,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-});
+}));

@@ -3969,6 +3969,16 @@ function isUuid(id: string): boolean {
 }
 
 /** Persist any optimistic / local-only bubbles for a real conversation. */
+/**
+ * Ids whose insert is already in flight.
+ *
+ * selectConversation() kicks off flushUnsyncedMessages(), which awaits a dynamic
+ * import before reading state. In that gap an optimistic bubble can be added and
+ * sent by pushToActive — the flush would then resume, see it as "sending" and
+ * send it a SECOND time (duplicate attachment cards / double DB rows).
+ */
+const inFlightSends = new Set<string>();
+
 async function flushUnsyncedMessages(conversationId: string) {
   if (!isUuid(conversationId) || !state.authUser?.id) return;
   const chat = await import("./chat");
@@ -3976,12 +3986,17 @@ async function flushUnsyncedMessages(conversationId: string) {
   const pending = list.filter(
     (m) =>
       m.from === "me" &&
+      !inFlightSends.has(m.id) &&
       (m.status === "sending" ||
         m.status === "failed" ||
         !isUuid(m.id)),
   );
   for (const msg of pending) {
-    const res = await chat.insertMessageRemote({ conversationId, message: msg });
+    if (inFlightSends.has(msg.id)) continue;
+    inFlightSends.add(msg.id);
+    const res = await chat
+      .insertMessageRemote({ conversationId, message: msg })
+      .finally(() => inFlightSends.delete(msg.id));
     set((s) => {
       const cur = s.threads[conversationId] || [];
       if (res.error || !res.id) {
@@ -4387,6 +4402,56 @@ function optimisticMatches(local: ChatMessage, remote: ChatMessage): boolean {
 }
 
 /** Apply a remote message (Realtime INSERT). Dedupes optimistic/own echoes. */
+/** Drop a message from a thread locally (delete-for-everyone, no tombstone). */
+export function removeChatMessageLocal(conversationId: string, messageId: string) {
+  set((s) => {
+    const list = s.threads[conversationId];
+    if (!list?.some((m) => m.id === messageId)) return s;
+    const next = list.filter((m) => m.id !== messageId);
+    const last = next[next.length - 1];
+    const preview = !last
+      ? "No messages yet"
+      : last.kind === "text"
+        ? last.audioUrl
+          ? "🎤 Voice message"
+          : last.text || "Message"
+        : "New message";
+    return {
+      ...s,
+      threads: { ...s.threads, [conversationId]: next },
+      conv: { ...s.conv, [conversationId]: { ...s.conv[conversationId], last: preview } },
+    };
+  });
+}
+
+/** Delete my message for everyone. Optimistic, restores the bubble on failure. */
+export async function deleteChatMessage(conversationId: string, messageId: string) {
+  const list = state.threads[conversationId] || [];
+  const idx = list.findIndex((m) => m.id === messageId);
+  if (idx < 0) return;
+  const snapshot = list[idx];
+  removeChatMessageLocal(conversationId, messageId);
+  const { deleteMessageRemote, refreshConversationPreview } = await import("./chat");
+  const res = await deleteMessageRemote(messageId);
+  if (res.ok) {
+    // Don't leave the deleted text sitting in the inbox preview.
+    void refreshConversationPreview(conversationId);
+  }
+  if (!res.ok) {
+    // Put it back exactly where it was.
+    set((s) => {
+      const cur = s.threads[conversationId] || [];
+      if (cur.some((m) => m.id === messageId)) return s;
+      const restored = [...cur];
+      restored.splice(Math.min(idx, restored.length), 0, snapshot);
+      return { ...s, threads: { ...s.threads, [conversationId]: restored } };
+    });
+    toast(res.error || "Could not delete message", "danger");
+    return;
+  }
+  toast("Message deleted", "success");
+}
+
 export function applyRemoteChatMessage(
   conversationId: string,
   msg: ChatMessage,
@@ -4594,6 +4659,16 @@ export async function hydrateMessaging(): Promise<() => void> {
     }
   });
 
+  // Peer deleted a message — drop it from the open thread live.
+  const unsubDel = chat.subscribeToMessageDeletes(({ id, conversation_id }) => {
+    if (conversation_id) {
+      removeChatMessageLocal(conversation_id, id);
+      return;
+    }
+    // No conversation_id in the payload — remove by id wherever it lives.
+    for (const cid of Object.keys(state.threads)) removeChatMessageLocal(cid, id);
+  });
+
   let listTimer: number | undefined;
   const unsubList = chat.subscribeToConversationList(() => {
     if (typeof window === "undefined") return;
@@ -4633,6 +4708,7 @@ export async function hydrateMessaging(): Promise<() => void> {
 
   const teardown = () => {
     unsubMsg();
+    unsubDel();
     unsubList();
     void import("./chat").then((c) => c.resetMessageSubscriptions());
     if (typeof window !== "undefined") window.clearTimeout(listTimer);
@@ -4705,8 +4781,12 @@ function pushToActive(build: (id: string, time: string) => ChatMessage, preview:
     if (!state.authUser?.id) toast("Sign in to send messages", "info");
     return;
   }
+  // Claim this bubble before yielding so a concurrent flush can't re-send it.
+  inFlightSends.add(tempId);
   void import("./chat").then(async ({ insertMessageRemote }) => {
-    const res = await insertMessageRemote({ conversationId: id, message: msg });
+    const res = await insertMessageRemote({ conversationId: id, message: msg }).finally(
+      () => inFlightSends.delete(tempId),
+    );
     set((s) => {
       const list = s.threads[id] || [];
       if (res.error || !res.id) {

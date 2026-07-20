@@ -12,12 +12,21 @@ import {
   Package,
   Receipt,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
+import { confirmDialog } from "@/lib/confirm";
 import type { ChatMessage } from "@/lib/mock";
 import { profilePath } from "@/lib/profiles";
-import { acceptQuote, counterQuote, retryMessage, toast, useStore } from "@/lib/store";
+import {
+  acceptQuote,
+  counterQuote,
+  deleteChatMessage,
+  retryMessage,
+  toast,
+  useStore,
+} from "@/lib/store";
 import { acceptQuote as acceptQuoteRpc } from "@/lib/rfq";
 import { cn } from "@/lib/utils";
 
@@ -34,7 +43,54 @@ function BizCard({ mine, children }: { mine: boolean; children: React.ReactNode 
   );
 }
 
+/**
+ * Wraps every bubble kind with a hover "Delete" affordance for your own
+ * messages. Delete-for-everyone removes the row outright — no "this message was
+ * deleted" tombstone is left behind.
+ */
 export function MessageBubble({ m, convId }: { m: ChatMessage; convId?: string }) {
+  const activeId = useStore((s) => s.activeConvId);
+  const conversationId = convId || activeId;
+  const mine = m.from === "me";
+  const canDelete = mine && !!conversationId && m.status !== "sending";
+
+  async function onDelete() {
+    if (!conversationId) return;
+    const ok = await confirmDialog({
+      title: "Delete message?",
+      description:
+        "This removes it for everyone in this chat. No “message deleted” note is left behind.",
+      confirmLabel: "Delete",
+      tone: "danger",
+    });
+    if (!ok) return;
+    await deleteChatMessage(conversationId, m.id);
+  }
+
+  return (
+    <div className="group/msg relative">
+      <MessageBubbleBody m={m} convId={convId} />
+      {canDelete && (
+        <button
+          type="button"
+          onClick={() => void onDelete()}
+          aria-label="Delete message"
+          title="Delete message"
+          className={cn(
+            "absolute top-1 right-1 z-10 flex size-7 items-center justify-center rounded-full",
+            "bg-card/90 text-ink-3 shadow-soft ring-1 ring-line backdrop-blur-sm",
+            "opacity-0 transition hover:text-danger group-hover/msg:opacity-100",
+            "focus-visible:opacity-100 focus-visible:outline-none",
+          )}
+        >
+          <Trash2 className="size-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function MessageBubbleBody({ m, convId }: { m: ChatMessage; convId?: string }) {
   const mine = m.from === "me";
   const activeId = useStore((s) => s.activeConvId);
   const conversationId = convId || activeId;

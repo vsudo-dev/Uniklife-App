@@ -1,5 +1,5 @@
-import { Image, StyleSheet, Text, View } from "react-native";
-import { colors } from "@/lib/theme";
+import { Image, Text, View } from "react-native";
+import { useTheme } from "@/providers/theme-provider";
 
 export function Avatar({
   name = "U",
@@ -10,6 +10,8 @@ export function Avatar({
   size?: number;
   uri?: string | null;
 }) {
+  const { colors, isDark } = useTheme();
+
   if (uri) {
     return (
       <Image
@@ -23,27 +25,23 @@ export function Avatar({
       />
     );
   }
+
   return (
     <View
-      style={[
-        styles.avatar,
-        { width: size, height: size, borderRadius: size / 2 },
-      ]}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: isDark ? "#1E3A5F" : "#1e4c86",
+        borderWidth: 1,
+        borderColor: colors.blue,
+      }}
     >
-      <Text style={[styles.letter, { fontSize: size * 0.42 }]}>
+      <Text style={{ color: "#fff", fontWeight: "800", fontSize: size * 0.42 }}>
         {name.slice(0, 1).toUpperCase()}
       </Text>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  avatar: {
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#1e4c86",
-    borderWidth: 1,
-    borderColor: "#3b82f6",
-  },
-  letter: { color: "#fff", fontWeight: "800" },
-});

@@ -1,6 +1,7 @@
 export type Profile = {
   id: string;
   name: string;
+  handle?: string;
   role?: string;
   company?: string;
   city?: string;
@@ -10,6 +11,17 @@ export type Profile = {
 };
 
 export type ReactionKind = "like" | "celebrate" | "support" | "insightful" | "interested";
+
+export type ReactionCounts = Record<ReactionKind, number>;
+
+export type Reactor = {
+  userId: string;
+  name: string;
+  reaction: ReactionKind;
+  avatarUrl?: string;
+  role?: string;
+  company?: string;
+};
 
 export type PostMedia = {
   id: string;
@@ -22,7 +34,7 @@ export type PostMedia = {
 export type PostKind = "update" | "question" | "requirement" | "achievement" | "poll" | string;
 
 export type PollOption = {
-  /** Supabase poll_options.id when persisted */
+  /** poll_options id when persisted */
   id?: string;
   label: string;
   votes: number;
@@ -49,10 +61,32 @@ export type FeedPost = {
   author_id?: string;
   media: PostMedia[];
   my_reaction?: ReactionKind | null;
+  /** Per-kind counts (web reactionCounts) */
+  reaction_counts?: ReactionCounts;
+  /** People who reacted (web reactors) */
+  reactors?: Reactor[];
   /** Live poll payload when kind is poll or post has post_polls row */
   poll?: Poll;
-  /** Parsed RFQ-ish fields from requirement posts when available */
-  rfq?: { qty?: string; budget?: string; city?: string };
+  /** Linked marketplace RFQ (web attachment.type === "rfq") */
+  rfq?: {
+    rfqId?: string;
+    qty?: string;
+    budget?: string;
+    city?: string;
+    responses?: number;
+    category?: string;
+    closes?: string;
+    status?: string;
+  };
+  /** Product listing attachment (catalogue / product-style feed card) */
+  product?: {
+    productId?: string;
+    title: string;
+    price: string;
+    unit?: string;
+    moq?: string;
+    city?: string;
+  };
 };
 
 export type FeedEvent = {

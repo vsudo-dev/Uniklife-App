@@ -4,8 +4,11 @@
     "slug": "unikbiz",
     "scheme": "unikbiz",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "userInterfaceStyle": "automatic",
+    "splash": {
+      "backgroundColor": "#09111F"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.unikbiz.app"
@@ -22,7 +25,13 @@
       "expo-secure-store",
       "expo-image-picker",
       "expo-notifications",
-      "expo-video"
+      "expo-video",
+      [
+        "expo-screen-orientation",
+        {
+          "initialOrientation": "PORTRAIT_UP"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

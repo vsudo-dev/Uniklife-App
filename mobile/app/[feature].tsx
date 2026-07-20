@@ -3,9 +3,246 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { colors } from "@/lib/theme";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
 import { supabase } from "@/lib/supabase";
-type Config = { title:string; table?:string; description:string; icon:keyof typeof Ionicons.glyphMap };
-const config:Record<string,Config>={businesses:{title:"Business directory",table:"businesses",description:"Discover verified businesses and build trusted partnerships.",icon:"business-outline"},marketplace:{title:"Marketplace",table:"products",description:"Products, suppliers, RFQs and quotations.",icon:"storefront-outline"},communities:{title:"Communities",table:"communities",description:"Join focused groups and valuable industry conversations.",icon:"people-outline"},events:{title:"Events",table:"events",description:"Meet your next customers, collaborators and mentors.",icon:"calendar-outline"},learning:{title:"Learning",table:"courses",description:"Learn skills that help your business move faster.",icon:"school-outline"},ai:{title:"Unik AI",description:"Ask, plan and create with your business copilot.",icon:"sparkles-outline"},analytics:{title:"Analytics",description:"Your reach, growth and business activity will appear here.",icon:"bar-chart-outline"},leaderboard:{title:"Reputation & points",description:"Earn points by helping the business community.",icon:"ribbon-outline"},settings:{title:"Settings",description:"Manage notifications, privacy and account preferences.",icon:"settings-outline"}};
-export default function Feature(){const {feature}=useLocalSearchParams<{feature:string}>();const c=config[feature]||{title:"Unikbiz",description:"This feature is ready for its native flow.",icon:"apps-outline" as const};const [rows,setRows]=useState<Record<string,unknown>[]>([]);const [loading,setLoading]=useState(!!c.table);useEffect(()=>{if(!c.table){setLoading(false);return}supabase?.from(c.table).select("*").limit(40).then(({data})=>{setRows((data||[])as Record<string,unknown>[]);setLoading(false)})},[c.table]);return <View style={s.page}><Stack.Screen options={{headerShown:true,title:c.title,headerStyle:{backgroundColor:colors.surface},headerTintColor:colors.text}}/><View style={s.hero}><View style={s.icon}><Ionicons name={c.icon} color={colors.blue} size={28}/></View><Text style={s.description}>{c.description}</Text></View>{feature==="ai"?<Empty title="How can Unik AI help?"/>:loading?<ActivityIndicator color={colors.blue}/>:<FlatList data={rows} keyExtractor={(x,i)=>String(x.id||i)} ListEmptyComponent={<Empty title={c.title}/>} renderItem={({item})=><Pressable style={s.item} onPress={()=>router.push(`/${feature}/${item.slug||item.id}` as never)}><Text style={s.itemTitle}>{String(item.name||item.title||item.question||"Untitled")}</Text><Text numberOfLines={2} style={s.itemCopy}>{String(item.description||item.category||item.city||"Open to view details")}</Text><Ionicons name="chevron-forward" color={colors.muted} size={20}/></Pressable>}/>}</View>}
-function Empty({title}:{title:string}){return <View style={s.empty}><Text style={s.emptyTitle}>{title}</Text><Text style={s.emptyCopy}>This mobile screen reads from the same Supabase data source as the web app.</Text></View>}
-const s=StyleSheet.create({page:{flex:1,backgroundColor:colors.bg},hero:{padding:20,flexDirection:"row",gap:14,alignItems:"center"},icon:{height:55,width:55,borderRadius:17,backgroundColor:"#102b4c",justifyContent:"center",alignItems:"center"},description:{color:colors.muted,flex:1,lineHeight:20},item:{minHeight:73,padding:16,borderTopWidth:1,borderTopColor:colors.border,backgroundColor:colors.surface,flexDirection:"row",alignItems:"center"},itemTitle:{color:colors.text,fontWeight:"700",fontSize:16,flex:1},itemCopy:{color:colors.muted,fontSize:13,position:"absolute",left:16,right:45,bottom:13},empty:{alignItems:"center",padding:35},emptyTitle:{color:colors.text,fontWeight:"800",fontSize:17,textAlign:"center"},emptyCopy:{color:colors.muted,textAlign:"center",lineHeight:20,marginTop:8}});
+
+type Config = {
+  title: string;
+  table?: string;
+  description: string;
+  icon: keyof typeof Ionicons.glyphMap;
+};
+
+const config: Record<string, Config> = {
+  businesses: {
+    title: "Business directory",
+    table: "businesses",
+    description: "Discover verified businesses and build trusted partnerships.",
+    icon: "business-outline",
+  },
+  marketplace: {
+    title: "Marketplace",
+    table: "products",
+    description: "Products, suppliers, RFQs and quotations.",
+    icon: "storefront-outline",
+  },
+  communities: {
+    title: "Communities",
+    table: "communities",
+    description: "Join focused groups and valuable industry conversations.",
+    icon: "people-outline",
+  },
+  ai: {
+    title: "Unik AI",
+    description: "Ask, plan and create with your business copilot.",
+    icon: "sparkles-outline",
+  },
+  analytics: {
+    title: "Analytics",
+    description: "Your reach, growth and business activity will appear here.",
+    icon: "bar-chart-outline",
+  },
+  leaderboard: {
+    title: "Reputation & points",
+    description: "Earn points by helping the business community.",
+    icon: "ribbon-outline",
+  },
+  settings: {
+    title: "Settings",
+    description: "Manage notifications, privacy and account preferences.",
+    icon: "settings-outline",
+  },
+};
+
+export default function Feature() {
+  const { colors } = useTheme();
+  const s = useStyles();
+
+  const { feature } = useLocalSearchParams<{ feature: string }>();
+  const isLearning = feature === "learning";
+  const isEvents = feature === "events";
+  const c =
+    config[feature || ""] ||
+    ({
+      title: "Unikbiz",
+      description: "This feature is ready for its native flow.",
+      icon: "apps-outline",
+    } as Config);
+
+  const [rows, setRows] = useState<Record<string, unknown>[]>([]);
+  const [loading, setLoading] = useState(!!c.table && !isLearning && !isEvents);
+
+  const isMarketplace = feature === "marketplace";
+  const isBusinesses = feature === "businesses";
+  const isLeaderboard = feature === "leaderboard";
+  const isRefer = feature === "refer";
+  const isSettings = feature === "settings";
+  const isAi = feature === "ai";
+
+  // Dedicated hubs
+  useEffect(() => {
+    if (isLearning) router.replace("/learning" as never);
+    if (isEvents) router.replace("/events" as never);
+    if (isMarketplace) router.replace("/marketplace" as never);
+    if (isBusinesses) router.replace("/businesses" as never);
+    if (isLeaderboard) router.replace("/leaderboard" as never);
+    if (isRefer) router.replace("/refer" as never);
+    if (isSettings) router.replace("/settings" as never);
+    if (isAi) router.replace("/ai" as never);
+  }, [
+    isLearning,
+    isEvents,
+    isMarketplace,
+    isBusinesses,
+    isLeaderboard,
+    isRefer,
+    isSettings,
+    isAi,
+  ]);
+
+  useEffect(() => {
+    if (
+      isLearning ||
+      isEvents ||
+      isMarketplace ||
+      isBusinesses ||
+      isLeaderboard ||
+      isRefer ||
+      isSettings ||
+      isAi ||
+      !c.table
+    ) {
+      setLoading(false);
+      return;
+    }
+    supabase
+      ?.from(c.table)
+      .select("*")
+      .limit(40)
+      .then(({ data }) => {
+        setRows((data || []) as Record<string, unknown>[]);
+        setLoading(false);
+      });
+  }, [
+    c.table,
+    isLearning,
+    isEvents,
+    isMarketplace,
+    isBusinesses,
+    isLeaderboard,
+    isRefer,
+    isSettings,
+    isAi,
+  ]);
+
+  if (
+    isLearning ||
+    isEvents ||
+    isMarketplace ||
+    isBusinesses ||
+    isLeaderboard ||
+    isRefer ||
+    isSettings ||
+    isAi
+  ) {
+    return (
+      <View style={s.page}>
+        <ActivityIndicator color={colors.blue} style={{ marginTop: 48 }} />
+      </View>
+    );
+  }
+
+  return (
+    <View style={s.page}>
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          title: c.title,
+          headerStyle: { backgroundColor: colors.surface },
+          headerTintColor: colors.text,
+        }}
+      />
+      <View style={s.hero}>
+        <View style={s.icon}>
+          <Ionicons name={c.icon} color={colors.blue} size={28} />
+        </View>
+        <Text style={s.description}>{c.description}</Text>
+      </View>
+      {feature === "ai" ? (
+        <Empty title="How can Unik AI help?" />
+      ) : loading ? (
+        <ActivityIndicator color={colors.blue} />
+      ) : (
+        <FlatList
+          data={rows}
+          keyExtractor={(x, i) => String(x.id || i)}
+          ListEmptyComponent={<Empty title={c.title} />}
+          renderItem={({ item }) => (
+            <Pressable
+              style={s.item}
+              onPress={() => router.push(`/${feature}/${item.slug || item.id}` as never)}
+            >
+              <Text style={s.itemTitle}>
+                {String(item.name || item.title || item.question || "Untitled")}
+              </Text>
+              <Text numberOfLines={2} style={s.itemCopy}>
+                {String(item.description || item.category || item.city || "Open to view details")}
+              </Text>
+              <Ionicons name="chevron-forward" color={colors.muted} size={20} />
+            </Pressable>
+          )}
+        />
+      )}
+    </View>
+  );
+}
+
+function Empty({ title }: { title: string }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
+  return (
+    <View style={s.empty}>
+      <Text style={s.emptyTitle}>{title}</Text>
+      <Text style={s.emptyCopy}>
+        This screen uses the same live data as the web app.
+      </Text>
+    </View>
+  );
+}
+
+const useStyles = createThemedStyles((colors) => ({
+  page: { flex: 1, backgroundColor: colors.bg },
+  hero: { padding: 20, flexDirection: "row", gap: 14, alignItems: "center" },
+  icon: {
+    height: 55,
+    width: 55,
+    borderRadius: 17,
+    backgroundColor: colors.softBlue,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  description: { color: colors.muted, flex: 1, lineHeight: 20 },
+  item: {
+    minHeight: 73,
+    padding: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  itemTitle: { color: colors.text, fontWeight: "700", fontSize: 16, flex: 1 },
+  itemCopy: {
+    color: colors.muted,
+    fontSize: 13,
+    position: "absolute",
+    left: 16,
+    right: 45,
+    bottom: 13,
+  },
+  empty: { alignItems: "center", padding: 35 },
+  emptyTitle: { color: colors.text, fontWeight: "800", fontSize: 17, textAlign: "center" },
+  emptyCopy: { color: colors.muted, textAlign: "center", lineHeight: 20, marginTop: 8 },
+}));

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, LayoutChangeEvent, Pressable, StyleSheet, Text, View } from "react-native";
+import { LayoutChangeEvent, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   Easing,
   FadeIn,
@@ -10,7 +10,9 @@ import Animated, {
 } from "react-native-reanimated";
 import { applyLocalPollVote, persistPollVote } from "@/lib/feed";
 import type { Poll } from "@/lib/types";
-import { colors } from "@/lib/theme";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
+import { toastError } from "@/lib/feedback";
 
 type Props = {
   postId: string;
@@ -37,6 +39,9 @@ function PollOptionRow({
   showResults: boolean;
   onPress: () => void;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+
   const [trackW, setTrackW] = useState(0);
   const barW = useSharedValue(0);
   const scale = useSharedValue(1);
@@ -109,6 +114,9 @@ function PollOptionRow({
 }
 
 export function PostPoll({ postId, poll: initial, postText, onChange }: Props) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+
   const [poll, setPoll] = useState(initial);
   const [busy, setBusy] = useState(false);
 
@@ -148,7 +156,7 @@ export function PostPoll({ postId, poll: initial, postText, onChange }: Props) {
     if (result.error) {
       setPoll(prev);
       onChange?.(prev);
-      Alert.alert("Could not save vote", result.error);
+      toastError("Could not save vote", result.error);
     }
   }
 
@@ -186,7 +194,7 @@ export function PostPoll({ postId, poll: initial, postText, onChange }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   wrap: {
     marginTop: 12,
     gap: 8,
@@ -194,12 +202,12 @@ const styles = StyleSheet.create({
   question: {
     color: colors.text,
     fontSize: 13,
-    fontWeight: "700",
+    fontWeight: "700" as const,
     marginBottom: 2,
   },
   option: {
-    position: "relative",
-    overflow: "hidden",
+    position: "relative" as const,
+    overflow: "hidden" as const,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.border,
@@ -212,7 +220,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.softBlue,
   },
   bar: {
-    position: "absolute",
+    position: "absolute" as const,
     left: 0,
     top: 0,
     bottom: 0,
@@ -225,16 +233,16 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(33, 102, 229, 0.08)",
   },
   optionInner: {
-    position: "relative",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+    position: "relative" as const,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
     gap: 8,
   },
   optionLeft: {
     flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
     gap: 10,
     minWidth: 0,
   },
@@ -244,8 +252,8 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.border,
     backgroundColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
   },
   radioSingle: {
     borderRadius: 999,
@@ -260,7 +268,7 @@ const styles = StyleSheet.create({
   check: {
     color: "#fff",
     fontSize: 10,
-    fontWeight: "900",
+    fontWeight: "900" as const,
     lineHeight: 12,
   },
   dot: {
@@ -273,7 +281,7 @@ const styles = StyleSheet.create({
     flex: 1,
     color: colors.text,
     fontSize: 14,
-    fontWeight: "600",
+    fontWeight: "600" as const,
     lineHeight: 20,
   },
   optionLabelMine: {
@@ -282,17 +290,17 @@ const styles = StyleSheet.create({
   pct: {
     color: colors.text,
     fontSize: 12,
-    fontWeight: "800",
-    fontVariant: ["tabular-nums"],
+    fontWeight: "800" as const,
+    fontVariant: ["tabular-nums"] as const,
   },
   voteCount: {
-    fontWeight: "600",
+    fontWeight: "600" as const,
     color: colors.muted,
   },
   hint: {
     marginTop: 2,
     color: colors.muted,
     fontSize: 11,
-    fontWeight: "600",
+    fontWeight: "600" as const,
   },
-});
+}));

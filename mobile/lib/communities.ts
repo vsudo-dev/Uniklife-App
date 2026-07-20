@@ -153,7 +153,7 @@ export async function toggleJoinCommunity(
   communityId: string,
   currentlyJoined: boolean,
 ): Promise<{ error?: string; joined: boolean }> {
-  if (!supabase) return { error: "Supabase not configured", joined: currentlyJoined };
+  if (!supabase) return { error: "Cloud is offline", joined: currentlyJoined };
   const { data: sess } = await supabase.auth.getUser();
   const uid = sess.user?.id;
   if (!uid) return { error: "Sign in to join communities", joined: currentlyJoined };
@@ -231,7 +231,7 @@ export async function createCommunity(input: {
   type?: string;
   location?: string;
 }): Promise<{ error?: string; community?: Community }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Cloud is offline" };
   const { data: sess } = await supabase.auth.getUser();
   const uid = sess.user?.id;
   if (!uid) return { error: "Sign in to create a community" };
@@ -271,7 +271,7 @@ export async function updateCommunityRemote(
   id: string,
   patch: Partial<Pick<Community, "name" | "blurb" | "category" | "location" | "type">>,
 ): Promise<{ error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Cloud is offline" };
   const fields: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (patch.name !== undefined) fields.name = patch.name.trim();
   if (patch.blurb !== undefined) fields.blurb = patch.blurb || null;
@@ -283,7 +283,7 @@ export async function updateCommunityRemote(
 }
 
 export async function deleteCommunityRemote(id: string): Promise<{ error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Cloud is offline" };
   const soft = await supabase
     .from("communities")
     .update({ deleted_at: new Date().toISOString() })

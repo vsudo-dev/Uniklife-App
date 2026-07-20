@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Linking,
   Pressable,
   ScrollView,
@@ -25,6 +24,9 @@ import {
 } from "@/lib/businesses";
 import { useSession } from "@/providers/session-provider";
 import { colors } from "@/lib/theme";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
+import { toastError, toastInfo, toastSuccess } from "@/lib/feedback";
 
 type TabId =
   | "overview"
@@ -70,6 +72,9 @@ const GALLERY = [
 ];
 
 export default function BusinessProfileScreen() {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const insets = useSafeAreaInsets();
   const { session } = useSession();
@@ -157,7 +162,7 @@ export default function BusinessProfileScreen() {
     try {
       await Linking.openURL(url);
     } catch {
-      Alert.alert("Could not open link");
+      toastError("Could not open link");
     }
   }
 
@@ -200,10 +205,14 @@ export default function BusinessProfileScreen() {
               <View style={s.actions}>
                 {isOwn ? (
                   <Pressable
-                    onPress={() => router.push("/(tabs)/profile")}
+                    onPress={() =>
+                      router.push(
+                        `/businesses/${encodeURIComponent(business.slug || business.id)}/workspace` as never,
+                      )
+                    }
                     style={[s.btn, s.btnPrimary]}
                   >
-                    <Text style={s.btnPrimaryText}>Manage</Text>
+                    <Text style={s.btnPrimaryText}>Workspace</Text>
                   </Pressable>
                 ) : (
                   <>
@@ -225,7 +234,7 @@ export default function BusinessProfileScreen() {
                     </Pressable>
                     <Pressable
                       onPress={() =>
-                        Alert.alert("Quote requested", `We'll notify ${business.name} of your enquiry.`)
+                        toastSuccess("Quote requested", `We'll notify ${business.name} of your enquiry.`)
                       }
                       style={[s.btn, s.btnMarket]}
                     >
@@ -234,7 +243,7 @@ export default function BusinessProfileScreen() {
                     <Pressable
                       onPress={() => {
                         setFollowing((v) => !v);
-                        Alert.alert(following ? "Unfollowed" : `Following ${business.name}`);
+                        toastInfo(following ? "Unfollowed" : `Following ${business.name}`);
                       }}
                       style={[s.btn, s.btnSoft]}
                     >
@@ -402,6 +411,9 @@ function Meta({
   text: string;
   gold?: boolean;
 }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   return (
     <View style={s.metaItem}>
       <Ionicons name={icon} size={13} color={gold ? "#D97706" : colors.muted} />
@@ -419,6 +431,9 @@ function Quick({
   label: string;
   onPress: () => void;
 }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   return (
     <Pressable onPress={onPress} style={s.quick}>
       <Ionicons name={icon} size={16} color={colors.blue} />
@@ -436,6 +451,9 @@ function Overview({
   products: DirectoryProduct[];
   trust: number;
 }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   return (
     <View style={s.panel}>
       <View style={s.aiCard}>
@@ -449,7 +467,7 @@ function Overview({
           <Text style={s.aiSub}>Business health, SWOT and growth opportunities.</Text>
         </View>
         <Pressable
-          onPress={() => Alert.alert("Unik AI", "Analysing this business…")}
+          onPress={() => toastInfo("Unik AI", "Analysing this business…")}
           style={s.aiBtn}
         >
           <Text style={s.aiBtnText}>Insights</Text>
@@ -503,6 +521,9 @@ function Overview({
 }
 
 function ProductsTab({ products, name }: { products: DirectoryProduct[]; name: string }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   if (!products.length) {
     return (
       <Empty
@@ -515,7 +536,7 @@ function ProductsTab({ products, name }: { products: DirectoryProduct[]; name: s
     <View style={s.panel}>
       <View style={s.panelHead}>
         <Text style={s.panelTitle}>Catalogue</Text>
-        <Pressable onPress={() => Alert.alert("Catalogue", "PDF download coming soon")}>
+        <Pressable onPress={() => toastInfo("Catalogue", "PDF download coming soon")}>
           <Text style={s.link}>Download</Text>
         </Pressable>
       </View>
@@ -535,6 +556,9 @@ function ProductsTab({ products, name }: { products: DirectoryProduct[]; name: s
 }
 
 function ServicesTab() {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   return (
     <View style={s.panel}>
       {SERVICES.map((svc) => (
@@ -543,7 +567,7 @@ function ServicesTab() {
           <Text style={s.prodPrice}>{svc.price}</Text>
           <Text style={s.body}>{svc.desc}</Text>
           <Pressable
-            onPress={() => Alert.alert("Quote", "Request sent")}
+            onPress={() => toastSuccess("Quote", "Request sent")}
             style={[s.btn, s.btnMarket, { alignSelf: "flex-start", marginTop: 10 }]}
           >
             <Text style={s.btnMarketText}>Request quote</Text>
@@ -555,13 +579,16 @@ function ServicesTab() {
 }
 
 function GalleryTab() {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   return (
     <View style={[s.panel, s.galleryGrid]}>
       {GALLERY.map((g) => (
         <Pressable
           key={g.id}
           style={s.galleryItem}
-          onPress={() => Alert.alert(g.label, "Media viewer")}
+          onPress={() => toastInfo(g.label, "Media viewer")}
         >
           <Ionicons
             name={
@@ -578,6 +605,9 @@ function GalleryTab() {
 }
 
 function ReviewsTab({ business }: { business: DirectoryBusiness }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   const dist = [70, 20, 6, 3, 1];
   return (
     <View style={s.panel}>
@@ -620,6 +650,9 @@ function ReviewsTab({ business }: { business: DirectoryBusiness }) {
 }
 
 function TeamTab() {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   return (
     <View style={s.panel}>
       {TEAM.map((m) => (
@@ -636,6 +669,9 @@ function TeamTab() {
 }
 
 function CertificatesTab({ badges }: { badges: string[] }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   if (!badges.length) {
     return <Empty title="No certificates listed" copy="Verified badges will appear here." />;
   }
@@ -661,6 +697,9 @@ function ContactTab({
   business: DirectoryBusiness;
   onOpen: (url: string) => void;
 }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   const rows = [
     { label: "Phone", value: business.phone, action: business.phone ? `tel:${business.phone.replace(/\s/g, "")}` : null },
     { label: "Email", value: business.email, action: business.email ? `mailto:${business.email}` : null },
@@ -682,7 +721,7 @@ function ContactTab({
           </Pressable>
         ))}
         <Pressable
-          onPress={() => Alert.alert("Saved", "Contact saved to device (demo)")}
+          onPress={() => toastSuccess("Saved", "Contact saved to device (demo)")}
           style={[s.btn, s.btnSoft, { marginTop: 10 }]}
         >
           <Text style={s.btnSoftText}>Save contact</Text>
@@ -718,6 +757,9 @@ function Card({
   icon: keyof typeof Ionicons.glyphMap;
   children: ReactNode;
 }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   return (
     <View style={s.card}>
       <View style={s.cardHead}>
@@ -730,6 +772,9 @@ function Card({
 }
 
 function Empty({ title, copy }: { title: string; copy: string }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   return (
     <View style={s.empty}>
       <Text style={s.emptyTitle}>{title}</Text>
@@ -738,7 +783,7 @@ function Empty({ title, copy }: { title: string; copy: string }) {
   );
 }
 
-const s = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   center: { alignItems: "center", justifyContent: "center" },
   missing: { color: colors.text, fontWeight: "800", fontSize: 17, marginBottom: 14 },
@@ -1033,4 +1078,4 @@ const s = StyleSheet.create({
   emptyTitle: { color: colors.text, fontWeight: "800" },
   emptyCopy: { color: colors.muted, textAlign: "center", marginTop: 6, lineHeight: 18 },
   rating: { color: "#D97706", fontWeight: "800", fontSize: 12, marginTop: 4 },
-});
+}));

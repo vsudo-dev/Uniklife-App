@@ -1,0 +1,518 @@
+/**
+ * Messaging — web `src/lib/chat.ts` parity for React Native.
+ */
+import { supabase } from "@/lib/supabase";
+
+type Row = Record<string, unknown>;
+const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
+const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
+
+export type ChatPeer = {
+  id: string;
+  name: string;
+  role?: string;
+  company?: string;
+  city?: string;
+  avatarUrl?: string;
+  verified?: boolean;
+  trust?: number;
+};
+
+export type LiveConv = {
+  id: string;
+  peer: ChatPeer;
+  last: string;
+  time: string;
+  unread: number;
+  lastMessageAt: string | null;
+  isGroup?: boolean;
+  title?: string;
+};
+
+export type ChatMsgKind =
+  | "text"
+  | "quote"
+  | "invoice"
+  | "meeting"
+  | "product"
+  | "card"
+  | "location"
+  | "ai";
+
+export type ChatMsg = {
+  id: string;
+  from: "me" | "them";
+  kind: ChatMsgKind;
+  text?: string;
+  time: string;
+  createdAt?: string;
+  senderId?: string;
+  status?: "sending" | "sent" | "delivered" | "read" | "failed";
+  audioUrl?: string;
+  durationSec?: number;
+  // rich kinds
+  ref?: string;
+  item?: string;
+  terms?: string;
+  total?: string;
+  lead?: string;
+  title?: string;
+  when?: string;
+  mode?: string;
+  place?: string;
+  city?: string;
+  price?: string;
+  seller?: string;
+  name?: string;
+  company?: string;
+  role?: string;
+  quoteId?: string;
+  rfqId?: string;
+};
+
+export function clockFromIso(iso?: string | null): string {
+  if (!iso) return "";
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const now = Date.now();
+    const diff = now - d.getTime();
+    if (diff < 60_000) return "now";
+    if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m`;
+    if (diff < 86_400_000) {
+      return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+    if (diff < 86_400_000 * 7) {
+      return d.toLocaleDateString([], { weekday: "short" });
+    }
+    return d.toLocaleDateString([], { month: "short", day: "numeric" });
+  } catch {
+    return "";
+  }
+}
+
+function bodyPreview(kind: string, body: Row): string {
+  if (kind === "text") {
+    if (s(body.audio_url)) return "🎤 Voice message";
+    return s(body.text, "");
+  }
+  if (kind === "quote") return `Quotation ${s(body.ref)}`;
+  if (kind === "invoice") return `Invoice ${s(body.ref)}`;
+  if (kind === "meeting") return `Meeting · ${s(body.title)}`;
+  if (kind === "product") return `Product · ${s(body.title)}`;
+  if (kind === "card") return "Business card";
+  if (kind === "location") return `Location · ${s(body.place)}`;
+  if (kind === "ai") return "AI note";
+  return "Message";
+}
+
+export function mapDbMessage(row: Row, myUserId: string): ChatMsg {
+  const kind = (s(row.kind, "text") || "text") as ChatMsgKind;
+  const body = (row.body && typeof row.body === "object" ? row.body : {}) as Row;
+  const from: "me" | "them" = s(row.sender_id) === myUserId ? "me" : "them";
+  const time = clockFromIso(s(row.created_at)) || "now";
+  const base = {
+    id: s(row.id),
+    from,
+    kind,
+    time,
+    status: "sent" as const,
+    senderId: s(row.sender_id) || undefined,
+    createdAt: s(row.created_at) || undefined,
+  };
+
+  switch (kind) {
+    case "quote":
+      return {
+        ...base,
+        ref: s(body.ref),
+        item: s(body.item),
+        terms: s(body.terms),
+        total: s(body.total),
+        lead: s(body.lead),
+        quoteId: s(body.quote_id) || undefined,
+        rfqId: s(body.rfq_id) || undefined,
+      };
+    case "invoice":
+      return {
+        ...base,
+        ref: s(body.ref),
+        item: s(body.item),
+        total: s(body.total),
+      };
+    case "meeting":
+      return {
+        ...base,
+        title: s(body.title),
+        when: s(body.when),
+        mode: s(body.mode),
+      };
+    case "product":
+      return {
+        ...base,
+        title: s(body.title),
+        price: s(body.price),
+        seller: s(body.seller),
+      };
+    case "card":
+      return {
+        ...base,
+        name: s(body.name),
+        company: s(body.company),
+        role: s(body.role),
+      };
+    case "location":
+      return {
+        ...base,
+        place: s(body.place),
+        city: s(body.city),
+      };
+    case "ai":
+      return { ...base, text: s(body.text) };
+    default: {
+      const audioUrl = s(body.audio_url) || undefined;
+      return {
+        ...base,
+        kind: "text",
+        text: s(body.text) || (audioUrl ? "Voice message" : ""),
+        audioUrl,
+        durationSec: n(body.duration_sec) || undefined,
+      };
+    }
+  }
+}
+
+export async function loadMyConversations(): Promise<{
+  convs: LiveConv[];
+  error?: string;
+}> {
+  if (!supabase) return { convs: [], error: "Cloud is offline" };
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) return { convs: [] };
+
+  const { data: parts, error } = await supabase
+    .from("conversation_participants")
+    .select(
+      "conversation_id, unread_count, conversation:conversations(id, last_message, last_message_at, is_group, title)",
+    )
+    .eq("user_id", uid);
+  if (error) return { convs: [], error: error.message };
+
+  const convIds = (parts ?? []).map((p) => s((p as Row).conversation_id)).filter(Boolean);
+  if (!convIds.length) return { convs: [] };
+
+  const { data: allParts } = await supabase
+    .from("conversation_participants")
+    .select("conversation_id, user_id")
+    .in("conversation_id", convIds);
+
+  const peerIdByConv = new Map<string, string>();
+  for (const raw of allParts ?? []) {
+    const r = raw as Row;
+    const cid = s(r.conversation_id);
+    const u = s(r.user_id);
+    if (u && u !== uid) peerIdByConv.set(cid, u);
+  }
+
+  const peerIds = [...new Set(peerIdByConv.values())];
+  const { data: profiles } = peerIds.length
+    ? await supabase
+        .from("profiles")
+        .select("id, name, role, company, city, avatar_url, verified, trust_score")
+        .in("id", peerIds)
+    : { data: [] as Row[] };
+
+  const profileMap = new Map((profiles ?? []).map((p) => [s((p as Row).id), p as Row]));
+
+  const convs: LiveConv[] = [];
+  for (const raw of parts ?? []) {
+    const r = raw as Row;
+    const c = (r.conversation ?? {}) as Row;
+    const id = s(c.id) || s(r.conversation_id);
+    if (!id) continue;
+    const peerId = peerIdByConv.get(id) || "";
+    const pr = peerId ? profileMap.get(peerId) : undefined;
+    const peerAvatar = s(pr?.avatar_url).trim();
+    const lastBody =
+      typeof c.last_message === "string"
+        ? c.last_message
+        : bodyPreview("text", {});
+    convs.push({
+      id,
+      peer: {
+        id: peerId,
+        name: s(pr?.name, s(c.title, "Chat")),
+        role: s(pr?.role) || undefined,
+        company: s(pr?.company) || undefined,
+        city: s(pr?.city) || undefined,
+        verified: pr?.verified === true,
+        trust: n(pr?.trust_score) || undefined,
+        avatarUrl: peerAvatar || undefined,
+      },
+      last: lastBody || "Start the conversation",
+      time: clockFromIso(s(c.last_message_at)) || "",
+      unread: n(r.unread_count),
+      lastMessageAt: c.last_message_at ? s(c.last_message_at) : null,
+      isGroup: c.is_group === true,
+      title: s(c.title) || undefined,
+    });
+  }
+
+  convs.sort((a, b) => {
+    const ta = a.lastMessageAt ? new Date(a.lastMessageAt).getTime() : 0;
+    const tb = b.lastMessageAt ? new Date(b.lastMessageAt).getTime() : 0;
+    return tb - ta;
+  });
+
+  return { convs };
+}
+
+export async function loadMessages(
+  conversationId: string,
+  myUserId: string,
+  limit = 100,
+): Promise<{ messages: ChatMsg[]; error?: string }> {
+  if (!supabase) return { messages: [], error: "Cloud is offline" };
+  // Take the NEWEST `limit` (descending), then flip to chronological order.
+  // Ascending + limit returned the oldest N and hid every recent message.
+  const { data, error } = await supabase
+    .from("messages")
+    .select("id, conversation_id, sender_id, kind, body, created_at")
+    .eq("conversation_id", conversationId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) return { messages: [], error: error.message };
+  return {
+    messages: (data ?? [])
+      .reverse()
+      .map((r) => mapDbMessage(r as Row, myUserId)),
+  };
+}
+
+export async function markConversationRead(conversationId: string): Promise<void> {
+  if (!supabase) return;
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) return;
+  await supabase
+    .from("conversation_participants")
+    .update({ unread_count: 0, last_read_at: new Date().toISOString() })
+    .eq("conversation_id", conversationId)
+    .eq("user_id", uid);
+}
+
+export async function getPeerLastReadAt(
+  conversationId: string,
+): Promise<string | null> {
+  if (!supabase || !conversationId) return null;
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) return null;
+  const { data: parts } = await supabase
+    .from("conversation_participants")
+    .select("user_id, last_read_at")
+    .eq("conversation_id", conversationId);
+  const peer = (parts ?? []).find((p) => s((p as Row).user_id) !== uid) as
+    | Row
+    | undefined;
+  return peer?.last_read_at ? s(peer.last_read_at) : null;
+}
+
+export function applyReadReceipts(
+  messages: ChatMsg[],
+  peerLastReadAt: string | null,
+): ChatMsg[] {
+  if (!peerLastReadAt) return messages;
+  const readMs = new Date(peerLastReadAt).getTime();
+  if (!Number.isFinite(readMs)) return messages;
+  return messages.map((m) => {
+    if (m.from !== "me" || m.status === "failed" || m.status === "sending") {
+      return m;
+    }
+    if (!m.createdAt) return m;
+    const t = new Date(m.createdAt).getTime();
+    if (t <= readMs) return { ...m, status: "read" as const };
+    return { ...m, status: "sent" as const };
+  });
+}
+
+export async function sendTextMessage(
+  conversationId: string,
+  text: string,
+  opts?: { audioUrl?: string; durationSec?: number },
+): Promise<{ message?: ChatMsg; error?: string }> {
+  if (!supabase) return { error: "Offline" };
+  const trimmed = text.trim();
+  if (!trimmed && !opts?.audioUrl) return { error: "Empty message" };
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) return { error: "Sign in to send messages" };
+
+  const body: Record<string, unknown> = {
+    text: trimmed || (opts?.audioUrl ? "Voice message" : ""),
+  };
+  if (opts?.audioUrl) {
+    body.audio_url = opts.audioUrl;
+    body.duration_sec = opts.durationSec ?? null;
+  }
+
+  // Prefer RPC when available (same as web)
+  const { data: rpcRow, error: rpcErr } = await supabase.rpc(
+    "send_chat_message",
+    {
+      p_conversation_id: conversationId,
+      p_kind: "text",
+      p_body: body,
+    },
+  );
+  if (!rpcErr && rpcRow) {
+    const row = (Array.isArray(rpcRow) ? rpcRow[0] : rpcRow) as Row;
+    if (row?.id) {
+      const preview = opts?.audioUrl
+        ? "🎤 Voice message"
+        : String(body.text).slice(0, 280);
+      void supabase
+        .from("conversations")
+        .update({
+          last_message: preview,
+          last_message_at: new Date().toISOString(),
+        })
+        .eq("id", conversationId);
+      return {
+        message: mapDbMessage(
+          {
+            id: s(row.id),
+            sender_id: uid,
+            kind: "text",
+            body,
+            created_at: s(row.created_at) || new Date().toISOString(),
+          },
+          uid,
+        ),
+      };
+    }
+  }
+
+  const { data, error } = await supabase
+    .from("messages")
+    .insert({
+      conversation_id: conversationId,
+      sender_id: uid,
+      kind: "text",
+      body,
+    })
+    .select("id, conversation_id, sender_id, kind, body, created_at")
+    .single();
+
+  if (error) return { error: error.message || rpcErr?.message || "Send failed" };
+  if (!data) return { error: "Message not saved" };
+
+  const preview = opts?.audioUrl
+    ? "🎤 Voice message"
+    : String(body.text).slice(0, 280);
+  void supabase
+    .from("conversations")
+    .update({
+      last_message: preview,
+      last_message_at: new Date().toISOString(),
+    })
+    .eq("id", conversationId);
+
+  return { message: mapDbMessage(data as Row, uid) };
+}
+
+export async function uploadChatAudioUri(
+  localUri: string,
+  userId: string,
+  mimeType = "audio/m4a",
+): Promise<{ url?: string; error?: string }> {
+  if (!supabase) return { error: "Offline" };
+  try {
+    const res = await fetch(localUri);
+    const blob = await res.blob();
+    const ext = mimeType.includes("webm") ? "webm" : "m4a";
+    const path = `chat-audio/${userId}/${Date.now()}.${ext}`;
+    const { error } = await supabase.storage
+      .from("post-media")
+      .upload(path, blob, { contentType: mimeType, upsert: false });
+    if (error) return { error: error.message };
+    const { data } = supabase.storage.from("post-media").getPublicUrl(path);
+    return { url: data.publicUrl };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Upload failed" };
+  }
+}
+
+/** Create or reuse a 1:1 conversation with peerUserId. */
+export async function ensureDmConversation(
+  peerUserId: string,
+): Promise<{ conversationId?: string; error?: string }> {
+  if (!supabase) return { error: "Offline" };
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) return { error: "Sign in to message" };
+  if (peerUserId === uid) return { error: "Cannot message yourself" };
+  if (!/^[0-9a-f-]{36}$/i.test(peerUserId)) {
+    return { error: "Invalid user" };
+  }
+
+  const { data: rpcId, error: rpcErr } = await supabase.rpc("create_or_get_dm", {
+    peer_id: peerUserId,
+  });
+  if (!rpcErr && rpcId) return { conversationId: String(rpcId) };
+
+  // Fallback: find existing DM client-side
+  const { data: myParts } = await supabase
+    .from("conversation_participants")
+    .select("conversation_id")
+    .eq("user_id", uid);
+  const myConvIds = (myParts ?? []).map((p) => s((p as Row).conversation_id)).filter(Boolean);
+
+  if (myConvIds.length) {
+    const { data: peerParts } = await supabase
+      .from("conversation_participants")
+      .select("conversation_id, conversations!inner(is_group)")
+      .eq("user_id", peerUserId)
+      .in("conversation_id", myConvIds);
+    const hit = (peerParts ?? []).find((p) => {
+      const c = (p as Row).conversations as Row | null;
+      return c && c.is_group !== true;
+    });
+    if (hit) return { conversationId: s((hit as Row).conversation_id) };
+  }
+
+  return { error: rpcErr?.message || "Could not open chat" };
+}
+
+export async function loadConversationPeer(
+  conversationId: string,
+  myUserId: string,
+): Promise<ChatPeer | null> {
+  if (!supabase || !conversationId) return null;
+  const { data: parts } = await supabase
+    .from("conversation_participants")
+    .select("user_id")
+    .eq("conversation_id", conversationId);
+  const peerId = (parts ?? [])
+    .map((p) => s((p as Row).user_id))
+    .find((id) => id && id !== myUserId);
+  if (!peerId) return null;
+  const { data } = await supabase
+    .from("profiles")
+    .select("id, name, role, company, city, avatar_url, verified, trust_score")
+    .eq("id", peerId)
+    .maybeSingle();
+  if (!data) return { id: peerId, name: "Member" };
+  const r = data as Row;
+  return {
+    id: s(r.id),
+    name: s(r.name, "Member"),
+    role: s(r.role) || undefined,
+    company: s(r.company) || undefined,
+    city: s(r.city) || undefined,
+    avatarUrl: s(r.avatar_url) || undefined,
+    verified: r.verified === true,
+    trust: n(r.trust_score) || undefined,
+  };
+}

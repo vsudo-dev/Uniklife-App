@@ -89,16 +89,40 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
     };
   }, [emojiOpen]);
 
+  /**
+   * Grow the textarea with its content up to the CSS max-height, then let it
+   * scroll. rows={1} alone never expands, so multi-line drafts were stuck in a
+   * one-line box.
+   */
+  function autoGrow(el: HTMLTextAreaElement) {
+    el.style.height = "auto";
+    const max = parseFloat(getComputedStyle(el).maxHeight) || 112;
+    el.style.height = `${Math.min(el.scrollHeight, max)}px`;
+  }
+
+  /** Reset to a single row after the draft is cleared (send / emoji insert). */
+  function resetGrow() {
+    const el = taRef.current;
+    if (!el) return;
+    el.style.height = "";
+  }
+
   function insertEmoji(e: string) {
     setDraft((d) => d + e);
     setEmojiOpen(false);
-    requestAnimationFrame(() => taRef.current?.focus());
+    requestAnimationFrame(() => {
+      const el = taRef.current;
+      if (!el) return;
+      el.focus();
+      autoGrow(el);
+    });
   }
 
   function send() {
     if ((!draft.trim() && !uploadingAudio) || !convId) return;
     const text = draft;
     setDraft("");
+    resetGrow();
     setEmojiOpen(false);
     sendMessage(text, convId);
   }
@@ -225,13 +249,21 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
               rows={1}
               className={cn(
                 "input max-h-28 min-h-10 w-full resize-none rounded-[14px] border-line bg-card-2/50 py-2.5 pr-10 text-[14px] leading-snug shadow-soft",
-                "placeholder:text-ink-3 focus:bg-card",
+                /* ink-2, not ink-3: ink-3 placeholder measured ~2.4:1 on this
+                   surface (light) — under the 4.5:1 bar. Scoped here so the
+                   global tertiary-ink token is unchanged. */
+                /* `!` needed: globals' `textarea.input::placeholder` rule out-
+                   specifies the utility and pins ink-3 (~2.4:1 contrast). */
+                "placeholder:text-ink-2! focus:bg-card",
                 compact && "min-h-9 rounded-[12px] py-2 text-[13px]",
               )}
               placeholder="Write a message…"
               value={draft}
               autoFocus={autoFocus}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                autoGrow(e.currentTarget);
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();

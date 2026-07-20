@@ -70,7 +70,7 @@ function numCoord(v: unknown): number {
   return 0;
 }
 
-/** Map a Supabase businesses row — always prefer live columns, never mock. */
+/** Map a cloud businesses row — always prefer live columns, never mock. */
 export function mapBusinessRow(r: Record<string, unknown>, myId?: string | null): DirectoryBusiness {
   const ownerId = s(r.owner_id) || undefined;
   const status = s(r.status, "active") || "active";
@@ -142,7 +142,7 @@ function isVisibleInDirectory(b: DirectoryBusiness, myId?: string | null): boole
 }
 
 /**
- * Live directory from Supabase — ordered by most recently updated first
+ * Live directory from cloud — ordered by most recently updated first
  * so edits on web appear immediately (not buried under old high ratings).
  */
 export async function fetchDirectoryBusinesses(): Promise<DirectoryBusiness[]> {

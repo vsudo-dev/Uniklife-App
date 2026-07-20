@@ -1,0 +1,470 @@
+/* LMS data layer — same cloud tables as web (courses, modules, lessons, enrollments). */
+
+import { supabase } from "@/lib/supabase";
+
+export type VideoProvider = "youtube" | "vimeo" | "gdrive" | "mp4" | "url" | "upload";
+export type LessonType = "video" | "article" | "quiz" | "worksheet" | "assignment" | "certificate";
+export type CourseStatus = "draft" | "published" | "archived";
+export type ResourceKind = "file" | "link" | "download" | "slide";
+
+export type LmsResource = {
+  id: string;
+  title: string;
+  kind: ResourceKind;
+  url: string;
+  fileName?: string;
+  mimeType?: string;
+  bytes?: number;
+  position: number;
+};
+
+export type LmsLesson = {
+  id: string;
+  moduleId: string;
+  title: string;
+  type: LessonType;
+  description: string;
+  durationLabel: string;
+  contentUrl: string;
+  videoProvider: VideoProvider | null;
+  posterUrl: string;
+  bodyMd: string;
+  isPreview: boolean;
+  position: number;
+  resources: LmsResource[];
+};
+
+export type LmsModule = {
+  id: string;
+  courseId: string;
+  title: string;
+  description: string;
+  position: number;
+  lessons: LmsLesson[];
+};
+
+export type LmsCourseShell = {
+  id: string;
+  slug: string;
+  title: string;
+  mentorName: string;
+  description: string;
+  duration: string;
+  level: string;
+  category: string;
+  price: number;
+  isFree: boolean;
+  rating: number;
+  learnerCount: number;
+  coverUrl: string;
+  status: CourseStatus;
+  authorId: string | null;
+};
+
+export type LmsCourse = LmsCourseShell & {
+  modules: LmsModule[];
+  resources: LmsResource[];
+};
+
+export type LearningLeaderEntry = {
+  userId: string;
+  name: string;
+  handle: string;
+  avatarUrl: string;
+  points: number;
+  streak: number;
+  lessonsCompleted: number;
+  coursesCompleted: number;
+  rank: number;
+};
+
+const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
+const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
+
+/** Brand accent for Learning (matches web --learn teal). */
+export const LEARN = {
+  solid: "#0D9488",
+  soft: "#F0FDFA",
+  mid: "#14B8A6",
+  text: "#0F766E",
+  border: "#99F6E4",
+};
+
+export function detectVideoProvider(url: string): VideoProvider {
+  const u = url.toLowerCase();
+  if (u.includes("youtube.com") || u.includes("youtu.be")) return "youtube";
+  if (u.includes("vimeo.com")) return "vimeo";
+  if (u.includes("drive.google.com") || u.includes("docs.google.com")) return "gdrive";
+  if (/\.mp4($|\?)|\.webm($|\?)|\.m3u8($|\?)/i.test(u)) return "mp4";
+  return "url";
+}
+
+export function resolvePlayback(
+  url: string,
+  provider: VideoProvider | null,
+): { mode: "iframe" | "video" | "link"; src: string } {
+  if (!url) return { mode: "link", src: "" };
+  const p = provider || detectVideoProvider(url);
+
+  if (p === "youtube") {
+    const id =
+      url.match(/(?:youtu\.be\/|v=|embed\/)([a-zA-Z0-9_-]{6,})/)?.[1] ||
+      url.match(/youtube\.com\/shorts\/([a-zA-Z0-9_-]{6,})/)?.[1];
+    return {
+      mode: "iframe",
+      src: id ? `https://www.youtube.com/embed/${id}?rel=0&playsinline=1` : url,
+    };
+  }
+  if (p === "vimeo") {
+    const id = url.match(/vimeo\.com\/(?:video\/)?(\d+)/)?.[1];
+    return {
+      mode: "iframe",
+      src: id ? `https://player.vimeo.com/video/${id}` : url,
+    };
+  }
+  if (p === "gdrive") {
+    const id = url.match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1] || url.match(/id=([a-zA-Z0-9_-]+)/)?.[1];
+    return {
+      mode: "iframe",
+      src: id ? `https://drive.google.com/file/d/${id}/preview` : url,
+    };
+  }
+  if (p === "mp4" || p === "upload") {
+    return { mode: "video", src: url };
+  }
+  if (/\.m3u8($|\?)/i.test(url) || /\.mp4($|\?)/i.test(url)) {
+    return { mode: "video", src: url };
+  }
+  return { mode: "iframe", src: url };
+}
+
+function mapResource(r: Record<string, unknown>): LmsResource {
+  return {
+    id: s(r.id),
+    title: s(r.title),
+    kind: (s(r.kind, "file") as ResourceKind) || "file",
+    url: s(r.url),
+    fileName: s(r.file_name) || undefined,
+    mimeType: s(r.mime_type) || undefined,
+    bytes: n(r.bytes) || undefined,
+    position: n(r.position),
+  };
+}
+
+function mapLesson(r: Record<string, unknown>, resources: LmsResource[] = []): LmsLesson {
+  return {
+    id: s(r.id),
+    moduleId: s(r.module_id),
+    title: s(r.title),
+    type: (s(r.type, "video") as LessonType) || "video",
+    description: s(r.description),
+    durationLabel: s(r.duration_label) || s(r.meta),
+    contentUrl: s(r.content_url),
+    videoProvider: (s(r.video_provider) as VideoProvider) || null,
+    posterUrl: s(r.poster_url),
+    bodyMd: s(r.body_md),
+    isPreview: r.is_preview === true,
+    position: n(r.position),
+    resources: resources.sort((a, b) => a.position - b.position),
+  };
+}
+
+function mapCourseShell(r: Record<string, unknown>): LmsCourseShell {
+  return {
+    id: s(r.id),
+    slug: s(r.slug),
+    title: s(r.title),
+    mentorName: s(r.mentor_name, "Instructor"),
+    description: s(r.description),
+    duration: s(r.duration),
+    level: s(r.level, "All levels"),
+    category: s(r.category),
+    price: n(r.price),
+    isFree: r.is_free === true || n(r.price) === 0,
+    rating: n(r.rating),
+    learnerCount: n(r.learner_count),
+    coverUrl: s(r.cover_url),
+    status: (s(r.status, "draft") as CourseStatus) || "draft",
+    authorId: s(r.author_id) || null,
+  };
+}
+
+export async function fetchPublishedCourses(): Promise<LmsCourseShell[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from("courses")
+    .select("*")
+    .eq("status", "published")
+    .order("created_at", { ascending: false });
+  if (error || !data) {
+    // Fallback keeps the published filter — never leak draft/archived courses.
+    const { data: plain } = await supabase
+      .from("courses")
+      .select("*")
+      .eq("status", "published")
+      .order("created_at", { ascending: false })
+      .limit(40);
+    return (plain ?? []).map((r) => mapCourseShell(r as Record<string, unknown>));
+  }
+  return data.map((r) => mapCourseShell(r as Record<string, unknown>));
+}
+
+export async function fetchCourseBySlug(slug: string): Promise<LmsCourse | null> {
+  if (!supabase || !slug) return null;
+  const { data: course, error } = await supabase
+    .from("courses")
+    .select("*")
+    .eq("slug", slug)
+    .maybeSingle();
+  if (error || !course) {
+    // Try id match
+    if (/^[0-9a-f-]{36}$/i.test(slug)) return fetchCourseById(slug);
+    return null;
+  }
+  return fetchCourseTree(String(course.id), course as Record<string, unknown>);
+}
+
+export async function fetchCourseById(id: string): Promise<LmsCourse | null> {
+  if (!supabase) return null;
+  const { data: course, error } = await supabase.from("courses").select("*").eq("id", id).maybeSingle();
+  if (error || !course) return null;
+  return fetchCourseTree(id, course as Record<string, unknown>);
+}
+
+async function fetchCourseTree(
+  courseId: string,
+  courseRow: Record<string, unknown>,
+): Promise<LmsCourse> {
+  const sb = supabase!;
+  const [mods, cRes] = await Promise.all([
+    sb.from("course_modules").select("*").eq("course_id", courseId).order("position"),
+    sb.from("course_resources").select("*").eq("course_id", courseId).order("position"),
+  ]);
+
+  const modules = mods.data ?? [];
+  const modIds = modules.map((m) => String(m.id));
+  let lessons: Record<string, unknown>[] = [];
+  if (modIds.length) {
+    const { data } = await sb.from("lessons").select("*").in("module_id", modIds).order("position");
+    lessons = (data as Record<string, unknown>[]) ?? [];
+  }
+  const lessonIds = lessons.map((l) => s(l.id));
+  let resources: Record<string, unknown>[] = [];
+  if (lessonIds.length) {
+    const { data } = await sb
+      .from("lesson_resources")
+      .select("*")
+      .in("lesson_id", lessonIds)
+      .order("position");
+    resources = (data as Record<string, unknown>[]) ?? [];
+  }
+
+  const resByLesson = new Map<string, LmsResource[]>();
+  for (const r of resources) {
+    const lid = s(r.lesson_id);
+    const list = resByLesson.get(lid) ?? [];
+    list.push(mapResource(r));
+    resByLesson.set(lid, list);
+  }
+
+  const lessonsByMod = new Map<string, LmsLesson[]>();
+  for (const l of lessons) {
+    const mid = s(l.module_id);
+    const list = lessonsByMod.get(mid) ?? [];
+    list.push(mapLesson(l, resByLesson.get(s(l.id)) ?? []));
+    lessonsByMod.set(mid, list);
+  }
+
+  return {
+    ...mapCourseShell(courseRow),
+    modules: modules.map((m) => ({
+      id: s(m.id),
+      courseId,
+      title: s(m.title),
+      description: s((m as Record<string, unknown>).description),
+      position: n(m.position),
+      lessons: (lessonsByMod.get(s(m.id)) ?? []).sort((a, b) => a.position - b.position),
+    })),
+    resources: (cRes.data ?? []).map((r) => mapResource(r as Record<string, unknown>)),
+  };
+}
+
+export async function fetchUserEnrollments(userId: string): Promise<string[]> {
+  if (!supabase || !userId) return [];
+  const { data } = await supabase.from("enrollments").select("course_id").eq("user_id", userId);
+  return (data ?? []).map((r) => String(r.course_id));
+}
+
+export async function fetchCompletedLessonIds(userId: string): Promise<string[]> {
+  if (!supabase || !userId) return [];
+  const { data } = await supabase.from("lesson_progress").select("lesson_id").eq("user_id", userId);
+  return (data ?? []).map((r) => String(r.lesson_id));
+}
+
+export async function enrollInCourse(userId: string, courseId: string): Promise<boolean> {
+  if (!supabase || !userId || !courseId) return false;
+  const { error } = await supabase.from("enrollments").upsert({
+    user_id: userId,
+    course_id: courseId,
+  });
+  return !error;
+}
+
+export async function markLessonComplete(userId: string, lessonId: string): Promise<boolean> {
+  if (!supabase || !userId || !lessonId) return false;
+  const { error } = await supabase.from("lesson_progress").upsert({
+    user_id: userId,
+    lesson_id: lessonId,
+    completed_at: new Date().toISOString(),
+  });
+  return !error;
+}
+
+export async function recordLessonView(input: {
+  userId?: string | null;
+  lessonId: string;
+  courseId?: string | null;
+  watchedSeconds?: number;
+  completed?: boolean;
+}): Promise<boolean> {
+  if (!supabase || !input.lessonId) return false;
+  const row = {
+    lesson_id: input.lessonId,
+    course_id: input.courseId || null,
+    user_id: input.userId || null,
+    watched_seconds: Math.max(0, Math.floor(input.watchedSeconds ?? 0)),
+    completed: input.completed === true,
+    updated_at: new Date().toISOString(),
+  };
+  try {
+    if (input.userId) {
+      const since = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+      const { data: existing } = await supabase
+        .from("lesson_views")
+        .select("id, watched_seconds")
+        .eq("user_id", input.userId)
+        .eq("lesson_id", input.lessonId)
+        .gte("created_at", since)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (existing?.id) {
+        const prev = Number(existing.watched_seconds) || 0;
+        const { error } = await supabase
+          .from("lesson_views")
+          .update({
+            watched_seconds: Math.max(prev, row.watched_seconds),
+            completed: row.completed || false,
+            updated_at: row.updated_at,
+          })
+          .eq("id", existing.id);
+        return !error;
+      }
+    }
+    const { error } = await supabase.from("lesson_views").insert(row);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchLearningLeaderboard(limit = 20): Promise<LearningLeaderEntry[]> {
+  if (!supabase) return [];
+  let data: Record<string, unknown>[] | null = null;
+  const embedded = await supabase
+    .from("learning_scores")
+    .select(
+      "user_id, points, streak, lessons_completed, courses_completed, profiles(id, name, handle, avatar_url)",
+    )
+    .order("points", { ascending: false })
+    .limit(limit);
+  if (!embedded.error && embedded.data) {
+    data = embedded.data as Record<string, unknown>[];
+  } else {
+    const plain = await supabase
+      .from("learning_scores")
+      .select("user_id, points, streak, lessons_completed, courses_completed")
+      .order("points", { ascending: false })
+      .limit(limit);
+    if (plain.error || !plain.data) return [];
+    data = plain.data as Record<string, unknown>[];
+    const ids = data.map((r) => String(r.user_id));
+    if (ids.length) {
+      const { data: profs } = await supabase
+        .from("profiles")
+        .select("id, name, handle, avatar_url")
+        .in("id", ids);
+      const byId = new Map((profs ?? []).map((p) => [String(p.id), p]));
+      data = data.map((r) => ({
+        ...r,
+        profiles: byId.get(String(r.user_id)) ?? null,
+      }));
+    }
+  }
+  return data.map((r, i) => {
+    const p = r.profiles as
+      | { id?: string; name?: string; handle?: string; avatar_url?: string }
+      | { id?: string; name?: string; handle?: string; avatar_url?: string }[]
+      | null;
+    const prof = Array.isArray(p) ? p[0] : p;
+    return {
+      userId: String(r.user_id),
+      name: s(prof?.name, "Learner"),
+      handle: s(prof?.handle),
+      avatarUrl: s(prof?.avatar_url),
+      points: n(r.points),
+      streak: n(r.streak),
+      lessonsCompleted: n(r.lessons_completed),
+      coursesCompleted: n(r.courses_completed),
+      rank: i + 1,
+    };
+  });
+}
+
+export async function syncLearningScore(input: {
+  userId: string;
+  points: number;
+  streak: number;
+  longestStreak?: number;
+  lessonsCompleted: number;
+  coursesCompleted: number;
+}): Promise<boolean> {
+  if (!supabase || !input.userId) return false;
+  const { error } = await supabase.from("learning_scores").upsert(
+    {
+      user_id: input.userId,
+      points: input.points,
+      streak: input.streak,
+      longest_streak: input.longestStreak ?? input.streak,
+      lessons_completed: input.lessonsCompleted,
+      courses_completed: input.coursesCompleted,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "user_id" },
+  );
+  return !error;
+}
+
+export function lessonTypeIcon(
+  type: LessonType,
+): "play-circle-outline" | "document-text-outline" | "help-circle-outline" | "clipboard-outline" | "create-outline" | "ribbon-outline" {
+  switch (type) {
+    case "article":
+      return "document-text-outline";
+    case "quiz":
+      return "help-circle-outline";
+    case "worksheet":
+      return "clipboard-outline";
+    case "assignment":
+      return "create-outline";
+    case "certificate":
+      return "ribbon-outline";
+    default:
+      return "play-circle-outline";
+  }
+}
+
+export function formatPrice(c: Pick<LmsCourseShell, "isFree" | "price">): string {
+  if (c.isFree || !c.price) return "Free";
+  return `₹${c.price.toLocaleString("en-IN")}`;
+}

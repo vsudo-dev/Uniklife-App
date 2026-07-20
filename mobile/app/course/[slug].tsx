@@ -1,0 +1,1013 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { Image } from "expo-image";
+import { Ionicons } from "@expo/vector-icons";
+import { router, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LessonPlayer } from "@/components/lesson-player";
+import {
+  enrollInCourse,
+  fetchCompletedLessonIds,
+  fetchCourseBySlug,
+  formatPrice,
+  LEARN,
+  lessonTypeIcon,
+  markLessonComplete,
+  recordLessonView,
+  type LmsCourse,
+  type LmsLesson,
+  type LmsModule,
+} from "@/lib/lms";
+import {
+  awardCourseComplete,
+  awardLessonComplete,
+  loadLearningStats,
+  type LearningStats,
+} from "@/lib/lms-gamify";
+import { useSession } from "@/providers/session-provider";
+import { colors } from "@/lib/theme";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
+import { confirm, toastError, toastInfo, toastSuccess, toastWarn } from "@/lib/feedback";
+
+type ContentTab = "overview" | "curriculum" | "resources";
+
+export default function CourseDetailScreen() {
+  const { colors } = useTheme();
+  const s = useStyles();
+
+  const { slug } = useLocalSearchParams<{ slug: string }>();
+  const insets = useSafeAreaInsets();
+  const { session } = useSession();
+  const userId = session?.user?.id ?? null;
+
+  const [tree, setTree] = useState<LmsCourse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [activeLessonId, setActiveLessonId] = useState<string | null>(null);
+  const [done, setDone] = useState<Set<string>>(new Set());
+  const [enrolled, setEnrolled] = useState(false);
+  const [openMods, setOpenMods] = useState<Set<string>>(new Set());
+  const [tab, setTab] = useState<ContentTab>("curriculum");
+  const [enrolling, setEnrolling] = useState(false);
+  const [completing, setCompleting] = useState(false);
+  const [stats, setStats] = useState<LearningStats | null>(null);
+  const [pointsFlash, setPointsFlash] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!slug) return;
+    setLoading(true);
+    const c = await fetchCourseBySlug(String(slug));
+    setTree(c);
+    if (c) {
+      const flat = c.modules.flatMap((m) => m.lessons);
+      setActiveLessonId(flat[0]?.id ?? null);
+      setOpenMods(new Set(c.modules.map((m) => m.id)));
+
+      if (userId) {
+        const [enrolls, completed] = await Promise.all([
+          // re-check via progress + enrollments inside parallel-ish
+          import("@/lib/lms").then((m) => m.fetchUserEnrollments(userId)),
+          fetchCompletedLessonIds(userId),
+        ]);
+        setEnrolled(enrolls.includes(c.id));
+        setDone(new Set(completed));
+      }
+    }
+    setStats(await loadLearningStats());
+    setLoading(false);
+  }, [slug, userId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const lessonsFlat = useMemo(
+    () => tree?.modules.flatMap((m) => m.lessons) ?? [],
+    [tree],
+  );
+  const active: LmsLesson | null =
+    lessonsFlat.find((l) => l.id === activeLessonId) ?? lessonsFlat[0] ?? null;
+
+  const total = lessonsFlat.length;
+  const completed = lessonsFlat.filter((l) => done.has(l.id)).length;
+  const pct = total ? Math.round((completed / total) * 100) : 0;
+  const activeIndex = active ? lessonsFlat.findIndex((l) => l.id === active.id) : -1;
+  const nextLesson = activeIndex >= 0 ? lessonsFlat[activeIndex + 1] : null;
+  const prevLesson = activeIndex > 0 ? lessonsFlat[activeIndex - 1] : null;
+
+  const canPlay = (l: LmsLesson) => enrolled || l.isPreview;
+
+  useEffect(() => {
+    if (!active || !tree || !canPlay(active)) return;
+    void recordLessonView({
+      userId,
+      lessonId: active.id,
+      courseId: tree.id,
+      watchedSeconds: 0,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active?.id, tree?.id, enrolled]);
+
+  async function onEnroll() {
+    if (!userId || !tree) {
+      toastInfo("Sign in required", "Sign in to enroll in this course.");
+      return;
+    }
+    setEnrolling(true);
+    const ok = await enrollInCourse(userId, tree.id);
+    setEnrolling(false);
+    if (ok) {
+      setEnrolled(true);
+      toastSuccess("Enrolled", "Start learning — pick a lesson below.");
+    } else {
+      toastError("Enrollment failed", "Check your connection and try again.");
+    }
+  }
+
+  async function onCompleteLesson() {
+    if (!active || !userId || !tree) {
+      if (!userId) toastInfo("Sign in required", "Sign in to track progress.");
+      return;
+    }
+    if (!canPlay(active)) {
+      toastWarn("Enroll first", "Enroll to complete lessons.");
+      return;
+    }
+    setCompleting(true);
+    const ok = await markLessonComplete(userId, active.id);
+    if (ok) {
+      setDone((prev) => new Set([...prev, active.id]));
+      const award = await awardLessonComplete(active.id);
+      if (award.isNew && award.gained) {
+        setPointsFlash(`+${award.gained} pts`);
+        setTimeout(() => setPointsFlash(null), 2200);
+      }
+      setStats(award.stats);
+
+      const nextDone = new Set([...done, active.id]);
+      const allDone =
+        lessonsFlat.length > 0 && lessonsFlat.every((l) => nextDone.has(l.id));
+      if (allDone) {
+        const courseAward = await awardCourseComplete(tree.id);
+        if (courseAward.gained) {
+          setPointsFlash(`Course complete · +${courseAward.gained} pts`);
+          setStats(courseAward.stats);
+        }
+      }
+
+      void recordLessonView({
+        userId,
+        lessonId: active.id,
+        courseId: tree.id,
+        completed: true,
+      });
+    } else {
+      toastError("Could not save", "Progress was not saved. Try again.");
+    }
+    setCompleting(false);
+  }
+
+  async function selectLesson(l: LmsLesson) {
+    if (!canPlay(l)) {
+      const ok = await confirm({
+        title: "Preview locked",
+        message: "Enroll in this course to unlock the full curriculum.",
+        confirmLabel: "Enroll",
+        cancelLabel: "Cancel",
+        tone: "brand",
+      });
+      if (ok) void onEnroll();
+      return;
+    }
+    setActiveLessonId(l.id);
+    setTab("curriculum");
+  }
+
+  function toggleMod(id: string) {
+    setOpenMods((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  if (loading) {
+    return (
+      <View style={[s.page, s.centered, { paddingTop: insets.top }]}>
+        <ActivityIndicator color={LEARN.solid} size="large" />
+        <Text style={s.loadingText}>Loading course…</Text>
+      </View>
+    );
+  }
+
+  if (!tree) {
+    return (
+      <View style={[s.page, s.centered, { paddingTop: insets.top }]}>
+        <Ionicons name="school-outline" size={40} color={colors.muted} />
+        <Text style={s.emptyTitle}>Course not found</Text>
+        <Pressable onPress={() => router.back()} style={s.primaryBtn}>
+          <Text style={s.primaryBtnText}>Go back</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const canWatch = !!(active && canPlay(active));
+
+  return (
+    <View style={[s.page, { paddingTop: insets.top }]}>
+      {/* Cinema top bar */}
+      <View style={s.topBar}>
+        <Pressable onPress={() => router.back()} hitSlop={10} style={s.iconBtn}>
+          <Ionicons name="chevron-back" size={24} color="#fff" />
+        </Pressable>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={s.topTitle} numberOfLines={1}>
+            {tree.title}
+          </Text>
+          <Text style={s.topSub} numberOfLines={1}>
+            {tree.mentorName}
+            {stats ? ` · ${stats.points} pts` : ""}
+          </Text>
+        </View>
+        {pointsFlash ? (
+          <View style={s.flash}>
+            <Text style={s.flashText}>{pointsFlash}</Text>
+          </View>
+        ) : (
+          <View style={s.pctPill}>
+            <Text style={s.pctPillText}>{pct}%</Text>
+          </View>
+        )}
+      </View>
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 100 + insets.bottom }}
+        bounces={false}
+      >
+        {/* Player stage — edge-to-edge cinema frame */}
+        <View style={s.cinemaFrame}>
+          {canWatch && active?.contentUrl ? (
+            <LessonPlayer
+              key={active.id}
+              url={active.contentUrl}
+              provider={active.videoProvider}
+              title={active.title}
+              subtitle={`${tree.title}${active.durationLabel ? ` · ${active.durationLabel}` : ""}`}
+              posterUrl={active.posterUrl || tree.coverUrl}
+              nextTitle={nextLesson?.title}
+              onEnded={() => void onCompleteLesson()}
+              onNext={nextLesson ? () => selectLesson(nextLesson) : undefined}
+              onProgress={({ currentTime, playing: isPlaying }) => {
+                if (isPlaying && tree && active && Math.floor(currentTime) % 15 === 0) {
+                  void recordLessonView({
+                    userId,
+                    lessonId: active.id,
+                    courseId: tree.id,
+                    watchedSeconds: currentTime,
+                  });
+                }
+              }}
+            />
+          ) : (
+            <View style={s.posterStage}>
+              {tree.coverUrl ? (
+                <Image
+                  source={{ uri: tree.coverUrl }}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="cover"
+                />
+              ) : null}
+              <View style={s.posterScrim} />
+              <View style={s.posterPlay}>
+                <Ionicons name="play" size={32} color="#0F172A" style={{ marginLeft: 3 }} />
+              </View>
+              <Text style={s.posterHint}>
+                {!enrolled && active && !active.isPreview
+                  ? "Enroll free to unlock this lesson"
+                  : active
+                    ? active.title
+                    : "Select a lesson"}
+              </Text>
+              {!enrolled && (
+                <Pressable style={s.posterEnroll} onPress={() => void onEnroll()} disabled={enrolling}>
+                  <Text style={s.posterEnrollText}>
+                    {enrolling ? "Enrolling…" : `Enroll · ${formatPrice(tree)}`}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+        </View>
+
+        {/* Progress + lesson chrome */}
+        <View style={s.lessonChrome}>
+          <View style={s.progressRow}>
+            <Text style={s.progressLabel}>
+              {completed}/{total} lessons · {pct}% complete
+            </Text>
+            <View style={s.progressTrack}>
+              <View style={[s.progressFill, { width: `${pct}%` }]} />
+            </View>
+          </View>
+
+          {active ? (
+            <>
+              <View style={s.lessonBadgeRow}>
+                {done.has(active.id) ? (
+                  <View style={s.doneBadge}>
+                    <Ionicons name="checkmark-circle" size={13} color={LEARN.solid} />
+                    <Text style={s.doneBadgeText}>Completed</Text>
+                  </View>
+                ) : active.isPreview ? (
+                  <View style={s.previewBadge}>
+                    <Text style={s.previewBadgeText}>Preview</Text>
+                  </View>
+                ) : null}
+                <Text style={s.lessonIndex}>
+                  Lesson {Math.max(1, activeIndex + 1)} of {total || 1}
+                </Text>
+              </View>
+              <Text style={s.activeTitle}>{active.title}</Text>
+              {active.durationLabel ? (
+                <Text style={s.activeMeta}>{active.durationLabel} · {tree.mentorName}</Text>
+              ) : (
+                <Text style={s.activeMeta}>{tree.mentorName}</Text>
+              )}
+              {active.description ? (
+                <Text style={s.activeDesc}>{active.description}</Text>
+              ) : null}
+              {active.bodyMd && !active.contentUrl ? (
+                <Text style={s.bodyMd}>{active.bodyMd}</Text>
+              ) : null}
+            </>
+          ) : null}
+
+          <View style={s.lessonActions}>
+            <Pressable
+              style={[s.navBtn, !prevLesson && s.navBtnDisabled]}
+              disabled={!prevLesson}
+              onPress={() => prevLesson && selectLesson(prevLesson)}
+            >
+              <Ionicons name="chevron-back" size={18} color={colors.text} />
+              <Text style={s.navBtnText}>Prev</Text>
+            </Pressable>
+
+            {canWatch ? (
+              <Pressable
+                style={[s.completeBtn, done.has(active!.id) && s.completeBtnDone]}
+                onPress={() => void onCompleteLesson()}
+                disabled={completing || done.has(active!.id)}
+              >
+                <Ionicons
+                  name={done.has(active!.id) ? "checkmark-circle" : "checkmark-circle-outline"}
+                  size={18}
+                  color="#fff"
+                />
+                <Text style={s.completeBtnText}>
+                  {completing
+                    ? "Saving…"
+                    : done.has(active!.id)
+                      ? "Completed"
+                      : "Mark complete"}
+                </Text>
+              </Pressable>
+            ) : (
+              <Pressable
+                style={s.completeBtn}
+                onPress={() => void onEnroll()}
+                disabled={enrolling}
+              >
+                <Text style={s.completeBtnText}>
+                  {enrolling ? "Enrolling…" : "Enroll to learn"}
+                </Text>
+              </Pressable>
+            )}
+
+            <Pressable
+              style={[s.navBtn, !nextLesson && s.navBtnDisabled]}
+              disabled={!nextLesson}
+              onPress={() => nextLesson && selectLesson(nextLesson)}
+            >
+              <Text style={s.navBtnText}>Next</Text>
+              <Ionicons name="chevron-forward" size={18} color={colors.text} />
+            </Pressable>
+          </View>
+
+          {/* Up next strip */}
+          {nextLesson ? (
+            <Pressable style={s.upNext} onPress={() => selectLesson(nextLesson)}>
+              <View style={s.upNextIcon}>
+                <Ionicons name="play" size={14} color={LEARN.solid} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={s.upNextKicker}>Up next</Text>
+                <Text style={s.upNextTitle} numberOfLines={1}>
+                  {nextLesson.title}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            </Pressable>
+          ) : null}
+        </View>
+
+        {/* Content tabs */}
+        <View style={s.tabs}>
+          {(
+            [
+              { id: "curriculum" as const, label: "Curriculum" },
+              { id: "overview" as const, label: "Overview" },
+              { id: "resources" as const, label: "Resources" },
+            ] as const
+          ).map((t) => (
+            <Pressable
+              key={t.id}
+              onPress={() => setTab(t.id)}
+              style={[s.tab, tab === t.id && s.tabOn]}
+            >
+              <Text style={[s.tabText, tab === t.id && s.tabTextOn]}>{t.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {tab === "overview" && (
+          <View style={s.panel}>
+            <Text style={s.panelTitle}>{tree.title}</Text>
+            <Text style={s.panelMeta}>
+              {tree.mentorName}
+              {tree.level ? ` · ${tree.level}` : ""}
+              {tree.duration ? ` · ${tree.duration}` : ""}
+              {` · ${formatPrice(tree)}`}
+            </Text>
+            <Text style={s.panelBody}>
+              {tree.description ||
+                "Practical lessons for Indian businesses — watch, practice, and earn Learning points."}
+            </Text>
+            <View style={s.statGrid}>
+              <MiniStat label="Lessons" value={String(total)} />
+              <MiniStat label="Modules" value={String(tree.modules.length)} />
+              <MiniStat label="Learners" value={String(tree.learnerCount || 0)} />
+              <MiniStat
+                label="Rating"
+                value={tree.rating > 0 ? tree.rating.toFixed(1) : "—"}
+              />
+            </View>
+            {!enrolled && (
+              <Pressable
+                style={s.enrollWide}
+                onPress={() => void onEnroll()}
+                disabled={enrolling}
+              >
+                <Text style={s.enrollWideText}>
+                  {enrolling ? "Enrolling…" : `Enroll · ${formatPrice(tree)}`}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+
+        {tab === "curriculum" && (
+          <View style={s.panel}>
+            {tree.modules.length === 0 ? (
+              <Text style={s.panelBody}>Curriculum is being prepared.</Text>
+            ) : (
+              tree.modules.map((mod, mi) => (
+                <ModuleBlock
+                  key={mod.id}
+                  module={mod}
+                  index={mi}
+                  open={openMods.has(mod.id)}
+                  onToggle={() => toggleMod(mod.id)}
+                  activeId={active?.id ?? null}
+                  done={done}
+                  enrolled={enrolled}
+                  onSelect={selectLesson}
+                />
+              ))
+            )}
+          </View>
+        )}
+
+        {tab === "resources" && (
+          <View style={s.panel}>
+            {[
+              ...tree.resources,
+              ...(active?.resources ?? []),
+            ].length === 0 ? (
+              <Text style={s.panelBody}>No downloads yet for this course.</Text>
+            ) : (
+              [...tree.resources, ...(active?.resources ?? [])].map((r) => (
+                <Pressable
+                  key={r.id}
+                  style={s.resourceRow}
+                  onPress={() => r.url && void Linking.openURL(r.url)}
+                >
+                  <View style={s.resourceIcon}>
+                    <Ionicons name="document-attach-outline" size={18} color={LEARN.solid} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.resourceTitle}>{r.title || r.fileName || "Resource"}</Text>
+                    <Text style={s.resourceMeta}>{r.kind}</Text>
+                  </View>
+                  <Ionicons name="open-outline" size={18} color={colors.muted} />
+                </Pressable>
+              ))
+            )}
+          </View>
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+function MiniStat({ label, value }: { label: string; value: string }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
+  return (
+    <View style={s.miniStat}>
+      <Text style={s.miniStatValue}>{value}</Text>
+      <Text style={s.miniStatLabel}>{label}</Text>
+    </View>
+  );
+}
+
+function ModuleBlock({
+  module,
+  index,
+  open,
+  onToggle,
+  activeId,
+  done,
+  enrolled,
+  onSelect,
+}: {
+  module: LmsModule;
+  index: number;
+  open: boolean;
+  onToggle: () => void;
+  activeId: string | null;
+  done: Set<string>;
+  enrolled: boolean;
+  onSelect: (l: LmsLesson) => void;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
+  const modDone = module.lessons.filter((l) => done.has(l.id)).length;
+
+  return (
+    <View style={s.mod}>
+      <Pressable onPress={onToggle} style={s.modHead}>
+        <View style={s.modBadge}>
+          <Text style={s.modBadgeText}>{index + 1}</Text>
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={s.modTitle} numberOfLines={2}>
+            {module.title}
+          </Text>
+          <Text style={s.modMeta}>
+            {modDone}/{module.lessons.length} lessons
+          </Text>
+        </View>
+        <Ionicons
+          name={open ? "chevron-up" : "chevron-down"}
+          size={18}
+          color={colors.muted}
+        />
+      </Pressable>
+      {open &&
+        module.lessons.map((l) => {
+          const locked = !enrolled && !l.isPreview;
+          const isActive = l.id === activeId;
+          const isDone = done.has(l.id);
+          return (
+            <Pressable
+              key={l.id}
+              onPress={() => onSelect(l)}
+              style={[s.lessonRow, isActive && s.lessonRowActive]}
+            >
+              <Ionicons
+                name={
+                  isDone
+                    ? "checkmark-circle"
+                    : locked
+                      ? "lock-closed-outline"
+                      : lessonTypeIcon(l.type)
+                }
+                size={20}
+                color={
+                  isDone ? LEARN.solid : locked ? colors.muted : isActive ? LEARN.solid : colors.text
+                }
+              />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text
+                  style={[s.lessonTitle, isActive && { color: LEARN.solid }]}
+                  numberOfLines={2}
+                >
+                  {l.title}
+                </Text>
+                <Text style={s.lessonMeta}>
+                  {l.type}
+                  {l.durationLabel ? ` · ${l.durationLabel}` : ""}
+                  {l.isPreview ? " · Preview" : ""}
+                </Text>
+              </View>
+              {!locked && (
+                <Ionicons name="play" size={16} color={isActive ? LEARN.solid : colors.muted} />
+              )}
+            </Pressable>
+          );
+        })}
+    </View>
+  );
+}
+
+const useStyles = createThemedStyles((colors) => ({
+  page: { flex: 1, backgroundColor: colors.bg },
+  centered: { alignItems: "center", justifyContent: "center", padding: 24, gap: 12 },
+  loadingText: { color: colors.muted, fontWeight: "600", marginTop: 8 },
+  emptyTitle: { fontSize: 17, fontWeight: "800", color: colors.text },
+
+  topBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    backgroundColor: "#0A0A0B",
+  },
+  iconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.08)",
+  },
+  topTitle: {
+    fontSize: 15,
+    fontWeight: "800",
+    color: "#fff",
+    letterSpacing: -0.2,
+  },
+  topSub: {
+    fontSize: 11.5,
+    fontWeight: "600",
+    color: "rgba(255,255,255,0.55)",
+    marginTop: 1,
+  },
+  flash: {
+    backgroundColor: LEARN.soft,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: LEARN.border,
+  },
+  flashText: { fontSize: 12, fontWeight: "800", color: LEARN.text },
+  pctPill: {
+    backgroundColor: "rgba(255,255,255,0.1)",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  pctPillText: { color: "#fff", fontSize: 12, fontWeight: "800" },
+
+  cinemaFrame: {
+    backgroundColor: "#000",
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(255,255,255,0.06)",
+  },
+  posterStage: {
+    width: "100%",
+    aspectRatio: 16 / 9,
+    backgroundColor: "#0A0A0B",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+  },
+  posterScrim: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: "rgba(0,0,0,0.5)",
+  },
+  posterPlay: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  posterHint: {
+    marginTop: 14,
+    color: "rgba(255,255,255,0.92)",
+    fontWeight: "800",
+    fontSize: 14,
+    textAlign: "center",
+    letterSpacing: -0.2,
+  },
+  posterEnroll: {
+    marginTop: 14,
+    backgroundColor: LEARN.solid,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 999,
+  },
+  posterEnrollText: { color: "#fff", fontWeight: "900", fontSize: 13.5 },
+
+  lessonChrome: {
+    backgroundColor: colors.card,
+    padding: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+  },
+  lessonBadgeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 6,
+  },
+  doneBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: LEARN.soft,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  doneBadgeText: { fontSize: 11, fontWeight: "800", color: LEARN.text },
+  previewBadge: {
+    backgroundColor: colors.softBlue,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  previewBadgeText: { fontSize: 11, fontWeight: "800", color: colors.blue },
+  lessonIndex: { fontSize: 11.5, fontWeight: "700", color: colors.muted },
+  upNext: {
+    marginTop: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: colors.bg,
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+  },
+  upNextIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: LEARN.soft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  upNextKicker: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: LEARN.solid,
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+  },
+  upNextTitle: {
+    marginTop: 2,
+    fontSize: 13.5,
+    fontWeight: "800",
+    color: colors.text,
+  },
+  progressRow: { marginBottom: 12 },
+  progressLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.muted,
+    marginBottom: 6,
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.bg,
+    overflow: "hidden",
+  },
+  progressFill: {
+    height: "100%",
+    backgroundColor: LEARN.solid,
+    borderRadius: 3,
+  },
+  activeTitle: {
+    fontSize: 18,
+    fontWeight: "900",
+    color: colors.text,
+    letterSpacing: -0.3,
+  },
+  activeMeta: {
+    marginTop: 4,
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: colors.muted,
+  },
+  activeDesc: {
+    marginTop: 8,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.muted,
+    fontWeight: "500",
+  },
+  bodyMd: {
+    marginTop: 12,
+    fontSize: 14.5,
+    lineHeight: 22,
+    color: colors.text,
+  },
+  lessonActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 14,
+  },
+  navBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: colors.bg,
+  },
+  navBtnDisabled: { opacity: 0.4 },
+  navBtnText: { fontSize: 13, fontWeight: "700", color: colors.text },
+  completeBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: LEARN.solid,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  completeBtnDone: { backgroundColor: "#0F766E" },
+  completeBtnText: { color: "#fff", fontWeight: "800", fontSize: 13.5 },
+
+  tabs: {
+    flexDirection: "row",
+    backgroundColor: colors.card,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 6,
+    marginTop: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+  },
+  tab: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: colors.bg,
+  },
+  tabOn: { backgroundColor: LEARN.soft },
+  tabText: { fontSize: 13, fontWeight: "700", color: colors.muted },
+  tabTextOn: { color: LEARN.solid },
+
+  panel: {
+    backgroundColor: colors.card,
+    padding: 14,
+    marginTop: 0,
+  },
+  panelTitle: {
+    fontSize: 18,
+    fontWeight: "900",
+    color: colors.text,
+    letterSpacing: -0.3,
+  },
+  panelMeta: {
+    marginTop: 4,
+    fontSize: 13,
+    fontWeight: "600",
+    color: colors.muted,
+  },
+  panelBody: {
+    marginTop: 12,
+    fontSize: 14.5,
+    lineHeight: 21,
+    color: colors.muted,
+    fontWeight: "500",
+  },
+  statGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 16,
+  },
+  miniStat: {
+    width: "47%",
+    backgroundColor: colors.bg,
+    borderRadius: 12,
+    padding: 12,
+  },
+  miniStatValue: {
+    fontSize: 18,
+    fontWeight: "900",
+    color: colors.text,
+  },
+  miniStatLabel: {
+    marginTop: 2,
+    fontSize: 11.5,
+    fontWeight: "600",
+    color: colors.muted,
+  },
+  enrollWide: {
+    marginTop: 16,
+    backgroundColor: LEARN.solid,
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: "center",
+  },
+  enrollWideText: { color: "#fff", fontWeight: "800", fontSize: 15 },
+  primaryBtn: {
+    marginTop: 8,
+    backgroundColor: LEARN.solid,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  primaryBtnText: { color: "#fff", fontWeight: "800" },
+
+  mod: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+    marginBottom: 4,
+  },
+  modHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 12,
+  },
+  modBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: LEARN.soft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modBadgeText: { fontSize: 12, fontWeight: "800", color: LEARN.solid },
+  modTitle: { fontSize: 14.5, fontWeight: "800", color: colors.text },
+  modMeta: { fontSize: 11.5, fontWeight: "600", color: colors.muted, marginTop: 2 },
+  lessonRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 12,
+    paddingLeft: 8,
+    paddingRight: 4,
+    borderRadius: 10,
+  },
+  lessonRowActive: { backgroundColor: LEARN.soft },
+  lessonTitle: { fontSize: 13.5, fontWeight: "700", color: colors.text },
+  lessonMeta: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: colors.muted,
+    marginTop: 2,
+    textTransform: "capitalize",
+  },
+
+  resourceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+  },
+  resourceIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: LEARN.soft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  resourceTitle: { fontSize: 14, fontWeight: "700", color: colors.text },
+  resourceMeta: {
+    fontSize: 11.5,
+    fontWeight: "600",
+    color: colors.muted,
+    marginTop: 2,
+    textTransform: "capitalize",
+  },
+}));

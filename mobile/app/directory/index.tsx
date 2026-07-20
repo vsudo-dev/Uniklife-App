@@ -26,6 +26,8 @@ import {
   type DirectoryBusiness,
 } from "@/lib/businesses";
 import { colors } from "@/lib/theme";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
 
 const FILTERS = ["All", "Verified", "Top rated", "With reviews", "Exporters", "Mapped"] as const;
 type ViewMode = "list" | "map" | "foryou";
@@ -37,6 +39,9 @@ const SUBTITLE: Record<ViewMode, string> = {
 };
 
 export default function DirectoryScreen() {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   const insets = useSafeAreaInsets();
   const [view, setView] = useState<ViewMode>("list");
   const [query, setQuery] = useState("");
@@ -50,7 +55,7 @@ export default function DirectoryScreen() {
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     if (!opts?.silent) setLoading(true);
     try {
-      // Always re-hit Supabase — no local cache of directory rows
+      // Always re-hit cloud — no local cache of directory rows
       const data = await fetchDirectoryBusinesses();
       setRows(data);
     } finally {
@@ -236,7 +241,7 @@ export default function DirectoryScreen() {
           {loading ? (
             <ActivityIndicator color={colors.blue} style={{ marginTop: 24 }} />
           ) : recs.length === 0 ? (
-            <Empty title="No recommendations yet" copy="Add businesses to Supabase or complete your profile." />
+            <Empty title="No recommendations yet" copy="Add businesses or complete your profile." />
           ) : (
             recs.map((r) => (
               <Pressable
@@ -305,7 +310,7 @@ export default function DirectoryScreen() {
           </ScrollView>
 
           <Text style={s.count}>
-            {shown.length} business{shown.length === 1 ? "" : "es"} · live from Supabase
+            {shown.length} business{shown.length === 1 ? "" : "es"} · live
             {rows.some((b) => b.isOwn) ? " · your listing pinned first" : ""}
           </Text>
 
@@ -345,6 +350,9 @@ function BusinessCard({
   me: { lat: number; lng: number };
   onPress: () => void;
 }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   const dist =
     hasCoords(b) && me.lat
       ? distanceKm(me, { lat: b.lat, lng: b.lng })
@@ -408,6 +416,9 @@ function BusinessCard({
 }
 
 function Badge({ label }: { label: string }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   return (
     <View style={s.miniBadge}>
       <Text style={s.miniBadgeText}>{label}</Text>
@@ -426,6 +437,9 @@ function Empty({
   actionLabel?: string;
   onAction?: () => void;
 }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
   return (
     <View style={s.empty}>
       <Text style={s.emptyTitle}>{title}</Text>
@@ -522,7 +536,7 @@ function buildRecommendations(rows: DirectoryBusiness[]): Rec[] {
   return list.slice(0, 12);
 }
 
-const s = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   header: {
     flexDirection: "row",
@@ -726,4 +740,4 @@ const s = StyleSheet.create({
   recTitle: { color: colors.text, fontWeight: "800", fontSize: 15, marginTop: 2 },
   recSub: { color: colors.muted, fontSize: 12, marginTop: 2 },
   reason: { color: colors.muted, fontSize: 11, marginTop: 3, lineHeight: 15 },
-});
+}));

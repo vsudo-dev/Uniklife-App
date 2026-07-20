@@ -1,27 +1,58 @@
 import "react-native-gesture-handler";
+import { useEffect } from "react";
 import { Stack } from "expo-router";
+import * as ScreenOrientation from "expo-screen-orientation";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { FeedbackProvider } from "@/providers/feedback-provider";
+import { LocaleProvider } from "@/providers/locale-provider";
 import { SessionProvider } from "@/providers/session-provider";
-import { ThemeProvider } from "@/providers/theme-provider";
+import { ThemeProvider, useTheme } from "@/providers/theme-provider";
+import { THEME_CHROME } from "@/lib/theme";
+
+function ThemedShell() {
+  const { colors, isDark } = useTheme();
+  const chrome = isDark ? THEME_CHROME.dark : THEME_CHROME.light;
+
+  return (
+    <>
+      {/* Match web status-bar / theme-color meta */}
+      <StatusBar style={isDark ? "light" : "dark"} />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: "fade",
+          contentStyle: { backgroundColor: chrome.background },
+          headerStyle: { backgroundColor: colors.surface },
+          headerTintColor: colors.text,
+          headerShadowVisible: false,
+        }}
+      />
+    </>
+  );
+}
 
 export default function RootLayout() {
+  // App stays portrait; lesson full-view temporarily locks landscape.
+  useEffect(() => {
+    void ScreenOrientation.lockAsync(
+      ScreenOrientation.OrientationLock.PORTRAIT_UP,
+    ).catch(() => {
+      /* web / unsupported */
+    });
+  }, []);
+
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#F7F9FC" }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#000" }}>
       <SafeAreaProvider>
         <ThemeProvider>
           <SessionProvider>
-            {/* SDK 57: Android is edge-to-edge by default — `translucent` and
-                `backgroundColor` were removed from expo-status-bar. */}
-            <StatusBar style="dark" />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                animation: "fade",
-                contentStyle: { backgroundColor: "#F7F9FC" },
-              }}
-            />
+            <LocaleProvider>
+              <FeedbackProvider>
+                <ThemedShell />
+              </FeedbackProvider>
+            </LocaleProvider>
           </SessionProvider>
         </ThemeProvider>
       </SafeAreaProvider>

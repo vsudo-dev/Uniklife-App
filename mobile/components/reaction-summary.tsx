@@ -1,0 +1,386 @@
+/**
+ * Who reacted — web ReactionSummary + ReactionDetailsModal parity.
+ * Compact stacked chips → bottom sheet with filter tabs + people list.
+ */
+import { useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Avatar } from "@/components/avatar";
+import { ReactionChip } from "@/components/reaction-icons";
+import {
+  formatReactionCount,
+  loadReactionsForPost,
+  REACTION_LABELS,
+  REACTION_ORDER,
+  REACTION_UI,
+  topReactions,
+  totalFromCounts,
+  type PostReactions,
+} from "@/lib/reactions";
+import type { FeedPost, ReactionKind, Reactor } from "@/lib/types";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
+import { useSession } from "@/providers/session-provider";
+import { profilePath } from "@/lib/profiles";
+import { router } from "expo-router";
+
+const META = Object.fromEntries(REACTION_UI.map((r) => [r.id, r])) as Record<
+  ReactionKind,
+  (typeof REACTION_UI)[number]
+>;
+
+type Tab = "all" | ReactionKind;
+
+export function ReactionSummary({
+  post,
+  counts,
+  total,
+  reactors,
+}: {
+  post: FeedPost;
+  counts?: FeedPost["reaction_counts"];
+  total: number;
+  reactors?: Reactor[];
+}) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const [open, setOpen] = useState(false);
+
+  const tops = topReactions(counts, 3);
+  const icons = tops.length ? tops : total > 0 ? (["like"] as ReactionKind[]) : [];
+
+  if (total <= 0) return null;
+
+  return (
+    <>
+      <Pressable
+        onPress={() => setOpen(true)}
+        hitSlop={8}
+        style={styles.summaryBtn}
+        accessibilityLabel={`${total} reactions. See who reacted.`}
+      >
+        <View style={styles.chipStack}>
+          {icons.map((id, i) => (
+            <ReactionChip
+              key={id}
+              kind={id}
+              size={15}
+              ringColor={colors.card}
+              zIndex={icons.length - i}
+              marginLeft={i > 0 ? -4 : 0}
+            />
+          ))}
+        </View>
+        <Text style={styles.summaryCount}>{formatReactionCount(total)}</Text>
+      </Pressable>
+
+      <ReactionDetailsSheet
+        open={open}
+        onClose={() => setOpen(false)}
+        postId={post.id}
+        seedCounts={counts}
+        seedReactors={reactors}
+        seedTotal={total}
+      />
+    </>
+  );
+}
+
+function ReactionDetailsSheet({
+  open,
+  onClose,
+  postId,
+  seedCounts,
+  seedReactors,
+  seedTotal,
+}: {
+  open: boolean;
+  onClose: () => void;
+  postId: string;
+  seedCounts?: FeedPost["reaction_counts"];
+  seedReactors?: Reactor[];
+  seedTotal: number;
+}) {
+  const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const { session } = useSession();
+  const myId = session?.user?.id ?? null;
+
+  const [tab, setTab] = useState<Tab>("all");
+  const [people, setPeople] = useState<Reactor[]>(seedReactors ?? []);
+  const [counts, setCounts] = useState(seedCounts);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const total = Math.max(seedTotal, totalFromCounts(counts));
+
+  useEffect(() => {
+    if (!open) return;
+    setTab("all");
+    setError(null);
+    setPeople(seedReactors ?? []);
+    setCounts(seedCounts);
+
+    if (!/^[0-9a-f-]{36}$/i.test(postId)) return;
+
+    let cancelled = false;
+    setLoading(true);
+    void loadReactionsForPost(postId, myId)
+      .then((r: PostReactions) => {
+        if (cancelled) return;
+        setPeople(r.reactors);
+        setCounts(r.counts);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setError("Couldn’t load reactions");
+        setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, postId, myId, seedCounts, seedReactors]);
+
+  const tabs = useMemo(() => {
+    const list: { id: Tab; label: string; count: number; emoji?: string }[] = [
+      { id: "all", label: "All", count: total },
+    ];
+    for (const id of REACTION_ORDER) {
+      const n = counts?.[id] || 0;
+      if (n > 0) {
+        list.push({
+          id,
+          label: REACTION_LABELS[id],
+          count: n,
+          emoji: META[id]?.emoji,
+        });
+      }
+    }
+    return list;
+  }, [counts, total]);
+
+  const filtered = tab === "all" ? people : people.filter((r) => r.reaction === tab);
+
+  function openProfile(userId: string) {
+    onClose();
+    router.push(profilePath({ id: userId, selfId: myId }) as never);
+  }
+
+  return (
+    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={styles.sheetRoot}>
+        <Pressable style={styles.sheetBackdrop} onPress={onClose} />
+        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+          <View style={styles.handle} />
+          <View style={styles.sheetHead}>
+            <Text style={styles.sheetTitle}>Reactions</Text>
+            <Text style={styles.sheetSub}>{total} total</Text>
+          </View>
+
+          {/* Filter chips */}
+          <View style={styles.tabRow}>
+            {tabs.map((t) => {
+              const on = tab === t.id;
+              return (
+                <Pressable
+                  key={t.id}
+                  onPress={() => setTab(t.id)}
+                  style={[
+                    styles.tabChip,
+                    on && {
+                      backgroundColor:
+                        t.id === "all" ? colors.blueSoft : `${META[t.id as ReactionKind]?.color ?? colors.blue}22`,
+                      borderColor:
+                        t.id === "all" ? colors.blue : META[t.id as ReactionKind]?.color ?? colors.blue,
+                    },
+                  ]}
+                >
+                  {t.emoji ? <Text style={styles.tabEmoji}>{t.emoji}</Text> : null}
+                  <Text
+                    style={[
+                      styles.tabText,
+                      on && {
+                        color:
+                          t.id === "all"
+                            ? colors.blue
+                            : META[t.id as ReactionKind]?.color ?? colors.blue,
+                      },
+                    ]}
+                  >
+                    {t.label} {t.count}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {loading ? (
+            <ActivityIndicator color={colors.blue} style={{ marginVertical: 28 }} />
+          ) : error ? (
+            <Text style={styles.error}>{error}</Text>
+          ) : filtered.length === 0 ? (
+            <Text style={styles.empty}>No one here yet.</Text>
+          ) : (
+            <FlatList
+              data={filtered}
+              keyExtractor={(item) => `${item.userId}-${item.reaction}`}
+              style={styles.list}
+              showsVerticalScrollIndicator={false}
+              renderItem={({ item }) => {
+                const m = META[item.reaction];
+                return (
+                  <Pressable style={styles.person} onPress={() => openProfile(item.userId)}>
+                    <Avatar name={item.name} uri={item.avatarUrl} size={40} />
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.personName} numberOfLines={1}>
+                        {item.name}
+                        {item.userId === myId ? " · You" : ""}
+                      </Text>
+                      <Text style={styles.personMeta} numberOfLines={1}>
+                        {[item.role, item.company].filter(Boolean).join(" · ") ||
+                          REACTION_LABELS[item.reaction]}
+                      </Text>
+                    </View>
+                    <View style={[styles.personReact, { backgroundColor: `${m.color}18` }]}>
+                      <Text style={styles.personReactEmoji}>{m.emoji}</Text>
+                    </View>
+                  </Pressable>
+                );
+              }}
+            />
+          )}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const useStyles = createThemedStyles((c) => ({
+  summaryBtn: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 5,
+    paddingVertical: 2,
+    paddingRight: 4,
+  },
+  chipStack: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+  },
+  summaryCount: {
+    color: c.muted,
+    fontSize: 12,
+    fontWeight: "700" as const,
+    fontVariant: ["tabular-nums"] as ("tabular-nums")[],
+  },
+
+  sheetRoot: { flex: 1, justifyContent: "flex-end" as const },
+  sheetBackdrop: { flex: 1, backgroundColor: c.overlay },
+  sheet: {
+    backgroundColor: c.surface,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    maxHeight: "72%",
+    paddingTop: 8,
+  },
+  handle: {
+    alignSelf: "center" as const,
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: c.hairline,
+    marginBottom: 10,
+  },
+  sheetHead: {
+    paddingHorizontal: 16,
+    marginBottom: 10,
+  },
+  sheetTitle: {
+    fontSize: 17,
+    fontWeight: "800" as const,
+    color: c.text,
+    letterSpacing: -0.3,
+  },
+  sheetSub: {
+    marginTop: 2,
+    fontSize: 12.5,
+    fontWeight: "600" as const,
+    color: c.muted,
+  },
+  tabRow: {
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    gap: 6,
+    paddingHorizontal: 14,
+    marginBottom: 8,
+  },
+  tabChip: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    backgroundColor: c.bg,
+  },
+  tabEmoji: { fontSize: 12 },
+  tabText: {
+    fontSize: 12,
+    fontWeight: "700" as const,
+    color: c.muted,
+  },
+  list: { paddingHorizontal: 8 },
+  person: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: c.border,
+  },
+  personName: {
+    fontSize: 14.5,
+    fontWeight: "800" as const,
+    color: c.text,
+  },
+  personMeta: {
+    marginTop: 2,
+    fontSize: 12,
+    fontWeight: "600" as const,
+    color: c.muted,
+  },
+  personReact: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  personReactEmoji: { fontSize: 16 },
+  empty: {
+    textAlign: "center" as const,
+    color: c.muted,
+    paddingVertical: 28,
+    fontWeight: "600" as const,
+  },
+  error: {
+    textAlign: "center" as const,
+    color: c.danger,
+    paddingVertical: 28,
+    fontWeight: "600" as const,
+  },
+}));
