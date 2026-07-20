@@ -557,8 +557,16 @@ async function doRefetchAll(): Promise<boolean> {
   const sb = supabase;
   if (!sb) return false;
   try {
-    const { data: sess } = await sb.auth.getSession();
-    const userId = sess.session?.user.id ?? null;
+    // Token refresh can throw "Failed to fetch" (offline, or a browser extension
+    // that wraps window.fetch). Don't let that abort the whole refetch — public
+    // content should still load; we just treat the viewer as signed-out.
+    let userId: string | null = null;
+    try {
+      const { data: sess } = await sb.auth.getSession();
+      userId = sess.session?.user.id ?? null;
+    } catch {
+      userId = null;
+    }
 
     // Fetch slices independently — one failing query must NOT wipe communities etc.
     const [
