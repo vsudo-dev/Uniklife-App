@@ -601,7 +601,7 @@ export async function recordLessonView(input: {
     const since = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
     const { data: existing } = await supabase
       .from("lesson_views")
-      .select("id, watched_seconds")
+      .select("id, watched_seconds, completed")
       .eq("user_id", input.userId)
       .eq("lesson_id", input.lessonId)
       .gte("created_at", since)
@@ -614,7 +614,9 @@ export async function recordLessonView(input: {
         .from("lesson_views")
         .update({
           watched_seconds: Math.max(prev, row.watched_seconds),
-          completed: row.completed || false,
+          // Never un-complete: a later partial-progress flush used to write
+          // `false` back over an earlier `true` and lose the completion.
+          completed: row.completed || existing.completed === true,
           updated_at: row.updated_at,
         })
         .eq("id", existing.id);
@@ -694,28 +696,42 @@ export async function fetchLearningLeaderboard(limit = 20): Promise<LearningLead
 }
 
 /** Upsert cloud score so the learning leaderboard stays live. */
-export async function syncLearningScore(input: {
-  userId: string;
+export type MyLearningScore = {
   points: number;
   streak: number;
-  longestStreak?: number;
+  longestStreak: number;
   lessonsCompleted: number;
   coursesCompleted: number;
-}): Promise<boolean> {
-  if (!supabase || !input.userId) return false;
-  const { error } = await supabase.from("learning_scores").upsert(
-    {
-      user_id: input.userId,
-      points: input.points,
-      streak: input.streak,
-      longest_streak: input.longestStreak ?? input.streak,
-      lessons_completed: input.lessonsCompleted,
-      courses_completed: input.coursesCompleted,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id" },
-  );
-  return !error;
+};
+
+/**
+ * Read this learner's authoritative score.
+ *
+ * Points / streak are derived in the database from lesson_views (migration
+ * 0064) and the table is no longer client-writable. Previously the browser
+ * upserted its localStorage values, so a cold browser wrote zeros over real
+ * progress — which is why every row in production was 0 and the leaderboard
+ * never moved.
+ */
+export async function fetchMyLearningScore(
+  userId: string,
+): Promise<MyLearningScore | null> {
+  if (!supabase || !userId) return null;
+  const { data, error } = await supabase
+    .from("learning_scores")
+    .select("points, streak, longest_streak, lessons_completed, courses_completed")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error || !data) return null;
+  const r = data as Record<string, unknown>;
+  const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
+  return {
+    points: n(r.points),
+    streak: n(r.streak),
+    longestStreak: n(r.longest_streak),
+    lessonsCompleted: n(r.lessons_completed),
+    coursesCompleted: n(r.courses_completed),
+  };
 }
 
 export type AdminLmsAnalytics = {

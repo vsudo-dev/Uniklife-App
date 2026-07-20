@@ -1274,7 +1274,8 @@ export function NativeMediaPlayer({
           }}
         >
           <div
-            className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-[var(--color-learn)] to-violet-400 shadow-[0_0_12px_color-mix(in_srgb,var(--color-learn)_55%,transparent)] transition-[width] duration-75 ease-linear"
+            /* Warm ramp — violet fought the new orange-red learn accent. */
+            className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-[var(--color-learn)] to-amber-400 shadow-[0_0_12px_color-mix(in_srgb,var(--color-learn)_55%,transparent)] transition-[width] duration-75 ease-linear"
             style={{ width: `${progress}%` }}
           />
           <div

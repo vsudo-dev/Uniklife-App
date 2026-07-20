@@ -4,12 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import { Flame, Loader2, Medal, Trophy, Zap } from "lucide-react";
 import {
   fetchLearningLeaderboard,
+  fetchMyLearningScore,
   type LearningLeaderEntry,
+  type MyLearningScore,
 } from "@/lib/lms";
 import {
   LMS_STATS_EVENT,
   loadLearningStats,
-  pushLocalScoreToLeaderboard,
   type LearningStats,
 } from "@/lib/learning-gamification";
 import { useStore } from "@/lib/store";
@@ -32,15 +33,30 @@ export function LearningLeaderboard({
   const [rows, setRows] = useState<LearningLeaderEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [local, setLocal] = useState<LearningStats>(() => loadLearningStats());
+  /** DB-derived score for the "You" strip — matches the ranked rows exactly. */
+  const [myScore, setMyScore] = useState<MyLearningScore | null>(null);
+  const me = {
+    points: myScore?.points ?? local.points,
+    streak: myScore?.streak ?? local.streak,
+    lessonsCompleted: myScore?.lessonsCompleted ?? local.lessonsCompleted,
+  };
 
   const reload = useCallback(async () => {
-    setLocal(loadLearningStats());
-    // Push latest local points so this user appears with correct score
-    pushLocalScoreToLeaderboard();
-    const list = await fetchLearningLeaderboard(limit);
-    setRows(list);
-    setLoading(false);
-  }, [limit]);
+    try {
+      setLocal(loadLearningStats());
+      // Scores are derived server-side, so we only read. (The old code fired an
+      // unawaited upsert of localStorage here and then raced this SELECT — the
+      // board showed stale values, or zeros from a cold browser.)
+      const [list, mine] = await Promise.all([
+        fetchLearningLeaderboard(limit),
+        authUser?.id ? fetchMyLearningScore(authUser.id) : Promise.resolve(null),
+      ]);
+      setRows(list);
+      setMyScore(mine);
+    } finally {
+      setLoading(false); // never strand the spinner on a rejected fetch
+    }
+  }, [limit, authUser?.id]);
 
   useEffect(() => {
     void reload();
@@ -94,14 +110,14 @@ export function LearningLeaderboard({
         <div className="min-w-0 flex-1">
           <p className="text-[10px] font-bold tracking-wide text-ink-3 uppercase">You</p>
           <p className="text-[13px] font-extrabold tabular-nums text-ink">
-            {meRank ? `#${meRank.rank}` : "—"} · {local.points} pts
+            {meRank ? `#${meRank.rank}` : "—"} · {me.points} pts
           </p>
         </div>
         <span className="inline-flex items-center gap-1 rounded-full bg-learn/10 px-2 py-0.5 text-[11px] font-bold text-learn">
-          <Flame className="size-3" /> {local.streak}d
+          <Flame className="size-3" /> {me.streak}d
         </span>
         <span className="inline-flex items-center gap-1 rounded-full bg-learn/10 px-2 py-0.5 text-[11px] font-bold text-learn">
-          <Zap className="size-3" /> {local.lessonsCompleted} lessons
+          <Zap className="size-3" /> {me.lessonsCompleted} lessons
         </span>
       </div>
 

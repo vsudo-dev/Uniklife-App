@@ -22,16 +22,17 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { LearningLeaderboard } from "@/components/learning/learning-leaderboard";
 import {
   enrollInCourse,
+  fetchMyLearningScore,
   fetchPublishedCourses,
   fetchUserEnrollments,
   toStoreCourse,
   type LmsCourse,
+  type MyLearningScore,
 } from "@/lib/lms";
 import {
   LMS_STATS_EVENT,
   learningPointsBreakdown,
   loadLearningStats,
-  pushLocalScoreToLeaderboard,
   type LearningStats,
 } from "@/lib/learning-gamification";
 import {
@@ -59,11 +60,21 @@ export function LearningScreen() {
   const [enrolledIds, setEnrolledIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<LearningStats>(() => loadLearningStats());
+  /** Authoritative, DB-derived score; local stats are only a pre-hydration hint. */
+  const [serverScore, setServerScore] = useState<MyLearningScore | null>(null);
   const [progressMap, setProgressMap] = useState<Record<string, CourseProgressSummary>>({});
   const [tab, setTab] = useState<HubTab>("home");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<string>("All");
   const pts = learningPointsBreakdown();
+
+  /* Show the server score once it lands; fall back to local so the numbers
+     aren't blank on first paint. */
+  const shown = {
+    streak: serverScore?.streak ?? stats.streak,
+    points: serverScore?.points ?? stats.points,
+    lessonsCompleted: serverScore?.lessonsCompleted ?? stats.lessonsCompleted,
+  };
 
   const refreshLocal = () => {
     setStats(loadLearningStats());
@@ -74,18 +85,29 @@ export function LearningScreen() {
     let cancelled = false;
     async function load() {
       setLoading(true);
-      refreshLocal();
-      pushLocalScoreToLeaderboard();
-      const list = await fetchPublishedCourses();
-      if (cancelled) return;
-      setCourses(list);
-      if (authUser?.id) {
-        const ids = await fetchUserEnrollments(authUser.id);
-        if (!cancelled) setEnrolledIds(ids);
-      } else setEnrolledIds([]);
-      if (!cancelled) {
-        setProgressMap(loadAllCourseProgressMap(authUser?.id));
-        setLoading(false);
+      try {
+        refreshLocal();
+        const list = await fetchPublishedCourses();
+        if (cancelled) return;
+        setCourses(list);
+        if (authUser?.id) {
+          // Server score is authoritative (derived from lesson_views).
+          const [ids, score] = await Promise.all([
+            fetchUserEnrollments(authUser.id),
+            fetchMyLearningScore(authUser.id),
+          ]);
+          if (cancelled) return;
+          setEnrolledIds(ids);
+          setServerScore(score);
+        } else {
+          setEnrolledIds([]);
+          setServerScore(null);
+        }
+        if (!cancelled) setProgressMap(loadAllCourseProgressMap(authUser?.id));
+      } finally {
+        // Without this the hub sat on "Loading Learning…" forever if any
+        // fetch rejected.
+        if (!cancelled) setLoading(false);
       }
     }
     void load();
@@ -97,15 +119,19 @@ export function LearningScreen() {
 
   // Live updates when lessons complete / watch progress changes / tab focus
   useEffect(() => {
+    const pullScore = () => {
+      if (!authUser?.id) return;
+      void fetchMyLearningScore(authUser.id).then((s) => s && setServerScore(s));
+    };
     const onStats = () => {
       setStats(loadLearningStats());
-      pushLocalScoreToLeaderboard();
+      pullScore(); // completion just wrote lesson_views → score recomputed
     };
     const onProg = () => setProgressMap(loadAllCourseProgressMap(authUser?.id));
     const onVis = () => {
       if (document.visibilityState === "visible") {
         refreshLocal();
-        pushLocalScoreToLeaderboard();
+        pullScore();
       }
     };
     window.addEventListener(LMS_STATS_EVENT, onStats);
@@ -260,10 +286,10 @@ export function LearningScreen() {
           <div className="flex shrink-0 items-center gap-2">
             <div className="hidden items-center gap-1.5 rounded-full border border-learn/20 bg-learn/[0.06] px-2.5 py-1 text-[11px] font-bold text-learn sm:inline-flex">
               <Flame className="size-3.5 text-learn" />
-              {stats.streak}d
+              {shown.streak}d
               <span className="text-learn/30">·</span>
               <Zap className="size-3.5" />
-              {stats.points} pts
+              {shown.points} pts
             </div>
           </div>
         </div>
@@ -537,19 +563,19 @@ export function LearningScreen() {
                 icon={Flame}
                 iconCls="text-learn bg-learn/10"
                 label="Streak"
-                value={`${stats.streak}d`}
+                value={`${shown.streak}d`}
               />
               <MiniStat
                 icon={Zap}
                 iconCls="text-learn bg-learn/10"
                 label="Points"
-                value={String(stats.points)}
+                value={String(shown.points)}
               />
               <MiniStat
                 icon={CheckCircle2}
                 iconCls="text-learn bg-learn/10"
                 label="Lessons"
-                value={String(stats.lessonsCompleted)}
+                value={String(shown.lessonsCompleted)}
               />
               <MiniStat
                 icon={GraduationCap}

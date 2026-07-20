@@ -68,7 +68,10 @@
 --------------------------------------------------------------------------- */
 @theme {
   --color-market: #f59e0b;
-  --color-learn: #4f46e5;
+  /* Learning — TagMango-style orange-red. Chosen for balanced contrast in both
+     themes (~4.4:1 on the light shell, ~4.3:1 on the dark card); the previous
+     indigo dropped to ~3.0:1 on dark. One token drives the whole module. */
+  --color-learn: #dc3f1c;
   --color-ai: #7c3aed;
   --color-community: #10b981;
   /* Events â€” teal (professional summit/calendar; distinct from brand & learn) */

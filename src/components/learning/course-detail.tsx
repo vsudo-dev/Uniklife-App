@@ -44,7 +44,6 @@ import {
   awardCourseComplete,
   awardLessonComplete,
   loadLearningStats,
-  pushLocalScoreToLeaderboard,
 } from "@/lib/learning-gamification";
 import { toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -143,10 +142,13 @@ export function CourseDetail({
         flat.map((l) => l.id),
         completedIds,
       );
-      pushLocalScoreToLeaderboard();
     }
     setLoading(false);
-  }, [slugOrId, initialShell.title, authUser?.id, enrolledMap]);
+    // `enrolledMap` is a store object whose identity changes on any enroll
+    // toggle; including it re-ran load() mid-video and snapped the learner
+    // back to lesson 1.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slugOrId, initialShell.title, authUser?.id]);
 
   useEffect(() => {
     void load();
@@ -213,6 +215,15 @@ export function CourseDetail({
       return;
     }
     setDone((d) => new Set(d).add(active.id));
+    // Points/streak are derived from lesson_views, so stamp completion there
+    // immediately — otherwise the score only moved on the next 90s flush.
+    await recordLessonView({
+      userId: authUser.id,
+      lessonId: active.id,
+      courseId: tree.id,
+      watchedSeconds: Math.floor(playhead),
+      completed: true,
+    });
     const { gained, isNew, stats } = awardLessonComplete(active.id);
     if (isNew && gained > 0) {
       setPointsFlash(`+${gained} pts`);

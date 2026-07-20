@@ -56,6 +56,13 @@ export function loadLearningStats(): LearningStats {
       else lessons += 1;
     }
     const pointsFromMap = lessons * LESSON_POINTS + courses * COURSE_POINTS;
+    // A streak only survives if the last active day was today or yesterday.
+    // Without this the last value was shown forever, so a long-broken streak
+    // still read "12d".
+    const yest = new Date();
+    yest.setDate(yest.getDate() - 1);
+    const alive =
+      parsed.lastActiveDay === dayKey() || parsed.lastActiveDay === dayKey(yest);
     return {
       ...empty(),
       ...parsed,
@@ -63,6 +70,7 @@ export function loadLearningStats(): LearningStats {
       lessonsCompleted: Math.max(parsed.lessonsCompleted ?? 0, lessons),
       coursesCompleted: Math.max(parsed.coursesCompleted ?? 0, courses),
       points: Math.max(parsed.points ?? 0, pointsFromMap),
+      streak: alive ? (parsed.streak ?? 0) : 0,
     };
   } catch {
     return empty();
@@ -103,8 +111,11 @@ export function awardLessonComplete(lessonId: string): {
   let stats = loadLearningStats();
   const today = dayKey();
   if (stats.completedLessons[lessonId]) {
-    // Still refresh cloud so leaderboard matches local
-    void syncScoreToCloud(stats);
+    // Already-finished lesson still counts as activity for TODAY — the streak
+    // used to early-return here, so a daily learner revisiting finished
+    // lessons never advanced it.
+    stats = bumpStreak(stats, today);
+    save(stats);
     return { stats, gained: 0, isNew: false };
   }
   stats = bumpStreak(stats, today);
@@ -115,7 +126,6 @@ export function awardLessonComplete(lessonId: string): {
     completedLessons: { ...stats.completedLessons, [lessonId]: today },
   };
   save(stats);
-  void syncScoreToCloud(stats);
   return { stats, gained: LESSON_POINTS, isNew: true };
 }
 
@@ -127,7 +137,8 @@ export function awardCourseComplete(courseId: string): {
   let stats = loadLearningStats();
   const flag = `course:${courseId}`;
   if (stats.completedLessons[flag]) {
-    void syncScoreToCloud(stats);
+    stats = bumpStreak(stats, dayKey());
+    save(stats);
     return { stats, gained: 0 };
   }
   const today = dayKey();
@@ -139,7 +150,6 @@ export function awardCourseComplete(courseId: string): {
     completedLessons: { ...stats.completedLessons, [flag]: today },
   };
   save(stats);
-  void syncScoreToCloud(stats);
   return { stats, gained: COURSE_POINTS };
 }
 
@@ -150,30 +160,20 @@ export function learningPointsBreakdown() {
   };
 }
 
-/** Push local learning stats to cloud leaderboard (learning page only). */
-export async function syncScoreToCloud(stats?: LearningStats): Promise<boolean> {
-  const s = stats ?? loadLearningStats();
-  try {
-    const { supabase } = await import("@/lib/supabase/client");
-    if (!supabase) return false;
-    const { data } = await supabase.auth.getUser();
-    const uid = data.user?.id;
-    if (!uid) return false;
-    const { syncLearningScore } = await import("@/lib/lms");
-    return await syncLearningScore({
-      userId: uid,
-      points: s.points,
-      streak: s.streak,
-      longestStreak: s.longestStreak,
-      lessonsCompleted: s.lessonsCompleted,
-      coursesCompleted: s.coursesCompleted,
-    });
-  } catch {
-    return false;
-  }
+/**
+ * No-ops, kept so existing call sites stay valid.
+ *
+ * Points and streak are now derived in the database from lesson_views
+ * (migration 0064) and learning_scores is no longer client-writable. Pushing
+ * localStorage up here is what zeroed every learner's row: these ran on mount
+ * unconditionally, so a cold browser wrote points=0/streak=0 over real
+ * progress, and the leaderboard SELECT then raced the unawaited write.
+ * Progress reaches the server through recordLessonView / markLessonComplete.
+ */
+export async function syncScoreToCloud(): Promise<boolean> {
+  return true;
 }
 
-/** Force-push local score (call when Learning hub mounts). */
 export function pushLocalScoreToLeaderboard() {
-  void syncScoreToCloud();
+  /* server-derived — nothing to push */
 }
