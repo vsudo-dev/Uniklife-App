@@ -28,6 +28,8 @@ import {
   applySessionBusiness,
   applySessionProfile,
   clearSessionIdentity,
+  noticeCutoffIso,
+  purgeExpiredNoticesRemote,
   setAuthUser,
   setCurrency,
   setLocale,
@@ -66,7 +68,7 @@ const INITIAL_LIMITS = {
   rfqs: 40,
   posts: 20,
   profiles: 24,
-  notifications: 30,
+  notifications: 50,
   comments: 80,
 } as const;
 
@@ -303,6 +305,7 @@ function mapEvents(rows: Row[]): EventItem[] {
           ? (r.admin_status as EventItem["adminStatus"])
           : "active",
       adminNote: s(r.admin_note) || undefined,
+      communityId: s(r.community_id) || undefined,
     };
   });
 }
@@ -629,14 +632,19 @@ async function doRefetchAll(): Promise<boolean> {
         return q;
       })(),
       userId
-        ? sb
-            .from("notifications")
-            .select(
-              "*, actor:profiles!notifications_actor_id_fkey(id, name, handle)",
-            )
-            .eq("user_id", userId)
-            .order("created_at", { ascending: false })
-            .limit(INITIAL_LIMITS.notifications)
+        ? (async () => {
+            // Drop >15-day rows first so the inbox never rehydrates stale alerts
+            await purgeExpiredNoticesRemote();
+            return sb
+              .from("notifications")
+              .select(
+                "*, actor:profiles!notifications_actor_id_fkey(id, name, handle)",
+              )
+              .eq("user_id", userId)
+              .gte("created_at", noticeCutoffIso())
+              .order("created_at", { ascending: false })
+              .limit(INITIAL_LIMITS.notifications);
+          })()
         : Promise.resolve({ data: [] as Row[], error: null }),
       sb.from("system_settings").select("value").eq("key", "feed_promo").maybeSingle(),
     ]);

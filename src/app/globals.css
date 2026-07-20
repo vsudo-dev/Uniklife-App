@@ -977,6 +977,67 @@ html.ub-standalone .ub-bottom-nav {
   background: var(--msg-rail-bg);
 }
 
+/* Voice note recording bars (composer) */
+@keyframes ub-voice-bar {
+  from {
+    height: 22%;
+    opacity: 0.55;
+  }
+  to {
+    height: 100%;
+    opacity: 1;
+  }
+}
+
+/* Composer input — light, borderless chat field (overrides .input weight) */
+.ub-msg-compose-input,
+.ub-msg-compose-input:focus,
+.ub-msg-compose-input:focus-visible {
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+  background: transparent;
+  min-height: 0;
+  border-radius: 0;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  padding-left: 0;
+  padding-right: 0;
+  resize: none;
+  line-height: 1.4;
+  font-size: 0.9375rem;
+  font-weight: 450;
+  letter-spacing: -0.011em;
+}
+.ub-msg-compose-input::placeholder {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+/* Soft message bubble surfaces — no hard chrome rings */
+.ub-msg-bubble-mine {
+  background: var(--brand);
+  color: #fff;
+  border-radius: 18px 18px 5px 18px;
+}
+.ub-msg-bubble-them {
+  background: color-mix(in srgb, var(--card-2) 92%, var(--ink) 2%);
+  color: var(--ink);
+  border-radius: 18px 18px 18px 5px;
+}
+[data-theme="dark"] .ub-msg-bubble-them {
+  background: color-mix(in srgb, var(--card-2) 100%, #fff 2%);
+}
+.ub-msg-biz {
+  border: none;
+  background: var(--card-2);
+  box-shadow: none;
+  border-radius: 16px 16px 16px 6px;
+}
+.ub-msg-biz-mine {
+  border-radius: 16px 16px 6px 16px;
+}
+
 /* ---------------------------------------------------------------------------
    Leaderboard â€” Framer/Figma motion craft
 --------------------------------------------------------------------------- */

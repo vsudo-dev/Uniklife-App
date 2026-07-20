@@ -91,6 +91,7 @@ const PRODUCT_IMAGE_MAX = 4;
 export function ComposerModal() {
   const open = useStore((s) => s.composer.open);
   const type = useStore((s) => s.composer.type);
+  const prefillCommunityId = useStore((s) => s.composer.communityId);
   const authUser = useStore((s) => s.authUser);
   const profile = useStore((s) => s.userProfile);
   const communities = useStore((s) => s.communities);
@@ -119,6 +120,8 @@ export function ComposerModal() {
   const [price, setPrice] = useState("");
   const [capacity, setCapacity] = useState("");
   const [about, setAbout] = useState("");
+  /** Optional community this event is posted into ("" = public event). */
+  const [eventCommunityId, setEventCommunityId] = useState("");
   const [unit, setUnit] = useState("");
   const [moq, setMoq] = useState("");
 
@@ -144,6 +147,8 @@ export function ComposerModal() {
     if (open) {
       setCurrent(type);
       setEventStep(0);
+      // Opened from a community page — preselect it for community events.
+      setEventCommunityId(type === "event" ? (prefillCommunityId ?? "") : "");
       if (type === "community") setCommunityMode("post");
       // Prefill requirement fields so marketplace RFQs never post half-empty
       if (type === "requirement") {
@@ -152,7 +157,7 @@ export function ComposerModal() {
         setDeadline((d) => d || "7 days left");
       }
     }
-  }, [open, type, profile.city]);
+  }, [open, type, profile.city, prefillCommunityId]);
 
   const clearMedia = useCallback(() => {
     revokeDrafts(media);
@@ -180,6 +185,7 @@ export function ComposerModal() {
     setPrice("");
     setCapacity("");
     setAbout("");
+    setEventCommunityId("");
     setUnit("");
     setMoq("");
     setCommunityMode("post");
@@ -302,6 +308,7 @@ export function ComposerModal() {
         price: current === "event" || current === "product" ? price : undefined,
         capacity,
         about,
+        eventCommunityId: current === "event" ? eventCommunityId || undefined : undefined,
         unit,
         moq,
         name: communityMode === "create" ? commName : undefined,
@@ -598,6 +605,9 @@ export function ComposerModal() {
             setCapacity={setCapacity}
             about={about}
             setAbout={setAbout}
+            joinedCommunities={joinedCommunities}
+            eventCommunityId={eventCommunityId}
+            setEventCommunityId={setEventCommunityId}
           />
         );
 
@@ -1126,11 +1136,16 @@ function EventWizard(props: {
   setCapacity: (v: string) => void;
   about: string;
   setAbout: (v: string) => void;
+  /** Communities the author belongs to — an event can be posted into one. */
+  joinedCommunities: { id: string; name: string }[];
+  eventCommunityId: string;
+  setEventCommunityId: (v: string) => void;
 }) {
   const {
     step, title, setTitle, category, setCategory, mode, setMode,
     date, setDate, time, setTime, city, setCity, venue, setVenue,
     price, setPrice, capacity, setCapacity, about, setAbout,
+    joinedCommunities, eventCommunityId, setEventCommunityId,
   } = props;
 
   const steps = ["Basics", "When & where", "Details"];
@@ -1188,6 +1203,23 @@ function EventWizard(props: {
               ))}
             </select>
           </Field>
+          {joinedCommunities.length > 0 && (
+            <Field
+              label="Post to community"
+              hint="Optional — members see it on the community's Events tab"
+            >
+              <select
+                className="input"
+                value={eventCommunityId}
+                onChange={(e) => setEventCommunityId(e.target.value)}
+              >
+                <option value="">Everyone (public event)</option>
+                {joinedCommunities.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </Field>
+          )}
         </div>
       )}
 

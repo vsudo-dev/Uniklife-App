@@ -6,6 +6,7 @@ import {
   CalendarClock,
   Contact,
   FileText,
+  Loader2,
   MapPin,
   Mic,
   Package,
@@ -13,10 +14,10 @@ import {
   Receipt,
   Send,
   Smile,
-  Square,
-  X,
+  Trash2,
 } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
+import { RecordingWave } from "@/components/messages/voice-note";
 import {
   selectConversation,
   sendBusinessCard,
@@ -46,6 +47,10 @@ const EMOJI_PACK = [
   "📦", "💼", "📈", "💬", "📞", "📍", "🧾", "📎", "🗓️", "🚀",
 ];
 
+/**
+ * Light composer bar — soft pill field, ghost actions, mic↔send swap.
+ * Recording replaces the field with a live waveform + cancel / send.
+ */
 export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
   const [draft, setDraft] = useState("");
   const [attach, setAttach] = useState(false);
@@ -54,7 +59,6 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
   const [recSecs, setRecSecs] = useState(0);
   const [uploadingAudio, setUploadingAudio] = useState(false);
   const taRef = useRef<HTMLTextAreaElement>(null);
-  /** Wraps the emoji trigger + panel so an outside click can dismiss it. */
   const emojiWrapRef = useRef<HTMLDivElement>(null);
   const mediaRec = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
@@ -68,8 +72,6 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
     };
   }, []);
 
-  // Dismiss the emoji picker on outside click / Escape — it previously stayed
-  // open until you picked an emoji and overlaid the thread.
   useEffect(() => {
     if (!emojiOpen) return;
     function onPointerDown(e: PointerEvent) {
@@ -89,18 +91,12 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
     };
   }, [emojiOpen]);
 
-  /**
-   * Grow the textarea with its content up to the CSS max-height, then let it
-   * scroll. rows={1} alone never expands, so multi-line drafts were stuck in a
-   * one-line box.
-   */
   function autoGrow(el: HTMLTextAreaElement) {
     el.style.height = "auto";
     const max = parseFloat(getComputedStyle(el).maxHeight) || 112;
     el.style.height = `${Math.min(el.scrollHeight, max)}px`;
   }
 
-  /** Reset to a single row after the draft is cleared (send / emoji insert). */
   function resetGrow() {
     const el = taRef.current;
     if (!el) return;
@@ -151,6 +147,7 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
       rec.start(200);
       setRecording(true);
       setRecSecs(0);
+      setEmojiOpen(false);
       if (timer.current) window.clearInterval(timer.current);
       timer.current = window.setInterval(() => setRecSecs((s) => s + 1), 1000);
     } catch {
@@ -169,6 +166,7 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
       mediaRec.current?.stream.getTracks().forEach((t) => t.stop());
       mediaRec.current = null;
       chunks.current = [];
+      setRecSecs(0);
       return;
     }
     mediaRec.current?.stop();
@@ -180,10 +178,12 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
     mediaRec.current = null;
     if (blob.size < 800) {
       toast("Recording too short", "info");
+      setRecSecs(0);
       return;
     }
     if (!authUser?.id) {
       toast("Sign in to send voice notes", "info");
+      setRecSecs(0);
       return;
     }
     setUploadingAudio(true);
@@ -191,6 +191,7 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
     setUploadingAudio(false);
     if (res.error || !res.url) {
       toast(res.error || "Could not upload voice note", "danger");
+      setRecSecs(0);
       return;
     }
     sendMessage("Voice message", convId, {
@@ -201,151 +202,180 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
   }
 
   const canSend = !!draft.trim() && !recording && !uploadingAudio;
+  const showMic = !compact && !canSend && !recording;
 
   return (
     <>
       <div
         className={cn(
-          "relative flex shrink-0 items-end gap-1.5 border-t border-line/80 bg-card/90 p-2.5 backdrop-blur-xl sm:gap-2 sm:p-3",
+          "relative flex shrink-0 items-end gap-1.5 px-2.5 pb-2.5 pt-2 sm:gap-2 sm:px-3 sm:pb-3",
+          /* Hairline only — no heavy card bar / double border stack */
+          "border-t border-line/40 bg-card/80 backdrop-blur-xl",
           className,
         )}
       >
-        <button
-          type="button"
-          onClick={() => {
-            setAttach(true);
-            setEmojiOpen(false);
-          }}
-          className={cn(
-            "flex size-10 shrink-0 items-center justify-center rounded-[12px]",
-            "text-ink-2 transition hover:bg-card-2 hover:text-ink",
-          )}
-          aria-label="Attach business content"
-          disabled={recording}
-        >
-          <Paperclip className="size-[18px]" strokeWidth={1.9} />
-        </button>
-
-        <div className="relative min-w-0 flex-1">
-          {recording ? (
-            <div className="flex min-h-10 items-center gap-2 rounded-[14px] border border-danger/30 bg-danger/5 px-3 py-2.5">
-              <span className="size-2 animate-pulse rounded-full bg-danger" />
-              <span className="text-[13px] font-bold text-danger">
-                Recording {Math.floor(recSecs / 60)}:
-                {String(recSecs % 60).padStart(2, "0")}
-              </span>
-              <button
-                type="button"
-                onClick={() => stopRecording(true)}
-                className="ml-auto rounded-lg p-1 text-ink-3 hover:bg-card-2"
-                aria-label="Cancel recording"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-          ) : (
-            <textarea
-              ref={taRef}
-              rows={1}
-              className={cn(
-                "input max-h-28 min-h-10 w-full resize-none rounded-[14px] border-line bg-card-2/50 py-2.5 pr-10 text-[14px] leading-snug shadow-soft",
-                /* ink-2, not ink-3: ink-3 placeholder measured ~2.4:1 on this
-                   surface (light) — under the 4.5:1 bar. Scoped here so the
-                   global tertiary-ink token is unchanged. */
-                /* `!` needed: globals' `textarea.input::placeholder` rule out-
-                   specifies the utility and pins ink-3 (~2.4:1 contrast). */
-                "placeholder:text-ink-2! focus:bg-card",
-                compact && "min-h-9 rounded-[12px] py-2 text-[13px]",
-              )}
-              placeholder="Write a message…"
-              value={draft}
-              autoFocus={autoFocus}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                autoGrow(e.currentTarget);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  send();
-                }
-              }}
-            />
-          )}
-          <div ref={emojiWrapRef}>
-          {!recording ? (
+        {recording || uploadingAudio ? (
+          /* ── Recording / uploading strip ───────────────────────────── */
+          <div className="flex min-h-11 w-full items-center gap-2.5 rounded-[22px] bg-danger/[0.07] px-2.5 py-1.5 dark:bg-danger/10">
             <button
               type="button"
-              onClick={() => setEmojiOpen((v) => !v)}
-              className={cn(
-                "absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1 transition hover:bg-card-2",
-                emojiOpen ? "text-brand" : "text-ink-3 hover:text-ink",
-              )}
-              aria-label="Emoji"
-              aria-expanded={emojiOpen}
+              onClick={() => stopRecording(true)}
+              disabled={uploadingAudio}
+              className="flex size-9 shrink-0 items-center justify-center rounded-full text-danger transition hover:bg-danger/10 disabled:opacity-40"
+              aria-label="Cancel recording"
             >
-              <Smile className="size-4" strokeWidth={1.9} />
+              <Trash2 className="size-4" strokeWidth={1.9} />
             </button>
-          ) : null}
 
-          {emojiOpen ? (
-            <div className="absolute right-0 bottom-[calc(100%+6px)] z-30 w-[min(100vw-2rem,17rem)] rounded-2xl border border-line bg-card p-2 shadow-lift">
-              <div className="grid grid-cols-8 gap-0.5">
-                {EMOJI_PACK.map((em) => (
-                  <button
-                    key={em}
-                    type="button"
-                    className="flex size-8 items-center justify-center rounded-lg text-lg transition hover:bg-card-2"
-                    onClick={() => insertEmoji(em)}
-                  >
-                    {em}
-                  </button>
-                ))}
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <span className="size-2 shrink-0 animate-pulse rounded-full bg-danger" />
+              {uploadingAudio ? (
+                <span className="flex items-center gap-2 text-[13px] font-semibold text-ink-2">
+                  <Loader2 className="size-3.5 animate-spin" />
+                  Sending voice…
+                </span>
+              ) : (
+                <>
+                  <RecordingWave className="min-w-0 flex-1" />
+                  <span className="shrink-0 text-[13px] font-bold tabular-nums tracking-tight text-danger">
+                    {Math.floor(recSecs / 60)}:
+                    {String(recSecs % 60).padStart(2, "0")}
+                  </span>
+                </>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => stopRecording(false)}
+              disabled={uploadingAudio}
+              className={cn(
+                "flex size-10 shrink-0 items-center justify-center rounded-full text-white transition active:scale-[0.96]",
+                "bg-brand hover:brightness-110 disabled:opacity-50",
+              )}
+              aria-label="Send voice note"
+            >
+              {uploadingAudio ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Send className="size-4" strokeWidth={2.2} />
+              )}
+            </button>
+          </div>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setAttach(true);
+                setEmojiOpen(false);
+              }}
+              className={cn(
+                "mb-0.5 flex size-9 shrink-0 items-center justify-center rounded-full",
+                "text-ink-2 transition hover:bg-card-2 hover:text-ink",
+                compact && "size-8",
+              )}
+              aria-label="Attach business content"
+            >
+              <Paperclip className="size-[18px]" strokeWidth={1.75} />
+            </button>
+
+            {/* Soft pill field — no nested border + shadow */}
+            <div
+              className={cn(
+                "relative flex min-w-0 flex-1 items-end gap-0.5 rounded-[22px] bg-card-2/80 px-3",
+                "dark:bg-card-2/90",
+                compact && "rounded-[18px] px-2.5",
+              )}
+            >
+              <textarea
+                ref={taRef}
+                rows={1}
+                className={cn(
+                  "ub-msg-compose-input max-h-28 min-h-[2.25rem] w-full flex-1",
+                  compact && "min-h-8 text-[13px]",
+                )}
+                placeholder="Message"
+                value={draft}
+                autoFocus={autoFocus}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  autoGrow(e.currentTarget);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    send();
+                  }
+                }}
+              />
+
+              <div ref={emojiWrapRef} className="relative shrink-0 self-center">
+                <button
+                  type="button"
+                  onClick={() => setEmojiOpen((v) => !v)}
+                  className={cn(
+                    "mb-0.5 flex size-8 items-center justify-center rounded-full transition",
+                    emojiOpen
+                      ? "bg-brand/10 text-brand"
+                      : "text-ink-3 hover:bg-black/5 hover:text-ink dark:hover:bg-white/8",
+                  )}
+                  aria-label="Emoji"
+                  aria-expanded={emojiOpen}
+                >
+                  <Smile className="size-4" strokeWidth={1.8} />
+                </button>
+
+                {emojiOpen ? (
+                  <div className="absolute right-0 bottom-[calc(100%+8px)] z-30 w-[min(100vw-2rem,17rem)] rounded-2xl border border-line/60 bg-card p-2 shadow-lift">
+                    <div className="grid grid-cols-8 gap-0.5">
+                      {EMOJI_PACK.map((em) => (
+                        <button
+                          key={em}
+                          type="button"
+                          className="flex size-8 items-center justify-center rounded-lg text-lg transition hover:bg-card-2"
+                          onClick={() => insertEmoji(em)}
+                        >
+                          {em}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
               </div>
             </div>
-          ) : null}
-          </div>
-        </div>
 
-        {!compact && !canSend ? (
-          <button
-            type="button"
-            onClick={() =>
-              recording ? stopRecording(false) : void startRecording()
-            }
-            disabled={uploadingAudio}
-            className={cn(
-              "flex size-10 shrink-0 items-center justify-center rounded-[12px] transition",
-              recording
-                ? "bg-danger text-white"
-                : "text-ink-2 hover:bg-card-2 hover:text-ink",
-              uploadingAudio && "opacity-50",
-            )}
-            aria-label={recording ? "Stop and send voice note" : "Voice note"}
-          >
-            {recording ? (
-              <Square className="size-3.5 fill-current" />
+            {showMic ? (
+              <button
+                type="button"
+                onClick={() => void startRecording()}
+                className={cn(
+                  "mb-0.5 flex size-10 shrink-0 items-center justify-center rounded-full transition",
+                  "text-ink-2 hover:bg-card-2 hover:text-ink active:scale-[0.96]",
+                )}
+                aria-label="Voice note"
+              >
+                <Mic className="size-[19px]" strokeWidth={1.85} />
+              </button>
             ) : (
-              <Mic className="size-[18px]" strokeWidth={1.9} />
+              <button
+                type="button"
+                onClick={send}
+                disabled={!canSend}
+                className={cn(
+                  "mb-0.5 flex size-10 shrink-0 items-center justify-center rounded-full text-white transition-all duration-150",
+                  "active:scale-[0.96] disabled:opacity-35",
+                  canSend
+                    ? "bg-brand hover:brightness-110"
+                    : "bg-brand/45",
+                )}
+                aria-label="Send"
+              >
+                <Send className="size-4" strokeWidth={2.2} />
+              </button>
             )}
-          </button>
-        ) : null}
-
-        <button
-          type="button"
-          onClick={send}
-          disabled={!canSend}
-          className={cn(
-            "flex size-10 shrink-0 items-center justify-center rounded-[12px] text-white transition-all duration-150",
-            "disabled:opacity-40",
-            canSend
-              ? "bg-gradient-to-br from-msg to-brand shadow-glow hover:brightness-110 active:scale-[0.96]"
-              : "bg-msg/70",
-          )}
-          aria-label="Send"
-        >
-          <Send className="size-4" strokeWidth={2.2} />
-        </button>
+          </>
+        )}
       </div>
 
       <AttachMenu
@@ -489,7 +519,6 @@ function AttachMenu({
               key={a.label}
               type="button"
               onClick={() => {
-                // Guard double-tap — attach once only
                 if (busy.current) return;
                 busy.current = true;
                 selectConversation(convId);
@@ -500,8 +529,8 @@ function AttachMenu({
                 }, 600);
               }}
               className={cn(
-                "flex items-center gap-3 rounded-[14px] border border-line bg-card p-3 text-left",
-                "shadow-soft transition hover:border-line-strong hover:bg-card-2/60",
+                "flex items-center gap-3 rounded-[14px] bg-card-2/70 p-3 text-left",
+                "transition hover:bg-card-2",
               )}
             >
               <span

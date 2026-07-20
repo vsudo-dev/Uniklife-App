@@ -73,7 +73,7 @@ export function MessagesScreen() {
       {/* ── Column 1: conversations ───────────────────────────────────── */}
       <div
         className={cn(
-          "flex w-full min-w-0 flex-col border-r border-line/80 lg:w-[min(340px,34%)] lg:max-w-[360px] lg:shrink-0",
+          "flex w-full min-w-0 flex-col border-r border-line/40 lg:w-[min(340px,34%)] lg:max-w-[360px] lg:shrink-0",
           mobileChat ? "hidden lg:flex" : "flex",
         )}
       >

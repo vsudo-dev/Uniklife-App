@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Bookmark,
+  CalendarPlus,
   CheckCircle2,
   Crown,
   Hash,
@@ -34,6 +35,7 @@ import { Field, Modal } from "@/components/ui/modal";
 import { PhotoSlot } from "@/components/media/photo-slot";
 import { StatTile } from "@/components/ui/stat-tile";
 import { Tabs } from "@/components/ui/tabs";
+import { EventCard } from "@/components/events/event-card";
 import { PostCard } from "@/components/feed/post-card";
 import { ShareSheet } from "@/components/feed/share-sheet";
 import { confirmDialog } from "@/lib/confirm";
@@ -112,6 +114,12 @@ export function CommunityProfile({ community: initial }: { community: Community 
   const [loadingMembers, setLoadingMembers] = useState(true);
 
   const isUuid = /^[0-9a-f-]{36}$/i.test(community.id);
+  /** Events posted into this community (community-scoped events). */
+  const allEvents = useStore((s) => s.events);
+  const communityEvents = useMemo(
+    () => allEvents.filter((e) => e.communityId === community.id),
+    [allEvents, community.id],
+  );
   const isMember = joined || members.some((m) => m.userId === authUser?.id);
   const isOwner =
     !!authUser?.id &&
@@ -460,6 +468,18 @@ export function CommunityProfile({ community: initial }: { community: Community 
                 isUuid={isUuid}
                 myId={authUser?.id ?? null}
                 canPost={isMember || isOwner}
+              />
+            ),
+          },
+          {
+            id: "events",
+            label: "Events",
+            badge: communityEvents.length || undefined,
+            content: (
+              <CommunityEventsTab
+                communityId={community.id}
+                communityName={community.name}
+                canHost={isMember || isOwner}
               />
             ),
           },
@@ -1185,6 +1205,87 @@ function FeedTab({ feed, communityName }: { feed: FeedPost[]; communityName: str
 }
 
 /* --------------------------------- About ---------------------------------- */
+
+/**
+ * Events posted into this community. Reuses EventCard so RSVP, countdown and
+ * routing behave exactly like the main events page.
+ */
+function CommunityEventsTab({
+  communityId,
+  communityName,
+  canHost,
+}: {
+  communityId: string;
+  communityName: string;
+  canHost: boolean;
+}) {
+  const events = useStore((s) => s.events);
+  const list = useMemo(
+    () =>
+      events
+        .filter((e) => e.communityId === communityId)
+        .slice()
+        .sort((a, b) => {
+          const ta = a.startsAt ? new Date(a.startsAt).getTime() : Number.MAX_SAFE_INTEGER;
+          const tb = b.startsAt ? new Date(b.startsAt).getTime() : Number.MAX_SAFE_INTEGER;
+          return ta - tb;
+        }),
+    [events, communityId],
+  );
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-[15px] font-bold tracking-tight">Community events</h3>
+          <p className="text-[12px] text-ink-3">
+            {list.length > 0
+              ? `${list.length} event${list.length === 1 ? "" : "s"} hosted in ${communityName}`
+              : `Meetups and sessions hosted in ${communityName}`}
+          </p>
+        </div>
+        {canHost && (
+          <button
+            type="button"
+            className={btn("events", "sm")}
+            onClick={() => openComposer("event", { communityId })}
+          >
+            <CalendarPlus className="size-3.5" /> Host an event
+          </button>
+        )}
+      </div>
+
+      {list.length === 0 ? (
+        <EmptyState
+          icon={CalendarPlus}
+          title="No events yet"
+          description={
+            canHost
+              ? "Host the first meetup, webinar or expo for this community — members will see it here and on their events page."
+              : "Members haven’t posted any events in this community yet."
+          }
+          action={
+            canHost ? (
+              <button
+                type="button"
+                className={btn("events", "sm")}
+                onClick={() => openComposer("event", { communityId })}
+              >
+                <CalendarPlus className="size-3.5" /> Host an event
+              </button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {list.map((e, i) => (
+            <EventCard key={e.id} event={e} index={i} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function AboutTab({
   community,

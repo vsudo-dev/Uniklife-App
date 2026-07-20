@@ -476,6 +476,8 @@ export type EventItem = {
   /** Staff moderation status */
   adminStatus?: EventAdminStatus;
   adminNote?: string;
+  /** Set when the event was posted into a community (community-scoped event). */
+  communityId?: string;
 };
 
 export const events: EventItem[] = [

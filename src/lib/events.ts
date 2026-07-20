@@ -134,6 +134,7 @@ export function mapEventRow(r: Row): EventItem {
     partners: parseOrgPartners(r.partners),
     adminStatus: parseAdminStatus(r.admin_status),
     adminNote: s(r.admin_note) || undefined,
+    communityId: s(r.community_id) || undefined,
   };
 }
 
@@ -279,6 +280,8 @@ export type CreateEventInput = {
   gallery?: EventGalleryItem[];
   sponsors?: EventOrgPartner[];
   partners?: EventOrgPartner[];
+  /** Post this event into a community (community-scoped event). */
+  communityId?: string;
 };
 
 export type UpdateEventInput = Partial<CreateEventInput> & {
@@ -342,6 +345,8 @@ export async function createEventRemote(input: CreateEventInput): Promise<{
     sponsors: serializeOrgPartners(input.sponsors),
     partners: serializeOrgPartners(input.partners),
     admin_status: "active",
+    // null => ordinary public event; set => community-scoped
+    community_id: input.communityId?.trim() || null,
   };
 
   const { data, error } = await supabase.from("events").insert(row).select("*").single();

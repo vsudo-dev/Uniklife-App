@@ -128,6 +128,7 @@ function toEvent(r: Row): EventItem {
     about: s(r.description) || undefined,
     startsAt: r.starts_at ? s(r.starts_at) : undefined,
     coverUrl: s(r.cover_url) || undefined,
+    communityId: s(r.community_id) || undefined,
   };
 }
 

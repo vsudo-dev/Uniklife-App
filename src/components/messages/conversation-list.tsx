@@ -87,8 +87,8 @@ export function ConversationList({
               type="button"
               onClick={() => setNewMsgOpen(true)}
               className={cn(
-                "flex size-9 items-center justify-center rounded-[12px]",
-                "bg-gradient-to-br from-msg to-brand text-white shadow-soft",
+                "flex size-9 items-center justify-center rounded-full",
+                "bg-brand text-white",
                 "transition hover:brightness-110 active:scale-[0.96]",
               )}
               aria-label="New message"
@@ -106,8 +106,8 @@ export function ConversationList({
           />
           <input
             className={cn(
-              "input input-search-sm min-h-10 rounded-[12px] border-line bg-card/80 py-2 text-[13px] shadow-soft",
-              "placeholder:text-ink-3",
+              "input input-search-sm min-h-10 rounded-[20px] border-transparent bg-card-2/80 py-2 text-[13px] shadow-none",
+              "placeholder:text-ink-3 focus:border-transparent focus:bg-card-2 focus:shadow-none",
             )}
             placeholder="Search messages"
             value={query}
@@ -221,16 +221,16 @@ function ConvRow({
         "group relative flex w-full items-center gap-3 rounded-[14px] text-left transition-all duration-150",
         compact ? "px-2.5 py-2.5" : "px-2.5 py-2.5",
         active
-          ? "bg-card shadow-soft ring-1 ring-black/[0.04] dark:ring-white/[0.06]"
-          : "hover:bg-card-2/70",
+          ? "bg-card-2/90"
+          : "hover:bg-card-2/55",
       )}
     >
       {/* Active brand edge */}
       <span
         aria-hidden
         className={cn(
-          "absolute left-0 top-1/2 h-8 w-[3px] -translate-y-1/2 rounded-full transition-all duration-150",
-          active ? "bg-msg opacity-100" : "opacity-0",
+          "absolute left-0 top-1/2 h-7 w-[3px] -translate-y-1/2 rounded-full transition-all duration-150",
+          active ? "bg-brand opacity-100" : "opacity-0",
         )}
       />
 
@@ -269,7 +269,7 @@ function ConvRow({
             {c.last}
           </span>
           {c.unread ? (
-            <span className="flex min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-msg px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white shadow-soft">
+            <span className="flex min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white">
               {c.unread > 99 ? "99+" : c.unread}
             </span>
           ) : null}

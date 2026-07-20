@@ -85,7 +85,7 @@ export function ChatHeader({
     <header
       className={cn(
         "relative z-20 flex h-14 shrink-0 items-center gap-2 px-2 sm:h-[3.75rem] sm:gap-3 sm:px-3.5",
-        "border-b border-line/80 bg-card/90 backdrop-blur-xl",
+        "border-b border-line/40 bg-card/90 backdrop-blur-xl",
       )}
     >
       <button

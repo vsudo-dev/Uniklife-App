@@ -446,7 +446,8 @@ export type AppState = {
   /** Floating Messenger dock (global, any page). */
   messenger: MessengerState;
   notifications: (Notice & { read: boolean })[];
-  composer: { open: boolean; type: CreateType };
+  /** `communityId` preselects the community when composing from a community page. */
+  composer: { open: boolean; type: CreateType; communityId?: string };
   paletteOpen: boolean;
   createMenu: boolean;
   /** Fullscreen media lightbox. `postId` attaches feed post sidebar (FB/LinkedIn style). */
@@ -1439,9 +1440,19 @@ export function votePoll(postId: string, optionIndex: number) {
    Composer / create
 --------------------------------------------------------------------------- */
 
-export function openComposer(type: CreateType = "update") {
+export function openComposer(
+  type: CreateType = "update",
+  opts?: { communityId?: string },
+) {
   haptic("selection");
-  set((s) => ({ ...s, composer: { open: true, type }, createMenu: false }), false);
+  set(
+    (s) => ({
+      ...s,
+      composer: { open: true, type, communityId: opts?.communityId },
+      createMenu: false,
+    }),
+    false,
+  );
 }
 
 export function closeComposer() {
@@ -1547,6 +1558,8 @@ export type CreatePayload = {
   price?: string;
   capacity?: string;
   about?: string;
+  /** Post this event into a community (community-scoped event). */
+  eventCommunityId?: string;
   // product
   unit?: string;
   moq?: string;
@@ -1627,6 +1640,7 @@ export async function submitCreate(payload: CreatePayload): Promise<void> {
       category: payload.category?.trim() || "Meetup",
       about: payload.about?.trim() || payload.text?.trim() || undefined,
       startsAt,
+      communityId: payload.eventCommunityId || undefined,
     };
     set((s) => ({
       ...s,
@@ -1861,6 +1875,7 @@ async function persistEventToSupabase(payload: CreatePayload, localId: string) {
       capacity: payload.capacity,
       category: payload.category,
       about: payload.about?.trim() || payload.text?.trim(),
+      communityId: payload.eventCommunityId,
     });
     if (error || !event) {
       toast(error || "Event saved locally — will sync when online", "info");
@@ -5066,8 +5081,16 @@ export function startChatWith(
 
 /* ---------------------------------------------------------------------------
    Notifications — cloud is source of truth (Supabase `notifications` + Realtime).
-   Dismiss = DELETE row. Read / mark-all / snooze = UPDATE. No local mock seeds.
+   Tap to open → DELETE row (auto-remove). Explicit dismiss → DELETE.
+   Rows older than 15 days are purged (client + DB job).
 --------------------------------------------------------------------------- */
+
+/** Inbox retention — keep in sync with migration 0063_notifications_ttl. */
+export const NOTICE_TTL_DAYS = 15;
+
+export function noticeCutoffIso(days = NOTICE_TTL_DAYS): string {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+}
 
 export function markNoticeRead(id: string) {
   if (!id) return;
@@ -5092,6 +5115,14 @@ export function dismissNotice(id: string) {
   void deleteNoticeRemote(id);
 }
 
+/**
+ * Open a notification: remove it from the inbox (+ DB) then let the caller
+ * navigate. Prefer this over mark-read when the user taps the row.
+ */
+export function openAndDismissNotice(id: string) {
+  dismissNotice(id);
+}
+
 /** Mark read for now (same as read in DB — no separate snooze column). */
 export function snoozeNotice(id: string) {
   if (!id) return;
@@ -5108,13 +5139,12 @@ export function acceptConnectionRequest(id: string, actor: string) {
   set((s) => ({
     ...s,
     conn: { ...s.conn, [actor]: "connected" },
-    notifications: s.notifications.map((n) =>
-      n.id === id ? { ...n, read: true, actions: undefined } : n,
-    ),
+    // Accepting consumes the request notice — remove from inbox + DB
+    notifications: s.notifications.filter((n) => n.id !== id),
   }));
   toast(`You're now connected with ${actor}`, "success");
   void persistConnectionRemote(actor, "connected");
-  void persistNoticeReadRemote(id);
+  void deleteNoticeRemote(id);
 }
 
 /** Decline from the notifications inbox. */
@@ -5128,6 +5158,32 @@ export function declineConnectionRequest(id: string, actor: string) {
   toast(`Declined connection from ${actor}`, "info");
   void persistConnectionRemote(actor, "none");
   void deleteNoticeRemote(id);
+}
+
+/**
+ * Delete notifications older than 15 days.
+ * Prefers security-definer RPC (global); falls back to this user's rows under RLS.
+ */
+export async function purgeExpiredNoticesRemote() {
+  const sb = supabase;
+  const uid = state.authUser?.id;
+  if (!sb || !uid) return;
+  const cutoff = noticeCutoffIso();
+  try {
+    const rpc = await sb.rpc("purge_old_notifications");
+    if (!rpc.error) return;
+  } catch {
+    /* RPC missing — use scoped delete */
+  }
+  try {
+    await sb
+      .from("notifications")
+      .delete()
+      .eq("user_id", uid)
+      .lt("created_at", cutoff);
+  } catch {
+    /* offline */
+  }
 }
 
 async function persistNoticeReadRemote(id: string) {

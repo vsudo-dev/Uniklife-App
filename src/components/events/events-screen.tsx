@@ -20,12 +20,13 @@ import { openComposer, useStore } from "@/lib/store";
 import type { EventItem } from "@/lib/mock";
 import { cn } from "@/lib/utils";
 
-type Filter = "all" | "registered" | "hosting" | "online" | "in-person";
+type Filter = "all" | "registered" | "hosting" | "community" | "online" | "in-person";
 
 const FILTERS: { id: Filter; label: string; icon: typeof CalendarDays }[] = [
   { id: "all", label: "All", icon: CalendarDays },
   { id: "registered", label: "Going", icon: Ticket },
   { id: "hosting", label: "Hosting", icon: Building2 },
+  { id: "community", label: "Community", icon: Users },
   { id: "online", label: "Online", icon: Video },
   { id: "in-person", label: "In person", icon: MapPin },
 ];
@@ -34,6 +35,7 @@ const SUBTITLE: Record<Filter, string> = {
   all: "Summits, expos, meetups and webinars — RSVP in one tap.",
   registered: "Events you’ve marked as going.",
   hosting: "Events you publish and manage.",
+  community: "Events hosted inside communities.",
   online: "Webinars and virtual sessions.",
   "in-person": "Meetups, expos and on-ground summits.",
 };
@@ -60,6 +62,7 @@ export function EventsScreen() {
   const hostingCount = events.filter(
     (e) => authUser?.id && e.hostId === authUser.id,
   ).length;
+  const communityCount = events.filter((e) => !!e.communityId).length;
   const onlineCount = events.filter((e) => e.mode === "Online").length;
   const inPersonCount = events.filter((e) => e.mode === "In-person").length;
 
@@ -69,6 +72,7 @@ export function EventsScreen() {
       .filter((e) => {
         if (filter === "registered" && !registered[e.id]) return false;
         if (filter === "hosting" && !(authUser?.id && e.hostId === authUser.id)) return false;
+        if (filter === "community" && !e.communityId) return false;
         if (filter === "online" && e.mode !== "Online") return false;
         if (filter === "in-person" && e.mode !== "In-person") return false;
         if (!query) return true;
@@ -188,11 +192,13 @@ export function EventsScreen() {
                   ? registeredCount
                   : f.id === "hosting"
                     ? hostingCount
-                    : f.id === "online"
-                      ? onlineCount
-                      : f.id === "in-person"
-                        ? inPersonCount
-                        : undefined;
+                    : f.id === "community"
+                      ? communityCount
+                      : f.id === "online"
+                        ? onlineCount
+                        : f.id === "in-person"
+                          ? inPersonCount
+                          : undefined;
             return (
               <button
                 key={f.id}

@@ -28,7 +28,7 @@ import {
   declineConnectionRequest,
   dismissNotice,
   markAllNoticesRead,
-  markNoticeRead,
+  openAndDismissNotice,
   snoozeNotice,
   startChatWith,
   useStore,
@@ -75,9 +75,14 @@ function NoticeRow({ n }: { n: Notice }) {
 
   const dest = noticeHref(n);
 
+  /**
+   * Tap-to-open: remove from inbox (+ DB) then navigate.
+   * Connection Accept/Decline keep their own handlers so they can update
+   * connection state before the row disappears.
+   */
   function openNotice(href?: string | null) {
-    markNoticeRead(n.id);
     const target = (href || dest || "").trim();
+    openAndDismissNotice(n.id);
     if (!target || target === "/notifications") return;
     router.push(target);
   }
@@ -85,6 +90,9 @@ function NoticeRow({ n }: { n: Notice }) {
   function run(a: NoticeAction) {
     if (a === "connect" && n.actor) {
       acceptConnectionRequest(n.id, n.actor);
+      // After accept, land on the actor's profile when we can
+      const profile = noticeHref(n);
+      if (profile && profile !== "/notifications") router.push(profile);
       return;
     }
     if (a === "decline" && n.actor) {
@@ -93,7 +101,7 @@ function NoticeRow({ n }: { n: Notice }) {
     }
 
     if (a === "chat" || a === "reply") {
-      markNoticeRead(n.id);
+      openAndDismissNotice(n.id);
       if (n.actor) startChatWith(n.actor);
       router.push("/messages");
       return;
@@ -115,7 +123,7 @@ function NoticeRow({ n }: { n: Notice }) {
         type="button"
         className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", meta.cls)}
         onClick={() => openNotice(dest)}
-        aria-label={n.read ? "Open notification" : "Open and mark as read"}
+        aria-label="Open notification"
       >
         <Icon className="size-[18px]" strokeWidth={1.9} />
       </button>
@@ -146,7 +154,6 @@ function NoticeRow({ n }: { n: Notice }) {
             {n.actions?.map((a) => {
               const am = ACTION_META[a];
               if (!am) return null;
-              // Decline is handled as a dedicated control for connection requests
               if (a === "decline") return null;
               return (
                 <button key={a} type="button" onClick={() => run(a)} className={btn(am.variant, "sm")}>
@@ -163,10 +170,9 @@ function NoticeRow({ n }: { n: Notice }) {
                 Decline
               </button>
             ) : null}
-            {/* Always offer View when we can resolve a destination and it isn't already an action */}
             {dest && dest !== "/notifications" && !n.actions?.includes("view") ? (
               <button type="button" onClick={() => openNotice(dest)} className={btn("soft", "sm")}>
-                View
+                Open
               </button>
             ) : null}
             {!n.read && (
@@ -198,7 +204,7 @@ function NoticeList({ items }: { items: Notice[] }) {
     return (
       <EmptyState
         title="You're all caught up"
-        description="Connection requests, marketplace activity and system alerts appear here in real time."
+        description="Connection requests, marketplace activity and system alerts appear here. Tapping one opens it and clears it from this list. Alerts auto-delete after 15 days."
       />
     );
   }
@@ -225,7 +231,7 @@ export function NotificationsScreen() {
           <h1 className="page-title text-xl">Notifications</h1>
           <p className="page-sub">
             {live
-              ? "Live from your Unikbiz account — tap View to open the related page."
+              ? "Tap to open — that clears it. Alerts older than 15 days are removed automatically."
               : "Connecting to live alerts…"}
           </p>
         </div>
