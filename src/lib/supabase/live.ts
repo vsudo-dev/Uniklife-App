@@ -67,6 +67,8 @@ const INITIAL_LIMITS = {
   events: 30,
   rfqs: 40,
   posts: 20,
+  /** Bookmarks are fetched on top of the feed page, so this can be generous. */
+  savedPosts: 100,
   profiles: 24,
   notifications: 50,
   comments: 80,
@@ -665,6 +667,52 @@ async function doRefetchAll(): Promise<boolean> {
     const sellers = new Map<string, string>();
     for (const b of biz.data ?? []) sellers.set(s(b.id), s(b.name));
 
+    // Bookmarked posts. The feed only loads the newest N, so a post saved a
+    // while ago falls outside that page and the Saved tab looks empty. Pull the
+    // user's saved posts in here, before comments/reactions/polls are attached,
+    // so a saved post behaves exactly like any other loaded post.
+    const savedPostIds = new Set<string>();
+    if (userId && !posts.error) {
+      try {
+        const { data: savedRows } = await sb
+          .from("saved_entities")
+          .select("entity_id")
+          .eq("user_id", userId)
+          .eq("entity_type", "post")
+          .order("created_at", { ascending: false })
+          .limit(INITIAL_LIMITS.savedPosts);
+        for (const r of (savedRows ?? []) as Row[]) {
+          const id = s(r.entity_id);
+          if (id) savedPostIds.add(id);
+        }
+      } catch {
+        /* bookmarks optional */
+      }
+    }
+
+    if (savedPostIds.size && !posts.error) {
+      const loaded = new Set((posts.data ?? []).map((r) => s((r as Row).id)));
+      const missing = [...savedPostIds].filter((id) => id && !loaded.has(id));
+      if (missing.length) {
+        try {
+          const { data: extraPosts } = await sb
+            .from("posts")
+            .select(
+              "*, author:profiles!posts_author_id_fkey(id, handle, name, role, company, city, verified, trust_score, avatar_url), media:post_media(id, kind, url, label, position)",
+            )
+            .in("id", missing);
+          if (extraPosts?.length) {
+            // Merge and re-sort so the feed stays newest-first overall.
+            posts.data = [...(posts.data ?? []), ...extraPosts].sort((a, b) =>
+              s((b as Row).created_at).localeCompare(s((a as Row).created_at)),
+            );
+          }
+        } catch {
+          /* bookmarks optional */
+        }
+      }
+    }
+
     // Comments for the loaded posts (feed + profile)
     const postIds = !posts.error
       ? (posts.data ?? []).map((r) => s((r as Row).id)).filter(Boolean)
@@ -922,6 +970,13 @@ async function doRefetchAll(): Promise<boolean> {
         } catch {
           /* reactions optional */
         }
+
+      }
+
+      // Stamp bookmarks. mapPosts hardcodes saved:false, so without this the
+      // Save button resets on every refetch.
+      if (savedPostIds.size) {
+        feedPosts = feedPosts.map((p) => (savedPostIds.has(p.id) ? { ...p, saved: true } : p));
       }
       patch.posts = feedPosts;
     }

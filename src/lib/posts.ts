@@ -71,9 +71,19 @@ export function formatPostTime(time: string | null | undefined): string {
   if (/\bago\b/i.test(raw) || raw.toLowerCase() === "just now") return raw;
   // Relative tokens from our mappers
   if (/^\d+[smhdw]$/i.test(raw)) return `${raw} ago`;
-  // ISO / parseable date
+  // ISO / parseable date.
+  //
+  // Must NOT recurse here. For anything older than 30 days relTime() returns an
+  // absolute label like "Jan 5", which Date.parse happily parses (as Jan 5 of
+  // the current year) — so re-entering would produce "Jan 5" forever and blow
+  // the stack, taking the whole feed down with it. relTime already returns a
+  // display string; the only thing left is to suffix bare relative tokens.
   const t = Date.parse(raw);
-  if (!Number.isNaN(t)) return formatPostTime(relTime(new Date(t).toISOString()));
+  if (!Number.isNaN(t)) {
+    const rel = relTime(new Date(t).toISOString());
+    if (!rel || rel === "now") return "just now";
+    return /^\d+[smhdw]$/i.test(rel) ? `${rel} ago` : rel;
+  }
   // Fallback: show as-is (e.g. "Mar 12")
   return raw;
 }
