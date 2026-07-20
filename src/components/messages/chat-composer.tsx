@@ -54,6 +54,8 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
   const [recSecs, setRecSecs] = useState(0);
   const [uploadingAudio, setUploadingAudio] = useState(false);
   const taRef = useRef<HTMLTextAreaElement>(null);
+  /** Wraps the emoji trigger + panel so an outside click can dismiss it. */
+  const emojiWrapRef = useRef<HTMLDivElement>(null);
   const mediaRec = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
   const timer = useRef<number | null>(null);
@@ -65,6 +67,27 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
       mediaRec.current?.stream.getTracks().forEach((t) => t.stop());
     };
   }, []);
+
+  // Dismiss the emoji picker on outside click / Escape — it previously stayed
+  // open until you picked an emoji and overlaid the thread.
+  useEffect(() => {
+    if (!emojiOpen) return;
+    function onPointerDown(e: PointerEvent) {
+      const t = e.target as Node | null;
+      if (t && emojiWrapRef.current && !emojiWrapRef.current.contains(t)) {
+        setEmojiOpen(false);
+      }
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setEmojiOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [emojiOpen]);
 
   function insertEmoji(e: string) {
     setDraft((d) => d + e);
@@ -217,6 +240,7 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
               }}
             />
           )}
+          <div ref={emojiWrapRef}>
           {!recording ? (
             <button
               type="button"
@@ -248,6 +272,7 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
               </div>
             </div>
           ) : null}
+          </div>
         </div>
 
         {!compact && !canSend ? (

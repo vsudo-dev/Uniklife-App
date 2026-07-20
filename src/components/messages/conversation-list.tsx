@@ -11,6 +11,7 @@ import {
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { NavScrollArea } from "@/components/layout/nav-scroll-area";
+import { NewMessageDialog } from "@/components/messages/new-message-dialog";
 
 export type ConvFilter = "all" | "unread" | "online";
 
@@ -34,6 +35,7 @@ export function ConversationList({
   const conv = useStore((s) => s.conv);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ConvFilter>("all");
+  const [newMsgOpen, setNewMsgOpen] = useState(false);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -83,6 +85,7 @@ export function ConversationList({
             {headerRight}
             <button
               type="button"
+              onClick={() => setNewMsgOpen(true)}
               className={cn(
                 "flex size-9 items-center justify-center rounded-[12px]",
                 "bg-gradient-to-br from-msg to-brand text-white shadow-soft",
@@ -183,6 +186,8 @@ export function ConversationList({
           </div>
         )}
       </NavScrollArea>
+
+      <NewMessageDialog open={newMsgOpen} onClose={() => setNewMsgOpen(false)} />
     </div>
   );
 }
