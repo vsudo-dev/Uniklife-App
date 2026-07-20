@@ -78,6 +78,7 @@ function businessToPin(b: Business): Pin | null {
     open: open === null ? true : open,
     slug: b.slug || b.id,
     real: true,
+    logoUrl: b.logoUrl || undefined,
   };
 }
 
@@ -294,7 +295,12 @@ export function MapView() {
             {selected && (
               <div className="absolute inset-x-3 bottom-3 rounded-2xl border border-line bg-card p-3.5 shadow-lift sm:right-auto sm:w-[340px]">
                 <div className="flex items-start gap-3">
-                  <Avatar name={selected.name} size={44} shape="squircle" />
+                  <Avatar
+                    name={selected.name}
+                    src={selected.logoUrl}
+                    size={44}
+                    shape="squircle"
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span
@@ -379,15 +385,31 @@ export function MapView() {
                   selectedId === p.id && "ring-2 ring-brand",
                 )}
               >
-                <span
-                  className="flex size-9 shrink-0 items-center justify-center rounded-xl"
-                  style={{
-                    background: `${KIND_META[p.kind].color}1a`,
-                    color: KIND_META[p.kind].color,
-                  }}
-                >
-                  <MapPin className="size-4.5" />
-                </span>
+                {p.logoUrl ? (
+                  // Their own mark reads faster than a generic category pin.
+                  <span
+                    className="size-9 shrink-0 overflow-hidden rounded-xl ring-1"
+                    style={{ ["--tw-ring-color" as string]: `${KIND_META[p.kind].color}33` }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={p.logoUrl}
+                      alt=""
+                      loading="lazy"
+                      className="size-full object-cover"
+                    />
+                  </span>
+                ) : (
+                  <span
+                    className="flex size-9 shrink-0 items-center justify-center rounded-xl"
+                    style={{
+                      background: `${KIND_META[p.kind].color}1a`,
+                      color: KIND_META[p.kind].color,
+                    }}
+                  >
+                    <MapPin className="size-4.5" />
+                  </span>
+                )}
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5">
                     <span className="truncate text-[13px] font-bold">{p.name}</span>

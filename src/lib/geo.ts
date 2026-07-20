@@ -20,6 +20,8 @@ export type MapPin = {
   open: boolean;
   slug?: string; // real businesses link to /business/[slug]
   real?: boolean;
+  /** businesses.logo_url — rendered as a circular map marker when present. */
+  logoUrl?: string;
 };
 
 export const ME_LOCATION = { lat: 17.385, lng: 78.4867, city: "Hyderabad" }; // Venu's base
