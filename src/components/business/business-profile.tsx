@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
@@ -78,9 +78,20 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
       : business.rating > 0
         ? Math.round(business.rating * 20)
         : 0;
-  // Live catalogue only — matched by seller name from Supabase products
-  const catalogue = storeProducts.filter(
-    (p) => p.seller === business.name && !!p.id && !String(p.id).startsWith("pr"),
+  // Live catalogue only — matched by seller name / business id from Supabase
+  const catalogue = useMemo(() => {
+    const list = storeProducts.filter(
+      (p) =>
+        !!p.id &&
+        !String(p.id).startsWith("pr") &&
+        (p.businessId === business.id || p.seller === business.name),
+    );
+    // Featured first (max 2 intended), then the rest
+    return [...list].sort((a, b) => Number(!!b.featured) - Number(!!a.featured));
+  }, [storeProducts, business.id, business.name]);
+  const featured = useMemo(
+    () => catalogue.filter((p) => p.featured).slice(0, 2),
+    [catalogue],
   );
 
   const badges = [
@@ -288,7 +299,13 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
 
       <Tabs
         items={[
-          { id: "overview", label: "Overview", content: <Overview business={business} catalogue={catalogue} /> },
+          {
+            id: "overview",
+            label: "Overview",
+            content: (
+              <Overview business={business} catalogue={catalogue} featured={featured} />
+            ),
+          },
           {
             id: "products",
             label: "Products",
@@ -297,17 +314,44 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
               catalogue.length === 0 ? (
                 <EmptyState title="Catalogue coming soon" description={`${business.name} hasn't listed products yet — send an enquiry to get a quote.`} />
               ) : (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <p className="text-sm font-bold">Catalogue</p>
-                    <button onClick={() => toast("Catalogue PDF downloaded", "success")} className={btn("soft", "sm")}>
-                      <Download className="size-3.5" /> Download catalogue
-                    </button>
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {catalogue.map((p) => (
-                      <ProductCard key={p.id} product={p} />
-                    ))}
+                <div className="space-y-4">
+                  {featured.length > 0 && (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center gap-2">
+                        <Star className="size-3.5 fill-current text-gold" />
+                        <p className="text-sm font-bold">Featured</p>
+                        <span className="text-[11px] text-ink-3">
+                          Top picks · up to 2
+                        </span>
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {featured.map((p) => (
+                          <ProductCard key={p.id} product={p} />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <p className="text-sm font-bold">
+                        {featured.length > 0 ? "All products" : "Catalogue"}
+                      </p>
+                      <button onClick={() => toast("Catalogue PDF downloaded", "success")} className={btn("soft", "sm")}>
+                        <Download className="size-3.5" /> Download catalogue
+                      </button>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {catalogue.map((p) => (
+                        <div key={p.id} className="relative">
+                          {p.featured ? (
+                            <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 rounded-full bg-gold/95 px-2 py-0.5 text-[10px] font-bold text-ink shadow-soft">
+                              <Star className="size-2.5 fill-current" /> Featured
+                            </span>
+                          ) : null}
+                          <ProductCard product={p} />
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
               ),
@@ -382,7 +426,15 @@ function SummaryCard({ icon: Icon, title, children }: { icon: LucideIcon; title:
   );
 }
 
-function Overview({ business, catalogue }: { business: Business; catalogue: Product[] }) {
+function Overview({
+  business,
+  catalogue,
+  featured,
+}: {
+  business: Business;
+  catalogue: Product[];
+  featured: Product[];
+}) {
   const hoursStatus = openStatusChip(business.hours);
   const trustValue =
     business.trustScore && business.trustScore > 0
@@ -456,8 +508,19 @@ function Overview({ business, catalogue }: { business: Business; catalogue: Prod
         </div>
       </div>
 
-      {catalogue.length > 0 ? (
+      {featured.length > 0 ? (
         <SummaryCard icon={Star} title="Featured products">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {featured.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+        </SummaryCard>
+      ) : catalogue.length > 0 ? (
+        <SummaryCard icon={Star} title="Products">
+          <p className="mb-3 text-[12px] text-ink-3">
+            No featured picks yet — showing latest listings.
+          </p>
           <div className="grid gap-3 sm:grid-cols-2">
             {catalogue.slice(0, 2).map((p) => (
               <ProductCard key={p.id} product={p} />

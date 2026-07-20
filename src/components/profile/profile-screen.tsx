@@ -40,14 +40,14 @@ import { Tabs } from "@/components/ui/tabs";
 import { UserAnalyticsDashboard } from "@/components/analytics/user-analytics-dashboard";
 import { PostCard } from "@/components/feed/post-card";
 import { ProductCard } from "@/components/market/market-cards";
+import { ProductModal } from "@/components/business-profiles/product-modal";
 import type { Product } from "@/lib/mock";
+import type { Listing } from "@/lib/catalogue";
 import {
   computeBusinessMetrics,
   openComposer,
   productLiveRating,
-  removeProduct,
   toast,
-  updateProduct,
   updateUserProfile,
   useStore,
   type BusinessMetrics,
@@ -512,6 +512,45 @@ function InfoRow({ label, value }: { label: string; value: string }) {
    Products tab (own catalogue + edit)
 --------------------------------------------------------------------------- */
 
+function productToListing(p: Product, businessId: string): Listing {
+  const realId = p.dbId || (/^[0-9a-f-]{36}$/i.test(p.id) ? p.id : "");
+  const rawMedia =
+    p.media?.map((m) => ({ id: m.id, url: m.url, kind: m.kind || "image" })) ??
+    p.imageUrls?.map((url) => ({ id: undefined as string | undefined, url, kind: "image" })) ??
+    [];
+  const media = rawMedia
+    .filter((m) => m.url)
+    .map((m, i) => ({
+      id: m.id && /^[0-9a-f-]{36}$/i.test(m.id) ? m.id : "",
+      url: m.url,
+      kind: m.kind || "image",
+      position: i,
+    }));
+  const priceNum = Number(String(p.price).replace(/[^0-9.]/g, ""));
+  return {
+    id: realId || p.id,
+    businessId: p.businessId || businessId,
+    kind: "product",
+    title: p.title,
+    slug: p.slug || "",
+    description: p.description || "",
+    price: Number.isFinite(priceNum) ? priceNum : null,
+    currency: "INR",
+    active: true,
+    createdAt: "",
+    city: p.city || "",
+    featured: p.featured === true,
+    unit: p.unit || "",
+    moq: p.moq || "",
+    pricingModel: null,
+    duration: "",
+    deliveryMode: null,
+    serviceArea: "",
+    deliverables: [],
+    media,
+  };
+}
+
 function ProductsTab({
   businessName,
   companyName,
@@ -540,13 +579,32 @@ function ProductsTab({
     [products, business, profile, dealReviews, responseSamples, replyStats],
   );
   const [editId, setEditId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
   const mine = useMemo(() => {
     const names = new Set([businessName, companyName].filter(Boolean));
-    return products.filter((p) => names.has(p.seller));
-  }, [products, businessName, companyName]);
+    const list = products.filter(
+      (p) =>
+        names.has(p.seller) ||
+        (!!business.id && p.businessId === business.id),
+    );
+    // Featured first (max 2)
+    return [...list].sort((a, b) => Number(!!b.featured) - Number(!!a.featured));
+  }, [products, businessName, companyName, business.id]);
+  const featured = useMemo(
+    () => mine.filter((p) => p.featured).slice(0, 2),
+    [mine],
+  );
 
   const editing = products.find((p) => p.id === editId) ?? null;
+  const businessId =
+    business.id && /^[0-9a-f-]{36}$/i.test(business.id) ? business.id : "";
+  const canEditCloud = !!businessId;
+
+  function openAdd() {
+    if (canEditCloud) setCreating(true);
+    else onAdd();
+  }
 
   return (
     <div className="space-y-3">
@@ -560,7 +618,7 @@ function ProductsTab({
               : " · no reviews yet"}
           </p>
         </div>
-        <button type="button" onClick={onAdd} className={btn("market", "sm")}>
+        <button type="button" onClick={openAdd} className={btn("market", "sm")}>
           Add product
         </button>
       </div>
@@ -570,139 +628,94 @@ function ProductsTab({
           <Package className="mx-auto size-8 text-ink-3" />
           <p className="mt-2 text-sm font-semibold">No products listed</p>
           <p className="mt-1 text-xs text-ink-3">Add a product to grow your catalogue count and collect reviews.</p>
-          <button type="button" onClick={onAdd} className={btn("market", "sm", "mt-3")}>
+          <button type="button" onClick={openAdd} className={btn("market", "sm", "mt-3")}>
             Add first product
           </button>
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {mine.map((p) => {
-            const live = productLiveRating(p.id, dealReviews, p.rating);
-            const display = {
-              ...p,
-              rating: live.count > 0 ? live.rating : 0,
-              response: metrics.responseLabel === "No data yet" ? "—" : metrics.responseLabel,
-            };
-            return (
-              <div key={p.id} className="relative">
-                <ProductCard product={display} />
-                <div className="pointer-events-none absolute bottom-3 left-3.5 right-3.5 z-[1]">
-                  <p className="rounded-lg bg-card/90 px-2 py-1 text-[10px] font-medium text-ink-3 backdrop-blur-sm">
-                    {live.count > 0
-                      ? `${live.rating.toFixed(1)}★ · ${live.count} review${live.count === 1 ? "" : "s"}`
-                      : "No reviews yet — rating appears after deals"}
-                  </p>
-                </div>
-                <div className="absolute top-2.5 right-11 z-10 flex gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setEditId(p.id)}
-                    className="flex size-7 items-center justify-center rounded-lg bg-black/50 text-white backdrop-blur-sm transition hover:bg-black/70"
-                    aria-label="Edit product"
-                    title="Edit product"
-                  >
-                    <PenLine className="size-3.5" />
-                  </button>
-                </div>
+        <div className="space-y-4">
+          {featured.length > 0 && (
+            <div className="space-y-2">
+              <p className="flex items-center gap-1.5 text-[12px] font-bold text-ink-2">
+                <Star className="size-3.5 fill-current text-gold" />
+                Featured on your profile
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {featured.map((p) => {
+                  const live = productLiveRating(p.id, dealReviews, p.rating);
+                  return (
+                    <div key={`feat-${p.id}`} className="relative">
+                      <ProductCard
+                        product={{
+                          ...p,
+                          rating: live.count > 0 ? live.rating : 0,
+                        }}
+                      />
+                      <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 rounded-full bg-gold/95 px-2 py-0.5 text-[10px] font-bold text-ink shadow-soft">
+                        <Star className="size-2.5 fill-current" /> Featured
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
-            );
-          })}
+            </div>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {mine.map((p) => {
+              const live = productLiveRating(p.id, dealReviews, p.rating);
+              const display = {
+                ...p,
+                rating: live.count > 0 ? live.rating : 0,
+                response: metrics.responseLabel === "No data yet" ? "—" : metrics.responseLabel,
+              };
+              return (
+                <div key={p.id} className="relative">
+                  <ProductCard product={display} />
+                  {p.featured ? (
+                    <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 rounded-full bg-gold/95 px-2 py-0.5 text-[10px] font-bold text-ink shadow-soft">
+                      <Star className="size-2.5 fill-current" /> Featured
+                    </span>
+                  ) : null}
+                  <div className="pointer-events-none absolute bottom-3 left-3.5 right-3.5 z-[1]">
+                    <p className="rounded-lg bg-card/90 px-2 py-1 text-[10px] font-medium text-ink-3 backdrop-blur-sm">
+                      {live.count > 0
+                        ? `${live.rating.toFixed(1)}★ · ${live.count} review${live.count === 1 ? "" : "s"}`
+                        : "No reviews yet — rating appears after deals"}
+                    </p>
+                  </div>
+                  <div className="absolute top-2.5 right-11 z-10 flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setEditId(p.id)}
+                      className="flex size-7 items-center justify-center rounded-lg bg-black/50 text-white backdrop-blur-sm transition hover:bg-black/70"
+                      aria-label="Edit product"
+                      title="Edit product"
+                    >
+                      <PenLine className="size-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
-      {editing && <EditProductModal product={editing} open onClose={() => setEditId(null)} />}
+      {canEditCloud && (
+        <ProductModal
+          open={creating || !!editing}
+          onClose={() => {
+            setCreating(false);
+            setEditId(null);
+          }}
+          businessId={businessId}
+          product={editing ? productToListing(editing, businessId) : null}
+          onSaved={() => {
+            void import("@/lib/supabase/live").then((m) => m.refetchNow());
+          }}
+        />
+      )}
     </div>
-  );
-}
-
-function EditProductModal({
-  product,
-  open,
-  onClose,
-}: {
-  product: Product;
-  open: boolean;
-  onClose: () => void;
-}) {
-  const [title, setTitle] = useState(product.title);
-  const [price, setPrice] = useState(product.price);
-  const [unit, setUnit] = useState(product.unit);
-  const [moq, setMoq] = useState(product.moq);
-  const [city, setCity] = useState(product.city);
-
-  useEffect(() => {
-    if (!open) return;
-    setTitle(product.title);
-    setPrice(product.price);
-    setUnit(product.unit);
-    setMoq(product.moq);
-    setCity(product.city);
-  }, [open, product]);
-
-  function save() {
-    if (!title.trim()) {
-      toast("Product title is required", "danger");
-      return;
-    }
-    updateProduct(product.id, {
-      title: title.trim(),
-      price: price.trim() || product.price,
-      unit: unit.trim(),
-      moq: moq.trim(),
-      city: city.trim() || product.city,
-    });
-    onClose();
-  }
-
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Edit product"
-      sub="Update how this listing appears in your catalogue"
-      footer={
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <button
-            type="button"
-            onClick={() => {
-              removeProduct(product.id);
-              onClose();
-            }}
-            className={btn("outline", "md", "sm:mr-auto text-danger")}
-          >
-            Remove
-          </button>
-          <button type="button" onClick={onClose} className={btn("outline", "md", "flex-1")}>
-            Cancel
-          </button>
-          <button type="button" onClick={save} className={btn("primary", "md", "flex-1")}>
-            Save product
-          </button>
-        </div>
-      }
-    >
-      <div className="space-y-3.5">
-        <Field label="Title">
-          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Price">
-            <input className="input" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="₹18" />
-          </Field>
-          <Field label="Unit">
-            <input className="input" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="/pc" />
-          </Field>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="MOQ">
-            <input className="input" value={moq} onChange={(e) => setMoq(e.target.value)} placeholder="MOQ 5,000" />
-          </Field>
-          <Field label="City">
-            <input className="input" value={city} onChange={(e) => setCity(e.target.value)} />
-          </Field>
-        </div>
-      </div>
-    </Modal>
   );
 }
 

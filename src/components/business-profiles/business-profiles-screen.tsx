@@ -14,15 +14,12 @@ import {
   ShieldCheck,
   Sparkles,
   Star,
-  Trash2,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import { Chip, Verified } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
-import { confirmDialog } from "@/lib/confirm";
 import {
-  deleteBusiness,
   getActiveBusinessId,
   listAddonPricing,
   listMyBusinesses,
@@ -300,7 +297,6 @@ export function BusinessProfilesScreen() {
               onOpen={async () => {
                 await setActiveBusinessId(b.id, authUser?.id);
               }}
-              onDeleted={() => void load({ fresh: true })}
             />
           ))}
           <Link
@@ -392,53 +388,25 @@ function BusinessCard({
   settingPrimary,
   onSetPrimary,
   onOpen,
-  onDeleted,
 }: {
   business: MyBusiness;
   isPrimary: boolean;
   settingPrimary: boolean;
   onSetPrimary: () => void;
   onOpen: () => Promise<void>;
-  onDeleted: () => void;
 }) {
-  const [deleting, setDeleting] = useState(false);
-  const canDelete = b.role === "owner" || b.role === "co_owner";
   const workspaceHref = b.slug
     ? `/businesses/${encodeURIComponent(b.slug)}/workspace`
     : `/businesses/${encodeURIComponent(b.id)}/workspace`;
   const publicHref = b.slug
     ? `/business/${encodeURIComponent(b.slug)}`
     : `/business/${encodeURIComponent(b.id)}`;
+  const settingsHref = `${workspaceHref}?tab=settings`;
 
   const ratingLabel =
     b.reviewCount > 0 && typeof b.rating === "number" && Number.isFinite(b.rating)
       ? b.rating.toFixed(1)
       : "—";
-
-  async function handleDelete() {
-    if (!canDelete || !/^[0-9a-f-]{36}$/i.test(b.id)) {
-      toast("Only the owner can delete this business profile", "danger");
-      return;
-    }
-    const ok = await confirmDialog({
-      title: `Delete “${b.name}”?`,
-      description:
-        "Removes this business profile from Unikbiz. Your personal account is not deleted.",
-      detail: b.name,
-      tone: "danger",
-      confirmLabel: "Delete business",
-    });
-    if (!ok) return;
-    setDeleting(true);
-    const res = await deleteBusiness(b.id, { hard: false });
-    setDeleting(false);
-    if (!res.ok) {
-      toast(res.error || "Could not delete business", "danger");
-      return;
-    }
-    toast(`${b.name} deleted`, "success");
-    onDeleted();
-  }
 
   const statusChip = statusMeta(b);
 
@@ -579,26 +547,17 @@ function BusinessCard({
                   <span className="truncate">Set as primary</span>
                 </button>
               )}
-              {canDelete && (
-                <button
-                  type="button"
-                  disabled={deleting}
-                  className={cn(
-                    btn("soft", "sm"),
-                    "justify-center text-danger hover:bg-danger/8",
-                    isPrimary ? "flex-1" : "shrink-0 px-3",
-                  )}
-                  onClick={() => void handleDelete()}
-                  aria-label={`Delete ${b.name || "business"}`}
-                >
-                  {deleting ? (
-                    <Loader2 className="size-3.5 animate-spin" />
-                  ) : (
-                    <Trash2 className="size-3.5" />
-                  )}
-                  {isPrimary && <span>Delete</span>}
-                </button>
-              )}
+              <Link
+                href={settingsHref}
+                className={cn(
+                  btn("soft", "sm"),
+                  "min-w-0 justify-center",
+                  isPrimary ? "flex-1" : "shrink-0",
+                )}
+                onClick={() => void onOpen()}
+              >
+                Settings
+              </Link>
             </div>
           </div>
         )}

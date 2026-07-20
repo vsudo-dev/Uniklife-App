@@ -12,7 +12,8 @@ export type ImageSlot =
   | "community_cover"
   | "event_logo"
   | "event_cover"
-  | "event_gallery";
+  | "event_gallery"
+  | "product_photo";
 
 export type ImageSlotPreset = {
   id: ImageSlot;
@@ -147,6 +148,19 @@ export const IMAGE_SLOTS: Record<ImageSlot, ImageSlotPreset> = {
     shape: "rounded",
     mime: "image/jpeg",
     quality: 0.88,
+    maxSourceMb: 12,
+  },
+  product_photo: {
+    id: "product_photo",
+    label: "Product photo",
+    short: "Photo",
+    hint: "Square crop · catalogue & marketplace cover",
+    aspect: 1,
+    outW: 1200,
+    outH: 1200,
+    shape: "rounded",
+    mime: "image/jpeg",
+    quality: 0.9,
     maxSourceMb: 12,
   },
 };

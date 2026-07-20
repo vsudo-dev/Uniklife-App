@@ -13,26 +13,30 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Briefcase, Loader2, Package, Pencil, Plus, Trash2 } from "lucide-react";
+import { Briefcase, Loader2, Package, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { Chip } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentTabs } from "@/components/ui/tabs";
 import { StatTile } from "@/components/ui/stat-tile";
+import { ProductModal } from "@/components/business-profiles/product-modal";
 import { ServiceModal } from "@/components/business-profiles/service-modal";
 import { confirmDialog } from "@/lib/confirm";
 import {
   DELIVERY_LABEL,
+  MAX_FEATURED_PRODUCTS,
   PRICING_LABEL,
   deleteListing,
   loadListings,
   priceLabel,
   setListingActive,
+  setProductFeatured,
+  sortListingsFeaturedFirst,
   type Listing,
   type ListingKind,
 } from "@/lib/catalogue";
 import type { MyBusiness } from "@/lib/business-profiles";
-import { openComposer, toast } from "@/lib/store";
+import { toast } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 export function CataloguePanel({
@@ -47,7 +51,8 @@ export function CataloguePanel({
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"all" | ListingKind>(kind ?? "all");
   const [editing, setEditing] = useState<Listing | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creatingService, setCreatingService] = useState(false);
+  const [creatingProduct, setCreatingProduct] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const hasLoaded = useRef(false);
 
@@ -84,15 +89,22 @@ export function CataloguePanel({
     [rows],
   );
 
-  const shown = filter === "all" ? rows : rows.filter((r) => r.kind === filter);
+  const shown = useMemo(() => {
+    const base = filter === "all" ? rows : rows.filter((r) => r.kind === filter);
+    return sortListingsFeaturedFirst(base);
+  }, [rows, filter]);
+  const featuredCount = useMemo(
+    () => rows.filter((r) => r.kind === "product" && r.featured).length,
+    [rows],
+  );
   const isServiceView = kind === "service";
 
   const title = isServiceView ? "Services" : kind === "product" ? "Products" : "Catalogue";
   const sub = isServiceView
     ? "What you do for clients — priced by engagement, not by unit"
     : kind === "product"
-      ? "Physical goods with unit pricing and MOQ"
-      : "Everything you sell — products and services";
+      ? `Physical goods · feature up to ${MAX_FEATURED_PRODUCTS} to pin on your profiles`
+      : `Everything you sell — feature up to ${MAX_FEATURED_PRODUCTS} products on profiles`;
 
   async function remove(l: Listing) {
     const ok = await confirmDialog({
@@ -118,6 +130,30 @@ export function CataloguePanel({
     void load();
   }
 
+  async function toggleFeatured(l: Listing) {
+    if (l.kind !== "product") return;
+    const next = !l.featured;
+    if (next && featuredCount >= MAX_FEATURED_PRODUCTS && !l.featured) {
+      toast(
+        `You can feature at most ${MAX_FEATURED_PRODUCTS} products. Unfeature another first.`,
+        "info",
+      );
+      return;
+    }
+    setBusyId(l.id);
+    const { error } = await setProductFeatured(l.id, next, business.id);
+    setBusyId(null);
+    if (error) return toast(error, "danger");
+    toast(
+      next
+        ? "Featured — shows on top of your business & profile"
+        : "Removed from featured",
+      next ? "success" : "info",
+    );
+    void load();
+    void import("@/lib/supabase/live").then((m) => m.refetchNow());
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -126,20 +162,24 @@ export function CataloguePanel({
           <p className="text-[12px] text-ink-3">{sub}</p>
         </div>
         {isServiceView ? (
-          <button type="button" className={btn("market", "sm")} onClick={() => setCreating(true)}>
+          <button type="button" className={btn("market", "sm")} onClick={() => setCreatingService(true)}>
             <Plus className="size-3.5" /> Add service
           </button>
         ) : (
           <div className="flex gap-1.5">
             {!kind && (
-              <button type="button" className={btn("outline", "sm")} onClick={() => setCreating(true)}>
+              <button
+                type="button"
+                className={btn("outline", "sm")}
+                onClick={() => setCreatingService(true)}
+              >
                 <Briefcase className="size-3.5" /> Add service
               </button>
             )}
             <button
               type="button"
               className={btn("market", "sm")}
-              onClick={() => openComposer("product")}
+              onClick={() => setCreatingProduct(true)}
             >
               <Plus className="size-3.5" /> Add product
             </button>
@@ -187,7 +227,9 @@ export function CataloguePanel({
             <button
               type="button"
               className={btn("market", "sm")}
-              onClick={() => (isServiceView ? setCreating(true) : openComposer("product"))}
+              onClick={() =>
+                isServiceView ? setCreatingService(true) : setCreatingProduct(true)
+              }
             >
               <Plus className="size-3.5" /> {isServiceView ? "Add first service" : "Add listing"}
             </button>
@@ -195,8 +237,22 @@ export function CataloguePanel({
         />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
-          {shown.map((l) => (
-            <div key={l.id} className={cn("card p-3.5", !l.active && "opacity-60")}>
+          {shown.map((l) => {
+            const cover = l.media?.find((m) => m.url)?.url;
+            return (
+            <div key={l.id} className={cn("card overflow-hidden p-0", !l.active && "opacity-60")}>
+              {cover ? (
+                <div className="relative h-28 w-full bg-card-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={cover} alt="" className="size-full object-cover" />
+                  {l.media && l.media.length > 1 && (
+                    <span className="absolute right-2 bottom-2 rounded-md bg-black/55 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                      {l.media.length} photos
+                    </span>
+                  )}
+                </div>
+              ) : null}
+              <div className="p-3.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -215,6 +271,11 @@ export function CataloguePanel({
                       )}
                       {l.kind === "service" ? "Service" : "Product"}
                     </Chip>
+                    {l.kind === "product" && l.featured && (
+                      <Chip className="bg-gold/15 font-semibold text-gold">
+                        <Star className="size-3 fill-current" /> Featured
+                      </Chip>
+                    )}
                     {!l.active && (
                       <Chip className="bg-card-2 font-semibold text-ink-3">Hidden</Chip>
                     )}
@@ -261,7 +322,7 @@ export function CataloguePanel({
                 </div>
               )}
 
-              <div className="mt-2.5 flex gap-1.5">
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
                 <button
                   type="button"
                   disabled={busyId === l.id}
@@ -270,16 +331,39 @@ export function CataloguePanel({
                 >
                   {l.active ? "Hide" : "Publish"}
                 </button>
-                {l.kind === "service" && (
+                {l.kind === "product" && (
                   <button
                     type="button"
-                    onClick={() => setEditing(l)}
-                    className={btn("soft", "sm")}
-                    aria-label="Edit service"
+                    disabled={busyId === l.id}
+                    onClick={() => void toggleFeatured(l)}
+                    className={cn(
+                      btn("soft", "sm"),
+                      l.featured && "bg-gold/15 text-gold hover:bg-gold/20",
+                    )}
+                    aria-label={l.featured ? "Unfeature product" : "Feature product"}
+                    title={
+                      l.featured
+                        ? "Remove from featured"
+                        : `Feature on profiles (max ${MAX_FEATURED_PRODUCTS})`
+                    }
                   >
-                    <Pencil className="size-3.5" />
+                    <Star
+                      className={cn("size-3.5", l.featured && "fill-current")}
+                    />
+                    <span className="hidden sm:inline">
+                      {l.featured ? "Featured" : "Feature"}
+                    </span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setEditing(l)}
+                  className={btn("soft", "sm")}
+                  aria-label={l.kind === "service" ? "Edit service" : "Edit product"}
+                >
+                  <Pencil className="size-3.5" />
+                  <span className="hidden sm:inline">Edit</span>
+                </button>
                 <button
                   type="button"
                   disabled={busyId === l.id}
@@ -290,20 +374,39 @@ export function CataloguePanel({
                   <Trash2 className="size-3.5 text-danger" />
                 </button>
               </div>
+              </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
       <ServiceModal
-        open={creating || !!editing}
+        open={creatingService || (!!editing && editing.kind === "service")}
         onClose={() => {
-          setCreating(false);
-          setEditing(null);
+          setCreatingService(false);
+          if (editing?.kind === "service") setEditing(null);
         }}
         businessId={business.id}
-        service={editing}
-        onSaved={() => void load()}
+        service={editing?.kind === "service" ? editing : null}
+        onSaved={() => {
+          void load();
+          void import("@/lib/supabase/live").then((m) => m.refetchNow());
+        }}
+      />
+
+      <ProductModal
+        open={creatingProduct || (!!editing && editing.kind === "product")}
+        onClose={() => {
+          setCreatingProduct(false);
+          if (editing?.kind === "product") setEditing(null);
+        }}
+        businessId={business.id}
+        product={editing?.kind === "product" ? editing : null}
+        onSaved={() => {
+          void load();
+          void import("@/lib/supabase/live").then((m) => m.refetchNow());
+        }}
       />
     </div>
   );

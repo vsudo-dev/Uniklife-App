@@ -3655,7 +3655,9 @@ export function getMyBusinessMetrics(): BusinessMetrics {
 export function updateProduct(id: string, patch: Partial<Product>) {
   set((s) => ({
     ...s,
-    products: s.products.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+    products: s.products.map((p) =>
+      p.id === id || p.dbId === id ? { ...p, ...patch } : p,
+    ),
   }));
   toast("Product updated", "success");
   void persistProductUpdateRemote(id, patch);
@@ -3664,44 +3666,75 @@ export function updateProduct(id: string, patch: Partial<Product>) {
 async function persistProductUpdateRemote(id: string, patch: Partial<Product>) {
   const sb = supabase;
   const uid = state.authUser?.id;
-  if (!sb || !uid || !/^[0-9a-f-]{36}$/i.test(id)) return;
-  const fields: Record<string, unknown> = {};
+  // Resolve slug-style store id → real uuid when possible
+  const realId =
+    (/^[0-9a-f-]{36}$/i.test(id) && id) ||
+    state.products.find((p) => p.id === id)?.dbId ||
+    "";
+  if (!sb || !uid || !realId || !/^[0-9a-f-]{36}$/i.test(realId)) return;
+  const fields: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
   if (patch.title != null) fields.title = patch.title;
+  if (patch.description != null) fields.description = patch.description || null;
   if (patch.unit != null) fields.unit = patch.unit || null;
   if (patch.moq != null) fields.moq = patch.moq || null;
   if (patch.city != null) fields.city = patch.city || null;
   if (patch.price != null) {
     fields.price = Number(String(patch.price).replace(/[^0-9.]/g, "")) || 0;
   }
-  if (Object.keys(fields).length === 0) return;
+  if (Object.keys(fields).length <= 1) return; // only updated_at
   try {
-    await sb.from("products").update(fields).eq("id", id);
+    await sb.from("products").update(fields).eq("id", realId);
   } catch {
     /* offline */
   }
 }
 
 export function removeProduct(id: string) {
+  const prod = state.products.find((p) => p.id === id || p.dbId === id);
   set((s) => ({
     ...s,
-    products: s.products.filter((p) => p.id !== id),
-    compare: s.compare.filter((x) => x !== id),
+    products: s.products.filter((p) => p.id !== id && p.dbId !== id),
+    compare: s.compare.filter((x) => x !== id && x !== prod?.dbId),
   }));
   toast("Product removed from catalogue", "info");
-  void persistProductDeleteRemote(id);
+  void persistProductDeleteRemote(id, prod);
 }
 
-async function persistProductDeleteRemote(id: string) {
+async function persistProductDeleteRemote(
+  id: string,
+  prod?: Product,
+) {
   const sb = supabase;
   const uid = state.authUser?.id;
-  if (!sb || !uid || !/^[0-9a-f-]{36}$/i.test(id)) return;
+  const realId =
+    (/^[0-9a-f-]{36}$/i.test(id) && id) ||
+    prod?.dbId ||
+    state.products.find((p) => p.id === id)?.dbId ||
+    "";
+  if (!sb || !uid || !realId || !/^[0-9a-f-]{36}$/i.test(realId)) return;
   try {
-    // Soft-delete when column exists; hard delete as fallback
-    const { error } = await sb
-      .from("products")
-      .update({ deleted_at: new Date().toISOString() })
-      .eq("id", id);
-    if (error) await sb.from("products").delete().eq("id", id);
+    // Prefer catalogue helper (purges product_media storage objects)
+    const { deleteListing } = await import("@/lib/catalogue");
+    const res = await deleteListing(realId);
+    if (res.error) {
+      // Fallback soft-delete
+      const { error } = await sb
+        .from("products")
+        .update({ deleted_at: new Date().toISOString() })
+        .eq("id", realId);
+      if (error) await sb.from("products").delete().eq("id", realId);
+      // Best-effort purge of known URLs from store
+      const urls = [
+        ...(prod?.imageUrls ?? []),
+        ...(prod?.media?.map((m) => m.url) ?? []),
+      ];
+      if (urls.length) {
+        const { purgeMediaUrls } = await import("@/lib/storage-cleanup");
+        void purgeMediaUrls(urls);
+      }
+    }
   } catch {
     /* offline */
   }

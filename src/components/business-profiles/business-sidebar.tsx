@@ -5,12 +5,12 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
 import {
+  Lock,
   ArrowLeft,
   BarChart3,
   Briefcase,
   Building2,
   FileText,
-  FolderOpen,
   Inbox,
   LayoutDashboard,
   Newspaper,
@@ -73,7 +73,7 @@ export const BIZ_NAV_GROUPS: { label: string; items: BizNavItem[] }[] = [
   {
     label: "Account",
     items: [
-      { id: "documents", label: "Documents", icon: FolderOpen, tab: "documents" },
+      { id: "locker", label: "Locker", icon: Lock, tab: "locker" },
       { id: "settings", label: "Settings", icon: Settings, tab: "settings" },
     ],
   },

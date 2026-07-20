@@ -1,12 +1,24 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
-import { AlertTriangle, Info, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  AlertTriangle,
+  Check,
+  FolderPlus,
+  Info,
+  Lock,
+  PencilLine,
+  Trash2,
+  X,
+} from "lucide-react";
 import { btn } from "@/components/ui/button";
 import {
   getConfirmState,
+  hasPromptPending,
   resolveConfirm,
+  resolvePrompt,
   subscribeConfirm,
+  type ConfirmIcon,
   type ConfirmTone,
 } from "@/lib/confirm";
 import { lockBodyScroll, onKeyWhileOpen } from "@/lib/dom";
@@ -45,6 +57,16 @@ const TONE_UI: Record<
   },
 };
 
+const ICONS: Record<ConfirmIcon, typeof Trash2> = {
+  trash: Trash2,
+  warning: AlertTriangle,
+  info: Info,
+  edit: PencilLine,
+  folder: FolderPlus,
+  lock: Lock,
+  check: Check,
+};
+
 function useConfirm() {
   return useSyncExternalStore(subscribeConfirm, getConfirmState, () => null);
 }
@@ -56,18 +78,57 @@ function useConfirm() {
 export function ConfirmHost() {
   const state = useConfirm();
   const open = !!state?.open;
+  const [value, setValue] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const fieldRef = useRef<HTMLInputElement | null>(null);
+
+  // Seed the prompt field each time a new dialog opens.
+  const seed = state?.input?.defaultValue ?? "";
+  useEffect(() => {
+    if (!open) return;
+    setValue(seed);
+    setErr(null);
+    // Pre-select a seeded value (rename) so typing replaces it, and keep the
+    // filename stem selected — extensions are rarely what you're editing.
+    const el = fieldRef.current;
+    if (el && seed) {
+      const dot = seed.lastIndexOf(".");
+      el.setSelectionRange(0, dot > 0 ? dot : seed.length);
+    }
+  }, [open, state?.id, seed]);
+
+  const cancel = useCallback(() => {
+    // A prompt must settle its own promise as "cancelled" too.
+    if (hasPromptPending()) resolvePrompt(null);
+    resolveConfirm(false);
+  }, []);
+
+  const submit = useCallback(() => {
+    if (state?.input) {
+      const v = value.trim();
+      const invalid = state.input.validate?.(v) ?? (v ? null : "This can’t be empty");
+      if (invalid) {
+        setErr(invalid);
+        return;
+      }
+      resolvePrompt(v);
+      resolveConfirm(true);
+      return;
+    }
+    resolveConfirm(true);
+  }, [state?.input, value]);
 
   useEffect(() => {
     if (!open) return;
     const unlock = lockBodyScroll();
     const offKey = onKeyWhileOpen((e) => {
-      if (e.key === "Escape") resolveConfirm(false);
+      if (e.key === "Escape") cancel();
     });
     return () => {
       unlock();
       offKey();
     };
-  }, [open, state?.id]);
+  }, [open, state?.id, cancel]);
 
   if (!state?.open && !state) return null;
   if (!state) return null;
@@ -77,13 +138,15 @@ export function ConfirmHost() {
 
   const tone = state.tone ?? "danger";
   const meta = TONE_UI[tone];
-  const Icon = meta.icon;
+  const Icon = state.icon ? ICONS[state.icon] : meta.icon;
   const confirmLabel = state.confirmLabel ?? meta.defaultConfirm;
 
   return (
     <div
       className="fixed inset-0 z-[90] flex items-end justify-center sm:items-center sm:p-4"
-      role="alertdialog"
+      // A prompt asks for input, so it isn't an alert — screen readers should
+      // announce the field, not interrupt with the whole dialog body.
+      role={state.input ? "dialog" : "alertdialog"}
       aria-modal="true"
       aria-labelledby="confirm-title"
       aria-describedby={state.description ? "confirm-desc" : undefined}
@@ -91,7 +154,7 @@ export function ConfirmHost() {
       <button
         type="button"
         aria-label="Dismiss"
-        onClick={() => resolveConfirm(false)}
+        onClick={cancel}
         className="animate-overlay absolute inset-0 bg-overlay backdrop-blur-sm"
       />
       <div
@@ -116,7 +179,7 @@ export function ConfirmHost() {
           </span>
           <button
             type="button"
-            onClick={() => resolveConfirm(false)}
+            onClick={cancel}
             aria-label="Close"
             className="icon-btn-sm -mr-1 -mt-0.5"
           >
@@ -138,21 +201,49 @@ export function ConfirmHost() {
               {state.detail}
             </p>
           )}
+
+          {state.input && (
+            <label className="block pt-1">
+              {state.input.label && (
+                <span className="text-[12px] font-semibold text-ink-2">{state.input.label}</span>
+              )}
+              <input
+                ref={fieldRef}
+                autoFocus
+                value={value}
+                maxLength={state.input.maxLength ?? 120}
+                placeholder={state.input.placeholder}
+                onChange={(e) => {
+                  setValue(e.target.value);
+                  if (err) setErr(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    submit();
+                  }
+                }}
+                className="input mt-1 w-full"
+                aria-invalid={!!err}
+              />
+              {err && <span className="mt-1 block text-[12px] font-medium text-danger">{err}</span>}
+            </label>
+          )}
         </div>
 
         <div className="flex flex-col-reverse gap-2 border-t border-line p-4 sm:flex-row sm:justify-end">
           <button
             type="button"
             className={btn("outline", "md", "w-full sm:w-auto sm:min-w-[6.5rem]")}
-            onClick={() => resolveConfirm(false)}
+            onClick={cancel}
           >
             {state.cancelLabel ?? "Cancel"}
           </button>
           <button
             type="button"
-            autoFocus
+            autoFocus={!state.input}
             className={btn(meta.confirmVariant, "md", "w-full sm:w-auto sm:min-w-[6.5rem]")}
-            onClick={() => resolveConfirm(true)}
+            onClick={submit}
           >
             {confirmLabel}
           </button>

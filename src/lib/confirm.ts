@@ -5,6 +5,19 @@
 
 export type ConfirmTone = "danger" | "primary" | "warning";
 
+/**
+ * Icon vocabulary. Named rather than passed as a component so this module stays
+ * framework-free — ConfirmHost maps each name to a lucide glyph.
+ */
+export type ConfirmIcon =
+  | "trash"
+  | "warning"
+  | "info"
+  | "edit"
+  | "folder"
+  | "lock"
+  | "check";
+
 export type ConfirmOptions = {
   title: string;
   description?: string;
@@ -12,8 +25,22 @@ export type ConfirmOptions = {
   confirmLabel?: string;
   cancelLabel?: string;
   tone?: ConfirmTone;
+  /** Override the tone's default glyph. */
+  icon?: ConfirmIcon;
   /** Optional bold detail line under description (e.g. entity name). */
   detail?: string;
+  /**
+   * Turns the dialog into a themed prompt (replaces window.prompt).
+   * Use `promptDialog()` rather than setting this by hand.
+   */
+  input?: {
+    label?: string;
+    placeholder?: string;
+    defaultValue?: string;
+    maxLength?: number;
+    /** Return an error string to block submission. */
+    validate?: (value: string) => string | null;
+  };
 };
 
 export type ConfirmState = ConfirmOptions & {
@@ -69,9 +96,54 @@ export function confirmDialog(opts: ConfirmOptions): Promise<boolean> {
       confirmLabel: opts.confirmLabel,
       cancelLabel: opts.cancelLabel ?? "Cancel",
       tone: opts.tone ?? "danger",
+      icon: opts.icon,
+      input: opts.input,
     };
     emit();
   });
+}
+
+/** Text value from the current prompt dialog (null when cancelled). */
+let valueResolver: ((value: string | null) => void) | null = null;
+
+/**
+ * Promise-based prompt — the themed replacement for `window.prompt`, which
+ * renders OS chrome ("localhost:3000 says") and can't be styled.
+ *
+ * @example
+ *   const name = await promptDialog({ title: "New folder", input: { label: "Folder name" } });
+ *   if (!name) return;
+ */
+export function promptDialog(
+  opts: Omit<ConfirmOptions, "tone"> & { tone?: ConfirmTone },
+): Promise<string | null> {
+  if (valueResolver) {
+    const prev = valueResolver;
+    valueResolver = null;
+    prev(null);
+  }
+  return new Promise<string | null>((resolve) => {
+    valueResolver = resolve;
+    void confirmDialog({
+      ...opts,
+      tone: opts.tone ?? "primary",
+      icon: opts.icon ?? "edit",
+      confirmLabel: opts.confirmLabel ?? "Save",
+      input: opts.input ?? {},
+    });
+  });
+}
+
+/** Resolve a prompt with its typed value (called by ConfirmHost). */
+export function resolvePrompt(value: string | null) {
+  const r = valueResolver;
+  valueResolver = null;
+  r?.(value);
+}
+
+/** True while a prompt (not a plain confirm) is awaiting a value. */
+export function hasPromptPending(): boolean {
+  return valueResolver !== null;
 }
 
 /** Resolve current dialog (called by ConfirmHost). */

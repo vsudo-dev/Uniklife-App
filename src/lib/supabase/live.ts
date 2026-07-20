@@ -168,6 +168,7 @@ function mapProducts(
           }))
         : undefined,
       businessId: s(r.business_id) || undefined,
+      featured: r.featured === true,
     };
   });
 }

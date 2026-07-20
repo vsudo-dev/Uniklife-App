@@ -212,6 +212,8 @@ export type Product = {
   sellerLogoUrl?: string;
   sellerCategory?: string;
   sellerRating?: number;
+  /** Pinned on business + personal profile (max 2 per business) */
+  featured?: boolean;
 };
 
 /** Empty — products load from Supabase only (demo admin toggle uses empty too). */

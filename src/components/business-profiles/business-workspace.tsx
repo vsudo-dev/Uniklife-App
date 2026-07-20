@@ -2,8 +2,9 @@
 
 import { Suspense, lazy, useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
+  AlertTriangle,
   Building2,
   ExternalLink,
   Inbox,
@@ -14,6 +15,7 @@ import {
   PenLine,
   Plus,
   Star,
+  Trash2,
   Users,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
@@ -27,13 +29,14 @@ import { PhotoSlot } from "@/components/media/photo-slot";
 import { PostCard } from "@/components/feed/post-card";
 import { UsernameField } from "@/components/ui/username-field";
 import {
-  DocumentsSection,
   FollowersSection,
   LeadsSection,
   ReviewsSection,
   TeamSection,
 } from "@/components/crm/sections";
+import { confirmDialog } from "@/lib/confirm";
 import {
+  deleteBusiness,
   peekMyBusinessFromStore,
   planLabel,
   resolveMyBusiness,
@@ -54,6 +57,7 @@ import {
 import { cn } from "@/lib/utils";
 import { BusinessSidebar, workspaceHref } from "./business-sidebar";
 import { CataloguePanel } from "@/components/business-profiles/catalogue-panel";
+import { LockerPanel } from "@/components/business-profiles/locker-panel";
 import { EnquiriesPanel } from "@/components/business-profiles/enquiries-panel";
 
 /* Heavy panels load on demand — keeps first paint light */
@@ -332,7 +336,7 @@ function tabTitle(tab: string) {
     rfqs: "RFQs & quotes",
     enquiries: "Enquiries",
     analytics: "Analytics",
-    documents: "Documents",
+    locker: "Locker",
     settings: "Settings",
   };
   return map[tab] || tab;
@@ -340,7 +344,8 @@ function tabTitle(tab: string) {
 
 function WorkspacePanel({ tab, business }: { tab: string; business: MyBusiness }) {
   if (tab === "dashboard") return <DashboardPanel business={business} />;
-  if (tab === "edit" || tab === "settings") return <EditBusinessPanel />;
+  if (tab === "edit") return <EditBusinessPanel />;
+  if (tab === "settings") return <BusinessSettingsPanel business={business} />;
   if (tab === "catalog") return <CataloguePanel business={business} />;
   if (tab === "products") return <CataloguePanel business={business} kind="product" />;
   if (tab === "services") return <CataloguePanel business={business} kind="service" />;
@@ -356,7 +361,7 @@ function WorkspacePanel({ tab, business }: { tab: string; business: MyBusiness }
   if (tab === "followers") return <FollowersSection />;
   if (tab === "reviews") return <ReviewsSection />;
   if (tab === "team") return <TeamSection />;
-  if (tab === "documents") return <DocumentsSection />;
+  if (tab === "locker") return <LockerPanel business={business} />;
   if (tab === "analytics") return <ModulePanel tab={tab} business={business} />;
   // Removed tabs fall through to dashboard if hit via old URL.
   return <DashboardPanel business={business} />;
@@ -768,6 +773,117 @@ function EditBusinessPanel() {
         >
           Save business
         </button>
+      </div>
+    </div>
+  );
+}
+
+/* ============================== Settings ============================== */
+
+/**
+ * Workspace settings — plan/role summary + danger zone.
+ * Delete lives here (not on /businesses list) so owners open the workspace first.
+ */
+function BusinessSettingsPanel({ business }: { business: MyBusiness }) {
+  const router = useRouter();
+  const [deleting, setDeleting] = useState(false);
+  const canDelete = business.role === "owner" || business.role === "co_owner";
+  const editHref = workspaceHref(business.slug || business.id, "edit");
+  const publicHref = business.slug
+    ? `/business/${encodeURIComponent(business.slug)}`
+    : `/business/${encodeURIComponent(business.id)}`;
+
+  async function handleDelete() {
+    if (!canDelete || !/^[0-9a-f-]{36}$/i.test(business.id)) {
+      toast("Only the owner can delete this business profile", "danger");
+      return;
+    }
+    const ok = await confirmDialog({
+      title: `Delete “${business.name}”?`,
+      description:
+        "Removes this business profile from Unikbiz. Your personal account is not deleted. Products and listings for this business are hidden.",
+      detail: business.name,
+      tone: "danger",
+      confirmLabel: "Delete business",
+    });
+    if (!ok) return;
+    setDeleting(true);
+    const res = await deleteBusiness(business.id, { hard: false });
+    setDeleting(false);
+    if (!res.ok) {
+      toast(res.error || "Could not delete business", "danger");
+      return;
+    }
+    toast(`${business.name} deleted`, "success");
+    router.push("/businesses");
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-2xl border border-line bg-card p-4 shadow-soft sm:p-5">
+        <h2 className="text-[16px] font-extrabold tracking-tight text-ink">Settings</h2>
+        <p className="mt-0.5 text-[12.5px] leading-relaxed text-ink-3">
+          Workspace preferences and account actions for {business.name || "this business"}.
+        </p>
+
+        <div className="mt-4 flex flex-wrap gap-1.5">
+          <Chip className="bg-brand/10 font-semibold text-brand">{roleLabel(business.role)}</Chip>
+          <Chip className="bg-card-2 font-semibold text-ink-2">
+            {planLabel(business.planKey || "free")}
+          </Chip>
+          {business.verified && (
+            <Chip className="bg-success/10 font-semibold text-success">Verified</Chip>
+          )}
+        </div>
+
+        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          <Link href={editHref} className={cn(btn("soft", "sm"), "justify-center")}>
+            <PenLine className="size-3.5" />
+            Edit business profile
+          </Link>
+          <Link href={publicHref} className={cn(btn("outline", "sm"), "justify-center")}>
+            <ExternalLink className="size-3.5" />
+            View public page
+          </Link>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-danger/25 bg-card p-4 shadow-soft sm:p-5">
+        <div className="flex items-start gap-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-danger/10 text-danger">
+            <AlertTriangle className="size-[18px]" strokeWidth={1.9} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-[14px] font-bold tracking-tight text-ink">Danger zone</h3>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-ink-3">
+              Deleting removes this business profile from Unikbiz. Your personal account stays
+              intact. This cannot be undone from the app.
+            </p>
+
+            {canDelete ? (
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void handleDelete()}
+                className={cn(
+                  btn("outline", "sm"),
+                  "mt-3.5 border-danger/40 text-danger hover:bg-danger/8 hover:border-danger/60",
+                )}
+              >
+                {deleting ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="size-3.5" />
+                )}
+                {deleting ? "Deleting…" : "Delete business"}
+              </button>
+            ) : (
+              <p className="mt-3 text-[12px] font-medium text-ink-3">
+                Only the owner can delete this business profile.
+              </p>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

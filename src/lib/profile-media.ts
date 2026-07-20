@@ -13,6 +13,7 @@ const SERVICE: Record<ImageSlot, string> = {
   event_logo: "logos",
   event_cover: "covers",
   event_gallery: "covers",
+  product_photo: "products",
 };
 
 export async function uploadProfileMedia(

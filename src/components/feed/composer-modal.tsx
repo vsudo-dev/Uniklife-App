@@ -29,6 +29,7 @@ import {
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import { Field, Modal } from "@/components/ui/modal";
+import { ImageCropEditor } from "@/components/media/image-crop-editor";
 import {
   acceptFor,
   filesToDrafts,
@@ -36,6 +37,7 @@ import {
   uploadPostMediaDrafts,
   type LocalMediaDraft,
 } from "@/lib/media-upload";
+import { uploadProfileMedia } from "@/lib/profile-media";
 import {
   closeComposer,
   submitCreate,
@@ -137,6 +139,10 @@ export function ComposerModal() {
   const [showGifTray, setShowGifTray] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  /** Product photos: pick → crop (same as DP/cover) before attach. */
+  const [productCropFile, setProductCropFile] = useState<File | null>(null);
+  const [productCropOpen, setProductCropOpen] = useState(false);
+  const [productCropBusy, setProductCropBusy] = useState(false);
 
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
@@ -210,11 +216,59 @@ export function ComposerModal() {
     if (opts?.imagesOnly || current === "product") {
       list = list.filter((f) => f.type.startsWith("image/"));
     }
+    // Product catalogue: open crop editor (DP/cover UX) — one image at a time
+    if (current === "product") {
+      const first = list[0];
+      if (!first) return;
+      if (first.size > 12 * 1024 * 1024) {
+        toast("Image is too large — keep under 12 MB", "danger");
+        return;
+      }
+      setProductCropFile(first);
+      setProductCropOpen(true);
+      return;
+    }
     const { drafts, errors } = filesToDrafts(list);
     if (errors.length) toast(errors[0], "danger");
     if (drafts.length) {
       setMedia((prev) => [...prev, ...drafts].slice(0, max));
       setShowGifTray(false);
+    }
+  }
+
+  async function onProductCropApply(blob: Blob) {
+    if (media.length >= PRODUCT_IMAGE_MAX) {
+      toast("Up to 4 product photos", "info");
+      return;
+    }
+    setProductCropBusy(true);
+    try {
+      const { url, error } = await uploadProfileMedia(
+        blob,
+        "product_photo",
+        authUser?.id ?? null,
+      );
+      if (error || !url) {
+        toast(error ?? "Upload failed", "danger");
+        return;
+      }
+      // Build a draft that already has a remote URL (file is a stub for type)
+      const file = new File([blob], `product-${Date.now()}.jpg`, {
+        type: blob.type || "image/jpeg",
+      });
+      const draft: LocalMediaDraft = {
+        id: `prod-${Date.now().toString(36)}`,
+        file,
+        kind: "image",
+        previewUrl: url,
+        name: file.name,
+      };
+      setMedia((prev) => [...prev, draft].slice(0, PRODUCT_IMAGE_MAX));
+      setProductCropOpen(false);
+      setProductCropFile(null);
+      setShowGifTray(false);
+    } finally {
+      setProductCropBusy(false);
     }
   }
 
@@ -265,9 +319,18 @@ export function ComposerModal() {
     setSubmitting(true);
     try {
       const max = current === "product" ? PRODUCT_IMAGE_MAX : 10;
-      const uploaded = supportsMedia || current === "product"
-        ? await uploadPostMediaDrafts(media.slice(0, max), authUser?.id ?? null)
-        : [];
+      // Product photos are cropped+uploaded already (previewUrl is public)
+      let uploaded: Awaited<ReturnType<typeof uploadPostMediaDrafts>> = [];
+      if (current === "product") {
+        uploaded = media.slice(0, max).map((d) => ({
+          id: d.id,
+          kind: d.kind,
+          url: d.previewUrl,
+          label: d.name,
+        }));
+      } else if (supportsMedia) {
+        uploaded = await uploadPostMediaDrafts(media.slice(0, max), authUser?.id ?? null);
+      }
       const gifItems = remoteGifs.map((g) => ({
         id: g.id,
         kind: "gif" as const,
@@ -624,7 +687,9 @@ export function ComposerModal() {
             <div>
               <div className="mb-2 flex items-baseline justify-between">
                 <p className="text-xs font-semibold text-ink-2">Photos</p>
-                <p className="text-[11px] text-ink-3">{media.length}/4 · first is cover</p>
+                <p className="text-[11px] text-ink-3">
+                  {media.length}/4 · first is cover · crop before upload
+                </p>
               </div>
               <div className="grid grid-cols-4 gap-2">
                 {Array.from({ length: PRODUCT_IMAGE_MAX }).map((_, i) => {
@@ -868,7 +933,28 @@ export function ComposerModal() {
       <input ref={imageInputRef} type="file" accept={acceptFor("image")} multiple className="hidden" onChange={(e) => { addFiles(e.target.files, { imagesOnly: true }); e.target.value = ""; }} />
       <input ref={videoInputRef} type="file" accept={acceptFor("video")} multiple className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
       <input ref={gifInputRef} type="file" accept={acceptFor("gif")} multiple className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
-      <input ref={productImageRef} type="file" accept={acceptFor("image")} multiple className="hidden" onChange={(e) => { addFiles(e.target.files, { imagesOnly: true, max: PRODUCT_IMAGE_MAX }); e.target.value = ""; }} />
+      <input
+        ref={productImageRef}
+        type="file"
+        accept={acceptFor("image")}
+        className="hidden"
+        onChange={(e) => {
+          addFiles(e.target.files, { imagesOnly: true, max: PRODUCT_IMAGE_MAX });
+          e.target.value = "";
+        }}
+      />
+
+      <ImageCropEditor
+        open={productCropOpen}
+        file={productCropFile}
+        slot="product_photo"
+        onClose={() => {
+          if (productCropBusy) return;
+          setProductCropOpen(false);
+          setProductCropFile(null);
+        }}
+        onApply={onProductCropApply}
+      />
 
       <div className="-mx-1 mb-4 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {TYPES.map((t) => {
