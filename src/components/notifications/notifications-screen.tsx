@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
 import {
   CalendarDays,
+  Check,
   CheckCheck,
   Clock,
   CreditCard,
@@ -63,6 +64,13 @@ const ACTION_META: Record<NoticeAction, { label: string; variant: Parameters<typ
 
 function NoticeRow({ n }: { n: Notice }) {
   const router = useRouter();
+  /**
+   * Live connection state. A request notice keeps its static `connect` action
+   * forever, so an already-accepted request still offered "Accept" — acting on
+   * it re-sent a request to someone you're already connected to.
+   */
+  const connState = useStore((s) => (n.actor ? s.conn[n.actor] : undefined));
+  const alreadyConnected = n.type === "connection" && connState === "connected";
   const typeKey = (n.type in ICON ? n.type : "system") as NoticeType;
   const meta = ICON[typeKey] ?? ICON.system;
   const Icon = meta.icon;
@@ -151,17 +159,24 @@ function NoticeRow({ n }: { n: Notice }) {
         <p className="mt-0.5 text-[11px] text-ink-3">{n.time} ago</p>
         {(n.actions?.length || !n.read || (n.type === "connection" && n.actor && !n.read)) && (
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            {alreadyConnected && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2.5 py-1 text-[11.5px] font-bold text-success">
+                <Check className="size-3.5" /> Connected
+              </span>
+            )}
             {n.actions?.map((a) => {
               const am = ACTION_META[a];
               if (!am) return null;
               if (a === "decline") return null;
+              // Don't offer "Accept" for a connection that already exists.
+              if (a === "connect" && alreadyConnected) return null;
               return (
                 <button key={a} type="button" onClick={() => run(a)} className={btn(am.variant, "sm")}>
                   {am.label}
                 </button>
               );
             })}
-            {n.type === "connection" && n.actor && n.actions?.includes("connect") && !n.read ? (
+            {n.type === "connection" && n.actor && n.actions?.includes("connect") && !n.read && !alreadyConnected ? (
               <button
                 type="button"
                 onClick={() => declineConnectionRequest(n.id, n.actor!)}
