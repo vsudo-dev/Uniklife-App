@@ -992,6 +992,39 @@ html.ub-standalone .ub-bottom-nav {
   }
 }
 
+/* Playback: subtle bounce on played bars, stronger on playhead */
+@keyframes ub-voice-playing {
+  0%,
+  100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scaleY(1.18);
+    opacity: 0.92;
+  }
+}
+
+@keyframes ub-voice-head {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(1.35);
+  }
+}
+
+.ub-voice-playing {
+  transform-origin: bottom center;
+  animation: ub-voice-playing 0.55s ease-in-out infinite;
+}
+
+.ub-voice-head {
+  transform-origin: bottom center;
+  animation: ub-voice-head 0.38s ease-in-out infinite;
+}
+
 /* Composer input — light, borderless chat field (overrides .input weight) */
 .ub-msg-compose-input,
 .ub-msg-compose-input:focus,
@@ -1040,6 +1073,8 @@ html.ub-standalone .ub-bottom-nav {
 .ub-msg-biz-mine {
   border-radius: 16px 16px 6px 16px;
 }
+
+
 
 /* ---------------------------------------------------------------------------
    Leaderboard â€” Framer/Figma motion craft

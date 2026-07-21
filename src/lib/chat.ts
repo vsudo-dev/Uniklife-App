@@ -39,7 +39,8 @@ function clockFromIso(iso?: string | null): string {
   }
 }
 
-function bodyPreview(kind: string, body: Row): string {
+function bodyPreview(kind: string, body: Row, deleted?: boolean): string {
+  if (deleted || body.deleted === true) return "This message was deleted";
   if (kind === "text") {
     if (s(body.audio_url)) return "🎤 Voice message";
     return s(body.text, "");
@@ -52,6 +53,10 @@ function bodyPreview(kind: string, body: Row): string {
   if (kind === "location") return `Location · ${s(body.place)}`;
   if (kind === "ai") return "AI note";
   return "Message";
+}
+
+function isRowDeleted(row: Row, body: Row): boolean {
+  return !!row.deleted_at || body.deleted === true;
 }
 
 export function mapDbMessage(row: Row, myUserId: string): ChatMessage {
@@ -67,6 +72,16 @@ export function mapDbMessage(row: Row, myUserId: string): ChatMessage {
     senderId: s(row.sender_id) || undefined,
     createdAt: s(row.created_at) || undefined,
   };
+
+  // Soft-delete tombstone (WhatsApp / Hangouts style).
+  if (isRowDeleted(row, body)) {
+    return {
+      ...base,
+      kind: "text",
+      text: "",
+      deleted: true,
+    };
+  }
 
   switch (kind) {
     case "quote":
@@ -553,22 +568,37 @@ export async function insertMessageRemote(input: {
 }
 
 /**
- * Delete a message for everyone (WhatsApp / Hangouts style — the row is removed,
- * so no "message was deleted" placeholder remains). RLS allows the sender (or
- * platform staff) only; a blocked delete returns 0 rows rather than throwing.
+ * Soft-delete for everyone (WhatsApp / Hangouts style).
+ * Keeps the row and sets deleted_at + body.deleted so peers see
+ * “This message was deleted”. Falls back to hard DELETE if UPDATE is blocked
+ * (migration 0066 not applied yet).
  */
 export async function deleteMessageRemote(
   messageId: string,
 ): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) return { ok: false, error: "Supabase not configured" };
   if (!/^[0-9a-f-]{36}$/i.test(messageId)) return { ok: true }; // optimistic-only bubble
+
+  const now = new Date().toISOString();
   const { data, error } = await supabase
+    .from("messages")
+    .update({
+      deleted_at: now,
+      body: { deleted: true },
+    })
+    .eq("id", messageId)
+    .select("id");
+
+  if (!error && data && data.length > 0) return { ok: true };
+
+  // Fallback: hard delete (pre-0066 environments without UPDATE policy).
+  const hard = await supabase
     .from("messages")
     .delete()
     .eq("id", messageId)
     .select("id");
-  if (error) return { ok: false, error: error.message };
-  if (!data || data.length === 0) {
+  if (hard.error) return { ok: false, error: hard.error.message || error?.message };
+  if (!hard.data || hard.data.length === 0) {
     return { ok: false, error: "You can only delete your own messages" };
   }
   return { ok: true };
@@ -583,13 +613,15 @@ export async function refreshConversationPreview(conversationId: string): Promis
   if (!supabase) return;
   const { data } = await supabase
     .from("messages")
-    .select("kind, body, created_at")
+    .select("kind, body, created_at, deleted_at")
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: false })
     .limit(1);
   const last = (data ?? [])[0] as Row | undefined;
   const body = (last?.body && typeof last.body === "object" ? last.body : {}) as Row;
-  const preview = last ? bodyPreview(s(last.kind, "text"), body) : "";
+  const preview = last
+    ? bodyPreview(s(last.kind, "text"), body, isRowDeleted(last, body))
+    : "";
   await supabase
     .from("conversations")
     .update({
@@ -608,6 +640,13 @@ export type MessageInsertPayload = {
   created_at: string;
 };
 
+export type MessageDeleteEvent = {
+  id: string;
+  conversation_id: string;
+  /** Soft-delete → show tombstone. Hard-delete → remove row. */
+  mode: "tombstone" | "remove";
+};
+
 /**
  * Realtime channel helper.
  * Never reuse a name after subscribe() — supabase-js returns the old channel and
@@ -620,7 +659,7 @@ let globalMsgsHandler: ((row: MessageInsertPayload) => void) | null = null;
 let globalConvListChannel: RealtimeChannel | null = null;
 let globalConvListHandler: (() => void) | null = null;
 let globalDelChannel: RealtimeChannel | null = null;
-let globalDelHandler: ((row: { id: string; conversation_id: string }) => void) | null = null;
+let globalDelHandler: ((row: MessageDeleteEvent) => void) | null = null;
 let channelSeq = 0;
 
 function nextChannelName(prefix: string): string {
@@ -717,12 +756,11 @@ export function subscribeToMessages(
 }
 
 /**
- * Subscribe to message deletions so a "delete for everyone" disappears from the
- * peer's open thread live. Needs REPLICA IDENTITY FULL on messages (0060) for
- * the old record to carry conversation_id.
+ * Subscribe to soft-delete (UPDATE) and hard-delete (DELETE) so peers update
+ * live. Soft-delete shows “This message was deleted”; hard-delete removes it.
  */
 export function subscribeToMessageDeletes(
-  onDelete: (row: { id: string; conversation_id: string }) => void,
+  onDelete: (row: MessageDeleteEvent) => void,
 ): () => void {
   if (!supabase) return () => {};
   globalDelHandler = onDelete;
@@ -741,7 +779,25 @@ export function subscribeToMessageDeletes(
       const o = payload.old as Row;
       const id = s(o.id);
       if (!id) return;
-      handler({ id, conversation_id: s(o.conversation_id) });
+      handler({ id, conversation_id: s(o.conversation_id), mode: "remove" });
+    },
+  );
+  channel.on(
+    "postgres_changes",
+    { event: "UPDATE", schema: "public", table: "messages" },
+    (payload) => {
+      const handler = globalDelHandler;
+      if (!handler) return;
+      const n = payload.new as Row;
+      const body = (n.body && typeof n.body === "object" ? n.body : {}) as Row;
+      if (!isRowDeleted(n, body)) return;
+      const id = s(n.id);
+      if (!id) return;
+      handler({
+        id,
+        conversation_id: s(n.conversation_id),
+        mode: "tombstone",
+      });
     },
   );
   channel.subscribe();

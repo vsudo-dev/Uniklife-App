@@ -300,6 +300,8 @@ type ChatMeta = {
   /** Voice note (stored in body as audio_url; kind remains text for enum compat) */
   audioUrl?: string;
   durationSec?: number;
+  /** Soft-deleted — show “This message was deleted” (WhatsApp / Hangouts). */
+  deleted?: boolean;
 };
 
 export type ChatMessage =

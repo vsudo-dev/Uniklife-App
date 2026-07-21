@@ -4450,20 +4450,14 @@ function optimisticMatches(local: ChatMessage, remote: ChatMessage): boolean {
 }
 
 /** Apply a remote message (Realtime INSERT). Dedupes optimistic/own echoes. */
-/** Drop a message from a thread locally (delete-for-everyone, no tombstone). */
+/** Hard-remove a message from a thread (legacy hard-delete path). */
 export function removeChatMessageLocal(conversationId: string, messageId: string) {
   set((s) => {
     const list = s.threads[conversationId];
     if (!list?.some((m) => m.id === messageId)) return s;
     const next = list.filter((m) => m.id !== messageId);
     const last = next[next.length - 1];
-    const preview = !last
-      ? "No messages yet"
-      : last.kind === "text"
-        ? last.audioUrl
-          ? "🎤 Voice message"
-          : last.text || "Message"
-        : "New message";
+    const preview = previewFromMessage(last);
     return {
       ...s,
       threads: { ...s.threads, [conversationId]: next },
@@ -4472,27 +4466,74 @@ export function removeChatMessageLocal(conversationId: string, messageId: string
   });
 }
 
-/** Delete my message for everyone. Optimistic, restores the bubble on failure. */
+function previewFromMessage(last?: ChatMessage): string {
+  if (!last) return "No messages yet";
+  if (last.deleted) return "This message was deleted";
+  if (last.kind === "text") {
+    if (last.audioUrl) return "🎤 Voice message";
+    return last.text || "Message";
+  }
+  return "New message";
+}
+
+/** Soft-delete: keep the row, show WhatsApp-style tombstone. */
+export function tombstoneChatMessageLocal(conversationId: string, messageId: string) {
+  set((s) => {
+    const list = s.threads[conversationId];
+    if (!list?.some((m) => m.id === messageId)) return s;
+    const next = list.map((m) => {
+      if (m.id !== messageId) return m;
+      return {
+        id: m.id,
+        from: m.from,
+        kind: "text" as const,
+        text: "",
+        time: m.time,
+        deleted: true,
+        status: m.status,
+        senderId: m.senderId,
+        createdAt: m.createdAt,
+      };
+    });
+    const last = next[next.length - 1];
+    return {
+      ...s,
+      threads: { ...s.threads, [conversationId]: next },
+      conv: {
+        ...s.conv,
+        [conversationId]: {
+          ...s.conv[conversationId],
+          last: previewFromMessage(last),
+        },
+      },
+    };
+  });
+}
+
+/** Delete my message for everyone. Optimistic tombstone; restores on failure. */
 export async function deleteChatMessage(conversationId: string, messageId: string) {
   const list = state.threads[conversationId] || [];
   const idx = list.findIndex((m) => m.id === messageId);
   if (idx < 0) return;
   const snapshot = list[idx];
-  removeChatMessageLocal(conversationId, messageId);
+  if (snapshot.deleted) return;
+  tombstoneChatMessageLocal(conversationId, messageId);
   const { deleteMessageRemote, refreshConversationPreview } = await import("./chat");
   const res = await deleteMessageRemote(messageId);
   if (res.ok) {
-    // Don't leave the deleted text sitting in the inbox preview.
     void refreshConversationPreview(conversationId);
   }
   if (!res.ok) {
-    // Put it back exactly where it was.
     set((s) => {
       const cur = s.threads[conversationId] || [];
-      if (cur.some((m) => m.id === messageId)) return s;
-      const restored = [...cur];
-      restored.splice(Math.min(idx, restored.length), 0, snapshot);
-      return { ...s, threads: { ...s.threads, [conversationId]: restored } };
+      const restored = cur.map((m) => (m.id === messageId ? snapshot : m));
+      if (!restored.some((m) => m.id === messageId)) {
+        restored.splice(Math.min(idx, restored.length), 0, snapshot);
+      }
+      return {
+        ...s,
+        threads: { ...s.threads, [conversationId]: restored },
+      };
     });
     toast(res.error || "Could not delete message", "danger");
     return;
@@ -4707,14 +4748,17 @@ export async function hydrateMessaging(): Promise<() => void> {
     }
   });
 
-  // Peer deleted a message — drop it from the open thread live.
-  const unsubDel = chat.subscribeToMessageDeletes(({ id, conversation_id }) => {
+  // Peer deleted a message — soft-delete tombstone or hard-remove.
+  const unsubDel = chat.subscribeToMessageDeletes(({ id, conversation_id, mode }) => {
+    const apply = (cid: string) => {
+      if (mode === "tombstone") tombstoneChatMessageLocal(cid, id);
+      else removeChatMessageLocal(cid, id);
+    };
     if (conversation_id) {
-      removeChatMessageLocal(conversation_id, id);
+      apply(conversation_id);
       return;
     }
-    // No conversation_id in the payload — remove by id wherever it lives.
-    for (const cid of Object.keys(state.threads)) removeChatMessageLocal(cid, id);
+    for (const cid of Object.keys(state.threads)) apply(cid);
   });
 
   let listTimer: number | undefined;

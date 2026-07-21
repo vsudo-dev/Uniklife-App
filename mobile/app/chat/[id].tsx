@@ -1,8 +1,8 @@
 /**
  * Chat thread — web ChatThread + ChatHeader + ChatComposer density.
  * Realtime inserts + deletes, grouped mine/theirs bubbles, rich card kinds,
- * voice notes with playback speed, long-press message actions (copy / delete
- * for everyone — WhatsApp style, web parity), modern composer.
+ * voice notes with playback speed, swipe-to-delete (tombstone “This message
+ * was deleted”), long-press copy, modern composer.
  * Styled per the expo-native-ui skill: continuous corners, boxShadow, haptics,
  * selectable text, tabular-nums, entering/exiting animations.
  */
@@ -24,11 +24,13 @@ import {
   useAudioPlayer,
   useAudioPlayerStatus,
   useAudioRecorder,
+  useAudioRecorderState,
 } from "expo-audio";
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Swipeable } from "react-native-gesture-handler";
 import Animated, {
   Easing,
   FadeIn,
@@ -75,6 +77,7 @@ const EMOJIS = [
 /** Two messages join a visual group when same sender within 5 minutes. */
 function sameGroup(a?: ChatMsg, b?: ChatMsg): boolean {
   if (!a || !b) return false;
+  if (a.deleted || b.deleted) return false;
   if (a.from !== b.from) return false;
   if (a.kind !== "text" || b.kind !== "text") return false;
   if (!a.createdAt || !b.createdAt) return false;
@@ -90,6 +93,8 @@ export default function Chat() {
   const myId = session?.user?.id ?? null;
   const listRef = useRef<FlatList<ChatMsg>>(null);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  // Live meter from the recorder itself (authoritative duration).
+  const recState = useAudioRecorderState(recorder, 100);
 
   const [peer, setPeer] = useState<ChatPeer | null>(null);
   const [items, setItems] = useState<ChatMsg[]>([]);
@@ -98,13 +103,23 @@ export default function Chat() {
   const [sending, setSending] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [recording, setRecording] = useState(false);
-  const [recSecs, setRecSecs] = useState(0);
   const [peerLastRead, setPeerLastRead] = useState<string | null>(null);
   /** WhatsApp-style selection: long-press highlights, actions go to the top bar. */
   const [selected, setSelected] = useState<ChatMsg | null>(null);
-  const recTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  /**
+   * Intent for the in-flight stop():
+   * - 'send' → upload + post
+   * - 'discard' → trash/cancel, never send
+   * - null → idle
+   */
+  const stopIntent = useRef<"send" | "discard" | null>(null);
+  const stopping = useRef(false);
   /** Bubbles mounted after initial load animate in; history doesn't. */
   const loadedAt = useRef<number>(Infinity);
+
+  const recSecs = recording
+    ? Math.floor((recState.durationMillis || 0) / 1000)
+    : 0;
 
   const load = useCallback(async () => {
     if (!id || id === "welcome" || !myId) {
@@ -171,8 +186,7 @@ export default function Chat() {
         },
       )
       .on(
-        // Peer deleted a message — REPLICA IDENTITY FULL (migration 0060)
-        // means the old record carries conversation_id, so the filter matches.
+        // Hard-delete (legacy / moderation purge).
         "postgres_changes",
         {
           event: "DELETE",
@@ -184,6 +198,24 @@ export default function Chat() {
           const old = payload.old as Record<string, unknown>;
           const gone = String(old.id ?? "");
           if (gone) setItems((prev) => prev.filter((m) => m.id !== gone));
+        },
+      )
+      .on(
+        // Soft-delete → tombstone “This message was deleted”.
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "messages",
+          filter: `conversation_id=eq.${id}`,
+        },
+        (payload) => {
+          const row = payload.new as Record<string, unknown>;
+          const mapped = mapDbMessage(row, myId);
+          if (!mapped.deleted) return;
+          setItems((prev) =>
+            prev.map((m) => (m.id === mapped.id ? mapped : m)),
+          );
         },
       )
       .on(
@@ -258,30 +290,46 @@ export default function Chat() {
     });
   }
 
-  /** Delete for everyone — optimistic, restores the bubble on failure. */
+  /** Soft-delete for everyone — WhatsApp / Hangouts tombstone. */
   async function deleteForEveryone(m: ChatMsg) {
     setSelected(null);
+    if (m.deleted) return;
     const ok = await confirm({
       title: "Delete message?",
-      message: "It will be removed for everyone in this conversation. This can’t be undone.",
+      message:
+        "This message will be deleted for everyone. They’ll see “This message was deleted”.",
       confirmLabel: "Delete",
       tone: "danger",
       icon: "trash-outline",
     });
     if (!ok) return;
     haptic("warning");
-    const idx = items.findIndex((x) => x.id === m.id);
-    setItems((prev) => prev.filter((x) => x.id !== m.id));
-    // Optimistic bubbles that never reached the server just disappear.
-    if (m.id.startsWith("local_")) return;
+    const snapshot = m;
+    // Optimistic local tombstone (or drop pure local bubbles).
+    if (m.id.startsWith("local_")) {
+      setItems((prev) => prev.filter((x) => x.id !== m.id));
+      return;
+    }
+    setItems((prev) =>
+      prev.map((x) =>
+        x.id === m.id
+          ? {
+              id: x.id,
+              from: x.from,
+              kind: "text" as const,
+              text: "",
+              time: x.time,
+              createdAt: x.createdAt,
+              senderId: x.senderId,
+              status: x.status,
+              deleted: true,
+            }
+          : x,
+      ),
+    );
     const res = await deleteMessageRemote(m.id);
     if (!res.ok) {
-      setItems((prev) => {
-        if (prev.some((x) => x.id === m.id)) return prev;
-        const restored = [...prev];
-        restored.splice(Math.min(idx < 0 ? prev.length : idx, restored.length), 0, m);
-        return restored;
-      });
+      setItems((prev) => prev.map((x) => (x.id === m.id ? snapshot : x)));
       toastError("Could not delete", res.error);
       return;
     }
@@ -297,42 +345,73 @@ export default function Chat() {
     toastInfo("Copied");
   }
 
+  async function finishRecording(intent: "send" | "discard") {
+    // Trash always wins — even if send is already stopping/uploading.
+    if (intent === "discard") {
+      stopIntent.current = "discard";
+    } else if (stopIntent.current !== "discard") {
+      stopIntent.current = "send";
+    }
+
+    if (stopping.current) return;
+    if (!recording) return;
+
+    stopping.current = true;
+    setRecording(false);
+    haptic(intent === "send" ? "medium" : "light");
+
+    try {
+      // Snapshot duration before stop flushes status on some platforms.
+      const preMs = recorder.getStatus().durationMillis || recState.durationMillis || 0;
+      await recorder.stop();
+      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
+
+      // Cancel/trash must never upload.
+      if (stopIntent.current !== "send") {
+        return;
+      }
+
+      const postMs = recorder.getStatus().durationMillis || preMs;
+      const durationSec = Math.max(1, Math.round(postMs / 1000));
+      const uri = recorder.uri;
+
+      if (!uri || postMs < 800) {
+        toastInfo("Recording too short");
+        return;
+      }
+      if (!myId) {
+        toastWarn("Sign in", "Sign in to send voice notes");
+        return;
+      }
+
+      setSending(true);
+      const up = await uploadChatAudioUri(uri, myId, "audio/m4a");
+      setSending(false);
+      // Trash can flip intent while we were uploading.
+      if (stopIntent.current !== "send") {
+        return;
+      }
+      if (up.error || !up.url) {
+        toastError("Upload failed", up.error);
+        return;
+      }
+      await send("Voice message", { url: up.url, durationSec });
+    } catch {
+      setRecording(false);
+      setSending(false);
+      if (stopIntent.current === "send") toastError("Could not finish recording");
+    } finally {
+      stopping.current = false;
+      stopIntent.current = null;
+    }
+  }
+
   async function toggleRecord() {
     if (recording) {
-      try {
-        if (recTimer.current) clearInterval(recTimer.current);
-        recTimer.current = null;
-        setRecording(false);
-        haptic("medium");
-        await recorder.stop();
-        // Recording routes audio to the earpiece on iOS — switch back.
-        await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
-        const uri = recorder.uri;
-        const secs = recSecs;
-        setRecSecs(0);
-        if (!uri || secs < 1) {
-          toastInfo("Recording too short");
-          return;
-        }
-        if (!myId) {
-          toastWarn("Sign in", "Sign in to send voice notes");
-          return;
-        }
-        setSending(true);
-        const up = await uploadChatAudioUri(uri, myId, "audio/m4a");
-        setSending(false);
-        if (up.error || !up.url) {
-          toastError("Upload failed", up.error);
-          return;
-        }
-        await send("Voice message", { url: up.url, durationSec: secs });
-      } catch {
-        setRecording(false);
-        setSending(false);
-        toastError("Could not finish recording");
-      }
+      await finishRecording("send");
       return;
     }
+    if (stopping.current || sending) return;
     try {
       const perm = await AudioModule.requestRecordingPermissionsAsync();
       if (!perm.granted) {
@@ -344,11 +423,10 @@ export default function Chat() {
         playsInSilentMode: true,
       });
       await recorder.prepareToRecordAsync();
+      stopIntent.current = null;
       recorder.record();
       haptic("medium");
       setRecording(true);
-      setRecSecs(0);
-      recTimer.current = setInterval(() => setRecSecs((n) => n + 1), 1000);
     } catch {
       toastError("Could not start recording");
     }
@@ -391,7 +469,7 @@ export default function Chat() {
                 <Ionicons name="copy-outline" size={21} color={colors.text} />
               </Pressable>
             ) : null}
-            {selected.from === "me" ? (
+            {selected.from === "me" && !selected.deleted ? (
               <Pressable
                 onPress={() => void deleteForEveryone(selected)}
                 style={s.headerBtn}
@@ -520,12 +598,18 @@ export default function Chat() {
                   animateIn={isNew}
                   isSelected={selected?.id === item.id}
                   onLongPress={() => {
+                    if (item.deleted) return;
                     haptic("medium");
                     setSelected(item);
                   }}
                   onPress={
                     selected
                       ? () => setSelected(selected.id === item.id ? null : item)
+                      : undefined
+                  }
+                  onDelete={
+                    item.from === "me" && !item.deleted
+                      ? () => void deleteForEveryone(item)
                       : undefined
                   }
                 />
@@ -564,24 +648,10 @@ export default function Chat() {
         {recording ? (
           <Animated.View entering={FadeInUp.duration(160)} style={s.recBar}>
             <Pressable
-              onPress={() => {
-                // Cancel: stop without upload
-                void (async () => {
-                  try {
-                    if (recTimer.current) clearInterval(recTimer.current);
-                    recTimer.current = null;
-                    setRecording(false);
-                    setRecSecs(0);
-                    haptic("light");
-                    await recorder.stop();
-                    await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
-                  } catch {
-                    setRecording(false);
-                  }
-                })();
-              }}
+              onPress={() => void finishRecording("discard")}
               style={s.recCancel}
               hitSlop={6}
+              accessibilityLabel="Delete recording"
             >
               <Ionicons name="trash-outline" size={18} color={colors.danger} />
             </Pressable>
@@ -714,16 +784,27 @@ function VoiceNote({
 }) {
   const { colors } = useTheme();
   const s = useStyles();
-  // expo-audio hooks own the player lifecycle — no manual load/unload refs.
-  const player = useAudioPlayer({ uri: url });
+  // downloadFirst so duration is known before play; 50ms ticks keep bar on the audio clock.
+  const player = useAudioPlayer(
+    { uri: url },
+    { updateInterval: 50, downloadFirst: true },
+  );
   const status = useAudioPlayerStatus(player);
   const bars = useMemo(() => voiceBars(url), [url]);
   const [speedIdx, setSpeedIdx] = useState(0);
 
+  const metaDur = durationSec && durationSec > 0 ? durationSec : 0;
+  const mediaDur =
+    status.duration > 0 && Number.isFinite(status.duration) ? status.duration : 0;
+  // Real media length wins once known — never mix with a wrong meta that desyncs the bar.
+  const duration = mediaDur > 0 ? mediaDur : metaDur;
   const playing = status.playing;
-  const dur = status.duration || durationSec || 1;
-  const atEnd = status.didJustFinish || (status.duration > 0 && status.currentTime >= status.duration - 0.05);
-  const progress = atEnd ? 0 : Math.min(1, (status.currentTime || 0) / dur);
+  const finished = status.didJustFinish;
+  const position = finished ? 0 : status.currentTime || 0;
+  const progress =
+    finished || duration <= 0 ? 0 : Math.min(1, Math.max(0, position / duration));
+  const active = playing || position > 0.04;
+  const display = active && !finished ? fmtSec(position) : fmtSec(duration);
 
   async function toggle() {
     try {
@@ -733,7 +814,12 @@ function VoiceNote({
         return;
       }
       await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
-      if (atEnd) await player.seekTo(0);
+      if (
+        finished ||
+        (duration > 0 && (status.currentTime || 0) >= duration - 0.05)
+      ) {
+        await player.seekTo(0);
+      }
       player.play();
     } catch {
       /* leave status-driven UI as-is */
@@ -750,10 +836,6 @@ function VoiceNote({
       /* older runtimes: speed stays 1× */
     }
   }
-
-  const display = playing || progress > 0
-    ? fmtSec((durationSec || 0) * progress)
-    : fmtSec(durationSec || 0);
 
   return (
     <View style={s.voiceRow}>
@@ -772,14 +854,20 @@ function VoiceNote({
       <View style={s.voiceWaveCol}>
         <View style={s.voiceWave}>
           {bars.map((h, i) => {
-            const filled = i / bars.length <= progress;
+            const filled = (i + 0.5) / bars.length <= progress;
+            const atHead =
+              playing &&
+              Math.abs((i + 0.5) / bars.length - progress) <= 0.6 / bars.length;
             return (
               <View
                 key={i}
                 style={[
                   s.voiceBar,
                   {
-                    height: Math.max(3, Math.round(h * 22)),
+                    height: Math.max(
+                      3,
+                      Math.round(h * 22 * (atHead ? 1.2 : 1)),
+                    ),
                     backgroundColor: mine
                       ? filled
                         ? "rgba(255,255,255,0.95)"
@@ -787,6 +875,7 @@ function VoiceNote({
                       : filled
                         ? colors.blue
                         : colors.borderStrong,
+                    opacity: atHead ? 1 : filled ? 0.95 : 0.85,
                   },
                 ]}
               />
@@ -796,9 +885,17 @@ function VoiceNote({
         <View style={s.voiceFoot}>
           <Text style={[s.voiceDur, mine && s.voiceDurMine]}>{display}</Text>
           {playing || speedIdx > 0 ? (
-            <Pressable onPress={cycleSpeed} hitSlop={8} style={[s.speedChip, mine ? s.speedChipMine : s.speedChipThem]}>
+            <Pressable
+              onPress={cycleSpeed}
+              hitSlop={8}
+              style={[s.speedChip, mine ? s.speedChipMine : s.speedChipThem]}
+            >
               <Text style={[s.speedText, mine && s.speedTextMine]}>
-                {SPEEDS[speedIdx] === 1 ? "1×" : SPEEDS[speedIdx] === 1.5 ? "1.5×" : "2×"}
+                {SPEEDS[speedIdx] === 1
+                  ? "1×"
+                  : SPEEDS[speedIdx] === 1.5
+                    ? "1.5×"
+                    : "2×"}
               </Text>
             </Pressable>
           ) : null}
@@ -816,25 +913,66 @@ function Bubble({
   isSelected,
   onLongPress,
   onPress,
+  onDelete,
 }: {
   m: ChatMsg;
-  /** Joined to the previous message of the same group (tight corner above). */
   groupTop: boolean;
-  /** Joined to the next message of the same group (tight corner below). */
   groupBottom: boolean;
   animateIn: boolean;
   isSelected: boolean;
   onLongPress: () => void;
-  /** Set while selection mode is active — tap toggles instead of nothing. */
   onPress?: () => void;
+  onDelete?: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
   const mine = m.from === "me";
   const pressed = useSharedValue(1);
+  const swipeRef = useRef<Swipeable | null>(null);
   const pressAnim = useAnimatedStyle(() => ({
     transform: [{ scale: pressed.value }],
   }));
+  const canSwipeDelete =
+    mine && !m.deleted && m.status !== "sending" && !!onDelete;
+
+  if (m.deleted) {
+    return (
+      <Animated.View
+        entering={animateIn ? FadeIn.duration(160) : undefined}
+        style={[
+          s.bubbleRow,
+          mine && s.bubbleRowMine,
+          groupBottom ? s.bubbleRowGrouped : null,
+        ]}
+      >
+        <View
+          style={[
+            s.bubble,
+            mine ? s.bubbleMine : s.bubbleThem,
+            s.tombstoneBubble,
+            {
+              borderTopLeftRadius: 18,
+              borderTopRightRadius: 18,
+              borderBottomLeftRadius: mine ? 18 : 5,
+              borderBottomRightRadius: mine ? 5 : 18,
+            },
+          ]}
+        >
+          <View style={s.tombstoneRow}>
+            <Ionicons
+              name="ban-outline"
+              size={14}
+              color={mine ? "rgba(255,255,255,0.75)" : colors.muted3}
+            />
+            <Text style={[s.tombstoneText, mine && s.tombstoneTextMine]}>
+              This message was deleted
+            </Text>
+          </View>
+          <Text style={[s.bubbleTime, mine && s.bubbleTimeMine]}>{m.time}</Text>
+        </View>
+      </Animated.View>
+    );
+  }
 
   if (m.kind === "ai") {
     return (
@@ -949,7 +1087,6 @@ function Bubble({
           ? "checkmark-done"
           : "checkmark";
 
-  // Grouped corners: tight where bubbles join, round elsewhere.
   const corner = {
     borderTopLeftRadius: !mine && groupTop ? 6 : 18,
     borderBottomLeftRadius: mine ? 18 : groupBottom ? 6 : 5,
@@ -984,8 +1121,6 @@ function Bubble({
             mine={mine}
           />
         ) : (
-          // Not `selectable`: native text-selection fights the long-press
-          // selection mode (double toolbars). Copy lives in the top bar.
           <Text style={[s.bubbleText, mine && s.bubbleTextMine]}>
             {m.text || "Message"}
           </Text>
@@ -1002,25 +1137,51 @@ function Bubble({
     </Animated.View>
   );
 
-  return (
+  const entering = animateIn
+    ? mine
+      ? FadeInDown.springify().damping(22).stiffness(300)
+      : FadeInUp.springify().damping(22).stiffness(300)
+    : undefined;
+
+  const row = (
     <Animated.View
-      entering={
-        animateIn
-          ? mine
-            ? FadeInDown.springify().damping(22).stiffness(300)
-            : FadeInUp.springify().damping(22).stiffness(300)
-          : undefined
-      }
+      entering={entering}
       style={[
         s.bubbleRow,
         mine && s.bubbleRowMine,
         groupBottom ? s.bubbleRowGrouped : null,
-        // WhatsApp selection wash across the full row.
         isSelected && s.bubbleRowSelected,
       ]}
     >
       {content}
     </Animated.View>
+  );
+
+  if (!canSwipeDelete) return row;
+
+  // Simple swipe (original style): slide bubble → red Delete chip
+  return (
+    <Swipeable
+      ref={swipeRef}
+      friction={2}
+      overshootRight={false}
+      rightThreshold={40}
+      renderRightActions={() => (
+        <Pressable
+          onPress={() => {
+            swipeRef.current?.close();
+            onDelete?.();
+          }}
+          style={s.swipeDelete}
+          accessibilityLabel="Delete message"
+        >
+          <Ionicons name="trash" size={18} color="#fff" />
+          <Text style={s.swipeDeleteText}>Delete</Text>
+        </Pressable>
+      )}
+    >
+      {row}
+    </Swipeable>
   );
 }
 
@@ -1076,7 +1237,6 @@ const useStyles = createThemedStyles((c) => ({
   thread: {
     paddingHorizontal: 12,
     paddingVertical: 12,
-    gap: 4,
     flexGrow: 1,
   },
   threadEmpty: {
@@ -1473,6 +1633,40 @@ const useStyles = createThemedStyles((c) => ({
     marginHorizontal: -12,
     paddingHorizontal: 12,
     borderRadius: 0,
+  },
+  swipeDelete: {
+    width: 76,
+    marginVertical: 2,
+    marginLeft: 8,
+    borderRadius: 14,
+    borderCurve: "continuous" as const,
+    backgroundColor: c.danger,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 2,
+  },
+  swipeDeleteText: {
+    color: "#fff",
+    fontSize: 11,
+    fontWeight: "800" as const,
+  },
+  tombstoneBubble: {
+    opacity: 0.92,
+    minWidth: 168,
+  },
+  tombstoneRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 6,
+  },
+  tombstoneText: {
+    fontSize: 13,
+    fontStyle: "italic" as const,
+    color: c.muted3,
+    fontWeight: "500" as const,
+  },
+  tombstoneTextMine: {
+    color: "rgba(255,255,255,0.8)",
   },
   selCount: {
     flex: 1,

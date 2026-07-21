@@ -48,6 +48,8 @@ export type ChatMsg = {
   createdAt?: string;
   senderId?: string;
   status?: "sending" | "sent" | "delivered" | "read" | "failed";
+  /** Soft-deleted — show “This message was deleted”. */
+  deleted?: boolean;
   audioUrl?: string;
   durationSec?: number;
   // rich kinds
@@ -91,7 +93,8 @@ export function clockFromIso(iso?: string | null): string {
   }
 }
 
-function bodyPreview(kind: string, body: Row): string {
+function bodyPreview(kind: string, body: Row, deleted?: boolean): string {
+  if (deleted || body.deleted === true) return "This message was deleted";
   if (kind === "text") {
     if (s(body.audio_url)) return "🎤 Voice message";
     return s(body.text, "");
@@ -104,6 +107,10 @@ function bodyPreview(kind: string, body: Row): string {
   if (kind === "location") return `Location · ${s(body.place)}`;
   if (kind === "ai") return "AI note";
   return "Message";
+}
+
+function isRowDeleted(row: Row, body: Row): boolean {
+  return !!row.deleted_at || body.deleted === true;
 }
 
 export function mapDbMessage(row: Row, myUserId: string): ChatMsg {
@@ -120,6 +127,15 @@ export function mapDbMessage(row: Row, myUserId: string): ChatMsg {
     senderId: s(row.sender_id) || undefined,
     createdAt: s(row.created_at) || undefined,
   };
+
+  if (isRowDeleted(row, body)) {
+    return {
+      ...base,
+      kind: "text",
+      text: "",
+      deleted: true,
+    };
+  }
 
   switch (kind) {
     case "quote":
@@ -518,21 +534,32 @@ export async function loadConversationPeer(
 }
 
 /**
- * Delete my message for everyone — WhatsApp/Hangouts style hard delete (no
- * tombstone). RLS (migration 0060) only lets senders delete their own rows;
- * REPLICA IDENTITY FULL makes the realtime DELETE payload carry
- * conversation_id so open threads on other devices drop the bubble live.
+ * Soft-delete for everyone (WhatsApp / Hangouts style tombstone).
+ * Falls back to hard DELETE when UPDATE is blocked (pre-0066).
  */
 export async function deleteMessageRemote(
   messageId: string,
 ): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) return { ok: false, error: "Offline" };
-  const { error, count } = await supabase
+  if (!/^[0-9a-f-]{36}$/i.test(messageId)) return { ok: true };
+
+  const now = new Date().toISOString();
+  const { data, error } = await supabase
+    .from("messages")
+    .update({
+      deleted_at: now,
+      body: { deleted: true },
+    })
+    .eq("id", messageId)
+    .select("id");
+
+  if (!error && data && data.length > 0) return { ok: true };
+
+  const { error: hardErr, count } = await supabase
     .from("messages")
     .delete({ count: "exact" })
     .eq("id", messageId);
-  if (error) return { ok: false, error: error.message };
-  // RLS silently filters rows you can't delete — count 0 means "not yours".
+  if (hardErr) return { ok: false, error: hardErr.message || error?.message };
   if (!count) return { ok: false, error: "Only your own messages can be deleted" };
   return { ok: true };
 }

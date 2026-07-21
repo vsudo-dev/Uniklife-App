@@ -17,7 +17,6 @@ import {
   MapPin,
   MessageCircle,
   MessageSquare,
-  Navigation,
   Phone,
   ShieldCheck,
   Sparkles,
@@ -31,6 +30,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ProgressRing } from "@/components/ui/progress-ring";
 import { StatTile } from "@/components/ui/stat-tile";
 import { Tabs } from "@/components/ui/tabs";
+import { OpenInMapsMenu } from "@/components/maps/open-in-maps-menu";
+import { hasMapsDestination, type MapsDestination } from "@/lib/maps";
 import { ProductCard } from "@/components/market/market-cards";
 import { EnquiryModal } from "@/components/actions/enquiry-modal";
 import { createBusinessEnquiry, isRealId } from "@/lib/rfq";
@@ -101,6 +102,15 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
     business.lat && business.lng ? "Mapped" : "",
     business.reviews > 0 ? `${business.reviews} Unikbiz reviews` : "",
   ].filter(Boolean);
+
+  // Coordinates when geocoded, else the text address still gets you directions —
+  // a missing pin shouldn't mean zero navigation options.
+  const mapsDestination: MapsDestination = {
+    label: business.name,
+    address: business.address || business.city || undefined,
+    lat: business.lat,
+    lng: business.lng,
+  };
 
   const stats = [
     { label: "In business", value: business.years > 0 ? `${business.years} yrs` : "—" },
@@ -266,15 +276,8 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
                 <Globe className="size-3.5" /> Website
               </a>
             ) : null}
-            {business.lat && business.lng ? (
-              <a
-                href={`https://www.google.com/maps/dir/?api=1&destination=${business.lat},${business.lng}`}
-                target="_blank"
-                rel="noreferrer"
-                className={btn("soft", "sm")}
-              >
-                <Navigation className="size-3.5" /> Directions
-              </a>
+            {hasMapsDestination(mapsDestination) ? (
+              <OpenInMapsMenu destination={mapsDestination} />
             ) : null}
             <button type="button" onClick={() => setShare(true)} className={btn("soft", "sm")}>
               Share
@@ -557,6 +560,14 @@ function Contact({ business }: { business: Business }) {
   const authUser = useStore((s) => s.authUser);
   const [owner, setOwner] = useState<BusinessOwnerPublic | null>(null);
   const [ownerLoading, setOwnerLoading] = useState(!!business.ownerId);
+  // Coordinates when geocoded, else the text address still gets you directions —
+  // a missing pin shouldn't mean zero navigation options.
+  const mapsDestination: MapsDestination = {
+    label: business.name,
+    address: business.address || business.city || undefined,
+    lat: business.lat,
+    lng: business.lng,
+  };
 
   useEffect(() => {
     let active = true;
@@ -722,17 +733,10 @@ function Contact({ business }: { business: Business }) {
           <p className="text-xs font-semibold text-ink-2">
             {business.address || business.city || "Location"}
           </p>
-          {business.lat && business.lng ? (
-            <a
-              href={`https://www.google.com/maps/dir/?api=1&destination=${business.lat},${business.lng}`}
-              target="_blank"
-              rel="noreferrer"
-              className={btn("soft", "sm", "mt-1")}
-            >
-              <Navigation className="size-3.5" /> Directions
-            </a>
+          {hasMapsDestination(mapsDestination) ? (
+            <OpenInMapsMenu destination={mapsDestination} triggerClassName="mt-1" />
           ) : (
-            <p className="text-[11px] text-ink-3">Map pin not set</p>
+            <p className="text-[11px] text-ink-3">Location not set</p>
           )}
         </div>
       </div>

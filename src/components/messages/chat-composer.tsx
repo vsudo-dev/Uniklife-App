@@ -63,11 +63,26 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
   const mediaRec = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
   const timer = useRef<number | null>(null);
+  /** Wall-clock start so finalize always gets real length (avoids stale state). */
+  const recStartedAt = useRef(0);
+  const recSecsRef = useRef(0);
+  /** When true, onstop must discard — never upload/send. */
+  const discardRef = useRef(false);
+  const authUserIdRef = useRef<string | undefined>(undefined);
   const authUser = useStore((s) => s.authUser);
+  authUserIdRef.current = authUser?.id;
 
   useEffect(() => {
     return () => {
       if (timer.current) window.clearInterval(timer.current);
+      discardRef.current = true;
+      try {
+        if (mediaRec.current && mediaRec.current.state !== "inactive") {
+          mediaRec.current.stop();
+        }
+      } catch {
+        /* ignore */
+      }
       mediaRec.current?.stream.getTracks().forEach((t) => t.stop());
     };
   }, []);
@@ -136,7 +151,9 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
         ? new MediaRecorder(stream, { mimeType: mime })
         : new MediaRecorder(stream);
       chunks.current = [];
+      discardRef.current = false;
       rec.ondataavailable = (ev) => {
+        if (discardRef.current) return;
         if (ev.data.size > 0) chunks.current.push(ev.data);
       };
       rec.onstop = () => {
@@ -146,58 +163,148 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
       mediaRec.current = rec;
       rec.start(200);
       setRecording(true);
+      recStartedAt.current = performance.now();
+      recSecsRef.current = 0;
       setRecSecs(0);
       setEmojiOpen(false);
       if (timer.current) window.clearInterval(timer.current);
-      timer.current = window.setInterval(() => setRecSecs((s) => s + 1), 1000);
+      // 100ms ticks so the live counter feels continuous (still shown as mm:ss).
+      timer.current = window.setInterval(() => {
+        const secs = Math.floor((performance.now() - recStartedAt.current) / 1000);
+        recSecsRef.current = secs;
+        setRecSecs(secs);
+      }, 100);
     } catch {
       toast("Microphone permission needed for voice notes", "danger");
     }
   }
 
   function stopRecording(cancel = false) {
-    if (!recording) return;
+    if (!recording && !mediaRec.current) return;
     if (timer.current) {
       window.clearInterval(timer.current);
       timer.current = null;
     }
     setRecording(false);
+    discardRef.current = cancel;
     if (cancel) {
-      mediaRec.current?.stream.getTracks().forEach((t) => t.stop());
+      // Drop data before stop so a late ondataavailable cannot rebuild the blob.
+      chunks.current = [];
+      recSecsRef.current = 0;
+      setRecSecs(0);
+    }
+    const rec = mediaRec.current;
+    if (rec && rec.state !== "inactive") {
+      try {
+        rec.stop(); // always go through onstop; finalize checks discardRef
+      } catch {
+        mediaRec.current = null;
+        chunks.current = [];
+      }
+    } else {
       mediaRec.current = null;
       chunks.current = [];
-      setRecSecs(0);
-      return;
     }
-    mediaRec.current?.stop();
+  }
+
+  async function measureBlobDurationSec(blob: Blob): Promise<number> {
+    // Prefer decoded PCM length — MediaRecorder wall-clock can drift a bit.
+    try {
+      const Ctx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
+      if (!Ctx) throw new Error("no AudioContext");
+      const ctx = new Ctx();
+      const copy = await blob.arrayBuffer();
+      const audioBuf = await ctx.decodeAudioData(copy.slice(0));
+      const sec = audioBuf.duration;
+      void ctx.close();
+      if (Number.isFinite(sec) && sec > 0) return sec;
+    } catch {
+      /* fall through */
+    }
+    // HTMLAudioElement duration (works better for some browsers / codecs)
+    try {
+      const url = URL.createObjectURL(blob);
+      const sec = await new Promise<number>((resolve, reject) => {
+        const a = new Audio();
+        a.preload = "metadata";
+        a.onloadedmetadata = () => {
+          const d = a.duration;
+          URL.revokeObjectURL(url);
+          if (Number.isFinite(d) && d > 0 && d !== Infinity) resolve(d);
+          else reject(new Error("bad duration"));
+        };
+        a.onerror = () => {
+          URL.revokeObjectURL(url);
+          reject(new Error("audio error"));
+        };
+        a.src = url;
+      });
+      return sec;
+    } catch {
+      /* fall through */
+    }
+    const wall = (performance.now() - recStartedAt.current) / 1000;
+    return wall > 0 ? wall : recSecsRef.current || 1;
   }
 
   async function finalizeRecording(mimeType: string) {
+    const discarded = discardRef.current;
+    discardRef.current = false;
+    mediaRec.current = null;
+
+    if (discarded) {
+      chunks.current = [];
+      recSecsRef.current = 0;
+      setRecSecs(0);
+      return;
+    }
+
     const blob = new Blob(chunks.current, { type: mimeType });
     chunks.current = [];
-    mediaRec.current = null;
+
     if (blob.size < 800) {
       toast("Recording too short", "info");
+      recSecsRef.current = 0;
       setRecSecs(0);
       return;
     }
-    if (!authUser?.id) {
+
+    const uid = authUserIdRef.current;
+    if (!uid) {
       toast("Sign in to send voice notes", "info");
+      recSecsRef.current = 0;
       setRecSecs(0);
       return;
     }
+
+    // Exact media length so the player progress matches the file.
+    const measured = await measureBlobDurationSec(blob);
+    const durationSec = Math.max(1, Math.round(measured));
+
     setUploadingAudio(true);
-    const res = await uploadChatAudio(blob, authUser.id);
+    const res = await uploadChatAudio(blob, uid);
     setUploadingAudio(false);
     if (res.error || !res.url) {
       toast(res.error || "Could not upload voice note", "danger");
+      recSecsRef.current = 0;
+      setRecSecs(0);
+      return;
+    }
+    // Guard again after await — user may have navigated away.
+    if (discardRef.current) {
+      discardRef.current = false;
+      recSecsRef.current = 0;
       setRecSecs(0);
       return;
     }
     sendMessage("Voice message", convId, {
       audioUrl: res.url,
-      durationSec: recSecs || 1,
+      durationSec,
     });
+    recSecsRef.current = 0;
     setRecSecs(0);
   }
 

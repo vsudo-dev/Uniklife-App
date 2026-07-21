@@ -19,80 +19,143 @@ function barsFromSrc(src: string, count: number): number[] {
   const out: number[] = [];
   for (let i = 0; i < count; i++) {
     h = (h * 1664525 + 1013904223) >>> 0;
-    // Height 28%–100% with a soft mid emphasis (voice envelope)
     const t = i / (count - 1);
     const envelope = 0.55 + 0.45 * Math.sin(t * Math.PI);
-    const noise = 0.35 + (h % 100) / 100 * 0.65;
+    const noise = 0.35 + ((h % 100) / 100) * 0.65;
     out.push(Math.min(1, Math.max(0.28, envelope * noise)));
   }
   return out;
 }
 
 function formatSec(sec: number) {
-  const s = Math.max(0, Math.floor(sec));
+  const s = Math.max(0, Math.floor(sec || 0));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
+function mediaDuration(el: HTMLAudioElement): number {
+  const d = el.duration;
+  return Number.isFinite(d) && d > 0 && d !== Infinity ? d : 0;
+}
+
 /**
- * Custom voice-note chrome — replaces native <audio controls>, which fight
- * bubble colors and look like form chrome inside a chat.
- *
- * Layout:  [▶]  ━▁▃▅▂▁▃▇▅▃▁  0:12
+ * Custom voice-note chrome — replaces native <audio controls>.
+ * Progress + timer are driven from the same rAF clock as the element.
  */
 export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [playing, setPlaying] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [duration, setDuration] = useState(durationSec ?? 0);
-  const labelId = useId();
+  const rafRef = useRef(0);
+  const metaDur = durationSec && durationSec > 0 ? durationSec : 0;
 
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(metaDur);
+  const labelId = useId();
   const bars = useMemo(() => barsFromSrc(src, 28), [src]);
+
+  useEffect(() => {
+    setCurrentTime(0);
+    setPlaying(false);
+    setDuration(metaDur);
+  }, [src, metaDur]);
 
   useEffect(() => {
     const el = audioRef.current;
     if (!el) return;
 
-    const onTime = () => {
-      const d = el.duration;
-      if (Number.isFinite(d) && d > 0) {
-        setDuration(d);
-        setProgress(el.currentTime / d);
-      } else if (durationSec && durationSec > 0) {
-        setProgress(el.currentTime / durationSec);
-      }
-    };
-    const onEnded = () => {
-      setPlaying(false);
-      setProgress(0);
-      el.currentTime = 0;
-    };
-    const onMeta = () => {
-      if (Number.isFinite(el.duration) && el.duration > 0) {
-        setDuration(el.duration);
+    const stopRaf = () => {
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = 0;
       }
     };
 
-    el.addEventListener("timeupdate", onTime);
+    const resolvedDur = () => {
+      const md = mediaDuration(el);
+      // Prefer real media duration; meta is only a cold-start fallback.
+      return md > 0 ? md : metaDur;
+    };
+
+    const sync = () => {
+      const t = el.currentTime || 0;
+      const d = resolvedDur();
+      setCurrentTime(t);
+      if (d > 0) setDuration(d);
+    };
+
+    const tick = () => {
+      sync();
+      if (!el.paused && !el.ended) {
+        rafRef.current = requestAnimationFrame(tick);
+      }
+    };
+
+    const onPlay = () => {
+      setPlaying(true);
+      stopRaf();
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    const onPause = () => {
+      setPlaying(false);
+      stopRaf();
+      sync();
+    };
+    const onEnded = () => {
+      setPlaying(false);
+      stopRaf();
+      const learned = mediaDuration(el) || el.currentTime || metaDur;
+      if (learned > 0) setDuration(learned);
+      setCurrentTime(0);
+      try {
+        el.currentTime = 0;
+      } catch {
+        /* ignore */
+      }
+    };
+    const onMeta = () => {
+      const d = resolvedDur();
+      if (d > 0) setDuration(d);
+    };
+
+    el.addEventListener("play", onPlay);
+    el.addEventListener("playing", onPlay);
+    el.addEventListener("pause", onPause);
     el.addEventListener("ended", onEnded);
     el.addEventListener("loadedmetadata", onMeta);
+    el.addEventListener("durationchange", onMeta);
+    el.addEventListener("timeupdate", sync);
+    el.addEventListener("seeked", sync);
+
+    if (el.readyState >= 1) onMeta();
+    sync();
+
     return () => {
-      el.removeEventListener("timeupdate", onTime);
+      stopRaf();
+      el.pause();
+      el.removeEventListener("play", onPlay);
+      el.removeEventListener("playing", onPlay);
+      el.removeEventListener("pause", onPause);
       el.removeEventListener("ended", onEnded);
       el.removeEventListener("loadedmetadata", onMeta);
+      el.removeEventListener("durationchange", onMeta);
+      el.removeEventListener("timeupdate", sync);
+      el.removeEventListener("seeked", sync);
     };
-  }, [src, durationSec]);
+  }, [src, metaDur]);
 
   async function toggle() {
     const el = audioRef.current;
     if (!el) return;
-    if (playing) {
+    if (!el.paused) {
       el.pause();
-      setPlaying(false);
       return;
     }
     try {
+      const d = mediaDuration(el) || duration || metaDur;
+      if (el.ended || (d > 0 && el.currentTime >= d - 0.04)) {
+        el.currentTime = 0;
+        setCurrentTime(0);
+      }
       await el.play();
-      setPlaying(true);
     } catch {
       setPlaying(false);
     }
@@ -101,19 +164,23 @@ export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
   function seek(ratio: number) {
     const el = audioRef.current;
     if (!el) return;
-    const d =
-      Number.isFinite(el.duration) && el.duration > 0
-        ? el.duration
-        : durationSec || 0;
+    const d = mediaDuration(el) || duration || metaDur;
     if (d <= 0) return;
-    el.currentTime = Math.min(d, Math.max(0, ratio * d));
-    setProgress(el.currentTime / d);
+    const next = Math.min(d, Math.max(0, ratio * d));
+    el.currentTime = next;
+    setCurrentTime(next);
+    setDuration(d);
   }
 
-  const displayDur = duration || durationSec || 0;
-  const displayTime = playing || progress > 0
-    ? formatSec(displayDur * progress)
-    : formatSec(displayDur);
+  // Progress locked to the same duration the timer uses.
+  const total = duration > 0 ? duration : metaDur;
+  const active = playing || currentTime > 0.04;
+  const progress =
+    total > 0 && !(!playing && currentTime < 0.04)
+      ? Math.min(1, Math.max(0, currentTime / total))
+      : 0;
+  // Idle: total length. Active: elapsed — both from the same clock.
+  const displayTime = active ? formatSec(currentTime) : formatSec(total);
 
   return (
     <div
@@ -124,7 +191,12 @@ export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
       role="group"
       aria-labelledby={labelId}
     >
-      <audio ref={audioRef} src={src} preload="metadata" className="hidden" />
+      <audio
+        ref={audioRef}
+        src={src}
+        preload="auto"
+        className="hidden"
+      />
 
       <button
         type="button"
@@ -149,7 +221,7 @@ export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
           type="button"
           id={labelId}
           aria-label="Seek voice note"
-          className="flex h-7 w-full items-end gap-[2px]"
+          className="relative flex h-7 w-full items-end gap-[2px]"
           onClick={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
             const ratio = (e.clientX - rect.left) / rect.width;
@@ -157,7 +229,10 @@ export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
           }}
         >
           {bars.map((h, i) => {
-            const filled = i / bars.length <= progress;
+            const filled = (i + 0.5) / bars.length <= progress;
+            const atHead =
+              playing &&
+              Math.abs((i + 0.5) / bars.length - progress) <= 0.5 / bars.length;
             return (
               <span
                 key={i}
@@ -170,6 +245,7 @@ export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
                     : filled
                       ? "bg-brand"
                       : "bg-ink/15 dark:bg-white/18",
+                  atHead && "ub-voice-head",
                 )}
                 style={{ height: `${Math.round(h * 100)}%` }}
               />

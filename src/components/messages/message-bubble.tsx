@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import {
+  Ban,
   CalendarClock,
   Check,
   CheckCheck,
   Clock,
   FileText,
   MapPin,
-  Navigation,
   Package,
   Receipt,
   Sparkles,
@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
+import { OpenInMapsMenu } from "@/components/maps/open-in-maps-menu";
 import { VoiceNotePlayer } from "@/components/messages/voice-note";
 import { confirmDialog } from "@/lib/confirm";
 import type { ChatMessage } from "@/lib/mock";
@@ -49,21 +50,22 @@ function BizCard({ mine, children }: { mine: boolean; children: React.ReactNode 
 }
 
 /**
- * Wraps every bubble kind with a hover "Delete" affordance for your own
- * messages. Delete-for-everyone removes the row outright — no tombstone.
+ * Message bubble with clean hover-delete (desktop) and WhatsApp-style
+ * “This message was deleted” tombstone after soft-delete.
  */
 export function MessageBubble({ m, convId }: { m: ChatMessage; convId?: string }) {
   const activeId = useStore((s) => s.activeConvId);
   const conversationId = convId || activeId;
   const mine = m.from === "me";
-  const canDelete = mine && !!conversationId && m.status !== "sending";
+  const canDelete =
+    mine && !!conversationId && m.status !== "sending" && !m.deleted;
 
   async function onDelete() {
     if (!conversationId) return;
     const ok = await confirmDialog({
       title: "Delete message?",
       description:
-        "This removes it for everyone in this chat. No “message deleted” note is left behind.",
+        "This message will be deleted for everyone. They’ll see “This message was deleted”.",
       confirmLabel: "Delete",
       tone: "danger",
     });
@@ -71,10 +73,14 @@ export function MessageBubble({ m, convId }: { m: ChatMessage; convId?: string }
     await deleteChatMessage(conversationId, m.id);
   }
 
+  if (m.deleted) {
+    return <DeletedTombstone mine={mine} time={m.time} />;
+  }
+
   return (
     <div className="group/msg relative">
       <MessageBubbleBody m={m} convId={convId} />
-      {canDelete && (
+      {canDelete ? (
         <button
           type="button"
           onClick={() => void onDelete()}
@@ -82,7 +88,7 @@ export function MessageBubble({ m, convId }: { m: ChatMessage; convId?: string }
           title="Delete message"
           className={cn(
             "absolute top-0.5 right-0.5 z-10 flex size-7 items-center justify-center rounded-full",
-            "bg-card/95 text-ink-3 backdrop-blur-sm",
+            "bg-card/95 text-ink-3 shadow-sm backdrop-blur-sm",
             "opacity-0 transition hover:text-danger group-hover/msg:opacity-100",
             "focus-visible:opacity-100 focus-visible:outline-none",
             "ring-1 ring-black/5 dark:ring-white/10",
@@ -90,7 +96,37 @@ export function MessageBubble({ m, convId }: { m: ChatMessage; convId?: string }
         >
           <Trash2 className="size-3.5" />
         </button>
+      ) : null}
+    </div>
+  );
+}
+
+function DeletedTombstone({ mine, time }: { mine: boolean; time: string }) {
+  return (
+    <div
+      className={cn(
+        "max-w-[min(100%,16rem)] px-3.5 py-2 text-[13px] leading-snug",
+        mine ? "ub-msg-bubble-mine ml-auto" : "ub-msg-bubble-them",
+        "opacity-90",
       )}
+    >
+      <p
+        className={cn(
+          "flex items-center gap-1.5 italic",
+          mine ? "text-white/80" : "text-ink-3",
+        )}
+      >
+        <Ban className="size-3.5 shrink-0 opacity-80" strokeWidth={2} />
+        This message was deleted
+      </p>
+      <span
+        className={cn(
+          "mt-1 flex justify-end text-[10px] tabular-nums",
+          mine ? "text-white/55" : "text-ink-3",
+        )}
+      >
+        {time}
+      </span>
     </div>
   );
 }
@@ -99,6 +135,10 @@ function MessageBubbleBody({ m, convId }: { m: ChatMessage; convId?: string }) {
   const mine = m.from === "me";
   const activeId = useStore((s) => s.activeConvId);
   const conversationId = convId || activeId;
+
+  if (m.deleted) {
+    return <DeletedTombstone mine={mine} time={m.time} />;
+  }
 
   if (m.kind === "ai") {
     return (
@@ -270,9 +310,10 @@ function MessageBubbleBody({ m, convId }: { m: ChatMessage; convId?: string }) {
         </div>
         <p className="mt-2.5 text-sm font-bold tracking-tight">{m.place}</p>
         <p className="text-xs text-ink-3">{m.city}, India</p>
-        <button type="button" className={btn("soft", "sm", "mt-2 w-full")}>
-          <Navigation className="size-3.5" /> Directions
-        </button>
+        <OpenInMapsMenu
+          destination={{ label: m.place, address: m.city ? `${m.city}, India` : "India" }}
+          triggerClassName="mt-2 w-full"
+        />
         <p className="mt-2 text-right text-[10px] text-ink-3">{m.time}</p>
       </BizCard>
     );
