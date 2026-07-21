@@ -30,7 +30,9 @@ function DateBadge({
     <span
       className={cn(
         "flex shrink-0 flex-col items-center justify-center rounded-[12px] leading-none",
-        "bg-events/10 text-events",
+        // Opaque tint (not bg-events/10) so the badge stays legible when a
+        // grid card pulls it up over the cover photo via -mt-5.
+        "bg-[color-mix(in_srgb,var(--color-events)_12%,var(--color-card))] text-events",
         large ? "size-12" : "size-10",
       )}
     >
@@ -232,7 +234,9 @@ export function EventCard({
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-2.5 p-3.5 pt-2">
-        <div className="flex min-w-0 items-start gap-2.5">
+        {/* relative z-10 so the -mt-5 date badge paints above the cover's
+           positioned `from-card` gradient instead of being covered by it. */}
+        <div className="relative z-10 flex min-w-0 items-start gap-2.5">
           {live.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img

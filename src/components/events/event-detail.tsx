@@ -283,11 +283,6 @@ export function EventDetail({
                 <span className="mt-0.5 text-[10px] font-bold tracking-wide uppercase">
                   {dateParts.month}
                 </span>
-                {dateParts.year ? (
-                  <span className="mt-0.5 text-[9px] font-semibold tabular-nums text-events">
-                    {dateParts.year}
-                  </span>
-                ) : null}
               </span>
             )}
             <div className="min-w-0 flex-1 pt-0.5">
