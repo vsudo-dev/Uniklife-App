@@ -92,7 +92,7 @@ export function ReportSheet({
             </Pressable>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
+          <ScrollView contentInsetAdjustmentBehavior="automatic" showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
             <Text style={styles.section}>Why are you reporting this?</Text>
             {REPORT_REASONS.map((r) => {
               const on = reason === r.id;

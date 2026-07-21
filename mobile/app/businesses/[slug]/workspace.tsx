@@ -3,27 +3,38 @@
  * Tabs: Dashboard · Catalogue · Enquiries · Edit · More
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
   Modal,
-  Platform,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Switch,
   Text,
   TextInput,
   View,
 } from "react-native";
-import Animated, { FadeIn, FadeInDown, FadeInRight } from "react-native-reanimated";
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  FadeInRight,
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from "react-native-reanimated";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Grid from "reicon-react-native/icons/Grid";
 import { Avatar } from "@/components/avatar";
 import { BusinessSwitcher } from "@/components/business-switcher";
+import {
+  GlassHeader,
+  GlassHeaderAction,
+  glassHeaderHeight,
+} from "@/components/glass-header";
 import {
   loadBusinessEnquiries,
   loadBusinessProducts,
@@ -81,6 +92,14 @@ export default function BusinessWorkspace() {
   const [refreshing, setRefreshing] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
 
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
+  const H = glassHeaderHeight(insets.top);
+
   const load = useCallback(async () => {
     if (!slug) return;
     const b = await resolveMyBusiness(String(slug), myId);
@@ -117,73 +136,49 @@ export default function BusinessWorkspace() {
 
   if (loading && !business) {
     return (
-      <View style={[s.page, s.centered, { paddingTop: insets.top }]}>
-        <ActivityIndicator color={colors.blue} size="large" />
-        <Text style={s.loadingCopy}>Opening workspace…</Text>
+      <View style={s.page}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={[s.centered, { flex: 1, paddingTop: H }]}>
+          <ActivityIndicator color={colors.blue} size="large" />
+          <Text style={s.loadingCopy}>Opening workspace…</Text>
+        </View>
+        <GlassHeader title="Workspace" icon={Grid} tint="indigo" />
       </View>
     );
   }
 
   if (!business) {
     return (
-      <View style={[s.page, s.centered, { paddingTop: insets.top }]}>
-        <Ionicons name="business-outline" size={36} color={colors.muted} />
-        <Text style={s.emptyTitle}>Business not found</Text>
-        <Text style={s.emptyCopy}>
-          You may not be a member of this business, or it was removed.
-        </Text>
-        <Pressable style={s.primaryBtn} onPress={() => router.replace("/businesses" as never)}>
-          <Text style={s.primaryBtnText}>All businesses</Text>
-        </Pressable>
+      <View style={s.page}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={[s.centered, { flex: 1, paddingTop: H }]}>
+          <Ionicons name="business-outline" size={36} color={colors.muted} />
+          <Text style={s.emptyTitle}>Business not found</Text>
+          <Text style={s.emptyCopy}>
+            You may not be a member of this business, or it was removed.
+          </Text>
+          <Pressable style={s.primaryBtn} onPress={() => router.replace("/businesses" as never)}>
+            <Text style={s.primaryBtnText}>All businesses</Text>
+          </Pressable>
+        </View>
+        <GlassHeader title="Workspace" icon={Grid} tint="indigo" />
       </View>
     );
   }
 
   return (
-    <View style={[s.page, { paddingTop: insets.top }]}>
+    <View style={s.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
-      {/* Header */}
-      <View style={s.header}>
-        <Pressable onPress={() => router.back()} style={s.iconBtn} hitSlop={8}>
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
-        </Pressable>
-        <View style={s.headerMeta}>
-          <Text style={s.headerTitle}>{TAB_TITLE[tab]}</Text>
-          <Text style={s.headerSub} numberOfLines={1}>
-            {business.name}
-            {business.city ? ` · ${business.city}` : ""}
-          </Text>
-        </View>
-        <Pressable
-          onPress={() =>
-            router.push(`/business/${encodeURIComponent(business.slug || business.id)}` as never)
-          }
-          style={s.iconBtnGhost}
-          hitSlop={8}
-        >
-          <Ionicons name="open-outline" size={18} color={colors.muted} />
-        </Pressable>
-        <Pressable
-          onPress={() =>
-            router.navigate({
-              pathname: "/(tabs)/create",
-              params: { kind: "product" },
-            } as never)
-          }
-          style={s.addBtn}
-          hitSlop={8}
-        >
-          <Ionicons name="add" size={22} color="#fff" />
-        </Pressable>
-      </View>
-
-      <ScrollView
+      <Animated.ScrollView
+        contentInsetAdjustmentBehavior="never"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
           paddingBottom: 100 + Math.max(insets.bottom, 8),
           paddingHorizontal: 14,
-          paddingTop: 14,
+          paddingTop: H + 14,
         }}
         refreshControl={
           <RefreshControl
@@ -194,6 +189,7 @@ export default function BusinessWorkspace() {
               setRefreshing(false);
             }}
             tintColor={colors.blue}
+            progressViewOffset={H}
           />
         }
       >
@@ -228,7 +224,38 @@ export default function BusinessWorkspace() {
             onSaved={(next) => setBusiness(next)}
           />
         )}
-      </ScrollView>
+      </Animated.ScrollView>
+
+      <GlassHeader
+        title="Workspace"
+        subtitle={`${TAB_TITLE[tab]} · ${business.name}${business.city ? ` · ${business.city}` : ""}`}
+        icon={Grid}
+        tint="indigo"
+        scrollY={scrollY}
+        actions={
+          <>
+            <GlassHeaderAction
+              name="open-outline"
+              label="Public page"
+              onPress={() =>
+                router.push(
+                  `/business/${encodeURIComponent(business.slug || business.id)}` as never,
+                )
+              }
+            />
+            <GlassHeaderAction
+              name="add"
+              label="Add product"
+              onPress={() =>
+                router.navigate({
+                  pathname: "/(tabs)/create",
+                  params: { kind: "product" },
+                } as never)
+              }
+            />
+          </>
+        }
+      />
 
       {/* Bottom dock */}
       <View
@@ -932,62 +959,6 @@ const useStyles = createThemedStyles((c) => ({
   },
   loadingCopy: { fontSize: 13, fontWeight: "600" as const, color: c.muted },
 
-  header: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingBottom: 12,
-    backgroundColor: c.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c.border,
-  },
-  iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: c.card2,
-  },
-  iconBtnGhost: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  addBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: c.blue,
-    ...Platform.select({
-      ios: {
-        shadowColor: c.blue,
-        shadowOpacity: 0.35,
-        shadowRadius: 8,
-        shadowOffset: { width: 0, height: 3 },
-      },
-      android: { elevation: 4 },
-    }),
-  },
-  headerMeta: { flex: 1, minWidth: 0 },
-  headerTitle: {
-    fontSize: 17,
-    fontWeight: "900" as const,
-    color: c.text,
-    letterSpacing: -0.3,
-  },
-  headerSub: {
-    marginTop: 2,
-    fontSize: 12,
-    fontWeight: "600" as const,
-    color: c.muted,
-  },
-
   pressed: { opacity: 0.88, transform: [{ scale: 0.985 }] },
 
   heroCard: {
@@ -996,15 +967,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#1D4ED8",
-        shadowOpacity: 0.12,
-        shadowRadius: 20,
-        shadowOffset: { width: 0, height: 8 },
-      },
-      android: { elevation: 5 },
-    }),
+    boxShadow: shadow(0, 8, 20, "#1D4ED8", 0.12),
   },
   heroCover: {
     height: 132,
@@ -1053,15 +1016,7 @@ const useStyles = createThemedStyles((c) => ({
     borderWidth: 3,
     borderColor: c.card,
     backgroundColor: c.card,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.15,
-        shadowRadius: 8,
-        shadowOffset: { width: 0, height: 3 },
-      },
-      android: { elevation: 4 },
-    }),
+    boxShadow: shadow(0, 3, 8, "#000", 0.15),
   },
   heroText: { flex: 1, minWidth: 0, paddingBottom: 2 },
   nameRow: {
@@ -1419,15 +1374,7 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.border,
     paddingTop: 8,
     marginBottom: 4,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.14,
-        shadowRadius: 18,
-        shadowOffset: { width: 0, height: 6 },
-      },
-      android: { elevation: 14 },
-    }),
+    boxShadow: shadow(0, 6, 18, "#000", 0.14),
   },
   dockItem: {
     flex: 1,
@@ -1542,15 +1489,7 @@ const useStyles = createThemedStyles((c) => ({
     alignItems: "center" as const,
     minHeight: 48,
     justifyContent: "center" as const,
-    ...Platform.select({
-      ios: {
-        shadowColor: c.blue,
-        shadowOpacity: 0.3,
-        shadowRadius: 10,
-        shadowOffset: { width: 0, height: 4 },
-      },
-      android: { elevation: 4 },
-    }),
+    boxShadow: shadow(0, 4, 10, c.blue, 0.3),
   },
   primaryBtnText: {
     color: "#fff",

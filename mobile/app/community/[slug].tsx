@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -13,11 +12,21 @@ import {
   TextInput,
   View,
 } from "react-native";
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from "react-native-reanimated";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Users from "reicon-react-native/icons/Users";
 import { Avatar } from "@/components/avatar";
+import {
+  GlassHeader,
+  GlassHeaderAction,
+  glassHeaderHeight,
+} from "@/components/glass-header";
 import {
   communityPathSlug,
   deleteCommunityRemote,
@@ -42,7 +51,6 @@ import {
   type CommunityDiscussion,
 } from "@/lib/community-ops";
 import { useSession } from "@/providers/session-provider";
-import { colors } from "@/lib/theme";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { confirm, toastError, toastInfo } from "@/lib/feedback";
@@ -78,6 +86,26 @@ export default function CommunityDetail() {
   const [editOpen, setEditOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [joining, setJoining] = useState(false);
+
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
+  const H = glassHeaderHeight(insets.top, { tabs: true });
+
+  // The old sticky tab row carried a member-count badge; the glass tab row has
+  // no badge slot, so the count rides in the label.
+  const headerTabs = useMemo(
+    () =>
+      TABS.map((t) =>
+        t.id === "members" && members.length
+          ? { ...t, label: `Members ${members.length}` }
+          : t,
+      ),
+    [members.length],
+  );
 
   const isUuid = !!community && /^[0-9a-f-]{36}$/i.test(community.id);
   const isOwner =
@@ -149,19 +177,25 @@ export default function CommunityDetail() {
 
   if (loading) {
     return (
-      <View style={[s.page, s.center]}>
-        <ActivityIndicator color={colors.blue} size="large" />
+      <View style={s.page}>
+        <View style={[s.center, { flex: 1, paddingTop: H }]}>
+          <ActivityIndicator color={colors.blue} size="large" />
+        </View>
+        <GlassHeader title="Community" icon={Users} tint="emerald" />
       </View>
     );
   }
 
   if (!community) {
     return (
-      <View style={[s.page, s.center, { padding: 24 }]}>
-        <Text style={s.missingTitle}>Community not found</Text>
-        <Pressable onPress={() => router.replace("/communities")} style={s.primaryBtn}>
-          <Text style={s.primaryBtnText}>Back to communities</Text>
-        </Pressable>
+      <View style={s.page}>
+        <View style={[s.center, { flex: 1, padding: 24, paddingTop: H }]}>
+          <Text style={s.missingTitle}>Community not found</Text>
+          <Pressable onPress={() => router.replace("/communities")} style={s.primaryBtn}>
+            <Text style={s.primaryBtnText}>Back to communities</Text>
+          </Pressable>
+        </View>
+        <GlassHeader title="Community" icon={Users} tint="emerald" />
       </View>
     );
   }
@@ -170,24 +204,13 @@ export default function CommunityDetail() {
   const memberCount = members.length || community.memberCount || 0;
 
   return (
-    <View style={[s.page, { paddingTop: Math.max(insets.top, 6) }]}>
-      {/* Nav */}
-      <View style={s.nav}>
-        <Pressable onPress={() => router.back()} style={s.navBtn} hitSlop={8}>
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
-        </Pressable>
-        <Text style={s.navTitle} numberOfLines={1}>
-          {community.name}
-        </Text>
-        <Pressable onPress={() => setMenuOpen(true)} style={s.navBtn} hitSlop={8}>
-          <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
-        </Pressable>
-      </View>
-
-      <ScrollView
-        stickyHeaderIndices={[1]}
+    <View style={s.page}>
+      <Animated.ScrollView
+        contentInsetAdjustmentBehavior="never"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 28 + insets.bottom }}
+        contentContainerStyle={{ paddingTop: H + 12, paddingBottom: 28 + insets.bottom }}
       >
         {/* Hero */}
         <View style={s.heroCard}>
@@ -261,33 +284,6 @@ export default function CommunityDetail() {
           </View>
         </View>
 
-        {/* Sticky tabs */}
-        <View style={s.tabBar}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabRow}>
-            {TABS.map((t) => {
-              const on = tab === t.id;
-              const badge =
-                t.id === "members"
-                  ? members.length || undefined
-                  : undefined;
-              return (
-                <Pressable
-                  key={t.id}
-                  onPress={() => setTab(t.id)}
-                  style={[s.tab, on && s.tabOn]}
-                >
-                  <Text style={[s.tabText, on && s.tabTextOn]}>{t.label}</Text>
-                  {badge ? (
-                    <View style={s.badge}>
-                      <Text style={s.badgeText}>{badge}</Text>
-                    </View>
-                  ) : null}
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
-
         <View style={s.tabBody}>
           {tab === "feed" && (
             <FeedTab communityName={community.name} isMember={isMember} />
@@ -333,7 +329,25 @@ export default function CommunityDetail() {
             />
           )}
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
+
+      <GlassHeader
+        title="Community"
+        subtitle={community.name}
+        icon={Users}
+        tint="emerald"
+        scrollY={scrollY}
+        tabs={headerTabs}
+        activeTab={tab}
+        onTabChange={setTab}
+        actions={
+          <GlassHeaderAction
+            name="ellipsis-horizontal"
+            label="More"
+            onPress={() => setMenuOpen(true)}
+          />
+        }
+      />
 
       {/* More menu */}
       <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
@@ -572,9 +586,9 @@ function ChatTab({
   if (loading) return <ActivityIndicator color={colors.blue} style={{ marginTop: 24 }} />;
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ minHeight: 360 }}>
+    <KeyboardAvoidingView behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined} style={{ minHeight: 360 }}>
       <View style={s.chatBox}>
-        <FlatList
+        <FlatList contentInsetAdjustmentBehavior="automatic"
           data={messages}
           keyExtractor={(m) => m.id}
           style={{ maxHeight: 320 }}
@@ -1032,7 +1046,7 @@ function AddMembersModal({
             style={s.field}
             autoFocus
           />
-          <ScrollView style={{ maxHeight: 280 }}>
+          <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ maxHeight: 280 }}>
             {hits
               .filter((h) => !existingIds.has(h.id))
               .map((h) => (
@@ -1069,24 +1083,6 @@ const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   center: { alignItems: "center", justifyContent: "center" },
   missingTitle: { color: colors.text, fontSize: 18, fontWeight: "800", marginBottom: 16 },
-  nav: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 10,
-    paddingBottom: 8,
-    gap: 8,
-  },
-  navBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  navTitle: { flex: 1, color: colors.text, fontWeight: "800", fontSize: 16 },
   heroCard: {
     marginHorizontal: 12,
     backgroundColor: colors.surface,
@@ -1146,39 +1142,7 @@ const useStyles = createThemedStyles((colors) => ({
   stat: { width: "25%", paddingVertical: 4 },
   statValue: { color: colors.text, fontWeight: "800", fontSize: 13 },
   statLabel: { color: colors.muted, fontSize: 10, fontWeight: "700", marginTop: 2 },
-  tabBar: {
-    backgroundColor: colors.bg,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    marginTop: 12,
-  },
-  tabRow: { paddingHorizontal: 12, gap: 6, paddingVertical: 10 },
-  tab: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 999,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  tabOn: { backgroundColor: colors.text, borderColor: colors.text },
-  tabText: { color: colors.muted, fontWeight: "800", fontSize: 13 },
-  // Invert with the pill (colors.text) — a hardcoded #fff was white-on-white in dark mode.
-  tabTextOn: { color: colors.bg },
-  badge: {
-    backgroundColor: colors.softBlue,
-    borderRadius: 999,
-    minWidth: 18,
-    height: 18,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 5,
-  },
-  badgeText: { color: colors.blue, fontSize: 10, fontWeight: "800" },
-  tabBody: { paddingTop: 8 },
+  tabBody: { paddingTop: 14 },
   panel: { paddingHorizontal: 14, paddingTop: 8 },
   panelHead: {
     flexDirection: "row",

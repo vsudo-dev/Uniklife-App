@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
   Linking,
   Pressable,
-  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -14,6 +14,16 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from "react-native-reanimated";
+import CalendarDays from "reicon-react-native/icons/CalendarDays";
+import {
+  GlassHeader,
+  GlassHeaderAction,
+  glassHeaderHeight,
+} from "@/components/glass-header";
 import { Avatar } from "@/components/avatar";
 import {
   EVENTS,
@@ -44,6 +54,14 @@ export default function EventDetailScreen() {
   const insets = useSafeAreaInsets();
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
+  const H = glassHeaderHeight(insets.top);
+
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
 
   const [event, setEvent] = useState<UbEvent | null>(null);
   const [loading, setLoading] = useState(true);
@@ -128,21 +146,27 @@ export default function EventDetailScreen() {
 
   if (loading) {
     return (
-      <View style={[s.page, s.centered, { paddingTop: insets.top }]}>
-        <ActivityIndicator color={EVENTS.solid} size="large" />
-        <Text style={s.loadingText}>Loading event…</Text>
+      <View style={s.page}>
+        <View style={[s.centered, s.fill, { paddingTop: H }]}>
+          <ActivityIndicator color={EVENTS.solid} size="large" />
+          <Text style={s.loadingText}>Loading event…</Text>
+        </View>
+        <GlassHeader title="Event" icon={CalendarDays} tint="emerald" />
       </View>
     );
   }
 
   if (!event) {
     return (
-      <View style={[s.page, s.centered, { paddingTop: insets.top }]}>
-        <Ionicons name="calendar-outline" size={40} color={colors.muted} />
-        <Text style={s.emptyTitle}>Event not found</Text>
-        <Pressable onPress={() => router.back()} style={s.primaryBtn}>
-          <Text style={s.primaryBtnText}>Go back</Text>
-        </Pressable>
+      <View style={s.page}>
+        <View style={[s.centered, s.fill, { paddingTop: H }]}>
+          <Ionicons name="calendar-outline" size={40} color={colors.muted} />
+          <Text style={s.emptyTitle}>Event not found</Text>
+          <Pressable onPress={() => router.back()} style={s.primaryBtn}>
+            <Text style={s.primaryBtnText}>Go back</Text>
+          </Pressable>
+        </View>
+        <GlassHeader title="Event" icon={CalendarDays} tint="emerald" />
       </View>
     );
   }
@@ -155,28 +179,13 @@ export default function EventDetailScreen() {
   const free = !event.price || /^free$/i.test(event.price);
 
   return (
-    <View style={[s.page, { paddingTop: insets.top }]}>
-      {/* Top bar */}
-      <View style={s.topBar}>
-        <Pressable onPress={() => router.back()} hitSlop={10} style={s.iconBtn}>
-          <Ionicons name="chevron-back" size={24} color="#fff" />
-        </Pressable>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={s.topTitle} numberOfLines={1}>
-            {event.title}
-          </Text>
-          <Text style={s.topSub} numberOfLines={1}>
-            {cd.headline}
-          </Text>
-        </View>
-        <Pressable onPress={() => void shareEvent()} hitSlop={10} style={s.iconBtn}>
-          <Ionicons name="share-outline" size={20} color="#fff" />
-        </Pressable>
-      </View>
-
-      <ScrollView
+    <View style={s.page}>
+      <Animated.ScrollView
+        contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 110 + insets.bottom }}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={{ paddingTop: H, paddingBottom: 110 + insets.bottom }}
       >
         {/* Hero */}
         <View style={s.hero}>
@@ -415,7 +424,22 @@ export default function EventDetailScreen() {
             )}
           </View>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
+
+      <GlassHeader
+        title="Event"
+        subtitle={cd.headline}
+        icon={CalendarDays}
+        tint="emerald"
+        scrollY={scrollY}
+        actions={
+          <GlassHeaderAction
+            name="share-outline"
+            onPress={() => void shareEvent()}
+            label="Share event"
+          />
+        }
+      />
 
       {/* Sticky bottom RSVP */}
       <View style={[s.stickyBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
@@ -495,6 +519,7 @@ function OrgRow({
 
 const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
+  fill: { flex: 1 },
   centered: { alignItems: "center", justifyContent: "center", padding: 24, gap: 12 },
   loadingText: { color: colors.muted, fontWeight: "600", marginTop: 8 },
   emptyTitle: { fontSize: 17, fontWeight: "800", color: colors.text },
@@ -506,30 +531,6 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 12,
   },
   primaryBtnText: { color: "#fff", fontWeight: "800" },
-
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-    backgroundColor: "#0A0A0B",
-  },
-  iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
-  },
-  topTitle: { fontSize: 15, fontWeight: "800", color: "#fff", letterSpacing: -0.2 },
-  topSub: {
-    fontSize: 11.5,
-    fontWeight: "600",
-    color: "rgba(255,255,255,0.55)",
-    marginTop: 1,
-  },
 
   hero: {
     minHeight: 220,
@@ -784,12 +785,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.hairline,
     ...({
-      shadowColor: "#0F172A",
-      shadowOpacity: 0.08,
-      shadowRadius: 12,
-      shadowOffset: { width: 0, height: -4 },
-      elevation: 10,
-    } as const),
+      boxShadow: shadow(0, -4, 12, "#0F172A", 0.08), } as const),
   },
   stickyPrice: { fontSize: 16, fontWeight: "900", color: colors.text },
   stickyMeta: { marginTop: 2, fontSize: 11.5, fontWeight: "600", color: colors.muted },

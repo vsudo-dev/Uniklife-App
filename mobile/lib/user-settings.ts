@@ -1,7 +1,6 @@
 /**
  * Account settings — port of web `src/lib/user-settings.ts` for React Native.
  */
-import { Platform } from "react-native";
 import { supabase } from "@/lib/supabase";
 import type { LocaleId, NativeLangId } from "@/lib/i18n";
 
@@ -252,8 +251,11 @@ export function subscribeUserSettings(
 ): () => void {
   if (!supabase || !userId) return () => {};
 
+  // Unique topic per subscription — supabase.channel() returns the cached
+  // instance for a repeated topic, and adding callbacks to an already
+  // subscribed channel throws (remount/hot-reload crash).
   const channel = supabase
-    .channel(`user-settings-${userId}`)
+    .channel(`user-settings-${userId}-${Date.now()}`)
     .on(
       "postgres_changes",
       {
@@ -311,7 +313,7 @@ export async function listAuthSessions(): Promise<
   return [
     {
       id: sess.access_token.slice(-12),
-      userAgent: `${Platform.OS} · Unikbiz app`,
+      userAgent: `${process.env.EXPO_OS} · Unikbiz app`,
       createdAt: new Date(
         (sess.expires_at || 0) * 1000 - 3600 * 1000,
       ).toISOString(),

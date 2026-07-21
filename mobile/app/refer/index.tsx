@@ -5,7 +5,6 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Linking,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -14,10 +13,20 @@ import {
   Text,
   View,
 } from "react-native";
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
-import { Stack, router } from "expo-router";
+import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Gift from "reicon-react-native/icons/Gift";
+import {
+  GlassHeader,
+  GlassHeaderAction,
+  glassHeaderHeight,
+} from "@/components/glass-header";
 import {
   formatInr,
   loadMyReferralDashboard,
@@ -63,6 +72,14 @@ export default function ReferScreen() {
   const [tab, setTab] = useState<"board" | "invites" | "earnings" | "overview">(
     "board",
   );
+
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
+  const H = glassHeaderHeight(insets.top);
 
   const load = useCallback(async () => {
     const dash = await loadMyReferralDashboard(myId, displayName);
@@ -127,27 +144,33 @@ export default function ReferScreen() {
 
   if (loading && !data) {
     return (
-      <View style={[s.page, s.centered, { paddingTop: insets.top }]}>
-        <ActivityIndicator color={colors.events} size="large" />
-        <Text style={s.loadingCopy}>Loading invite program…</Text>
+      <View style={s.page}>
+        <View style={[s.centered, { flex: 1, paddingTop: H }]}>
+          <ActivityIndicator color={colors.events} size="large" />
+          <Text style={s.loadingCopy}>Loading invite program…</Text>
+        </View>
+        <GlassHeader title="Invite & Earn" icon={Gift} tint="pink" />
       </View>
     );
   }
 
   if (!myId) {
     return (
-      <View style={[s.page, s.centered, { paddingTop: insets.top }]}>
-        <Ionicons name="gift-outline" size={40} color={colors.events} />
-        <Text style={s.emptyTitle}>Invite & earn</Text>
-        <Text style={s.emptyCopy}>
-          Sign in to get your personal invite link and track referrals.
-        </Text>
-        <Pressable
-          style={s.primaryBtn}
-          onPress={() => router.push("/(auth)/login" as never)}
-        >
-          <Text style={s.primaryBtnText}>Sign in</Text>
-        </Pressable>
+      <View style={s.page}>
+        <View style={[s.centered, { flex: 1, paddingTop: H }]}>
+          <Ionicons name="gift-outline" size={40} color={colors.events} />
+          <Text style={s.emptyTitle}>Invite & earn</Text>
+          <Text style={s.emptyCopy}>
+            Sign in to get your personal invite link and track referrals.
+          </Text>
+          <Pressable
+            style={s.primaryBtn}
+            onPress={() => router.push("/(auth)/login" as never)}
+          >
+            <Text style={s.primaryBtnText}>Sign in</Text>
+          </Pressable>
+        </View>
+        <GlassHeader title="Invite & Earn" icon={Gift} tint="pink" />
       </View>
     );
   }
@@ -157,22 +180,13 @@ export default function ReferScreen() {
   const stats = d.stats;
 
   return (
-    <View style={[s.page, { paddingTop: insets.top }]}>
-      <Stack.Screen options={{ headerShown: false }} />
-
-      <View style={s.topBar}>
-        <Pressable onPress={() => router.back()} style={s.iconBtn} hitSlop={10}>
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
-        </Pressable>
-        <Text style={s.topTitle}>Invite members</Text>
-        <Pressable onPress={() => void shareNative()} style={s.iconBtn} hitSlop={10}>
-          <Ionicons name="share-outline" size={20} color={colors.text} />
-        </Pressable>
-      </View>
-
-      <ScrollView
+    <View style={s.page}>
+      <Animated.ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 40 + insets.bottom }}
+        contentContainerStyle={{ paddingTop: H, paddingBottom: 40 + insets.bottom }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -182,6 +196,7 @@ export default function ReferScreen() {
               setRefreshing(false);
             }}
             tintColor={colors.events}
+            progressViewOffset={H}
           />
         }
       >
@@ -559,7 +574,22 @@ export default function ReferScreen() {
           </Text>
           <Ionicons name="chevron-forward" size={16} color={colors.muted} />
         </Pressable>
-      </ScrollView>
+      </Animated.ScrollView>
+
+      <GlassHeader
+        title="Invite & Earn"
+        subtitle={`${stats.invited} invited · ${formatInr(stats.earnedInr)} earned`}
+        icon={Gift}
+        tint="pink"
+        scrollY={scrollY}
+        actions={
+          <GlassHeaderAction
+            name="share-outline"
+            onPress={() => void shareNative()}
+            label="Share invite link"
+          />
+        }
+      />
     </View>
   );
 }
@@ -676,30 +706,6 @@ const useStyles = createThemedStyles((c) => ({
     color: "#fff",
     fontWeight: "800" as const,
   },
-  topBar: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-    backgroundColor: c.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c.border,
-  },
-  iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: c.card2,
-  },
-  topTitle: {
-    flex: 1,
-    textAlign: "center" as const,
-    fontSize: 16,
-    fontWeight: "800" as const,
-    color: c.text,
-  },
   hero: {
     margin: 14,
     padding: 18,
@@ -778,7 +784,7 @@ const useStyles = createThemedStyles((c) => ({
     fontSize: 13,
     fontWeight: "700" as const,
     color: c.text,
-    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+    fontFamily: process.env.EXPO_OS === "ios" ? "Menlo" : "monospace",
   },
   linkCode: {
     marginTop: 3,

@@ -2,6 +2,7 @@
  * Figma-grade toasts + confirm sheets — replaces system Alert popups.
  * Soft glass · slide motion · brand tones · safe-area aware.
  */
+import { shadow } from "@/lib/shadow";
 import {
   createContext,
   useCallback,
@@ -191,10 +192,10 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                     borderColor: ac + "33",
                     opacity: pressed ? 0.92 : 1,
                   },
-                  Platform.OS === "ios" && s.toastShadow,
+                  process.env.EXPO_OS === "ios" && s.toastShadow,
                 ]}
               >
-                {Platform.OS === "ios" ? (
+                {process.env.EXPO_OS === "ios" ? (
                   <BlurView
                     intensity={g.intensity}
                     tint={g.tint}
@@ -394,7 +395,6 @@ const useStyles = createThemedStyles((c) => ({
     right: 0,
     zIndex: 9999,
     gap: 8,
-    elevation: 50,
   },
   toast: {
     flexDirection: "row" as const,
@@ -406,14 +406,10 @@ const useStyles = createThemedStyles((c) => ({
     paddingLeft: 14,
     overflow: "hidden" as const,
     borderWidth: StyleSheet.hairlineWidth,
-    backgroundColor: Platform.OS === "android" ? c.card : "transparent",
+    backgroundColor: process.env.EXPO_OS === "android" ? c.card : "transparent",
   },
   toastShadow: {
-    shadowColor: "#000",
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-  },
+    boxShadow: shadow(0, 6, 16, "#000", 0.12), },
   toastAccent: {
     position: "absolute" as const,
     left: 0,
@@ -465,15 +461,7 @@ const useStyles = createThemedStyles((c) => ({
     paddingTop: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.18,
-        shadowRadius: 24,
-        shadowOffset: { width: 0, height: -8 },
-      },
-      android: { elevation: 16 },
-    }),
+    boxShadow: shadow(0, -8, 24, "#000", 0.18),
   },
   sheetHandle: {
     alignSelf: "center" as const,
@@ -542,14 +530,6 @@ const useStyles = createThemedStyles((c) => ({
     padding: 22,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.2,
-        shadowRadius: 28,
-        shadowOffset: { width: 0, height: 12 },
-      },
-      android: { elevation: 12 },
-    }),
+    boxShadow: shadow(0, 12, 28, "#000", 0.2),
   },
 }));

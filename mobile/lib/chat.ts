@@ -516,3 +516,23 @@ export async function loadConversationPeer(
     trust: n(r.trust_score) || undefined,
   };
 }
+
+/**
+ * Delete my message for everyone — WhatsApp/Hangouts style hard delete (no
+ * tombstone). RLS (migration 0060) only lets senders delete their own rows;
+ * REPLICA IDENTITY FULL makes the realtime DELETE payload carry
+ * conversation_id so open threads on other devices drop the bubble live.
+ */
+export async function deleteMessageRemote(
+  messageId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: "Offline" };
+  const { error, count } = await supabase
+    .from("messages")
+    .delete({ count: "exact" })
+    .eq("id", messageId);
+  if (error) return { ok: false, error: error.message };
+  // RLS silently filters rows you can't delete — count 0 means "not yours".
+  if (!count) return { ok: false, error: "Only your own messages can be deleted" };
+  return { ok: true };
+}

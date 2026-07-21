@@ -4,7 +4,6 @@ import {
   Modal,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -14,7 +13,17 @@ import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from "react-native-reanimated";
+import Users from "reicon-react-native/icons/Users";
 import { Avatar } from "@/components/avatar";
+import {
+  GlassHeader,
+  GlassHeaderAction,
+  glassHeaderHeight,
+} from "@/components/glass-header";
 import {
   communityPathSlug,
   createCommunity,
@@ -40,6 +49,14 @@ export default function CommunitiesScreen() {
   const [blurb, setBlurb] = useState("");
   const [category, setCategory] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const H = glassHeaderHeight(insets.top);
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
 
   const load = useCallback(async () => {
     const data = await fetchCommunities();
@@ -93,35 +110,23 @@ export default function CommunitiesScreen() {
   const discover = rows.filter((c) => !c.joined);
 
   return (
-    <View style={[s.page, { paddingTop: Math.max(insets.top, 8) }]}>
-      <View style={s.topBar}>
-        <Pressable onPress={() => router.back()} style={s.iconBtn} hitSlop={10}>
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
-        </Pressable>
-        <View style={{ flex: 1 }}>
-          <Text style={s.title}>Communities</Text>
-          <Text style={s.sub}>
-            {loading
-              ? "Loading…"
-              : rows.length
-                ? `${rows.length} communities · knowledge, networking & trade`
-                : "Create or join industry groups"}
-          </Text>
-        </View>
-        <Pressable onPress={() => setCreateOpen(true)} style={s.createBtn}>
-          <Ionicons name="add" size={18} color="#fff" />
-          <Text style={s.createText}>Create</Text>
-        </Pressable>
-      </View>
-
+    <View style={s.page}>
       {loading ? (
-        <ActivityIndicator color={colors.blue} style={{ marginTop: 40 }} />
+        <ActivityIndicator color={colors.blue} style={{ marginTop: H + 40 }} />
       ) : (
-        <ScrollView
+        <Animated.ScrollView
+          contentInsetAdjustmentBehavior="never"
+          onScroll={onScroll}
+          scrollEventThrottle={16}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.blue} />
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void refresh()}
+              tintColor={colors.blue}
+              progressViewOffset={H}
+            />
           }
-          contentContainerStyle={{ paddingBottom: 40 + insets.bottom }}
+          contentContainerStyle={{ paddingTop: H, paddingBottom: 40 + insets.bottom }}
           showsVerticalScrollIndicator={false}
         >
           <Section title="Your communities" sub={`${joined.length} joined`} />
@@ -159,8 +164,25 @@ export default function CommunitiesScreen() {
               ))}
             </View>
           )}
-        </ScrollView>
+        </Animated.ScrollView>
       )}
+
+      <GlassHeader
+        title="Communities"
+        subtitle={
+          loading
+            ? "Loading…"
+            : rows.length
+              ? `${rows.length} communities · knowledge, networking & trade`
+              : "Create or join industry groups"
+        }
+        icon={Users}
+        tint="emerald"
+        scrollY={scrollY}
+        actions={
+          <GlassHeaderAction name="add" onPress={() => setCreateOpen(true)} label="Create community" />
+        }
+      />
 
       <Modal visible={createOpen} animationType="slide" transparent onRequestClose={() => setCreateOpen(false)}>
         <View style={s.modalBackdrop}>
@@ -343,35 +365,6 @@ function Field({
 
 const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingBottom: 12,
-  },
-  iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  title: { color: colors.text, fontSize: 22, fontWeight: "800" },
-  sub: { color: colors.muted, fontSize: 12, marginTop: 2, fontWeight: "600" },
-  createBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: colors.blue,
-    paddingHorizontal: 12,
-    height: 38,
-    borderRadius: 999,
-  },
-  createText: { color: "#fff", fontWeight: "800", fontSize: 13 },
   sectionHead: { paddingHorizontal: 16, marginTop: 18, marginBottom: 10 },
   sectionTitle: { color: colors.text, fontSize: 17, fontWeight: "800" },
   sectionSub: { color: colors.muted, fontSize: 12, marginTop: 2, fontWeight: "600" },

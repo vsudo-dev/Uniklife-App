@@ -10,6 +10,7 @@
  *  ├ photo cam video gif poll ··· ring ──┤
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -26,6 +27,7 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { GlassSurface } from "@/components/glass-surface";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
 import { MediaEditor } from "@/components/composer/media-editor";
@@ -493,9 +495,10 @@ export default function Create() {
   const singleMedia = media.length === 1;
 
   return (
-    <View style={[styles.page, { paddingTop: Math.max(insets.top, 8) }]}>
+    <View style={styles.page}>
       {/* ── Top chrome (X / IG) ── */}
-      <View style={styles.topBar}>
+      <GlassSurface>
+      <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 8) }]}>
         <Pressable
           onPress={() => router.navigate("/(tabs)/home")}
           hitSlop={14}
@@ -519,13 +522,14 @@ export default function Create() {
           )}
         </Pressable>
       </View>
+      </GlassSurface>
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
         keyboardVerticalOffset={0}
       >
-        <ScrollView
+        <ScrollView contentInsetAdjustmentBehavior="automatic"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scroll}
@@ -1197,20 +1201,11 @@ const useStyles = createThemedStyles((c) => ({
     minHeight: 34,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    ...Platform.select({
-      ios: {
-        shadowColor: c.blue,
-        shadowOpacity: 0.28,
-        shadowRadius: 8,
-        shadowOffset: { width: 0, height: 3 },
-      },
-      android: { elevation: 3 },
-    }),
+    boxShadow: shadow(0, 3, 8, c.blue, 0.28),
   },
   postBtnOff: {
     opacity: 0.38,
-    shadowOpacity: 0,
-    elevation: 0,
+    boxShadow: "none",
   },
   postBtnText: {
     color: "#fff",
@@ -1360,15 +1355,7 @@ const useStyles = createThemedStyles((c) => ({
     borderRadius: 16,
     overflow: "hidden" as const,
     backgroundColor: c.card2,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.12,
-        shadowRadius: 12,
-        shadowOffset: { width: 0, height: 4 },
-      },
-      android: { elevation: 3 },
-    }),
+    boxShadow: shadow(0, 4, 12, "#000", 0.12),
   },
   mediaCardSolo: {
     width: 300,
@@ -1529,15 +1516,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   segOn: {
     backgroundColor: c.surface,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.07,
-        shadowRadius: 4,
-        shadowOffset: { width: 0, height: 1 },
-      },
-      android: { elevation: 1 },
-    }),
+    boxShadow: shadow(0, 1, 4, "#000", 0.07),
   },
   segText: {
     fontSize: 13,

@@ -232,7 +232,7 @@ function ReactionDetailsSheet({
           ) : filtered.length === 0 ? (
             <Text style={styles.empty}>No one here yet.</Text>
           ) : (
-            <FlatList
+            <FlatList contentInsetAdjustmentBehavior="automatic"
               data={filtered}
               keyExtractor={(item) => `${item.userId}-${item.reaction}`}
               style={styles.list}

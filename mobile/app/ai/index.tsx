@@ -3,11 +3,11 @@
  * Launchpad modules · agents · chat · ai-gateway with offline fallback.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,11 +15,22 @@ import {
   TextInput,
   View,
 } from "react-native";
-import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
+import Animated, {
+  FadeInDown,
+  FadeInUp,
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Sparkles from "reicon-react-native/icons/Sparkles";
+import {
+  GlassHeader,
+  GlassHeaderAction,
+  glassHeaderHeight,
+} from "@/components/glass-header";
 import {
   AI_AGENTS,
   AI_MEMORY_CHIPS,
@@ -77,6 +88,14 @@ export default function UnikAiScreen() {
   const myId = session?.user?.id ?? null;
   const accentOf = useAccentMap();
   const listRef = useRef<FlatList<AiMessage>>(null);
+  const scrollY = useSharedValue(0);
+  const headerH = glassHeaderHeight(insets.top);
+
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
 
   const [messages, setMessages] = useState<AiMessage[]>([]);
   const [input, setInput] = useState("");
@@ -101,6 +120,9 @@ export default function UnikAiScreen() {
     if (!text || thinking) return;
 
     const userMsg = makeUserMessage(text);
+    // Launchpad and chat share one scrollY; the chat list mounts at offset 0,
+    // so drop any leftover launchpad offset or the header stays densified.
+    if (!started) scrollY.value = 0;
     setMessages((m) => [...m, userMsg]);
     setInput("");
     setThinking(true);
@@ -134,6 +156,7 @@ export default function UnikAiScreen() {
     setMessages([]);
     setThinking(false);
     setInput("");
+    scrollY.value = 0;
   }
 
   function onModule(m: AiModule) {
@@ -145,47 +168,23 @@ export default function UnikAiScreen() {
   }
 
   return (
-    <View style={[s.page, { paddingTop: insets.top }]}>
+    <View style={s.page}>
       <Stack.Screen options={{ headerShown: false }} />
-
-      {/* Chrome */}
-      <View style={s.topBar}>
-        <Pressable onPress={() => router.back()} style={s.iconBtn} hitSlop={10}>
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
-        </Pressable>
-        <View style={s.topTitles}>
-          <View style={s.brandRow}>
-            <View style={s.aiMark}>
-              <Ionicons name="sparkles" size={14} color="#fff" />
-            </View>
-            <Text style={s.topTitle}>{t("Unik AI")}</Text>
-          </View>
-          <Text style={s.topSub} numberOfLines={1}>
-            {offline
-              ? "Offline mode · practical tips"
-              : providerLabel || "Business copilot"}
-          </Text>
-        </View>
-        {started ? (
-          <Pressable onPress={newChat} style={s.newChatBtn} hitSlop={8}>
-            <Ionicons name="add" size={18} color={colors.ai} />
-            <Text style={s.newChatText}>New</Text>
-          </Pressable>
-        ) : (
-          <View style={{ width: 40 }} />
-        )}
-      </View>
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
         keyboardVerticalOffset={0}
       >
         {!started ? (
-          <ScrollView
+          <Animated.ScrollView
+            contentInsetAdjustmentBehavior="never"
+            onScroll={onScroll}
+            scrollEventThrottle={16}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{
+              paddingTop: headerH,
               paddingBottom: 24 + insets.bottom,
             }}
           >
@@ -364,16 +363,19 @@ export default function UnikAiScreen() {
               AI never interrupts. Every output is editable and every decision
               stays yours.
             </Text>
-          </ScrollView>
+          </Animated.ScrollView>
         ) : (
           <>
-            <FlatList
-              ref={listRef}
+            <Animated.FlatList
+              contentInsetAdjustmentBehavior="never"
+              ref={listRef as never}
               data={messages}
               keyExtractor={(m) => m.id}
+              onScroll={onScroll}
+              scrollEventThrottle={16}
               contentContainerStyle={{
                 paddingHorizontal: 14,
-                paddingTop: 12,
+                paddingTop: headerH + 12,
                 paddingBottom: 12,
                 gap: 10,
               }}
@@ -472,75 +474,41 @@ export default function UnikAiScreen() {
           </>
         )}
       </KeyboardAvoidingView>
+
+      <GlassHeader
+        title={t("Unik AI")}
+        subtitle={
+          offline
+            ? "Offline mode · practical tips"
+            : providerLabel || "Business copilot"
+        }
+        back
+        icon={Sparkles}
+        tint="violet"
+        scrollY={scrollY}
+        actions={
+          started ? (
+            <GlassHeaderAction
+              name="add"
+              onPress={newChat}
+              label="New chat"
+              color={colors.ai}
+            />
+          ) : null
+        }
+      />
     </View>
   );
 }
 
 const useStyles = createThemedStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
-  topBar: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c.border,
-    backgroundColor: c.surface,
-  },
-  iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: c.card2,
-  },
-  topTitles: { flex: 1, minWidth: 0 },
-  brandRow: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 8,
-  },
-  aiMark: {
-    width: 24,
-    height: 24,
-    borderRadius: 8,
-    backgroundColor: c.ai,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  topTitle: {
-    fontSize: 16,
-    fontWeight: "900" as const,
-    color: c.text,
-    letterSpacing: -0.3,
-  },
-  topSub: {
-    marginTop: 1,
-    fontSize: 11,
-    fontWeight: "600" as const,
-    color: c.muted,
-  },
-  newChatBtn: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: c.softPurple,
-  },
-  newChatText: {
-    fontSize: 12,
-    fontWeight: "800" as const,
-    color: c.ai,
-  },
 
   hero: {
     margin: 14,
     padding: 18,
     borderRadius: 22,
+    borderCurve: "continuous" as const,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
     overflow: "hidden" as const,
@@ -588,15 +556,7 @@ const useStyles = createThemedStyles((c) => ({
     paddingLeft: 12,
     paddingRight: 6,
     minHeight: 50,
-    ...Platform.select({
-      ios: {
-        shadowColor: c.ai,
-        shadowOpacity: 0.08,
-        shadowRadius: 12,
-        shadowOffset: { width: 0, height: 4 },
-      },
-      android: { elevation: 2 },
-    }),
+    boxShadow: shadow(0, 4, 12, c.ai, 0.08),
   },
   heroField: {
     flex: 1,

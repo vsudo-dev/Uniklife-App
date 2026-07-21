@@ -3,10 +3,10 @@
  * Framer density: market accent tabs, search, filters, rich cards, quote CTAs.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
   Linking,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -15,12 +15,22 @@ import {
   TextInput,
   View,
 } from "react-native";
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from "react-native-reanimated";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Shop from "reicon-react-native/icons/Shop";
 import { Avatar } from "@/components/avatar";
+import {
+  GlassHeader,
+  GlassHeaderAction,
+  glassHeaderHeight,
+} from "@/components/glass-header";
 import { EnquirySheet } from "@/components/enquiry-sheet";
 import { QuoteSheet } from "@/components/quote-sheet";
 import {
@@ -72,6 +82,14 @@ export default function MarketplaceScreen() {
   const [enquiryProduct, setEnquiryProduct] = useState<MarketProduct | null>(null);
   const [enquiryBiz, setEnquiryBiz] = useState<DirectoryBusiness | null>(null);
   const [quoteRfq, setQuoteRfq] = useState<MarketRfq | null>(null);
+
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
+  const H = glassHeaderHeight(insets.top);
 
   const load = useCallback(async () => {
     const data = await fetchMarketplaceBundle();
@@ -164,43 +182,16 @@ export default function MarketplaceScreen() {
   const market = colors.market;
 
   return (
-    <View style={[s.page, { paddingTop: insets.top }]}>
+    <View style={s.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
-      {/* Top bar */}
-      <View style={s.topBar}>
-        <Pressable onPress={() => router.back()} style={s.iconBtn} hitSlop={10}>
-          <Ionicons name="chevron-back" size={24} color={colors.text} />
-        </Pressable>
-        <View style={s.topTitleRow}>
-          <View style={[s.storeIcon, { backgroundColor: market + "22" }]}>
-            <Ionicons name="storefront" size={18} color={market} />
-          </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={s.topTitle}>Marketplace</Text>
-            <Text style={s.topSub} numberOfLines={1}>
-              {SUBTITLE[tab]}
-            </Text>
-          </View>
-        </View>
-        <Pressable
-          onPress={() =>
-            router.navigate({
-              pathname: "/(tabs)/create",
-              params: { kind: tab === "rfqs" ? "requirement" : "product" },
-            } as never)
-          }
-          style={[s.iconBtn, s.composeIcon]}
-          hitSlop={8}
-        >
-          <Ionicons name="add" size={22} color="#fff" />
-        </Pressable>
-      </View>
-
-      <ScrollView
+      <Animated.ScrollView
+        contentInsetAdjustmentBehavior="never"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: 40 + insets.bottom }}
+        contentContainerStyle={{ paddingTop: H, paddingBottom: 40 + insets.bottom }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -210,6 +201,7 @@ export default function MarketplaceScreen() {
               setRefreshing(false);
             }}
             tintColor={market}
+            progressViewOffset={H}
           />
         }
       >
@@ -438,7 +430,28 @@ export default function MarketplaceScreen() {
             )}
           </View>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
+
+      <GlassHeader
+        title="Marketplace"
+        subtitle={SUBTITLE[tab]}
+        icon={Shop}
+        tint="amber"
+        scrollY={scrollY}
+        actions={
+          <GlassHeaderAction
+            name="add"
+            label="List a product"
+            color={market}
+            onPress={() =>
+              router.navigate({
+                pathname: "/(tabs)/create",
+                params: { kind: tab === "rfqs" ? "requirement" : "product" },
+              } as never)
+            }
+          />
+        }
+      />
 
       {enquiryProduct ? (
         <EnquirySheet
@@ -753,54 +766,6 @@ function Empty({
 const useStyles = createThemedStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
 
-  topBar: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-    gap: 4,
-    backgroundColor: c.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c.border,
-  },
-  iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  composeIcon: {
-    backgroundColor: c.market,
-    borderRadius: 12,
-  },
-  topTitleRow: {
-    flex: 1,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 10,
-    minWidth: 0,
-  },
-  storeIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  topTitle: {
-    fontSize: 17,
-    fontWeight: "900" as const,
-    color: c.text,
-    letterSpacing: -0.3,
-  },
-  topSub: {
-    marginTop: 1,
-    fontSize: 11.5,
-    fontWeight: "500" as const,
-    color: c.muted,
-  },
-
   tabShell: {
     flexDirection: "row" as const,
     marginHorizontal: 14,
@@ -840,15 +805,7 @@ const useStyles = createThemedStyles((c) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
     gap: 12,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.05,
-        shadowRadius: 10,
-        shadowOffset: { width: 0, height: 3 },
-      },
-      android: { elevation: 2 },
-    }),
+    boxShadow: shadow(0, 3, 10, "#000", 0.05),
   },
   searchWrap: {
     flexDirection: "row" as const,
@@ -946,15 +903,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.06,
-        shadowRadius: 12,
-        shadowOffset: { width: 0, height: 4 },
-      },
-      android: { elevation: 2 },
-    }),
+    boxShadow: shadow(0, 4, 12, "#000", 0.06),
   },
   productHero: {
     height: 128,

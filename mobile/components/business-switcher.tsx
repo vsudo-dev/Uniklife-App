@@ -2,6 +2,7 @@
  * Switch active business — web BusinessSwitcher (mobile sheet).
  */
 import { useCallback, useEffect, useState } from "react";
+import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
   Modal,
@@ -146,7 +147,7 @@ export function BusinessSwitcher({
             </Pressable>
           </View>
 
-          <ScrollView
+          <ScrollView contentInsetAdjustmentBehavior="automatic"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={s.list}
           >
@@ -236,15 +237,7 @@ const useStyles = createThemedStyles((c) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
     backgroundColor: c.card,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.04,
-        shadowRadius: 8,
-        shadowOffset: { width: 0, height: 2 },
-      },
-      android: { elevation: 1 },
-    }),
+    boxShadow: shadow(0, 2, 8, "#000", 0.04),
   },
   triggerCompact: {
     paddingHorizontal: 8,
@@ -291,15 +284,7 @@ const useStyles = createThemedStyles((c) => ({
     maxHeight: "78%",
     borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.15,
-        shadowRadius: 20,
-        shadowOffset: { width: 0, height: -6 },
-      },
-      android: { elevation: 16 },
-    }),
+    boxShadow: shadow(0, -6, 20, "#000", 0.15),
   },
   handle: {
     alignSelf: "center" as const,
@@ -344,15 +329,7 @@ const useStyles = createThemedStyles((c) => ({
   rowOn: {
     backgroundColor: c.blueSoft,
     borderColor: c.blue + "55",
-    ...Platform.select({
-      ios: {
-        shadowColor: c.blue,
-        shadowOpacity: 0.12,
-        shadowRadius: 10,
-        shadowOffset: { width: 0, height: 3 },
-      },
-      android: { elevation: 2 },
-    }),
+    boxShadow: shadow(0, 3, 10, c.blue, 0.12),
   },
   rowNameLine: {
     flexDirection: "row" as const,

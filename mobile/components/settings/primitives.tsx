@@ -3,6 +3,7 @@
  * Shared primitives for the settings control surface.
  */
 import type { ReactNode } from "react";
+import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
   Platform,
@@ -92,7 +93,7 @@ export function SettingsChrome({
 
   return (
     <View style={[s.chrome, { paddingTop: topInset }]}>
-      {Platform.OS === "ios" ? (
+      {process.env.EXPO_OS === "ios" ? (
         <BlurView
           intensity={g.intensity}
           tint={g.tint}
@@ -615,15 +616,7 @@ const usePrim = createThemedStyles((c) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
     overflow: "hidden" as const,
-    ...Platform.select({
-      ios: {
-        shadowColor: c.blue,
-        shadowOpacity: 0.08,
-        shadowRadius: 16,
-        shadowOffset: { width: 0, height: 6 },
-      },
-      android: { elevation: 2 },
-    }),
+    boxShadow: shadow(0, 6, 16, c.blue, 0.08),
   },
   heroOrb: {
     position: "absolute" as const,

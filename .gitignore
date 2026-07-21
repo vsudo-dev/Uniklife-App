@@ -44,3 +44,6 @@ Thumbs.db
 
 # Supabase CLI local state
 supabase/.temp/
+
+# Expo export bundles (dist-auth-check, etc.)
+mobile/dist-*/

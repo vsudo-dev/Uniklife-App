@@ -761,8 +761,8 @@ const SAVE_KEY = "ub-saved-posts-v1";
 
 export async function loadSavedPostIds(): Promise<Set<string>> {
   try {
-    const AsyncStorage = (await import("@react-native-async-storage/async-storage")).default;
-    const raw = await AsyncStorage.getItem(SAVE_KEY);
+    const { storage } = await import("@/lib/storage");
+    const raw = storage.getString(SAVE_KEY);
     if (!raw) return new Set();
     const arr = JSON.parse(raw) as string[];
     return new Set(Array.isArray(arr) ? arr : []);
@@ -777,8 +777,8 @@ export async function toggleSavedPost(postId: string): Promise<boolean> {
   if (next) set.add(postId);
   else set.delete(postId);
   try {
-    const AsyncStorage = (await import("@react-native-async-storage/async-storage")).default;
-    await AsyncStorage.setItem(SAVE_KEY, JSON.stringify([...set]));
+    const { storage } = await import("@/lib/storage");
+    storage.setString(SAVE_KEY, JSON.stringify([...set]));
   } catch {
     /* ignore */
   }

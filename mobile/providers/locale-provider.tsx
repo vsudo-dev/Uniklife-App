@@ -1,8 +1,8 @@
 /**
  * App language + region prefs — applied live when user picks a language.
- * Source of truth: AsyncStorage cache + cloud user_settings.locale.
+ * Source of truth: local storage cache + cloud user_settings.locale.
  */
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { storage } from "@/lib/storage";
 import {
   createContext,
   useCallback,
@@ -72,7 +72,7 @@ const Context = createContext<LocaleContextValue>({
 
 async function readCache(): Promise<Partial<Stored> | null> {
   try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    const raw = storage.getString(STORAGE_KEY);
     if (!raw) return null;
     return JSON.parse(raw) as Partial<Stored>;
   } catch {
@@ -82,7 +82,7 @@ async function readCache(): Promise<Partial<Stored> | null> {
 
 async function writeCache(s: Stored) {
   try {
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+    storage.setString(STORAGE_KEY, JSON.stringify(s));
   } catch {
     /* ignore */
   }

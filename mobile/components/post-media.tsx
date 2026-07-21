@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
-  Dimensions,
   Image,
+  useWindowDimensions,
   Modal,
   Pressable,
   ScrollView,
@@ -14,11 +14,11 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import type { PostMedia } from "@/lib/types";
 import { colors } from "@/lib/theme";
 
-// Card: marginHorizontal 12 + padding 14 on each side
-const WIDTH = Dimensions.get("window").width - 12 * 2 - 14 * 2;
 const HEIGHT = 220;
 
 export function PostMediaCarousel({ items }: { items: PostMedia[] }) {
+  // Card: marginHorizontal 12 + padding 14 on each side
+  const slideW = useWindowDimensions().width - 12 * 2 - 14 * 2;
   const [index, setIndex] = useState(0);
   const [viewer, setViewer] = useState<number | null>(null);
   if (!items.length) return null;
@@ -30,13 +30,13 @@ export function PostMediaCarousel({ items }: { items: PostMedia[] }) {
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={(e) => {
-          const i = Math.round(e.nativeEvent.contentOffset.x / (WIDTH + 8));
+          const i = Math.round(e.nativeEvent.contentOffset.x / (slideW + 8));
           setIndex(i);
         }}
         contentContainerStyle={styles.row}
       >
         {items.map((m, i) => (
-          <Pressable key={m.id || i} onPress={() => setViewer(i)} style={styles.slide}>
+          <Pressable key={m.id || i} onPress={() => setViewer(i)} style={[styles.slide, { width: slideW }]}>
             {m.kind === "video" ? (
               <VideoThumb uri={m.url} />
             ) : (
@@ -145,7 +145,6 @@ const styles = StyleSheet.create({
   wrap: { marginTop: 12 },
   row: { gap: 8 },
   slide: {
-    width: WIDTH,
     height: HEIGHT,
     borderRadius: 14,
     overflow: "hidden",

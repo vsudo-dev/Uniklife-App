@@ -3,10 +3,10 @@
  * Framer / Figma density: cover hero, trust chrome, connect, tabs, posts.
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
   Linking,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -15,12 +15,22 @@ import {
   Text,
   View,
 } from "react-native";
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from "react-native-reanimated";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import User from "reicon-react-native/icons/User";
 import { Avatar } from "@/components/avatar";
+import {
+  GlassHeader,
+  GlassHeaderAction,
+  glassHeaderHeight,
+} from "@/components/glass-header";
 import { PostCard } from "@/components/post-card";
 import {
   acceptConnectionRemote,
@@ -68,6 +78,13 @@ export default function PublicProfileScreen() {
   const insets = useSafeAreaInsets();
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
+  const H = glassHeaderHeight(insets.top);
 
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [businesses, setBusinesses] = useState<ProfileBusiness[]>([]);
@@ -235,26 +252,32 @@ export default function PublicProfileScreen() {
 
   if (loading) {
     return (
-      <View style={[s.page, s.centered, { paddingTop: insets.top }]}>
-        <ActivityIndicator color={colors.blue} size="large" />
-        <Text style={s.loadingCopy}>Loading profile…</Text>
+      <View style={s.page}>
+        <View style={[s.centered, { flex: 1, paddingTop: H }]}>
+          <ActivityIndicator color={colors.blue} size="large" />
+          <Text style={s.loadingCopy}>Loading profile…</Text>
+        </View>
+        <GlassHeader title="Profile" icon={User} tint="indigo" />
       </View>
     );
   }
 
   if (!profile) {
     return (
-      <View style={[s.page, s.centered, { paddingTop: insets.top }]}>
-        <View style={s.emptyIcon}>
-          <Ionicons name="person-outline" size={32} color={colors.danger} />
+      <View style={s.page}>
+        <View style={[s.centered, { flex: 1, paddingTop: H }]}>
+          <View style={s.emptyIcon}>
+            <Ionicons name="person-outline" size={32} color={colors.danger} />
+          </View>
+          <Text style={s.emptyTitle}>{error || "Profile not found"}</Text>
+          <Text style={s.emptySub}>
+            This member may have changed their username, or the link is outdated.
+          </Text>
+          <Pressable onPress={() => router.back()} style={s.primaryBtn}>
+            <Text style={s.primaryBtnText}>Go back</Text>
+          </Pressable>
         </View>
-        <Text style={s.emptyTitle}>{error || "Profile not found"}</Text>
-        <Text style={s.emptySub}>
-          This member may have changed their username, or the link is outdated.
-        </Text>
-        <Pressable onPress={() => router.back()} style={s.primaryBtn}>
-          <Text style={s.primaryBtnText}>Go back</Text>
-        </Pressable>
+        <GlassHeader title="Profile" icon={User} tint="indigo" />
       </View>
     );
   }
@@ -279,9 +302,12 @@ export default function PublicProfileScreen() {
 
   return (
     <View style={s.page}>
-      <ScrollView
+      <Animated.ScrollView
+        contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 48 + insets.bottom }}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={{ paddingTop: H, paddingBottom: 48 + insets.bottom }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -291,7 +317,7 @@ export default function PublicProfileScreen() {
               setRefreshing(false);
             }}
             tintColor={colors.blue}
-            progressViewOffset={insets.top}
+            progressViewOffset={H}
           />
         }
       >
@@ -312,22 +338,9 @@ export default function PublicProfileScreen() {
             />
           )}
           <LinearGradient
-            colors={["rgba(0,0,0,0.45)", "transparent", "transparent"]}
+            colors={["rgba(0,0,0,0.28)", "transparent", "transparent"]}
             style={StyleSheet.absoluteFill}
           />
-
-          {/* Floating chrome */}
-          <View style={[s.coverChrome, { paddingTop: Math.max(insets.top, 10) }]}>
-            <Pressable onPress={() => router.back()} style={s.chromeBtn} hitSlop={8}>
-              <Ionicons name="chevron-back" size={22} color="#fff" />
-            </Pressable>
-            <Text style={s.chromeTitle} numberOfLines={1}>
-              @{profile.handle}
-            </Text>
-            <Pressable onPress={() => void shareProfile()} style={s.chromeBtn} hitSlop={8}>
-              <Ionicons name="share-outline" size={20} color="#fff" />
-            </Pressable>
-          </View>
         </View>
 
         {/* ── Identity card ── */}
@@ -876,7 +889,22 @@ export default function PublicProfileScreen() {
             )}
           </View>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
+
+      <GlassHeader
+        title="Profile"
+        subtitle={`@${profile.handle}`}
+        icon={User}
+        tint="indigo"
+        scrollY={scrollY}
+        actions={
+          <GlassHeaderAction
+            name="share-outline"
+            onPress={() => void shareProfile()}
+            label="Share profile"
+          />
+        }
+      />
     </View>
   );
 }
@@ -1031,34 +1059,6 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.softBlue,
   },
   cover: { width: "100%", height: "100%" },
-  coverChrome: {
-    position: "absolute" as const,
-    left: 0,
-    right: 0,
-    top: 0,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    paddingHorizontal: 10,
-    paddingBottom: 8,
-  },
-  chromeBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "rgba(0,0,0,0.35)",
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  chromeTitle: {
-    flex: 1,
-    textAlign: "center" as const,
-    color: "#fff",
-    fontSize: 14,
-    fontWeight: "700" as const,
-    textShadowColor: "rgba(0,0,0,0.4)",
-    textShadowRadius: 6,
-    textShadowOffset: { width: 0, height: 1 },
-  },
 
   identityCard: {
     backgroundColor: c.card,
@@ -1070,15 +1070,7 @@ const useStyles = createThemedStyles((c) => ({
     paddingBottom: 16,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.08,
-        shadowRadius: 16,
-        shadowOffset: { width: 0, height: 6 },
-      },
-      android: { elevation: 4 },
-    }),
+    boxShadow: shadow(0, 6, 16, "#000", 0.08),
   },
   avatarRow: {
     flexDirection: "row" as const,
@@ -1092,15 +1084,7 @@ const useStyles = createThemedStyles((c) => ({
     borderWidth: 4,
     borderColor: c.card,
     backgroundColor: c.card,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.12,
-        shadowRadius: 8,
-        shadowOffset: { width: 0, height: 3 },
-      },
-      android: { elevation: 3 },
-    }),
+    boxShadow: shadow(0, 3, 8, "#000", 0.12),
   },
   ctaCompact: {
     flexDirection: "row" as const,

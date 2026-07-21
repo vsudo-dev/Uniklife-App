@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
+import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   Share,
   StyleSheet,
@@ -666,7 +666,7 @@ export function PostCard({ post, index, onDeleted, variant = "feed" }: Props) {
       >
         <KeyboardAvoidingView
           style={styles.commentSheet}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
         >
           <Pressable style={styles.commentBackdrop} onPress={() => setCommentOpen(false)} />
           <View style={styles.commentCard}>
@@ -1115,12 +1115,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 5,
     gap: 2,
     borderWidth: StyleSheet.hairlineWidth,
-    shadowColor: "#000",
-    shadowOpacity: 0.16,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 12,
-  },
+    boxShadow: shadow(0, 6, 16, "#000", 0.16), },
   pickerItem: {
     width: 40,
     height: 40,

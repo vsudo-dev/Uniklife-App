@@ -1,6 +1,5 @@
 import { forwardRef, useRef, useState } from "react";
 import {
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -164,14 +163,14 @@ const useStyles = createThemedStyles((colors) => ({
   input: {
     flex: 1,
     height: 52,
-    paddingVertical: Platform.OS === "ios" ? 14 : 10,
+    paddingVertical: process.env.EXPO_OS === "ios" ? 14 : 10,
     paddingHorizontal: 0,
     margin: 0,
     color: colors.text,
     fontSize: 16,
     lineHeight: 22,
-    fontFamily: Platform.OS === "android" ? "sans-serif" : undefined,
-    fontWeight: Platform.OS === "android" ? "normal" : "500",
+    fontFamily: process.env.EXPO_OS === "android" ? "sans-serif" : undefined,
+    fontWeight: process.env.EXPO_OS === "android" ? "normal" : "500",
     includeFontPadding: false,
     textAlignVertical: "center",
   },

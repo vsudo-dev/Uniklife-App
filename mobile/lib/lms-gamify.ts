@@ -1,6 +1,6 @@
-/* Local LMS points + streaks (AsyncStorage), synced to learning_scores like web. */
+/* Local LMS points + streaks (localStorage polyfill), synced to learning_scores like web. */
 
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { storage } from "@/lib/storage";
 import { syncLearningScore } from "@/lib/lms";
 import { supabase } from "@/lib/supabase";
 
@@ -39,7 +39,7 @@ function empty(): LearningStats {
 
 export async function loadLearningStats(): Promise<LearningStats> {
   try {
-    const raw = await AsyncStorage.getItem(KEY);
+    const raw = storage.getString(KEY);
     if (!raw) return empty();
     const parsed = JSON.parse(raw) as Partial<LearningStats>;
     const map = parsed.completedLessons ?? {};
@@ -65,7 +65,7 @@ export async function loadLearningStats(): Promise<LearningStats> {
 
 async function save(stats: LearningStats) {
   try {
-    await AsyncStorage.setItem(KEY, JSON.stringify(stats));
+    storage.setString(KEY, JSON.stringify(stats));
   } catch {
     /* ignore */
   }

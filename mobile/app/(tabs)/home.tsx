@@ -13,12 +13,21 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
+import Image2 from "reicon-react-native/icons/Image";
+import VideoPlay from "reicon-react-native/icons/VideoPlay";
+import ChartBar from "reicon-react-native/icons/ChartBar";
+import Briefcase from "reicon-react-native/icons/Briefcase";
+import Buildings from "reicon-react-native/icons/Buildings";
+import Users from "reicon-react-native/icons/Users";
+import GraduationCap from "reicon-react-native/icons/GraduationCap";
+import Shop from "reicon-react-native/icons/Shop";
+import { IconChip, SpringPress, TINTS, type ReiconProps, type TintName } from "@/components/ui/tint-icon";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PostCard } from "@/components/post-card";
 import { Avatar } from "@/components/avatar";
-import { GlassTopBar, glassTopBarHeight } from "@/components/glass-top-bar";
+import { XTopBar, xTopBarHeight } from "@/components/x-top-bar";
 import { PersonalizeSheet } from "@/components/personalize-sheet";
 import { useSession } from "@/providers/session-provider";
 import { supabase } from "@/lib/supabase";
@@ -81,7 +90,7 @@ export default function Home() {
 
   const insets = useSafeAreaInsets();
   const scrollY = useSharedValue(0);
-  const headerH = glassTopBarHeight(insets.top, 52);
+  const headerH = xTopBarHeight(insets.top);
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
   const meName =
@@ -155,9 +164,17 @@ export default function Home() {
     return list;
   }, [posts]);
 
+  const prevY = useSharedValue(0);
+  const barHidden = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler({
     onScroll: (e) => {
-      scrollY.value = e.contentOffset.y;
+      const y = e.contentOffset.y;
+      const dy = y - prevY.value;
+      // Hide going down past the header, reveal on any decisive up-scroll.
+      if (y > 90 && dy > 4) barHidden.value = 1;
+      else if (dy < -4 || y <= 90) barHidden.value = 0;
+      prevY.value = y;
+      scrollY.value = y;
     },
   });
 
@@ -250,30 +267,10 @@ export default function Home() {
                 </View>
               </Pressable>
               <View style={styles.composerActions}>
-                <ComposerAction
-                  icon="image-outline"
-                  label="Photo"
-                  color={colors.green}
-                  onPress={() => openCreate({ media: "image" })}
-                />
-                <ComposerAction
-                  icon="videocam-outline"
-                  label="Video"
-                  color={colors.blue}
-                  onPress={() => openCreate({ media: "video" })}
-                />
-                <ComposerAction
-                  icon="stats-chart-outline"
-                  label="Poll"
-                  color="#0891B2"
-                  onPress={() => openCreate({ kind: "poll" })}
-                />
-                <ComposerAction
-                  icon="briefcase-outline"
-                  label="RFQ"
-                  color={colors.orange}
-                  onPress={() => openCreate({ kind: "requirement" })}
-                />
+                <ComposerAction icon={Image2} tint="emerald" label="Photo" onPress={() => openCreate({ media: "image" })} />
+                <ComposerAction icon={VideoPlay} tint="indigo" label="Video" onPress={() => openCreate({ media: "video" })} />
+                <ComposerAction icon={ChartBar} tint="cyan" label="Poll" onPress={() => openCreate({ kind: "poll" })} />
+                <ComposerAction icon={Briefcase} tint="amber" label="RFQ" onPress={() => openCreate({ kind: "requirement" })} />
               </View>
             </View>
 
@@ -300,51 +297,31 @@ export default function Home() {
             {/* Network shortcuts — LinkedIn “grow” density */}
             <View style={styles.shortcuts}>
               <Shortcut
-                icon="business-outline"
+                icon={Buildings}
+                tint="blue"
                 label="Directory"
                 onPress={() => router.push("/directory" as never)}
               />
               <Shortcut
-                icon="people-outline"
+                icon={Users}
+                tint="emerald"
                 label="Communities"
                 onPress={() => router.push("/communities" as never)}
               />
               <Shortcut
-                icon="school-outline"
+                icon={GraduationCap}
+                tint="orange"
                 label="Learning"
                 onPress={() => router.push("/learning" as never)}
               />
               <Shortcut
-                icon="storefront-outline"
+                icon={Shop}
+                tint="amber"
                 label="Market"
                 onPress={() => router.push("/explore" as never)}
               />
             </View>
 
-            {/* Feed segments — X “For you” + Unikbiz kinds */}
-            <View style={styles.segments}>
-              <Animated.FlatList
-                horizontal
-                data={FILTERS}
-                keyExtractor={(f) => f.id}
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.segmentsRow}
-                extraData={filter}
-                renderItem={({ item: f }) => {
-                  const on = filter === f.id;
-                  return (
-                    <Pressable
-                      onPress={() => setFilter(f.id)}
-                      style={[styles.seg, on && styles.segOn]}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: on }}
-                    >
-                      <Text style={[styles.segText, on && styles.segTextOn]}>{f.label}</Text>
-                    </Pressable>
-                  );
-                }}
-              />
-            </View>
           </>
         }
         contentContainerStyle={{
@@ -401,69 +378,65 @@ export default function Home() {
         ItemSeparatorComponent={null}
       />
 
-      {/* Sticky top bar — X / LinkedIn */}
-      <GlassTopBar scrollY={scrollY} barHeight={52}>
-        <Text style={styles.logo}>
-          unik<Text style={styles.logoAccent}>biz</Text>
-        </Text>
-        <View style={styles.topActions}>
-          <Pressable onPress={() => router.push("/search")} hitSlop={10} style={styles.iconBtn}>
-            <Ionicons name="search-outline" color={colors.text} size={22} />
-          </Pressable>
-          <Pressable
-            onPress={() => router.push("/notifications")}
-            hitSlop={10}
-            style={styles.iconBtn}
-          >
-            <Ionicons name="notifications-outline" color={colors.text} size={22} />
-          </Pressable>
-        </View>
-      </GlassTopBar>
+      {/* X-style collapsing top bar — avatar · wordmark · Upgrade · tabs */}
+      <XTopBar
+        meName={meName}
+        tabs={FILTERS}
+        active={filter}
+        onChange={setFilter}
+        hidden={barHidden}
+        scrollY={scrollY}
+      />
     </View>
   );
 }
 
 function ComposerAction({
-  icon,
+  icon: Icon,
   label,
-  color,
+  tint,
   onPress,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: React.ComponentType<ReiconProps>;
   label: string;
-  color: string;
+  tint: TintName;
   onPress: () => void;
 }) {
-  const { colors } = useTheme();
+  const { isDark } = useTheme();
   const styles = useStyles();
+  const glyph = isDark ? undefined : TINTS[tint][0];
 
   return (
-    <Pressable onPress={onPress} style={styles.composerAct} hitSlop={4}>
-      <Ionicons name={icon} size={18} color={color} />
-      <Text style={styles.composerActLabel}>{label}</Text>
-    </Pressable>
+    <SpringPress onPress={onPress} style={styles.composerAct}>
+      <View style={styles.composerActInner}>
+        <Icon size={18} weight="Outline" color={glyph ?? TINTS[tint][0]} strokeWidth={1.8} />
+        <Text style={styles.composerActLabel}>{label}</Text>
+      </View>
+    </SpringPress>
   );
 }
 
 function Shortcut({
   icon,
   label,
+  tint,
   onPress,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: React.ComponentType<ReiconProps>;
   label: string;
+  tint: TintName;
   onPress: () => void;
 }) {
-  const { colors } = useTheme();
+  const { isDark } = useTheme();
   const styles = useStyles();
 
   return (
-    <Pressable onPress={onPress} style={styles.shortcut}>
-      <View style={styles.shortcutIcon}>
-        <Ionicons name={icon} size={18} color={colors.blue} />
+    <SpringPress onPress={onPress} style={styles.shortcut}>
+      <View style={styles.shortcutInner}>
+        <IconChip icon={icon} tint={tint} size={44} isDark={isDark} />
+        <Text style={styles.shortcutLabel}>{label}</Text>
       </View>
-      <Text style={styles.shortcutLabel}>{label}</Text>
-    </Pressable>
+    </SpringPress>
   );
 }
 
@@ -618,6 +591,8 @@ const useStyles = createThemedStyles((colors) => ({
   },
   composerAct: {
     flex: 1,
+  },
+  composerActInner: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -698,17 +673,11 @@ const useStyles = createThemedStyles((colors) => ({
   },
   shortcut: {
     flex: 1,
-    alignItems: "center",
-    gap: 6,
-    paddingVertical: 4,
   },
-  shortcutIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: colors.softBlue,
+  shortcutInner: {
     alignItems: "center",
-    justifyContent: "center",
+    gap: 7,
+    paddingVertical: 4,
   },
   shortcutLabel: {
     fontSize: 11,

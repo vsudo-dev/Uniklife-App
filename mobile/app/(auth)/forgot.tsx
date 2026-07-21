@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { shadow } from "@/lib/shadow";
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Link, router } from "expo-router";
@@ -111,12 +112,7 @@ const s = StyleSheet.create({
     flexDirection: "row",
     gap: 8,
     marginTop: 4,
-    shadowColor: "#1D4ED8",
-    shadowOpacity: 0.28,
-    shadowRadius: 13,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
-  },
+    boxShadow: shadow(0, 6, 13, "#1D4ED8", 0.28), },
   buttonText: { color: "#fff", fontSize: 16, fontWeight: "900" },
   login: { textAlign: "center", fontWeight: "800", fontSize: 14, marginTop: 18 },
   done: { alignItems: "center", gap: 10, paddingVertical: 6 },

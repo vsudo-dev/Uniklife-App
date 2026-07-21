@@ -2,7 +2,7 @@
  * Multi-business layer — web `src/lib/business-profiles.ts` parity for RN.
  * Same `businesses` + `business_members` + `profiles.active_business_id`.
  */
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase";
 
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
@@ -269,12 +269,8 @@ export async function resolveMyBusiness(
 }
 
 export async function getActiveBusinessId(userId?: string | null): Promise<string | null> {
-  try {
-    const stored = await AsyncStorage.getItem(ACTIVE_KEY);
-    if (stored) return stored;
-  } catch {
-    /* ignore */
-  }
+  const stored = storage.getString(ACTIVE_KEY);
+  if (stored) return stored;
   if (!supabase) return null;
   let uid = userId;
   if (!uid) {
@@ -296,18 +292,10 @@ export async function setActiveBusinessId(
   userId?: string | null,
 ): Promise<void> {
   if (!businessId) {
-    try {
-      await AsyncStorage.removeItem(ACTIVE_KEY);
-    } catch {
-      /* ignore */
-    }
+    storage.remove(ACTIVE_KEY);
     return;
   }
-  try {
-    await AsyncStorage.setItem(ACTIVE_KEY, businessId);
-  } catch {
-    /* ignore */
-  }
+  storage.setString(ACTIVE_KEY, businessId);
   if (!supabase) return;
   let uid = userId;
   if (!uid) {

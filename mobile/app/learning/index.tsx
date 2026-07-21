@@ -9,12 +9,18 @@ import {
   TextInput,
   View,
 } from "react-native";
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from "react-native-reanimated";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import GraduationCap from "reicon-react-native/icons/GraduationCap";
 import { Avatar } from "@/components/avatar";
+import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import {
   enrollInCourse,
   fetchLearningLeaderboard,
@@ -63,6 +69,14 @@ export default function LearningScreen() {
   const [category, setCategory] = useState("All");
   const [enrolling, setEnrolling] = useState<string | null>(null);
 
+  const H = glassHeaderHeight(insets.top, { tabs: true });
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
+
   const load = useCallback(async () => {
     const [list, st] = await Promise.all([
       fetchPublishedCourses(),
@@ -99,6 +113,16 @@ export default function LearningScreen() {
   const mine = useMemo(
     () => courses.filter((c) => enrolledSet.has(c.id)),
     [courses, enrolledSet],
+  );
+
+  const headerTabs = useMemo(
+    () =>
+      TABS.map((t) =>
+        t.id === "mine" && mine.length > 0
+          ? { id: t.id, label: `${t.label} ${mine.length}` }
+          : t,
+      ),
+    [mine.length],
   );
 
   const categories = useMemo(() => {
@@ -157,59 +181,17 @@ export default function LearningScreen() {
   }
 
   return (
-    <View style={[s.page, { paddingTop: insets.top }]}>
-      {/* Header */}
-      <View style={s.header}>
-        <Pressable onPress={() => router.back()} hitSlop={10} style={s.backBtn}>
-          <Ionicons name="chevron-back" size={24} color={colors.text} />
-        </Pressable>
-        <View style={s.headerTitleWrap}>
-          <View style={s.headerIcon}>
-            <Ionicons name="school" size={18} color={LEARN.solid} />
-          </View>
-          <View>
-            <Text style={s.headerTitle}>Learning</Text>
-            <Text style={s.headerSub}>Courses · streaks · certificates</Text>
-          </View>
-        </View>
-        {stats ? (
-          <View style={s.statPill}>
-            <Ionicons name="flame" size={13} color={LEARN.solid} />
-            <Text style={s.statPillText}>{stats.streak}d</Text>
-            <Text style={s.statPillDot}>·</Text>
-            <Ionicons name="flash" size={13} color={LEARN.solid} />
-            <Text style={s.statPillText}>{stats.points}</Text>
-          </View>
-        ) : (
-          <View style={{ width: 40 }} />
-        )}
-      </View>
-
-      {/* Subnav tabs */}
-      <View style={s.tabs}>
-        {TABS.map((t) => {
-          const on = tab === t.id;
-          return (
-            <Pressable
-              key={t.id}
-              onPress={() => setTab(t.id)}
-              style={[s.tab, on && s.tabOn]}
-            >
-              <Text style={[s.tabText, on && s.tabTextOn]}>
-                {t.label}
-                {t.id === "mine" && mine.length > 0 ? ` ${mine.length}` : ""}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
+    <View style={s.page}>
       {loading ? (
-        <ActivityIndicator color={LEARN.solid} style={{ marginTop: 48 }} />
+        <ActivityIndicator color={LEARN.solid} style={{ marginTop: H + 48 }} />
       ) : (
-        <ScrollView
+        <Animated.ScrollView
+          contentInsetAdjustmentBehavior="never"
+          onScroll={onScroll}
+          scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
+            paddingTop: H,
             paddingBottom: 40 + insets.bottom,
             paddingHorizontal: 14,
           }}
@@ -218,6 +200,7 @@ export default function LearningScreen() {
               refreshing={refreshing}
               onRefresh={() => void refresh()}
               tintColor={LEARN.solid}
+              progressViewOffset={H}
             />
           }
         >
@@ -433,8 +416,30 @@ export default function LearningScreen() {
               )}
             </Section>
           )}
-        </ScrollView>
+        </Animated.ScrollView>
       )}
+
+      <GlassHeader
+        title="Learning"
+        subtitle="Courses · streaks · certificates"
+        icon={GraduationCap}
+        tint="orange"
+        scrollY={scrollY}
+        tabs={headerTabs}
+        activeTab={tab}
+        onTabChange={setTab}
+        actions={
+          stats ? (
+            <View style={s.statPill}>
+              <Ionicons name="flame" size={13} color={LEARN.solid} />
+              <Text style={s.statPillText}>{stats.streak}d</Text>
+              <Text style={s.statPillDot}>·</Text>
+              <Ionicons name="flash" size={13} color={LEARN.solid} />
+              <Text style={s.statPillText}>{stats.points}</Text>
+            </View>
+          ) : null
+        }
+      />
     </View>
   );
 }
@@ -679,39 +684,6 @@ function Empty({
 
 const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    gap: 8,
-    backgroundColor: colors.card,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitleWrap: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
-  headerIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: LEARN.soft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: colors.text,
-    letterSpacing: -0.3,
-  },
-  headerSub: { fontSize: 11, fontWeight: "600", color: colors.muted, marginTop: 1 },
   statPill: {
     flexDirection: "row",
     alignItems: "center",
@@ -720,30 +692,12 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 999,
+    borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: LEARN.border,
   },
   statPillText: { fontSize: 12, fontWeight: "800", color: LEARN.text },
   statPillDot: { color: LEARN.border, fontWeight: "700" },
-
-  tabs: {
-    flexDirection: "row",
-    backgroundColor: colors.card,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 6,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
-  },
-  tab: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: colors.bg,
-  },
-  tabOn: { backgroundColor: LEARN.solid },
-  tabText: { fontSize: 12.5, fontWeight: "700", color: colors.muted },
-  tabTextOn: { color: "#fff" },
 
   searchBlock: { marginTop: 14, gap: 10 },
   search: {

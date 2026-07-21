@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Linking,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -12,6 +11,12 @@ import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from "react-native-reanimated";
+import GraduationCap from "reicon-react-native/icons/GraduationCap";
+import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import { LessonPlayer } from "@/components/lesson-player";
 import {
   enrollInCourse,
@@ -60,6 +65,14 @@ export default function CourseDetailScreen() {
   const [completing, setCompleting] = useState(false);
   const [stats, setStats] = useState<LearningStats | null>(null);
   const [pointsFlash, setPointsFlash] = useState<string | null>(null);
+
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
+  const H = glassHeaderHeight(insets.top);
 
   const load = useCallback(async () => {
     if (!slug) return;
@@ -202,21 +215,27 @@ export default function CourseDetailScreen() {
 
   if (loading) {
     return (
-      <View style={[s.page, s.centered, { paddingTop: insets.top }]}>
-        <ActivityIndicator color={LEARN.solid} size="large" />
-        <Text style={s.loadingText}>Loading course…</Text>
+      <View style={s.page}>
+        <View style={[s.centered, { flex: 1, paddingTop: H }]}>
+          <ActivityIndicator color={LEARN.solid} size="large" />
+          <Text style={s.loadingText}>Loading course…</Text>
+        </View>
+        <GlassHeader title="Course" icon={GraduationCap} tint="orange" />
       </View>
     );
   }
 
   if (!tree) {
     return (
-      <View style={[s.page, s.centered, { paddingTop: insets.top }]}>
-        <Ionicons name="school-outline" size={40} color={colors.muted} />
-        <Text style={s.emptyTitle}>Course not found</Text>
-        <Pressable onPress={() => router.back()} style={s.primaryBtn}>
-          <Text style={s.primaryBtnText}>Go back</Text>
-        </Pressable>
+      <View style={s.page}>
+        <View style={[s.centered, { flex: 1, paddingTop: H }]}>
+          <Ionicons name="school-outline" size={40} color={colors.muted} />
+          <Text style={s.emptyTitle}>Course not found</Text>
+          <Pressable onPress={() => router.back()} style={s.primaryBtn}>
+            <Text style={s.primaryBtnText}>Go back</Text>
+          </Pressable>
+        </View>
+        <GlassHeader title="Course" icon={GraduationCap} tint="orange" />
       </View>
     );
   }
@@ -224,36 +243,14 @@ export default function CourseDetailScreen() {
   const canWatch = !!(active && canPlay(active));
 
   return (
-    <View style={[s.page, { paddingTop: insets.top }]}>
-      {/* Cinema top bar */}
-      <View style={s.topBar}>
-        <Pressable onPress={() => router.back()} hitSlop={10} style={s.iconBtn}>
-          <Ionicons name="chevron-back" size={24} color="#fff" />
-        </Pressable>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={s.topTitle} numberOfLines={1}>
-            {tree.title}
-          </Text>
-          <Text style={s.topSub} numberOfLines={1}>
-            {tree.mentorName}
-            {stats ? ` · ${stats.points} pts` : ""}
-          </Text>
-        </View>
-        {pointsFlash ? (
-          <View style={s.flash}>
-            <Text style={s.flashText}>{pointsFlash}</Text>
-          </View>
-        ) : (
-          <View style={s.pctPill}>
-            <Text style={s.pctPillText}>{pct}%</Text>
-          </View>
-        )}
-      </View>
-
-      <ScrollView
+    <View style={s.page}>
+      <Animated.ScrollView
+        contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 100 + insets.bottom }}
+        contentContainerStyle={{ paddingTop: H, paddingBottom: 100 + insets.bottom }}
         bounces={false}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
       >
         {/* Player stage — edge-to-edge cinema frame */}
         <View style={s.cinemaFrame}>
@@ -525,7 +522,26 @@ export default function CourseDetailScreen() {
             )}
           </View>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
+
+      <GlassHeader
+        title="Course"
+        subtitle={`${tree.mentorName}${stats ? ` · ${stats.points} pts` : ""}`}
+        icon={GraduationCap}
+        tint="orange"
+        scrollY={scrollY}
+        actions={
+          pointsFlash ? (
+            <View style={s.flash}>
+              <Text style={s.flashText}>{pointsFlash}</Text>
+            </View>
+          ) : (
+            <View style={s.pctPill}>
+              <Text style={s.pctPillText}>{pct}%</Text>
+            </View>
+          )
+        }
+      />
     </View>
   );
 }
@@ -639,34 +655,6 @@ const useStyles = createThemedStyles((colors) => ({
   loadingText: { color: colors.muted, fontWeight: "600", marginTop: 8 },
   emptyTitle: { fontSize: 17, fontWeight: "800", color: colors.text },
 
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-    backgroundColor: "#0A0A0B",
-  },
-  iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
-  },
-  topTitle: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: "#fff",
-    letterSpacing: -0.2,
-  },
-  topSub: {
-    fontSize: 11.5,
-    fontWeight: "600",
-    color: "rgba(255,255,255,0.55)",
-    marginTop: 1,
-  },
   flash: {
     backgroundColor: LEARN.soft,
     paddingHorizontal: 10,
@@ -677,12 +665,14 @@ const useStyles = createThemedStyles((colors) => ({
   },
   flashText: { fontSize: 12, fontWeight: "800", color: LEARN.text },
   pctPill: {
-    backgroundColor: "rgba(255,255,255,0.1)",
+    backgroundColor: LEARN.soft,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: LEARN.border,
   },
-  pctPillText: { color: "#fff", fontSize: 12, fontWeight: "800" },
+  pctPillText: { color: LEARN.text, fontSize: 12, fontWeight: "800" },
 
   cinemaFrame: {
     backgroundColor: "#000",

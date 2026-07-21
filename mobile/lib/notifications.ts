@@ -1,0 +1,245 @@
+/**
+ * Notifications — same Supabase table as web.
+ * Schema: type, text, actor_id, actions, priority, entity_*, read, created_at
+ * (NOT title/body — that was why the mobile page stayed empty/broken).
+ *
+ * Retention: 15 days. Tap-to-open deletes the row.
+ */
+import { supabase } from "@/lib/supabase";
+import { profilePath } from "@/lib/profiles";
+
+export const NOTICE_TTL_DAYS = 15;
+
+export type NoticeAction =
+  | "connect"
+  | "decline"
+  | "quote"
+  | "view"
+  | "reply"
+  | "pay"
+  | "review"
+  | "chat";
+
+export type NoticeType =
+  | "connection"
+  | "marketplace"
+  | "business"
+  | "event"
+  | "community"
+  | "system"
+  | "security"
+  | "payment"
+  | "learning"
+  | "ai";
+
+export type LiveNotice = {
+  id: string;
+  type: NoticeType;
+  text: string;
+  time: string;
+  createdAt: string;
+  read: boolean;
+  actor?: string;
+  actorId?: string;
+  actorHandle?: string;
+  actions?: NoticeAction[];
+  priority?: "critical" | "important";
+  entityType?: string;
+  entityId?: string;
+};
+
+type Row = Record<string, unknown>;
+const s = (v: unknown, fallback = "") => (typeof v === "string" ? v : fallback);
+
+function noticeCutoffIso(days = NOTICE_TTL_DAYS): string {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+}
+
+function relTime(iso: string): string {
+  if (!iso) return "";
+  const t = new Date(iso).getTime();
+  if (!Number.isFinite(t)) return "";
+  const sec = Math.max(0, Math.floor((Date.now() - t) / 1000));
+  if (sec < 60) return "just now";
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h`;
+  const d = Math.floor(hr / 24);
+  if (d < 15) return `${d}d`;
+  return `${d}d`;
+}
+
+function mapRow(r: Row): LiveNotice {
+  const actor = (r.actor ?? null) as Row | null;
+  const actions = (Array.isArray(r.actions) ? r.actions : []).filter(
+    (a): a is NoticeAction => typeof a === "string",
+  );
+  const actorId = s(r.actor_id) || (actor ? s(actor.id) : "") || undefined;
+  return {
+    id: s(r.id),
+    type: (s(r.type, "system") as NoticeType) || "system",
+    text: s(r.text),
+    createdAt: s(r.created_at),
+    time: relTime(s(r.created_at)),
+    read: r.read === true,
+    actor: actor ? s(actor.name) || undefined : undefined,
+    actorId: actorId || undefined,
+    actorHandle: actor ? s(actor.handle) || undefined : undefined,
+    actions: actions.length ? actions : undefined,
+    priority: (s(r.priority) || undefined) as LiveNotice["priority"],
+    entityType: s(r.entity_type) || undefined,
+    entityId: s(r.entity_id) || undefined,
+  };
+}
+
+/** Purge this user's rows older than 15 days (RLS-scoped). */
+export async function purgeExpiredNotices(userId: string): Promise<void> {
+  const sb = supabase;
+  if (!sb || !userId) return;
+  const cutoff = noticeCutoffIso();
+  try {
+    await sb
+      .from("notifications")
+      .delete()
+      .eq("user_id", userId)
+      .lt("created_at", cutoff);
+  } catch {
+    /* offline */
+  }
+}
+
+export async function loadMyNotifications(userId: string): Promise<{
+  notices: LiveNotice[];
+  error?: string;
+}> {
+  const sb = supabase;
+  if (!sb) return { notices: [], error: "Not connected" };
+  if (!userId) return { notices: [] };
+
+  await purgeExpiredNotices(userId);
+
+  const { data, error } = await sb
+    .from("notifications")
+    .select("*, actor:profiles!notifications_actor_id_fkey(id, name, handle)")
+    .eq("user_id", userId)
+    .gte("created_at", noticeCutoffIso())
+    .order("created_at", { ascending: false })
+    .limit(50);
+
+  if (error) return { notices: [], error: error.message };
+  return { notices: (data ?? []).map((r) => mapRow(r as Row)) };
+}
+
+export async function deleteNotice(
+  userId: string,
+  id: string,
+): Promise<{ error?: string }> {
+  const sb = supabase;
+  if (!sb || !userId || !id) return { error: "Missing auth" };
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return {};
+  const { error } = await sb
+    .from("notifications")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", userId);
+  return error ? { error: error.message } : {};
+}
+
+export async function markAllNoticesRead(
+  userId: string,
+): Promise<{ error?: string }> {
+  const sb = supabase;
+  if (!sb || !userId) return { error: "Missing auth" };
+  const { error } = await sb
+    .from("notifications")
+    .update({ read: true })
+    .eq("user_id", userId)
+    .eq("read", false);
+  return error ? { error: error.message } : {};
+}
+
+function actorProfileHref(n: Pick<LiveNotice, "actorId" | "actorHandle">): string {
+  return profilePath({
+    id: n.actorId,
+    handle: n.actorHandle,
+  });
+}
+
+/** Resolve deep link for a notice (mirrors web notice-links). */
+export function noticeHref(n: LiveNotice): string {
+  try {
+    const et = (n.entityType || "").toLowerCase().trim();
+    const eid = (n.entityId || "").trim();
+
+    if (et && eid) {
+      switch (et) {
+        case "event":
+          return `/event/${encodeURIComponent(eid)}`;
+        case "product":
+          return `/product/${encodeURIComponent(eid)}`;
+        case "business":
+          return `/business/${encodeURIComponent(eid)}`;
+        case "community":
+          return `/community/${encodeURIComponent(eid)}`;
+        case "course":
+        case "learning":
+          return `/course/${encodeURIComponent(eid)}`;
+        case "post":
+          return `/post/${encodeURIComponent(eid)}`;
+        case "rfq":
+        case "requirement":
+          return "/marketplace";
+        case "enquiry":
+        case "message":
+        case "conversation":
+          return "/messages";
+        case "profile":
+        case "user":
+        case "person":
+          return actorProfileHref({ actorId: eid, actorHandle: n.actorHandle });
+        case "connection":
+          return n.actorId || n.actorHandle
+            ? actorProfileHref(n)
+            : "/explore";
+        case "payment":
+        case "invoice":
+        case "subscription":
+        case "billing":
+          return "/settings";
+        case "security":
+          return "/settings";
+        default:
+          break;
+      }
+    }
+
+    switch (n.type) {
+      case "connection":
+        return n.actorId || n.actorHandle
+          ? actorProfileHref(n)
+          : "/explore";
+      case "event":
+        return eid ? `/event/${encodeURIComponent(eid)}` : "/events";
+      case "marketplace":
+        return "/marketplace";
+      case "business":
+        return eid ? `/business/${encodeURIComponent(eid)}` : "/directory";
+      case "community":
+        return eid ? `/community/${encodeURIComponent(eid)}` : "/communities";
+      case "learning":
+        return eid ? `/course/${encodeURIComponent(eid)}` : "/learning";
+      case "payment":
+      case "security":
+        return "/settings";
+      case "ai":
+        return "/ai";
+      case "system":
+        return "/home";
+      default:
+        return "";
+    }
+  } catch {
+    return "";
+  }
+}

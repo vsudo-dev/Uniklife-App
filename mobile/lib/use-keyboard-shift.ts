@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Keyboard, Platform } from "react-native";
+import { Keyboard } from "react-native";
 import {
   Easing,
   useAnimatedStyle,
@@ -7,8 +7,8 @@ import {
   withTiming,
 } from "react-native-reanimated";
 
-const SHOW = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
-const HIDE = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+const SHOW = process.env.EXPO_OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+const HIDE = process.env.EXPO_OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
 const EASE = Easing.bezier(0.25, 0.1, 0.25, 1);
 
 /**
@@ -26,13 +26,13 @@ export function useKeyboardShift(extraGap = 12) {
       const kb = Math.max(0, e.endCoordinates?.height ?? 0);
       // Match OS keyboard animation when available (iOS)
       const duration =
-        Platform.OS === "ios" ? Math.max(250, e.duration ?? 280) : 260;
+        process.env.EXPO_OS === "ios" ? Math.max(250, e.duration ?? 280) : 260;
       height.value = withTiming(kb + extraGap, { duration, easing: EASE });
       progress.value = withTiming(1, { duration, easing: EASE });
     });
     const hide = Keyboard.addListener(HIDE, (e) => {
       const duration =
-        Platform.OS === "ios" ? Math.max(220, e.duration ?? 250) : 220;
+        process.env.EXPO_OS === "ios" ? Math.max(220, e.duration ?? 250) : 220;
       height.value = withTiming(0, { duration, easing: EASE });
       progress.value = withTiming(0, { duration, easing: EASE });
     });

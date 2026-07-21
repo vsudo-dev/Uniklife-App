@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Linking,
@@ -9,11 +9,18 @@ import {
   Text,
   View,
 } from "react-native";
+import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Buildings from "reicon-react-native/icons/Buildings";
 import { Avatar } from "@/components/avatar";
+import {
+  GlassHeader,
+  GlassHeaderAction,
+  glassHeaderHeight,
+} from "@/components/glass-header";
 import {
   fetchBusinessByKey,
   fetchProductsForBusiness,
@@ -23,7 +30,6 @@ import {
   type DirectoryProduct,
 } from "@/lib/businesses";
 import { useSession } from "@/providers/session-provider";
-import { colors } from "@/lib/theme";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastError, toastInfo, toastSuccess } from "@/lib/feedback";
@@ -87,6 +93,24 @@ export default function BusinessProfileScreen() {
   const [following, setFollowing] = useState(false);
   const [saved, setSaved] = useState(false);
 
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
+  const H = glassHeaderHeight(insets.top, { tabs: true });
+
+  const headerTabs = useMemo(
+    () =>
+      TABS.map((t) =>
+        t.id === "products" && products.length
+          ? { id: t.id, label: `${t.label} ${products.length}` }
+          : t,
+      ),
+    [products.length],
+  );
+
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     if (!slug) return;
     if (!opts?.silent) setLoading(true);
@@ -129,19 +153,25 @@ export default function BusinessProfileScreen() {
 
   if (loading) {
     return (
-      <View style={[s.page, s.center]}>
-        <ActivityIndicator color={colors.blue} size="large" />
+      <View style={s.page}>
+        <View style={[s.center, { flex: 1, paddingTop: H }]}>
+          <ActivityIndicator color={colors.blue} size="large" />
+        </View>
+        <GlassHeader title="Business" back icon={Buildings} tint="blue" />
       </View>
     );
   }
 
   if (!business) {
     return (
-      <View style={[s.page, s.center, { padding: 24 }]}>
-        <Text style={s.missing}>Business not found</Text>
-        <Pressable onPress={() => router.replace("/directory")} style={[s.btn, s.btnPrimary]}>
-          <Text style={s.btnPrimaryText}>Back to directory</Text>
-        </Pressable>
+      <View style={s.page}>
+        <View style={[s.center, { flex: 1, padding: 24, paddingTop: H }]}>
+          <Text style={s.missing}>Business not found</Text>
+          <Pressable onPress={() => router.replace("/directory")} style={[s.btn, s.btnPrimary]}>
+            <Text style={s.btnPrimaryText}>Back to directory</Text>
+          </Pressable>
+        </View>
+        <GlassHeader title="Business" back icon={Buildings} tint="blue" />
       </View>
     );
   }
@@ -167,28 +197,13 @@ export default function BusinessProfileScreen() {
   }
 
   return (
-    <View style={[s.page, { paddingTop: Math.max(insets.top, 6) }]}>
-      <View style={s.nav}>
-        <Pressable onPress={() => router.back()} style={s.navBtn}>
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
-        </Pressable>
-        <Text style={s.navTitle} numberOfLines={1}>
-          {business.name}
-        </Text>
-        <Pressable
-          onPress={() =>
-            void Share.share({ message: `Check out ${business.name} on Unikbiz`, title: business.name })
-          }
-          style={s.navBtn}
-        >
-          <Ionicons name="share-outline" size={20} color={colors.text} />
-        </Pressable>
-      </View>
-
-      <ScrollView
-        stickyHeaderIndices={[1]}
+    <View style={s.page}>
+      <Animated.ScrollView
+        contentInsetAdjustmentBehavior="never"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 32 + insets.bottom }}
+        contentContainerStyle={{ paddingTop: H, paddingBottom: 32 + insets.bottom }}
       >
         {/* Hero */}
         <View style={s.hero}>
@@ -363,26 +378,6 @@ export default function BusinessProfileScreen() {
           </View>
         </View>
 
-        {/* Tabs */}
-        <View style={s.tabBar}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabRow}>
-            {TABS.map((t) => {
-              const on = tab === t.id;
-              const badge = t.id === "products" ? products.length || undefined : undefined;
-              return (
-                <Pressable key={t.id} onPress={() => setTab(t.id)} style={[s.tab, on && s.tabOn]}>
-                  <Text style={[s.tabText, on && s.tabTextOn]}>{t.label}</Text>
-                  {badge ? (
-                    <View style={s.tabBadge}>
-                      <Text style={s.tabBadgeText}>{badge}</Text>
-                    </View>
-                  ) : null}
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
-
         <View style={s.tabBody}>
           {tab === "overview" && (
             <Overview business={business} products={products} trust={trust} />
@@ -397,7 +392,31 @@ export default function BusinessProfileScreen() {
             <ContactTab business={business} onOpen={(u) => void openUrl(u)} />
           )}
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
+
+      <GlassHeader
+        title="Business"
+        subtitle={business.name}
+        back
+        icon={Buildings}
+        tint="blue"
+        scrollY={scrollY}
+        tabs={headerTabs}
+        activeTab={tab}
+        onTabChange={setTab}
+        actions={
+          <GlassHeaderAction
+            name="share-outline"
+            label="Share business"
+            onPress={() =>
+              void Share.share({
+                message: `Check out ${business.name} on Unikbiz`,
+                title: business.name,
+              })
+            }
+          />
+        }
+      />
     </View>
   );
 }
@@ -787,24 +806,6 @@ const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   center: { alignItems: "center", justifyContent: "center" },
   missing: { color: colors.text, fontWeight: "800", fontSize: 17, marginBottom: 14 },
-  nav: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 10,
-    paddingBottom: 8,
-  },
-  navBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  navTitle: { flex: 1, color: colors.text, fontWeight: "800", fontSize: 16 },
   hero: {
     marginHorizontal: 12,
     backgroundColor: colors.surface,
@@ -893,38 +894,7 @@ const useStyles = createThemedStyles((colors) => ({
   stat: { width: "33.33%", paddingVertical: 6 },
   statVal: { color: colors.text, fontWeight: "800", fontSize: 13 },
   statLab: { color: colors.muted, fontSize: 10, fontWeight: "700", marginTop: 2 },
-  tabBar: {
-    backgroundColor: colors.bg,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    marginTop: 12,
-  },
-  tabRow: { paddingHorizontal: 12, gap: 6, paddingVertical: 10 },
-  tab: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  tabOn: { backgroundColor: colors.text, borderColor: colors.text },
-  tabText: { color: colors.muted, fontWeight: "800", fontSize: 12 },
-  tabTextOn: { color: "#fff" },
-  tabBadge: {
-    backgroundColor: colors.softBlue,
-    borderRadius: 999,
-    minWidth: 16,
-    height: 16,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 4,
-  },
-  tabBadgeText: { color: colors.blue, fontSize: 9, fontWeight: "800" },
-  tabBody: { paddingTop: 8 },
+  tabBody: { paddingTop: 16 },
   panel: { paddingHorizontal: 14, gap: 12 },
   panelHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   panelTitle: { color: colors.text, fontWeight: "800", fontSize: 16 },

@@ -3,10 +3,10 @@
  * Identity hero · accent segments · iOS density groups · live cloud sync.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
   Linking,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,18 +14,23 @@ import {
   TextInput,
   View,
 } from "react-native";
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
-import { Stack, router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Settings from "reicon-react-native/icons/Settings";
 import { Avatar } from "@/components/avatar";
+import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import {
   ChoiceChip,
   EmptyInset,
   IdentityHero,
   SectionIntro,
   SegmentRail,
-  SettingsChrome,
   SettingsGroup,
   SettingsInfoRow,
   SettingsNavRow,
@@ -150,6 +155,13 @@ export default function SettingsScreen() {
   const myId = session?.user?.id ?? null;
   const params = useLocalSearchParams<{ tab?: string }>();
   const [tab, setTab] = useState<TabId>(() => tabFromParam(params.tab));
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
+  const headerH = glassHeaderHeight(insets.top);
 
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [loading, setLoading] = useState(true);
@@ -282,48 +294,36 @@ export default function SettingsScreen() {
 
   if (!myId) {
     return (
-      <View style={[s.page, s.centered, { paddingTop: insets.top + 40 }]}>
-        <Stack.Screen options={{ headerShown: false }} />
-        <View style={s.gateIcon}>
-          <Ionicons name="lock-closed" size={28} color={colors.blue} />
+      <View style={s.page}>
+        <View style={[s.centered, s.gate, { paddingTop: headerH + 40 }]}>
+          <View style={s.gateIcon}>
+            <Ionicons name="lock-closed" size={28} color={colors.blue} />
+          </View>
+          <Text style={s.gateTitle}>Sign in to manage settings</Text>
+          <Text style={s.gateCopy}>
+            Preferences sync live to your Unikbiz account across devices.
+          </Text>
+          <Pressable
+            style={s.cta}
+            onPress={() => router.push("/(auth)/login" as never)}
+          >
+            <Text style={s.ctaText}>Sign in</Text>
+          </Pressable>
         </View>
-        <Text style={s.gateTitle}>Sign in to manage settings</Text>
-        <Text style={s.gateCopy}>
-          Preferences sync live to your Unikbiz account across devices.
-        </Text>
-        <Pressable
-          style={s.cta}
-          onPress={() => router.push("/(auth)/login" as never)}
-        >
-          <Text style={s.ctaText}>Sign in</Text>
-        </Pressable>
+        <GlassHeader title={t("Settings")} icon={Settings} tint="blue" />
       </View>
     );
   }
 
   return (
     <View style={s.page}>
-      <Stack.Screen options={{ headerShown: false }} />
-
-      <SettingsChrome
-        title={t("Settings")}
-        subtitle={t("Account control")}
-        onBack={() => router.back()}
-        topInset={insets.top}
-        trailing={
-          saving ? (
-            <StatusChip label={t("Saving…")} tone="brand" />
-          ) : settings?.updatedAt ? (
-            <StatusChip label={t("Synced")} tone="green" />
-          ) : (
-            <View style={{ width: 8 }} />
-          )
-        }
-      />
-
-      <ScrollView
+      <Animated.ScrollView
+        contentInsetAdjustmentBehavior="never"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
+          paddingTop: headerH,
           paddingBottom: 48 + insets.bottom,
         }}
         keyboardShouldPersistTaps="handled"
@@ -401,7 +401,22 @@ export default function SettingsScreen() {
             </>
           )}
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
+
+      <GlassHeader
+        title={t("Settings")}
+        subtitle={t("Account control")}
+        icon={Settings}
+        tint="blue"
+        scrollY={scrollY}
+        actions={
+          saving ? (
+            <StatusChip label={t("Saving…")} tone="brand" />
+          ) : settings?.updatedAt ? (
+            <StatusChip label={t("Synced")} tone="green" />
+          ) : null
+        }
+      />
     </View>
   );
 }
@@ -1588,6 +1603,7 @@ const useStyles = createThemedStyles((c) => ({
     padding: 32,
     gap: 10,
   },
+  gate: { flex: 1 },
   content: {
     paddingHorizontal: 14,
     paddingTop: 16,
@@ -1723,15 +1739,7 @@ const useStyles = createThemedStyles((c) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
     gap: 14,
-    ...Platform.select({
-      ios: {
-        shadowColor: c.gold,
-        shadowOpacity: 0.1,
-        shadowRadius: 14,
-        shadowOffset: { width: 0, height: 4 },
-      },
-      android: { elevation: 2 },
-    }),
+    boxShadow: shadow(0, 4, 14, c.gold, 0.1),
   },
   planTop: { flexDirection: "row" as const, gap: 12 },
   planEyebrow: {

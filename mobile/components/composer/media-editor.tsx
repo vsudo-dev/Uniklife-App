@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
+import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
-  Dimensions,
   Modal,
   Platform,
   Pressable,
@@ -9,6 +9,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -32,8 +33,7 @@ import {
   type MediaFilterId,
 } from "@/lib/composer";
 
-const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
-const STAGE_H = Math.min(SCREEN_H * 0.52, 420);
+
 
 type Tab = "crop" | "zoom" | "filters" | "style";
 
@@ -76,7 +76,9 @@ export function MediaEditor({ visible, uri, onClose, onDone }: Props) {
   const [filter, setFilter] = useState<MediaFilterId>("normal");
   const [frame, setFrame] = useState<FrameStyleId>("soft");
   const [busy, setBusy] = useState(false);
-  const [stageW, setStageW] = useState(SCREEN_W - 32);
+  const win = useWindowDimensions();
+  const stageH = Math.min(win.height * 0.52, 420);
+  const [stageW, setStageW] = useState(win.width - 32);
   const [zoomLevel, setZoomLevel] = useState(1);
 
   const scale = useSharedValue(1);
@@ -131,7 +133,7 @@ export function MediaEditor({ visible, uri, onClose, onDone }: Props) {
 
   const cropBox = useMemo(() => {
     const maxW = stageW;
-    const maxH = STAGE_H - 24;
+    const maxH = stageH - 24;
     if (!aspectRatio) {
       return { width: maxW, height: maxH };
     }
@@ -273,7 +275,7 @@ export function MediaEditor({ visible, uri, onClose, onDone }: Props) {
 
         {/* Stage */}
         <View
-          style={styles.stage}
+          style={[styles.stage, { height: stageH }]}
           onLayout={(e) => setStageW(e.nativeEvent.layout.width)}
         >
           <View
@@ -464,7 +466,6 @@ const styles = StyleSheet.create({
   },
   doneText: { color: "#fff", fontWeight: "800", fontSize: 14 },
   stage: {
-    height: STAGE_H,
     marginHorizontal: 16,
     borderRadius: 24,
     backgroundColor: "rgba(15,23,42,0.8)",
@@ -477,15 +478,7 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
   },
   frameShadow: {
-    ...Platform.select({
-      ios: {
-        shadowColor: "#60A5FA",
-        shadowOpacity: 0.25,
-        shadowRadius: 24,
-        shadowOffset: { width: 0, height: 10 },
-      },
-      android: { elevation: 10 },
-    }),
+    boxShadow: shadow(0, 10, 24, "#60A5FA", 0.25),
   },
   imageWrap: { width: "100%", height: "100%" },
   image: { width: "100%", height: "100%" },

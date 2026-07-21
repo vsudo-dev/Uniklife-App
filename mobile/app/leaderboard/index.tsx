@@ -2,9 +2,9 @@
  * Leaderboard — web reputation board for React Native.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -13,11 +13,21 @@ import {
   TextInput,
   View,
 } from "react-native";
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Trophy from "reicon-react-native/icons/Trophy";
 import { Avatar } from "@/components/avatar";
+import {
+  GlassHeader,
+  GlassHeaderAction,
+  glassHeaderHeight,
+} from "@/components/glass-header";
 import {
   fanLevel,
   fetchLeaderboard,
@@ -55,6 +65,14 @@ export default function LeaderboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState(false);
+
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
+  const H = glassHeaderHeight(insets.top);
 
   const load = useCallback(async () => {
     setError(null);
@@ -102,30 +120,15 @@ export default function LeaderboardScreen() {
   }, [leaders, ranked]);
 
   return (
-    <View style={[s.page, { paddingTop: insets.top }]}>
+    <View style={s.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
-      <View style={s.topBar}>
-        <Pressable onPress={() => router.back()} style={s.iconBtn} hitSlop={10}>
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
-        </Pressable>
-        <Text style={s.topTitle}>Leaderboard</Text>
-        <Pressable
-          onPress={() => setShowGuide((v) => !v)}
-          style={s.iconBtn}
-          hitSlop={10}
-        >
-          <Ionicons
-            name={showGuide ? "close" : "help-circle-outline"}
-            size={22}
-            color={colors.text}
-          />
-        </Pressable>
-      </View>
-
-      <ScrollView
+      <Animated.ScrollView
+        contentInsetAdjustmentBehavior="never"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 40 + insets.bottom }}
+        contentContainerStyle={{ paddingTop: H, paddingBottom: 40 + insets.bottom }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -135,6 +138,7 @@ export default function LeaderboardScreen() {
               setRefreshing(false);
             }}
             tintColor={colors.gold}
+            progressViewOffset={H}
           />
         }
       >
@@ -333,7 +337,23 @@ export default function LeaderboardScreen() {
           </View>
           <Ionicons name="chevron-forward" size={16} color={colors.muted} />
         </Pressable>
-      </ScrollView>
+      </Animated.ScrollView>
+
+      <GlassHeader
+        title="Leaderboard"
+        subtitle="Live business reputation rankings"
+        back
+        icon={Trophy}
+        tint="amber"
+        scrollY={scrollY}
+        actions={
+          <GlassHeaderAction
+            name={showGuide ? "close" : "help-circle-outline"}
+            onPress={() => setShowGuide((v) => !v)}
+            label={showGuide ? "Hide points guide" : "How points work"}
+          />
+        }
+      />
     </View>
   );
 }
@@ -387,30 +407,6 @@ function PodiumPlace({
 
 const useStyles = createThemedStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
-  topBar: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-    backgroundColor: c.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c.border,
-  },
-  iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: c.card2,
-  },
-  topTitle: {
-    flex: 1,
-    textAlign: "center" as const,
-    fontSize: 16,
-    fontWeight: "800" as const,
-    color: c.text,
-  },
   hero: {
     margin: 14,
     padding: 18,
@@ -583,15 +579,7 @@ const useStyles = createThemedStyles((c) => ({
     paddingTop: 18,
     marginBottom: 8,
     borderColor: c.gold + "55",
-    ...Platform.select({
-      ios: {
-        shadowColor: c.gold,
-        shadowOpacity: 0.2,
-        shadowRadius: 12,
-        shadowOffset: { width: 0, height: 4 },
-      },
-      android: { elevation: 3 },
-    }),
+    boxShadow: shadow(0, 4, 12, c.gold, 0.2),
   },
   medal: {
     width: 28,

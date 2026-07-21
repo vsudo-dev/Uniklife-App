@@ -1,4 +1,4 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { storage } from "@/lib/storage";
 import {
   createContext,
   useCallback,
@@ -45,7 +45,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     void (async () => {
       try {
-        const saved = await AsyncStorage.getItem(STORAGE_KEY);
+        const saved = storage.getString(STORAGE_KEY);
         let next: ThemeMode = "light";
         if (saved === "dark" || saved === "light") {
           next = saved;
@@ -73,7 +73,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const setMode = useCallback((next: ThemeMode) => {
     applyTheme(next);
     setCurrent(next);
-    void AsyncStorage.setItem(STORAGE_KEY, next);
+    storage.setString(STORAGE_KEY, next);
   }, []);
 
   const toggle = useCallback(() => {

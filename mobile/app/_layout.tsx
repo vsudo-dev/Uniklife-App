@@ -10,6 +10,7 @@ import { LocaleProvider } from "@/providers/locale-provider";
 import { SessionProvider } from "@/providers/session-provider";
 import { ThemeProvider, useTheme } from "@/providers/theme-provider";
 import { THEME_CHROME } from "@/lib/theme";
+import { GlassStatusCap } from "@/components/glass-status-cap";
 
 function ThemedShell() {
   const { colors, isDark } = useTheme();
@@ -29,6 +30,8 @@ function ThemedShell() {
           headerShadowVisible: false,
         }}
       />
+      {/* Always-on frosted safe area — content scrolls under it app-wide. */}
+      <GlassStatusCap />
     </>
   );
 }

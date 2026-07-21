@@ -6,7 +6,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  FlatList,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -14,8 +13,18 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Stack, router } from "expo-router";
+import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from "react-native-reanimated";
+import Bell from "reicon-react-native/icons/Bell";
+import {
+  GlassHeader,
+  GlassHeaderAction,
+  glassHeaderHeight,
+} from "@/components/glass-header";
 import {
   deleteNotice,
   loadMyNotifications,
@@ -59,6 +68,14 @@ export default function Notifications() {
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [error, setError] = useState<string | null>(null);
+
+  const H = glassHeaderHeight(insets.top);
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
 
   const load = useCallback(async () => {
     if (!myId) {
@@ -147,59 +164,50 @@ export default function Notifications() {
     };
   }
 
+  const filterRow = (
+    <View style={s.filters}>
+      {(
+        [
+          { id: "all" as const, label: "All" },
+          { id: "unread" as const, label: "Unread" },
+        ] as const
+      ).map((f) => {
+        const on = filter === f.id;
+        return (
+          <Pressable
+            key={f.id}
+            onPress={() => setFilter(f.id)}
+            style={[s.chip, on && s.chipOn]}
+          >
+            <Text style={[s.chipText, on && s.chipTextOn]}>
+              {f.label}
+              {f.id === "unread" && unread > 0 ? ` ${unread}` : ""}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+
   return (
     <View style={s.page}>
-      <Stack.Screen
-        options={{
-          headerShown: true,
-          title: "Notifications",
-          headerStyle: { backgroundColor: colors.surface },
-          headerTintColor: colors.text,
-          headerShadowVisible: false,
-          headerRight: () =>
-            unread > 0 ? (
-              <Pressable onPress={() => void markAll()} hitSlop={10} style={{ marginRight: 4 }}>
-                <Text style={s.markAll}>Mark all</Text>
-              </Pressable>
-            ) : null,
-        }}
-      />
-
-      <View style={s.filters}>
-        {(
-          [
-            { id: "all" as const, label: "All" },
-            { id: "unread" as const, label: "Unread" },
-          ] as const
-        ).map((f) => {
-          const on = filter === f.id;
-          return (
-            <Pressable
-              key={f.id}
-              onPress={() => setFilter(f.id)}
-              style={[s.chip, on && s.chipOn]}
-            >
-              <Text style={[s.chipText, on && s.chipTextOn]}>
-                {f.label}
-                {f.id === "unread" && unread > 0 ? ` ${unread}` : ""}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
       {loading ? (
-        <View style={s.center}>
+        <View style={[s.center, { paddingTop: H }]}>
           <ActivityIndicator color={colors.blue} />
         </View>
       ) : (
-        <FlatList
+        <Animated.FlatList
+          contentInsetAdjustmentBehavior="never"
           data={shown}
           keyExtractor={(n) => n.id}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
           contentContainerStyle={{
+            paddingTop: H,
             paddingBottom: Math.max(insets.bottom, 24) + 16,
             flexGrow: 1,
           }}
+          ListHeaderComponent={filterRow}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -209,6 +217,7 @@ export default function Notifications() {
                 setRefreshing(false);
               }}
               tintColor={colors.blue}
+              progressViewOffset={H}
             />
           }
           ListEmptyComponent={
@@ -259,25 +268,36 @@ export default function Notifications() {
           }}
         />
       )}
+
+      <GlassHeader
+        title="Notifications"
+        subtitle={unread > 0 ? `${unread} unread` : undefined}
+        icon={Bell}
+        tint="rose"
+        scrollY={scrollY}
+        actions={
+          unread > 0 ? (
+            <GlassHeaderAction
+              name="checkmark-done-outline"
+              onPress={() => void markAll()}
+              label="Mark all as read"
+            />
+          ) : null
+        }
+      />
     </View>
   );
 }
 
 const useStyles = createThemedStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
-  markAll: {
-    fontSize: 14,
-    fontWeight: "700" as const,
-    color: c.blue,
-  },
   filters: {
     flexDirection: "row" as const,
     gap: 8,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c.border + "88",
-    backgroundColor: c.surface,
+    // Sits on the page inside the scroller — a surface fill here would read as
+    // a seam between the glass bar and the content.
   },
   chip: {
     paddingHorizontal: 12,

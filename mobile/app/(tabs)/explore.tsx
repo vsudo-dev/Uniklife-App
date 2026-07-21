@@ -3,8 +3,8 @@
  * Signature: search hero · accent shortcut grid · grouped destinations · growth rail.
  */
 import { useCallback, useMemo, useState } from "react";
+import { shadow } from "@/lib/shadow";
 import {
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -18,9 +18,20 @@ import Animated, {
 } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
+import Shop from "reicon-react-native/icons/Shop";
+import Buildings from "reicon-react-native/icons/Buildings";
+import Users from "reicon-react-native/icons/Users";
+import CalendarDays from "reicon-react-native/icons/CalendarDays";
+import GraduationCap from "reicon-react-native/icons/GraduationCap";
+import Trophy from "reicon-react-native/icons/Trophy";
+import Gift from "reicon-react-native/icons/Gift";
+import Sparkles from "reicon-react-native/icons/Sparkles";
+import Grid from "reicon-react-native/icons/Grid";
+import Compass from "reicon-react-native/icons/Compass";
+import type { ReiconProps } from "@/components/ui/tint-icon";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { GlassTopBar, glassTopBarHeight } from "@/components/glass-top-bar";
+import { GlassHeader, GlassHeaderAction, glassHeaderHeight } from "@/components/glass-header";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { useT } from "@/providers/locale-provider";
@@ -33,6 +44,7 @@ type Destination = {
   title: string;
   hint: string;
   icon: keyof typeof Ionicons.glyphMap;
+  ricon: React.ComponentType<ReiconProps>;
   accent: Accent;
   group: "trade" | "network" | "grow";
   featured?: boolean;
@@ -45,6 +57,7 @@ const DESTINATIONS: Destination[] = [
     title: "Marketplace",
     hint: "Products, RFQs and quote requests",
     icon: "storefront-outline",
+    ricon: Shop,
     accent: "market",
     group: "trade",
     featured: true,
@@ -55,6 +68,7 @@ const DESTINATIONS: Destination[] = [
     title: "Business Directory",
     hint: "Find verified suppliers and services",
     icon: "business-outline",
+    ricon: Buildings,
     accent: "brand",
     group: "trade",
   },
@@ -64,6 +78,7 @@ const DESTINATIONS: Destination[] = [
     title: "Communities",
     hint: "Meet people building in your industry",
     icon: "people-outline",
+    ricon: Users,
     accent: "community",
     group: "network",
     featured: true,
@@ -74,6 +89,7 @@ const DESTINATIONS: Destination[] = [
     title: "Events",
     hint: "Network at relevant industry events",
     icon: "calendar-outline",
+    ricon: CalendarDays,
     accent: "events",
     group: "network",
   },
@@ -83,6 +99,7 @@ const DESTINATIONS: Destination[] = [
     title: "Learning",
     hint: "Courses, mentors and certificates",
     icon: "school-outline",
+    ricon: GraduationCap,
     accent: "learn",
     group: "grow",
   },
@@ -92,6 +109,7 @@ const DESTINATIONS: Destination[] = [
     title: "Leaderboard",
     hint: "Reputation rankings and how points work",
     icon: "trophy-outline",
+    ricon: Trophy,
     accent: "gold",
     group: "grow",
   },
@@ -101,6 +119,7 @@ const DESTINATIONS: Destination[] = [
     title: "Invite members",
     hint: "Share your link and earn rewards",
     icon: "gift-outline",
+    ricon: Gift,
     accent: "events",
     group: "grow",
     featured: true,
@@ -111,6 +130,7 @@ const DESTINATIONS: Destination[] = [
     title: "Unik AI",
     hint: "Your always-on business copilot",
     icon: "sparkles",
+    ricon: Sparkles,
     accent: "ai",
     group: "grow",
     featured: true,
@@ -122,12 +142,13 @@ const QUICK: {
   href: string;
   title: string;
   icon: keyof typeof Ionicons.glyphMap;
+  ricon: React.ComponentType<ReiconProps>;
   accent: Accent;
 }[] = [
-  { id: "m", href: "/marketplace", title: "Market", icon: "storefront", accent: "market" },
-  { id: "d", href: "/directory", title: "Directory", icon: "grid", accent: "brand" },
-  { id: "c", href: "/communities", title: "Groups", icon: "people", accent: "community" },
-  { id: "e", href: "/events", title: "Events", icon: "calendar", accent: "events" },
+  { id: "m", href: "/marketplace", title: "Market", icon: "storefront", ricon: Shop, accent: "market" },
+  { id: "d", href: "/directory", title: "Directory", icon: "grid", ricon: Grid, accent: "brand" },
+  { id: "c", href: "/communities", title: "Groups", icon: "people", ricon: Users, accent: "community" },
+  { id: "e", href: "/events", title: "Events", icon: "calendar", ricon: CalendarDays, accent: "events" },
 ];
 
 const GROUPS: { id: Destination["group"]; title: string; sub: string }[] = [
@@ -180,7 +201,7 @@ export default function Explore() {
   const accentOf = useAccent();
   const insets = useSafeAreaInsets();
   const scrollY = useSharedValue(0);
-  const headerH = glassTopBarHeight(insets.top, 52);
+  const headerH = glassHeaderHeight(insets.top);
   const [query, setQuery] = useState("");
 
   const onScroll = useAnimatedScrollHandler({
@@ -295,7 +316,7 @@ export default function Explore() {
                     ]}
                   >
                     <View style={[s.quickIcon, { backgroundColor: ac.bg }]}>
-                      <Ionicons name={item.icon} size={18} color={ac.fg} />
+                      <item.ricon size={19} weight="Filled" color={ac.fg} />
                     </View>
                     <Text style={s.quickLabel} numberOfLines={1}>
                       {item.title === "Market"
@@ -349,7 +370,7 @@ export default function Explore() {
                         end={{ x: 1, y: 1 }}
                       />
                       <View style={[s.featureIcon, { backgroundColor: colors.card }]}>
-                        <Ionicons name={d.icon} size={20} color={ac.fg} />
+                        <d.ricon size={21} weight="Filled" color={ac.fg} />
                       </View>
                       <Text style={s.featureTitle} numberOfLines={1}>
                         {d.title}
@@ -445,16 +466,20 @@ export default function Explore() {
         ) : null}
       </Animated.ScrollView>
 
-      <GlassTopBar scrollY={scrollY} barHeight={52}>
-        <Text style={s.navTitle}>{t("Explore")}</Text>
-        <Pressable
-          onPress={() => router.push("/search" as never)}
-          style={s.navBtn}
-          hitSlop={8}
-        >
-          <Ionicons name="options-outline" size={18} color={colors.text} />
-        </Pressable>
-      </GlassTopBar>
+      <GlassHeader
+        title={t("Explore")}
+        back={false}
+        icon={Compass}
+        tint="violet"
+        scrollY={scrollY}
+        actions={
+          <GlassHeaderAction
+            name="options-outline"
+            onPress={() => router.push("/search" as never)}
+            label={t("Search")}
+          />
+        }
+      />
     </View>
   );
 }
@@ -480,7 +505,7 @@ function DestRow({
       ]}
     >
       <View style={[s.rowIcon, { backgroundColor: accent.bg }]}>
-        <Ionicons name={dest.icon} size={19} color={accent.fg} />
+        <dest.ricon size={20} weight="Filled" color={accent.fg} />
       </View>
       <View style={s.rowBody}>
         <Text style={s.rowTitle}>{dest.title}</Text>
@@ -497,21 +522,6 @@ function DestRow({
 
 const useStyles = createThemedStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
-  navTitle: {
-    color: c.text,
-    fontSize: 20,
-    fontWeight: "900" as const,
-    letterSpacing: -0.5,
-    flex: 1,
-  },
-  navBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: c.card2,
-  },
   pressed: { opacity: 0.88, transform: [{ scale: 0.985 }] },
 
   hero: {
@@ -552,15 +562,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.06,
-        shadowRadius: 12,
-        shadowOffset: { width: 0, height: 4 },
-      },
-      android: { elevation: 2 },
-    }),
+    boxShadow: shadow(0, 4, 12, "#000", 0.06),
   },
   searchInput: {
     flex: 1,
@@ -638,15 +640,7 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.border,
     overflow: "hidden" as const,
     gap: 6,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.05,
-        shadowRadius: 10,
-        shadowOffset: { width: 0, height: 3 },
-      },
-      android: { elevation: 1 },
-    }),
+    boxShadow: shadow(0, 3, 10, "#000", 0.05),
   },
   featureIcon: {
     width: 40,

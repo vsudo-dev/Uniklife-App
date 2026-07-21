@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
   LayoutChangeEvent,
@@ -542,7 +543,7 @@ function NativeCinema({
 
             <Pressable onPress={togglePlay}>
               <Animated.View style={[styles.playOrb, playStyle]}>
-                {Platform.OS === "ios" ? (
+                {process.env.EXPO_OS === "ios" ? (
                   <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />
                 ) : (
                   <View style={[StyleSheet.absoluteFill, styles.playOrbBg]} />
@@ -899,10 +900,6 @@ const styles = StyleSheet.create({
   fsRoot: {
     flex: 1,
     backgroundColor: "#000",
-    ...Platform.select({
-      android: { elevation: 0 },
-      default: {},
-    }),
   },
   /** Fullscreen landscape fills the rotated window */
   fsFill: {
@@ -1060,15 +1057,7 @@ const styles = StyleSheet.create({
     height: 14,
     borderRadius: 7,
     backgroundColor: "#fff",
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOpacity: 0.35,
-        shadowRadius: 4,
-        shadowOffset: { width: 0, height: 2 },
-      },
-      android: { elevation: 3 },
-    }),
+    boxShadow: shadow(0, 2, 4, "#000", 0.35),
   },
   toolRow: {
     flexDirection: "row",

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
   Pressable,
@@ -14,7 +15,13 @@ import { WebView } from "react-native-webview";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from "react-native-reanimated";
+import Buildings from "reicon-react-native/icons/Buildings";
 import { Avatar } from "@/components/avatar";
+import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import {
   buildMapHtml,
   businessPathSlug,
@@ -38,6 +45,12 @@ const SUBTITLE: Record<ViewMode, string> = {
   foryou: "AI-style picks with reasons you can see.",
 };
 
+const VIEW_TABS: readonly { id: ViewMode; label: string }[] = [
+  { id: "list", label: "List" },
+  { id: "map", label: "Map" },
+  { id: "foryou", label: "For You" },
+];
+
 export default function DirectoryScreen() {
   const { colors } = useTheme();
   const s = useStyles();
@@ -51,6 +64,14 @@ export default function DirectoryScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [me, setMe] = useState({ lat: 20.5937, lng: 78.9629 });
+
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
+  const H = glassHeaderHeight(insets.top, { tabs: true });
 
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     if (!opts?.silent) setLoading(true);
@@ -125,46 +146,18 @@ export default function DirectoryScreen() {
   const recs = useMemo(() => buildRecommendations(rows), [rows]);
 
   return (
-    <View style={[s.page, { paddingTop: Math.max(insets.top, 8) }]}>
-      {/* Header */}
-      <View style={s.header}>
-        <Pressable onPress={() => router.back()} style={s.back} hitSlop={10}>
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
-        </Pressable>
-        <View style={{ flex: 1 }}>
-          <Text style={s.title}>Business Directory</Text>
-          <Text style={s.sub}>{SUBTITLE[view]}</Text>
-        </View>
-      </View>
-
-      {/* View switcher — List / Map / For You */}
-      <View style={s.switcher}>
-        {(
-          [
-            { id: "list" as const, label: "List", icon: "grid-outline" as const },
-            { id: "map" as const, label: "Map", icon: "map-outline" as const },
-            { id: "foryou" as const, label: "For You", icon: "sparkles-outline" as const },
-          ] as const
-        ).map((v) => {
-          const on = view === v.id;
-          return (
-            <Pressable key={v.id} onPress={() => setView(v.id)} style={[s.switchBtn, on && s.switchOn]}>
-              <Ionicons name={v.icon} size={15} color={on ? "#fff" : colors.muted} />
-              <Text style={[s.switchText, on && s.switchTextOn]}>{v.label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
+    <View style={s.page}>
       {view === "map" ? (
         <View style={s.mapWrap}>
           {loading ? (
-            <ActivityIndicator color={colors.blue} style={{ marginTop: 40 }} />
+            <ActivityIndicator color={colors.blue} style={{ marginTop: H + 40 }} />
           ) : mapped.length === 0 ? (
-            <Empty
-              title="No mapped businesses"
-              copy="Listings with coordinates appear on the map. Try List view."
-            />
+            <View style={{ paddingTop: H }}>
+              <Empty
+                title="No mapped businesses"
+                copy="Listings with coordinates appear on the map. Try List view."
+              />
+            </View>
           ) : (
             <>
               <WebView
@@ -230,10 +223,22 @@ export default function DirectoryScreen() {
           )}
         </View>
       ) : view === "foryou" ? (
-        <ScrollView
-          contentContainerStyle={{ paddingBottom: 40 + insets.bottom, paddingHorizontal: 14 }}
+        <Animated.ScrollView
+          contentInsetAdjustmentBehavior="never"
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          contentContainerStyle={{
+            paddingTop: H,
+            paddingBottom: 40 + insets.bottom,
+            paddingHorizontal: 14,
+          }}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.blue} />
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void refresh()}
+              tintColor={colors.blue}
+              progressViewOffset={H}
+            />
           }
         >
           <Text style={s.sectionLabel}>Recommended for you</Text>
@@ -268,14 +273,22 @@ export default function DirectoryScreen() {
               </Pressable>
             ))
           )}
-        </ScrollView>
+        </Animated.ScrollView>
       ) : (
         /* LIST VIEW */
-        <ScrollView
+        <Animated.ScrollView
+          contentInsetAdjustmentBehavior="never"
+          onScroll={onScroll}
+          scrollEventThrottle={16}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingBottom: 40 + insets.bottom }}
+          contentContainerStyle={{ paddingTop: H, paddingBottom: 40 + insets.bottom }}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.blue} />
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void refresh()}
+              tintColor={colors.blue}
+              progressViewOffset={H}
+            />
           }
         >
           <View style={s.searchWrap}>
@@ -335,8 +348,23 @@ export default function DirectoryScreen() {
               ))}
             </View>
           )}
-        </ScrollView>
+        </Animated.ScrollView>
       )}
+
+      <GlassHeader
+        title="Business Directory"
+        subtitle={SUBTITLE[view]}
+        icon={Buildings}
+        tint="blue"
+        scrollY={scrollY}
+        tabs={VIEW_TABS}
+        activeTab={view}
+        onTabChange={(id) => {
+          // Each view mounts its own scroller at offset 0 — resync the chrome.
+          scrollY.value = 0;
+          setView(id);
+        }}
+      />
     </View>
   );
 }
@@ -538,49 +566,9 @@ function buildRecommendations(rows: DirectoryBusiness[]): Rec[] {
 
 const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingBottom: 10,
-  },
-  back: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  title: { color: colors.text, fontSize: 20, fontWeight: "800" },
-  sub: { color: colors.muted, fontSize: 11, marginTop: 2, fontWeight: "600" },
-  switcher: {
-    flexDirection: "row",
-    marginHorizontal: 14,
-    marginBottom: 12,
-    backgroundColor: colors.surface,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 3,
-  },
-  switchBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    paddingVertical: 9,
-    borderRadius: 999,
-  },
-  switchOn: { backgroundColor: colors.text },
-  switchText: { color: colors.muted, fontWeight: "800", fontSize: 12 },
-  switchTextOn: { color: "#fff" },
   searchWrap: {
     marginHorizontal: 14,
+    marginTop: 12,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
@@ -687,12 +675,7 @@ const useStyles = createThemedStyles((colors) => ({
     padding: 12,
     borderWidth: 1,
     borderColor: colors.border,
-    elevation: 6,
-    shadowColor: "#000",
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-  },
+    boxShadow: shadow(0, 4, 12, "#000", 0.12), },
   mapHint: {
     position: "absolute",
     left: 12,

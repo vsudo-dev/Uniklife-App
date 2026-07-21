@@ -1,21 +1,28 @@
 /**
  * Bottom nav — X frosted glass + brand create (stable runtime).
  */
-import type { ComponentProps } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import type { ComponentProps, ComponentType } from "react";
+import { shadow } from "@/lib/shadow";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import Plus from "reicon-react-native/icons/Plus";
+import Home from "reicon-react-native/icons/Home";
+import Compass from "reicon-react-native/icons/Compass";
+import ChatRoundDots from "reicon-react-native/icons/ChatRoundDots";
+import User from "reicon-react-native/icons/User";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withSpring,
 } from "react-native-reanimated";
+import { haptic } from "@/lib/haptics";
 import { useTheme } from "@/providers/theme-provider";
 import { useT } from "@/providers/locale-provider";
 import { glassChrome } from "@/components/glass-chrome";
+import type { ReiconProps } from "@/components/ui/tint-icon";
 
 type BottomTabBarProps = Parameters<
   NonNullable<ComponentProps<typeof Tabs>["tabBar"]>
@@ -23,21 +30,13 @@ type BottomTabBarProps = Parameters<
 
 const ICONS: Record<
   string,
-  {
-    active: keyof typeof Ionicons.glyphMap;
-    idle: keyof typeof Ionicons.glyphMap;
-    labelKey: string;
-  }
+  { icon: ComponentType<ReiconProps>; labelKey: string }
 > = {
-  home: { active: "home", idle: "home-outline", labelKey: "Home" },
-  explore: { active: "compass", idle: "compass-outline", labelKey: "Explore" },
-  create: { active: "add", idle: "add", labelKey: "Create" },
-  messages: {
-    active: "chatbubbles",
-    idle: "chatbubbles-outline",
-    labelKey: "Messages",
-  },
-  profile: { active: "person", idle: "person-outline", labelKey: "Profile" },
+  home: { icon: Home, labelKey: "Home" },
+  explore: { icon: Compass, labelKey: "Explore" },
+  create: { icon: Home, labelKey: "Create" },
+  messages: { icon: ChatRoundDots, labelKey: "Messages" },
+  profile: { icon: User, labelKey: "Profile" },
 };
 
 const SPRING = { damping: 18, stiffness: 320, mass: 0.5 };
@@ -85,15 +84,12 @@ export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
         <View style={styles.row}>
           {state.routes.map((route, index) => {
             const focused = state.index === index;
-            const meta = ICONS[route.name] ?? {
-              active: "ellipse" as const,
-              idle: "ellipse-outline" as const,
-              labelKey: route.name,
-            };
+            const meta = ICONS[route.name] ?? { icon: Compass, labelKey: route.name };
             const isCreate = route.name === "create";
             const label = t(meta.labelKey);
 
             const onPress = () => {
+              haptic("selection");
               const event = navigation.emit({
                 type: "tabPress",
                 target: route.key,
@@ -114,7 +110,7 @@ export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
               <TabItem
                 key={route.key}
                 label={label}
-                icon={focused ? meta.active : meta.idle}
+                icon={meta.icon}
                 focused={focused}
                 onPress={onPress}
                 activeColor={activeColor}
@@ -131,7 +127,7 @@ export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
 
 function TabItem({
   label,
-  icon,
+  icon: Icon,
   focused,
   onPress,
   activeColor,
@@ -139,7 +135,7 @@ function TabItem({
   activeWell,
 }: {
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: ComponentType<ReiconProps>;
   focused: boolean;
   onPress: () => void;
   activeColor: string;
@@ -172,9 +168,9 @@ function TabItem({
             focused ? { backgroundColor: activeWell } : null,
           ]}
         >
-          <Ionicons
-            name={icon}
+          <Icon
             size={23}
+            weight={focused ? "Filled" : "Outline"}
             color={focused ? activeColor : idleColor}
           />
         </View>
@@ -205,16 +201,9 @@ function CreateTab({
     transform: [{ scale: scale.value }],
   }));
 
-  const shadowStyle = Platform.select({
-    ios: {
-      shadowColor: "#1D9BF0",
-      shadowOpacity: isDark ? 0.45 : 0.35,
-      shadowRadius: 12,
-      shadowOffset: { width: 0, height: 4 },
-    },
-    android: { elevation: 8 },
-    default: {},
-  });
+  const shadowStyle = {
+    boxShadow: shadow(0, 4, 12, "#1D9BF0", isDark ? 0.45 : 0.35),
+  };
 
   return (
     <Pressable
@@ -240,7 +229,7 @@ function CreateTab({
           end={{ x: 1, y: 1 }}
           style={styles.createBtn}
         >
-          <Ionicons name="add" size={28} color="#fff" />
+          <Plus size={28} color="#fff" strokeWidth={2.4} />
         </LinearGradient>
       </Animated.View>
     </Pressable>

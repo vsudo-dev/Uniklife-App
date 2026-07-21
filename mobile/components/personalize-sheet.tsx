@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
   Modal,
@@ -23,7 +24,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { storage } from "@/lib/storage";
 import { Ionicons } from "@expo/vector-icons";
 import { colors } from "@/lib/theme";
 import { createThemedStyles } from "@/lib/themed-styles";
@@ -32,7 +33,7 @@ import { supabase } from "@/lib/supabase";
 
 /* In-app personalization — mirrors the web sheet.
    · Per-step skip advances only that section
-   · Progress (answers + cursor) persists in AsyncStorage
+   · Progress (answers + cursor) persists in local storage
    · Reopen resumes at the same step — never from zero */
 
 const DRAFT_KEY = "ub-personalize-draft";
@@ -76,10 +77,8 @@ function inferStep(d: Draft): number {
 
 async function loadProgress(): Promise<{ draft: Draft; step: number }> {
   try {
-    const [rawDraft, rawCursor] = await Promise.all([
-      AsyncStorage.getItem(DRAFT_KEY),
-      AsyncStorage.getItem(CURSOR_KEY),
-    ]);
+    const rawDraft = storage.getString(DRAFT_KEY);
+    const rawCursor = storage.getString(CURSOR_KEY);
     const draft: Draft = rawDraft ? { ...emptyDraft(), ...JSON.parse(rawDraft) } : emptyDraft();
     if (rawCursor != null && rawCursor !== "") {
       const n = Number(rawCursor);
@@ -98,7 +97,7 @@ async function loadProgress(): Promise<{ draft: Draft; step: number }> {
 
 async function saveDraft(d: Draft) {
   try {
-    await AsyncStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+    storage.setString(DRAFT_KEY, JSON.stringify(d));
   } catch {
     /* ignore */
   }
@@ -106,7 +105,7 @@ async function saveDraft(d: Draft) {
 
 async function saveCursor(step: number) {
   try {
-    await AsyncStorage.setItem(
+    storage.setString(
       CURSOR_KEY,
       String(Math.max(0, Math.min(STEPS.length - 1, step))),
     );
@@ -117,7 +116,7 @@ async function saveCursor(step: number) {
 
 async function clearProgress() {
   try {
-    await AsyncStorage.multiRemove([DRAFT_KEY, CURSOR_KEY]);
+    storage.remove(DRAFT_KEY, CURSOR_KEY);
   } catch {
     /* ignore */
   }
@@ -320,7 +319,7 @@ export function PersonalizeSheet({
               <ActivityIndicator color={colors.blue} />
             </View>
           ) : (
-            <ScrollView
+            <ScrollView contentInsetAdjustmentBehavior="automatic"
               style={{ maxHeight: 380 }}
               contentContainerStyle={styles.body}
               showsVerticalScrollIndicator={false}
@@ -509,11 +508,7 @@ const useStyles = createThemedStyles((colors) => ({
   phaseDotActive: {
     backgroundColor: "#fff",
     height: 4,
-    shadowColor: "#fff",
-    shadowOpacity: 0.45,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 0 },
-  },
+    boxShadow: shadow(0, 0, 6, "#fff", 0.45), },
   phaseLabel: { fontSize: 10.5, fontWeight: "600", color: "rgba(255,255,255,0.5)" },
   phaseLabelActive: { color: "#fff", fontWeight: "800" },
   phaseLabelDone: { color: "rgba(255,255,255,0.82)", fontWeight: "700" },
@@ -551,12 +546,7 @@ const useStyles = createThemedStyles((colors) => ({
   chipOn: {
     backgroundColor: colors.blue,
     borderColor: colors.blue,
-    shadowColor: colors.blue,
-    shadowOpacity: 0.28,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 3,
-  },
+    boxShadow: shadow(0, 3, 8, colors.blue, 0.28), },
   chipText: { fontSize: 13, fontWeight: "600", color: colors.text },
   chipTextOn: { color: "#fff", fontWeight: "700" },
   footer: {
@@ -582,12 +572,7 @@ const useStyles = createThemedStyles((colors) => ({
     height: 50,
     paddingHorizontal: 26,
     minWidth: 150,
-    shadowColor: colors.blue,
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
-  },
-  nextBtnOff: { opacity: 0.45, shadowOpacity: 0, elevation: 0 },
+    boxShadow: shadow(0, 4, 10, colors.blue, 0.35), },
+  nextBtnOff: { opacity: 0.45, boxShadow: "none",},
   nextText: { color: "#fff", fontSize: 15, fontWeight: "800" },
 }));

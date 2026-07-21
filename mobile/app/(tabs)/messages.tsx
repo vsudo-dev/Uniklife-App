@@ -5,7 +5,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -21,9 +20,15 @@ import Animated, {
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import ChatRoundDots from "reicon-react-native/icons/ChatRoundDots";
 import { Avatar } from "@/components/avatar";
-import { GlassTopBar, glassTopBarHeight } from "@/components/glass-top-bar";
+import {
+  GlassHeader,
+  GlassHeaderAction,
+  glassHeaderHeight,
+} from "@/components/glass-header";
 import { loadMyConversations, type LiveConv } from "@/lib/chat";
+import { haptic } from "@/lib/haptics";
 import { profilePath } from "@/lib/profiles";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
@@ -36,7 +41,7 @@ export default function Messages() {
   const s = useStyles();
   const insets = useSafeAreaInsets();
   const scrollY = useSharedValue(0);
-  const headerH = glassTopBarHeight(insets.top, 52);
+  const headerH = glassHeaderHeight(insets.top);
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
 
@@ -116,28 +121,6 @@ export default function Messages() {
         }
         ListHeaderComponent={
           <View style={s.listHeader}>
-            <View style={s.titleRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.pageTitle}>Messages</Text>
-                <Text style={s.pageSub}>
-                  {shown.length} conversation{shown.length === 1 ? "" : "s"}
-                  {unreadTotal > 0 ? (
-                    <Text style={s.unreadHint}>
-                      {" · "}
-                      {unreadTotal} unread
-                    </Text>
-                  ) : null}
-                </Text>
-              </View>
-              <Pressable
-                style={s.composeBtn}
-                onPress={() => router.push("/directory" as never)}
-                accessibilityLabel="New message"
-              >
-                <Ionicons name="create-outline" size={18} color="#fff" />
-              </Pressable>
-            </View>
-
             <View style={s.searchWrap}>
               <Ionicons name="search" size={16} color={colors.muted3} style={s.searchIcon} />
               <TextInput
@@ -167,7 +150,7 @@ export default function Messages() {
                 return (
                   <Pressable
                     key={f.id}
-                    onPress={() => setFilter(f.id)}
+                    onPress={() => { haptic("selection"); setFilter(f.id); }}
                     style={[s.filterChip, on && s.filterChipOn]}
                   >
                     <Text style={[s.filterText, on && s.filterTextOn]}>
@@ -193,7 +176,7 @@ export default function Messages() {
           <ConvRow
             conv={item}
             index={index}
-            onPress={() => router.push(`/chat/${item.id}` as never)}
+            onPress={() => { haptic("selection"); router.push(`/chat/${item.id}` as never); }}
             onAvatarPress={() => {
               if (!item.peer.id) return;
               router.push(
@@ -251,16 +234,27 @@ export default function Messages() {
         ItemSeparatorComponent={() => <View style={s.sep} />}
       />
 
-      <GlassTopBar scrollY={scrollY} barHeight={52}>
-        <Text style={s.navTitle}>Messages</Text>
-        {unreadTotal > 0 ? (
-          <View style={s.navBadge}>
-            <Text style={s.navBadgeText}>{unreadTotal > 99 ? "99+" : unreadTotal}</Text>
-          </View>
-        ) : (
-          <View style={{ width: 28 }} />
-        )}
-      </GlassTopBar>
+      <GlassHeader
+        title="Messages"
+        subtitle={
+          loading
+            ? "Loading…"
+            : `${shown.length} conversation${shown.length === 1 ? "" : "s"}${
+                unreadTotal > 0 ? ` · ${unreadTotal} unread` : ""
+              }`
+        }
+        back={false}
+        icon={ChatRoundDots}
+        tint="blue"
+        scrollY={scrollY}
+        actions={
+          <GlassHeaderAction
+            name="create-outline"
+            onPress={() => router.push("/directory" as never)}
+            label="New message"
+          />
+        }
+      />
     </View>
   );
 }
@@ -331,70 +325,11 @@ function ConvRow({
 
 const useStyles = createThemedStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
-  navTitle: {
-    color: c.text,
-    fontSize: 20,
-    fontWeight: "800" as const,
-    letterSpacing: -0.5,
-  },
-  navBadge: {
-    minWidth: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: c.blue,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    paddingHorizontal: 7,
-  },
-  navBadgeText: {
-    color: "#fff",
-    fontSize: 11,
-    fontWeight: "800" as const,
-  },
 
   listHeader: {
     paddingHorizontal: 14,
     paddingTop: 8,
     paddingBottom: 10,
-    backgroundColor: c.bg,
-  },
-  titleRow: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    marginBottom: 12,
-  },
-  pageTitle: {
-    fontSize: 26,
-    fontWeight: "900" as const,
-    color: c.text,
-    letterSpacing: -0.6,
-  },
-  pageSub: {
-    marginTop: 2,
-    fontSize: 12.5,
-    fontWeight: "500" as const,
-    color: c.muted,
-  },
-  unreadHint: {
-    fontWeight: "700" as const,
-    color: c.blue,
-  },
-  composeBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    backgroundColor: c.blue,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    ...Platform.select({
-      ios: {
-        shadowColor: c.blue,
-        shadowOpacity: 0.35,
-        shadowRadius: 8,
-        shadowOffset: { width: 0, height: 3 },
-      },
-      android: { elevation: 4 },
-    }),
   },
 
   searchWrap: {

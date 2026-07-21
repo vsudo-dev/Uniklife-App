@@ -5,18 +5,18 @@ import { useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Switch,
   Text,
   TextInput,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import { Stack, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
+import Buildings from "reicon-react-native/icons/Buildings";
+import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import { createBusiness } from "@/lib/business-profiles";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
@@ -39,6 +39,14 @@ export default function NewBusiness() {
   const [gst, setGst] = useState(false);
   const [published, setPublished] = useState(true);
   const [busy, setBusy] = useState(false);
+
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
+  const H = glassHeaderHeight(insets.top);
 
   async function submit() {
     if (!name.trim()) {
@@ -72,21 +80,22 @@ export default function NewBusiness() {
 
   return (
     <KeyboardAvoidingView
-      style={[s.page, { paddingTop: insets.top }]}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      style={s.page}
+      behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
     >
       <Stack.Screen options={{ headerShown: false }} />
-      <View style={s.topBar}>
-        <Pressable onPress={() => router.back()} style={s.iconBtn} hitSlop={10}>
-          <Ionicons name="close" size={24} color={colors.text} />
-        </Pressable>
-        <Text style={s.topTitle}>New business</Text>
-        <View style={{ width: 40 }} />
-      </View>
 
-      <ScrollView
+      <Animated.ScrollView
+        contentInsetAdjustmentBehavior="never"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: 16, paddingBottom: 40 + insets.bottom, gap: 14 }}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={{
+          padding: 16,
+          paddingTop: H + 16,
+          paddingBottom: 40 + insets.bottom,
+          gap: 14,
+        }}
       >
         <Text style={s.lead}>
           Create a business profile to list products, receive enquiries, and open your workspace.
@@ -131,7 +140,16 @@ export default function NewBusiness() {
             <Text style={s.submitText}>Create & open workspace</Text>
           )}
         </Pressable>
-      </ScrollView>
+      </Animated.ScrollView>
+
+      <GlassHeader
+        title="New Business"
+        subtitle="List products, take enquiries"
+        back
+        icon={Buildings}
+        tint="indigo"
+        scrollY={scrollY}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -175,29 +193,6 @@ function Field({
 
 const useStyles = createThemedStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
-  topBar: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-    backgroundColor: c.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c.border,
-  },
-  iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  topTitle: {
-    flex: 1,
-    textAlign: "center" as const,
-    fontSize: 16,
-    fontWeight: "800" as const,
-    color: c.text,
-  },
   lead: {
     fontSize: 14,
     fontWeight: "500" as const,
@@ -215,6 +210,7 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.border,
     backgroundColor: c.card,
     borderRadius: 14,
+    borderCurve: "continuous" as const,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
@@ -228,6 +224,7 @@ const useStyles = createThemedStyles((c) => ({
     gap: 12,
     padding: 14,
     borderRadius: 14,
+    borderCurve: "continuous" as const,
     backgroundColor: c.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
@@ -247,6 +244,7 @@ const useStyles = createThemedStyles((c) => ({
     marginTop: 8,
     backgroundColor: c.blue,
     borderRadius: 14,
+    borderCurve: "continuous" as const,
     paddingVertical: 15,
     alignItems: "center" as const,
     minHeight: 50,

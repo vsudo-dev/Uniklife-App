@@ -1,8 +1,14 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
-import { Stack, router, useLocalSearchParams } from "expo-router";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { colors } from "@/lib/theme";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from "react-native-reanimated";
+import Grid from "reicon-react-native/icons/Grid";
+import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { supabase } from "@/lib/supabase";
@@ -58,6 +64,14 @@ const config: Record<string, Config> = {
 export default function Feature() {
   const { colors } = useTheme();
   const s = useStyles();
+  const insets = useSafeAreaInsets();
+  const H = glassHeaderHeight(insets.top);
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
 
   const { feature } = useLocalSearchParams<{ feature: string }>();
   const isLearning = feature === "learning";
@@ -148,52 +162,65 @@ export default function Feature() {
   ) {
     return (
       <View style={s.page}>
-        <ActivityIndicator color={colors.blue} style={{ marginTop: 48 }} />
+        <ActivityIndicator color={colors.blue} style={{ marginTop: insets.top + 48 }} />
       </View>
     );
   }
 
+  const isAiHub = feature === "ai";
+
   return (
     <View style={s.page}>
-      <Stack.Screen
-        options={{
-          headerShown: true,
-          title: c.title,
-          headerStyle: { backgroundColor: colors.surface },
-          headerTintColor: colors.text,
+      <Animated.FlatList
+        contentInsetAdjustmentBehavior="never"
+        data={isAiHub || loading ? [] : rows}
+        keyExtractor={(x, i) => String(x.id || i)}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={{
+          paddingTop: H,
+          paddingBottom: Math.max(insets.bottom, 24) + 16,
         }}
+        ListHeaderComponent={
+          <View style={s.hero}>
+            <View style={s.icon}>
+              <Ionicons name={c.icon} color={colors.blue} size={28} />
+            </View>
+            <Text style={s.description}>{c.description}</Text>
+          </View>
+        }
+        ListEmptyComponent={
+          isAiHub ? (
+            <Empty title="How can Unik AI help?" />
+          ) : loading ? (
+            <ActivityIndicator color={colors.blue} />
+          ) : (
+            <Empty title={c.title} />
+          )
+        }
+        renderItem={({ item }) => (
+          <Pressable
+            style={s.item}
+            onPress={() => router.push(`/${feature}/${item.slug || item.id}` as never)}
+          >
+            <Text style={s.itemTitle}>
+              {String(item.name || item.title || item.question || "Untitled")}
+            </Text>
+            <Text numberOfLines={2} style={s.itemCopy}>
+              {String(item.description || item.category || item.city || "Open to view details")}
+            </Text>
+            <Ionicons name="chevron-forward" color={colors.muted} size={20} />
+          </Pressable>
+        )}
       />
-      <View style={s.hero}>
-        <View style={s.icon}>
-          <Ionicons name={c.icon} color={colors.blue} size={28} />
-        </View>
-        <Text style={s.description}>{c.description}</Text>
-      </View>
-      {feature === "ai" ? (
-        <Empty title="How can Unik AI help?" />
-      ) : loading ? (
-        <ActivityIndicator color={colors.blue} />
-      ) : (
-        <FlatList
-          data={rows}
-          keyExtractor={(x, i) => String(x.id || i)}
-          ListEmptyComponent={<Empty title={c.title} />}
-          renderItem={({ item }) => (
-            <Pressable
-              style={s.item}
-              onPress={() => router.push(`/${feature}/${item.slug || item.id}` as never)}
-            >
-              <Text style={s.itemTitle}>
-                {String(item.name || item.title || item.question || "Untitled")}
-              </Text>
-              <Text numberOfLines={2} style={s.itemCopy}>
-                {String(item.description || item.category || item.city || "Open to view details")}
-              </Text>
-              <Ionicons name="chevron-forward" color={colors.muted} size={20} />
-            </Pressable>
-          )}
-        />
-      )}
+      <GlassHeader
+        title="Browse"
+        subtitle={c.title}
+        back
+        icon={Grid}
+        tint="blue"
+        scrollY={scrollY}
+      />
     </View>
   );
 }

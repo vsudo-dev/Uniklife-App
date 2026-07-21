@@ -14,6 +14,16 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from "react-native-reanimated";
+import CalendarDays from "reicon-react-native/icons/CalendarDays";
+import {
+  GlassHeader,
+  GlassHeaderAction,
+  glassHeaderHeight,
+} from "@/components/glass-header";
 import {
   EVENTS,
   eventDateParts,
@@ -26,7 +36,6 @@ import {
   type UbEvent,
 } from "@/lib/events";
 import { useSession } from "@/providers/session-provider";
-import { colors } from "@/lib/theme";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
@@ -59,8 +68,16 @@ export default function EventsScreen() {
   const s = useStyles();
 
   const insets = useSafeAreaInsets();
+  const H = glassHeaderHeight(insets.top);
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
+
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
 
   const [events, setEvents] = useState<UbEvent[]>([]);
   const [rsvp, setRsvp] = useState<Record<string, EventRsvpStatus>>({});
@@ -144,38 +161,17 @@ export default function EventsScreen() {
   }
 
   return (
-    <View style={[s.page, { paddingTop: insets.top }]}>
-      {/* Header */}
-      <View style={s.header}>
-        <Pressable onPress={() => router.back()} hitSlop={10} style={s.backBtn}>
-          <Ionicons name="chevron-back" size={24} color={colors.text} />
-        </Pressable>
-        <View style={s.headerTitleWrap}>
-          <View style={s.headerIcon}>
-            <Ionicons name="calendar" size={18} color={EVENTS.solid} />
-          </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={s.headerTitle}>Events</Text>
-            <Text style={s.headerSub} numberOfLines={1}>
-              {SUBTITLE[filter]}
-            </Text>
-          </View>
-        </View>
-        <Pressable
-          onPress={() => router.push("/(tabs)/create" as never)}
-          style={s.hostBtn}
-        >
-          <Ionicons name="add" size={18} color="#fff" />
-          <Text style={s.hostBtnText}>Host</Text>
-        </Pressable>
-      </View>
-
+    <View style={s.page}>
       {loading ? (
-        <ActivityIndicator color={EVENTS.solid} style={{ marginTop: 48 }} />
+        <ActivityIndicator color={EVENTS.solid} style={{ marginTop: H + 48 }} />
       ) : (
-        <ScrollView
+        <Animated.ScrollView
+          contentInsetAdjustmentBehavior="never"
+          onScroll={onScroll}
+          scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
+            paddingTop: H,
             paddingBottom: 40 + insets.bottom,
             paddingHorizontal: 14,
           }}
@@ -184,6 +180,7 @@ export default function EventsScreen() {
               refreshing={refreshing}
               onRefresh={() => void refresh()}
               tintColor={EVENTS.solid}
+              progressViewOffset={H}
             />
           }
         >
@@ -293,8 +290,23 @@ export default function EventsScreen() {
               ))}
             </View>
           )}
-        </ScrollView>
+        </Animated.ScrollView>
       )}
+
+      <GlassHeader
+        title="Events"
+        subtitle={SUBTITLE[filter]}
+        icon={CalendarDays}
+        tint="emerald"
+        scrollY={scrollY}
+        actions={
+          <GlassHeaderAction
+            name="add"
+            label="Host an event"
+            onPress={() => router.push("/(tabs)/create" as never)}
+          />
+        }
+      />
     </View>
   );
 }
@@ -468,60 +480,6 @@ function EventRow({
 
 const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    gap: 6,
-    backgroundColor: colors.card,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitleWrap: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    minWidth: 0,
-  },
-  headerIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: EVENTS.soft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: colors.text,
-    letterSpacing: -0.3,
-  },
-  headerSub: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: colors.muted,
-    marginTop: 1,
-  },
-  hostBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: EVENTS.solid,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 999,
-  },
-  hostBtnText: { color: "#fff", fontWeight: "800", fontSize: 13 },
 
   searchBlock: { marginTop: 14, gap: 10 },
   search: {

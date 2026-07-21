@@ -2,20 +2,29 @@
  * Manage businesses — list + switcher + open workspace.
  */
 import { useCallback, useState } from "react";
+import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
-  Platform,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Buildings from "reicon-react-native/icons/Buildings";
 import { Avatar } from "@/components/avatar";
+import {
+  GlassHeader,
+  GlassHeaderAction,
+  glassHeaderHeight,
+} from "@/components/glass-header";
 import { BusinessSwitcher } from "@/components/business-switcher";
 import {
   getActiveBusinessId,
@@ -41,6 +50,14 @@ export default function BusinessesManage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
+  const H = glassHeaderHeight(insets.top);
+
   const load = useCallback(async () => {
     if (!myId) {
       setList([]);
@@ -65,25 +82,14 @@ export default function BusinessesManage() {
   );
 
   return (
-    <View style={[s.page, { paddingTop: insets.top }]}>
+    <View style={s.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
-      <View style={s.topBar}>
-        <Pressable onPress={() => router.back()} style={s.iconBtn} hitSlop={10}>
-          <Ionicons name="chevron-back" size={24} color={colors.text} />
-        </Pressable>
-        <Text style={s.topTitle}>Businesses</Text>
-        <Pressable
-          onPress={() => router.push("/businesses/new" as never)}
-          style={[s.iconBtn, s.addBtn]}
-          hitSlop={8}
-        >
-          <Ionicons name="add" size={22} color="#fff" />
-        </Pressable>
-      </View>
-
-      <ScrollView
-        contentContainerStyle={{ paddingBottom: 40 + insets.bottom }}
+      <Animated.ScrollView
+        contentInsetAdjustmentBehavior="never"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={{ paddingTop: H, paddingBottom: 40 + insets.bottom }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -93,6 +99,7 @@ export default function BusinessesManage() {
               setRefreshing(false);
             }}
             tintColor={colors.blue}
+            progressViewOffset={H}
           />
         }
       >
@@ -215,53 +222,38 @@ export default function BusinessesManage() {
             })}
           </View>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
+
+      <GlassHeader
+        title="Business Profiles"
+        subtitle="Switch, publish and manage"
+        back
+        icon={Buildings}
+        tint="blue"
+        scrollY={scrollY}
+        actions={
+          <GlassHeaderAction
+            name="add"
+            label="Create business"
+            onPress={() => router.push("/businesses/new" as never)}
+          />
+        }
+      />
     </View>
   );
 }
 
 const useStyles = createThemedStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
-  topBar: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-    backgroundColor: c.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c.border,
-  },
-  iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  addBtn: { backgroundColor: c.blue },
-  topTitle: {
-    flex: 1,
-    textAlign: "center" as const,
-    fontSize: 16,
-    fontWeight: "800" as const,
-    color: c.text,
-  },
   hero: {
     margin: 14,
     padding: 18,
     borderRadius: 22,
+    borderCurve: "continuous" as const,
     backgroundColor: c.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#1D4ED8",
-        shadowOpacity: 0.08,
-        shadowRadius: 16,
-        shadowOffset: { width: 0, height: 6 },
-      },
-      android: { elevation: 3 },
-    }),
+    boxShadow: shadow(0, 6, 16, "#1D4ED8", 0.08),
   },
   heroTitle: {
     fontSize: 22,
@@ -287,15 +279,7 @@ const useStyles = createThemedStyles((c) => ({
   cardActive: {
     borderColor: c.blue + "66",
     backgroundColor: c.card,
-    ...Platform.select({
-      ios: {
-        shadowColor: c.blue,
-        shadowOpacity: 0.14,
-        shadowRadius: 14,
-        shadowOffset: { width: 0, height: 4 },
-      },
-      android: { elevation: 3 },
-    }),
+    boxShadow: shadow(0, 4, 14, c.blue, 0.14),
   },
   cardMain: {
     flexDirection: "row" as const,

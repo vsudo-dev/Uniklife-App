@@ -4,7 +4,6 @@ import {
   KeyboardAvoidingView,
   Linking,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -25,7 +24,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
 import { PostCard } from "@/components/post-card";
-import { GlassTopBar, glassTopBarHeight } from "@/components/glass-top-bar";
+import {
+  GlassHeader,
+  GlassHeaderAction,
+  glassHeaderHeight,
+} from "@/components/glass-header";
+import User from "reicon-react-native/icons/User";
 import { useSession } from "@/providers/session-provider";
 import {
   computeProfileMetrics,
@@ -73,7 +77,7 @@ export default function Profile() {
 
   const insets = useSafeAreaInsets();
   const scrollY = useSharedValue(0);
-  const headerH = glassTopBarHeight(insets.top, 52);
+  const headerH = glassHeaderHeight(insets.top);
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
 
@@ -472,12 +476,20 @@ export default function Profile() {
         )}
       </Animated.ScrollView>
 
-      <GlassTopBar scrollY={scrollY} barHeight={52}>
-        <Text style={s.navTitle}>Profile</Text>
-        <Pressable onPress={() => router.push("/settings")} hitSlop={10} style={s.iconBtn}>
-          <Ionicons name="settings-outline" size={22} color={colors.text} />
-        </Pressable>
-      </GlassTopBar>
+      <GlassHeader
+        title="Profile"
+        back={false}
+        icon={User}
+        tint="indigo"
+        scrollY={scrollY}
+        actions={
+          <GlassHeaderAction
+            name="settings-outline"
+            onPress={() => router.push("/settings")}
+            label="Settings"
+          />
+        }
+      />
 
       {profile && userId ? (
         <EditProfileModal
@@ -1133,7 +1145,7 @@ function EditProfileModal({
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <KeyboardAvoidingView
         style={s.editRoot}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
       >
         <View style={s.editTop}>
           <Pressable onPress={onClose} hitSlop={10}>
@@ -1146,7 +1158,7 @@ function EditProfileModal({
             </Text>
           </Pressable>
         </View>
-        <ScrollView contentContainerStyle={s.editBody} keyboardShouldPersistTaps="handled">
+        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.editBody} keyboardShouldPersistTaps="handled">
           <Text style={s.editSub}>Personal details shown on your public profile</Text>
 
           <Field label="Full name">
@@ -1328,20 +1340,6 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
-  navTitle: {
-    color: colors.text,
-    fontSize: 20,
-    fontWeight: "800",
-    letterSpacing: -0.5,
-  },
-  iconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(128,128,128,0.08)",
-  },
 
   heroCard: {
     backgroundColor: colors.card,
