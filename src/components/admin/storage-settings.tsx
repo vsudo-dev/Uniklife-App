@@ -53,6 +53,7 @@ type Config = {
   r2_secret_access_key: string;
   r2_bucket: string;
   r2_public_base_url: string;
+  r2_private_bucket: string;
   bunny_storage_zone: string;
   bunny_access_key: string;
   bunny_hostname: string;
@@ -69,6 +70,7 @@ const EMPTY: Config = {
   r2_secret_access_key: "",
   r2_bucket: "",
   r2_public_base_url: "",
+  r2_private_bucket: "",
   bunny_storage_zone: "",
   bunny_access_key: "",
   bunny_hostname: "storage.bunnycdn.com",
@@ -91,6 +93,7 @@ function normalizeConfig(raw: Record<string, unknown> | null | undefined): Confi
     r2_secret_access_key: String(r.r2_secret_access_key ?? ""),
     r2_bucket: String(r.r2_bucket ?? ""),
     r2_public_base_url: String(r.r2_public_base_url ?? ""),
+    r2_private_bucket: String(r.r2_private_bucket ?? ""),
     bunny_storage_zone: String(r.bunny_storage_zone ?? ""),
     bunny_access_key: String(r.bunny_access_key ?? ""),
     bunny_hostname: String(r.bunny_hostname || "storage.bunnycdn.com"),
@@ -116,6 +119,11 @@ function r2Ready(c: Config) {
 
 function bunnyReady(c: Config) {
   return !!(c.bunny_storage_zone.trim() && isSet(c.bunny_access_key) && c.bunny_pull_zone_url.trim());
+}
+
+/** Private Locker storage needs the R2 credentials AND a dedicated private bucket. */
+function privateReady(c: Config) {
+  return !!(c.r2_account_id.trim() && isSet(c.r2_access_key_id) && isSet(c.r2_secret_access_key) && c.r2_private_bucket.trim());
 }
 
 function providerReady(c: Config, p: Provider) {
@@ -345,7 +353,14 @@ export function StorageSection() {
       <Panel
         title="Cloudflare R2"
         sub="S3-compatible object storage with your own CDN or r2.dev public URL"
-        action={<StatusPill ok={r2Ok} okLabel="Configured" badLabel="Incomplete" />}
+        action={
+          <div className="flex items-center gap-1.5">
+            <StatusPill ok={r2Ok} okLabel="Public: on" badLabel="Public: incomplete" />
+            <Pill tone={privateReady(cfg) ? "success" : "muted"}>
+              {privateReady(cfg) ? "Locker: on" : "Locker: off"}
+            </Pill>
+          </div>
+        }
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <Field
@@ -384,6 +399,15 @@ export function StorageSection() {
             onChange={(v) => set("r2_public_base_url", v)}
             placeholder="https://cdn.yoursite.com"
             hint="Custom domain or https://&lt;id&gt;.r2.dev — no trailing slash"
+            className="sm:col-span-2"
+            disabled={!ready}
+          />
+          <Field
+            label="Private bucket (Locker)"
+            value={cfg.r2_private_bucket}
+            onChange={(v) => set("r2_private_bucket", v)}
+            placeholder="unikbiz-media-private"
+            hint="Separate bucket with NO public access — PIN-gated Locker files. Served via short-lived signed links, so it has no base URL. Leave blank to keep Locker files on Supabase."
             className="sm:col-span-2"
             disabled={!ready}
           />

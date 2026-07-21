@@ -677,6 +677,7 @@ Deno.serve(async (req) => {
 
     const stringFields = [
       "r2_account_id", "r2_access_key_id", "r2_secret_access_key", "r2_bucket", "r2_public_base_url",
+      "r2_private_bucket",
       "bunny_storage_zone", "bunny_access_key", "bunny_hostname", "bunny_pull_zone_url",
     ];
     for (const f of stringFields) {
