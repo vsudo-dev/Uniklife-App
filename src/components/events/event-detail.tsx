@@ -264,8 +264,10 @@ export function EventDetail({
         </div>
 
         <div className="space-y-4 p-4 sm:p-5">
-          {/* Title row */}
-          <div className="flex min-w-0 items-start gap-3">
+          {/* Title row — relative+z so the -mt-10 date badge paints ABOVE the
+             cover's opaque `from-card` gradient (the cover div is positioned,
+             so without this it would cover the pulled-up badge's top). */}
+          <div className="relative z-10 flex min-w-0 items-start gap-3">
             {event.logoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -274,7 +276,7 @@ export function EventDetail({
                 className="-mt-10 size-14 shrink-0 rounded-[14px] object-cover shadow-soft ring-2 ring-card sm:size-16"
               />
             ) : (
-              <span className="-mt-10 flex size-14 shrink-0 flex-col items-center justify-center rounded-[14px] bg-events/10 text-events shadow-soft ring-2 ring-card sm:size-16">
+              <span className="-mt-10 flex size-14 shrink-0 flex-col items-center justify-center rounded-[14px] bg-[color-mix(in_srgb,var(--color-events)_12%,var(--color-card))] text-events shadow-soft ring-2 ring-card sm:size-16">
                 <span className="text-lg font-extrabold tabular-nums leading-none">
                   {dateParts.day}
                 </span>
@@ -282,7 +284,7 @@ export function EventDetail({
                   {dateParts.month}
                 </span>
                 {dateParts.year ? (
-                  <span className="mt-0.5 text-[9px] font-semibold tabular-nums text-events/70">
+                  <span className="mt-0.5 text-[9px] font-semibold tabular-nums text-events">
                     {dateParts.year}
                   </span>
                 ) : null}
