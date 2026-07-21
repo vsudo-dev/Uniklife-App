@@ -182,8 +182,8 @@ export function BusinessSidebar({
                 </p>
               </div>
             </div>
-            <div className="mt-2.5">
-              <BusinessSwitcher />
+            <div className="mt-1 border-t border-line/70 pt-1">
+              <BusinessSwitcher trigger="link" />
             </div>
           </div>
         </div>

@@ -875,6 +875,12 @@ html.ub-standalone .ub-bottom-nav {
   display: flex;
   align-items: flex-end;
   gap: 0.65rem;
+}
+.ub-biz-card-avatar {
+  /* Only the logo pokes up over the cover photo — the negative margin lives
+     here, not on the row, so the business name never overlaps the image
+     underneath it (it previously did, making the name unreadable against
+     busy cover photos). */
   margin-top: -1.45rem;
 }
 .ub-biz-chips {

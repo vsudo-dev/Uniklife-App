@@ -20,10 +20,18 @@ export function BusinessSwitcher({
   className,
   /** When true, selecting a business only switches active id (stays on manage page). */
   stayOnManage = false,
+  /**
+   * "full" (default) renders the usual avatar + name + role/plan trigger.
+   * "link" renders a compact text button instead — for placements that
+   * already show that identity elsewhere (e.g. the workspace sidebar's own
+   * business header), so the current business isn't repeated twice in a row.
+   */
+  trigger = "full",
 }: {
   compact?: boolean;
   className?: string;
   stayOnManage?: boolean;
+  trigger?: "full" | "link";
 }) {
   const router = useRouter();
   const authUser = useStore((s) => s.authUser);
@@ -112,48 +120,62 @@ export function BusinessSwitcher({
 
   return (
     <div className={cn("relative", className)}>
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className={cn(
-          "flex min-h-9 w-full items-center gap-2 rounded-[12px] border border-line bg-card px-2.5 py-2 text-left transition hover:border-line-strong",
-          compact && "justify-center px-2",
-        )}
-        aria-expanded={open}
-        aria-haspopup="listbox"
-      >
-        {current ? (
-          <>
-            <Avatar
-              name={current.name || "Business"}
-              src={current.logoUrl || undefined}
-              size={compact ? 28 : 32}
-              shape="squircle"
-            />
-            {!compact && (
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[12px] font-bold tracking-tight">
-                  {current.name || "Business"}
+      {trigger === "link" ? (
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          className="flex w-full items-center justify-center gap-1 rounded-[10px] py-1.5 text-[11px] font-bold text-ink-3 transition hover:bg-card-2 hover:text-ink"
+          aria-expanded={open}
+          aria-haspopup="listbox"
+        >
+          {list.length > 1 ? "Switch business" : "Manage businesses"}
+          <ChevronDown className="size-3 shrink-0" />
+        </button>
+      ) : (
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          className={cn(
+            "flex min-h-9 w-full items-center gap-2 rounded-[12px] border border-line bg-card px-2.5 py-2 text-left transition hover:border-line-strong",
+            compact && "justify-center px-2",
+          )}
+          aria-expanded={open}
+          aria-haspopup="listbox"
+        >
+          {current ? (
+            <>
+              <Avatar
+                name={current.name || "Business"}
+                src={current.logoUrl || undefined}
+                size={compact ? 28 : 32}
+                shape="squircle"
+              />
+              {!compact && (
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[12px] font-bold tracking-tight">
+                    {current.name || "Business"}
+                  </span>
+                  <span className="block truncate text-[10px] text-ink-3">
+                    {roleLabel(current.role)} · {planLabel(current.planKey || "free")}
+                  </span>
                 </span>
-                <span className="block truncate text-[10px] text-ink-3">
-                  {roleLabel(current.role)} · {planLabel(current.planKey || "free")}
+              )}
+            </>
+          ) : (
+            <>
+              <Building2 className="size-4 text-ink-3" />
+              {!compact && (
+                <span className="text-[12px] font-semibold text-ink-2">
+                  {list.length ? "Select business" : "No businesses yet"}
                 </span>
-              </span>
-            )}
-          </>
-        ) : (
-          <>
-            <Building2 className="size-4 text-ink-3" />
-            {!compact && (
-              <span className="text-[12px] font-semibold text-ink-2">
-                {list.length ? "Select business" : "No businesses yet"}
-              </span>
-            )}
-          </>
-        )}
-        {!compact && <ChevronDown className="size-3.5 shrink-0 text-ink-3" />}
-      </button>
+              )}
+            </>
+          )}
+          {!compact && <ChevronDown className="size-3.5 shrink-0 text-ink-3" />}
+        </button>
+      )}
 
       {open && pos && typeof document !== "undefined" &&
         createPortal(
