@@ -230,7 +230,7 @@ export function LearningScreen() {
     <div className="ub-lms space-y-5 sm:space-y-6">
       {/* ── Sticky TagMango-style subnav ─────────────────────────── */}
       <div className="ub-lms-subnav sticky top-[calc(var(--topbar-h,3.5rem)+0.25rem)] z-20 -mx-1 px-1">
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line/80 bg-card/90 px-3 py-2.5 shadow-soft backdrop-blur-xl sm:px-4">
+        <div className="flex flex-col gap-2.5 rounded-2xl border border-line/80 bg-card/90 px-3 py-2.5 shadow-soft backdrop-blur-xl sm:flex-row sm:flex-wrap sm:items-center sm:gap-3 sm:px-4">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-learn/12 text-learn">
               <GraduationCap className="size-5" />
@@ -246,7 +246,7 @@ export function LearningScreen() {
           </div>
 
           <nav
-            className="flex flex-1 justify-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="-mx-1 flex w-full justify-start gap-1 overflow-x-auto px-1 sm:mx-0 sm:w-auto sm:flex-1 sm:justify-center sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             aria-label="Learning sections"
           >
             {(
@@ -283,7 +283,7 @@ export function LearningScreen() {
             ))}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="hidden shrink-0 items-center gap-2 sm:flex">
             <div className="hidden items-center gap-1.5 rounded-full border border-learn/20 bg-learn/[0.06] px-2.5 py-1 text-[11px] font-bold text-learn sm:inline-flex">
               <Flame className="size-3.5 text-learn" />
               {shown.streak}d
