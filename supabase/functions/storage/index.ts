@@ -90,6 +90,52 @@ function r2Ready(cfg: Record<string, unknown>): boolean {
   );
 }
 
+/* Private R2 is ready only when the S3 credentials exist AND a dedicated
+   private bucket (no public access) is configured. Until then, private
+   content stays on Supabase private storage. */
+function privateReady(cfg: Record<string, unknown>): boolean {
+  return Boolean(
+    cfg.r2_account_id && cfg.r2_access_key_id && cfg.r2_secret_access_key &&
+    cfg.r2_private_bucket,
+  );
+}
+
+function r2Client(cfg: Record<string, unknown>): AwsClient {
+  return new AwsClient({
+    accessKeyId: String(cfg.r2_access_key_id),
+    secretAccessKey: String(cfg.r2_secret_access_key),
+    region: "auto",
+    service: "s3",
+  });
+}
+
+function r2Endpoint(cfg: Record<string, unknown>, bucket: string, key: string): string {
+  return `https://${cfg.r2_account_id}.r2.cloudflarestorage.com/${bucket}/${encodeURI(key)}`;
+}
+
+/** PUT bytes to any R2 bucket (no public URL returned — caller keeps the key). */
+async function r2PutTo(cfg: Record<string, unknown>, bucket: string, key: string, body: ArrayBuffer, type: string) {
+  const res = await r2Client(cfg).fetch(r2Endpoint(cfg, bucket, key), {
+    method: "PUT",
+    body,
+    headers: { "content-type": type },
+  });
+  if (!res.ok) throw new Error(`R2 PUT ${res.status}: ${await res.text()}`);
+}
+
+async function r2DeleteFrom(cfg: Record<string, unknown>, bucket: string, key: string) {
+  const res = await r2Client(cfg).fetch(r2Endpoint(cfg, bucket, key), { method: "DELETE" });
+  if (!res.ok && res.status !== 404) throw new Error(`R2 DELETE ${res.status}: ${await res.text()}`);
+}
+
+/** Presigned GET URL for a private object — signature travels in the query
+    string (signQuery), valid for `expiresIn` seconds. */
+async function r2SignGet(cfg: Record<string, unknown>, bucket: string, key: string, expiresIn = 600): Promise<string> {
+  const url = `${r2Endpoint(cfg, bucket, key)}?X-Amz-Expires=${expiresIn}`;
+  const signed = await r2Client(cfg).sign(url, { method: "GET", aws: { signQuery: true } });
+  return signed.url;
+}
+
 function bunnyReady(cfg: Record<string, unknown>): boolean {
   return Boolean(cfg.bunny_storage_zone && cfg.bunny_access_key && cfg.bunny_pull_zone_url);
 }
@@ -231,6 +277,41 @@ function resolveFromUrl(
   }
 
   return out;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Gate for reading/deleting a private Locker object. Mirrors the DB's
+    `locker_unlocked()`: the caller must own the business the file belongs to
+    AND hold an unexpired unlock session — so a signed URL is unmintable while
+    the locker is locked. The business is taken from the object key itself
+    (`{category}/{businessId}/…`, the same "path starts with businessId" gate
+    the Supabase storage policies use), which bounds access to buckets the
+    caller owns and also lets them clean up an orphaned just-uploaded object. */
+async function authorizePrivatePath(userId: string, storedPath: string): Promise<boolean> {
+  const key = storedPath.startsWith("r2:") ? storedPath.slice(3) : storedPath;
+  const businessId = key.split("/")[1] ?? "";
+  if (!UUID_RE.test(businessId)) return false;
+
+  const db = svc();
+
+  // Owner check (mirrors owns_business()).
+  const { data: biz } = await db
+    .from("businesses")
+    .select("owner_id")
+    .eq("id", businessId)
+    .maybeSingle();
+  if (!biz || (biz as { owner_id?: string }).owner_id !== userId) return false;
+
+  // Active unlock session (mirrors locker_unlocked()'s session requirement).
+  const { data: sess } = await db
+    .from("locker_sessions")
+    .select("unlocked_until")
+    .eq("business_id", businessId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  const until = (sess as { unlocked_until?: string } | null)?.unlocked_until;
+  return Boolean(until && new Date(until).getTime() > Date.now());
 }
 
 /** User may delete if they own the URL in DB, path includes their id, or staff. */
@@ -438,6 +519,24 @@ Deno.serve(async (req) => {
     const loaded = await loadConfig();
     if (!loaded.ok) return json({ error: loaded.error }, 500);
     const cfg = loaded.data;
+
+    // ---- Private upload (Locker) → private R2 bucket, no public URL --------
+    // Business-scoped key (locker files belong to the business, not one user).
+    // Returns just the key; the caller stores it as `r2:<key>` and reads it
+    // back through the authorized `sign-get` action. Falls back to Supabase
+    // (via the `fallback` flag) until a private bucket + keys are configured.
+    if (String(form.get("visibility") ?? "public") === "private") {
+      if (!privateReady(cfg)) return json({ error: "Private storage not configured", fallback: true }, 400);
+      const scope = sanitizeName(String(form.get("scope") ?? user.id));
+      const privKey = `${category}/${scope}/${crypto.randomUUID()}-${sanitizeName(file.name)}`;
+      try {
+        await r2PutTo(cfg, String(cfg.r2_private_bucket), privKey, buf, file.type || "application/octet-stream");
+        return json({ key: privKey, provider: "r2-private" });
+      } catch (e) {
+        return json({ error: `Upload failed: ${(e as Error).message}` }, 502);
+      }
+    }
+
     const provider = providerFor(cfg, kind);
     const key = `${category}/${user.id}/${crypto.randomUUID()}-${sanitizeName(file.name)}`;
 
@@ -475,6 +574,45 @@ Deno.serve(async (req) => {
     return json({ error: "Invalid JSON" }, 400);
   }
   const action = String(body.action ?? "");
+
+  // ---- Presigned GET for a private Locker object ---------------------------
+  if (action === "sign-get") {
+    const path = String(body.path ?? "");
+    if (!path.startsWith("r2:")) return json({ error: "Not an R2 private path" }, 400);
+    const expiresIn = Math.min(Math.max(Math.floor(Number(body.expiresIn ?? 600)) || 600, 30), 3600);
+    const loaded = await loadConfig();
+    if (!loaded.ok) return json({ error: loaded.error }, 500);
+    const cfg = loaded.data;
+    if (!privateReady(cfg)) return json({ error: "Private storage not configured" }, 400);
+    if (!(await authorizePrivatePath(user.id, path))) {
+      return json({ error: "Locker is locked or not authorized" }, 403);
+    }
+    try {
+      const url = await r2SignGet(cfg, String(cfg.r2_private_bucket), path.slice(3), expiresIn);
+      return json({ url });
+    } catch (e) {
+      return json({ error: `Sign failed: ${(e as Error).message}` }, 502);
+    }
+  }
+
+  // ---- Delete a private Locker object --------------------------------------
+  if (action === "delete-private") {
+    const path = String(body.path ?? "");
+    if (!path.startsWith("r2:")) return json({ error: "Not an R2 private path" }, 400);
+    const loaded = await loadConfig();
+    if (!loaded.ok) return json({ error: loaded.error }, 500);
+    const cfg = loaded.data;
+    if (!privateReady(cfg)) return json({ error: "Private storage not configured" }, 400);
+    if (!(await authorizePrivatePath(user.id, path))) {
+      return json({ error: "Locker is locked or not authorized" }, 403);
+    }
+    try {
+      await r2DeleteFrom(cfg, String(cfg.r2_private_bucket), path.slice(3));
+      return json({ ok: true });
+    } catch (e) {
+      return json({ error: `Delete failed: ${(e as Error).message}` }, 502);
+    }
+  }
 
   // ---- Delete media (authenticated users — own media / orphans) ------------
   if (action === "delete") {

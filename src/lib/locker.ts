@@ -183,18 +183,44 @@ export async function uploadLockerFile(
   const uid = auth.user?.id;
   if (!uid) return { ok: false, error: "Sign in first" };
 
+  // Try the private R2 gateway first. It returns a raw object key which we
+  // store prefixed with `r2:` so reads/deletes know to route through the
+  // gateway's authorized sign-get. If private R2 isn't configured (or errors),
+  // the gateway responds with `fallback` and we use the Supabase locker bucket.
+  let storedPath: string | null = null;
+  let r2Key: string | null = null;
+  try {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("kind", file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : "doc");
+    fd.append("category", "files");
+    fd.append("visibility", "private");
+    fd.append("scope", businessId); // business-scoped, not per-user
+    const { data, error } = await sb.functions.invoke<{ key?: string; error?: string }>("storage", { body: fd });
+    if (!error && data?.key) {
+      r2Key = data.key;
+      storedPath = `r2:${data.key}`;
+    }
+  } catch {
+    /* fall through to the Supabase locker bucket */
+  }
+
+  // Fallback: direct to the private Supabase `locker` bucket.
   // Path must start with the business id — the storage policies key off it.
-  const key = `${businessId}/${crypto.randomUUID()}-${safeName(file.name)}`;
-  const up = await sb.storage.from(LOCKER_BUCKET).upload(key, file, {
-    contentType: file.type || "application/octet-stream",
-    upsert: false,
-  });
-  if (up.error) return { ok: false, error: up.error.message };
+  if (!storedPath) {
+    const key = `${businessId}/${crypto.randomUUID()}-${safeName(file.name)}`;
+    const up = await sb.storage.from(LOCKER_BUCKET).upload(key, file, {
+      contentType: file.type || "application/octet-stream",
+      upsert: false,
+    });
+    if (up.error) return { ok: false, error: up.error.message };
+    storedPath = key;
+  }
 
   const { error } = await sb.from("locker_files").insert({
     business_id: businessId,
     name: file.name,
-    path: key,
+    path: storedPath,
     folder,
     mime: file.type || "",
     size_bytes: file.size,
@@ -202,7 +228,11 @@ export async function uploadLockerFile(
   });
   if (error) {
     // Don't leave an orphaned object behind if the metadata row is rejected.
-    await sb.storage.from(LOCKER_BUCKET).remove([key]);
+    if (r2Key) {
+      await sb.functions.invoke("storage", { body: { action: "delete-private", path: storedPath } });
+    } else {
+      await sb.storage.from(LOCKER_BUCKET).remove([storedPath]);
+    }
     return { ok: false, error: error.message };
   }
   return { ok: true };
@@ -216,6 +246,17 @@ export async function uploadLockerFile(
 export async function lockerFileUrl(path: string, expiresIn = 600): Promise<string | null> {
   const sb = supabase;
   if (!sb) return null;
+
+  // R2-private files carry an `r2:` marker — mint the presigned URL through the
+  // gateway, which re-checks the unlock session before signing.
+  if (path.startsWith("r2:")) {
+    const { data, error } = await sb.functions.invoke<{ url?: string; error?: string }>("storage", {
+      body: { action: "sign-get", path, expiresIn },
+    });
+    if (error || !data?.url) return null;
+    return data.url;
+  }
+
   const { data, error } = await sb.storage.from(LOCKER_BUCKET).createSignedUrl(path, expiresIn);
   if (error || !data?.signedUrl) return null;
   return data.signedUrl;
@@ -227,6 +268,17 @@ export async function deleteLockerFile(
 ): Promise<{ ok: boolean; error?: string }> {
   const sb = supabase;
   if (!sb) return { ok: false, error: "Offline" };
+
+  // Remove the object first for R2 (the gateway authorizes by the still-present
+  // unlock session), then drop the metadata row. For Supabase the order is
+  // immaterial — RLS lets the owner remove either way.
+  if (path.startsWith("r2:")) {
+    await sb.functions.invoke("storage", { body: { action: "delete-private", path } });
+    const { error } = await sb.from("locker_files").delete().eq("id", id);
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  }
+
   const { error } = await sb.from("locker_files").delete().eq("id", id);
   if (error) return { ok: false, error: error.message };
   await sb.storage.from(LOCKER_BUCKET).remove([path]);
