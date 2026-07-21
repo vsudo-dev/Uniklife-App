@@ -22,6 +22,20 @@ const SECRET_FIELDS = ["r2_secret_access_key", "r2_access_key_id", "bunny_access
 const KINDS = ["image", "gif", "video", "doc"] as const;
 type Kind = (typeof KINDS)[number];
 
+/* Top-level object "folders". Every platform file lands under one of these,
+   then a per-user subfolder: `{category}/{userId}/{uuid}-name.ext`. Callers may
+   pass an explicit `category` (chat → messages, LMS → lms); otherwise it is
+   derived from the media kind. */
+const CATEGORIES = ["images", "videos", "files", "messages", "lms"] as const;
+type Category = (typeof CATEGORIES)[number];
+
+function categoryFor(kind: Kind, explicit?: string): Category {
+  if (explicit && (CATEGORIES as readonly string[]).includes(explicit)) return explicit as Category;
+  if (kind === "video") return "videos";
+  if (kind === "doc") return "files";
+  return "images"; // image | gif
+}
+
 const SUPABASE_BUCKETS = [
   "post-media",
   "avatars",
@@ -69,9 +83,26 @@ function sanitizeName(name: string) {
   return name.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(-80) || "file";
 }
 
+function r2Ready(cfg: Record<string, unknown>): boolean {
+  return Boolean(
+    cfg.r2_account_id && cfg.r2_bucket && cfg.r2_public_base_url &&
+    cfg.r2_access_key_id && cfg.r2_secret_access_key,
+  );
+}
+
+function bunnyReady(cfg: Record<string, unknown>): boolean {
+  return Boolean(cfg.bunny_storage_zone && cfg.bunny_access_key && cfg.bunny_pull_zone_url);
+}
+
+/* Route by kind, but degrade gracefully: if a kind is routed to a provider
+   that isn't fully configured yet (e.g. R2 selected before the API keys are
+   pasted into admin), fall back to Supabase so uploads never break. Once the
+   provider is fully configured the very next upload flips to it automatically. */
 function providerFor(cfg: Record<string, unknown>, kind: Kind): "supabase" | "r2" | "bunny" {
   const v = String(cfg[`route_${kind}`] ?? "supabase");
-  return v === "r2" || v === "bunny" ? v : "supabase";
+  if (v === "r2") return r2Ready(cfg) ? "r2" : "supabase";
+  if (v === "bunny") return bunnyReady(cfg) ? "bunny" : "supabase";
+  return "supabase";
 }
 
 async function putR2(cfg: Record<string, unknown>, key: string, body: ArrayBuffer, type: string) {
@@ -400,14 +431,15 @@ Deno.serve(async (req) => {
     if (!(file instanceof File)) return json({ error: "`file` is required" }, 400);
     const kind = (String(form.get("kind") ?? "image") as Kind);
     if (!KINDS.includes(kind)) return json({ error: `Unknown kind "${kind}"` }, 400);
-    const service = sanitizeName(String(form.get("service") ?? "uploads"));
+    // `category` is the top-level folder, `user.id` the per-user subfolder.
+    const category = categoryFor(kind, String(form.get("category") ?? ""));
+    const buf = await file.arrayBuffer();
 
     const loaded = await loadConfig();
     if (!loaded.ok) return json({ error: loaded.error }, 500);
     const cfg = loaded.data;
     const provider = providerFor(cfg, kind);
-    const key = `${service}/${crypto.randomUUID()}-${sanitizeName(file.name)}`;
-    const buf = await file.arrayBuffer();
+    const key = `${category}/${user.id}/${crypto.randomUUID()}-${sanitizeName(file.name)}`;
 
     try {
       let url: string;

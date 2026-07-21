@@ -444,10 +444,32 @@ export async function uploadChatAudioUri(
   mimeType = "audio/m4a",
 ): Promise<{ url?: string; error?: string }> {
   if (!supabase) return { error: "Offline" };
+  const ext = mimeType.includes("webm") ? "webm" : "m4a";
+
+  // Gateway first — routes to R2/Bunny/Supabase per admin config (category messages).
+  try {
+    const fd = new FormData();
+    fd.append("file", {
+      uri: localUri,
+      name: `voice-${Date.now()}.${ext}`,
+      type: mimeType,
+    } as unknown as Blob);
+    fd.append("kind", "video");
+    fd.append("category", "messages");
+    fd.append("service", "chat-audio");
+    const { data, error } = await supabase.functions.invoke<{ url?: string; error?: string }>(
+      "storage",
+      { body: fd },
+    );
+    if (!error && data?.url) return { url: data.url };
+  } catch {
+    /* fall through to direct bucket upload */
+  }
+
+  // Fallback: direct to the public post-media bucket.
   try {
     const res = await fetch(localUri);
     const blob = await res.blob();
-    const ext = mimeType.includes("webm") ? "webm" : "m4a";
     const path = `chat-audio/${userId}/${Date.now()}.${ext}`;
     const { error } = await supabase.storage
       .from("post-media")

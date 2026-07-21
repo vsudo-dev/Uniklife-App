@@ -987,13 +987,39 @@ export async function fetchAdminLmsAnalytics(): Promise<AdminLmsAnalytics> {
   };
 }
 
-/** Upload file to course-content bucket; returns public URL. */
+/** Upload an LMS file (course cover, lesson video, resource); returns public URL.
+    Routes through the `storage` gateway (category `lms`) so it lands in R2 when
+    configured; falls back to the public course-content bucket otherwise. */
 export async function uploadCourseFile(
   userId: string,
   file: File,
   folder = "lessons",
 ): Promise<string | null> {
   if (!supabase) return null;
+
+  const kind = file.type.startsWith("image/")
+    ? "image"
+    : file.type.startsWith("video/")
+      ? "video"
+      : "doc";
+
+  // Gateway first — routes to R2/Bunny/Supabase per admin config.
+  try {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("kind", kind);
+    fd.append("category", "lms");
+    fd.append("service", folder);
+    const { data, error } = await supabase.functions.invoke<{ url?: string; error?: string }>(
+      "storage",
+      { body: fd },
+    );
+    if (!error && data?.url) return data.url;
+  } catch {
+    /* fall through to direct bucket upload */
+  }
+
+  // Fallback: direct to the public course-content bucket.
   const ext = file.name.split(".").pop() || "bin";
   const path = `${folder}/${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error } = await supabase.storage.from("course-content").upload(path, file, {

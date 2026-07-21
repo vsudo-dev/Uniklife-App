@@ -343,16 +343,36 @@ export function subscribePeerReadReceipts(
   return () => hardRemoveChannel(channel);
 }
 
-/** Upload a voice blob to storage; returns public URL. */
+/** Upload a voice blob to storage; returns public URL.
+    Routes through the `storage` gateway (category `messages`) so it lands in
+    R2 when configured; falls back to the post-media bucket if the gateway
+    call fails. */
 export async function uploadChatAudio(
   blob: Blob,
   userId: string,
 ): Promise<{ url?: string; error?: string }> {
   if (!supabase) return { error: "Offline" };
   const ext = blob.type.includes("mp4") || blob.type.includes("m4a") ? "m4a" : "webm";
+
+  // Gateway first — routes to R2/Bunny/Supabase per admin config.
+  try {
+    const fd = new FormData();
+    fd.append("file", new File([blob], `voice-${Date.now()}.${ext}`, { type: blob.type || "audio/webm" }));
+    fd.append("kind", "video");
+    fd.append("category", "messages");
+    fd.append("service", "chat-audio");
+    const { data, error } = await supabase.functions.invoke<{ url?: string; error?: string }>(
+      "storage",
+      { body: fd },
+    );
+    if (!error && data?.url) return { url: data.url };
+  } catch {
+    /* fall through to direct bucket upload */
+  }
+
+  // Fallback: direct to the public post-media bucket.
   const path = `chat-audio/${userId}/${Date.now()}.${ext}`;
   try {
-    // Prefer post-media bucket (already used by app); fall back to public
     const bucket = "post-media";
     const { error } = await supabase.storage
       .from(bucket)
