@@ -25,7 +25,11 @@ export function PersonCard({
   if (variant === "row") {
     return (
       <div className="flex items-center gap-2.5">
-        <Link href={href} className="rounded-full focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none">
+        <Link
+          href={href}
+          aria-label={`View ${person.name}'s profile`}
+          className="rounded-full focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+        >
           <Avatar name={person.name} src={person.avatarUrl} size={38} />
         </Link>
         <span className="min-w-0 flex-1">
@@ -45,7 +49,11 @@ export function PersonCard({
 
   return (
     <div className="card card-hover flex flex-col items-center p-4 text-center">
-      <Link href={href} className="rounded-full focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none">
+      <Link
+        href={href}
+        aria-label={`View ${person.name}'s profile`}
+        className="rounded-full focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+      >
         <Avatar name={person.name} src={person.avatarUrl} size={56} />
       </Link>
       <Link href={href} className="mt-2.5 flex items-center gap-1 text-[13px] font-bold transition hover:text-brand">

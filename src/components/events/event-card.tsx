@@ -42,7 +42,7 @@ function DateBadge({
       >
         {parts.day}
       </span>
-      <span className="mt-0.5 text-[9px] font-bold tracking-[0.06em] text-events/80 uppercase">
+      <span className="mt-0.5 text-[9px] font-bold tracking-[0.06em] text-events uppercase">
         {parts.month}
       </span>
     </span>

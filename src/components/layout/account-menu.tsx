@@ -130,6 +130,7 @@ export function AccountMenu() {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
+        aria-label={`Account menu — ${name}`}
         className={cn(
           "group flex items-center gap-1 rounded-full p-0.5 transition",
           "hover:bg-card-2 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none",

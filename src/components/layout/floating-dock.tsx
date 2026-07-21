@@ -50,6 +50,8 @@ export function FloatingDock() {
         "lg:right-5 lg:bottom-5",
       )}
       data-floating-dock
+      role="region"
+      aria-label="Chat and quick actions"
     >
       {/* Chats + inbox list (MessengerDock handles open/minimized windows) */}
       <MessengerDock embedded showLauncher={false} />

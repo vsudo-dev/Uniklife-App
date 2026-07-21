@@ -24,6 +24,7 @@ export const RAIL_HIDDEN_PREFIXES = [
   "/businesses",
   "/learning",
   "/course",
+  "/product",
 ] as const;
 
 /**
@@ -193,7 +194,7 @@ export function RightRail() {
               {l.label}
             </FastLink>
           ))}
-          <span className="w-full pt-1 text-[10px] text-ink-3/80">
+          <span className="w-full pt-1 text-[10px] text-ink-3">
             © {new Date().getFullYear()} Unikbiz · Built for Indian business
           </span>
         </nav>

@@ -89,8 +89,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
+  // Never disable pinch-zoom — WCAG 1.4.4 (AA). maximumScale:1 +
+  // userScalable:false locks out anyone who needs to zoom to read the page.
   viewportFit: "cover",
   /* Defaults; client syncThemeChrome() overrides to match data-theme */
   themeColor: [

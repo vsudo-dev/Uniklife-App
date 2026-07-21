@@ -21,7 +21,7 @@ export function AppContent({ children }: { children: React.ReactNode }) {
 
   // Business workspace is a full-viewport shell (own sidebar + header)
   if (businessMode) {
-    return <div className="min-h-0 w-full">{children}</div>;
+    return <main className="min-h-0 w-full">{children}</main>;
   }
 
   // Messages owns the full main column — no max-width, no card padding
@@ -29,7 +29,7 @@ export function AppContent({ children }: { children: React.ReactNode }) {
     pathname === "/messages" || pathname?.startsWith("/messages/");
 
   if (fullBleed) {
-    return <div className="min-h-0 w-full flex-1">{children}</div>;
+    return <main className="min-h-0 w-full flex-1">{children}</main>;
   }
 
   const wideManage =
@@ -44,14 +44,18 @@ export function AppContent({ children }: { children: React.ReactNode }) {
     pathname === "/course" ||
     pathname?.startsWith("/course/");
 
+  /* Product full view — gallery + buy box need a wide, rail-free stage. */
+  const wideProduct =
+    pathname === "/product" || pathname?.startsWith("/product/");
+
   return (
-    <div
+    <main
       className={cn(
         /* Phone: tighter app padding; tab bar clearance. Tablet/desktop unchanged. */
         "mx-auto w-full px-3 pt-3 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-4 sm:pt-5 sm:pb-28 lg:px-6 lg:pb-16",
         "max-md:transition-[padding] max-md:duration-200",
         hideRail
-          ? wideLms
+          ? wideLms || wideProduct
             ? "max-w-[1280px]"
             : wideManage
               ? "max-w-6xl"
@@ -77,6 +81,6 @@ export function AppContent({ children }: { children: React.ReactNode }) {
 
         {!hideRail && <RightRail />}
       </div>
-    </div>
+    </main>
   );
 }

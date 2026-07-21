@@ -252,11 +252,15 @@ function IndiaNetwork({
                   if (hasCard && interactive) onActiveChange?.(null);
                 }}
                 tabIndex={hasCard && interactive ? 0 : undefined}
+                // aria-label on a <g> is only reliably exposed once it has an
+                // ARIA role — decorative dots get aria-hidden instead of a
+                // label nothing can announce correctly.
                 role={hasCard && interactive ? "button" : undefined}
+                aria-hidden={hasCard && interactive ? undefined : true}
                 aria-label={
                   hasCard && interactive
                     ? `${c.name}: ${cardByHub.get(c.id)!.title}`
-                    : c.name
+                    : undefined
                 }
               >
                 {hasCard && interactive && (
