@@ -855,6 +855,145 @@ export async function fetchMyCertificates(userId: string): Promise<LmsCertificat
   });
 }
 
+/* ===================== admin: LMS engagement management ================== */
+
+export type AdminCourseStudent = {
+  userId: string;
+  name: string;
+  handle: string;
+  avatarUrl: string;
+  enrolledAt: string;
+  completed: number;
+  total: number;
+  pct: number;
+  hasCertificate: boolean;
+};
+
+/** Enrolled learners for a course + their progress + certificate status.
+    Reads cross-user rows the analytics board already relies on (admin RLS).
+    Profiles are fetched separately (no embed) to stay FK-agnostic. */
+export async function adminFetchCourseStudents(course: LmsCourse): Promise<AdminCourseStudent[]> {
+  if (!supabase) return [];
+  const courseId = course.id;
+  const lessonIds = course.modules.flatMap((m) => m.lessons.map((l) => l.id));
+  const total = lessonIds.length;
+
+  const { data: enr } = await supabase
+    .from("enrollments")
+    .select("user_id, enrolled_at")
+    .eq("course_id", courseId)
+    .order("enrolled_at", { ascending: false });
+  const enrollments = (enr ?? []) as Record<string, unknown>[];
+  const userIds = [...new Set(enrollments.map((e) => String(e.user_id)))];
+  if (userIds.length === 0) return [];
+
+  const [profRes, progRes, certRes] = await Promise.all([
+    supabase.from("profiles").select("id, name, handle, avatar_url").in("id", userIds),
+    lessonIds.length
+      ? supabase
+          .from("lesson_progress")
+          .select("user_id, lesson_id")
+          .in("user_id", userIds)
+          .in("lesson_id", lessonIds)
+      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+    supabase.from("certificates").select("user_id").eq("course_id", courseId).in("user_id", userIds),
+  ]);
+
+  const profById = new Map<string, Record<string, unknown>>();
+  for (const p of (profRes.data ?? []) as Record<string, unknown>[]) profById.set(String(p.id), p);
+  const doneByUser = new Map<string, number>();
+  for (const p of (progRes.data ?? []) as Record<string, unknown>[]) {
+    const uid = String(p.user_id);
+    doneByUser.set(uid, (doneByUser.get(uid) ?? 0) + 1);
+  }
+  const certUsers = new Set<string>();
+  for (const c of (certRes.data ?? []) as Record<string, unknown>[]) certUsers.add(String(c.user_id));
+
+  return enrollments.map((e) => {
+    const uid = String(e.user_id);
+    const prof = profById.get(uid) ?? {};
+    const completed = doneByUser.get(uid) ?? 0;
+    return {
+      userId: uid,
+      name: s(prof.name, "Member"),
+      handle: s(prof.handle),
+      avatarUrl: s(prof.avatar_url),
+      enrolledAt: s(e.enrolled_at),
+      completed,
+      total,
+      pct: total > 0 ? Math.round((completed / total) * 100) : 0,
+      hasCertificate: certUsers.has(uid),
+    };
+  });
+}
+
+export type AdminCourseCertificate = {
+  id: string;
+  userId: string;
+  name: string;
+  avatarUrl: string;
+  verifyCode: string;
+  issuedAt: string;
+};
+
+export async function adminFetchCourseCertificates(courseId: string): Promise<AdminCourseCertificate[]> {
+  if (!supabase) return [];
+  const { data } = await supabase
+    .from("certificates")
+    .select("id, user_id, verify_code, issued_at")
+    .eq("course_id", courseId)
+    .order("issued_at", { ascending: false });
+  const rows = (data ?? []) as Record<string, unknown>[];
+  const userIds = [...new Set(rows.map((r) => String(r.user_id)))];
+  const profById = new Map<string, Record<string, unknown>>();
+  if (userIds.length) {
+    const { data: profs } = await supabase
+      .from("profiles")
+      .select("id, name, avatar_url")
+      .in("id", userIds);
+    for (const p of (profs ?? []) as Record<string, unknown>[]) profById.set(String(p.id), p);
+  }
+  return rows.map((r) => {
+    const prof = profById.get(String(r.user_id)) ?? {};
+    return {
+      id: s(r.id),
+      userId: s(r.user_id),
+      name: s(prof.name, "Member"),
+      avatarUrl: s(prof.avatar_url),
+      verifyCode: s(r.verify_code),
+      issuedAt: s(r.issued_at),
+    };
+  });
+}
+
+/* Staff-gated writes go through the admin-ops edge function (service role). */
+async function adminOp(action: string, payload: Record<string, unknown>): Promise<boolean> {
+  if (!supabase) return false;
+  const { data, error } = await supabase.functions.invoke("admin-ops", {
+    body: { action, ...payload },
+  });
+  if (error) return false;
+  return (data as { ok?: boolean })?.ok === true;
+}
+
+export const adminDeleteCourseReview = (reviewId: string) =>
+  adminOp("lms_delete_review", { review_id: reviewId });
+export const adminRevokeCertificate = (certificateId: string) =>
+  adminOp("lms_revoke_certificate", { certificate_id: certificateId });
+export const adminIssueCertificate = (userId: string, courseId: string) =>
+  adminOp("lms_issue_certificate", { user_id: userId, course_id: courseId });
+export const adminRemoveEnrollment = (userId: string, courseId: string) =>
+  adminOp("lms_remove_enrollment", { user_id: userId, course_id: courseId });
+
+export async function adminFetchWishlistCounts(): Promise<Record<string, number>> {
+  if (!supabase) return {};
+  const { data, error } = await supabase.functions.invoke("admin-ops", {
+    body: { action: "lms_wishlist_counts" },
+  });
+  if (error) return {};
+  return (data as { counts?: Record<string, number> })?.counts ?? {};
+}
+
 export type LearningLeaderEntry = {
   userId: string;
   name: string;

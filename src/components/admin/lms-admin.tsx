@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ArrowLeft,
+  Award,
   BookOpen,
   Check,
   CloudUpload,
@@ -10,16 +11,20 @@ import {
   FilePlus,
   Flame,
   GraduationCap,
+  Heart,
   Loader2,
   Play,
   Plus,
+  Star,
   TrendingUp,
   Trash2,
   Trophy,
+  UserMinus,
   Users,
   Video,
 } from "lucide-react";
 import { btn } from "@/components/ui/button";
+import { Avatar } from "@/components/ui/avatar";
 import { Field, Modal } from "@/components/ui/modal";
 import { Switch } from "@/components/ui/switch";
 import { Tabs } from "@/components/ui/tabs";
@@ -30,6 +35,13 @@ import {
   addLesson,
   addLessonResource,
   addModule,
+  adminDeleteCourseReview,
+  adminFetchCourseCertificates,
+  adminFetchCourseStudents,
+  adminFetchWishlistCounts,
+  adminIssueCertificate,
+  adminRemoveEnrollment,
+  adminRevokeCertificate,
   createCourse,
   deleteCourse,
   deleteCourseResource,
@@ -40,11 +52,15 @@ import {
   fetchAdminLmsAnalytics,
   fetchAllCoursesAdmin,
   fetchCourseById,
+  fetchCourseReviews,
   updateCourse,
   updateLesson,
   updateModule,
   uploadCourseFile,
+  type AdminCourseCertificate,
+  type AdminCourseStudent,
   type AdminLmsAnalytics,
+  type CourseReview,
   type CourseStatus,
   type LessonType,
   type LmsCourse,
@@ -68,11 +84,13 @@ export function LmsAdmin() {
   const [newTitle, setNewTitle] = useState("");
   const [analytics, setAnalytics] = useState<AdminLmsAnalytics | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(true);
+  const [wishlistCounts, setWishlistCounts] = useState<Record<string, number>>({});
 
   const reload = useCallback(async () => {
     setLoading(true);
-    const rows = await fetchAllCoursesAdmin();
+    const [rows, wl] = await Promise.all([fetchAllCoursesAdmin(), adminFetchWishlistCounts()]);
     setCourses(rows);
+    setWishlistCounts(wl);
     setLoading(false);
   }, []);
 
@@ -197,7 +215,7 @@ export function LmsAdmin() {
                     </button>
                   </div>
                 ) : (
-                  <Table head={["Course", "Status", "Mentor", "Learners", "Level", "Price", ""]}>
+                  <Table head={["Course", "Status", "Mentor", "Learners", "Rating", "Saved", "Price", ""]}>
                     {courses.map((c) => (
                       <tr key={c.id} className="hover:bg-card-2/40">
                         <td className="px-4 py-2.5 font-semibold">{c.title}</td>
@@ -216,7 +234,27 @@ export function LmsAdmin() {
                         </td>
                         <td className="px-4 py-2.5 text-ink-2">{c.mentorName}</td>
                         <td className="px-4 py-2.5 tabular-nums text-ink-2">{c.learnerCount}</td>
-                        <td className="px-4 py-2.5 text-ink-2">{c.level}</td>
+                        <td className="px-4 py-2.5 tabular-nums text-ink-2">
+                          {c.reviewCount > 0 ? (
+                            <span className="inline-flex items-center gap-1">
+                              <Star className="size-3 fill-amber-400 text-amber-400" />
+                              {c.rating.toFixed(1)}
+                              <span className="text-ink-3">({c.reviewCount})</span>
+                            </span>
+                          ) : (
+                            <span className="text-ink-3">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 tabular-nums text-ink-2">
+                          {wishlistCounts[c.id] ? (
+                            <span className="inline-flex items-center gap-1">
+                              <Heart className="size-3 fill-rose-400 text-rose-400" />
+                              {wishlistCounts[c.id]}
+                            </span>
+                          ) : (
+                            <span className="text-ink-3">—</span>
+                          )}
+                        </td>
                         <td className="px-4 py-2.5">{c.isFree ? "Free" : `₹${c.price}`}</td>
                         <td className="px-4 py-2.5 text-right">
                           <button
@@ -662,6 +700,21 @@ function CourseEditor({
               />
             ),
           },
+          {
+            id: "students",
+            label: "Students",
+            content: <CourseStudentsPanel course={course} />,
+          },
+          {
+            id: "reviews",
+            label: "Reviews",
+            content: <CourseReviewsPanel course={course} />,
+          },
+          {
+            id: "certificates",
+            label: "Certificates",
+            content: <CourseCertificatesPanel course={course} />,
+          },
         ]}
       />
 
@@ -938,6 +991,241 @@ function CourseResourcesPanel({
           <p className="py-6 text-center text-sm text-ink-3">No course resources yet.</p>
         )}
       </div>
+    </div>
+  );
+}
+
+/* ── Admin engagement panels (mirror the learner features) ──────────────── */
+
+function AdminPanelSpinner() {
+  return (
+    <div className="flex justify-center py-10 text-ink-3">
+      <Loader2 className="size-6 animate-spin" />
+    </div>
+  );
+}
+
+function CourseStudentsPanel({ course }: { course: LmsCourse }) {
+  const [rows, setRows] = useState<AdminCourseStudent[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setRows(await adminFetchCourseStudents(course));
+    setLoading(false);
+  }, [course]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function issue(userId: string) {
+    const ok = await adminIssueCertificate(userId, course.id);
+    toast(ok ? "Certificate issued" : "Could not issue certificate", ok ? "success" : "danger");
+    if (ok) await load();
+  }
+  async function remove(userId: string, name: string) {
+    const ok = await confirmDialog({
+      title: `Remove ${name}?`,
+      description: "They lose access to this course. Their progress records remain.",
+      confirmLabel: "Remove enrollment",
+      tone: "danger",
+    });
+    if (!ok) return;
+    const done = await adminRemoveEnrollment(userId, course.id);
+    toast(done ? "Enrollment removed" : "Could not remove enrollment", done ? "info" : "danger");
+    if (done) await load();
+  }
+
+  if (loading) return <AdminPanelSpinner />;
+  const completed = rows.filter((r) => r.total > 0 && r.completed >= r.total).length;
+  const certified = rows.filter((r) => r.hasCertificate).length;
+  return (
+    <div className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Kpi label="Enrolled" value={String(rows.length)} icon={Users} tone="brand" />
+        <Kpi label="Completed" value={String(completed)} icon={Check} tone="success" />
+        <Kpi label="Certified" value={String(certified)} icon={Award} tone="warning" />
+      </div>
+      {rows.length === 0 ? (
+        <p className="py-8 text-center text-sm text-ink-3">No enrolled learners yet.</p>
+      ) : (
+        <div className="space-y-2">
+          {rows.map((r) => (
+            <div
+              key={r.userId}
+              className="flex items-center gap-3 rounded-xl border border-line bg-card px-3 py-2.5"
+            >
+              <Avatar name={r.name} src={r.avatarUrl} size={34} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13px] font-bold text-ink">
+                  {r.name}
+                  {r.hasCertificate && <Award className="ml-1 inline size-3.5 text-amber-500" />}
+                </p>
+                <p className="text-[11px] text-ink-3">
+                  {r.completed}/{r.total} lessons · {r.pct}%
+                </p>
+              </div>
+              <div className="hidden h-1.5 w-28 overflow-hidden rounded-full bg-line sm:block">
+                <div className="h-full rounded-full bg-learn" style={{ width: `${r.pct}%` }} />
+              </div>
+              {!r.hasCertificate && r.total > 0 && r.completed >= r.total && (
+                <button type="button" className={btn("soft", "sm")} onClick={() => void issue(r.userId)}>
+                  <Award className="size-3.5" /> Issue cert
+                </button>
+              )}
+              <button
+                type="button"
+                className={btn("ghost", "sm")}
+                onClick={() => void remove(r.userId, r.name)}
+                aria-label="Remove enrollment"
+              >
+                <UserMinus className="size-3.5 text-danger" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CourseReviewsPanel({ course }: { course: LmsCourse }) {
+  const [rows, setRows] = useState<CourseReview[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setRows(await fetchCourseReviews(course.id));
+    setLoading(false);
+  }, [course.id]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function remove(r: CourseReview) {
+    const ok = await confirmDialog({
+      title: "Remove this review?",
+      description: "This permanently deletes the learner's review.",
+      confirmLabel: "Remove review",
+      tone: "danger",
+    });
+    if (!ok) return;
+    const done = await adminDeleteCourseReview(r.id);
+    toast(done ? "Review removed" : "Could not remove review", done ? "info" : "danger");
+    if (done) await load();
+  }
+
+  if (loading) return <AdminPanelSpinner />;
+  const avg = rows.length
+    ? Math.round((rows.reduce((sum, r) => sum + r.rating, 0) / rows.length) * 10) / 10
+    : 0;
+  return (
+    <div className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Kpi label="Reviews" value={String(rows.length)} icon={Star} tone="warning" />
+        <Kpi label="Average rating" value={rows.length ? avg.toFixed(1) : "—"} icon={Star} tone="brand" />
+      </div>
+      {rows.length === 0 ? (
+        <p className="py-8 text-center text-sm text-ink-3">No reviews yet.</p>
+      ) : (
+        <div className="space-y-2">
+          {rows.map((r) => (
+            <div key={r.id} className="flex items-start gap-3 rounded-xl border border-line bg-card p-3">
+              <Avatar name={r.authorName} src={r.authorAvatarUrl} size={34} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <p className="truncate text-[13px] font-bold text-ink">{r.authorName}</p>
+                  <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-500">
+                    <Star className="size-3 fill-amber-400 text-amber-400" />
+                    {r.rating}
+                  </span>
+                </div>
+                {r.body ? (
+                  <p className="mt-0.5 whitespace-pre-wrap text-[12.5px] leading-relaxed text-ink-2">
+                    {r.body}
+                  </p>
+                ) : (
+                  <p className="mt-0.5 text-[12px] italic text-ink-3">No written feedback</p>
+                )}
+              </div>
+              <button
+                type="button"
+                className={btn("ghost", "sm")}
+                onClick={() => void remove(r)}
+                aria-label="Remove review"
+              >
+                <Trash2 className="size-3.5 text-danger" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CourseCertificatesPanel({ course }: { course: LmsCourse }) {
+  const [rows, setRows] = useState<AdminCourseCertificate[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setRows(await adminFetchCourseCertificates(course.id));
+    setLoading(false);
+  }, [course.id]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function revoke(c: AdminCourseCertificate) {
+    const ok = await confirmDialog({
+      title: `Revoke ${c.name}'s certificate?`,
+      description: `Certificate ${c.verifyCode} will be permanently removed.`,
+      confirmLabel: "Revoke certificate",
+      tone: "danger",
+    });
+    if (!ok) return;
+    const done = await adminRevokeCertificate(c.id);
+    toast(done ? "Certificate revoked" : "Could not revoke certificate", done ? "info" : "danger");
+    if (done) await load();
+  }
+
+  if (loading) return <AdminPanelSpinner />;
+  return (
+    <div className="space-y-3">
+      <Kpi label="Certificates issued" value={String(rows.length)} icon={Award} tone="warning" />
+      {rows.length === 0 ? (
+        <p className="py-8 text-center text-sm text-ink-3">
+          No certificates issued yet. Learners earn one at 100% completion; you can also issue
+          manually from the Students tab.
+        </p>
+      ) : (
+        <div className="space-y-2">
+          {rows.map((c) => (
+            <div
+              key={c.id}
+              className="flex items-center gap-3 rounded-xl border border-amber-200/60 bg-amber-50/40 px-3 py-2.5"
+            >
+              <Avatar name={c.name} src={c.avatarUrl} size={34} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13px] font-bold text-ink">{c.name}</p>
+                <p className="text-[11px] text-ink-3">
+                  {c.issuedAt ? new Date(c.issuedAt).toLocaleDateString() : ""} ·{" "}
+                  <span className="font-mono">{c.verifyCode}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                className={btn("ghost", "sm")}
+                onClick={() => void revoke(c)}
+                aria-label="Revoke certificate"
+              >
+                <Trash2 className="size-3.5 text-danger" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
