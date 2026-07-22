@@ -4,6 +4,7 @@
 --------------------------------------------------------------------------- */
 
 import { supabase } from "@/lib/supabase/client";
+import { maybeCompressImage } from "@/lib/image-compress";
 import { sanitizeHtml } from "@/lib/sanitize-html";
 
 export type CmsKind = "page" | "blog" | "help" | "legal" | "banner" | "email";
@@ -195,11 +196,13 @@ export async function deleteCmsDocument(id: string): Promise<{ error: string | n
 export async function uploadCmsImage(file: File): Promise<{ url: string | null; error: string | null }> {
   if (!supabase) return { url: null, error: "Supabase is not configured" };
   if (!file.type.startsWith("image/")) return { url: null, error: "Choose an image file" };
-  if (file.size > 4 * 1024 * 1024) return { url: null, error: "Keep images under 4 MB" };
+  // Compress to WebP first — a large photo usually shrinks well under the cap.
+  const out = await maybeCompressImage(file);
+  if (out.size > 4 * 1024 * 1024) return { url: null, error: "Keep images under 4 MB" };
 
   try {
     const fd = new FormData();
-    fd.append("file", file);
+    fd.append("file", out);
     fd.append("kind", "image");
     fd.append("service", "cms");
     const { data, error } = await supabase.functions.invoke("storage", { body: fd });
@@ -208,12 +211,12 @@ export async function uploadCmsImage(file: File): Promise<{ url: string | null; 
     /* fall through */
   }
 
-  const ext = (file.name.split(".").pop() || "jpg").toLowerCase().slice(0, 5);
+  const ext = out.type === "image/webp" ? "webp" : (file.name.split(".").pop() || "jpg").toLowerCase().slice(0, 5);
   const path = `cms/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await supabase.storage.from("post-media").upload(path, file, {
+  const { error } = await supabase.storage.from("post-media").upload(path, out, {
     cacheControl: "3600",
     upsert: false,
-    contentType: file.type || "image/jpeg",
+    contentType: out.type || "image/jpeg",
   });
   if (error) return { url: null, error: error.message };
   const { data } = supabase.storage.from("post-media").getPublicUrl(path);

@@ -1,6 +1,7 @@
 /* Upload profile/business photos via storage gateway or Supabase Storage. */
 
 import { supabase } from "@/lib/supabase/client";
+import { maybeCompressImage } from "@/lib/image-compress";
 import type { ImageSlot } from "./image-presets";
 
 const SERVICE: Record<ImageSlot, string> = {
@@ -21,11 +22,14 @@ export async function uploadProfileMedia(
   slot: ImageSlot,
   userId: string | null,
 ): Promise<{ url: string | null; error: string | null }> {
-  const file = new File([blob], `${slot}.jpg`, { type: blob.type || "image/jpeg" });
+  const raw = new File([blob], `${slot}.jpg`, { type: blob.type || "image/jpeg" });
+  // Compress to WebP (downscaled) — avatars/covers/logos never need full res.
+  const file = await maybeCompressImage(raw);
+  const ext = file.type === "image/webp" ? "webp" : "jpg";
 
   if (!supabase) {
     // Offline / demo — keep a blob URL for the session.
-    return { url: URL.createObjectURL(blob), error: null };
+    return { url: URL.createObjectURL(file), error: null };
   }
 
   // Prefer storage edge function (R2 / Bunny / Supabase per admin routing).
@@ -40,7 +44,7 @@ export async function uploadProfileMedia(
     /* fall through */
   }
 
-  const path = `${SERVICE[slot]}/${userId || "anon"}/${Date.now()}-${slot}.jpg`;
+  const path = `${SERVICE[slot]}/${userId || "anon"}/${Date.now()}-${slot}.${ext}`;
   const { error } = await supabase.storage.from("post-media").upload(path, file, {
     cacheControl: "3600",
     upsert: true,

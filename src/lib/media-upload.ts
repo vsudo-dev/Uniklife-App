@@ -1,6 +1,7 @@
 "use client";
 
 import { supabase } from "@/lib/supabase/client";
+import { maybeCompressImage } from "@/lib/image-compress";
 import type { PostMediaItem } from "@/lib/mock";
 
 function localId(prefix = "med"): string {
@@ -144,10 +145,14 @@ export async function uploadPostMediaDrafts(
 
   const uploaded: PostMediaItem[] = [];
   for (const d of drafts) {
+    // Compress images to WebP (downscaled) before upload. GIF/SVG/video/doc
+    // pass through untouched; a failure returns the original file.
+    const file = d.kind === "image" ? await maybeCompressImage(d.file) : d.file;
+
     // 1) Route through the `storage` gateway → R2 / Bunny / Supabase per admin config.
     try {
       const fd = new FormData();
-      fd.append("file", d.file);
+      fd.append("file", file);
       fd.append("kind", d.kind);
       fd.append("service", "posts");
       const { data, error } = await sb.functions.invoke("storage", { body: fd });
@@ -160,12 +165,12 @@ export async function uploadPostMediaDrafts(
     }
 
     // 2) Fallback: direct Supabase Storage upload.
-    const ext = extOf(d.file, d.kind);
+    const ext = file === d.file ? extOf(d.file, d.kind) : "webp";
     const path = `${userId}/${Date.now()}-${d.id}.${ext}`;
-    const { error } = await sb.storage.from("post-media").upload(path, d.file, {
+    const { error } = await sb.storage.from("post-media").upload(path, file, {
       cacheControl: "3600",
       upsert: false,
-      contentType: d.file.type || undefined,
+      contentType: file.type || undefined,
     });
     if (error) {
       // Keep local preview so the post still shows something.

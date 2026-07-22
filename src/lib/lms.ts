@@ -5,6 +5,7 @@
 
 import { supabase } from "@/lib/supabase/client";
 import { slugify } from "@/lib/entities";
+import { maybeCompressImage } from "@/lib/image-compress";
 
 export type VideoProvider = "youtube" | "vimeo" | "gdrive" | "mp4" | "url" | "upload";
 export type LessonType = "video" | "article" | "quiz" | "worksheet" | "assignment" | "certificate";
@@ -1370,10 +1371,13 @@ export async function uploadCourseFile(
       ? "video"
       : "doc";
 
+  // Compress image covers/thumbnails to WebP; videos/docs pass through.
+  const out = kind === "image" ? await maybeCompressImage(file) : file;
+
   // Gateway first — routes to R2/Bunny/Supabase per admin config.
   try {
     const fd = new FormData();
-    fd.append("file", file);
+    fd.append("file", out);
     fd.append("kind", kind);
     fd.append("category", "lms");
     fd.append("service", folder);
@@ -1387,9 +1391,9 @@ export async function uploadCourseFile(
   }
 
   // Fallback: direct to the public course-content bucket.
-  const ext = file.name.split(".").pop() || "bin";
+  const ext = out.type === "image/webp" ? "webp" : file.name.split(".").pop() || "bin";
   const path = `${folder}/${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await supabase.storage.from("course-content").upload(path, file, {
+  const { error } = await supabase.storage.from("course-content").upload(path, out, {
     cacheControl: "3600",
     upsert: false,
   });
