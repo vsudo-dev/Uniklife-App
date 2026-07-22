@@ -54,6 +54,7 @@ type Config = {
   r2_bucket: string;
   r2_public_base_url: string;
   r2_private_bucket: string;
+  r2_private_base_url: string;
   bunny_storage_zone: string;
   bunny_access_key: string;
   bunny_hostname: string;
@@ -71,6 +72,7 @@ const EMPTY: Config = {
   r2_bucket: "",
   r2_public_base_url: "",
   r2_private_bucket: "",
+  r2_private_base_url: "",
   bunny_storage_zone: "",
   bunny_access_key: "",
   bunny_hostname: "storage.bunnycdn.com",
@@ -94,6 +96,7 @@ function normalizeConfig(raw: Record<string, unknown> | null | undefined): Confi
     r2_bucket: String(r.r2_bucket ?? ""),
     r2_public_base_url: String(r.r2_public_base_url ?? ""),
     r2_private_bucket: String(r.r2_private_bucket ?? ""),
+    r2_private_base_url: String(r.r2_private_base_url ?? ""),
     bunny_storage_zone: String(r.bunny_storage_zone ?? ""),
     bunny_access_key: String(r.bunny_access_key ?? ""),
     bunny_hostname: String(r.bunny_hostname || "storage.bunnycdn.com"),
@@ -397,8 +400,8 @@ export function StorageSection() {
             label="Public base URL"
             value={cfg.r2_public_base_url}
             onChange={(v) => set("r2_public_base_url", v)}
-            placeholder="https://cdn.yoursite.com"
-            hint="Custom domain or https://&lt;id&gt;.r2.dev — no trailing slash"
+            placeholder="https://storage.unikbiz.com"
+            hint="Custom domain (e.g. storage.unikbiz.com) or https://&lt;id&gt;.r2.dev. https:// is added automatically if omitted; no trailing slash. This is what every public image/video URL is built from."
             className="sm:col-span-2"
             disabled={!ready}
           />
@@ -407,8 +410,15 @@ export function StorageSection() {
             value={cfg.r2_private_bucket}
             onChange={(v) => set("r2_private_bucket", v)}
             placeholder="unikbiz-media-private"
-            hint="Separate bucket with NO public access — PIN-gated Locker files. Served via short-lived signed links, so it has no base URL. Leave blank to keep Locker files on Supabase."
-            className="sm:col-span-2"
+            hint="Separate bucket with NO public access — PIN-gated Locker files. Leave blank to keep Locker files on Supabase."
+            disabled={!ready}
+          />
+          <Field
+            label="Private base URL"
+            value={cfg.r2_private_base_url}
+            onChange={(v) => set("r2_private_base_url", v)}
+            placeholder="https://private.unikbiz.com"
+            hint="Domain for the private bucket. Private files are still served via short-lived signed links; https:// is added automatically."
             disabled={!ready}
           />
         </div>

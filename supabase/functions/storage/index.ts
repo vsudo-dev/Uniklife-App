@@ -113,6 +113,16 @@ function r2Endpoint(cfg: Record<string, unknown>, bucket: string, key: string): 
   return `https://${cfg.r2_account_id}.r2.cloudflarestorage.com/${bucket}/${encodeURI(key)}`;
 }
 
+/** Make a configured base URL absolute + trailing-slash-free. A bare host typed
+    into admin ("storage.unikbiz.com") produced <img> src values that the browser
+    resolved RELATIVE to the page → broken images. Always emit "https://host". */
+function normalizeBaseUrl(v: unknown): string {
+  let out = String(v ?? "").trim().replace(/\/+$/, "");
+  if (!out) return "";
+  if (!/^https?:\/\//i.test(out)) out = `https://${out}`;
+  return out;
+}
+
 /** PUT bytes to any R2 bucket (no public URL returned — caller keeps the key). */
 async function r2PutTo(cfg: Record<string, unknown>, bucket: string, key: string, body: ArrayBuffer, type: string) {
   const res = await r2Client(cfg).fetch(r2Endpoint(cfg, bucket, key), {
@@ -161,7 +171,7 @@ async function putR2(cfg: Record<string, unknown>, key: string, body: ArrayBuffe
   const endpoint = `https://${cfg.r2_account_id}.r2.cloudflarestorage.com/${cfg.r2_bucket}/${key}`;
   const res = await aws.fetch(endpoint, { method: "PUT", body, headers: { "content-type": type } });
   if (!res.ok) throw new Error(`R2 ${res.status}: ${await res.text()}`);
-  return `${String(cfg.r2_public_base_url).replace(/\/+$/, "")}/${key}`;
+  return `${normalizeBaseUrl(cfg.r2_public_base_url)}/${key}`;
 }
 
 async function putBunny(cfg: Record<string, unknown>, key: string, body: ArrayBuffer, type: string) {
@@ -172,7 +182,7 @@ async function putBunny(cfg: Record<string, unknown>, key: string, body: ArrayBu
     body,
   });
   if (!res.ok) throw new Error(`Bunny ${res.status}: ${await res.text()}`);
-  return `${String(cfg.bunny_pull_zone_url).replace(/\/+$/, "")}/${key}`;
+  return `${normalizeBaseUrl(cfg.bunny_pull_zone_url)}/${key}`;
 }
 
 async function deleteR2(cfg: Record<string, unknown>, key: string) {
@@ -233,7 +243,7 @@ function resolveFromUrl(
     });
   }
 
-  const r2Base = String(cfg.r2_public_base_url || "").replace(/\/+$/, "");
+  const r2Base = normalizeBaseUrl(cfg.r2_public_base_url);
   if (r2Base) {
     try {
       const base = new URL(r2Base);
@@ -247,7 +257,7 @@ function resolveFromUrl(
     }
   }
 
-  const bunnyBase = String(cfg.bunny_pull_zone_url || "").replace(/\/+$/, "");
+  const bunnyBase = normalizeBaseUrl(cfg.bunny_pull_zone_url);
   if (bunnyBase) {
     try {
       const base = new URL(bunnyBase);
@@ -676,17 +686,24 @@ Deno.serve(async (req) => {
     const patch: Record<string, unknown> = { id: "default", updated_at: new Date().toISOString() };
 
     const stringFields = [
-      "r2_account_id", "r2_access_key_id", "r2_secret_access_key", "r2_bucket", "r2_public_base_url",
-      "r2_private_bucket",
+      "r2_account_id", "r2_access_key_id", "r2_secret_access_key", "r2_bucket",
+      "r2_public_base_url", "r2_private_base_url", "r2_private_bucket",
       "bunny_storage_zone", "bunny_access_key", "bunny_hostname", "bunny_pull_zone_url",
     ];
+    // These hold a URL base; a bare host must be promoted to https:// so it
+    // never lands in the DB (and then in <img src>) without a scheme.
+    const urlFields = new Set(["r2_public_base_url", "r2_private_base_url", "bunny_pull_zone_url"]);
     for (const f of stringFields) {
       const v = incoming[f];
       if (v === undefined) continue;
       if ((SECRET_FIELDS as readonly string[]).includes(f) && (v === MASK || v === "" || isMaskLike(String(v)))) {
         patch[f] = current[f] ?? null;
+      } else if (v === "") {
+        patch[f] = null;
+      } else if (urlFields.has(f)) {
+        patch[f] = normalizeBaseUrl(v);
       } else {
-        patch[f] = v === "" ? null : v;
+        patch[f] = String(v).trim();
       }
     }
     for (const k of KINDS) {
