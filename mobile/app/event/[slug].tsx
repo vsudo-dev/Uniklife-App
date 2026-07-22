@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
@@ -27,6 +27,7 @@ import {
 import { Avatar } from "@/components/avatar";
 import {
   EVENTS,
+  deleteEventRemote,
   eventDateParts,
   fetchEventAttendees,
   fetchEventByKey,
@@ -38,13 +39,33 @@ import {
   type EventRsvpStatus,
   type UbEvent,
 } from "@/lib/events";
+import { ensureDmConversation } from "@/lib/chat";
 import { useSession } from "@/providers/session-provider";
-import { colors } from "@/lib/theme";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
-import { toastError, toastInfo } from "@/lib/feedback";
+import { confirm, toastError, toastInfo, toastSuccess } from "@/lib/feedback";
 
-type Tab = "overview" | "people" | "gallery";
+type Tab = "overview" | "people" | "gallery" | "organizer";
+
+/** Build a Google Calendar "add event" link (opens Calendar app / web). */
+function googleCalendarUrl(event: UbEvent, place: string): string | null {
+  if (!event.startsAt) return null;
+  const start = new Date(event.startsAt);
+  if (Number.isNaN(start.getTime())) return null;
+  const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
+  const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const q = (k: string, v: string) => `${k}=${encodeURIComponent(v)}`;
+  return (
+    "https://www.google.com/calendar/render?" +
+    [
+      q("action", "TEMPLATE"),
+      q("text", event.title),
+      q("dates", `${stamp(start)}/${stamp(end)}`),
+      q("details", (event.about || "").slice(0, 400)),
+      q("location", place),
+    ].join("&")
+  );
+}
 
 export default function EventDetailScreen() {
   const { colors } = useTheme();
@@ -69,6 +90,7 @@ export default function EventDetailScreen() {
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<Tab>("overview");
   const [attendees, setAttendees] = useState<EventAttendee[]>([]);
+  // Slow page tick for the hero status chip + header headline.
   const [now, setNow] = useState(Date.now());
 
   const load = useCallback(async () => {
@@ -94,9 +116,8 @@ export default function EventDetailScreen() {
     void load();
   }, [load]);
 
-  // Live countdown tick
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30_000);
+    const t = setInterval(() => setNow(Date.now()), 20_000);
     return () => clearInterval(t);
   }, []);
 
@@ -115,7 +136,6 @@ export default function EventDetailScreen() {
       return;
     }
     setMyRsvp(next);
-    // Optimistic attendee count
     if (status === "going" || next === null || myRsvp === "going") {
       setEvent((prev) => {
         if (!prev) return prev;
@@ -144,6 +164,85 @@ export default function EventDetailScreen() {
     }
   }
 
+  async function addToCalendar() {
+    if (!event) return;
+    const place = event.mode === "Online" ? "Online event" : event.venue || event.city || "Venue TBA";
+    const url = googleCalendarUrl(event, place);
+    if (!url) {
+      toastInfo("No date set", "This event doesn’t have a start time yet.");
+      return;
+    }
+    try {
+      await Linking.openURL(url);
+    } catch {
+      toastError("Couldn’t open calendar");
+    }
+  }
+
+  async function contactOrganizer() {
+    if (!event) return;
+    if (!userId) {
+      toastInfo("Sign in required", "Sign in to message the organizer.");
+      return;
+    }
+    if (!event.hostId || !/^[0-9a-f-]{36}$/i.test(event.hostId)) {
+      toastInfo("Organizer unavailable", "This host can’t be messaged yet.");
+      return;
+    }
+    if (event.hostId === userId) {
+      router.push("/(tabs)/messages" as never);
+      return;
+    }
+    setBusy(true);
+    const res = await ensureDmConversation(event.hostId);
+    setBusy(false);
+    if (res.error || !res.conversationId) {
+      toastError("Couldn’t open chat", res.error);
+      return;
+    }
+    router.push(`/chat/${res.conversationId}` as never);
+  }
+
+  async function onDelete() {
+    if (!event) return;
+    const ok = await confirm({
+      title: "Delete your event?",
+      message: "This removes the event from the public list. Registrations will no longer apply.",
+      confirmLabel: "Delete event",
+      tone: "danger",
+    });
+    if (!ok) return;
+    setBusy(true);
+    const res = await deleteEventRemote(event.id);
+    setBusy(false);
+    if (res.error) {
+      toastError("Could not delete", res.error);
+      return;
+    }
+    toastSuccess("Event deleted");
+    if (router.canGoBack()) router.back();
+    else router.replace("/events" as never);
+  }
+
+  const cd = getEventCountdown(event?.startsAt, now);
+
+  const online = event?.mode === "Online";
+  const isHost = !!(userId && event?.hostId && userId === event.hostId);
+  const gallery = event?.gallery ?? [];
+
+  const tabs = useMemo(() => {
+    const list: { id: Tab; label: string }[] = [{ id: "overview", label: "Overview" }];
+    if (isHost) list.push({ id: "people", label: "People" });
+    if (gallery.length) list.push({ id: "gallery", label: "Gallery" });
+    list.push({ id: "organizer", label: "Organizer" });
+    return list;
+  }, [isHost, gallery.length]);
+
+  // Keep the active tab valid if the available set changes.
+  useEffect(() => {
+    if (!tabs.some((t) => t.id === tab)) setTab("overview");
+  }, [tabs, tab]);
+
   if (loading) {
     return (
       <View style={s.page}>
@@ -171,12 +270,10 @@ export default function EventDetailScreen() {
     );
   }
 
-  const online = event.mode === "Online";
   const place = online ? "Online event" : event.venue || event.city || "Venue TBA";
   const parts = eventDateParts(event);
-  const cd = getEventCountdown(event.startsAt, now);
-  const isHost = !!(userId && event.hostId && userId === event.hostId);
   const free = !event.price || /^free$/i.test(event.price);
+  const suspended = event.adminStatus === "suspended" || event.adminStatus === "rejected";
 
   return (
     <View style={s.page}>
@@ -185,7 +282,7 @@ export default function EventDetailScreen() {
         showsVerticalScrollIndicator={false}
         onScroll={onScroll}
         scrollEventThrottle={16}
-        contentContainerStyle={{ paddingTop: H, paddingBottom: 110 + insets.bottom }}
+        contentContainerStyle={{ paddingTop: H, paddingBottom: 120 + insets.bottom }}
       >
         {/* Hero */}
         <View style={s.hero}>
@@ -199,25 +296,34 @@ export default function EventDetailScreen() {
           <LinearGradient
             colors={
               event.coverUrl
-                ? ["rgba(8,20,30,0.15)", "rgba(8,20,30,0.88)"]
+                ? ["rgba(8,20,30,0.15)", "rgba(8,20,30,0.9)"]
                 : [EVENTS.solid, "#0E7490"]
             }
             style={StyleSheet.absoluteFill}
           />
           <View style={s.heroInner}>
             <View style={s.heroBadges}>
-              <View style={s.dateBadgeLg}>
-                <Text style={s.dateDayLg}>{parts.day}</Text>
-                <Text style={s.dateMonthLg}>{parts.month}</Text>
-              </View>
+              {event.logoUrl ? (
+                <Image source={{ uri: event.logoUrl }} style={s.heroLogo} contentFit="cover" />
+              ) : (
+                <View style={s.dateBadgeLg}>
+                  <Text style={s.dateDayLg}>{parts.day}</Text>
+                  <Text style={s.dateMonthLg}>{parts.month}</Text>
+                </View>
+              )}
               <View style={s.heroChipCol}>
+                {event.category ? (
+                  <View style={[s.chip, s.chipSolid]}>
+                    <Text style={[s.chipText, { color: EVENTS.text }]}>{event.category}</Text>
+                  </View>
+                ) : null}
                 {cd.status === "live" ? (
                   <View style={[s.chip, s.chipLive]}>
                     <Text style={s.chipText}>● Live now</Text>
                   </View>
                 ) : cd.status === "upcoming" ? (
                   <View style={s.chip}>
-                    <Text style={s.chipText}>{cd.label}</Text>
+                    <Text style={s.chipText}>{cd.label} left</Text>
                   </View>
                 ) : cd.status === "ended" ? (
                   <View style={s.chip}>
@@ -235,64 +341,116 @@ export default function EventDetailScreen() {
               </View>
             </View>
             <Text style={s.heroTitle}>{event.title}</Text>
+            <View style={s.heroHostRow}>
+              <Avatar name={event.host} size={20} />
+              <Text style={s.heroHost} numberOfLines={1}>
+                by <Text style={s.heroHostName}>{event.host}</Text>
+                {isHost ? " (you)" : ""}
+              </Text>
+              {event.hostId ? (
+                <Ionicons name="checkmark-circle" size={14} color="#fff" />
+              ) : null}
+            </View>
             <Text style={s.heroWhen}>{formatEventWhen(event)}</Text>
           </View>
         </View>
 
-        {/* Fact strip */}
-        <View style={s.facts}>
-          <Fact icon="location-outline" label={place} />
-          <Fact icon="people-outline" label={`${event.attendeeCount || 0} going`} />
-          <Fact icon="pricetag-outline" label={event.price || "Free"} />
-          {event.category ? <Fact icon="grid-outline" label={event.category} /> : null}
+        {/* Suspended / rejected banner */}
+        {suspended ? (
+          <View style={s.banner}>
+            <Ionicons name="alert-circle" size={18} color="#DC2626" />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={s.bannerTitle}>
+                {event.adminStatus === "rejected" ? "Rejected by platform" : "Suspended by platform"}
+              </Text>
+              <Text style={s.bannerBody}>
+                {event.adminNote ||
+                  "This event is hidden from public discovery while under review."}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+
+        {/* Live countdown grid */}
+        <View style={s.section}>
+          <CountdownBlock startsAt={event.startsAt} />
+        </View>
+
+        {/* Fact grid */}
+        <View style={s.factGrid}>
+          <Fact icon="calendar-outline" label="When" value={formatEventWhen(event)} />
+          <Fact
+            icon={online ? "globe-outline" : "location-outline"}
+            label={online ? "Format" : "Where"}
+            value={place}
+          />
+          <Fact
+            icon="people-outline"
+            label="Going"
+            value={`${event.attendees || "0"}${event.capacity ? ` / ${event.capacity}` : ""}`}
+          />
+          <Fact icon="pricetag-outline" label="Price" value={free ? "Free" : event.price} />
         </View>
 
         {/* RSVP actions */}
-        <View style={s.rsvpRow}>
-          <Pressable
-            style={[s.rsvpPrimary, myRsvp === "going" && s.rsvpPrimaryOn]}
-            onPress={() => void rsvp("going")}
-            disabled={busy}
-          >
-            <Ionicons
-              name={myRsvp === "going" ? "checkmark-circle" : "ticket-outline"}
-              size={18}
-              color="#fff"
-            />
-            <Text style={s.rsvpPrimaryText}>
-              {busy ? "Saving…" : myRsvp === "going" ? "Going" : free ? "RSVP free" : "I’m going"}
-            </Text>
-          </Pressable>
-          <Pressable
-            style={[s.rsvpSecondary, myRsvp === "interested" && s.rsvpSecondaryOn]}
-            onPress={() => void rsvp("interested")}
-            disabled={busy}
-          >
-            <Ionicons
-              name={myRsvp === "interested" ? "bookmark" : "bookmark-outline"}
-              size={18}
-              color={myRsvp === "interested" ? EVENTS.solid : colors.text}
-            />
-            <Text
-              style={[
-                s.rsvpSecondaryText,
-                myRsvp === "interested" && { color: EVENTS.solid },
-              ]}
-            >
-              Interested
-            </Text>
-          </Pressable>
-        </View>
+        {!suspended ? (
+          <View style={s.actionsWrap}>
+            <View style={s.rsvpRow}>
+              <Pressable
+                style={[s.rsvpPrimary, myRsvp === "going" && s.rsvpPrimaryOn]}
+                onPress={() => void rsvp("going")}
+                disabled={busy}
+              >
+                <Ionicons
+                  name={myRsvp === "going" ? "checkmark-circle" : "ticket-outline"}
+                  size={18}
+                  color="#fff"
+                />
+                <Text style={s.rsvpPrimaryText}>
+                  {busy ? "Saving…" : myRsvp === "going" ? "Going" : free ? "RSVP free" : "I’m going"}
+                </Text>
+              </Pressable>
+              <Pressable
+                style={[s.rsvpSecondary, myRsvp === "interested" && s.rsvpSecondaryOn]}
+                onPress={() => void rsvp("interested")}
+                disabled={busy}
+              >
+                <Ionicons
+                  name={myRsvp === "interested" ? "bookmark" : "bookmark-outline"}
+                  size={18}
+                  color={myRsvp === "interested" ? EVENTS.solid : colors.text}
+                />
+                <Text
+                  style={[
+                    s.rsvpSecondaryText,
+                    myRsvp === "interested" && { color: EVENTS.solid },
+                  ]}
+                >
+                  Interested
+                </Text>
+              </Pressable>
+            </View>
+
+            {/* Secondary actions */}
+            <View style={s.quickRow}>
+              <QuickAction icon="calendar" label="Calendar" onPress={() => void addToCalendar()} />
+              <QuickAction icon="chatbubble-outline" label="Contact" onPress={() => void contactOrganizer()} />
+              <QuickAction icon="share-outline" label="Share" onPress={() => void shareEvent()} />
+            </View>
+
+            {/* Host tools */}
+            {isHost ? (
+              <Pressable style={s.deleteBtn} onPress={() => void onDelete()} disabled={busy}>
+                <Ionicons name="trash-outline" size={16} color="#DC2626" />
+                <Text style={s.deleteText}>Delete event</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
 
         {/* Tabs */}
         <View style={s.tabs}>
-          {(
-            [
-              { id: "overview" as const, label: "Overview" },
-              { id: "people" as const, label: "People" },
-              { id: "gallery" as const, label: "Gallery" },
-            ] as const
-          ).map((t) => (
+          {tabs.map((t) => (
             <Pressable
               key={t.id}
               onPress={() => setTab(t.id)}
@@ -303,67 +461,15 @@ export default function EventDetailScreen() {
           ))}
         </View>
 
-        {tab === "overview" && (
+        {tab === "overview" ? (
+          <Overview event={event} isHost={isHost} online={online} place={place} />
+        ) : null}
+
+        {tab === "people" ? (
           <View style={s.panel}>
-            <Text style={s.panelTitle}>About</Text>
-            <Text style={s.panelBody}>
-              {event.about ||
-                "Join this Unikbiz event to meet operators, founders and partners in your industry."}
-            </Text>
-
-            <Text style={[s.panelTitle, { marginTop: 18 }]}>Host</Text>
-            <View style={s.hostRow}>
-              {event.logoUrl ? (
-                <Image source={{ uri: event.logoUrl }} style={s.hostLogo} contentFit="cover" />
-              ) : (
-                <Avatar name={event.host} size={48} />
-              )}
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={s.hostName}>{event.host}</Text>
-                <Text style={s.hostMeta}>
-                  {isHost ? "You are hosting" : "Event organizer"}
-                </Text>
-              </View>
-              {!isHost && (
-                <Pressable
-                  style={s.messageBtn}
-                  onPress={() => router.push("/(tabs)/messages" as never)}
-                >
-                  <Ionicons name="chatbubble-outline" size={16} color={EVENTS.solid} />
-                </Pressable>
-              )}
-            </View>
-
-            {event.sponsors.length > 0 ? (
-              <>
-                <Text style={[s.panelTitle, { marginTop: 18 }]}>Sponsors</Text>
-                {event.sponsors.map((p) => (
-                  <OrgRow key={p.name} name={p.name} tier={p.tier} blurb={p.blurb} logo={p.logoUrl} website={p.website} />
-                ))}
-              </>
-            ) : null}
-
-            {event.partners.length > 0 ? (
-              <>
-                <Text style={[s.panelTitle, { marginTop: 18 }]}>Partners</Text>
-                {event.partners.map((p) => (
-                  <OrgRow key={p.name} name={p.name} tier={p.tier} blurb={p.blurb} logo={p.logoUrl} website={p.website} />
-                ))}
-              </>
-            ) : null}
-          </View>
-        )}
-
-        {tab === "people" && (
-          <View style={s.panel}>
-            <Text style={s.panelTitle}>
-              {isHost ? "Attendees" : "Who’s going"}
-            </Text>
-            <Text style={s.panelSub}>
-              {event.attendeeCount || 0} registered
-              {isHost ? " · host view" : " · public count"}
-            </Text>
-            {isHost && attendees.length > 0 ? (
+            <Text style={s.panelTitle}>Attendees</Text>
+            <Text style={s.panelSub}>{event.attendeeCount || 0} registered · host view</Text>
+            {attendees.length > 0 ? (
               attendees.map((a) => (
                 <View key={a.userId} style={s.personRow}>
                   <Avatar name={a.name} uri={a.avatarUrl} size={40} />
@@ -396,34 +502,33 @@ export default function EventDetailScreen() {
               <View style={s.peopleEmpty}>
                 <Ionicons name="people-outline" size={28} color={colors.muted} />
                 <Text style={s.peopleEmptyText}>
-                  {isHost
-                    ? "No registrations yet — share the event to fill seats."
-                    : "RSVP to join the community at this event."}
+                  No registrations yet — share the event to fill seats.
                 </Text>
               </View>
             )}
           </View>
-        )}
+        ) : null}
 
-        {tab === "gallery" && (
+        {tab === "gallery" ? (
           <View style={s.panel}>
             <Text style={s.panelTitle}>Gallery</Text>
-            {event.gallery.length === 0 ? (
-              <Text style={s.panelBody}>No gallery images yet.</Text>
-            ) : (
-              <View style={s.galleryGrid}>
-                {event.gallery.map((g, i) => (
-                  <Image
-                    key={`${g.url}-${i}`}
-                    source={{ uri: g.url }}
-                    style={s.galleryImg}
-                    contentFit="cover"
-                  />
-                ))}
-              </View>
-            )}
+            <Text style={s.panelSub}>{gallery.length} photo{gallery.length === 1 ? "" : "s"} from the host</Text>
+            <View style={s.galleryGrid}>
+              {gallery.map((g, i) => (
+                <Image
+                  key={`${g.url}-${i}`}
+                  source={{ uri: g.url }}
+                  style={s.galleryImg}
+                  contentFit="cover"
+                />
+              ))}
+            </View>
           </View>
-        )}
+        ) : null}
+
+        {tab === "organizer" ? (
+          <Organizer event={event} isHost={isHost} online={online} onContact={() => void contactOrganizer()} />
+        ) : null}
       </Animated.ScrollView>
 
       <GlassHeader
@@ -442,77 +547,337 @@ export default function EventDetailScreen() {
       />
 
       {/* Sticky bottom RSVP */}
-      <View style={[s.stickyBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-        <View style={{ flex: 1 }}>
-          <Text style={s.stickyPrice}>{event.price || "Free"}</Text>
-          <Text style={s.stickyMeta} numberOfLines={1}>
-            {formatEventWhen(event)}
+      {!suspended ? (
+        <View style={[s.stickyBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.stickyPrice}>{free ? "Free" : event.price}</Text>
+            <Text style={s.stickyMeta} numberOfLines={1}>
+              {cd.status === "upcoming" ? `${cd.label} left · ` : cd.status === "live" ? "Live now · " : ""}
+              {formatEventWhen(event)}
+            </Text>
+          </View>
+          <Pressable
+            style={[s.stickyCta, myRsvp === "going" && s.stickyCtaOn]}
+            onPress={() => void rsvp("going")}
+            disabled={busy}
+          >
+            <Text style={s.stickyCtaText}>
+              {myRsvp === "going" ? "You’re going" : "RSVP"}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/* ── Live countdown grid (self-contained 1s tick) ─────────────────────────── */
+
+function CountdownBlock({ startsAt }: { startsAt?: string }) {
+  const s = useStyles();
+  const [tick, setTick] = useState(Date.now());
+  const cd = getEventCountdown(startsAt, tick);
+
+  useEffect(() => {
+    if (cd.status !== "upcoming") return;
+    const t = setInterval(() => setTick(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [cd.status]);
+
+  if (cd.status === "live") {
+    return (
+      <View style={[s.cdBar, s.cdLive]}>
+        <View style={s.cdLiveDot} />
+        <View style={{ minWidth: 0 }}>
+          <Text style={s.cdLiveEyebrow}>LIVE</Text>
+          <Text style={s.cdLiveText}>Happening now</Text>
+        </View>
+      </View>
+    );
+  }
+
+  if (cd.status === "ended" || cd.status === "tba") {
+    return (
+      <View style={s.cdBar}>
+        <Ionicons name="time-outline" size={18} color="#94A3B8" />
+        <View style={{ minWidth: 0 }}>
+          <Text style={s.cdMutedEyebrow}>COUNTDOWN</Text>
+          <Text style={s.cdMutedText}>
+            {cd.status === "ended" ? "This event has ended" : "Date to be announced"}
           </Text>
         </View>
-        <Pressable
-          style={[s.stickyCta, myRsvp === "going" && s.stickyCtaOn]}
-          onPress={() => void rsvp("going")}
-          disabled={busy}
-        >
-          <Text style={s.stickyCtaText}>
-            {myRsvp === "going" ? "You’re going" : "RSVP"}
-          </Text>
-        </Pressable>
+      </View>
+    );
+  }
+
+  const units = [
+    { k: "Days", v: cd.days },
+    { k: "Hours", v: cd.hours },
+    { k: "Mins", v: cd.minutes },
+    { k: "Secs", v: cd.seconds },
+  ];
+
+  return (
+    <View style={s.cdGridWrap}>
+      <View style={s.cdHead}>
+        <Text style={s.cdHeadEyebrow}>TIME REMAINING</Text>
+        <Text style={s.cdHeadline}>{cd.headline}</Text>
+      </View>
+      <View style={s.cdGrid}>
+        {units.map((u) => (
+          <View key={u.k} style={s.cdCell}>
+            <Text style={s.cdNum}>{String(u.v).padStart(2, "0")}</Text>
+            <Text style={s.cdUnit}>{u.k}</Text>
+          </View>
+        ))}
       </View>
     </View>
   );
 }
 
-function Fact({ icon, label }: { icon: keyof typeof Ionicons.glyphMap; label: string }) {
-  const { colors } = useTheme();
+/* ── Overview tab ─────────────────────────────────────────────────────────── */
+
+function Overview({
+  event,
+  isHost,
+  online,
+  place,
+}: {
+  event: UbEvent;
+  isHost: boolean;
+  online: boolean;
+  place: string;
+}) {
   const s = useStyles();
+  const gallery = event.gallery ?? [];
+
+  const details: { icon: keyof typeof Ionicons.glyphMap; k: string; v: string }[] = [
+    { icon: "calendar-outline", k: "Date & time", v: formatEventWhen(event) },
+    {
+      icon: online ? "globe-outline" : "location-outline",
+      k: online ? "Online" : "Venue",
+      v: online ? "Link shared after registration" : event.venue || event.city || "TBA",
+    },
+    {
+      icon: "people-outline",
+      k: "Attendance",
+      v: `${event.attendees || "0"} going${event.seatsLeft ? ` · ${event.seatsLeft} seats left` : ""}${event.capacity ? ` · cap ${event.capacity}` : ""}`,
+    },
+    {
+      icon: "ticket-outline",
+      k: "Ticket",
+      v: `${event.price || "Free"}${event.category ? ` · ${event.category}` : ""}`,
+    },
+    { icon: "business-outline", k: "Organizer", v: isHost ? `${event.host} (you)` : event.host },
+    {
+      icon: "time-outline",
+      k: "Status",
+      v:
+        event.adminStatus && event.adminStatus !== "active"
+          ? event.adminStatus
+          : "Open for registration",
+    },
+  ];
 
   return (
+    <View style={{ gap: 10 }}>
+      <View style={s.panel}>
+        <Text style={s.panelTitle}>About this event</Text>
+        <Text style={s.panelBody}>
+          {event.about ||
+            (isHost
+              ? "Add a description via the web dashboard so attendees know what to expect."
+              : "No description yet.")}
+        </Text>
+      </View>
+
+      {gallery.length > 0 ? (
+        <View style={s.panel}>
+          <Text style={s.panelTitle}>Photos</Text>
+          <Text style={s.panelSub}>From the host</Text>
+          <View style={s.photoGrid}>
+            {gallery.slice(0, 6).map((g, i) => (
+              <Image
+                key={`${g.url}-${i}`}
+                source={{ uri: g.url }}
+                style={s.photoImg}
+                contentFit="cover"
+              />
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      <View style={s.panel}>
+        <Text style={s.panelTitle}>Details</Text>
+        <View style={s.detailList}>
+          {details.map((d) => (
+            <View key={d.k} style={s.detailRow}>
+              <View style={s.detailIcon}>
+                <Ionicons name={d.icon} size={16} color={EVENTS.solid} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={s.detailKey}>{d.k}</Text>
+                <Text style={s.detailVal}>{d.v}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      <OrgBlock title="Sponsors" rows={event.sponsors} isHost={isHost} />
+      <OrgBlock title="Partners" rows={event.partners} isHost={isHost} />
+    </View>
+  );
+}
+
+function OrgBlock({
+  title,
+  rows,
+  isHost,
+}: {
+  title: string;
+  rows: UbEvent["sponsors"];
+  isHost: boolean;
+}) {
+  const s = useStyles();
+  if (rows.length === 0 && !isHost) return null;
+  return (
+    <View style={s.panel}>
+      <Text style={s.panelTitle}>{title}</Text>
+      {rows.length === 0 ? (
+        <Text style={s.panelSub}>
+          {isHost ? `Add ${title.toLowerCase()} from the web dashboard.` : `No ${title.toLowerCase()} listed yet.`}
+        </Text>
+      ) : (
+        <View style={{ marginTop: 10, gap: 8 }}>
+          {rows.map((p, i) => (
+            <Pressable
+              key={`${p.name}-${i}`}
+              style={s.orgRow}
+              onPress={() => p.website && void Linking.openURL(p.website)}
+              disabled={!p.website}
+            >
+              {p.logoUrl ? (
+                <Image source={{ uri: p.logoUrl }} style={s.orgLogo} contentFit="contain" />
+              ) : (
+                <View style={[s.orgLogo, s.orgLogoFallback]}>
+                  <Text style={s.orgInitial}>{p.name[0]?.toUpperCase()}</Text>
+                </View>
+              )}
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={s.orgName} numberOfLines={1}>{p.name}</Text>
+                <Text style={s.orgMeta} numberOfLines={1}>
+                  {[p.tier, p.blurb].filter(Boolean).join(" · ") || title.slice(0, -1)}
+                </Text>
+              </View>
+              {p.website ? <Ionicons name="open-outline" size={16} color="#94A3B8" /> : null}
+            </Pressable>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+/* ── Organizer tab ────────────────────────────────────────────────────────── */
+
+function Organizer({
+  event,
+  isHost,
+  online,
+  onContact,
+}: {
+  event: UbEvent;
+  isHost: boolean;
+  online: boolean;
+  onContact: () => void;
+}) {
+  const s = useStyles();
+  const cards = [
+    { label: "Registrations", value: event.attendees || "0" },
+    { label: "Price", value: event.price || "Free" },
+    { label: "Capacity", value: event.capacity || "—" },
+    { label: "Format", value: event.mode },
+    { label: "City", value: event.city || (online ? "Online" : "—") },
+    { label: "Category", value: event.category || "Event" },
+  ];
+  return (
+    <View style={{ gap: 10 }}>
+      <View style={s.panel}>
+        <View style={s.hostRow}>
+          {event.logoUrl ? (
+            <Image source={{ uri: event.logoUrl }} style={s.hostLogo} contentFit="cover" />
+          ) : (
+            <Avatar name={event.host} size={52} />
+          )}
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={s.hostName} numberOfLines={1}>
+              {event.host}
+              {isHost ? " (you)" : ""}
+            </Text>
+            <Text style={s.hostMeta}>Event organizer · Unikbiz</Text>
+          </View>
+          {!isHost ? (
+            <Pressable style={s.messageBtn} onPress={onContact}>
+              <Ionicons name="chatbubble-outline" size={16} color={EVENTS.solid} />
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+
+      <View style={s.statGrid}>
+        {cards.map((c) => (
+          <View key={c.label} style={s.statCard}>
+            <Text style={s.statLabel}>{c.label}</Text>
+            <Text style={s.statValue} numberOfLines={1}>{c.value}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/* ── Small pieces ─────────────────────────────────────────────────────────── */
+
+function Fact({
+  icon,
+  label,
+  value,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  value: string;
+}) {
+  const s = useStyles();
+  return (
     <View style={s.fact}>
-      <Ionicons name={icon} size={14} color={EVENTS.solid} />
-      <Text style={s.factText} numberOfLines={1}>
-        {label}
+      <View style={s.factHead}>
+        <Ionicons name={icon} size={13} color={EVENTS.solid} />
+        <Text style={s.factLabel}>{label}</Text>
+      </View>
+      <Text style={s.factValue} numberOfLines={3}>
+        {value}
       </Text>
     </View>
   );
 }
 
-function OrgRow({
-  name,
-  tier,
-  blurb,
-  logo,
-  website,
+function QuickAction({
+  icon,
+  label,
+  onPress,
 }: {
-  name: string;
-  tier?: string;
-  blurb?: string;
-  logo?: string;
-  website?: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
-
   return (
-    <Pressable
-      style={s.orgRow}
-      onPress={() => website && void Linking.openURL(website)}
-      disabled={!website}
-    >
-      {logo ? (
-        <Image source={{ uri: logo }} style={s.orgLogo} contentFit="contain" />
-      ) : (
-        <View style={[s.orgLogo, s.orgLogoFallback]}>
-          <Text style={s.orgInitial}>{name[0]?.toUpperCase()}</Text>
-        </View>
-      )}
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={s.orgName}>{name}</Text>
-        <Text style={s.orgMeta} numberOfLines={1}>
-          {[tier, blurb].filter(Boolean).join(" · ") || "Partner"}
-        </Text>
-      </View>
-      {website ? <Ionicons name="open-outline" size={16} color={colors.muted} /> : null}
+    <Pressable style={s.quickAction} onPress={onPress}>
+      <Ionicons name={icon} size={17} color={colors.text} />
+      <Text style={s.quickActionText}>{label}</Text>
     </Pressable>
   );
 }
@@ -533,12 +898,18 @@ const useStyles = createThemedStyles((colors) => ({
   primaryBtnText: { color: "#fff", fontWeight: "800" },
 
   hero: {
-    minHeight: 220,
+    minHeight: 230,
     backgroundColor: EVENTS.solid,
     justifyContent: "flex-end",
   },
-  heroInner: { padding: 16, paddingTop: 48 },
+  heroInner: { padding: 16, paddingTop: 52 },
   heroBadges: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
+  heroLogo: {
+    width: 56,
+    height: 56,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.15)",
+  },
   dateBadgeLg: {
     width: 56,
     height: 56,
@@ -562,6 +933,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 5,
     borderRadius: 999,
   },
+  chipSolid: { backgroundColor: "rgba(255,255,255,0.92)" },
   chipLive: { backgroundColor: "rgba(239,68,68,0.95)" },
   chipGoing: { backgroundColor: "rgba(16,185,129,0.95)" },
   chipText: { color: "#fff", fontSize: 11, fontWeight: "800" },
@@ -573,42 +945,119 @@ const useStyles = createThemedStyles((colors) => ({
     letterSpacing: -0.5,
     lineHeight: 30,
   },
+  heroHostRow: { marginTop: 10, flexDirection: "row", alignItems: "center", gap: 7 },
+  heroHost: { flex: 1, color: "rgba(255,255,255,0.9)", fontSize: 12.5, fontWeight: "600" },
+  heroHostName: { color: "#fff", fontWeight: "800" },
   heroWhen: {
     marginTop: 8,
-    color: "rgba(255,255,255,0.88)",
-    fontSize: 13.5,
+    color: "rgba(255,255,255,0.85)",
+    fontSize: 13,
     fontWeight: "600",
   },
 
-  facts: {
+  banner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    margin: 14,
+    marginBottom: 0,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: "rgba(220,38,38,0.08)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(220,38,38,0.3)",
+  },
+  bannerTitle: { fontSize: 13, fontWeight: "800", color: "#DC2626" },
+  bannerBody: { marginTop: 2, fontSize: 12, fontWeight: "500", color: colors.muted, lineHeight: 17 },
+
+  section: { paddingHorizontal: 14, paddingTop: 14 },
+
+  /* Countdown */
+  cdBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: colors.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+  },
+  cdLive: {
+    backgroundColor: "rgba(16,185,129,0.08)",
+    borderColor: "rgba(16,185,129,0.3)",
+  },
+  cdLiveDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: "#10B981" },
+  cdLiveEyebrow: { fontSize: 10, fontWeight: "800", letterSpacing: 0.6, color: "#059669" },
+  cdLiveText: { fontSize: 14, fontWeight: "900", color: colors.text, marginTop: 1 },
+  cdMutedEyebrow: { fontSize: 10, fontWeight: "800", letterSpacing: 0.6, color: colors.muted },
+  cdMutedText: { fontSize: 13, fontWeight: "700", color: colors.muted, marginTop: 1 },
+  cdGridWrap: {
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: EVENTS.soft,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: EVENTS.border,
+  },
+  cdHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 10,
+    gap: 8,
+  },
+  cdHeadEyebrow: { fontSize: 10.5, fontWeight: "800", letterSpacing: 0.6, color: EVENTS.text },
+  cdHeadline: { fontSize: 11, fontWeight: "700", color: EVENTS.text, opacity: 0.8, flexShrink: 1 },
+  cdGrid: { flexDirection: "row", gap: 8 },
+  cdCell: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: colors.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+  },
+  cdNum: {
+    fontSize: 22,
+    fontWeight: "900",
+    color: colors.text,
+    letterSpacing: -0.5,
+    fontVariant: ["tabular-nums"],
+  },
+  cdUnit: {
+    marginTop: 3,
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 0.5,
+    color: colors.muted,
+    textTransform: "uppercase",
+  },
+
+  /* Facts */
+  factGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 8,
-    padding: 14,
-    backgroundColor: colors.card,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
+    paddingHorizontal: 14,
+    paddingTop: 12,
   },
   fact: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: EVENTS.soft,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 10,
-    maxWidth: "48%",
-  },
-  factText: { fontSize: 12, fontWeight: "700", color: EVENTS.text, maxWidth: 140 },
-
-  rsvpRow: {
-    flexDirection: "row",
-    gap: 10,
-    padding: 14,
+    width: "48%",
+    flexGrow: 1,
     backgroundColor: colors.card,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
+    borderRadius: 12,
+    padding: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
   },
+  factHead: { flexDirection: "row", alignItems: "center", gap: 5 },
+  factLabel: { fontSize: 10, fontWeight: "700", color: colors.muted, textTransform: "uppercase", letterSpacing: 0.3 },
+  factValue: { marginTop: 5, fontSize: 12.5, fontWeight: "700", color: colors.text, lineHeight: 17 },
+
+  /* Actions */
+  actionsWrap: { padding: 14, gap: 10 },
+  rsvpRow: { flexDirection: "row", gap: 10 },
   rsvpPrimary: {
     flex: 1.2,
     flexDirection: "row",
@@ -627,76 +1076,110 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    backgroundColor: colors.bg,
+    backgroundColor: colors.card,
     paddingVertical: 13,
     borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.hairline,
   },
-  rsvpSecondaryOn: {
-    backgroundColor: EVENTS.soft,
-    borderColor: EVENTS.border,
-  },
+  rsvpSecondaryOn: { backgroundColor: EVENTS.soft, borderColor: EVENTS.border },
   rsvpSecondaryText: { color: colors.text, fontWeight: "800", fontSize: 13.5 },
 
+  quickRow: { flexDirection: "row", gap: 8 },
+  quickAction: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: colors.card,
+    paddingVertical: 11,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+  },
+  quickActionText: { fontSize: 12.5, fontWeight: "700", color: colors.text },
+
+  deleteBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: 12,
+    backgroundColor: "rgba(220,38,38,0.08)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(220,38,38,0.25)",
+  },
+  deleteText: { fontSize: 13, fontWeight: "800", color: "#DC2626" },
+
+  /* Tabs */
   tabs: {
     flexDirection: "row",
-    backgroundColor: colors.card,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    flexWrap: "wrap",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     gap: 6,
-    marginTop: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
   },
   tab: {
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 999,
-    backgroundColor: colors.bg,
+    backgroundColor: colors.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
   },
-  tabOn: { backgroundColor: EVENTS.soft },
+  tabOn: { backgroundColor: EVENTS.soft, borderColor: EVENTS.border },
   tabText: { fontSize: 13, fontWeight: "700", color: colors.muted },
   tabTextOn: { color: EVENTS.solid },
 
   panel: {
+    marginHorizontal: 14,
     backgroundColor: colors.card,
     padding: 14,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
   },
-  panelTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: colors.text,
-    letterSpacing: -0.2,
-  },
-  panelSub: {
-    marginTop: 4,
-    fontSize: 12.5,
-    fontWeight: "600",
-    color: colors.muted,
-    marginBottom: 10,
-  },
-  panelBody: {
-    marginTop: 10,
-    fontSize: 14.5,
-    lineHeight: 22,
-    color: colors.muted,
-    fontWeight: "500",
-  },
+  panelTitle: { fontSize: 15, fontWeight: "800", color: colors.text, letterSpacing: -0.2 },
+  panelSub: { marginTop: 3, fontSize: 12.5, fontWeight: "600", color: colors.muted },
+  panelBody: { marginTop: 10, fontSize: 14, lineHeight: 21, color: colors.muted, fontWeight: "500" },
 
-  hostRow: {
-    marginTop: 12,
+  photoGrid: { marginTop: 12, flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  photoImg: { width: "31%", flexGrow: 1, aspectRatio: 4 / 3, borderRadius: 10, backgroundColor: colors.bg },
+
+  detailList: { marginTop: 12, gap: 14 },
+  detailRow: { flexDirection: "row", alignItems: "flex-start", gap: 11 },
+  detailIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: EVENTS.soft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  detailKey: { fontSize: 11, fontWeight: "600", color: colors.muted },
+  detailVal: { marginTop: 2, fontSize: 13.5, fontWeight: "700", color: colors.text, lineHeight: 18 },
+
+  orgRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-  },
-  hostLogo: {
-    width: 48,
-    height: 48,
+    gap: 11,
+    padding: 10,
     borderRadius: 12,
-    backgroundColor: EVENTS.soft,
+    backgroundColor: colors.bg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
   },
-  hostName: { fontSize: 15, fontWeight: "800", color: colors.text },
+  orgLogo: { width: 40, height: 40, borderRadius: 10, backgroundColor: colors.card },
+  orgLogoFallback: { alignItems: "center", justifyContent: "center" },
+  orgInitial: { fontWeight: "900", color: EVENTS.solid, fontSize: 16 },
+  orgName: { fontSize: 14, fontWeight: "800", color: colors.text },
+  orgMeta: { marginTop: 2, fontSize: 12, fontWeight: "600", color: colors.muted },
+
+  hostRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  hostLogo: { width: 52, height: 52, borderRadius: 14, backgroundColor: EVENTS.soft },
+  hostName: { fontSize: 15.5, fontWeight: "800", color: colors.text },
   hostMeta: { marginTop: 2, fontSize: 12, fontWeight: "600", color: colors.muted },
   messageBtn: {
     width: 40,
@@ -707,24 +1190,23 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: "center",
   },
 
-  orgRow: {
+  statGrid: {
+    marginHorizontal: 14,
     flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
+    flexWrap: "wrap",
+    gap: 8,
   },
-  orgLogo: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: colors.bg,
+  statCard: {
+    width: "31%",
+    flexGrow: 1,
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    padding: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
   },
-  orgLogoFallback: { alignItems: "center", justifyContent: "center" },
-  orgInitial: { fontWeight: "900", color: EVENTS.solid, fontSize: 16 },
-  orgName: { fontSize: 14, fontWeight: "800", color: colors.text },
-  orgMeta: { marginTop: 2, fontSize: 12, fontWeight: "600", color: colors.muted },
+  statLabel: { fontSize: 10, fontWeight: "600", color: colors.muted },
+  statValue: { marginTop: 4, fontSize: 14, fontWeight: "800", color: colors.text },
 
   personRow: {
     flexDirection: "row",
@@ -736,19 +1218,11 @@ const useStyles = createThemedStyles((colors) => ({
   },
   personName: { fontSize: 14.5, fontWeight: "800", color: colors.text },
   personMeta: { marginTop: 2, fontSize: 12, fontWeight: "600", color: colors.muted },
-  statusPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
+  statusPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   statusGoing: { backgroundColor: EVENTS.soft },
   statusInterest: { backgroundColor: colors.softPurple },
   statusPillText: { fontSize: 11, fontWeight: "800" },
-  peopleEmpty: {
-    alignItems: "center",
-    paddingVertical: 28,
-    gap: 8,
-  },
+  peopleEmpty: { alignItems: "center", paddingVertical: 28, gap: 8 },
   peopleEmptyText: {
     textAlign: "center",
     color: colors.muted,
@@ -758,18 +1232,8 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: 16,
   },
 
-  galleryGrid: {
-    marginTop: 12,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  galleryImg: {
-    width: "48%",
-    aspectRatio: 1,
-    borderRadius: 12,
-    backgroundColor: colors.bg,
-  },
+  galleryGrid: { marginTop: 12, flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  galleryImg: { width: "48%", flexGrow: 1, aspectRatio: 1, borderRadius: 12, backgroundColor: colors.bg },
 
   stickyBar: {
     position: "absolute",
@@ -784,8 +1248,7 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.card,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.hairline,
-    ...({
-      boxShadow: shadow(0, -4, 12, "#0F172A", 0.08), } as const),
+    ...({ boxShadow: shadow(0, -4, 12, "#0F172A", 0.08) } as const),
   },
   stickyPrice: { fontSize: 16, fontWeight: "900", color: colors.text },
   stickyMeta: { marginTop: 2, fontSize: 11.5, fontWeight: "600", color: colors.muted },

@@ -1,10 +1,10 @@
 import { useRef, useState } from "react";
-import { shadow } from "@/lib/shadow";
-import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Keyboard, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Link, router } from "expo-router";
 import { AuthField } from "@/components/auth-field";
 import { AuthShell } from "@/components/auth-shell";
+import { AuthActionButton } from "@/components/auth-action-button";
 import { toastError, toastInfo, toastWarn } from "@/lib/feedback";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/providers/theme-provider";
@@ -58,20 +58,16 @@ export default function Forgot() {
           <Text style={[s.doneCopy, { color: colors.muted }]}>
             Check {email.trim().toLowerCase()} for a link to reset your password, then sign in.
           </Text>
-          <Pressable
+          <AuthActionButton
+            label="Back to sign in"
             onPress={() => router.replace("/(auth)/login")}
-            style={({ pressed }) => [s.button, { backgroundColor: colors.blue, opacity: pressed ? 0.82 : 1 }]}
-            accessibilityRole="button"
-            accessibilityLabel="Back to sign in"
-          >
-            <Text style={s.buttonText}>Back to sign in</Text>
-            <Ionicons name="arrow-forward" color="#fff" size={18} />
-          </Pressable>
+          />
         </View>
       ) : (
         <>
           <AuthField
             ref={fieldRef}
+            icon="mail-outline"
             label="Work email"
             autoCapitalize="none"
             autoCorrect={false}
@@ -84,16 +80,12 @@ export default function Forgot() {
             returnKeyType="done"
             onSubmitEditing={() => void submit()}
           />
-          <Pressable
+          <AuthActionButton
+            label="Send reset link"
             onPress={() => void submit()}
             disabled={busy}
-            style={({ pressed }) => [s.button, { backgroundColor: colors.blue, opacity: pressed || busy ? 0.82 : 1 }]}
-            accessibilityRole="button"
-            accessibilityLabel="Send reset link"
-          >
-            <Text style={s.buttonText}>Send reset link</Text>
-            <Ionicons name="arrow-forward" color="#fff" size={18} />
-          </Pressable>
+            icon="paper-plane-outline"
+          />
           <Link href="/(auth)/login" style={[s.login, { color: colors.blue }]}>
             Remembered it? Sign in
           </Link>
@@ -104,16 +96,6 @@ export default function Forgot() {
 }
 
 const s = StyleSheet.create({
-  button: {
-    height: 54,
-    borderRadius: 15,
-    alignItems: "center",
-    justifyContent: "center",
-    flexDirection: "row",
-    gap: 8,
-    marginTop: 4,
-    boxShadow: shadow(0, 6, 13, "#1D4ED8", 0.28), },
-  buttonText: { color: "#fff", fontSize: 16, fontWeight: "900" },
   login: { textAlign: "center", fontWeight: "800", fontSize: 14, marginTop: 18 },
   done: { alignItems: "center", gap: 10, paddingVertical: 6 },
   doneIcon: { width: 52, height: 52, borderRadius: 16, alignItems: "center", justifyContent: "center" },

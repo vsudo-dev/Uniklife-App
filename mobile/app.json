@@ -11,7 +11,13 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.unikbiz.app"
+      "bundleIdentifier": "com.unikbiz.app",
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "UIBackgroundModes": ["audio"]
+      }
     },
     "android": {
       "package": "com.unikbiz.app",
@@ -23,9 +29,28 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      "expo-image-picker",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Unikbiz needs access to your photos so you can add images to posts, listings, and your profile.",
+          "cameraPermission": "Unikbiz needs camera access so you can take photos for posts, listings, and your profile.",
+          "microphonePermission": "Unikbiz needs microphone access when you record video for posts."
+        }
+      ],
       "expo-notifications",
-      "expo-video",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Unikbiz lets you save a business and its owner to your phone contacts."
+        }
+      ],
+      [
+        "expo-video",
+        {
+          "supportsBackgroundPlayback": true,
+          "supportsPictureInPicture": true
+        }
+      ],
       [
         "expo-screen-orientation",
         {

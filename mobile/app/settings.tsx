@@ -65,10 +65,14 @@ import {
   loadUserSettings,
   loadUserSubscription,
   patchUserSettings,
+  requestAccountDeletion,
+  revokeOtherSessions,
+  revokeSession,
   securityBand,
   securityScore,
   subscribeUserSettings,
   type AuthSessionInfo,
+  type DeviceSession,
   type PaymentRow,
   type UserSettings,
 } from "@/lib/user-settings";
@@ -130,6 +134,56 @@ const TAB_META: Record<
     accent: "events",
   },
 };
+
+/** Fallback friendly label from a raw user-agent string. */
+function describeMobileDevice(ua: string | null): { label: string; mobile: boolean } {
+  if (!ua) return { label: "Unknown device", mobile: false };
+  const s = ua.toLowerCase();
+  const mobile = /iphone|android|ipad|mobile|okhttp|expo|dart|cfnetwork/.test(s);
+  let os = "Device";
+  if (/iphone|ios|cfnetwork/.test(s)) os = "iPhone";
+  else if (/ipad/.test(s)) os = "iPad";
+  else if (/android/.test(s)) os = "Android";
+  else if (/windows/.test(s)) os = "Windows";
+  else if (/mac os|macintosh/.test(s)) os = "Mac";
+  else if (/linux/.test(s)) os = "Linux";
+  let app = "";
+  if (/unikbiz|expo|okhttp|cfnetwork|dart/.test(s)) app = "Unikbiz app";
+  else if (/edg\//.test(s)) app = "Edge";
+  else if (/chrome/.test(s)) app = "Chrome";
+  else if (/firefox/.test(s)) app = "Firefox";
+  else if (/safari/.test(s)) app = "Safari";
+  return { label: app ? `${app} · ${os}` : os, mobile };
+}
+
+/**
+ * Prefer stored device metadata (real model + OS version, captured at sign-in),
+ * fall back to user-agent parsing for older sessions.
+ * Returns a title ("iPhone 15 Pro") and an OS/client sub-line ("iOS 17.5 · Unikbiz app").
+ */
+function mobileDeviceLabel(sess: DeviceSession): {
+  title: string;
+  osLine: string;
+  mobile: boolean;
+} {
+  if (sess.deviceName || sess.osName) {
+    const mobile = sess.platform === "ios" || sess.platform === "android";
+    const osLine = [
+      [sess.osName, sess.osVersion].filter(Boolean).join(" "),
+      sess.client,
+      sess.appVersion ? `v${sess.appVersion}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return {
+      title: sess.deviceName || sess.osName || "Device",
+      osLine,
+      mobile,
+    };
+  }
+  const d = describeMobileDevice(sess.userAgent);
+  return { title: d.label, osLine: "", mobile: d.mobile };
+}
 
 function tabFromParam(raw: string | string[] | undefined): TabId {
   const v = Array.isArray(raw) ? raw[0] : raw;
@@ -460,7 +514,8 @@ function GeneralPanel({
       icon: "log-out-outline",
     });
     if (!ok) return;
-    await supabase?.auth.signOut();
+    // local scope → sign out ONLY this device; other devices stay signed in.
+    await supabase?.auth.signOut({ scope: "local" });
     router.replace("/(auth)/login" as never);
   }
 
@@ -562,9 +617,39 @@ function GeneralPanel({
           label={t("Help Center")}
           onPress={() =>
             void Linking.openURL(
-              "https://unikbiz.in/content/help/getting-started",
+              "https://unikbiz.com/content/help/getting-started",
             )
           }
+          last
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title={t("About & legal")} accent="muted">
+        <SettingsNavRow
+          icon="help-circle-outline"
+          label="FAQ"
+          onPress={() => router.push("/legal/faq" as never)}
+        />
+        <SettingsNavRow
+          icon="document-text-outline"
+          label={t("Terms & Conditions")}
+          onPress={() => router.push("/legal/terms" as never)}
+        />
+        <SettingsNavRow
+          icon="shield-checkmark-outline"
+          label={t("Privacy Policy")}
+          onPress={() => router.push("/legal/privacy" as never)}
+        />
+        <SettingsNavRow
+          icon="cash-outline"
+          label={t("Cancellation & Refunds")}
+          description={t("14-day refund window on paid plans")}
+          onPress={() => router.push("/legal/refund" as never)}
+        />
+        <SettingsNavRow
+          icon="scale-outline"
+          label={t("All policies")}
+          onPress={() => router.push("/legal" as never)}
           last
         />
       </SettingsGroup>
@@ -764,7 +849,7 @@ function BillingPanel() {
         <View style={s.planActions}>
           <Pressable
             style={s.btnPrimary}
-            onPress={() => void Linking.openURL("https://unikbiz.in/pricing")}
+            onPress={() => void Linking.openURL("https://unikbiz.com/pricing")}
           >
             <Ionicons name="arrow-up-outline" size={15} color="#fff" />
             <Text style={s.btnPrimaryText}>Change plan</Text>
@@ -916,13 +1001,40 @@ function SecurityPanel({
   const { colors } = useTheme();
   const s = useStyles();
   const [authInfo, setAuthInfo] = useState<AuthSessionInfo | null>(null);
-  const [sessions, setSessions] = useState<
-    { id: string; userAgent: string | null; createdAt: string; current: boolean }[]
-  >([]);
+  const [sessions, setSessions] = useState<DeviceSession[]>([]);
+  const [sessionBusy, setSessionBusy] = useState<string | null>(null);
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
   const [pwBusy, setPwBusy] = useState(false);
+  const [delBusy, setDelBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+
+  async function doDeleteAccount() {
+    const ok = await confirm({
+      title: "Delete your account?",
+      message:
+        "This permanently deletes your account and data within 30 days. It cannot be undone.",
+      confirmLabel: "Delete account",
+      cancelLabel: "Keep account",
+      tone: "danger",
+      icon: "trash-outline",
+    });
+    if (!ok) return;
+    setDelBusy(true);
+    const res = await requestAccountDeletion();
+    setDelBusy(false);
+    if (!res.ok) {
+      toastError("Could not request deletion", res.error || "Try again.");
+      return;
+    }
+    toastSuccess(
+      "Deletion requested",
+      "Your account will be removed within 30 days.",
+    );
+    // Account is being deleted → sign out every device.
+    await supabase?.auth.signOut({ scope: "global" });
+    router.replace("/(auth)/login" as never);
+  }
 
   useEffect(() => {
     void (async () => {
@@ -936,6 +1048,52 @@ function SecurityPanel({
       setLoading(false);
     })();
   }, [userId]);
+
+  async function endOneDevice(sessionId: string) {
+    const ok = await confirm({
+      title: "Sign out this device?",
+      message: "That device will be signed out the next time it reconnects.",
+      confirmLabel: "Sign out device",
+      cancelLabel: "Cancel",
+      tone: "danger",
+      icon: "log-out-outline",
+    });
+    if (!ok) return;
+    setSessionBusy(sessionId);
+    const res = await revokeSession(sessionId);
+    setSessionBusy(null);
+    if (!res.ok) {
+      toastError("Could not sign out that device", res.error || "Try again.");
+      return;
+    }
+    setSessions((prev) => prev.filter((x) => x.id !== sessionId));
+    toastSuccess("Device signed out");
+  }
+
+  async function endOtherDevices() {
+    const ok = await confirm({
+      title: "Log out all other devices?",
+      message: "You will stay signed in here. Every other device is signed out.",
+      confirmLabel: "Log out others",
+      cancelLabel: "Cancel",
+      tone: "danger",
+      icon: "log-out-outline",
+    });
+    if (!ok) return;
+    setSessionBusy("others");
+    const res = await revokeOtherSessions();
+    setSessionBusy(null);
+    if (!res.ok) {
+      toastError("Could not sign out other devices", res.error || "Try again.");
+      return;
+    }
+    setSessions((prev) => prev.filter((x) => x.current));
+    toastSuccess(
+      res.count
+        ? `Signed out ${res.count} other device${res.count === 1 ? "" : "s"}`
+        : "Other devices signed out",
+    );
+  }
 
   const score = securityScore(settings, {
     hasTotp: settings.twofaEnabled,
@@ -1191,34 +1349,109 @@ function SecurityPanel({
         />
       </SettingsGroup>
 
-      <SettingsGroup title="This device" accent="green">
-        {sessions.map((sess, i) => (
-          <View
-            key={sess.id}
-            style={[
-              s.sessionRow,
-              i < sessions.length - 1 && s.rowLine,
+      <SettingsGroup
+        title={`Devices${sessions.length ? ` (${sessions.length})` : ""}`}
+        hint="Where you're signed in"
+        accent="green"
+      >
+        {sessions.map((sess, i) => {
+          const dev = mobileDeviceLabel(sess);
+          const meta = [
+            dev.osLine,
+            sess.current
+              ? "Active now"
+              : sess.lastSeen
+                ? `Active ${new Date(sess.lastSeen).toLocaleDateString("en-IN")}`
+                : "Signed in",
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          return (
+            <View
+              key={sess.id}
+              style={[s.sessionRow, i < sessions.length - 1 && s.rowLine]}
+            >
+              <View style={s.sessionIcon}>
+                <Ionicons
+                  name={dev.mobile ? "phone-portrait-outline" : "desktop-outline"}
+                  size={18}
+                  color={colors.green}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.payTitle}>{dev.title}</Text>
+                <Text style={s.payMeta} numberOfLines={2}>
+                  {meta}
+                </Text>
+              </View>
+              {sess.current ? (
+                <StatusChip label="This device" tone="green" />
+              ) : (
+                <Pressable
+                  hitSlop={8}
+                  disabled={sessionBusy === sess.id}
+                  onPress={() => void endOneDevice(sess.id)}
+                  style={({ pressed }) => [
+                    s.sessRevoke,
+                    (pressed || sessionBusy === sess.id) && { opacity: 0.6 },
+                  ]}
+                >
+                  {sessionBusy === sess.id ? (
+                    <ActivityIndicator size="small" color={colors.danger} />
+                  ) : (
+                    <Text style={s.sessRevokeText}>Sign out</Text>
+                  )}
+                </Pressable>
+              )}
+            </View>
+          );
+        })}
+        {sessions.some((x) => !x.current) ? (
+          <Pressable
+            disabled={sessionBusy === "others"}
+            onPress={() => void endOtherDevices()}
+            style={({ pressed }) => [
+              s.sessAllBtn,
+              (pressed || sessionBusy === "others") && { opacity: 0.7 },
             ]}
           >
-            <View style={s.sessionIcon}>
-              <Ionicons
-                name="phone-portrait-outline"
-                size={18}
-                color={colors.green}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={s.payTitle}>
-                {sess.current ? "Current session" : "Session"}
-              </Text>
-              <Text style={s.payMeta} numberOfLines={2}>
-                {sess.userAgent || "Device"} ·{" "}
-                {new Date(sess.createdAt).toLocaleString("en-IN")}
-              </Text>
-            </View>
-            {sess.current ? <StatusChip label="Active" tone="green" /> : null}
-          </View>
-        ))}
+            {sessionBusy === "others" ? (
+              <ActivityIndicator size="small" color={colors.danger} />
+            ) : (
+              <Ionicons name="log-out-outline" size={16} color={colors.danger} />
+            )}
+            <Text style={s.sessAllText}>Log out all other devices</Text>
+          </Pressable>
+        ) : null}
+        <Text style={s.sessHint}>
+          You stay signed in until 30 days of inactivity. Signing out a device
+          takes effect within about an hour.
+        </Text>
+      </SettingsGroup>
+
+      <SettingsGroup title="Danger zone" accent="danger">
+        <View style={s.pwBlock}>
+          <Text style={s.dangerCopy}>
+            Deleting your account removes your profile, content, and data
+            within 30 days, as described in our Privacy Policy. This cannot be
+            undone.
+          </Text>
+          <Pressable
+            style={({ pressed }) => [
+              s.deleteBtn,
+              (pressed || delBusy) && { opacity: 0.7 },
+            ]}
+            disabled={delBusy}
+            onPress={() => void doDeleteAccount()}
+          >
+            {delBusy ? (
+              <ActivityIndicator color={colors.danger} size="small" />
+            ) : (
+              <Ionicons name="trash-outline" size={16} color={colors.danger} />
+            )}
+            <Text style={s.deleteBtnText}>Delete my account</Text>
+          </Pressable>
+        </View>
       </SettingsGroup>
     </View>
   );
@@ -1963,6 +2196,27 @@ const useStyles = createThemedStyles((c) => ({
   scoreFill: { height: "100%", borderRadius: 3 },
 
   pwBlock: { padding: 14, gap: 10 },
+  dangerCopy: {
+    fontSize: 12,
+    fontWeight: "500" as const,
+    color: c.muted,
+    lineHeight: 17,
+  },
+  deleteBtn: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 7,
+    paddingVertical: 12,
+    borderRadius: 13,
+    backgroundColor: c.softRed,
+    minHeight: 44,
+  },
+  deleteBtnText: {
+    fontSize: 13.5,
+    fontWeight: "800" as const,
+    color: c.danger,
+  },
   input: {
     backgroundColor: c.inputBg,
     borderRadius: 13,
@@ -1988,6 +2242,45 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.softMint,
     alignItems: "center" as const,
     justifyContent: "center" as const,
+  },
+  sessRevoke: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: c.softRed,
+    minWidth: 72,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  sessRevokeText: {
+    fontSize: 12.5,
+    fontWeight: "800" as const,
+    color: c.danger,
+  },
+  sessAllBtn: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 7,
+    marginHorizontal: 14,
+    marginTop: 10,
+    paddingVertical: 11,
+    borderRadius: 12,
+    backgroundColor: c.softRed,
+  },
+  sessAllText: {
+    fontSize: 13,
+    fontWeight: "800" as const,
+    color: c.danger,
+  },
+  sessHint: {
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 2,
+    fontSize: 11,
+    fontWeight: "500" as const,
+    color: c.muted3,
+    lineHeight: 16,
   },
 
   chipGrid: {

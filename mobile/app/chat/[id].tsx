@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
+  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -54,13 +55,21 @@ import {
   loadMessages,
   mapDbMessage,
   markConversationRead,
+  refreshConversationPreview,
+  sendChatKind,
   sendTextMessage,
   uploadChatAudioUri,
+  type ChatKind,
   type ChatMsg,
   type ChatPeer,
 } from "@/lib/chat";
 import { haptic } from "@/lib/haptics";
-import { profilePath } from "@/lib/profiles";
+import {
+  fetchMyProducts,
+  fetchMyProfile,
+  fetchProfileBusinesses,
+  profilePath,
+} from "@/lib/profiles";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
@@ -102,6 +111,7 @@ export default function Chat() {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [attachOpen, setAttachOpen] = useState(false);
   const [recording, setRecording] = useState(false);
   const [peerLastRead, setPeerLastRead] = useState<string | null>(null);
   /** WhatsApp-style selection: long-press highlights, actions go to the top bar. */
@@ -333,7 +343,20 @@ export default function Chat() {
       toastError("Could not delete", res.error);
       return;
     }
+    // Keep the inbox preview in sync when the last message was the one deleted.
+    if (id) void refreshConversationPreview(id);
     toastSuccess("Message deleted");
+  }
+
+  /** Re-send a failed bubble (text or voice) — WhatsApp "Tap to retry". */
+  async function retry(m: ChatMsg) {
+    if (m.status !== "failed") return;
+    setItems((prev) => prev.filter((x) => x.id !== m.id));
+    if (m.audioUrl) {
+      await send(m.text, { url: m.audioUrl, durationSec: m.durationSec ?? 1 });
+    } else {
+      await send(m.text);
+    }
   }
 
   async function copyMessage(m: ChatMsg) {
@@ -612,6 +635,11 @@ export default function Chat() {
                       ? () => void deleteForEveryone(item)
                       : undefined
                   }
+                  onRetry={
+                    item.from === "me" && item.status === "failed"
+                      ? () => void retry(item)
+                      : undefined
+                  }
                 />
               </View>
             );
@@ -684,6 +712,18 @@ export default function Chat() {
               hitSlop={6}
               onPress={() => {
                 haptic("selection");
+                setEmojiOpen(false);
+                setAttachOpen(true);
+              }}
+              accessibilityLabel="Share business content"
+            >
+              <Ionicons name="add-circle-outline" size={24} color={colors.muted} />
+            </Pressable>
+            <Pressable
+              style={s.attachBtn}
+              hitSlop={6}
+              onPress={() => {
+                haptic("selection");
                 setEmojiOpen((v) => !v);
               }}
             >
@@ -732,7 +772,204 @@ export default function Chat() {
         )}
       </View>
 
+      {attachOpen ? (
+        <AttachSheet
+          conversationId={id ?? ""}
+          myId={myId}
+          onClose={() => setAttachOpen(false)}
+          onScrollEnd={() =>
+            requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }))
+          }
+        />
+      ) : null}
     </KeyboardAvoidingView>
+  );
+}
+
+/* Attach menu — share business content into the chat (web AttachMenu parity). */
+function AttachSheet({
+  conversationId,
+  myId,
+  onClose,
+  onScrollEnd,
+}: {
+  conversationId: string;
+  myId: string | null;
+  onClose: () => void;
+  onScrollEnd: () => void;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const insets = useSafeAreaInsets();
+  const [busy, setBusy] = useState(false);
+  const [ctx, setCtx] = useState<{
+    company: string;
+    city: string;
+    role: string;
+    name: string;
+    productTitle?: string;
+    productPrice?: string;
+    address?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      if (!myId) {
+        setCtx({ company: "My business", city: "", role: "", name: "You" });
+        return;
+      }
+      const [biz, profile] = await Promise.all([
+        fetchProfileBusinesses(myId),
+        fetchMyProfile(myId),
+      ]);
+      const prods = await fetchMyProducts(
+        myId,
+        biz.map((x) => x.name).filter(Boolean),
+      );
+      if (!live) return;
+      const b = biz[0];
+      const p = prods[0];
+      setCtx({
+        company: b?.name || profile?.company || "My business",
+        city: b?.city || profile?.city || "",
+        role: profile?.role || "",
+        name: profile?.name || "You",
+        productTitle: p?.title,
+        productPrice: p?.price,
+        address: b?.city || "",
+      });
+    })();
+    return () => {
+      live = false;
+    };
+  }, [myId]);
+
+  async function run(kind: ChatKind, body: Record<string, unknown>, needsProduct?: boolean) {
+    if (busy) return;
+    if (needsProduct && !ctx?.productTitle) {
+      toastInfo("No products yet", "Add a product in your catalogue first.");
+      return;
+    }
+    setBusy(true);
+    haptic("selection");
+    const res = await sendChatKind(conversationId, kind, body);
+    setBusy(false);
+    if (res.error) {
+      toastError("Could not share", res.error);
+      return;
+    }
+    onClose();
+    onScrollEnd();
+  }
+
+  const c = ctx;
+  const stamp = () => Date.now().toString().slice(-4);
+  const items: {
+    label: string;
+    hint: string;
+    icon: keyof typeof Ionicons.glyphMap;
+    tint: string;
+    onPress: () => void;
+  }[] = [
+    {
+      label: "Product",
+      hint: c?.productTitle ? "Share from your catalogue" : "Add products first",
+      icon: "cube-outline",
+      tint: colors.market,
+      onPress: () =>
+        run(
+          "product",
+          { title: c?.productTitle, price: c?.productPrice, seller: c?.company },
+          true,
+        ),
+    },
+    {
+      label: "Quotation",
+      hint: "Attach a formal quote",
+      icon: "document-text-outline",
+      tint: colors.market,
+      onPress: () =>
+        run("quote", {
+          ref: `QT-${stamp()}`,
+          item: c?.productTitle || "Catalogue item",
+          terms: "As discussed",
+          total: c?.productPrice || "TBD",
+          lead: "—",
+        }),
+    },
+    {
+      label: "Invoice",
+      hint: "Request payment",
+      icon: "receipt-outline",
+      tint: colors.blue,
+      onPress: () =>
+        run("invoice", {
+          ref: `INV-${stamp()}`,
+          item: c?.productTitle || "Services",
+          total: c?.productPrice || "TBD",
+          due: "Net 15 days",
+        }),
+    },
+    {
+      label: "Meeting",
+      hint: "Propose a call",
+      icon: "calendar-outline",
+      tint: colors.events,
+      onPress: () =>
+        run("meeting", {
+          title: "Intro & pricing call",
+          when: "Tomorrow · 4:00 PM",
+          mode: "Video call",
+        }),
+    },
+    {
+      label: "Business card",
+      hint: "Share your details",
+      icon: "person-outline",
+      tint: colors.blue,
+      onPress: () =>
+        run("card", { name: c?.name, company: c?.company, role: c?.role }),
+    },
+    {
+      label: "Location",
+      hint: c?.city ? `${c.company} · ${c.city}` : "Share your location",
+      icon: "location-outline",
+      tint: colors.danger,
+      onPress: () =>
+        run("location", { place: c?.company || "My business", city: c?.city || "India" }),
+    },
+  ];
+
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={s.attachScrim} onPress={onClose} />
+      <View style={[s.attachSheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        <View style={s.attachHandle} />
+        <Text style={s.attachTitle}>Share into this chat</Text>
+        <Text style={s.attachSub}>Turn the conversation into business</Text>
+        <View style={s.attachGrid}>
+          {items.map((it) => (
+            <Pressable
+              key={it.label}
+              style={({ pressed }) => [s.attachItem, pressed && s.pressedItem]}
+              onPress={it.onPress}
+              disabled={busy}
+            >
+              <View style={[s.attachIcon, { backgroundColor: it.tint + "1A" }]}>
+                <Ionicons name={it.icon} size={20} color={it.tint} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={s.attachLabel}>{it.label}</Text>
+                <Text style={s.attachHint} numberOfLines={1}>
+                  {it.hint}
+                </Text>
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -792,6 +1029,7 @@ function VoiceNote({
   const status = useAudioPlayerStatus(player);
   const bars = useMemo(() => voiceBars(url), [url]);
   const [speedIdx, setSpeedIdx] = useState(0);
+  const [buffering, setBuffering] = useState(false);
 
   const metaDur = durationSec && durationSec > 0 ? durationSec : 0;
   const mediaDur =
@@ -806,6 +1044,11 @@ function VoiceNote({
   const active = playing || position > 0.04;
   const display = active && !finished ? fmtSec(position) : fmtSec(duration);
 
+  // Clear the buffering spinner once playback actually starts or the clip ends.
+  useEffect(() => {
+    if (playing || finished) setBuffering(false);
+  }, [playing, finished]);
+
   async function toggle() {
     try {
       haptic("selection");
@@ -813,6 +1056,7 @@ function VoiceNote({
         player.pause();
         return;
       }
+      if (!status.isLoaded) setBuffering(true);
       await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
       if (
         finished ||
@@ -822,6 +1066,7 @@ function VoiceNote({
       }
       player.play();
     } catch {
+      setBuffering(false);
       /* leave status-driven UI as-is */
     }
   }
@@ -844,12 +1089,16 @@ function VoiceNote({
         style={[s.voicePlay, mine ? s.voicePlayMine : s.voicePlayThem]}
         hitSlop={4}
       >
-        <Ionicons
-          name={playing ? "pause" : "play"}
-          size={16}
-          color="#fff"
-          style={!playing ? { marginLeft: 2 } : undefined}
-        />
+        {buffering && !playing ? (
+          <ActivityIndicator size="small" color="#fff" />
+        ) : (
+          <Ionicons
+            name={playing ? "pause" : "play"}
+            size={16}
+            color="#fff"
+            style={!playing ? { marginLeft: 2 } : undefined}
+          />
+        )}
       </Pressable>
       <View style={s.voiceWaveCol}>
         <View style={s.voiceWave}>
@@ -914,6 +1163,7 @@ function Bubble({
   onLongPress,
   onPress,
   onDelete,
+  onRetry,
 }: {
   m: ChatMsg;
   groupTop: boolean;
@@ -923,6 +1173,7 @@ function Bubble({
   onLongPress: () => void;
   onPress?: () => void;
   onDelete?: () => void;
+  onRetry?: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
@@ -1093,7 +1344,8 @@ function Bubble({
     borderTopRightRadius: mine && groupTop ? 6 : 18,
     borderBottomRightRadius: !mine ? 18 : groupBottom ? 6 : 5,
   };
-  const showMeta = !groupBottom;
+  const showMeta = !groupBottom || m.status === "failed";
+  const isFailed = m.status === "failed";
 
   const content = (
     <Animated.View style={pressAnim}>
@@ -1127,10 +1379,19 @@ function Bubble({
         )}
         {showMeta ? (
           <View style={s.bubbleMeta}>
-            <Text style={[s.bubbleTime, mine && s.bubbleTimeMine]}>{m.time}</Text>
-            {mine ? (
-              <Ionicons name={tickName} size={13} color={tickColor} />
-            ) : null}
+            {isFailed && mine && onRetry ? (
+              <Pressable onPress={onRetry} hitSlop={6} style={s.retryRow}>
+                <Ionicons name="refresh" size={12} color="#fff" />
+                <Text style={s.retryText}>Failed · Tap to retry</Text>
+              </Pressable>
+            ) : (
+              <>
+                <Text style={[s.bubbleTime, mine && s.bubbleTimeMine]}>{m.time}</Text>
+                {mine ? (
+                  <Ionicons name={tickName} size={13} color={tickColor} />
+                ) : null}
+              </>
+            )}
           </View>
         ) : null}
       </Pressable>
@@ -1340,6 +1601,17 @@ const useStyles = createThemedStyles((c) => ({
   },
   bubbleTimeMine: {
     color: "rgba(255,255,255,0.65)",
+  },
+  retryRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 4,
+  },
+  retryText: {
+    fontSize: 10.5,
+    fontWeight: "800" as const,
+    color: "#fff",
+    textDecorationLine: "underline" as const,
   },
 
   aiCard: {
@@ -1681,4 +1953,76 @@ const useStyles = createThemedStyles((c) => ({
     gap: 2,
   },
 
+  attachScrim: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: c.overlay,
+  },
+  attachSheet: {
+    marginTop: "auto" as const,
+    backgroundColor: c.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    paddingHorizontal: 16,
+  },
+  attachHandle: {
+    alignSelf: "center" as const,
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: c.borderStrong,
+    marginTop: 10,
+    marginBottom: 10,
+  },
+  attachTitle: {
+    fontSize: 17,
+    fontWeight: "900" as const,
+    color: c.text,
+    letterSpacing: -0.3,
+  },
+  attachSub: {
+    marginTop: 2,
+    fontSize: 12.5,
+    fontWeight: "500" as const,
+    color: c.muted,
+    marginBottom: 14,
+  },
+  attachGrid: {
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    gap: 10,
+  },
+  attachItem: {
+    width: "47%" as const,
+    flexGrow: 1,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    padding: 12,
+    borderRadius: 16,
+    borderCurve: "continuous" as const,
+    backgroundColor: c.card2,
+  },
+  pressedItem: { opacity: 0.7 },
+  attachIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderCurve: "continuous" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  attachLabel: {
+    fontSize: 13.5,
+    fontWeight: "800" as const,
+    color: c.text,
+    letterSpacing: -0.2,
+  },
+  attachHint: {
+    marginTop: 1,
+    fontSize: 11,
+    fontWeight: "500" as const,
+    color: c.muted,
+  },
 }));

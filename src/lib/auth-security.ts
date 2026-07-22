@@ -649,3 +649,18 @@ export function mandatoryGaps(
   }
   return gaps;
 }
+
+/* ---------------------------------------------------------------------------
+   Account deletion (store compliance: Apple 5.1.1 / Play data-deletion URL).
+   Records a pending request via RPC; back office purges within 30 days.
+--------------------------------------------------------------------------- */
+export async function requestAccountDeletion(
+  reason?: string,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: "Supabase is not configured" };
+  const { error } = await supabase.rpc("request_account_deletion", {
+    p_reason: reason ?? null,
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}

@@ -38,6 +38,30 @@ export type MarketRfq = {
   status: string;
 };
 
+export type ProductMediaItem = { id: string; kind: string; url: string; label?: string };
+export type ProductSpec = { key: string; value: string };
+
+/** Full product for the detail view (web ProductDetail parity). */
+export type MarketProductDetail = MarketProduct & {
+  description?: string;
+  media: ProductMediaItem[];
+  imageUrls: string[];
+  specs: ProductSpec[];
+  sellerLogoUrl?: string;
+  sellerVerified?: boolean;
+  sellerCategory?: string;
+  sellerRating?: number;
+  sellerOwnerId?: string;
+  businessSlug?: string;
+  featured?: boolean;
+};
+
+/** Routing key for a product — slug preferred, real id as fallback. */
+export function productPath(p: Pick<MarketProduct, "id" | "slug">): string {
+  const key = (p.slug || p.id || "").trim();
+  return `/product/${encodeURIComponent(key)}`;
+}
+
 function formatPrice(raw: unknown): string {
   const price = n(raw);
   if (price > 0) return `₹${price.toLocaleString("en-IN")}`;
@@ -177,6 +201,204 @@ export async function fetchMarketplaceRfqs(limit = 40): Promise<MarketRfq[]> {
       const bo = b.status === "open" ? 1 : 0;
       return bo - ao;
     });
+}
+
+type Row = Record<string, unknown>;
+
+const PRODUCT_DETAIL_SELECT =
+  "*, business:businesses(id, name, slug, city, category, logo_url, verified, gst, rating, owner_id)";
+
+async function loadProductMedia(productId: string): Promise<ProductMediaItem[]> {
+  if (!supabase || !productId) return [];
+  const { data } = await supabase
+    .from("product_media")
+    .select("id, kind, url, label, position")
+    .eq("product_id", productId)
+    .order("position", { ascending: true });
+  return ((data ?? []) as Row[])
+    .map((m) => ({
+      id: s(m.id) || `${productId}-${s(m.url).slice(-8)}`,
+      kind: s(m.kind, "image") || "image",
+      url: s(m.url),
+      label: s(m.label) || undefined,
+    }))
+    .filter((m) => !!m.url);
+}
+
+async function loadProductSpecs(productId: string): Promise<ProductSpec[]> {
+  if (!supabase || !productId) return [];
+  const { data } = await supabase
+    .from("product_specs")
+    .select("key, value")
+    .eq("product_id", productId);
+  return ((data ?? []) as Row[])
+    .map((r) => ({ key: s(r.key), value: s(r.value) }))
+    .filter((r) => r.key && r.value);
+}
+
+function moqLabel(raw: unknown): string | undefined {
+  const v = s(raw);
+  if (!v) return undefined;
+  return v.startsWith("MOQ") ? v : `MOQ ${v}`;
+}
+
+function mapProductDetail(
+  r: Row,
+  media: ProductMediaItem[],
+  specs: ProductSpec[],
+): MarketProductDetail {
+  const bizRaw = r.business;
+  const biz = (Array.isArray(bizRaw) ? bizRaw[0] : bizRaw) as Row | null | undefined;
+  const imageUrls = media
+    .filter((m) => m.url && (m.kind === "image" || m.kind === "photo"))
+    .map((m) => m.url);
+  const cover = s(r.image_url) || s(r.cover_url) || s(r.thumbnail_url);
+  if (cover && !imageUrls.includes(cover)) imageUrls.unshift(cover);
+
+  return {
+    id: s(r.id),
+    title: s(r.title) || s(r.name) || "Product",
+    price: formatPrice(r.price),
+    unit: s(r.unit) || undefined,
+    moq: moqLabel(r.moq),
+    seller: s(biz?.name, "Verified seller") || "Verified seller",
+    city: s(r.city) || s(biz?.city) || undefined,
+    rating: n(r.rating),
+    response: s(r.response_time) || undefined,
+    imageUrl: imageUrls[0],
+    businessId: s(r.business_id) || s(biz?.id) || undefined,
+    slug: s(r.slug) || undefined,
+    description: s(r.description) || undefined,
+    media,
+    imageUrls,
+    specs,
+    sellerLogoUrl: s(biz?.logo_url) || undefined,
+    sellerVerified: biz?.verified === true || biz?.gst === true,
+    sellerCategory: s(biz?.category) || undefined,
+    sellerRating: biz?.rating != null ? n(biz.rating) : undefined,
+    sellerOwnerId: s(biz?.owner_id) || undefined,
+    businessSlug: s(biz?.slug) || undefined,
+    featured: r.featured === true,
+  };
+}
+
+/** Full product by slug or id (mirrors web getProductBySlug). */
+export async function fetchProductDetail(
+  key: string,
+): Promise<{ product: MarketProductDetail | null; error?: string }> {
+  if (!supabase || !key?.trim()) return { product: null, error: "Missing product" };
+  const safe = decodeURIComponent(key).trim();
+  let row: Row | null = null;
+
+  if (/^[0-9a-f-]{36}$/i.test(safe)) {
+    const r = await supabase.from("products").select(PRODUCT_DETAIL_SELECT).eq("id", safe).maybeSingle();
+    if (!r.error && r.data) row = r.data as Row;
+  }
+  if (!row) {
+    const r = await supabase.from("products").select(PRODUCT_DETAIL_SELECT).eq("slug", safe).maybeSingle();
+    if (!r.error && r.data) row = r.data as Row;
+  }
+  if (!row) {
+    const { data } = await supabase
+      .from("products")
+      .select(PRODUCT_DETAIL_SELECT)
+      .ilike("slug", `${safe}%`)
+      .limit(8);
+    row =
+      ((data ?? []) as Row[]).find((r) => s(r.slug) === safe) ??
+      ((data ?? []) as Row[])[0] ??
+      null;
+  }
+  if (!row) {
+    const want = safe.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    const { data } = await supabase.from("products").select(PRODUCT_DETAIL_SELECT).limit(80);
+    row =
+      ((data ?? []) as Row[]).find((r) => {
+        const t = s(r.title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+        return t === want || s(r.slug).toLowerCase() === want;
+      }) ?? null;
+  }
+  if (!row) return { product: null, error: "Product not found" };
+
+  const id = s(row.id);
+  const [media, specs] = await Promise.all([loadProductMedia(id), loadProductSpecs(id)]);
+  return { product: mapProductDetail(row, media, specs) };
+}
+
+/** Related products — same business first, then recent (never mock). */
+export async function fetchRelatedProducts(opts: {
+  businessId?: string;
+  excludeId: string;
+  limit?: number;
+}): Promise<MarketProduct[]> {
+  if (!supabase) return [];
+  const limit = opts.limit ?? 6;
+  const SELECT = "id, title, price, unit, moq, city, rating, response_time, business_id, slug, updated_at";
+  let rows: Row[] = [];
+
+  if (opts.businessId) {
+    const { data } = await supabase
+      .from("products")
+      .select(SELECT)
+      .eq("business_id", opts.businessId)
+      .neq("id", opts.excludeId)
+      .order("updated_at", { ascending: false })
+      .limit(limit);
+    rows = (data ?? []) as Row[];
+  }
+  if (rows.length < limit) {
+    const { data } = await supabase
+      .from("products")
+      .select(SELECT)
+      .neq("id", opts.excludeId)
+      .order("updated_at", { ascending: false })
+      .limit(limit * 2);
+    const more = ((data ?? []) as Row[]).filter((r) => !rows.some((x) => s(x.id) === s(r.id)));
+    rows = [...rows, ...more].slice(0, limit);
+  }
+  if (!rows.length) return [];
+
+  const bizIds = [...new Set(rows.map((r) => s(r.business_id)).filter(Boolean))];
+  const sellerNames = new Map<string, string>();
+  if (bizIds.length) {
+    const { data: biz } = await supabase.from("businesses").select("id, name").in("id", bizIds);
+    for (const b of biz ?? []) sellerNames.set(s((b as Row).id), s((b as Row).name, "Seller"));
+  }
+  const ids = rows.map((r) => s(r.id)).filter(Boolean);
+  const cover = new Map<string, string>();
+  if (ids.length) {
+    const { data: media } = await supabase
+      .from("product_media")
+      .select("product_id, url, kind, position")
+      .in("product_id", ids)
+      .order("position", { ascending: true });
+    for (const m of media ?? []) {
+      const row = m as Row;
+      const pid = s(row.product_id);
+      const url = s(row.url);
+      const kind = s(row.kind, "image");
+      if (!pid || !url || cover.has(pid)) continue;
+      if (kind && kind !== "image" && kind !== "photo") continue;
+      cover.set(pid, url);
+    }
+  }
+
+  return rows
+    .map((r) => ({
+      id: s(r.id),
+      title: s(r.title) || s(r.name),
+      price: formatPrice(r.price),
+      unit: s(r.unit) || undefined,
+      moq: moqLabel(r.moq),
+      seller: sellerNames.get(s(r.business_id)) || "Seller",
+      city: s(r.city) || undefined,
+      rating: n(r.rating),
+      response: s(r.response_time) || undefined,
+      imageUrl: cover.get(s(r.id)) || undefined,
+      businessId: s(r.business_id) || undefined,
+      slug: s(r.slug) || undefined,
+    }))
+    .filter((p) => p.title) as MarketProduct[];
 }
 
 export type MarketBundle = {

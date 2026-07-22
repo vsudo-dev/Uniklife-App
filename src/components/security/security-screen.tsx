@@ -32,6 +32,7 @@ import {
   loadPlatformAuthConfig,
   mandatoryGaps,
   registerPasskey,
+  requestAccountDeletion,
   sendEmailOtp,
   subscribePlatformAuthConfig,
   subscribeUserPasskeys,
@@ -49,8 +50,11 @@ import {
   loadAuthSessionInfo,
   loadUserSettings,
   patchUserSettings,
+  revokeOtherSessions,
+  revokeSession,
   subscribeUserSettings,
   type AuthSessionInfo,
+  type DeviceSession,
   type UserSettings,
 } from "@/lib/user-settings";
 import { toast, useStore } from "@/lib/store";
@@ -74,6 +78,64 @@ function band(score: number): { label: string; tone: Tone } {
   return { label: "Excellent", tone: "success" };
 }
 
+/** Fallback friendly label from a raw user-agent string. */
+function describeUA(ua: string | null): { label: string; mobile: boolean } {
+  if (!ua) return { label: "Unknown device", mobile: false };
+  const s = ua.toLowerCase();
+  const mobile = /iphone|android|ipad|mobile|okhttp|expo|dart|cfnetwork/.test(s);
+  let os = "Device";
+  if (/iphone|ios|cfnetwork/.test(s)) os = "iPhone";
+  else if (/ipad/.test(s)) os = "iPad";
+  else if (/android/.test(s)) os = "Android";
+  else if (/windows/.test(s)) os = "Windows";
+  else if (/mac os|macintosh/.test(s)) os = "Mac";
+  else if (/linux/.test(s)) os = "Linux";
+  let app = "";
+  if (/unikbiz|expo|okhttp|cfnetwork|dart/.test(s)) app = "Unikbiz app";
+  else if (/edg\//.test(s)) app = "Edge";
+  else if (/chrome/.test(s)) app = "Chrome";
+  else if (/firefox/.test(s)) app = "Firefox";
+  else if (/safari/.test(s)) app = "Safari";
+  return { label: app ? `${app} · ${os}` : os, mobile };
+}
+
+/**
+ * Prefer stored device metadata (real model + OS version captured at sign-in),
+ * fall back to user-agent parsing for older sessions.
+ */
+function describeDevice(sess: DeviceSession): {
+  title: string;
+  osLine: string;
+  mobile: boolean;
+} {
+  if (sess.deviceName || sess.osName) {
+    const mobile = sess.platform === "ios" || sess.platform === "android";
+    const osLine = [
+      [sess.osName, sess.osVersion].filter(Boolean).join(" "),
+      sess.client,
+      sess.appVersion ? `v${sess.appVersion}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return { title: sess.deviceName || sess.osName || "Device", osLine, mobile };
+  }
+  const d = describeUA(sess.userAgent);
+  return { title: d.label, osLine: "", mobile: d.mobile };
+}
+
+function timeAgo(iso: string | null): string {
+  if (!iso) return "";
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return "";
+  const mins = Math.round((Date.now() - then) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.round(hrs / 24);
+  return `${days}d ago`;
+}
+
 export function SecurityScreen() {
   const router = useRouter();
   const authUser = useStore((s) => s.authUser);
@@ -84,14 +146,14 @@ export function SecurityScreen() {
   const [factors, setFactors] = useState<
     { id: string; friendlyName?: string; status: string; factorType: string }[]
   >([]);
-  const [sessions, setSessions] = useState<
-    { id: string; userAgent: string | null; createdAt: string; current: boolean }[]
-  >([]);
+  const [sessions, setSessions] = useState<DeviceSession[]>([]);
+  const [sessionBusy, setSessionBusy] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
   const [pwBusy, setPwBusy] = useState(false);
   const [del, setDel] = useState(false);
+  const [delBusy, setDelBusy] = useState(false);
   const [saving, setSaving] = useState<string | null>(null);
 
   // TOTP enroll modal
@@ -138,6 +200,33 @@ export function SecurityScreen() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  async function endOneDevice(sessionId: string) {
+    setSessionBusy(sessionId);
+    const res = await revokeSession(sessionId);
+    setSessionBusy(null);
+    if (!res.ok) {
+      toast(res.error || "Could not sign out that device", "danger");
+      return;
+    }
+    setSessions((prev) => prev.filter((x) => x.id !== sessionId));
+    toast("Device signed out", "info");
+  }
+
+  async function endOtherDevices() {
+    setSessionBusy("others");
+    const res = await revokeOtherSessions();
+    setSessionBusy(null);
+    if (!res.ok) {
+      toast(res.error || "Could not sign out other devices", "danger");
+      return;
+    }
+    setSessions((prev) => prev.filter((x) => x.current));
+    toast(
+      res.count ? `Signed out ${res.count} other device${res.count === 1 ? "" : "s"}` : "Other devices signed out",
+      "info",
+    );
+  }
 
   useEffect(() => {
     if (!authUser?.id) return;
@@ -739,41 +828,98 @@ export function SecurityScreen() {
           },
           {
             id: "devices",
-            label: "Sessions",
+            label: `Devices${sessions.length ? ` (${sessions.length})` : ""}`,
             content: (
-              <div className="card divide-y divide-line overflow-hidden">
-                {sessions.length === 0 ? (
-                  <p className="px-4 py-8 text-center text-[13px] text-ink-3">No active session.</p>
-                ) : (
-                  sessions.map((s) => (
-                    <div key={s.id} className="flex items-start gap-3 px-4 py-3.5">
-                      <span className="flex size-10 items-center justify-center rounded-[12px] bg-card-2 text-ink-2">
-                        <Monitor className="size-4" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[13px] font-bold">
-                          This device {s.current && <Pill tone="success">Current</Pill>}
-                        </p>
-                        <p className="mt-0.5 line-clamp-2 text-[11px] text-ink-3">
-                          {s.userAgent || "Browser session"}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        className={cn(btn("soft", "sm"), "text-danger")}
-                        onClick={() => {
-                          void (async () => {
-                            await signOutUser();
-                            toast("Signed out", "info");
-                            router.replace("/login");
-                          })();
-                        }}
-                      >
-                        <LogOut className="size-3.5" /> End
-                      </button>
-                    </div>
-                  ))
-                )}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between px-1">
+                  <p className="text-[12px] text-ink-3">
+                    {sessions.length === 0
+                      ? "No active devices."
+                      : `${sessions.length} device${sessions.length === 1 ? "" : "s"} signed in to your account.`}
+                  </p>
+                  {sessions.some((s) => !s.current) && (
+                    <button
+                      type="button"
+                      disabled={sessionBusy === "others"}
+                      className={cn(btn("soft", "sm"), "text-danger")}
+                      onClick={() => void endOtherDevices()}
+                    >
+                      {sessionBusy === "others" ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <LogOut className="size-3.5" />
+                      )}
+                      Log out all other devices
+                    </button>
+                  )}
+                </div>
+
+                <div className="card divide-y divide-line overflow-hidden">
+                  {sessions.length === 0 ? (
+                    <p className="px-4 py-8 text-center text-[13px] text-ink-3">No active session.</p>
+                  ) : (
+                    sessions.map((s) => {
+                      const d = describeDevice(s);
+                      const Icon = d.mobile ? Smartphone : Monitor;
+                      const meta = [
+                        d.osLine,
+                        s.current
+                          ? "Active now"
+                          : s.lastSeen
+                            ? `Active ${timeAgo(s.lastSeen)}`
+                            : "Signed in",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ");
+                      return (
+                        <div key={s.id} className="flex items-start gap-3 px-4 py-3.5">
+                          <span className="flex size-10 items-center justify-center rounded-[12px] bg-card-2 text-ink-2">
+                            <Icon className="size-4" />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[13px] font-bold">
+                              {d.title} {s.current && <Pill tone="success">This device</Pill>}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-ink-3">{meta}</p>
+                          </div>
+                          {s.current ? (
+                            <button
+                              type="button"
+                              className={cn(btn("soft", "sm"), "text-danger")}
+                              onClick={() => {
+                                void (async () => {
+                                  await signOutUser("local");
+                                  toast("Signed out", "info");
+                                  router.replace("/login");
+                                })();
+                              }}
+                            >
+                              <LogOut className="size-3.5" /> Sign out
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={sessionBusy === s.id}
+                              className={cn(btn("soft", "sm"), "text-danger")}
+                              onClick={() => void endOneDevice(s.id)}
+                            >
+                              {sessionBusy === s.id ? (
+                                <Loader2 className="size-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="size-3.5" />
+                              )}
+                              End
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+                <p className="px-1 text-[11px] text-ink-3">
+                  Signing out a device takes effect within about an hour, when that device next
+                  refreshes. You stay signed in until 30 days of inactivity.
+                </p>
               </div>
             ),
           },
@@ -896,7 +1042,7 @@ export function SecurityScreen() {
                   <span>
                     <span className="block text-[13px] font-semibold text-danger">Delete account</span>
                     <span className="block text-[11px] text-ink-3">
-                      Contact support to complete account deletion
+                      Permanently delete your account and data (completes within 30 days)
                     </span>
                   </span>
                 </button>
@@ -969,23 +1115,45 @@ export function SecurityScreen() {
         open={del}
         onClose={() => setDel(false)}
         title="Delete your account?"
-        sub="Permanent deletion requires support verification for safety."
+        sub="This starts permanent deletion of your account and data."
       >
         <p className="text-[13px] text-ink-2">
-          Email support with your registered address to request deletion. We keep tax invoices as
-          required by law.
+          Your account and personal data are deleted within 30 days, as described in our Privacy
+          Policy. Records we must keep by law (for example tax invoices) are retained only as long
+          as required. This cannot be undone.
         </p>
         <div className="mt-4 flex gap-2">
           <button type="button" className={btn("soft", "md", "flex-1")} onClick={() => setDel(false)}>
             Cancel
           </button>
-          <a
-            href="mailto:support@unikbiz.in?subject=Account%20deletion"
+          <button
+            type="button"
+            disabled={delBusy}
             className={btn("danger", "md", "flex-1")}
+            onClick={() => {
+              void (async () => {
+                setDelBusy(true);
+                const res = await requestAccountDeletion();
+                setDelBusy(false);
+                if (!res.ok) {
+                  toast(res.error || "Could not request deletion", "danger");
+                  return;
+                }
+                setDel(false);
+                toast("Deletion requested — completes within 30 days", "info");
+                await signOutUser("global");
+                router.replace("/login");
+              })();
+            }}
           >
-            Email support
-          </a>
+            {delBusy ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+            Delete my account
+          </button>
         </div>
+        <p className="mt-3 text-[11px] text-ink-3">
+          Prefer email? Write to support@unikbiz.com from your registered address with the subject
+          &quot;Delete my account&quot;.
+        </p>
       </Modal>
     </div>
   );

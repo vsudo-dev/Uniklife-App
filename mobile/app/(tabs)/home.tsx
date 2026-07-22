@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -6,6 +6,7 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
+  type ViewToken,
   View,
 } from "react-native";
 import Animated, {
@@ -22,11 +23,14 @@ import Users from "reicon-react-native/icons/Users";
 import GraduationCap from "reicon-react-native/icons/GraduationCap";
 import Shop from "reicon-react-native/icons/Shop";
 import { IconChip, SpringPress, TINTS, type ReiconProps, type TintName } from "@/components/ui/tint-icon";
-import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PostCard } from "@/components/post-card";
+import { VideoReelFeed } from "@/components/video-reel-feed";
+import { FeedFlipRail } from "@/components/feed-flip-rail";
 import { Avatar } from "@/components/avatar";
+import { glassTabBarHeight } from "@/components/glass-tab-bar";
+import { SwipeTabPager } from "@/components/swipe-tab-pager";
 import { XTopBar, xTopBarHeight } from "@/components/x-top-bar";
 import { PersonalizeSheet } from "@/components/personalize-sheet";
 import { useSession } from "@/providers/session-provider";
@@ -35,7 +39,7 @@ import { colors } from "@/lib/theme";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { fetchFeedPosts, fetchUpcomingEvents } from "@/lib/feed";
-import type { FeedEvent, FeedPost, Profile } from "@/lib/types";
+import type { FeedEvent, FeedPost } from "@/lib/types";
 
 type FeedFilter =
   | "all"
@@ -81,8 +85,6 @@ function openCreate(opts?: { kind?: string; media?: "image" | "video" | "photo" 
     params,
   } as never);
 }
-
-const STORY_RING: [string, string] = ["#1D4ED8", "#7C3AED"];
 
 export default function Home() {
   const { colors } = useTheme();
@@ -150,19 +152,19 @@ export default function Home() {
     return posts.filter((p) => p.kind === filter);
   }, [posts, filter]);
 
-  /** Story avatars from recent distinct authors (FB/IG density). */
-  const storyPeople = useMemo(() => {
-    const seen = new Set<string>();
-    const list: Profile[] = [];
-    for (const p of posts) {
-      const a = p.author;
-      if (!a?.id || a.id === "u" || seen.has(a.id)) continue;
-      seen.add(a.id);
-      list.push(a);
-      if (list.length >= 12) break;
-    }
-    return list;
-  }, [posts]);
+  const [activePostId, setActivePostId] = useState<string | null>(null);
+  const feedViewability = useRef({
+    itemVisiblePercentThreshold: 65,
+    minimumViewTime: 180,
+  }).current;
+  const onFeedViewableItemsChanged = useRef(
+    ({ viewableItems }: { viewableItems: ViewToken<FeedPost>[] }) => {
+      const next = viewableItems.find(
+        (token) => token.isViewable && token.item.media?.some((media) => media.kind === "video"),
+      );
+      setActivePostId(next?.item.id ?? null);
+    },
+  ).current;
 
   const prevY = useSharedValue(0);
   const barHidden = useSharedValue(0);
@@ -179,79 +181,55 @@ export default function Home() {
   });
 
   return (
-    <View style={styles.page}>
+    <SwipeTabPager style={styles.page}>
       <PersonalizeSheet
         visible={needsPersonalize}
         userId={userId}
         onDone={() => setNeedsPersonalize(false)}
       />
 
+      {filter === "video" ? (
+        /* Reel strip lives BETWEEN the floating top bar and the bottom tab
+           bar (YouTube-Shorts-in-a-tab pattern) — no more overlap with either. */
+        <View
+          style={{
+            flex: 1,
+            paddingTop: headerH,
+            paddingBottom: glassTabBarHeight(insets.bottom),
+            backgroundColor: colors.bg,
+          }}
+        >
+          <VideoReelFeed posts={filtered} />
+        </View>
+      ) : (
       <Animated.FlatList
         data={filtered}
-        extraData={filter}
+        extraData={`${filter}:${activePostId ?? "none"}`}
         keyExtractor={(p) => p.id}
         renderItem={({ item, index }) => (
           <PostCard
             post={item}
             index={index}
             variant="feed"
+            mediaActive={activePostId === item.id}
             onDeleted={(id) => setPosts((prev) => prev.filter((p) => p.id !== id))}
           />
         )}
         onScroll={onScroll}
+        onViewableItemsChanged={onFeedViewableItemsChanged}
+        viewabilityConfig={feedViewability}
         scrollEventThrottle={16}
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
+        // Tight window: every mounted video post holds a MediaCodec decoder —
+        // the default 21-screen window exhausts Android's pool (black frames).
+        windowSize={5}
+        initialNumToRender={4}
+        maxToRenderPerBatch={4}
         ListHeaderComponent={
           <>
-            {/* Stories — Facebook / LinkedIn density, Unikbiz network */}
-            <View style={styles.storiesBlock}>
-              <Animated.FlatList
-                horizontal
-                data={[
-                  { id: "__you__", name: meName, avatar_url: undefined, isYou: true },
-                  ...storyPeople.map((p) => ({
-                    id: p.id,
-                    name: p.name,
-                    avatar_url: p.avatar_url,
-                    isYou: false,
-                  })),
-                ]}
-                keyExtractor={(item) => item.id}
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.storiesRow}
-                renderItem={({ item }) =>
-                  item.isYou ? (
-                    <Pressable
-                      style={styles.storyItem}
-                      onPress={() => openCreate()}
-                      accessibilityLabel="Add your update"
-                    >
-                      <View style={styles.storyYouRing}>
-                        <Avatar name={meName} size={56} />
-                        <View style={styles.storyPlus}>
-                          <Ionicons name="add" size={14} color="#fff" />
-                        </View>
-                      </View>
-                      <Text style={styles.storyLabel} numberOfLines={1}>
-                        Your story
-                      </Text>
-                    </Pressable>
-                  ) : (
-                    <Pressable style={styles.storyItem} accessibilityLabel={item.name}>
-                      <LinearGradient colors={STORY_RING} style={styles.storyRing}>
-                        <View style={styles.storyRingInner}>
-                          <Avatar name={item.name} uri={item.avatar_url} size={52} />
-                        </View>
-                      </LinearGradient>
-                      <Text style={styles.storyLabel} numberOfLines={1}>
-                        {item.name.split(" ")[0]}
-                      </Text>
-                    </Pressable>
-                  )
-                }
-              />
-            </View>
+            {/* Feed showcase — flip cards, shared config with web (admin-editable) */}
+            <FeedFlipRail />
 
             {/* X / IG composer entry */}
             <View style={styles.composerCard}>
@@ -363,9 +341,7 @@ export default function Home() {
                           ? { kind: "event" }
                           : filter === "achievement"
                             ? { kind: "achievement" }
-                            : filter === "video"
-                              ? { media: "video" }
-                              : undefined,
+                            : undefined,
                   )
                 }
                 style={styles.emptyBtn}
@@ -377,6 +353,7 @@ export default function Home() {
         }
         ItemSeparatorComponent={null}
       />
+      )}
 
       {/* X-style collapsing top bar — avatar · wordmark · Upgrade · tabs */}
       <XTopBar
@@ -387,7 +364,7 @@ export default function Home() {
         hidden={barHidden}
         scrollY={scrollY}
       />
-    </View>
+    </SwipeTabPager>
   );
 }
 
@@ -498,63 +475,6 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "rgba(128,128,128,0.08)",
-  },
-
-  /* Stories rail */
-  storiesBlock: {
-    backgroundColor: colors.card,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
-    paddingVertical: 12,
-  },
-  storiesRow: {
-    paddingHorizontal: 12,
-    gap: 14,
-  },
-  storyItem: {
-    width: 72,
-    alignItems: "center",
-  },
-  storyYouRing: {
-    position: "relative",
-    width: 60,
-    height: 60,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  storyPlus: {
-    position: "absolute",
-    right: 0,
-    bottom: 0,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: colors.blue,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: colors.card,
-  },
-  storyRing: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    padding: 2.5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  storyRingInner: {
-    borderRadius: 28,
-    padding: 2,
-    backgroundColor: colors.card,
-  },
-  storyLabel: {
-    marginTop: 6,
-    fontSize: 11,
-    fontWeight: "600",
-    color: colors.muted,
-    width: "100%",
-    textAlign: "center",
   },
 
   /* Composer — LinkedIn / Facebook card */

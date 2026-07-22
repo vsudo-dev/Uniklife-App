@@ -1,0 +1,443 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  FlatList,
+  Linking,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
+import { useTheme } from "@/providers/theme-provider";
+import type { AppColors } from "@/lib/theme";
+import { haptic } from "@/lib/haptics";
+import {
+  enabledFlipCards,
+  fetchFeedPromo,
+  isExternalHref,
+  isSurfaceEnabled,
+  toMobilePath,
+  type FeedFlipCard,
+  type FeedPromoConfig,
+  type FlipLinkKind,
+} from "@/lib/feed-promo";
+
+/* --- Sizing (architect notes) -------------------------------------------
+   Card ≈ full content width minus a 42px peek of the next card, so the rail
+   reads as a hero showcase but still hints "swipe for more". Height keeps the
+   web 1.22:1 landscape-ish ratio. Cover art source: 1200×900 (4:3) WebP.     */
+const H_PAD = 16;
+const GAP = 14;
+const PEEK = 42;
+
+const KIND_ICON: Record<FlipLinkKind, keyof typeof Ionicons.glyphMap> = {
+  page: "apps",
+  blog: "book",
+  video: "play",
+  marketplace: "storefront",
+  event: "calendar",
+  community: "people",
+  learning: "school",
+  external: "open-outline",
+};
+
+function openCard(card: FeedFlipCard) {
+  const href = card.href?.trim();
+  if (!href) return;
+  haptic("light");
+  if (isExternalHref(href)) {
+    void Linking.openURL(href);
+    return;
+  }
+  router.push(toMobilePath(href) as never);
+}
+
+/**
+ * Home-feed showcase rail. Reads the same `system_settings.feed_promo` config
+ * the web app + admin use, so edits in Admin → Feed showcase appear here too.
+ * Renders nothing unless the admin has it enabled for the "mobileApp" surface
+ * and at least one card is on.
+ */
+export function FeedFlipRail() {
+  const { colors, isDark } = useTheme();
+  const { width } = useWindowDimensions();
+
+  const [config, setConfig] = useState<FeedPromoConfig | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const cfg = await fetchFeedPromo();
+      if (active) setConfig(cfg);
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const cards = useMemo(() => (config ? enabledFlipCards(config) : []), [config]);
+
+  const cardW = Math.max(240, Math.min(320, Math.round(width - H_PAD * 2 - PEEK)));
+  const cardH = Math.round(cardW * 0.82);
+  const step = cardW + GAP;
+
+  const styles = useMemo(
+    () => makeStyles(colors, cardW, cardH),
+    [colors, cardW, cardH],
+  );
+
+  // one card flipped at a time (auto-flip or tap)
+  const [flippedId, setFlippedId] = useState<string | null>(null);
+
+  const listRef = useRef<FlatList<FeedFlipCard>>(null);
+  const indexRef = useRef(0);
+  const dirRef = useRef<1 | -1>(1);
+  const interactingRef = useRef(false);
+
+  const onToggle = useCallback((id: string) => {
+    haptic("selection");
+    setFlippedId((cur) => (cur === id ? null : id));
+  }, []);
+
+  // Gentle ping-pong auto-advance through the (attractive) front faces.
+  useEffect(() => {
+    if (!config || cards.length <= 1 || config.autoplayMs <= 0) return;
+    const period = Math.max(2600, config.autoplayMs);
+    const id = setInterval(() => {
+      if (interactingRef.current) return;
+      let next = indexRef.current + dirRef.current;
+      if (next >= cards.length) {
+        dirRef.current = -1;
+        next = indexRef.current - 1;
+      } else if (next < 0) {
+        dirRef.current = 1;
+        next = indexRef.current + 1;
+      }
+      indexRef.current = next;
+      listRef.current?.scrollToOffset({ offset: next * step, animated: true });
+    }, period);
+    return () => clearInterval(id);
+  }, [config, cards, step]);
+
+  // One-time "tap to flip" teaser: briefly reveal the first card's back, then
+  // close it — teaches the gesture without leaving users on the plainer back.
+  useEffect(() => {
+    if (!config || !config.autoFlip || cards.length === 0) return;
+    const first = cards[0];
+    const open = setTimeout(() => {
+      if (!interactingRef.current) setFlippedId(first.id);
+    }, 1100);
+    const close = setTimeout(() => {
+      setFlippedId((cur) => (cur === first.id ? null : cur));
+    }, 2700);
+    return () => {
+      clearTimeout(open);
+      clearTimeout(close);
+    };
+  }, [config, cards]);
+
+  const onScrollEnd = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const i = Math.round(e.nativeEvent.contentOffset.x / step);
+      indexRef.current = Math.max(0, Math.min(cards.length - 1, i));
+    },
+    [cards.length, step],
+  );
+
+  if (!config || cards.length === 0) return null;
+  if (!isSurfaceEnabled(config, "mobileApp")) return null;
+
+  return (
+    <View style={styles.block}>
+      <View style={styles.head}>
+        <View style={styles.eyebrowRow}>
+          <Ionicons name="sparkles" size={11} color={colors.blue} />
+          <Text style={styles.eyebrow}>SPOTLIGHT</Text>
+        </View>
+        <Text style={styles.title}>Discover what&apos;s moving on Unikbiz</Text>
+        <Text style={styles.hint}>Tap a card to flip · swipe to browse</Text>
+      </View>
+
+      <FlatList
+        ref={listRef}
+        data={cards}
+        keyExtractor={(c) => c.id}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        decelerationRate="fast"
+        snapToInterval={step}
+        snapToAlignment="start"
+        contentContainerStyle={styles.row}
+        onScrollBeginDrag={() => {
+          interactingRef.current = true;
+        }}
+        onMomentumScrollEnd={(e) => {
+          interactingRef.current = false;
+          onScrollEnd(e);
+        }}
+        renderItem={({ item }) => (
+          <FlipCard
+            card={item}
+            width={cardW}
+            height={cardH}
+            flipped={flippedId === item.id}
+            onToggle={() => onToggle(item.id)}
+            colors={colors}
+            isDark={isDark}
+            styles={styles}
+          />
+        )}
+        ItemSeparatorComponent={() => <View style={{ width: GAP }} />}
+      />
+    </View>
+  );
+}
+
+function FlipCard({
+  card,
+  width,
+  height,
+  flipped,
+  onToggle,
+  colors,
+  styles,
+}: {
+  card: FeedFlipCard;
+  width: number;
+  height: number;
+  flipped: boolean;
+  onToggle: () => void;
+  colors: AppColors;
+  isDark: boolean;
+  styles: ReturnType<typeof makeStyles>;
+}) {
+  const spin = useSharedValue(flipped ? 180 : 0);
+
+  useEffect(() => {
+    spin.value = withTiming(flipped ? 180 : 0, {
+      duration: 480,
+      easing: Easing.inOut(Easing.cubic),
+    });
+  }, [flipped, spin]);
+
+  const frontStyle = useAnimatedStyle(() => ({
+    transform: [{ perspective: 1000 }, { rotateY: `${spin.value}deg` }],
+    opacity: spin.value <= 90 ? 1 : 0,
+  }));
+  const backStyle = useAnimatedStyle(() => ({
+    transform: [{ perspective: 1000 }, { rotateY: `${spin.value + 180}deg` }],
+    opacity: spin.value <= 90 ? 0 : 1,
+  }));
+
+  const icon = KIND_ICON[card.linkKind] ?? "apps";
+  const accentDark = "#0B0B0F";
+
+  return (
+    <Pressable
+      onPress={onToggle}
+      style={{ width, height }}
+      accessibilityRole="button"
+      accessibilityLabel={flipped ? `${card.title}, showing details` : `Flip ${card.title}`}
+    >
+      {/* FRONT */}
+      <Animated.View style={[styles.face, frontStyle]}>
+        {card.imageUrl ? (
+          <Image
+            source={{ uri: card.imageUrl }}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            transition={200}
+          />
+        ) : null}
+        <LinearGradient
+          colors={
+            card.imageUrl
+              ? ["rgba(9,9,11,0.12)", "rgba(9,9,11,0.82)"]
+              : [card.accent, accentDark]
+          }
+          start={{ x: 0.1, y: 0 }}
+          end={{ x: 0.9, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={styles.faceInner}>
+          <View style={styles.frontTop}>
+            <View style={[styles.badge, { shadowColor: card.accent }]}>
+              <Text style={styles.badgeText}>{card.badge || card.linkKind}</Text>
+            </View>
+            <View style={styles.iconChip}>
+              <Ionicons name={icon} size={16} color="#fff" />
+            </View>
+          </View>
+          <View>
+            <Text style={styles.frontTitle} numberOfLines={2}>
+              {card.title}
+            </Text>
+            {card.subtitle ? (
+              <Text style={styles.frontSub} numberOfLines={2}>
+                {card.subtitle}
+              </Text>
+            ) : null}
+            <Text style={styles.flipHint}>TAP TO FLIP</Text>
+          </View>
+        </View>
+      </Animated.View>
+
+      {/* BACK */}
+      <Animated.View style={[styles.face, styles.back, backStyle]}>
+        <View style={[styles.accentBar, { backgroundColor: card.accent }]} />
+        <Text style={styles.backTitle} numberOfLines={2}>
+          {card.title}
+        </Text>
+        <Text style={styles.backText} numberOfLines={5}>
+          {card.backText}
+        </Text>
+        <Pressable
+          onPress={() => openCard(card)}
+          style={[styles.cta, { backgroundColor: card.accent }]}
+          accessibilityRole="button"
+          accessibilityLabel={card.ctaLabel}
+        >
+          <Text style={styles.ctaText}>{card.ctaLabel}</Text>
+          <Ionicons name="arrow-forward" size={15} color="#fff" />
+        </Pressable>
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+function makeStyles(colors: AppColors, cardW: number, cardH: number) {
+  return StyleSheet.create({
+    block: {
+      backgroundColor: colors.card,
+      paddingTop: 14,
+      paddingBottom: 16,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.hairline,
+    },
+    head: { paddingHorizontal: H_PAD, marginBottom: 12 },
+    eyebrowRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+    eyebrow: {
+      fontSize: 10,
+      fontWeight: "900",
+      letterSpacing: 1.4,
+      color: colors.blue,
+    },
+    title: {
+      marginTop: 3,
+      fontSize: 16,
+      fontWeight: "800",
+      color: colors.text,
+      letterSpacing: -0.3,
+    },
+    hint: { marginTop: 2, fontSize: 11.5, fontWeight: "600", color: colors.muted3 },
+    row: { paddingHorizontal: H_PAD },
+
+    face: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      width: cardW,
+      height: cardH,
+      borderRadius: 20,
+      overflow: "hidden",
+      backfaceVisibility: "hidden",
+      boxShadow: "0 8px 22px rgba(9,9,11,0.16)",
+    },
+    faceInner: {
+      flex: 1,
+      padding: 16,
+      justifyContent: "space-between",
+    },
+    frontTop: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+    },
+    badge: {
+      backgroundColor: "rgba(0,0,0,0.38)",
+      borderRadius: 999,
+      paddingHorizontal: 9,
+      paddingVertical: 3,
+      shadowOpacity: 0.5,
+      shadowRadius: 3,
+    },
+    badgeText: {
+      color: "#fff",
+      fontSize: 9,
+      fontWeight: "900",
+      letterSpacing: 1,
+    },
+    iconChip: {
+      width: 32,
+      height: 32,
+      borderRadius: 11,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "rgba(255,255,255,0.18)",
+    },
+    frontTitle: {
+      color: "#fff",
+      fontSize: 20,
+      fontWeight: "900",
+      letterSpacing: -0.4,
+      lineHeight: 23,
+    },
+    frontSub: {
+      color: "rgba(255,255,255,0.82)",
+      fontSize: 12.5,
+      fontWeight: "600",
+      marginTop: 4,
+    },
+    flipHint: {
+      color: "rgba(255,255,255,0.55)",
+      fontSize: 9.5,
+      fontWeight: "800",
+      letterSpacing: 1,
+      marginTop: 12,
+    },
+
+    back: {
+      backgroundColor: colors.card,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      padding: 16,
+      justifyContent: "flex-start",
+    },
+    accentBar: { width: 40, height: 4, borderRadius: 999, marginBottom: 12 },
+    backTitle: {
+      color: colors.text,
+      fontSize: 15,
+      fontWeight: "900",
+      letterSpacing: -0.2,
+    },
+    backText: {
+      color: colors.muted,
+      fontSize: 12.5,
+      lineHeight: 18,
+      fontWeight: "500",
+      marginTop: 8,
+      flex: 1,
+    },
+    cta: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      borderRadius: 13,
+      paddingVertical: 12,
+    },
+    ctaText: { color: "#fff", fontSize: 13, fontWeight: "800" },
+  });
+}

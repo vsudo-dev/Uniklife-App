@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
@@ -10,6 +11,7 @@ import {
   Bookmark,
   ChevronRight,
   Clock,
+  Crosshair,
   Download,
   Globe,
   Loader2,
@@ -32,6 +34,7 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { Tabs } from "@/components/ui/tabs";
 import { OpenInMapsMenu } from "@/components/maps/open-in-maps-menu";
 import { hasMapsDestination, type MapsDestination } from "@/lib/maps";
+import { KIND_META, type MapPin as GeoPin, type PinKind } from "@/lib/geo";
 import { ProductCard } from "@/components/market/market-cards";
 import { EnquiryModal } from "@/components/actions/enquiry-modal";
 import { createBusinessEnquiry, isRealId } from "@/lib/rfq";
@@ -42,7 +45,7 @@ import {
   fetchBusinessOwner,
   type BusinessOwnerPublic,
 } from "@/lib/businesses";
-import { openStatusChip } from "@/lib/business-hours";
+import { isOpenNow, openStatusChip } from "@/lib/business-hours";
 import type { Business, Product } from "@/lib/mock";
 import { profilePath } from "@/lib/profiles";
 import {
@@ -53,6 +56,66 @@ import {
   useStore,
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
+
+const MapCanvas = dynamic(
+  () => import("@/components/maps/map-canvas").then((m) => m.MapCanvas),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="grid h-full place-items-center bg-card-2 text-sm text-ink-3">
+        Loading map…
+      </div>
+    ),
+  },
+);
+
+type MapMode = "standard" | "dark";
+
+function hasBusinessCoords(b: Business): boolean {
+  return (
+    typeof b.lat === "number" &&
+    typeof b.lng === "number" &&
+    Number.isFinite(b.lat) &&
+    Number.isFinite(b.lng) &&
+    !(b.lat === 0 && b.lng === 0)
+  );
+}
+
+function pinKindOf(cat: string): PinKind {
+  if (/logistic|freight|warehouse/i.test(cat)) return "warehouse";
+  if (/packag|engineer|textile|food|manufact|apparel/i.test(cat)) return "manufacturer";
+  if (/decor|retail/i.test(cat)) return "retailer";
+  if (/service|consult|agency/i.test(cat)) return "service";
+  return "supplier";
+}
+
+function businessToMapPin(b: Business): GeoPin | null {
+  if (!hasBusinessCoords(b)) return null;
+  const open = isOpenNow(b.hours);
+  return {
+    id: b.id,
+    name: b.name,
+    lat: b.lat,
+    lng: b.lng,
+    kind: pinKindOf(b.category || ""),
+    category: b.category || "Business",
+    city: b.city || "—",
+    trust:
+      b.trustScore && b.trustScore > 0
+        ? b.trustScore
+        : b.rating > 0
+          ? Math.round(b.rating * 20)
+          : b.gst
+            ? 70
+            : 50,
+    rating: b.rating || 0,
+    verified: !!(b.gst || b.verified),
+    open: open === null ? true : open,
+    slug: b.slug || b.id,
+    real: true,
+    logoUrl: b.logoUrl || undefined,
+  };
+}
 
 export function BusinessProfile({ business: initial }: { business: Business }) {
   const router = useRouter();
@@ -560,6 +623,14 @@ function Contact({ business }: { business: Business }) {
   const authUser = useStore((s) => s.authUser);
   const [owner, setOwner] = useState<BusinessOwnerPublic | null>(null);
   const [ownerLoading, setOwnerLoading] = useState(!!business.ownerId);
+  const [mapMode, setMapMode] = useState<MapMode>("standard");
+  const [mapFocus, setMapFocus] = useState<{
+    lat: number;
+    lng: number;
+    zoom?: number;
+  } | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(business.id);
+
   // Coordinates when geocoded, else the text address still gets you directions —
   // a missing pin shouldn't mean zero navigation options.
   const mapsDestination: MapsDestination = {
@@ -568,6 +639,29 @@ function Contact({ business }: { business: Business }) {
     lat: business.lat,
     lng: business.lng,
   };
+
+  const pin = useMemo(() => businessToMapPin(business), [business]);
+  const pins = useMemo(() => (pin ? [pin] : []), [pin]);
+  const mapped = !!pin;
+  // Primitive deps only — size must stay constant across renders (React rule).
+  const pinId = pin?.id ?? null;
+  const pinLat = pin?.lat ?? null;
+  const pinLng = pin?.lng ?? null;
+
+  useEffect(() => {
+    if (
+      pinId == null ||
+      pinLat == null ||
+      pinLng == null ||
+      !Number.isFinite(pinLat) ||
+      !Number.isFinite(pinLng)
+    ) {
+      setMapFocus(null);
+      return;
+    }
+    setSelectedId(pinId);
+    setMapFocus({ lat: pinLat, lng: pinLng, zoom: 14 });
+  }, [pinId, pinLat, pinLng]);
 
   useEffect(() => {
     let active = true;
@@ -627,117 +721,244 @@ function Contact({ business }: { business: Business }) {
     "Business owner";
 
   return (
-    <div className="grid gap-3 lg:grid-cols-5">
-      <div className="space-y-3 lg:col-span-3">
-        {/* Business owner — always shown on Contact */}
-        <div className="card p-4">
-          <div className="flex items-center gap-2">
-            <User className="size-4 text-ink-3" />
-            <h3 className="text-sm font-bold">Business owner</h3>
+    <div className="space-y-3">
+      {/* Full map — same MapLibre stack as directory Map view */}
+      <div className="card overflow-hidden p-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 px-4 py-3">
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold tracking-tight">Location</h3>
+            <p className="mt-0.5 truncate text-[12px] text-ink-3">
+              {business.address || business.city || "Address not set"}
+            </p>
           </div>
-
-          {ownerLoading ? (
-            <div className="mt-4 flex items-center gap-2 text-[13px] text-ink-3">
-              <Loader2 className="size-4 animate-spin" /> Loading owner…
-            </div>
-          ) : owner ? (
-            <div className="mt-3">
-              <Link
-                href={ownerHref || `/profile/${owner.id}`}
-                className={cn(
-                  "flex items-center gap-3 rounded-xl border border-line bg-card-2/40 p-3",
-                  "transition hover:border-brand/30 hover:bg-card-2",
-                )}
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            {mapped ? (
+              <button
+                type="button"
+                onClick={() =>
+                  pin && setMapFocus({ lat: pin.lat, lng: pin.lng, zoom: 15 })
+                }
+                className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card-2 px-2.5 py-1.5 text-[11px] font-semibold text-ink-2 transition hover:bg-card hover:text-ink"
               >
+                <Crosshair className="size-3.5 text-brand" />
+                Recenter
+              </button>
+            ) : null}
+            {hasMapsDestination(mapsDestination) ? (
+              <OpenInMapsMenu destination={mapsDestination} />
+            ) : null}
+          </div>
+        </div>
+
+        {mapped && pin ? (
+          <div className="relative h-[min(52vh,28rem)] w-full sm:h-[min(56vh,32rem)]">
+            <MapCanvas
+              pins={pins}
+              mode={mapMode}
+              focus={mapFocus ?? { lat: pin.lat, lng: pin.lng, zoom: 14 }}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+            />
+
+            {/* Same chrome language as directory map */}
+            <div className="absolute top-3 left-3 flex flex-col gap-2">
+              <div className="flex overflow-hidden rounded-full border border-line bg-card shadow-soft">
+                {(["standard", "dark"] as MapMode[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setMapMode(m)}
+                    className={cn(
+                      "px-3 py-1.5 text-[12px] font-semibold capitalize transition",
+                      mapMode === m ? "bg-ink text-bg" : "text-ink-2 hover:text-ink",
+                    )}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <span className="absolute bottom-2 left-2 rounded bg-card/85 px-1.5 py-0.5 text-[9px] text-ink-3 backdrop-blur-sm">
+              OpenStreetMap · live pin
+            </span>
+
+            {/* Pin card overlay — directory-style */}
+            <div className="absolute inset-x-3 bottom-3 rounded-2xl border border-line bg-card/95 p-3 shadow-lift backdrop-blur-sm sm:right-auto sm:w-[min(100%,20rem)]">
+              <div className="flex items-start gap-3">
                 <Avatar
-                  name={owner.name}
-                  src={owner.avatarUrl}
-                  size={48}
+                  name={business.name}
+                  src={business.logoUrl}
+                  size={42}
                   shape="squircle"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-1.5 text-[14px] font-extrabold tracking-tight text-ink">
-                    <span className="truncate">{owner.name}</span>
-                    {owner.verified ? <Verified className="size-4 shrink-0" /> : null}
-                    <Chip className="bg-brand/10 text-[10px] font-bold text-brand">Owner</Chip>
-                  </p>
-                  {owner.handle ? (
-                    <p className="mt-0.5 truncate text-[12px] font-medium text-ink-3">
-                      @{owner.handle}
-                    </p>
-                  ) : null}
-                  <p className="mt-0.5 truncate text-[12.5px] text-ink-2">{ownerHeadline}</p>
-                  {owner.city ? (
-                    <p className="mt-1 flex items-center gap-1 text-[11px] text-ink-3">
-                      <MapPin className="size-3" /> {owner.city}
-                    </p>
-                  ) : null}
-                </div>
-                <ChevronRight className="size-4 shrink-0 text-ink-3" />
-              </Link>
-              <p className="mt-2 text-[11px] leading-relaxed text-ink-3">
-                This listing is managed by {owner.name}
-                {owner.role ? ` (${owner.role})` : ""}. Open their profile to connect.
-              </p>
-            </div>
-          ) : (
-            <p className="mt-3 text-[13px] text-ink-3">
-              Owner profile is not available for this business yet.
-            </p>
-          )}
-        </div>
-
-        <div className="card p-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold">Business contact</h3>
-          </div>
-          {rows.length === 0 ? (
-            <p className="mt-3 text-[13px] text-ink-3">No public business contact details yet.</p>
-          ) : (
-            <div className="mt-3 space-y-2">
-              {rows.map((r) => {
-                const Icon = r.icon;
-                const inner = (
-                  <>
-                    <span className="flex size-8 items-center justify-center rounded-lg bg-card-2 text-ink-2">
-                      <Icon className="size-4" />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className="pill font-semibold"
+                      style={{
+                        background: `${KIND_META[pin.kind].color}1a`,
+                        color: KIND_META[pin.kind].color,
+                      }}
+                    >
+                      {KIND_META[pin.kind].label}
                     </span>
-                    <span className="truncate">{r.label}</span>
-                  </>
-                );
-                return r.href ? (
-                  <a
-                    key={r.label}
-                    href={r.href}
-                    target={r.href.startsWith("http") ? "_blank" : undefined}
-                    rel="noreferrer"
-                    className="flex items-center gap-2.5 text-[13px] font-medium hover:text-brand"
-                  >
-                    {inner}
-                  </a>
-                ) : (
-                  <div key={r.label} className="flex items-center gap-2.5 text-[13px]">
-                    {inner}
+                    {pin.verified ? <TrustScore score={pin.trust} /> : null}
                   </div>
-                );
-              })}
+                  <p className="mt-1 truncate text-[13px] font-bold tracking-tight">
+                    {business.name}
+                  </p>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-ink-3">
+                    <span className="inline-flex items-center gap-0.5">
+                      <MapPin className="size-3" />
+                      {business.address || business.city || "—"}
+                    </span>
+                    <span
+                      className={
+                        pin.open ? "font-semibold text-success" : "text-ink-3"
+                      }
+                    >
+                      {pin.open ? "Open now" : "Closed"}
+                    </span>
+                  </p>
+                </div>
+              </div>
+              {hasMapsDestination(mapsDestination) ? (
+                <div className="mt-2.5">
+                  <OpenInMapsMenu
+                    destination={mapsDestination}
+                    label="Get directions"
+                    triggerClassName="w-full justify-center"
+                  />
+                </div>
+              ) : null}
             </div>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="flex h-52 flex-col items-center justify-center gap-2 bg-gradient-to-br from-analytics/10 via-card to-brand/10 px-6 text-center sm:h-64">
+            <span className="flex size-12 items-center justify-center rounded-2xl bg-card shadow-soft">
+              <MapPin className="size-5 text-analytics" />
+            </span>
+            <p className="text-sm font-bold tracking-tight text-ink">
+              Map pin not set
+            </p>
+            <p className="max-w-xs text-[12px] leading-relaxed text-ink-3">
+              {business.address || business.city
+                ? `${business.address || business.city} — open directions below while the owner adds a precise pin.`
+                : "This business has not published a map location yet."}
+            </p>
+            {hasMapsDestination(mapsDestination) ? (
+              <OpenInMapsMenu
+                destination={mapsDestination}
+                label="Open in maps"
+                triggerClassName="mt-1"
+              />
+            ) : null}
+          </div>
+        )}
       </div>
 
-      <div className="space-y-3 lg:col-span-2">
-        <BusinessHoursDisplay hours={business.hours} />
-        <div className="card flex h-40 flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-analytics/10 to-brand/10">
-          <MapPin className="size-5 text-analytics" />
-          <p className="text-xs font-semibold text-ink-2">
-            {business.address || business.city || "Location"}
-          </p>
-          {hasMapsDestination(mapsDestination) ? (
-            <OpenInMapsMenu destination={mapsDestination} triggerClassName="mt-1" />
-          ) : (
-            <p className="text-[11px] text-ink-3">Location not set</p>
-          )}
+      <div className="grid gap-3 lg:grid-cols-5">
+        <div className="space-y-3 lg:col-span-3">
+          {/* Business owner — always shown on Contact */}
+          <div className="card p-4">
+            <div className="flex items-center gap-2">
+              <User className="size-4 text-ink-3" />
+              <h3 className="text-sm font-bold">Business owner</h3>
+            </div>
+
+            {ownerLoading ? (
+              <div className="mt-4 flex items-center gap-2 text-[13px] text-ink-3">
+                <Loader2 className="size-4 animate-spin" /> Loading owner…
+              </div>
+            ) : owner ? (
+              <div className="mt-3">
+                <Link
+                  href={ownerHref || `/profile/${owner.id}`}
+                  className={cn(
+                    "flex items-center gap-3 rounded-xl border border-line bg-card-2/40 p-3",
+                    "transition hover:border-brand/30 hover:bg-card-2",
+                  )}
+                >
+                  <Avatar
+                    name={owner.name}
+                    src={owner.avatarUrl}
+                    size={48}
+                    shape="squircle"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-center gap-1.5 text-[14px] font-extrabold tracking-tight text-ink">
+                      <span className="truncate">{owner.name}</span>
+                      {owner.verified ? <Verified className="size-4 shrink-0" /> : null}
+                      <Chip className="bg-brand/10 text-[10px] font-bold text-brand">Owner</Chip>
+                    </p>
+                    {owner.handle ? (
+                      <p className="mt-0.5 truncate text-[12px] font-medium text-ink-3">
+                        @{owner.handle}
+                      </p>
+                    ) : null}
+                    <p className="mt-0.5 truncate text-[12.5px] text-ink-2">{ownerHeadline}</p>
+                    {owner.city ? (
+                      <p className="mt-1 flex items-center gap-1 text-[11px] text-ink-3">
+                        <MapPin className="size-3" /> {owner.city}
+                      </p>
+                    ) : null}
+                  </div>
+                  <ChevronRight className="size-4 shrink-0 text-ink-3" />
+                </Link>
+                <p className="mt-2 text-[11px] leading-relaxed text-ink-3">
+                  This listing is managed by {owner.name}
+                  {owner.role ? ` (${owner.role})` : ""}. Open their profile to connect.
+                </p>
+              </div>
+            ) : (
+              <p className="mt-3 text-[13px] text-ink-3">
+                Owner profile is not available for this business yet.
+              </p>
+            )}
+          </div>
+
+          <div className="card p-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold">Business contact</h3>
+            </div>
+            {rows.length === 0 ? (
+              <p className="mt-3 text-[13px] text-ink-3">No public business contact details yet.</p>
+            ) : (
+              <div className="mt-3 space-y-2">
+                {rows.map((r) => {
+                  const Icon = r.icon;
+                  const inner = (
+                    <>
+                      <span className="flex size-8 items-center justify-center rounded-lg bg-card-2 text-ink-2">
+                        <Icon className="size-4" />
+                      </span>
+                      <span className="truncate">{r.label}</span>
+                    </>
+                  );
+                  return r.href ? (
+                    <a
+                      key={r.label}
+                      href={r.href}
+                      target={r.href.startsWith("http") ? "_blank" : undefined}
+                      rel="noreferrer"
+                      className="flex items-center gap-2.5 text-[13px] font-medium hover:text-brand"
+                    >
+                      {inner}
+                    </a>
+                  ) : (
+                    <div key={r.label} className="flex items-center gap-2.5 text-[13px]">
+                      {inner}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="space-y-3 lg:col-span-2">
+          <BusinessHoursDisplay hours={business.hours} />
         </div>
       </div>
     </div>

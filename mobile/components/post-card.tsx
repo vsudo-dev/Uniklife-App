@@ -25,6 +25,7 @@ import { router } from "expo-router";
 import { Avatar } from "@/components/avatar";
 import { EnquirySheet } from "@/components/enquiry-sheet";
 import { PostMediaCarousel } from "@/components/post-media";
+import { PostTranslate } from "@/components/post-translate";
 import { PostPoll } from "@/components/post-poll";
 import { QuoteSheet } from "@/components/quote-sheet";
 import { ReactGlyph, reactionColor } from "@/components/reaction-icons";
@@ -104,9 +105,11 @@ type Props = {
   onDeleted?: (postId: string) => void;
   /** Full-bleed feed row (X / LinkedIn) vs card (Explore) */
   variant?: "feed" | "card";
+  /** Feed-level viewport ownership: only this post may autoplay media. */
+  mediaActive?: boolean;
 };
 
-export function PostCard({ post, index, onDeleted, variant = "feed" }: Props) {
+export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive = false }: Props) {
   const { colors } = useTheme();
   const styles = useStyles();
 
@@ -180,7 +183,6 @@ export function PostCard({ post, index, onDeleted, variant = "feed" }: Props) {
   const hasMedia = (post.media?.length ?? 0) > 0;
   const canQuote = !!(rfq?.rfqId && isRealId(rfq.rfqId) && !isOwner);
   const canEnquire = !!(product?.productId && isRealId(product.productId) && !isOwner);
-  const activeReaction = REACTION_UI.find((r) => r.id === reaction);
   const isFeed = variant === "feed";
   const authorId = author.id || post.author_id || "";
   const reactionTotal = Math.max(likes, totalFromCounts(counts));
@@ -322,7 +324,7 @@ export function PostCard({ post, index, onDeleted, variant = "feed" }: Props) {
       {/* Header — tappable author → profile */}
       <View style={styles.header}>
         <Pressable onPress={openAuthorProfile} hitSlop={4} accessibilityRole="button" accessibilityLabel={`${author.name} profile`}>
-          <Avatar name={author.name} uri={author.avatar_url} size={44} />
+          <Avatar name={author.name} uri={author.avatar_url} size={36} />
         </Pressable>
         <Pressable style={styles.author} onPress={openAuthorProfile}>
           <View style={styles.nameRow}>
@@ -338,19 +340,15 @@ export function PostCard({ post, index, onDeleted, variant = "feed" }: Props) {
           {[author.role, author.company, author.city].filter(Boolean).length ? (
             <Text style={styles.meta} numberOfLines={1}>
               {[author.role, author.company, author.city].filter(Boolean).join(" · ")}
+              {kindMeta ? ` · ${kindMeta.label}` : ""}
             </Text>
           ) : (
             <Text style={styles.meta}>
               {author.handle ? `@${author.handle}` : "Business network"}
+              {kindMeta ? ` · ${kindMeta.label}` : ""}
             </Text>
           )}
         </Pressable>
-        {kindMeta ? (
-          <View style={[styles.kindChip, { backgroundColor: kindMeta.bg }]}>
-            <Ionicons name={kindMeta.icon} size={12} color={kindMeta.fg} />
-            <Text style={[styles.kindText, { color: kindMeta.fg }]}>{kindMeta.label}</Text>
-          </View>
-        ) : null}
         <Pressable
           onPress={() => setMenuOpen(true)}
           hitSlop={12}
@@ -366,9 +364,11 @@ export function PostCard({ post, index, onDeleted, variant = "feed" }: Props) {
       </View>
 
       {body ? (
-        <Pressable onLongPress={() => setMenuOpen(true)}>
-          <Text style={styles.body}>{body}</Text>
-        </Pressable>
+        <PostTranslate
+          text={body}
+          textStyle={styles.body}
+          onLongPress={() => setMenuOpen(true)}
+        />
       ) : null}
 
       {poll ? (
@@ -517,8 +517,30 @@ export function PostCard({ post, index, onDeleted, variant = "feed" }: Props) {
       )}
 
       {hasMedia && !product ? (
-        <View style={isFeed ? styles.mediaBleed : undefined}>
-          <PostMediaCarousel items={post.media} />
+        <View style={isFeed ? styles.mediaBleed : styles.mediaInset}>
+          {/* Media is inset (mediaBleed margins) so it never touches the screen
+              edges — not full-bleed. */}
+          <PostMediaCarousel
+            items={post.media}
+            fullBleed={false}
+            active={mediaActive}
+            viewerOverlay={
+              <ViewerActionBar
+                reaction={reaction}
+                reactionTotal={reactionTotal}
+                comments={comments}
+                shareCount={post.share_count}
+                saved={saved}
+                authorName={author.name}
+                avatarUrl={author.avatar_url}
+                caption={body}
+                onReact={(k) => void applyReaction(k)}
+                onComment={() => setCommentOpen(true)}
+                onShare={() => void sharePost()}
+                onSave={() => void onSave()}
+              />
+            }
+          />
         </View>
       ) : null}
 
@@ -568,16 +590,18 @@ export function PostCard({ post, index, onDeleted, variant = "feed" }: Props) {
           >
             <Animated.View style={[styles.actionHit, anim]}>
               <ReactGlyph kind={reaction} size={19} mutedColor={colors.muted} />
-              <Text
-                style={[
-                  reaction ? styles.count : styles.countIdle,
-                  reaction
-                    ? { color: reactionColor(reaction, colors.muted) }
-                    : null,
-                ]}
-              >
-                {reaction ? activeReaction?.label ?? "Liked" : "Like"}
-              </Text>
+              {reactionTotal > 0 ? (
+                <Text
+                  style={[
+                    styles.count,
+                    reaction
+                      ? { color: reactionColor(reaction, colors.muted) }
+                      : null,
+                  ]}
+                >
+                  {reactionTotal}
+                </Text>
+              ) : null}
             </Animated.View>
           </Pressable>
 
@@ -620,9 +644,7 @@ export function PostCard({ post, index, onDeleted, variant = "feed" }: Props) {
             <Ionicons name="chatbubble-outline" size={17} color={colors.muted} />
             {comments > 0 ? (
               <Text style={styles.count}>{comments}</Text>
-            ) : (
-              <Text style={styles.countIdle}>Comment</Text>
-            )}
+            ) : null}
           </View>
         </Pressable>
 
@@ -634,7 +656,9 @@ export function PostCard({ post, index, onDeleted, variant = "feed" }: Props) {
         >
           <View style={styles.actionHit}>
             <Ionicons name="arrow-redo-outline" size={18} color={colors.muted} />
-            <Text style={styles.countIdle}>Share</Text>
+            {post.share_count > 0 ? (
+              <Text style={styles.count}>{post.share_count}</Text>
+            ) : null}
           </View>
         </Pressable>
 
@@ -650,9 +674,6 @@ export function PostCard({ post, index, onDeleted, variant = "feed" }: Props) {
               size={17}
               color={saved ? colors.blue : colors.muted}
             />
-            <Text style={[styles.countIdle, saved && { color: colors.blue, fontWeight: "700" }]}>
-              {saved ? "Saved" : "Save"}
-            </Text>
           </View>
         </Pressable>
       </View>
@@ -771,15 +792,209 @@ export function PostCard({ post, index, onDeleted, variant = "feed" }: Props) {
   );
 }
 
+/* ═══════════════════════════════════════════════════════════════════════
+   VIEWER ACTION BAR — overlaid on the fullscreen image viewer so opening an
+   image behaves like X: react / comment / share / save on the same screen,
+   wired to the exact same post-card handlers. Static dark theme (always over
+   a black viewer), so no themed styles needed.
+═══════════════════════════════════════════════════════════════════════ */
+
+function ViewerActionBar({
+  reaction,
+  reactionTotal,
+  comments,
+  shareCount,
+  saved,
+  authorName,
+  avatarUrl,
+  caption,
+  onReact,
+  onComment,
+  onShare,
+  onSave,
+}: {
+  reaction: ReactionKind | null;
+  reactionTotal: number;
+  comments: number;
+  shareCount: number;
+  saved: boolean;
+  authorName: string;
+  avatarUrl?: string | null;
+  caption?: string;
+  onReact: (kind: ReactionKind | null) => void;
+  onComment: () => void;
+  onShare: () => void;
+  onSave: () => void;
+}) {
+  const [picker, setPicker] = useState(false);
+  return (
+    <View style={vb.wrap}>
+      {authorName || caption ? (
+        <View style={vb.head}>
+          <Avatar name={authorName} uri={avatarUrl ?? undefined} size={32} />
+          <View style={{ flex: 1 }}>
+            {authorName ? (
+              <Text style={vb.name} numberOfLines={1}>
+                {authorName}
+              </Text>
+            ) : null}
+            {caption ? (
+              <Text style={vb.caption} numberOfLines={2}>
+                {caption}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
+
+      <View style={vb.bar}>
+        <View style={vb.reactWrap}>
+          {picker ? (
+            <View style={vb.tray}>
+              {REACTION_UI.map((r) => (
+                <Pressable
+                  key={r.id}
+                  onPress={() => {
+                    setPicker(false);
+                    onReact(r.id);
+                  }}
+                  style={vb.trayItem}
+                  accessibilityLabel={r.label}
+                >
+                  <Text style={vb.trayEmoji}>{r.emoji}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+          <Pressable
+            onPress={() => onReact(reaction ? null : "like")}
+            onLongPress={() => setPicker((v) => !v)}
+            delayLongPress={220}
+            hitSlop={8}
+            style={vb.btn}
+            accessibilityLabel="React"
+          >
+            <ReactGlyph kind={reaction} size={23} mutedColor="#fff" />
+            {reactionTotal > 0 ? (
+              <Text
+                style={[vb.count, reaction ? { color: reactionColor(reaction, "#fff") } : null]}
+              >
+                {reactionTotal}
+              </Text>
+            ) : null}
+          </Pressable>
+        </View>
+
+        <Pressable onPress={onComment} hitSlop={8} style={vb.btn} accessibilityLabel="Comment">
+          <Ionicons name="chatbubble-outline" size={21} color="#fff" />
+          {comments > 0 ? <Text style={vb.count}>{comments}</Text> : null}
+        </Pressable>
+
+        <Pressable onPress={onShare} hitSlop={8} style={vb.btn} accessibilityLabel="Share">
+          <Ionicons name="arrow-redo-outline" size={22} color="#fff" />
+          {shareCount > 0 ? <Text style={vb.count}>{shareCount}</Text> : null}
+        </Pressable>
+
+        <Pressable
+          onPress={onSave}
+          hitSlop={8}
+          style={vb.btn}
+          accessibilityLabel={saved ? "Unsave" : "Save"}
+        >
+          <Ionicons
+            name={saved ? "bookmark" : "bookmark-outline"}
+            size={21}
+            color={saved ? "#4da3ff" : "#fff"}
+          />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const vb = StyleSheet.create({
+  wrap: {
+    borderRadius: 22,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 10,
+  },
+  head: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  name: {
+    color: "#fff",
+    fontSize: 13.5,
+    fontWeight: "800",
+  },
+  caption: {
+    color: "rgba(255,255,255,0.82)",
+    fontSize: 12,
+    lineHeight: 16,
+    marginTop: 1,
+  },
+  bar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  reactWrap: {
+    position: "relative",
+    flex: 1,
+  },
+  btn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 8,
+    minHeight: 44,
+  },
+  count: {
+    color: "#fff",
+    fontSize: 13,
+    fontWeight: "800",
+  },
+  tray: {
+    position: "absolute",
+    bottom: 52,
+    left: 0,
+    flexDirection: "row",
+    gap: 4,
+    backgroundColor: "rgba(20,20,22,0.96)",
+    borderRadius: 26,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.18)",
+  },
+  trayItem: {
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+  },
+  trayEmoji: {
+    fontSize: 26,
+  },
+});
+
 const useStyles = createThemedStyles((colors) => ({
   root: {
     backgroundColor: colors.card,
   },
+  /* Dense X / LinkedIn feed — no divider lines, tight vertical rhythm */
   feedRow: {
-    paddingTop: 12,
+    marginHorizontal: 4,
+    marginBottom: 9,
+    paddingTop: 11,
     paddingBottom: 4,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    boxShadow: shadow(0, 2, 8, "#000", 0.055),
   },
   card: {
     marginHorizontal: 12,
@@ -792,52 +1007,63 @@ const useStyles = createThemedStyles((colors) => ({
   },
   header: {
     flexDirection: "row",
-    alignItems: "flex-start",
-    paddingHorizontal: 14,
+    alignItems: "center",
+    paddingHorizontal: 11,
+    gap: 0,
   },
-  author: { flex: 1, marginLeft: 10, minWidth: 0, paddingTop: 1 },
-  nameRow: { flexDirection: "row", alignItems: "center", minWidth: 0 },
+  author: { flex: 1, marginLeft: 10, minWidth: 0, justifyContent: "center" },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    minWidth: 0,
+    flexWrap: "nowrap",
+  },
   name: {
     color: colors.text,
     fontWeight: "800",
-    fontSize: 15,
+    fontSize: 14.5,
     letterSpacing: -0.2,
-    maxWidth: "52%",
+    flexShrink: 1,
   },
-  dot: { color: colors.muted, marginHorizontal: 5, fontSize: 12 },
-  time: { color: colors.muted, fontSize: 12, fontWeight: "600" },
-  meta: { color: colors.muted, fontSize: 12, marginTop: 2, fontWeight: "500" },
-  kindChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 999,
-    marginRight: 2,
-    marginTop: 2,
+  dot: {
+    color: colors.muted3,
+    marginHorizontal: 4,
+    fontSize: 11,
+    flexShrink: 0,
   },
-  kindText: { fontSize: 10, fontWeight: "800" },
+  time: {
+    color: colors.muted3,
+    fontSize: 12,
+    fontWeight: "600",
+    flexShrink: 0,
+  },
+  meta: {
+    color: colors.muted,
+    fontSize: 12,
+    marginTop: 1,
+    fontWeight: "500",
+  },
   moreBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    marginTop: -2,
+    marginLeft: 2,
+    flexShrink: 0,
   },
   body: {
     color: colors.text,
-    fontSize: 15.5,
-    lineHeight: 22,
-    marginTop: 10,
-    paddingHorizontal: 14,
+    fontSize: 14.5,
+    lineHeight: 20,
+    marginTop: 7,
+    paddingHorizontal: 11,
     letterSpacing: -0.1,
   },
   /* RFQ — web attachment card */
   rfqCard: {
-    marginTop: 12,
-    marginHorizontal: 14,
+    marginTop: 8,
+    marginHorizontal: 12,
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.orange + "40",
@@ -959,8 +1185,8 @@ const useStyles = createThemedStyles((colors) => ({
 
   /* Product marketplace card */
   productCard: {
-    marginTop: 12,
-    marginHorizontal: 14,
+    marginTop: 8,
+    marginHorizontal: 12,
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
@@ -1030,13 +1256,30 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: 13,
     fontWeight: "800" as const,
   },
-  mediaBleed: { marginTop: 10 },
+  /* Full-bleed media — edge-to-edge, no side gaps */
+  mediaBleed: {
+    marginTop: 10,
+    marginHorizontal: 2,
+    alignSelf: "stretch",
+    overflow: "hidden" as const,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  mediaInset: {
+    marginTop: 10,
+    marginHorizontal: 2,
+    overflow: "hidden" as const,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
 
-  /* Stats — 28px strip */
+  /* Stats — compact strip */
   stats: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 11,
     paddingTop: 8,
-    paddingBottom: 2,
+    paddingBottom: 0,
     flexDirection: "row" as const,
     alignItems: "center" as const,
   },
@@ -1055,18 +1298,18 @@ const useStyles = createThemedStyles((colors) => ({
   },
 
   /*
-   * Action strip — 36px total (Framer / LinkedIn mobile)
-   * No circle wells · horizontal icon + micro label/count
+   * Action strip — dense, no top border (continuous feed)
    */
   actions: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
     marginTop: 6,
-    marginHorizontal: 6,
-    paddingVertical: 2,
-    minHeight: 36,
+    marginHorizontal: 11,
+    paddingTop: 3,
+    paddingBottom: 1,
+    minHeight: 38,
     flexDirection: "row" as const,
     alignItems: "center" as const,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
   },
   reactWrap: {
     position: "relative" as const,
@@ -1093,13 +1336,6 @@ const useStyles = createThemedStyles((colors) => ({
     fontVariant: ["tabular-nums"] as ("tabular-nums")[],
     letterSpacing: -0.2,
   },
-  countIdle: {
-    color: colors.muted,
-    fontSize: 12,
-    fontWeight: "600" as const,
-    letterSpacing: -0.15,
-  },
-
   /* Reaction tray — emoji-only pill (Instagram / LinkedIn) */
   picker: {
     position: "absolute" as const,

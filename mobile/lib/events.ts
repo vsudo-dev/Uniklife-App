@@ -42,6 +42,9 @@ export type UbEvent = {
   sponsors: EventOrgPartner[];
   partners: EventOrgPartner[];
   adminStatus: "active" | "pending" | "suspended" | "rejected";
+  adminNote?: string;
+  /** Set when the event is scoped to a community (community-hosted). */
+  communityId?: string;
 };
 
 /** Brand accent for Events (cyan — distinct from Learning teal). */
@@ -147,6 +150,8 @@ export function mapEventRow(r: Row): UbEvent {
       status === "pending" || status === "suspended" || status === "rejected"
         ? status
         : "active",
+    adminNote: s(r.admin_note) || undefined,
+    communityId: s(r.community_id) || undefined,
   };
 }
 
@@ -220,27 +225,82 @@ export function formatEventWhenShort(event: UbEvent): string {
 
 export type CountdownStatus = "upcoming" | "live" | "ended" | "tba";
 
+export type EventCountdownState = {
+  status: CountdownStatus;
+  totalMs: number;
+  days: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+  /** Short chip label e.g. "3d 4h" or "Live". */
+  label: string;
+  /** Longer sentence for the detail header. */
+  headline: string;
+};
+
+const LIVE_WINDOW_MS = 3 * 60 * 60 * 1000; // live for 3h after start
+const MS_DAY = 86_400_000;
+const MS_HOUR = 3_600_000;
+const MS_MIN = 60_000;
+
+/**
+ * Absolute remaining time until `startsAt`, broken into full 24h/60m/60s
+ * blocks — mirrors the web countdown so mobile can render the same
+ * Days · Hours · Mins · Secs grid.
+ */
 export function getEventCountdown(
   startsAt: string | null | undefined,
   nowMs = Date.now(),
-): { status: CountdownStatus; label: string; headline: string } {
-  if (!startsAt) return { status: "tba", label: "TBA", headline: "Date to be announced" };
+): EventCountdownState {
+  const empty = (
+    status: CountdownStatus,
+    label: string,
+    headline: string,
+  ): EventCountdownState => ({
+    status,
+    totalMs: 0,
+    days: 0,
+    hours: 0,
+    minutes: 0,
+    seconds: 0,
+    label,
+    headline,
+  });
+
+  if (!startsAt) return empty("tba", "TBA", "Date to be announced");
   const start = new Date(startsAt).getTime();
-  if (Number.isNaN(start)) return { status: "tba", label: "TBA", headline: "Date to be announced" };
-  const liveWindow = 3 * 60 * 60 * 1000;
+  if (Number.isNaN(start)) return empty("tba", "TBA", "Date to be announced");
+
   const diff = start - nowMs;
-  if (diff > 0) {
-    const days = Math.floor(diff / 86400000);
-    const hours = Math.floor((diff % 86400000) / 3600000);
-    const mins = Math.floor((diff % 3600000) / 60000);
-    const label =
-      days > 0 ? `${days}d ${hours}h` : hours > 0 ? `${hours}h ${mins}m` : `${Math.max(1, mins)}m`;
-    return { status: "upcoming", label, headline: `Starts in ${label}` };
+  if (diff <= 0 && diff > -LIVE_WINDOW_MS) {
+    return empty("live", "Live", "Happening now");
   }
-  if (nowMs - start < liveWindow) {
-    return { status: "live", label: "Live", headline: "Happening now" };
+  if (diff <= -LIVE_WINDOW_MS) {
+    return empty("ended", "Ended", "This event has ended");
   }
-  return { status: "ended", label: "Ended", headline: "This event has ended" };
+
+  const totalMs = diff;
+  const days = Math.floor(totalMs / MS_DAY);
+  const hours = Math.floor((totalMs % MS_DAY) / MS_HOUR);
+  const minutes = Math.floor((totalMs % MS_HOUR) / MS_MIN);
+  const seconds = Math.floor((totalMs % MS_MIN) / 1000);
+
+  const label =
+    days > 0
+      ? `${days}d ${hours}h`
+      : hours > 0
+        ? `${hours}h ${minutes}m`
+        : minutes > 0
+          ? `${minutes}m ${seconds}s`
+          : `${seconds}s`;
+  const headline =
+    days > 0
+      ? `${days} day${days === 1 ? "" : "s"} ${hours}h ${minutes}m left`
+      : hours > 0
+        ? `${hours}h ${minutes}m ${seconds}s left`
+        : `${minutes}m ${seconds}s left`;
+
+  return { status: "upcoming", totalMs, days, hours, minutes, seconds, label, headline };
 }
 
 export async function fetchEvents(limit = 60): Promise<UbEvent[]> {
@@ -343,6 +403,40 @@ export async function setEventRsvp(
     { onConflict: "event_id,user_id" },
   );
   return error ? { error: error.message } : {};
+}
+
+/**
+ * Soft-delete an event (host or platform admin). Falls back to a hard delete
+ * if the soft-delete column/policy blocks the update. Mirrors the web flow.
+ */
+export async function deleteEventRemote(
+  eventId: string,
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Cloud is offline" };
+  if (!eventId || !/^[0-9a-f-]{36}$/i.test(eventId)) return { error: "Invalid event" };
+
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user?.id) return { error: "Sign in required" };
+
+  const { data: softRow, error: softErr } = await supabase
+    .from("events")
+    .update({ deleted_at: new Date().toISOString() })
+    .eq("id", eventId)
+    .is("deleted_at", null)
+    .select("id")
+    .maybeSingle();
+  if (!softErr && softRow) return {};
+
+  const { error: hardErr } = await supabase.from("events").delete().eq("id", eventId);
+  if (hardErr) {
+    return {
+      error:
+        hardErr.message ||
+        softErr?.message ||
+        "Only the host or a platform admin can remove this event",
+    };
+  }
+  return {};
 }
 
 export type EventAttendee = {

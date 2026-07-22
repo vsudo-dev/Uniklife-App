@@ -9,7 +9,7 @@ import { supabase } from "@/lib/supabase/client";
 export const SEO_SETTINGS_KEY = "seo";
 
 export type SeoSettings = {
-  /** Public site origin, e.g. https://unikbiz.in */
+  /** Public site origin, e.g. https://unikbiz.com */
   siteUrl: string;
   siteName: string;
   titleDefault: string;
@@ -63,7 +63,7 @@ export function defaultSeoSettings(): SeoSettings {
         (process.env.NEXT_PUBLIC_VERCEL_URL
           ? `https://${process.env.NEXT_PUBLIC_VERCEL_URL}`
           : ""))) ||
-    "https://unikbiz.in";
+    "https://unikbiz.com";
 
   return {
     siteUrl: site.replace(/\/$/, ""),
@@ -93,7 +93,7 @@ export function defaultSeoSettings(): SeoSettings {
     orgName: "Unikbiz",
     orgLegalName: "Unikbiz",
     orgLogo: "/og-default.png",
-    orgEmail: "hello@unikbiz.in",
+    orgEmail: "hello@unikbiz.com",
     orgPhone: "",
     orgAddress: "India",
     orgSameAs: "",

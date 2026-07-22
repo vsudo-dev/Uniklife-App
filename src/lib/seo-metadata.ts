@@ -40,7 +40,7 @@ export function pageMetadataFromSeo(
     title,
     description,
     keywords: opts.keywords || seo.keywords,
-    metadataBase: new URL(seo.siteUrl || "https://unikbiz.in"),
+    metadataBase: new URL(seo.siteUrl || "https://unikbiz.com"),
     alternates: { canonical: url },
     robots: index
       ? { index: true, follow: true, googleBot: { index: true, follow: true } }

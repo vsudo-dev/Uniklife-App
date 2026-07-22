@@ -61,9 +61,9 @@ values (
     "forceUpdate": false,
     "maintenanceMode": false,
     "maintenanceMessage": "We''re upgrading Unikbiz. Back shortly.",
-    "supportEmail": "support@unikbiz.in",
+    "supportEmail": "support@unikbiz.com",
     "storeUrlIos": "https://apps.apple.com/app/unikbiz",
-    "storeUrlAndroid": "https://play.google.com/store/apps/details?id=in.unikbiz.app",
+    "storeUrlAndroid": "https://play.google.com/store/apps/details?id=com.unikbiz.app",
     "heroAutoplayMs": 4500,
     "heroShowDots": true
   }'::jsonb

@@ -1,6 +1,7 @@
 import type { Session } from "@supabase/supabase-js";
 import { createContext, useContext, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { registerThisDevice } from "@/lib/device-register";
 
 const Context = createContext<{ session: Session | null; loading: boolean }>({
   session: null,
@@ -33,6 +34,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         if (!alive) return;
         setSession(data.session);
         setLoading(false);
+        if (data.session) void registerThisDevice(true);
       })
       .catch(() => {
         if (!alive) return;
@@ -43,8 +45,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, next) => {
-      if (alive) setSession(next);
+    } = supabase.auth.onAuthStateChange((event, next) => {
+      if (!alive) return;
+      setSession(next);
+      if (next && (event === "SIGNED_IN" || event === "TOKEN_REFRESHED")) {
+        void registerThisDevice(event === "SIGNED_IN");
+      }
     });
 
     return () => {

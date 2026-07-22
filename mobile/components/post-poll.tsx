@@ -197,6 +197,8 @@ export function PostPoll({ postId, poll: initial, postText, onChange }: Props) {
 const useStyles = createThemedStyles((colors) => ({
   wrap: {
     marginTop: 12,
+    // Align poll options with the post text (12px) so bars don't touch edges.
+    paddingHorizontal: 12,
     gap: 8,
   },
   question: {

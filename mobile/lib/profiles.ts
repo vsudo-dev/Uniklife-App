@@ -273,20 +273,27 @@ export async function updateMyProfile(
 
 export async function fetchProfileBusinesses(userId: string): Promise<ProfileBusiness[]> {
   if (!supabase || !userId) return [];
-  const cols =
-    "id, name, slug, category, industry, city, blurb, description, logo_url, cover_url, gst, website, phone, email, exporter, years, rating, review_count, is_primary";
-
+  // Select * (like web) — an explicit column list broke the whole query when
+  // any optional/legacy column (e.g. is_primary) was absent, silently emptying
+  // the profile's Business tab. mapBusiness reads every field defensively.
   let { data, error } = await supabase
     .from("businesses")
-    .select(cols)
+    .select("*")
     .eq("owner_id", userId)
     .limit(20);
-  if (error || !data) {
-    const alt = await supabase.from("businesses").select(cols).eq("created_by", userId).limit(20);
-    data = alt.data;
+  // Fall back to created_by when owner_id errors OR returns nothing (a business
+  // may have been stamped with created_by only). Guarded so a missing
+  // created_by column can't throw the profile into an empty state.
+  if (error || !data?.length) {
+    const alt = await supabase
+      .from("businesses")
+      .select("*")
+      .eq("created_by", userId)
+      .limit(20);
+    if (!alt.error && alt.data?.length) data = alt.data;
   }
   const list = (data ?? []).map((r) => mapBusiness(r as Row));
-  // Primary first
+  // Primary first (is_primary may be absent → stable order, first is primary).
   list.sort((a, b) => Number(!!b.isPrimary) - Number(!!a.isPrimary));
   return list;
 }

@@ -287,17 +287,29 @@ export async function deletePostRemote(postId: string): Promise<{ error?: string
   const { error } = await supabase.from("posts").delete().eq("id", postId);
   if (error) return { error: error.message };
 
+  // Reposts may reference the original media URL. Only purge storage when no
+  // remaining post uses the asset, otherwise deleting a repost would break the
+  // original creator's post.
+  const orphanedMediaUrls: string[] = [];
+  for (const url of mediaUrls) {
+    const { count } = await supabase
+      .from("post_media")
+      .select("id", { count: "exact", head: true })
+      .eq("url", url);
+    if (!count) orphanedMediaUrls.push(url);
+  }
+
   // Best-effort storage purge via edge function (R2 / Bunny / cloud storage)
-  if (mediaUrls.length) {
+  if (orphanedMediaUrls.length) {
     try {
       await supabase.functions.invoke("storage", {
-        body: { action: "delete", urls: mediaUrls },
+        body: { action: "delete", urls: orphanedMediaUrls },
       });
     } catch {
       /* cost-saving best effort */
     }
     // Direct storage bucket fallback
-    for (const url of mediaUrls) {
+    for (const url of orphanedMediaUrls) {
       try {
         const m = url.match(/\/storage\/v1\/object\/(?:public|sign)\/([^/]+)\/(.+)/);
         if (m) {

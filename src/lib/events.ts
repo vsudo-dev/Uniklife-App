@@ -97,12 +97,29 @@ export function mapEventRow(r: Row): EventItem {
   const valid = at && !Number.isNaN(at.getTime()) ? at : null;
   const slug = s(r.slug) || s(r.id);
   const eventTime = s(r.event_time).trim();
+  const tzLabel = s(r.timezone) || "IST";
+  const iana = eventTimeZoneId(tzLabel);
+  // Calendar parts in the event timezone (not browser-local / UTC) so badge
+  // and “When” stay aligned with countdown + IST labels.
+  const day = valid
+    ? valid.toLocaleString("en-GB", { timeZone: iana, day: "2-digit" })
+    : "—";
+  const month = valid
+    ? valid.toLocaleString("en-US", { timeZone: iana, month: "short" })
+    : "";
+  const timeFromStart = valid
+    ? valid.toLocaleTimeString("en-IN", {
+        timeZone: iana,
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      })
+    : undefined;
   return {
     id: s(r.id),
     slug,
-    // Local calendar parts so DP badge matches “When” (not UTC day shift)
-    day: valid ? String(valid.getDate()).padStart(2, "0") : "—",
-    month: valid ? valid.toLocaleString("en-US", { month: "short" }) : "",
+    day,
+    month,
     title: s(r.title) || "Untitled event",
     host: s(r.host_name, "Host") || "Host",
     hostId: s(r.host_id) || undefined,
@@ -110,16 +127,8 @@ export function mapEventRow(r: Row): EventItem {
     city: s(r.city) || undefined,
     attendees: n(r.attendee_count).toLocaleString("en-IN"),
     attendeeCount: n(r.attendee_count),
-    time:
-      eventTime ||
-      (valid
-        ? valid.toLocaleTimeString("en-IN", {
-            hour: "numeric",
-            minute: "2-digit",
-            hour12: true,
-          })
-        : undefined),
-    timezone: s(r.timezone) || "IST",
+    time: eventTime || timeFromStart,
+    timezone: tzLabel,
     venue: s(r.venue) || undefined,
     price: s(r.price) || "Free",
     capacity: s(r.capacity) || undefined,
@@ -302,9 +311,12 @@ export async function createEventRemote(input: CreateEventInput): Promise<{
   const slug = eventSlugFromTitle(title);
   let startsAt: string | null = null;
   if (input.date && /^\d{4}-\d{2}-\d{2}/.test(input.date)) {
-    const t = (input.time || "10:00").slice(0, 5);
-    const d = new Date(`${input.date}T${t}:00`);
-    if (!Number.isNaN(d.getTime())) startsAt = d.toISOString();
+    const d = parseEventWallClock(
+      input.date,
+      input.time || "10:00",
+      input.timezone || "IST",
+    );
+    if (d) startsAt = d.toISOString();
   }
 
   const { data: profile } = await supabase
@@ -402,11 +414,18 @@ export async function updateEventRemote(
   if (input.adminNote !== undefined) body.admin_note = input.adminNote?.trim() || null;
 
   if (input.date !== undefined || input.time !== undefined) {
-    // Recompute starts_at when date/time provided
+    // Recompute starts_at in the event timezone (not browser-local).
     if (input.date && /^\d{4}-\d{2}-\d{2}/.test(input.date)) {
-      const t = (input.time || "10:00").slice(0, 5);
-      const d = new Date(`${input.date}T${t}:00`);
-      if (!Number.isNaN(d.getTime())) body.starts_at = d.toISOString();
+      const tz =
+        (input.timezone as string | undefined) ||
+        (body.timezone as string | undefined) ||
+        "IST";
+      const d = parseEventWallClock(
+        input.date,
+        input.time || "10:00",
+        tz,
+      );
+      if (d) body.starts_at = d.toISOString();
     } else if (input.date === "" || input.date === null) {
       body.starts_at = null;
     }
@@ -454,6 +473,87 @@ export type EventDateFields = Pick<
   "startsAt" | "day" | "month" | "time" | "timezone"
 >;
 
+/**
+ * Map product timezone labels → IANA zone for Intl / wall-clock math.
+ * Default is India (Asia/Kolkata) — product is IST-first.
+ */
+export function eventTimeZoneId(tz?: string | null): string {
+  const raw = (tz || "IST").trim();
+  const u = raw.toUpperCase();
+  if (
+    u === "IST" ||
+    u === "INDIA" ||
+    u === "IN" ||
+    u === "ASIA/KOLKATA" ||
+    u === "ASIA/CALCUTTA"
+  ) {
+    return "Asia/Kolkata";
+  }
+  if (raw.includes("/")) return raw;
+  return "Asia/Kolkata";
+}
+
+/** UTC offset minutes for a zone at a given UTC instant (e.g. IST → 330). */
+function timeZoneOffsetMinutes(iana: string, atUtcMs: number): number {
+  try {
+    const dtf = new Intl.DateTimeFormat("en-US", {
+      timeZone: iana,
+      timeZoneName: "shortOffset",
+      hour: "2-digit",
+    });
+    const name =
+      dtf.formatToParts(new Date(atUtcMs)).find((p) => p.type === "timeZoneName")
+        ?.value || "";
+    // "GMT+5:30" | "GMT+5" | "GMT"
+    const m = name.match(/GMT([+-])(\d{1,2})(?::(\d{2}))?/i);
+    if (!m) {
+      if (/GMT/i.test(name) && !/[+-]/.test(name)) return 0;
+      // Fallback known zones
+      if (iana === "Asia/Kolkata") return 330;
+      return 0;
+    }
+    const sign = m[1] === "-" ? -1 : 1;
+    const hh = Number(m[2]) || 0;
+    const mm = Number(m[3] || 0);
+    return sign * (hh * 60 + mm);
+  } catch {
+    return iana === "Asia/Kolkata" ? 330 : 0;
+  }
+}
+
+/**
+ * Parse a wall-clock date + time in the event timezone into a real UTC Date.
+ * Fixes `new Date("2026-08-05T10:00:00")` which used the *browser* zone while
+ * the UI labeled the event as IST — that skewed countdown vs displayed time.
+ */
+export function parseEventWallClock(
+  dateYmd: string,
+  timeHm: string,
+  tz?: string | null,
+): Date | null {
+  if (!dateYmd || !/^\d{4}-\d{2}-\d{2}/.test(dateYmd)) return null;
+  const t = (timeHm || "10:00").trim().slice(0, 5);
+  const [ys, ms, ds] = dateYmd.slice(0, 10).split("-");
+  const [hs, mins] = t.split(":");
+  const y = Number(ys);
+  const mo = Number(ms);
+  const d = Number(ds);
+  const h = Number(hs);
+  const mi = Number(mins);
+  if (![y, mo, d, h, mi].every((n) => Number.isFinite(n))) return null;
+
+  const iana = eventTimeZoneId(tz);
+  // Treat components as UTC first, then subtract zone offset so wall clock
+  // matches the event timezone (iterate once for DST-safe zones).
+  let guess = Date.UTC(y, mo - 1, d, h, mi, 0);
+  for (let i = 0; i < 2; i++) {
+    const off = timeZoneOffsetMinutes(iana, guess);
+    guess = Date.UTC(y, mo - 1, d, h, mi, 0) - off * 60_000;
+  }
+  const out = new Date(guess);
+  return Number.isNaN(out.getTime()) ? null : out;
+}
+
 /** Parse start instant from startsAt (ISO preferred). */
 export function parseEventStart(event: EventDateFields): Date | null {
   if (event.startsAt) {
@@ -463,18 +563,19 @@ export function parseEventStart(event: EventDateFields): Date | null {
   return null;
 }
 
-/** Day / month / year for badges — always derived from startsAt when possible. */
+/** Day / month / year for badges — always in the event timezone. */
 export function eventDateParts(event: EventDateFields): {
   day: string;
   month: string;
   year: string;
 } {
   const d = parseEventStart(event);
+  const iana = eventTimeZoneId(event.timezone);
   if (d) {
     return {
-      day: String(d.getDate()).padStart(2, "0"),
-      month: d.toLocaleString("en-US", { month: "short" }),
-      year: String(d.getFullYear()),
+      day: d.toLocaleString("en-GB", { timeZone: iana, day: "2-digit" }),
+      month: d.toLocaleString("en-US", { timeZone: iana, month: "short" }),
+      year: d.toLocaleString("en-GB", { timeZone: iana, year: "numeric" }),
     };
   }
   const day = (event.day || "").trim();
@@ -486,25 +587,35 @@ export function eventDateParts(event: EventDateFields): {
   };
 }
 
-/** Full human “when” for detail facts (date · time · tz). */
+function formatInEventTz(
+  d: Date,
+  timezone: string | undefined,
+  opts: Intl.DateTimeFormatOptions,
+): string {
+  return d.toLocaleString("en-IN", {
+    timeZone: eventTimeZoneId(timezone),
+    ...opts,
+  });
+}
+
+/** Full human “when” for detail facts (date · time · tz) — event TZ, not browser. */
 export function formatEventWhen(event: EventDateFields): string {
   const d = parseEventStart(event);
   const tz = (event.timezone || "IST").trim();
 
   if (d) {
-    const date = d.toLocaleDateString("en-IN", {
+    const date = formatInEventTz(d, tz, {
       weekday: "short",
       day: "numeric",
       month: "short",
       year: "numeric",
     });
-    const time =
-      (event.time || "").trim() ||
-      d.toLocaleTimeString("en-IN", {
-        hour: "numeric",
-        minute: "2-digit",
-        hour12: true,
-      });
+    // Prefer wall time from ISO in event TZ so stamp + When + countdown match.
+    const time = formatInEventTz(d, tz, {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    });
     return [date, time, tz].filter(Boolean).join(" · ");
   }
 
@@ -518,18 +629,17 @@ export function formatEventWhen(event: EventDateFields): string {
   return joined || "Date TBA";
 }
 
-/** Short line for cards: "24 Jul · 10:00 AM". */
+/** Short line for cards: "24 Jul · 10:00 AM" in event timezone. */
 export function formatEventWhenShort(event: EventDateFields): string {
   const d = parseEventStart(event);
+  const tz = event.timezone;
   if (d) {
-    const date = d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-    const time =
-      (event.time || "").trim() ||
-      d.toLocaleTimeString("en-IN", {
-        hour: "numeric",
-        minute: "2-digit",
-        hour12: true,
-      });
+    const date = formatInEventTz(d, tz, { day: "numeric", month: "short" });
+    const time = formatInEventTz(d, tz, {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    });
     return [date, time].filter(Boolean).join(" · ");
   }
   const parts = eventDateParts(event);
@@ -555,7 +665,15 @@ export type EventCountdownState = {
 };
 
 const LIVE_WINDOW_MS = 3 * 60 * 60 * 1000; // treat as live for 3h after start
+const MS_DAY = 86_400_000;
+const MS_HOUR = 3_600_000;
+const MS_MIN = 60_000;
 
+/**
+ * Absolute remaining time until startsAt (UTC ms).
+ * Days are full 24h blocks — e.g. 14d 18h means ~14.75 days left, not
+ * “calendar days until the date” (that would ignore the start time-of-day).
+ */
 export function getEventCountdown(
   startsAt: string | null | undefined,
   nowMs: number = Date.now(),
@@ -586,10 +704,11 @@ export function getEventCountdown(
   }
 
   const totalMs = diff;
-  const days = Math.floor(diff / 86400000);
-  const hours = Math.floor((diff % 86400000) / 3600000);
-  const minutes = Math.floor((diff % 3600000) / 60000);
-  const seconds = Math.floor((diff % 60000) / 1000);
+  // Integer breakdown of remaining duration (no float drift).
+  const days = Math.floor(totalMs / MS_DAY);
+  const hours = Math.floor((totalMs % MS_DAY) / MS_HOUR);
+  const minutes = Math.floor((totalMs % MS_HOUR) / MS_MIN);
+  const seconds = Math.floor((totalMs % MS_MIN) / 1000);
 
   let label: string;
   if (days > 0) label = `${days}d ${hours}h`;
@@ -599,10 +718,10 @@ export function getEventCountdown(
 
   const headline =
     days > 0
-      ? `Starts in ${days} day${days === 1 ? "" : "s"} ${hours}h`
+      ? `${days} day${days === 1 ? "" : "s"} ${hours}h ${minutes}m left`
       : hours > 0
-        ? `Starts in ${hours}h ${minutes}m`
-        : `Starts in ${minutes}m ${seconds}s`;
+        ? `${hours}h ${minutes}m ${seconds}s left`
+        : `${minutes}m ${seconds}s left`;
 
   return {
     status: "upcoming",

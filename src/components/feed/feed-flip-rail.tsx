@@ -17,6 +17,7 @@ import {
 import {
   enabledFlipCards,
   isExternalHref,
+  isSurfaceEnabled,
   type FeedFlipCard,
   type FlipLinkKind,
 } from "@/lib/feed-promo";
@@ -61,6 +62,17 @@ export function FeedFlipRail() {
   const [autoFlipId, setAutoFlipId] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
+  // Distinguish "mobile web" (< 640px) from "desktop" so the admin's
+  // per-surface visibility toggles apply to the right browser width.
+  const [vpMobile, setVpMobile] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 639px)");
+    const sync = () => setVpMobile(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   const offsetRef = useRef(0);
   const hoveringRef = useRef(false);
@@ -219,7 +231,8 @@ export function FeedFlipRail() {
     setFlipped((f) => ({ ...f, [baseId]: !f[baseId] }));
   }
 
-  if (!promo.enabled || cards.length === 0) return null;
+  if (cards.length === 0) return null;
+  if (!isSurfaceEnabled(promo, vpMobile ? "mobileWeb" : "desktop")) return null;
 
   return (
     <section

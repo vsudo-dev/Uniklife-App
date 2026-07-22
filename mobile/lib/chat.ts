@@ -2,6 +2,7 @@
  * Messaging — web `src/lib/chat.ts` parity for React Native.
  */
 import { supabase } from "@/lib/supabase";
+import { uploadViaGateway } from "@/lib/storage-upload";
 
 type Row = Record<string, unknown>;
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
@@ -438,6 +439,53 @@ export async function sendTextMessage(
   return { message: mapDbMessage(data as Row, uid) };
 }
 
+export type ChatKind = Exclude<ChatMsgKind, "text" | "ai">;
+
+/**
+ * Send a rich business message (product / quote / invoice / meeting / card /
+ * location) — the composer "attach" menu, matching web. The thread already
+ * renders every kind; realtime fans the insert back in.
+ */
+export async function sendChatKind(
+  conversationId: string,
+  kind: ChatKind,
+  body: Record<string, unknown>,
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Offline" };
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) return { error: "Sign in to send" };
+  if (!/^[0-9a-f-]{36}$/i.test(conversationId)) {
+    return { error: "Chat is still opening — try again in a moment" };
+  }
+
+  const { data: rpcRow, error: rpcErr } = await supabase.rpc("send_chat_message", {
+    p_conversation_id: conversationId,
+    p_kind: kind,
+    p_body: body,
+  });
+  let ok = false;
+  if (!rpcErr && rpcRow) {
+    const row = (Array.isArray(rpcRow) ? rpcRow[0] : rpcRow) as Row;
+    if (row?.id) ok = true;
+  }
+  if (!ok) {
+    const { error } = await supabase
+      .from("messages")
+      .insert({ conversation_id: conversationId, sender_id: uid, kind, body })
+      .select("id")
+      .single();
+    if (error) return { error: error.message || rpcErr?.message || "Send failed" };
+  }
+
+  const preview = bodyPreview(kind, body as Row);
+  void supabase
+    .from("conversations")
+    .update({ last_message: preview.slice(0, 280), last_message_at: new Date().toISOString() })
+    .eq("id", conversationId);
+  return {};
+}
+
 export async function uploadChatAudioUri(
   localUri: string,
   userId: string,
@@ -457,11 +505,9 @@ export async function uploadChatAudioUri(
     fd.append("kind", "video");
     fd.append("category", "messages");
     fd.append("service", "chat-audio");
-    const { data, error } = await supabase.functions.invoke<{ url?: string; error?: string }>(
-      "storage",
-      { body: fd },
-    );
-    if (!error && data?.url) return { url: data.url };
+    // Direct fetch — functions.invoke drops the RN FormData file part.
+    const { url } = await uploadViaGateway(fd);
+    if (url) return { url };
   } catch {
     /* fall through to direct bucket upload */
   }
@@ -584,4 +630,31 @@ export async function deleteMessageRemote(
   if (hardErr) return { ok: false, error: hardErr.message || error?.message };
   if (!count) return { ok: false, error: "Only your own messages can be deleted" };
   return { ok: true };
+}
+
+/**
+ * Re-point a conversation's inbox preview at whatever message is now last.
+ * Without this a just-deleted message keeps showing in the conversation list
+ * even though the thread shows the tombstone. Mirrors web chat.ts.
+ */
+export async function refreshConversationPreview(conversationId: string): Promise<void> {
+  if (!supabase || !conversationId) return;
+  const { data } = await supabase
+    .from("messages")
+    .select("kind, body, created_at, deleted_at")
+    .eq("conversation_id", conversationId)
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const last = (data ?? [])[0] as Row | undefined;
+  const body = (last?.body && typeof last.body === "object" ? last.body : {}) as Row;
+  const preview = last
+    ? bodyPreview(s(last.kind, "text"), body, isRowDeleted(last, body))
+    : "";
+  await supabase
+    .from("conversations")
+    .update({
+      last_message: preview.slice(0, 280),
+      last_message_at: last ? s(last.created_at) : null,
+    })
+    .eq("id", conversationId);
 }

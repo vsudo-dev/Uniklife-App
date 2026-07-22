@@ -113,7 +113,9 @@ export function EventCountdown({
       )}
     >
       <div className="mb-2.5 flex items-center justify-between gap-2">
-        <p className="text-[11px] font-bold tracking-wide text-events uppercase">Starts in</p>
+        <p className="text-[11px] font-bold tracking-wide text-events uppercase">
+          Time remaining
+        </p>
         <p className="text-[11px] font-semibold text-ink-3">{c.headline}</p>
       </div>
       <div className="grid grid-cols-4 gap-2">

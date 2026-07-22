@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import * as Contacts from "expo-contacts";
 import {
   ActivityIndicator,
   Linking,
@@ -29,6 +30,9 @@ import {
   type DirectoryBusiness,
   type DirectoryProduct,
 } from "@/lib/businesses";
+import { productPath } from "@/lib/marketplace";
+import { fetchPublicProfile, profilePath, type PublicProfile } from "@/lib/profiles";
+import { EnquirySheet } from "@/components/enquiry-sheet";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
@@ -92,6 +96,11 @@ export default function BusinessProfileScreen() {
   const [tab, setTab] = useState<TabId>("overview");
   const [following, setFollowing] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [enquiryProduct, setEnquiryProduct] = useState<DirectoryProduct | null>(null);
+
+  const openProduct = useCallback((p: DirectoryProduct) => {
+    router.push(productPath({ id: p.id, slug: p.slug }) as never);
+  }, []);
 
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler({
@@ -380,16 +389,28 @@ export default function BusinessProfileScreen() {
 
         <View style={s.tabBody}>
           {tab === "overview" && (
-            <Overview business={business} products={products} trust={trust} />
+            <Overview
+              business={business}
+              products={products}
+              trust={trust}
+              onOpenProduct={openProduct}
+            />
           )}
-          {tab === "products" && <ProductsTab products={products} name={business.name} />}
+          {tab === "products" && (
+            <ProductsTab
+              products={products}
+              name={business.name}
+              onOpen={openProduct}
+              onEnquire={setEnquiryProduct}
+            />
+          )}
           {tab === "services" && <ServicesTab />}
           {tab === "gallery" && <GalleryTab />}
           {tab === "reviews" && <ReviewsTab business={business} />}
           {tab === "team" && <TeamTab />}
           {tab === "certificates" && <CertificatesTab badges={badges} />}
           {tab === "contact" && (
-            <ContactTab business={business} onOpen={(u) => void openUrl(u)} />
+            <ContactTab business={business} myId={myId ?? null} onOpen={(u) => void openUrl(u)} />
           )}
         </View>
       </Animated.ScrollView>
@@ -417,6 +438,17 @@ export default function BusinessProfileScreen() {
           />
         }
       />
+
+      {enquiryProduct ? (
+        <EnquirySheet
+          visible
+          onClose={() => setEnquiryProduct(null)}
+          productId={enquiryProduct.id}
+          productTitle={enquiryProduct.title}
+          sellerName={enquiryProduct.seller}
+          onSent={() => setEnquiryProduct(null)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -465,10 +497,12 @@ function Overview({
   business,
   products,
   trust,
+  onOpenProduct,
 }: {
   business: DirectoryBusiness;
   products: DirectoryProduct[];
   trust: number;
+  onOpenProduct: (p: DirectoryProduct) => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
@@ -517,14 +551,26 @@ function Overview({
 
       {products.length > 0 ? (
         <Card title="Featured products" icon="cube-outline">
-          {products.slice(0, 2).map((p) => (
-            <View key={p.id} style={s.prodRow}>
-              <Text style={s.prodTitle}>{p.title}</Text>
-              <Text style={s.prodPrice}>
-                {p.price}
-                {p.unit}
-              </Text>
-            </View>
+          {products.slice(0, 3).map((p) => (
+            <Pressable key={p.id} style={s.featRow} onPress={() => onOpenProduct(p)}>
+              <View style={s.featThumb}>
+                {p.imageUrl ? (
+                  <Image source={{ uri: p.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                ) : (
+                  <Ionicons name="cube-outline" size={18} color={colors.muted} />
+                )}
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={s.prodTitle} numberOfLines={1}>
+                  {p.title}
+                </Text>
+                <Text style={s.prodPrice}>
+                  {p.price}
+                  {p.unit}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+            </Pressable>
           ))}
         </Card>
       ) : null}
@@ -539,7 +585,17 @@ function Overview({
   );
 }
 
-function ProductsTab({ products, name }: { products: DirectoryProduct[]; name: string }) {
+function ProductsTab({
+  products,
+  name,
+  onOpen,
+  onEnquire,
+}: {
+  products: DirectoryProduct[];
+  name: string;
+  onOpen: (p: DirectoryProduct) => void;
+  onEnquire: (p: DirectoryProduct) => void;
+}) {
   const { colors } = useTheme();
   const s = useStyles();
 
@@ -554,21 +610,46 @@ function ProductsTab({ products, name }: { products: DirectoryProduct[]; name: s
   return (
     <View style={s.panel}>
       <View style={s.panelHead}>
-        <Text style={s.panelTitle}>Catalogue</Text>
+        <Text style={s.panelTitle}>Catalogue · {products.length}</Text>
         <Pressable onPress={() => toastInfo("Catalogue", "PDF download coming soon")}>
           <Text style={s.link}>Download</Text>
         </Pressable>
       </View>
       {products.map((p) => (
-        <View key={p.id} style={s.prodCard}>
-          <Text style={s.prodTitle}>{p.title}</Text>
-          <Text style={s.prodMeta}>
-            {p.price}
-            {p.unit}
-            {p.moq ? ` · ${p.moq}` : ""} · {p.city}
-          </Text>
-          {p.rating > 0 ? <Text style={s.rating}>★ {p.rating.toFixed(1)}</Text> : null}
-        </View>
+        <Pressable key={p.id} style={s.catRow} onPress={() => onOpen(p)}>
+          <View style={s.catThumb}>
+            {p.imageUrl ? (
+              <Image source={{ uri: p.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+            ) : (
+              <Ionicons name="cube-outline" size={24} color={colors.muted} />
+            )}
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={s.prodTitle} numberOfLines={2}>
+              {p.title}
+            </Text>
+            <Text style={s.prodMeta} numberOfLines={1}>
+              {p.price}
+              {p.unit}
+              {p.moq ? ` · ${p.moq}` : ""}
+            </Text>
+            <View style={s.catBottom}>
+              {p.rating > 0 ? (
+                <Text style={s.rating}>★ {p.rating.toFixed(1)}</Text>
+              ) : (
+                <Text style={s.catNew}>New</Text>
+              )}
+              <Pressable
+                onPress={() => onEnquire(p)}
+                hitSlop={6}
+                style={[s.catQuote, { backgroundColor: colors.blue }]}
+              >
+                <Text style={s.catQuoteText}>Get quote</Text>
+              </Pressable>
+            </View>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+        </Pressable>
       ))}
     </View>
   );
@@ -711,22 +792,116 @@ function CertificatesTab({ badges }: { badges: string[] }) {
 
 function ContactTab({
   business,
+  myId,
   onOpen,
 }: {
   business: DirectoryBusiness;
+  myId: string | null;
   onOpen: (url: string) => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
+  const [owner, setOwner] = useState<PublicProfile | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    if (!business.ownerId || !/^[0-9a-f-]{36}$/i.test(business.ownerId)) {
+      setOwner(null);
+      return;
+    }
+    void fetchPublicProfile(business.ownerId).then((res) => {
+      if (live) setOwner(res.profile);
+    });
+    return () => {
+      live = false;
+    };
+  }, [business.ownerId]);
+
+  const websiteUrl = business.website
+    ? business.website.startsWith("http")
+      ? business.website
+      : `https://${business.website}`
+    : null;
 
   const rows = [
     { label: "Phone", value: business.phone, action: business.phone ? `tel:${business.phone.replace(/\s/g, "")}` : null },
     { label: "Email", value: business.email, action: business.email ? `mailto:${business.email}` : null },
-    { label: "Website", value: business.website, action: business.website ? (business.website.startsWith("http") ? business.website : `https://${business.website}`) : null },
+    { label: "Website", value: business.website, action: websiteUrl },
     { label: "Address", value: business.address || business.city, action: null },
   ];
+
+  /** Save the business (+ owner) to the phone's contact list via the native form. */
+  async function saveContact() {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const contact = {
+        contactType: Contacts.ContactTypes.Company,
+        name: business.name,
+        firstName: owner?.name || business.name,
+        company: business.name,
+        jobTitle: owner?.role || business.category || undefined,
+        phoneNumbers: business.phone
+          ? [{ label: "work", number: business.phone, isPrimary: true }]
+          : undefined,
+        emails: business.email ? [{ label: "work", email: business.email }] : undefined,
+        urlAddresses: websiteUrl ? [{ label: "homepage", url: websiteUrl }] : undefined,
+        note: owner?.name ? `Owner: ${owner.name}${owner.role ? ` · ${owner.role}` : ""}` : undefined,
+      };
+      // presentFormAsync shows the native "New contact" screen prefilled — the
+      // user taps Save. No WRITE_CONTACTS permission needed.
+      await Contacts.presentFormAsync(
+        null,
+        contact as unknown as Parameters<typeof Contacts.presentFormAsync>[1],
+      );
+    } catch {
+      toastError("Couldn’t open contacts");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <View style={s.panel}>
+      {/* Owner profile */}
+      {owner ? (
+        <Card title="Owner" icon="person-circle-outline">
+          <Pressable
+            style={s.ownerRow}
+            onPress={() =>
+              router.push(
+                profilePath({ id: owner.id, handle: owner.handle, selfId: myId }) as never,
+              )
+            }
+          >
+            <Avatar name={owner.name} uri={owner.avatarUrl} size={48} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={s.ownerNameRow}>
+                <Text style={s.ownerName} numberOfLines={1}>
+                  {owner.name}
+                </Text>
+                {owner.verified ? (
+                  <Ionicons name="checkmark-circle" size={15} color={colors.blue} />
+                ) : null}
+              </View>
+              <Text style={s.ownerMeta} numberOfLines={1}>
+                {[owner.role, owner.company || business.name].filter(Boolean).join(" · ") ||
+                  "Business owner"}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+          </Pressable>
+          <Pressable
+            style={[s.btn, s.btnSoft, { marginTop: 12, alignSelf: "flex-start" }]}
+            onPress={() => router.push("/(tabs)/messages")}
+          >
+            <Ionicons name="chatbubble-outline" size={14} color={colors.text} />
+            <Text style={s.btnSoftText}>Message owner</Text>
+          </Pressable>
+        </Card>
+      ) : null}
+
       <Card title="Contact center" icon="call-outline">
         {rows.map((r) => (
           <Pressable
@@ -740,10 +915,12 @@ function ContactTab({
           </Pressable>
         ))}
         <Pressable
-          onPress={() => toastSuccess("Saved", "Contact saved to device (demo)")}
-          style={[s.btn, s.btnSoft, { marginTop: 10 }]}
+          onPress={() => void saveContact()}
+          disabled={saving}
+          style={[s.btn, s.btnPrimary, { marginTop: 12, alignSelf: "flex-start" }]}
         >
-          <Text style={s.btnSoftText}>Save contact</Text>
+          <Ionicons name="person-add-outline" size={15} color="#fff" />
+          <Text style={s.btnPrimaryText}>{saving ? "Opening…" : "Save contact"}</Text>
         </Pressable>
       </Card>
       <Card title={`Map · ${business.city}`} icon="map-outline">
@@ -963,6 +1140,52 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: colors.border,
     padding: 14,
   },
+  catRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 10,
+  },
+  catThumb: {
+    width: 64,
+    height: 64,
+    borderRadius: 12,
+    overflow: "hidden",
+    backgroundColor: colors.bg,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  catBottom: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    marginTop: 6,
+  },
+  catNew: { color: colors.muted, fontSize: 11, fontWeight: "700" },
+  catQuote: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
+  catQuoteText: { color: "#fff", fontSize: 11.5, fontWeight: "800" },
+  featRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  featThumb: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    overflow: "hidden",
+    backgroundColor: colors.bg,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   quote: { color: colors.text, fontStyle: "italic", lineHeight: 20, fontSize: 14 },
   quoteBy: { color: colors.muted, fontSize: 12, marginTop: 8, fontWeight: "600" },
   svcCard: {
@@ -1036,6 +1259,10 @@ const useStyles = createThemedStyles((colors) => ({
   },
   contactLab: { color: colors.muted, fontWeight: "700", fontSize: 12 },
   contactVal: { color: colors.text, fontWeight: "700", fontSize: 13, maxWidth: "60%", textAlign: "right" },
+  ownerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  ownerNameRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+  ownerName: { color: colors.text, fontWeight: "800", fontSize: 15, flexShrink: 1 },
+  ownerMeta: { marginTop: 2, color: colors.muted, fontWeight: "600", fontSize: 12 },
   empty: {
     margin: 14,
     padding: 24,

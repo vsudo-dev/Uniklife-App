@@ -301,6 +301,176 @@ export async function fetchCompletedLessonIds(userId: string): Promise<string[]>
   return (data ?? []).map((r) => String(r.lesson_id));
 }
 
+/* ============================== wishlist ================================== */
+/* Course wishlist reuses the universal `saved_entities` table (RLS: own rows) —
+   same store the web LMS uses, so saves sync across web + app. */
+
+export async function fetchWishlistCourseIds(userId: string): Promise<string[]> {
+  if (!supabase || !userId) return [];
+  const { data } = await supabase
+    .from("saved_entities")
+    .select("entity_id")
+    .eq("user_id", userId)
+    .eq("entity_type", "course");
+  return (data ?? []).map((r) => String(r.entity_id));
+}
+
+async function isCourseWishlisted(userId: string, courseId: string): Promise<boolean> {
+  if (!supabase || !userId || !courseId) return false;
+  const { data } = await supabase
+    .from("saved_entities")
+    .select("entity_id")
+    .eq("user_id", userId)
+    .eq("entity_type", "course")
+    .eq("entity_id", courseId)
+    .maybeSingle();
+  return !!data;
+}
+
+/** Toggle wishlist membership; returns the new saved state. */
+export async function toggleCourseWishlist(userId: string, courseId: string): Promise<boolean> {
+  if (!supabase || !userId || !courseId) return false;
+  const saved = await isCourseWishlisted(userId, courseId);
+  if (saved) {
+    await supabase
+      .from("saved_entities")
+      .delete()
+      .eq("user_id", userId)
+      .eq("entity_type", "course")
+      .eq("entity_id", courseId);
+    return false;
+  }
+  await supabase
+    .from("saved_entities")
+    .insert({ user_id: userId, entity_type: "course", entity_id: courseId });
+  return true;
+}
+
+/* ============================ certificates =============================== */
+
+export type LmsCertificate = {
+  id: string;
+  courseId: string;
+  courseTitle: string;
+  courseSlug: string;
+  coverUrl: string;
+  verifyCode: string;
+  issuedAt: string;
+};
+
+export async function fetchMyCertificates(userId: string): Promise<LmsCertificate[]> {
+  if (!supabase || !userId) return [];
+  const { data, error } = await supabase
+    .from("certificates")
+    .select("id, course_id, verify_code, issued_at, courses(title, slug, cover_url)")
+    .eq("user_id", userId)
+    .order("issued_at", { ascending: false });
+  if (error || !data) return [];
+  return data.map((r) => {
+    const c = ((r as Record<string, unknown>).courses ?? {}) as Record<string, unknown>;
+    return {
+      id: s(r.id),
+      courseId: s(r.course_id),
+      courseTitle: s(c.title, "Course"),
+      courseSlug: s(c.slug),
+      coverUrl: s(c.cover_url),
+      verifyCode: s(r.verify_code),
+      issuedAt: s(r.issued_at),
+    };
+  });
+}
+
+/* ========================= authoritative score ========================== */
+
+export type MyLearningScore = {
+  points: number;
+  streak: number;
+  longestStreak: number;
+  lessonsCompleted: number;
+  coursesCompleted: number;
+};
+
+/** DB-derived score (points/streak computed server-side from lesson_views). */
+export async function fetchMyLearningScore(userId: string): Promise<MyLearningScore | null> {
+  if (!supabase || !userId) return null;
+  const { data, error } = await supabase
+    .from("learning_scores")
+    .select("points, streak, longest_streak, lessons_completed, courses_completed")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error || !data) return null;
+  const r = data as Record<string, unknown>;
+  return {
+    points: n(r.points),
+    streak: n(r.streak),
+    longestStreak: n(r.longest_streak),
+    lessonsCompleted: n(r.lessons_completed),
+    coursesCompleted: n(r.courses_completed),
+  };
+}
+
+/* ======================== per-course progress =========================== */
+
+export type CourseProgress = { pct: number; completed: number; total: number };
+
+/**
+ * Progress map for a set of courses, DB-derived (the web computes this from
+ * localStorage; the app has no localStorage, so we count completed lessons
+ * per course from `lesson_progress`). Bounded to the passed course IDs
+ * (normally the user's enrollments), so it's a few small queries.
+ */
+export async function fetchCoursesProgress(
+  userId: string,
+  courseIds: string[],
+): Promise<Record<string, CourseProgress>> {
+  const out: Record<string, CourseProgress> = {};
+  if (!supabase || !userId || !courseIds.length) return out;
+
+  const { data: mods } = await supabase
+    .from("course_modules")
+    .select("id, course_id")
+    .in("course_id", courseIds);
+  const moduleToCourse = new Map<string, string>();
+  const moduleIds: string[] = [];
+  for (const m of mods ?? []) {
+    moduleToCourse.set(String(m.id), String(m.course_id));
+    moduleIds.push(String(m.id));
+  }
+
+  const totals: Record<string, number> = {};
+  const lessonToCourse = new Map<string, string>();
+  if (moduleIds.length) {
+    const { data: lessons } = await supabase
+      .from("lessons")
+      .select("id, module_id")
+      .in("module_id", moduleIds);
+    for (const l of lessons ?? []) {
+      const courseId = moduleToCourse.get(String(l.module_id));
+      if (!courseId) continue;
+      lessonToCourse.set(String(l.id), courseId);
+      totals[courseId] = (totals[courseId] ?? 0) + 1;
+    }
+  }
+
+  const completedCounts: Record<string, number> = {};
+  const { data: prog } = await supabase
+    .from("lesson_progress")
+    .select("lesson_id")
+    .eq("user_id", userId);
+  for (const p of prog ?? []) {
+    const courseId = lessonToCourse.get(String(p.lesson_id));
+    if (!courseId) continue;
+    completedCounts[courseId] = (completedCounts[courseId] ?? 0) + 1;
+  }
+
+  for (const id of courseIds) {
+    const total = totals[id] ?? 0;
+    const completed = Math.min(completedCounts[id] ?? 0, total || Infinity);
+    out[id] = { total, completed, pct: total > 0 ? Math.round((completed / total) * 100) : 0 };
+  }
+  return out;
+}
+
 export async function enrollInCourse(userId: string, courseId: string): Promise<boolean> {
   if (!supabase || !userId || !courseId) return false;
   const { error } = await supabase.from("enrollments").upsert({

@@ -39,12 +39,13 @@ import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
-type Filter = "all" | "registered" | "hosting" | "online" | "in-person";
+type Filter = "all" | "registered" | "hosting" | "community" | "online" | "in-person";
 
 const FILTERS: { id: Filter; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: "all", label: "All", icon: "calendar-outline" },
   { id: "registered", label: "Going", icon: "ticket-outline" },
   { id: "hosting", label: "Hosting", icon: "business-outline" },
+  { id: "community", label: "Community", icon: "people-outline" },
   { id: "online", label: "Online", icon: "videocam-outline" },
   { id: "in-person", label: "In person", icon: "location-outline" },
 ];
@@ -53,6 +54,7 @@ const SUBTITLE: Record<Filter, string> = {
   all: "Summits, expos, meetups and webinars — RSVP in one tap.",
   registered: "Events you’ve marked as going.",
   hosting: "Events you publish and manage.",
+  community: "Events hosted inside communities.",
   online: "Webinars and virtual sessions.",
   "in-person": "Meetups, expos and on-ground summits.",
 };
@@ -85,6 +87,12 @@ export default function EventsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  // Live tick so countdown chips ("3d 4h" / "Live") refresh while browsing.
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, []);
 
   const load = useCallback(async () => {
     const list = await fetchEvents(80);
@@ -110,8 +118,14 @@ export default function EventsScreen() {
 
   const registeredCount = events.filter((e) => rsvp[e.id] === "going").length;
   const hostingCount = events.filter((e) => userId && e.hostId === userId).length;
+  const communityCount = events.filter((e) => !!e.communityId).length;
   const onlineCount = events.filter((e) => e.mode === "Online").length;
   const inPersonCount = events.filter((e) => e.mode === "In-person").length;
+
+  const cities = useMemo(
+    () => [...new Set(events.map((e) => e.city).filter(Boolean) as string[])].slice(0, 8),
+    [events],
+  );
 
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
@@ -119,6 +133,7 @@ export default function EventsScreen() {
       .filter((e) => {
         if (filter === "registered" && rsvp[e.id] !== "going") return false;
         if (filter === "hosting" && !(userId && e.hostId === userId)) return false;
+        if (filter === "community" && !e.communityId) return false;
         if (filter === "online" && e.mode !== "Online") return false;
         if (filter === "in-person" && e.mode !== "In-person") return false;
         if (!query) return true;
@@ -216,9 +231,11 @@ export default function EventsScreen() {
                       ? registeredCount
                       : f.id === "hosting"
                         ? hostingCount
-                        : f.id === "online"
-                          ? onlineCount
-                          : inPersonCount;
+                        : f.id === "community"
+                          ? communityCount
+                          : f.id === "online"
+                            ? onlineCount
+                            : inPersonCount;
                 return (
                   <Pressable
                     key={f.id}
@@ -238,6 +255,44 @@ export default function EventsScreen() {
                 );
               })}
             </ScrollView>
+
+            {/* City quick-chips — default browse only (matches web) */}
+            {filter === "all" && !q.trim() && cities.length > 0 ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={s.cityRow}
+              >
+                <View style={s.cityLead}>
+                  <Ionicons name="location" size={12} color={EVENTS.solid} />
+                  <Text style={s.cityLeadText}>Cities</Text>
+                </View>
+                {cities.map((c) => (
+                  <Pressable key={c} onPress={() => setQ(c)} style={s.cityChip}>
+                    <Text style={s.cityChipText}>{c}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            ) : filter !== "all" || q.trim() ? (
+              <View style={s.resultRow}>
+                <Text style={s.resultCount}>
+                  <Text style={s.resultCountNum}>{filtered.length}</Text>
+                  {" · event"}
+                  {filtered.length === 1 ? "" : "s"}
+                </Text>
+                <Pressable
+                  onPress={() => {
+                    setQ("");
+                    setFilter("all");
+                  }}
+                  hitSlop={8}
+                  style={s.clearBtn}
+                >
+                  <Ionicons name="close" size={12} color={colors.muted} />
+                  <Text style={s.clearText}>Clear</Text>
+                </Pressable>
+              </View>
+            ) : null}
           </View>
 
           {/* Featured hero */}
@@ -245,6 +300,8 @@ export default function EventsScreen() {
             <FeaturedCard
               event={featured}
               going={rsvp[featured.id] === "going"}
+              interested={rsvp[featured.id] === "interested"}
+              now={now}
               onPress={() => open(featured)}
             />
           ) : null}
@@ -285,6 +342,7 @@ export default function EventsScreen() {
                   event={e}
                   going={rsvp[e.id] === "going"}
                   interested={rsvp[e.id] === "interested"}
+                  now={now}
                   onPress={() => open(e)}
                 />
               ))}
@@ -327,16 +385,20 @@ function DateBadge({ event }: { event: UbEvent }) {
 function FeaturedCard({
   event,
   going,
+  interested,
+  now,
   onPress,
 }: {
   event: UbEvent;
   going: boolean;
+  interested: boolean;
+  now: number;
   onPress: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
 
-  const cd = getEventCountdown(event.startsAt);
+  const cd = getEventCountdown(event.startsAt, now);
   const online = event.mode === "Online";
 
   return (
@@ -355,8 +417,13 @@ function FeaturedCard({
       <View style={s.heroInner}>
         <View style={s.heroChips}>
           <View style={s.heroChip}>
-            <Text style={s.heroChipText}>Featured</Text>
+            <Text style={s.heroChipText}>Up next</Text>
           </View>
+          {event.category ? (
+            <View style={s.heroChip}>
+              <Text style={s.heroChipText}>{event.category}</Text>
+            </View>
+          ) : null}
           {cd.status === "live" ? (
             <View style={[s.heroChip, s.liveChip]}>
               <Text style={s.heroChipText}>● Live</Text>
@@ -369,6 +436,10 @@ function FeaturedCard({
           {going ? (
             <View style={[s.heroChip, s.goingChip]}>
               <Text style={s.heroChipText}>Going</Text>
+            </View>
+          ) : interested ? (
+            <View style={[s.heroChip, s.interestChip]}>
+              <Text style={s.heroChipText}>Interested</Text>
             </View>
           ) : null}
         </View>
@@ -400,18 +471,20 @@ function EventRow({
   event,
   going,
   interested,
+  now,
   onPress,
 }: {
   event: UbEvent;
   going: boolean;
   interested: boolean;
+  now: number;
   onPress: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
 
   const online = event.mode === "Online";
-  const cd = getEventCountdown(event.startsAt);
+  const cd = getEventCountdown(event.startsAt, now);
 
   return (
     <Pressable onPress={onPress} style={s.card}>
@@ -510,6 +583,28 @@ const useStyles = createThemedStyles((colors) => ({
   filterText: { fontSize: 12.5, fontWeight: "700", color: colors.muted },
   filterTextOn: { color: "#fff" },
 
+  cityRow: { gap: 7, alignItems: "center", paddingVertical: 2 },
+  cityLead: { flexDirection: "row", alignItems: "center", gap: 4, paddingRight: 2 },
+  cityLeadText: { fontSize: 11, fontWeight: "800", color: colors.muted },
+  cityChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: colors.bg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+  },
+  cityChipText: { fontSize: 11.5, fontWeight: "700", color: colors.text },
+  resultRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  resultCount: { fontSize: 12.5, fontWeight: "600", color: colors.muted },
+  resultCountNum: { color: colors.text, fontWeight: "800" },
+  clearBtn: { flexDirection: "row", alignItems: "center", gap: 3 },
+  clearText: { fontSize: 12, fontWeight: "700", color: colors.muted },
+
   hero: {
     marginTop: 16,
     borderRadius: 18,
@@ -527,6 +622,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   liveChip: { backgroundColor: "rgba(239,68,68,0.9)" },
   goingChip: { backgroundColor: "rgba(16,185,129,0.9)" },
+  interestChip: { backgroundColor: "rgba(124,58,237,0.85)" },
   heroChipText: { color: "#fff", fontSize: 11, fontWeight: "800" },
   heroTitle: {
     marginTop: 12,

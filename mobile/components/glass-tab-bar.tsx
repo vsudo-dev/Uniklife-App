@@ -41,6 +41,17 @@ const ICONS: Record<
 
 const SPRING = { damping: 18, stiffness: 320, mass: 0.5 };
 
+/** Content height of the bar row (row minHeight 52 + paddingTop 6 + paddingBottom 4). */
+const BAR_CONTENT_H = 62;
+
+/**
+ * Total height the floating bottom bar occupies, safe area included.
+ * Use to keep full-bleed surfaces (e.g. the video reel strip) clear of it.
+ */
+export function glassTabBarHeight(bottomInset: number) {
+  return BAR_CONTENT_H + Math.max(bottomInset, 8);
+}
+
 export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const bottom = Math.max(insets.bottom, 8);
@@ -56,8 +67,6 @@ export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
 
   const activeColor = isDark ? "#E7E9EA" : colors.blue;
   const idleColor = isDark ? "#71767B" : "#536471";
-  const activeWell = isDark ? "rgba(239,243,244,0.1)" : "rgba(29,78,216,0.1)";
-
   return (
     <View pointerEvents="box-none" style={styles.wrap}>
       <View
@@ -115,7 +124,6 @@ export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
                 onPress={onPress}
                 activeColor={activeColor}
                 idleColor={idleColor}
-                activeWell={activeWell}
               />
             );
           })}
@@ -132,7 +140,6 @@ function TabItem({
   onPress,
   activeColor,
   idleColor,
-  activeWell,
 }: {
   label: string;
   icon: ComponentType<ReiconProps>;
@@ -140,7 +147,6 @@ function TabItem({
   onPress: () => void;
   activeColor: string;
   idleColor: string;
-  activeWell: string;
 }) {
   const scale = useSharedValue(1);
   const anim = useAnimatedStyle(() => ({
@@ -162,14 +168,9 @@ function TabItem({
       style={styles.item}
     >
       <Animated.View style={[styles.itemInner, anim]}>
-        <View
-          style={[
-            styles.iconWell,
-            focused ? { backgroundColor: activeWell } : null,
-          ]}
-        >
+        <View style={styles.iconFrame}>
           <Icon
-            size={23}
+            size={focused ? 24 : 23}
             weight={focused ? "Filled" : "Outline"}
             color={focused ? activeColor : idleColor}
           />
@@ -184,6 +185,12 @@ function TabItem({
         >
           {label}
         </Text>
+        <View
+          style={[
+            styles.activeIndicator,
+            { backgroundColor: focused ? activeColor : "transparent" },
+          ]}
+        />
       </Animated.View>
     </Pressable>
   );
@@ -275,13 +282,12 @@ const styles = StyleSheet.create({
   itemInner: {
     alignItems: "center",
     justifyContent: "center",
-    gap: 2,
+    gap: 1,
     minWidth: 54,
   },
-  iconWell: {
-    width: 48,
-    height: 32,
-    borderRadius: 16,
+  iconFrame: {
+    width: 34,
+    height: 30,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -291,7 +297,13 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
   },
   labelOn: {
-    fontWeight: "800",
+    fontWeight: "700",
+  },
+  activeIndicator: {
+    width: 12,
+    height: 2,
+    borderRadius: 1,
+    marginTop: 1,
   },
   createSlot: {
     width: 62,

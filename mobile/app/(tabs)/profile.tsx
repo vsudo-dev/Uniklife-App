@@ -24,6 +24,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
 import { PostCard } from "@/components/post-card";
+import { SwipeTabPager } from "@/components/swipe-tab-pager";
 import {
   GlassHeader,
   GlassHeaderAction,
@@ -138,7 +139,8 @@ export default function Profile() {
   const handle = profile?.handle || "";
 
   async function logout() {
-    await supabase?.auth.signOut();
+    // local scope → sign out ONLY this device, leaving other devices active.
+    await supabase?.auth.signOut({ scope: "local" });
     router.replace("/(auth)/login");
   }
 
@@ -154,7 +156,7 @@ export default function Profile() {
   }
 
   return (
-    <View style={s.page}>
+    <SwipeTabPager style={s.page}>
       <Animated.ScrollView
         onScroll={onScroll}
         scrollEventThrottle={16}
@@ -504,7 +506,7 @@ export default function Profile() {
           }}
         />
       ) : null}
-    </View>
+    </SwipeTabPager>
   );
 }
 

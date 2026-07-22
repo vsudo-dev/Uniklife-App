@@ -46,12 +46,15 @@ import {
   type BusinessEnquiry,
   type MyBusiness,
 } from "@/lib/business-profiles";
+import { LockerPanel } from "@/components/locker-panel";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastError, toastSuccess, toastWarn } from "@/lib/feedback";
 
-type Tab = "dashboard" | "catalog" | "enquiries" | "edit";
+type Tab = "dashboard" | "catalog" | "enquiries" | "edit" | "locker";
+
+const TABS: Tab[] = ["dashboard", "catalog", "enquiries", "edit", "locker"];
 
 const DOCK: { id: Tab | "more"; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: "dashboard", label: "Home", icon: "grid-outline" },
@@ -66,6 +69,7 @@ const TAB_TITLE: Record<Tab, string> = {
   catalog: "Catalogue",
   enquiries: "Enquiries",
   edit: "Edit business",
+  locker: "Locker",
 };
 
 export default function BusinessWorkspace() {
@@ -76,11 +80,7 @@ export default function BusinessWorkspace() {
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
 
-  const initialTab = (["dashboard", "catalog", "enquiries", "edit"] as Tab[]).includes(
-    tabParam as Tab,
-  )
-    ? (tabParam as Tab)
-    : "dashboard";
+  const initialTab = TABS.includes(tabParam as Tab) ? (tabParam as Tab) : "dashboard";
 
   const [tab, setTab] = useState<Tab>(initialTab);
   const [business, setBusiness] = useState<MyBusiness | null>(null);
@@ -124,7 +124,7 @@ export default function BusinessWorkspace() {
   }, [load]);
 
   useEffect(() => {
-    if (tabParam && (["dashboard", "catalog", "enquiries", "edit"] as string[]).includes(tabParam)) {
+    if (tabParam && (TABS as string[]).includes(tabParam)) {
       setTab(tabParam as Tab);
     }
   }, [tabParam]);
@@ -201,11 +201,13 @@ export default function BusinessWorkspace() {
             newEnquiries={newEnquiries}
             onOpenCatalog={() => setTab("catalog")}
             onOpenEnquiries={() => setTab("enquiries")}
+            onOpenLocker={() => setTab("locker")}
             onOpenPublic={() =>
               router.push(`/business/${encodeURIComponent(business.slug || business.id)}` as never)
             }
           />
         )}
+        {tab === "locker" && <LockerPanel businessId={business.id} />}
         {tab === "catalog" && (
           <CatalogPanel
             products={products}
@@ -316,6 +318,14 @@ export default function BusinessWorkspace() {
           </View>
           {[
             {
+              icon: "lock-closed-outline" as const,
+              label: "Locker · private files",
+              onPress: () => {
+                setMoreOpen(false);
+                setTab("locker");
+              },
+            },
+            {
               icon: "storefront-outline" as const,
               label: "Marketplace",
               onPress: () => {
@@ -376,6 +386,7 @@ function Dashboard({
   newEnquiries,
   onOpenCatalog,
   onOpenEnquiries,
+  onOpenLocker,
   onOpenPublic,
 }: {
   business: MyBusiness;
@@ -384,6 +395,7 @@ function Dashboard({
   newEnquiries: number;
   onOpenCatalog: () => void;
   onOpenEnquiries: () => void;
+  onOpenLocker: () => void;
   onOpenPublic: () => void;
 }) {
   const { colors, isDark } = useTheme();
@@ -553,6 +565,13 @@ function Dashboard({
             sub={newEnquiries > 0 ? `${newEnquiries} waiting` : "Enquiries"}
             accent={colors.blue}
             onPress={onOpenEnquiries}
+          />
+          <Action
+            icon="lock-closed-outline"
+            label="Locker"
+            sub="Private files"
+            accent={colors.green}
+            onPress={onOpenLocker}
           />
           <Action
             icon="open-outline"
@@ -972,12 +991,14 @@ const useStyles = createThemedStyles((c) => ({
   heroCover: {
     height: 132,
     backgroundColor: c.softBlue,
-    justifyContent: "flex-end" as const,
   },
+  // Top-right so the pulled-up avatar (bottom-left) never overlaps the chips.
   heroCoverStats: {
+    position: "absolute" as const,
+    top: 10,
+    right: 10,
     flexDirection: "row" as const,
     gap: 8,
-    padding: 12,
   },
   heroCoverChip: {
     backgroundColor: "rgba(0,0,0,0.4)",

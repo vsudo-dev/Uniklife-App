@@ -1091,6 +1091,10 @@ async function openLiveConnection(): Promise<void> {
         email: u.email ?? "",
         name: s((u.user_metadata as Row | undefined)?.name, u.email?.split("@")[0] ?? "Member"),
       });
+      // Record / refresh this browser as a known device (best-effort).
+      if (event === "SIGNED_IN" || event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") {
+        void import("../device-register").then((m) => m.registerThisDevice(event === "SIGNED_IN")).catch(() => {});
+      }
       void sb
         .from("profiles")
         .select(

@@ -20,6 +20,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import Animated, { FadeIn, FadeInDown, Layout } from "react-native-reanimated";
@@ -50,6 +51,10 @@ import { savePostPoll } from "@/lib/feed";
 import { createCatalogueProduct, createRfqRow } from "@/lib/rfq";
 import { useSession } from "@/providers/session-provider";
 import { supabase } from "@/lib/supabase";
+import { compressImageAsync } from "@/lib/image-compress";
+import { recomposePost } from "@/lib/ai-recompose";
+import { uploadViaGateway } from "@/lib/storage-upload";
+import { haptic } from "@/lib/haptics";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastError, toastInfo, toastWarn } from "@/lib/feedback";
@@ -94,6 +99,16 @@ export default function Create() {
   const { colors, isDark } = useTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
+  const { height: winH } = useWindowDimensions();
+  // GlassSurface is an ABSOLUTE floating header, so composer content must start
+  // below it — otherwise the avatar/name/tools render underneath it and vanish
+  // (which is exactly what looked broken). Offset = safe-area top + bar height.
+  const headerH = insets.top + 52;
+  // For a plain text post the writing surface fills the screen so it never looks
+  // like an empty void. When there's media / a poll / structured fields below,
+  // it stays compact so that content sits right under the text (not pushed off
+  // the bottom). The content-aware value is derived in the render (needs state).
+  const fullBodyHeight = Math.max(160, winH - headerH - insets.bottom - 210);
   const { session } = useSession();
   const params = useLocalSearchParams<{ kind?: string; media?: string }>();
   const displayName =
@@ -108,6 +123,7 @@ export default function Create() {
   const [saving, setSaving] = useState(false);
   const [showGif, setShowGif] = useState(false);
   const [showVis, setShowVis] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
   /** Prevent double media picker when focus re-fires with same params */
   const handledIntentKey = useRef<string>("");
 
@@ -156,10 +172,10 @@ export default function Create() {
 
   const charLen = text.length;
   const charLimit = kind === "poll" ? 280 : 2000;
-  const charRatio = Math.min(1, charLen / charLimit);
   const charWarn = charLen > charLimit * 0.9;
 
   const pickMedia = useCallback(async (modePick: "image" | "video" | "mixed" = "mixed") => {
+    haptic("light");
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
       return toastWarn("Photos permission needed", "Allow access to attach media.");
@@ -233,6 +249,7 @@ export default function Create() {
   );
 
   async function takePhoto() {
+    haptic("light");
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
       return toastWarn("Camera permission needed", "Allow camera to take a photo.");
@@ -284,6 +301,7 @@ export default function Create() {
   }
 
   function selectKind(k: CreateKind) {
+    haptic("selection");
     setKind(k);
     setShowGif(false);
     if (k === "poll" && pollOptions.length < 2) {
@@ -291,8 +309,41 @@ export default function Create() {
     }
   }
 
+  // AI enhance — rewrite the draft into a cleaner post via the platform AI,
+  // metered against the user's monthly plan token budget.
+  async function recompose() {
+    if (aiBusy) return;
+    if (!text.trim()) {
+      return toastInfo("Nothing to enhance yet", "Write your post, then tap ✨ to polish it with AI.");
+    }
+    haptic("light");
+    setAiBusy(true);
+    try {
+      const res = await recomposePost({ text, kind });
+      if (res.limit) {
+        haptic("warning");
+        return toastWarn("AI limit reached", res.message ?? "Upgrade your plan for more AI.");
+      }
+      if (res.error || !res.text) {
+        haptic("error");
+        return toastError("Couldn't enhance", res.error ?? "Please try again in a moment.");
+      }
+      setText(res.text.slice(0, charLimit));
+      haptic("success");
+      toastInfo(
+        "Post enhanced ✨",
+        res.remaining != null
+          ? `${res.remaining.toLocaleString()} AI tokens left this month`
+          : "Polished your draft.",
+      );
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
   async function uploadOne(userId: string, postId: string, item: ComposerMedia, position: number) {
     if (!supabase) throw new Error("Cloud is offline");
+    // External GIF (Giphy etc.) — already a URL, no upload needed.
     if (item.kind === "gif" && item.uri.startsWith("http")) {
       const { error } = await supabase.from("post_media").insert({
         post_id: postId,
@@ -304,25 +355,63 @@ export default function Create() {
       if (error) throw error;
       return;
     }
-    const response = await fetch(item.uri);
-    const bytes = await response.arrayBuffer();
+
     const isVideo = item.kind === "video";
-    const ext = (
+    const dbKind = isVideo ? "video" : item.kind === "gif" ? "gif" : "image";
+    let uploadUri = item.uri;
+    let ext = (
       item.fileName?.split(".").pop() ||
       (isVideo ? "mp4" : item.uri.toLowerCase().includes(".png") ? "png" : "jpg")
     ).replace(/[^a-z0-9]/gi, "");
-    const path = `${userId}/${postId}-${Date.now()}-${position}.${ext}`;
-    const contentType =
+    let contentType =
       item.mimeType || (isVideo ? "video/mp4" : ext === "png" ? "image/png" : "image/jpeg");
-    const { error: uploadError } = await supabase.storage
-      .from("post-media")
-      .upload(path, bytes, { contentType, upsert: false });
-    if (uploadError) throw uploadError;
-    const { data: url } = supabase.storage.from("post-media").getPublicUrl(path);
+
+    // Compress still images (WebP on Android / JPEG on iOS, downscaled).
+    // GIFs and videos pass through untouched.
+    if (dbKind === "image") {
+      const c = await compressImageAsync(item.uri, item.width, item.height);
+      if (c) {
+        uploadUri = c.uri;
+        contentType = c.mime;
+        ext = c.ext;
+      }
+    }
+    const baseName = item.fileName?.replace(/\.[^.]+$/, "") || `${postId}-${Date.now()}-${position}`;
+    const fileName = `${baseName}.${ext}`;
+
+    // Gateway first — routes to R2/Bunny/Supabase per admin config, keys files
+    // under {category}/{userId}/. React Native FormData takes a {uri,name,type}
+    // part directly (no need to read the bytes into memory).
+    let publicUrl: string | null = null;
+    try {
+      const fd = new FormData();
+      // RN's FormData file part; cast because the DOM typings expect a Blob.
+      fd.append("file", { uri: uploadUri, name: fileName, type: contentType } as unknown as Blob);
+      fd.append("kind", dbKind);
+      // Direct fetch (not functions.invoke) so RN's multipart body reaches the
+      // gateway and the file is routed to R2 — invoke drops the file in RN.
+      const { url } = await uploadViaGateway(fd);
+      if (url) publicUrl = url;
+    } catch {
+      /* fall through to direct bucket upload */
+    }
+
+    // Fallback: direct to the public post-media bucket.
+    if (!publicUrl) {
+      const response = await fetch(uploadUri);
+      const bytes = await response.arrayBuffer();
+      const path = `${userId}/${postId}-${Date.now()}-${position}.${ext}`;
+      const { error: uploadError } = await supabase.storage
+        .from("post-media")
+        .upload(path, bytes, { contentType, upsert: false });
+      if (uploadError) throw uploadError;
+      publicUrl = supabase.storage.from("post-media").getPublicUrl(path).data.publicUrl;
+    }
+
     const { error: mediaError } = await supabase.from("post_media").insert({
       post_id: postId,
-      kind: isVideo ? "video" : item.kind === "gif" ? "gif" : "image",
-      url: url.publicUrl,
+      kind: dbKind,
+      url: publicUrl,
       label: item.fileName || item.filter || null,
       position,
     });
@@ -458,11 +547,13 @@ export default function Create() {
         }
       }
 
+      haptic("success");
       // Reset the draft — the Create tab stays mounted, so leaving a stale
       // draft here let users re-tap Post and publish a duplicate.
       resetDraft();
       router.replace("/(tabs)/home");
     } catch (error) {
+      haptic("error");
       toastError(
         "Could not publish",
         error instanceof Error ? error.message : "Try again in a moment.",
@@ -493,6 +584,10 @@ export default function Create() {
 
   const vis = VIS_OPTIONS.find((v) => v.id === visibility) ?? VIS_OPTIONS[0];
   const singleMedia = media.length === 1;
+  // Keep the writing area compact once there's media/GIF/structured content so
+  // it renders right under the text instead of being pushed to the bottom.
+  const hasBelowContent = media.length > 0 || showGif || kind !== "update";
+  const bodyMinHeight = hasBelowContent ? 132 : fullBodyHeight;
 
   return (
     <View style={styles.page}>
@@ -524,12 +619,92 @@ export default function Create() {
       </View>
       </GlassSurface>
 
+      {/* Offset for the absolute glass header — without this the tool row and the
+          author/DP render UNDER the floating header and disappear. */}
+      <View style={{ height: headerH }} />
+
+      {/* Attachment tools — kept at the top, now correctly below the header. */}
+      <Animated.View
+        entering={FadeInDown.duration(180)}
+        style={[styles.dock, { borderBottomColor: colors.border }]}
+      >
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.dockTools}
+          keyboardShouldPersistTaps="handled"
+          style={styles.dockScroll}
+        >
+          <Tool
+            icon="image-outline"
+            onPress={() => void pickMedia("image")}
+            disabled={!supportsMedia}
+            label="Photo"
+          />
+          <Tool
+            icon="camera-outline"
+            onPress={() => void takePhoto()}
+            disabled={!supportsMedia}
+            label="Camera"
+          />
+          <Tool
+            icon="videocam-outline"
+            onPress={() => void pickMedia("video")}
+            disabled={!supportsMedia}
+            label="Video"
+          />
+          <Tool
+            icon="happy-outline"
+            onPress={() => {
+              haptic("light");
+              setShowGif((v) => !v);
+            }}
+            active={showGif}
+            disabled={!supportsMedia}
+            label="GIF"
+          />
+          {/* Poll / Requirement are post TYPES — selected via the chips under the
+              name, so they're intentionally not duplicated here as tools. */}
+        </ScrollView>
+
+        <View style={styles.aiWrap}>
+          {charLen > 0 && charLimit - charLen < 60 ? (
+            <Text
+              style={[
+                styles.aiCount,
+                charWarn && { color: colors.orange },
+                charLen >= charLimit && { color: colors.danger },
+              ]}
+            >
+              {charLimit - charLen}
+            </Text>
+          ) : null}
+          <Pressable
+            onPress={() => void recompose()}
+            disabled={aiBusy}
+            accessibilityLabel="Enhance post with AI"
+            hitSlop={8}
+            style={[styles.aiBtn, text.trim().length > 0 && styles.aiBtnOn]}
+          >
+            {aiBusy ? (
+              <ActivityIndicator size="small" color={colors.blue} />
+            ) : (
+              <Ionicons
+                name="sparkles"
+                size={18}
+                color={text.trim().length > 0 ? colors.blue : colors.muted3}
+              />
+            )}
+          </Pressable>
+        </View>
+      </Animated.View>
+
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
         keyboardVerticalOffset={0}
       >
-        <ScrollView contentInsetAdjustmentBehavior="automatic"
+        <ScrollView contentInsetAdjustmentBehavior="never"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scroll}
@@ -549,7 +724,10 @@ export default function Create() {
 
               {/* Audience pill */}
               <Pressable
-                onPress={() => setShowVis((v) => !v)}
+                onPress={() => {
+                  haptic("selection");
+                  setShowVis((v) => !v);
+                }}
                 style={styles.audience}
                 hitSlop={6}
               >
@@ -566,6 +744,7 @@ export default function Create() {
                       <Pressable
                         key={o.id}
                         onPress={() => {
+                          haptic("selection");
                           setVisibility(o.id);
                           setShowVis(false);
                         }}
@@ -645,14 +824,14 @@ export default function Create() {
                 />
               )}
 
-              {/* Main body */}
+              {/* Main body — fills the composer so it never looks empty. */}
               <TextInput
                 multiline
                 value={text}
                 onChangeText={setText}
                 placeholder={placeholderFor(kind)}
                 placeholderTextColor={colors.muted3}
-                style={styles.body}
+                style={[styles.body, { minHeight: bodyMinHeight }]}
                 textAlignVertical="top"
                 maxLength={charLimit}
                 autoFocus
@@ -976,93 +1155,6 @@ export default function Create() {
           <View style={{ height: 20 }} />
         </ScrollView>
 
-        {/* ── Sticky tool dock ── */}
-        <View
-          style={[
-            styles.dock,
-            {
-              paddingBottom: Math.max(insets.bottom, 10),
-              borderTopColor: colors.border,
-            },
-          ]}
-        >
-          <View style={styles.dockTools}>
-            <Tool
-              icon="image-outline"
-              onPress={() => void pickMedia("image")}
-              disabled={!supportsMedia}
-              label="Photo"
-            />
-            <Tool
-              icon="camera-outline"
-              onPress={() => void takePhoto()}
-              disabled={!supportsMedia}
-              label="Camera"
-            />
-            <Tool
-              icon="videocam-outline"
-              onPress={() => void pickMedia("video")}
-              disabled={!supportsMedia}
-              label="Video"
-            />
-            <Tool
-              icon="happy-outline"
-              onPress={() => setShowGif((v) => !v)}
-              active={showGif}
-              disabled={!supportsMedia}
-              label="GIF"
-            />
-            <Tool
-              icon="stats-chart-outline"
-              onPress={() => selectKind(kind === "poll" ? "update" : "poll")}
-              active={kind === "poll"}
-              label="Poll"
-            />
-            <Tool
-              icon="briefcase-outline"
-              onPress={() => selectKind(kind === "requirement" ? "update" : "requirement")}
-              active={kind === "requirement"}
-              label="RFQ"
-            />
-          </View>
-
-          {/* Character ring (X-style) */}
-          <View style={styles.charWrap}>
-            {charLen > 0 ? (
-              <>
-                <View style={styles.charRing}>
-                  <View
-                    style={[
-                      styles.charRingTrack,
-                      { borderColor: isDark ? "#2A2A30" : colors.border },
-                    ]}
-                  />
-                  <View
-                    style={[
-                      styles.charRingFill,
-                      {
-                        borderColor: charWarn ? colors.orange : colors.blue,
-                        // Approximate progress via opacity + border (full ring UI)
-                        opacity: 0.35 + charRatio * 0.65,
-                      },
-                    ]}
-                  />
-                </View>
-                <Text
-                  style={[
-                    styles.charCount,
-                    charWarn && { color: colors.orange },
-                    charLen >= charLimit && { color: colors.danger },
-                  ]}
-                >
-                  {charLimit - charLen < 40 ? charLimit - charLen : ""}
-                </Text>
-              </>
-            ) : (
-              <View style={styles.charDot} />
-            )}
-          </View>
-        </View>
       </KeyboardAvoidingView>
 
       {editing && editing.kind === "image" ? (
@@ -1123,9 +1215,10 @@ function Tool({
     >
       <Ionicons
         name={icon}
-        size={22}
+        size={20}
         color={active ? colors.blue : colors.muted}
       />
+      <Text style={[styles.toolLabel, active && styles.toolLabelOn]}>{label}</Text>
     </Pressable>
   );
 }
@@ -1215,7 +1308,7 @@ const useStyles = createThemedStyles((c) => ({
   },
 
   scroll: {
-    paddingBottom: 8,
+    paddingBottom: 24,
     flexGrow: 1,
   },
 
@@ -1223,20 +1316,20 @@ const useStyles = createThemedStyles((c) => ({
   thread: {
     flexDirection: "row" as const,
     paddingHorizontal: 14,
-    paddingTop: 6,
+    paddingTop: 12,
     gap: 12,
+    alignItems: "flex-start" as const,
   },
   threadRail: {
     width: 42,
     alignItems: "center" as const,
   },
   threadLine: {
-    flex: 1,
+    height: 30,
     width: 2,
     marginTop: 8,
     borderRadius: 1,
     backgroundColor: c.border,
-    minHeight: 24,
     opacity: 0.7,
   },
   threadBody: {
@@ -1333,7 +1426,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   body: {
     marginTop: 4,
-    minHeight: 120,
+    minHeight: 160,
     fontSize: 17,
     lineHeight: 25,
     fontWeight: "400" as const,
@@ -1617,39 +1710,77 @@ const useStyles = createThemedStyles((c) => ({
     textAlign: "center" as const,
   },
 
-  /* Dock */
+  /* Top composer action rail */
   dock: {
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     backgroundColor: c.surface,
-    paddingTop: 4,
-    paddingHorizontal: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
     flexDirection: "row" as const,
     alignItems: "center" as const,
+    boxShadow: shadow(0, 3, 10, "#000", 0.04),
+    zIndex: 3,
   },
+  dockScroll: { flex: 1 },
   dockTools: {
-    flex: 1,
     flexDirection: "row" as const,
     alignItems: "center" as const,
     justifyContent: "flex-start" as const,
-    gap: 0,
+    gap: 4,
+    paddingRight: 6,
   },
   toolBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 52,
+    height: 48,
+    borderRadius: 14,
     alignItems: "center" as const,
     justifyContent: "center" as const,
+    gap: 2,
   },
   toolBtnOn: {
     backgroundColor: c.blueSoft,
   },
+  toolLabel: {
+    color: c.muted,
+    fontSize: 9.5,
+    lineHeight: 11,
+    fontWeight: "700" as const,
+  },
+  toolLabelOn: { color: c.blue, fontWeight: "900" as const },
 
   charWrap: {
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 44,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    marginRight: 4,
+    marginLeft: 2,
+  },
+  /* AI enhance button (right of the tool row) */
+  aiWrap: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 6,
+    marginLeft: 4,
+    paddingRight: 2,
+  },
+  aiCount: {
+    fontSize: 11,
+    fontWeight: "700" as const,
+    color: c.muted3,
+    fontVariant: ["tabular-nums"] as ("tabular-nums")[],
+  },
+  aiBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "transparent",
+  },
+  aiBtnOn: {
+    backgroundColor: c.blueSoft,
+    borderColor: c.blue,
   },
   charRing: {
     width: 22,
@@ -1671,11 +1802,5 @@ const useStyles = createThemedStyles((c) => ({
     fontWeight: "700" as const,
     color: c.muted3,
     fontVariant: ["tabular-nums"] as ("tabular-nums")[],
-  },
-  charDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: c.border,
   },
 }));

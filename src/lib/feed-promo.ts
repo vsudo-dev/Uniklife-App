@@ -13,6 +13,27 @@ export type FlipLinkKind =
   | "learning"
   | "external";
 
+/**
+ * Where the showcase rail may appear. One shared config drives every surface,
+ * so an admin can, say, keep it on desktop but hide it inside the mobile app.
+ * - desktop   → web app on wide viewports (≥ 640px)
+ * - mobileApp → the Expo iOS / Android app
+ * - mobileWeb → web app on phone-width viewports (< 640px)
+ */
+export type FeedSurface = "desktop" | "mobileApp" | "mobileWeb";
+
+export type FeedSurfaceVisibility = Record<FeedSurface, boolean>;
+
+export const SURFACE_META: Record<FeedSurface, { label: string; hint: string }> = {
+  desktop: { label: "Desktop web", hint: "Web app on screens ≥ 640px" },
+  mobileApp: { label: "Mobile app", hint: "Expo iOS & Android home feed" },
+  mobileWeb: { label: "Mobile web", hint: "Web app on phones < 640px" },
+};
+
+export function defaultSurfaces(): FeedSurfaceVisibility {
+  return { desktop: true, mobileApp: true, mobileWeb: true };
+}
+
 export type FeedFlipCard = {
   id: string;
   /** Front title */
@@ -41,6 +62,8 @@ export type FeedPromoConfig = {
   autoplayMs: number;
   /** Brief auto-flip of the focused card */
   autoFlip: boolean;
+  /** Per-surface visibility (desktop / mobile app / mobile web) */
+  surfaces: FeedSurfaceVisibility;
   cards: FeedFlipCard[];
 };
 
@@ -64,6 +87,7 @@ export function defaultFeedPromo(): FeedPromoConfig {
     /** Higher = slower news-crawl + longer rest between cards. */
     autoplayMs: 7000,
     autoFlip: true,
+    surfaces: defaultSurfaces(),
     cards: [
       {
         id: "fc1",
@@ -152,6 +176,8 @@ export function mergeFeedPromo(
   return {
     ...base,
     ...patch,
+    // Merge (not replace) so a partial/legacy payload keeps the missing surfaces on.
+    surfaces: { ...base.surfaces, ...(patch.surfaces ?? {}) },
     cards: Array.isArray(patch.cards) ? patch.cards : base.cards,
   };
 }
@@ -160,6 +186,11 @@ export function enabledFlipCards(cfg: FeedPromoConfig): FeedFlipCard[] {
   return [...cfg.cards]
     .filter((c) => c.enabled)
     .sort((a, b) => a.order - b.order);
+}
+
+/** True when the rail is on globally AND allowed on this specific surface. */
+export function isSurfaceEnabled(cfg: FeedPromoConfig, surface: FeedSurface): boolean {
+  return cfg.enabled && (cfg.surfaces?.[surface] ?? true);
 }
 
 export function uidFlip(prefix = "fc"): string {

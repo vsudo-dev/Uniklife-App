@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -22,6 +23,7 @@ import Animated, {
 import Buildings from "reicon-react-native/icons/Buildings";
 import { Avatar } from "@/components/avatar";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
+import { EnquirySheet } from "@/components/enquiry-sheet";
 import {
   buildMapHtml,
   businessPathSlug,
@@ -32,12 +34,21 @@ import {
   relativeUpdated,
   type DirectoryBusiness,
 } from "@/lib/businesses";
+import { isRealId } from "@/lib/rfq";
 import { colors } from "@/lib/theme";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
 const FILTERS = ["All", "Verified", "Top rated", "With reviews", "Exporters", "Mapped"] as const;
 type ViewMode = "list" | "map" | "foryou";
+
+type SortKey = "relevance" | "rating" | "nearest" | "recent";
+const SORTS: { id: SortKey; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { id: "relevance", label: "Relevance", icon: "sparkles-outline" },
+  { id: "rating", label: "Top rated", icon: "star-outline" },
+  { id: "nearest", label: "Nearest", icon: "navigate-outline" },
+  { id: "recent", label: "Recent", icon: "time-outline" },
+];
 
 const SUBTITLE: Record<ViewMode, string> = {
   list: "Real businesses on Unikbiz — yours appears first.",
@@ -64,6 +75,8 @@ export default function DirectoryScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [me, setMe] = useState({ lat: 20.5937, lng: 78.9629 });
+  const [sort, setSort] = useState<SortKey>("relevance");
+  const [enquiryBiz, setEnquiryBiz] = useState<DirectoryBusiness | null>(null);
 
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler({
@@ -122,7 +135,40 @@ export default function DirectoryScreen() {
     await load({ silent: true });
   }
 
-  const shown = useMemo(() => filterDirectory(rows, query, filter), [rows, query, filter]);
+  const filtered = useMemo(() => filterDirectory(rows, query, filter), [rows, query, filter]);
+
+  const distanceOf = useCallback(
+    (b: DirectoryBusiness) =>
+      hasCoords(b) && me.lat ? distanceKm(me, { lat: b.lat, lng: b.lng }) : Number.POSITIVE_INFINITY,
+    [me],
+  );
+
+  // Own listing always leads; then the chosen sort order.
+  const shown = useMemo(() => {
+    const arr = [...filtered];
+    const own = (b: DirectoryBusiness) => Number(!!b.isOwn);
+    const trust = (b: DirectoryBusiness) =>
+      (b.rating || 0) * 20 + (b.reviews || 0) * 2 + (b.gst ? 5 : 0) + (b.verified ? 3 : 0);
+    const time = (b: DirectoryBusiness) => (b.updatedAt ? new Date(b.updatedAt).getTime() : 0);
+    arr.sort((a, b) => {
+      if (own(a) !== own(b)) return own(b) - own(a);
+      if (sort === "rating") return trust(b) - trust(a);
+      if (sort === "recent") return time(b) - time(a);
+      if (sort === "nearest") return distanceOf(a) - distanceOf(b);
+      return 0; // relevance → keep fetchDirectory rank
+    });
+    return arr;
+  }, [filtered, sort, distanceOf]);
+
+  // Category quick-chips from live data (most common first).
+  const categories = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const b of rows) {
+      const c = (b.category || "").trim();
+      if (c) counts.set(c, (counts.get(c) || 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c).slice(0, 10);
+  }, [rows]);
 
   const mapped = useMemo(() => shown.filter(hasCoords), [shown]);
 
@@ -322,6 +368,43 @@ export default function DirectoryScreen() {
             })}
           </ScrollView>
 
+          {/* Sort control */}
+          <View style={s.sortRow}>
+            {SORTS.map((so) => {
+              const on = sort === so.id;
+              return (
+                <Pressable
+                  key={so.id}
+                  onPress={() => setSort(so.id)}
+                  style={[s.sortChip, on && s.sortChipOn]}
+                >
+                  <Ionicons
+                    name={so.icon}
+                    size={13}
+                    color={on ? colors.blue : colors.muted}
+                  />
+                  <Text style={[s.sortText, on && { color: colors.blue }]}>{so.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {/* Category quick-chips (from live data) */}
+          {categories.length > 0 && !query.trim() ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={s.catRow}
+            >
+              {categories.map((cat) => (
+                <Pressable key={cat} onPress={() => setQuery(cat)} style={s.catChip}>
+                  <Ionicons name="pricetag-outline" size={11} color={colors.muted} />
+                  <Text style={s.catChipText}>{cat}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : null}
+
           <Text style={s.count}>
             {shown.length} business{shown.length === 1 ? "" : "es"} · live
             {rows.some((b) => b.isOwn) ? " · your listing pinned first" : ""}
@@ -344,6 +427,12 @@ export default function DirectoryScreen() {
                   business={b}
                   me={me}
                   onPress={() => router.push(`/business/${businessPathSlug(b)}` as never)}
+                  onEnquire={() => setEnquiryBiz(b)}
+                  onCall={
+                    b.phone
+                      ? () => void Linking.openURL(`tel:${b.phone!.replace(/\s/g, "")}`)
+                      : undefined
+                  }
                 />
               ))}
             </View>
@@ -365,6 +454,17 @@ export default function DirectoryScreen() {
           setView(id);
         }}
       />
+
+      {enquiryBiz ? (
+        <EnquirySheet
+          visible
+          onClose={() => setEnquiryBiz(null)}
+          businessId={enquiryBiz.id}
+          productTitle={enquiryBiz.name}
+          sellerName={[enquiryBiz.category, enquiryBiz.city].filter(Boolean).join(" · ")}
+          onSent={() => setEnquiryBiz(null)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -373,10 +473,14 @@ function BusinessCard({
   business: b,
   me,
   onPress,
+  onEnquire,
+  onCall,
 }: {
   business: DirectoryBusiness;
   me: { lat: number; lng: number };
   onPress: () => void;
+  onEnquire: () => void;
+  onCall?: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
@@ -385,9 +489,10 @@ function BusinessCard({
     hasCoords(b) && me.lat
       ? distanceKm(me, { lat: b.lat, lng: b.lng })
       : null;
+  const canEnquire = isRealId(b.id);
 
   return (
-    <Pressable onPress={onPress} style={s.card}>
+    <Pressable onPress={onPress} style={[s.card, b.isOwn && s.cardOwn]}>
       {b.isOwn ? (
         <View style={s.ownBadge}>
           <Ionicons name="star" size={10} color="#fff" />
@@ -437,6 +542,35 @@ function BusinessCard({
           {b.exporter ? <Badge label="Exporter" /> : null}
           {hasCoords(b) ? <Badge label="Mapped" /> : null}
           {b.years > 0 ? <Badge label={`${b.years} yrs`} /> : null}
+          {b.response && b.response !== "—" ? <Badge label={b.response} /> : null}
+        </View>
+
+        {/* Actions — web parity: View · Enquire/Manage · Call */}
+        <View style={s.actionRow}>
+          <Pressable onPress={onPress} style={s.actOutline}>
+            <Text style={s.actOutlineText}>View</Text>
+          </Pressable>
+          {b.isOwn ? (
+            <Pressable
+              onPress={() => router.push("/(tabs)/profile" as never)}
+              style={[s.actPrimary, { backgroundColor: colors.blue }]}
+            >
+              <Text style={s.actPrimaryText}>Manage</Text>
+            </Pressable>
+          ) : (
+            <Pressable
+              onPress={onEnquire}
+              disabled={!canEnquire}
+              style={[s.actPrimary, { backgroundColor: colors.blue }, !canEnquire && { opacity: 0.5 }]}
+            >
+              <Text style={s.actPrimaryText}>Enquire</Text>
+            </Pressable>
+          )}
+          {!b.isOwn && onCall ? (
+            <Pressable onPress={onCall} style={s.actIcon}>
+              <Ionicons name="call-outline" size={16} color={colors.blue} />
+            </Pressable>
+          ) : null}
         </View>
       </View>
     </Pressable>
@@ -592,6 +726,40 @@ const useStyles = createThemedStyles((colors) => ({
   chipOn: { backgroundColor: colors.blue, borderColor: colors.blue },
   chipText: { color: colors.text, fontWeight: "800", fontSize: 12 },
   chipTextOn: { color: "#fff" },
+
+  sortRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    paddingHorizontal: 14,
+    marginBottom: 8,
+  },
+  sortChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  sortChipOn: { backgroundColor: colors.softBlue, borderColor: colors.blue },
+  sortText: { fontSize: 11.5, fontWeight: "800", color: colors.muted },
+  catRow: { paddingHorizontal: 14, gap: 7, paddingBottom: 10 },
+  catChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  catChipText: { fontSize: 11.5, fontWeight: "700", color: colors.text },
   count: {
     paddingHorizontal: 16,
     color: colors.muted,
@@ -606,6 +774,35 @@ const useStyles = createThemedStyles((colors) => ({
     borderWidth: 1,
     borderColor: colors.border,
     overflow: "hidden",
+  },
+  cardOwn: { borderColor: colors.blue + "55" },
+  actionRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 },
+  actOutline: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.bg,
+  },
+  actOutlineText: { fontSize: 13, fontWeight: "800", color: colors.text },
+  actPrimary: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  actPrimaryText: { fontSize: 13, fontWeight: "800", color: "#fff" },
+  actIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.softBlue,
   },
   ownBadge: {
     position: "absolute",

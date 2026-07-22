@@ -10,11 +10,13 @@ import {
   View,
 } from "react-native";
 import Animated, {
+  FadeIn,
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
+import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,30 +25,41 @@ import { Avatar } from "@/components/avatar";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import {
   enrollInCourse,
+  fetchCoursesProgress,
   fetchLearningLeaderboard,
+  fetchMyCertificates,
+  fetchMyLearningScore,
   fetchPublishedCourses,
   fetchUserEnrollments,
+  fetchWishlistCourseIds,
   formatPrice,
   LEARN,
+  toggleCourseWishlist,
+  type CourseProgress,
   type LearningLeaderEntry,
+  type LmsCertificate,
   type LmsCourseShell,
+  type MyLearningScore,
 } from "@/lib/lms";
 import {
   loadLearningStats,
   pushLocalScoreToLeaderboard,
   type LearningStats,
 } from "@/lib/lms-gamify";
+import { haptic } from "@/lib/haptics";
 import { useSession } from "@/providers/session-provider";
 import { colors } from "@/lib/theme";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
-type HubTab = "home" | "catalog" | "mine" | "board";
+type HubTab = "home" | "catalog" | "mine" | "wishlist" | "certificates" | "board";
 
 const TABS: { id: HubTab; label: string }[] = [
   { id: "home", label: "Home" },
-  { id: "catalog", label: "Courses" },
+  { id: "catalog", label: "Explore" },
   { id: "mine", label: "My learning" },
+  { id: "wishlist", label: "Wishlist" },
+  { id: "certificates", label: "Certificates" },
   { id: "board", label: "Leaders" },
 ];
 
@@ -60,8 +73,12 @@ export default function LearningScreen() {
 
   const [courses, setCourses] = useState<LmsCourseShell[]>([]);
   const [enrolledIds, setEnrolledIds] = useState<string[]>([]);
+  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
+  const [certificates, setCertificates] = useState<LmsCertificate[]>([]);
+  const [progressMap, setProgressMap] = useState<Record<string, CourseProgress>>({});
   const [leaders, setLeaders] = useState<LearningLeaderEntry[]>([]);
   const [stats, setStats] = useState<LearningStats | null>(null);
+  const [serverScore, setServerScore] = useState<MyLearningScore | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<HubTab>("home");
@@ -78,19 +95,30 @@ export default function LearningScreen() {
   });
 
   const load = useCallback(async () => {
-    const [list, st] = await Promise.all([
-      fetchPublishedCourses(),
-      loadLearningStats(),
-    ]);
+    const [list, st] = await Promise.all([fetchPublishedCourses(), loadLearningStats()]);
     setCourses(list);
     setStats(st);
     void pushLocalScoreToLeaderboard(st);
 
     if (userId) {
-      const ids = await fetchUserEnrollments(userId);
+      const [ids, wl, certs, score] = await Promise.all([
+        fetchUserEnrollments(userId),
+        fetchWishlistCourseIds(userId),
+        fetchMyCertificates(userId),
+        fetchMyLearningScore(userId),
+      ]);
       setEnrolledIds(ids);
+      setWishlistIds(wl);
+      setCertificates(certs);
+      setServerScore(score);
+      // Progress only matters for enrolled courses.
+      setProgressMap(ids.length ? await fetchCoursesProgress(userId, ids) : {});
     } else {
       setEnrolledIds([]);
+      setWishlistIds([]);
+      setCertificates([]);
+      setServerScore(null);
+      setProgressMap({});
     }
 
     const board = await fetchLearningLeaderboard(25);
@@ -108,21 +136,40 @@ export default function LearningScreen() {
     setRefreshing(false);
   }
 
+  // Server score is authoritative; local stats are a pre-hydration hint.
+  const shown = {
+    streak: serverScore?.streak ?? stats?.streak ?? 0,
+    points: serverScore?.points ?? stats?.points ?? 0,
+    lessonsCompleted: serverScore?.lessonsCompleted ?? stats?.lessonsCompleted ?? 0,
+    coursesCompleted: serverScore?.coursesCompleted ?? stats?.coursesCompleted ?? 0,
+  };
+
   const enrolledSet = useMemo(() => new Set(enrolledIds), [enrolledIds]);
+  const wishlistSet = useMemo(() => new Set(wishlistIds), [wishlistIds]);
 
   const mine = useMemo(
     () => courses.filter((c) => enrolledSet.has(c.id)),
     [courses, enrolledSet],
   );
+  const wishlistCourses = useMemo(
+    () => courses.filter((c) => wishlistSet.has(c.id)),
+    [courses, wishlistSet],
+  );
 
   const headerTabs = useMemo(
     () =>
-      TABS.map((t) =>
-        t.id === "mine" && mine.length > 0
-          ? { id: t.id, label: `${t.label} ${mine.length}` }
-          : t,
-      ),
-    [mine.length],
+      TABS.map((t) => {
+        const badge =
+          t.id === "mine"
+            ? mine.length
+            : t.id === "wishlist"
+              ? wishlistCourses.length
+              : t.id === "certificates"
+                ? certificates.length
+                : 0;
+        return badge > 0 ? { id: t.id, label: `${t.label} ${badge}` } : t;
+      }),
+    [mine.length, wishlistCourses.length, certificates.length],
   );
 
   const categories = useMemo(() => {
@@ -168,17 +215,37 @@ export default function LearningScreen() {
 
   async function enroll(courseId: string) {
     if (!userId) return;
+    haptic("selection");
     setEnrolling(courseId);
     const ok = await enrollInCourse(userId, courseId);
     setEnrolling(null);
     if (ok) {
+      haptic("success");
       setEnrolledIds((ids) => (ids.includes(courseId) ? ids : [...ids, courseId]));
     }
   }
 
+  async function onToggleWishlist(courseId: string) {
+    if (!userId) return;
+    haptic("selection");
+    // Optimistic — flip immediately, reconcile with the server result.
+    const wasSaved = wishlistSet.has(courseId);
+    setWishlistIds((prev) =>
+      wasSaved ? prev.filter((id) => id !== courseId) : [...prev, courseId],
+    );
+    const next = await toggleCourseWishlist(userId, courseId);
+    setWishlistIds((prev) => {
+      const without = prev.filter((id) => id !== courseId);
+      return next ? [...without, courseId] : without;
+    });
+  }
+
   function openCourse(c: LmsCourseShell) {
+    haptic("selection");
     router.push(`/course/${c.slug || c.id}` as never);
   }
+
+  const canWishlist = !!userId;
 
   return (
     <View style={s.page}>
@@ -204,7 +271,7 @@ export default function LearningScreen() {
             />
           }
         >
-          {/* Search + categories (home/catalog) */}
+          {/* Search + categories (home / explore) */}
           {(tab === "home" || tab === "catalog") && (
             <View style={s.searchBlock}>
               <View style={s.search}>
@@ -215,7 +282,13 @@ export default function LearningScreen() {
                   placeholder="Search courses, mentors, skills…"
                   placeholderTextColor={colors.muted}
                   style={s.searchInput}
+                  returnKeyType="search"
                 />
+                {query.length > 0 && (
+                  <Pressable onPress={() => setQuery("")} hitSlop={8}>
+                    <Ionicons name="close-circle" size={18} color={colors.muted} />
+                  </Pressable>
+                )}
               </View>
               <ScrollView
                 horizontal
@@ -228,6 +301,7 @@ export default function LearningScreen() {
                     <Pressable
                       key={cat}
                       onPress={() => {
+                        haptic("selection");
                         setCategory(cat);
                         if (tab === "home") setTab("catalog");
                       }}
@@ -244,6 +318,10 @@ export default function LearningScreen() {
           {/* HOME */}
           {tab === "home" && (
             <>
+              {userId && (shown.points > 0 || shown.streak > 0 || mine.length > 0) && (
+                <ProgressCard shown={shown} onPress={() => setTab("board")} />
+              )}
+
               {mine.length > 0 && (
                 <Section
                   title="Continue learning"
@@ -257,7 +335,12 @@ export default function LearningScreen() {
                     contentContainerStyle={{ gap: 10 }}
                   >
                     {mine.slice(0, 6).map((c) => (
-                      <ContinueCard key={c.id} course={c} onPress={() => openCourse(c)} />
+                      <ContinueCard
+                        key={c.id}
+                        course={c}
+                        progress={progressMap[c.id] ?? null}
+                        onPress={() => openCourse(c)}
+                      />
                     ))}
                   </ScrollView>
                 </Section>
@@ -286,8 +369,12 @@ export default function LearningScreen() {
                       course={c}
                       enrolled={enrolledSet.has(c.id)}
                       enrolling={enrolling === c.id}
+                      progress={progressMap[c.id] ?? null}
+                      wishlisted={wishlistSet.has(c.id)}
+                      canWishlist={canWishlist}
                       onOpen={() => openCourse(c)}
                       onEnroll={() => void enroll(c.id)}
+                      onToggleWishlist={() => void onToggleWishlist(c.id)}
                     />
                   ))}
                 </View>
@@ -301,7 +388,7 @@ export default function LearningScreen() {
             </>
           )}
 
-          {/* CATALOG */}
+          {/* EXPLORE / CATALOG */}
           {tab === "catalog" && (
             <Section
               title="Course library"
@@ -318,8 +405,12 @@ export default function LearningScreen() {
                     course={c}
                     enrolled={enrolledSet.has(c.id)}
                     enrolling={enrolling === c.id}
+                    progress={progressMap[c.id] ?? null}
+                    wishlisted={wishlistSet.has(c.id)}
+                    canWishlist={canWishlist}
                     onOpen={() => openCourse(c)}
                     onEnroll={() => void enroll(c.id)}
+                    onToggleWishlist={() => void onToggleWishlist(c.id)}
                   />
                 ))}
               </View>
@@ -355,8 +446,84 @@ export default function LearningScreen() {
                       enrolled
                       continueMode
                       enrolling={false}
+                      progress={progressMap[c.id] ?? null}
+                      wishlisted={wishlistSet.has(c.id)}
+                      canWishlist={canWishlist}
                       onOpen={() => openCourse(c)}
                       onEnroll={() => {}}
+                      onToggleWishlist={() => void onToggleWishlist(c.id)}
+                    />
+                  ))}
+                </View>
+              )}
+            </Section>
+          )}
+
+          {/* WISHLIST */}
+          {tab === "wishlist" && (
+            <Section
+              title="Wishlist"
+              sub={
+                wishlistCourses.length
+                  ? `${wishlistCourses.length} saved course${wishlistCourses.length === 1 ? "" : "s"}`
+                  : "Save courses to come back to"
+              }
+            >
+              {wishlistCourses.length === 0 ? (
+                <Empty
+                  title={userId ? "Your wishlist is empty" : "Sign in to save courses"}
+                  copy={
+                    userId
+                      ? "Tap the heart on any course to save it here for later."
+                      : "Saved courses sync across the app and web once you sign in."
+                  }
+                  cta="Browse courses"
+                  onCta={() => setTab("catalog")}
+                />
+              ) : (
+                <View style={s.grid}>
+                  {wishlistCourses.map((c) => (
+                    <CourseCard
+                      key={c.id}
+                      course={c}
+                      enrolled={enrolledSet.has(c.id)}
+                      enrolling={enrolling === c.id}
+                      progress={progressMap[c.id] ?? null}
+                      wishlisted
+                      canWishlist={canWishlist}
+                      onOpen={() => openCourse(c)}
+                      onEnroll={() => void enroll(c.id)}
+                      onToggleWishlist={() => void onToggleWishlist(c.id)}
+                    />
+                  ))}
+                </View>
+              )}
+            </Section>
+          )}
+
+          {/* CERTIFICATES */}
+          {tab === "certificates" && (
+            <Section
+              title="Certificates"
+              sub={certificates.length ? `${certificates.length} earned` : "Complete a course to earn one"}
+            >
+              {certificates.length === 0 ? (
+                <Empty
+                  title="No certificates yet"
+                  copy="Finish every lesson in a course to unlock its completion certificate."
+                  cta="Go to my courses"
+                  onCta={() => setTab("mine")}
+                />
+              ) : (
+                <View style={{ gap: 12 }}>
+                  {certificates.map((cert) => (
+                    <CertificateCard
+                      key={cert.id}
+                      cert={cert}
+                      onOpen={() =>
+                        cert.courseSlug &&
+                        router.push(`/course/${cert.courseSlug}` as never)
+                      }
                     />
                   ))}
                 </View>
@@ -370,26 +537,24 @@ export default function LearningScreen() {
               title="Learning leaders"
               sub="Ranked by LMS points — separate from global reputation"
             >
-              {stats && (
-                <View style={s.youCard}>
-                  <Text style={s.youLabel}>You</Text>
-                  <Text style={s.youScore}>
-                    {leaders.find((r) => r.userId === userId)
-                      ? `#${leaders.find((r) => r.userId === userId)!.rank}`
-                      : "—"}{" "}
-                    · {stats.points} pts
+              <View style={s.youCard}>
+                <Text style={s.youLabel}>You</Text>
+                <Text style={s.youScore}>
+                  {leaders.find((r) => r.userId === userId)
+                    ? `#${leaders.find((r) => r.userId === userId)!.rank}`
+                    : "—"}{" "}
+                  · {shown.points} pts
+                </Text>
+                <View style={s.youMeta}>
+                  <Ionicons name="flame" size={14} color={LEARN.solid} />
+                  <Text style={s.youMetaText}>{shown.streak}d streak</Text>
+                  <Text style={s.youMetaDot}>·</Text>
+                  <Text style={s.youMetaText}>
+                    {shown.lessonsCompleted} lessons · {shown.coursesCompleted} courses
                   </Text>
-                  <View style={s.youMeta}>
-                    <Ionicons name="flame" size={14} color={LEARN.solid} />
-                    <Text style={s.youMetaText}>{stats.streak}d streak</Text>
-                    <Text style={s.youMetaDot}>·</Text>
-                    <Text style={s.youMetaText}>
-                      {stats.lessonsCompleted} lessons · {stats.coursesCompleted} courses
-                    </Text>
-                  </View>
-                  <Text style={s.ptsHint}>+4 pts / lesson · +30 pts / course</Text>
                 </View>
-              )}
+                <Text style={s.ptsHint}>+4 pts / lesson · +30 pts / course</Text>
+              </View>
               {leaders.map((row) => (
                 <View
                   key={row.userId}
@@ -429,15 +594,13 @@ export default function LearningScreen() {
         activeTab={tab}
         onTabChange={setTab}
         actions={
-          stats ? (
-            <View style={s.statPill}>
-              <Ionicons name="flame" size={13} color={LEARN.solid} />
-              <Text style={s.statPillText}>{stats.streak}d</Text>
-              <Text style={s.statPillDot}>·</Text>
-              <Ionicons name="flash" size={13} color={LEARN.solid} />
-              <Text style={s.statPillText}>{stats.points}</Text>
-            </View>
-          ) : null
+          <View style={s.statPill}>
+            <Ionicons name="flame" size={13} color={LEARN.solid} />
+            <Text style={s.statPillText}>{shown.streak}d</Text>
+            <Text style={s.statPillDot}>·</Text>
+            <Ionicons name="flash" size={13} color={LEARN.solid} />
+            <Text style={s.statPillText}>{shown.points}</Text>
+          </View>
         }
       />
     </View>
@@ -457,9 +620,7 @@ function Section({
   onAction?: () => void;
   children: ReactNode;
 }) {
-  const { colors } = useTheme();
   const s = useStyles();
-
   return (
     <View style={s.section}>
       <View style={s.sectionHead}>
@@ -478,6 +639,49 @@ function Section({
   );
 }
 
+function ProgressCard({
+  shown,
+  onPress,
+}: {
+  shown: { streak: number; points: number; lessonsCompleted: number; coursesCompleted: number };
+  onPress: () => void;
+}) {
+  const s = useStyles();
+  const items: { icon: keyof typeof Ionicons.glyphMap; label: string; value: number }[] = [
+    { icon: "flame", label: "Streak", value: shown.streak },
+    { icon: "flash", label: "Points", value: shown.points },
+    { icon: "checkmark-circle", label: "Lessons", value: shown.lessonsCompleted },
+    { icon: "school", label: "Courses", value: shown.coursesCompleted },
+  ];
+  return (
+    <Animated.View entering={FadeIn.duration(240)}>
+      <Pressable onPress={onPress} style={s.progressCard}>
+        <View style={s.progressHead}>
+          <Text style={s.progressLabel}>YOUR PROGRESS</Text>
+          <View style={s.progressLink}>
+            <Text style={s.progressLinkText}>Leaderboard</Text>
+            <Ionicons name="chevron-forward" size={13} color={LEARN.solid} />
+          </View>
+        </View>
+        <View style={s.progressRow}>
+          {items.map((it) => (
+            <View key={it.label} style={s.progressStat}>
+              <View style={s.progressIcon}>
+                <Ionicons name={it.icon} size={15} color={LEARN.solid} />
+              </View>
+              <Text style={s.progressValue}>
+                {it.value >= 1000 ? `${(it.value / 1000).toFixed(1)}k` : it.value}
+                {it.label === "Streak" ? "d" : ""}
+              </Text>
+              <Text style={s.progressStatLabel}>{it.label}</Text>
+            </View>
+          ))}
+        </View>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 function FeaturedHero({
   course,
   enrolled,
@@ -491,9 +695,7 @@ function FeaturedHero({
   onOpen: () => void;
   onEnroll: () => void;
 }) {
-  const { colors } = useTheme();
   const s = useStyles();
-
   return (
     <Pressable onPress={onOpen} style={s.hero}>
       {course.coverUrl ? (
@@ -513,16 +715,16 @@ function FeaturedHero({
         <View style={s.heroChip}>
           <Text style={s.heroChipText}>Featured course</Text>
         </View>
-        <Text style={s.heroTitle}>{course.title}</Text>
+        <Text style={s.heroTitle} numberOfLines={2}>
+          {course.title}
+        </Text>
         <Text style={s.heroDesc} numberOfLines={3}>
           {course.description ||
             "A practical course for Unikbiz operators and founders — watch, practice, earn points."}
         </Text>
         <View style={s.heroMeta}>
           <Text style={s.heroMetaText}>{course.mentorName}</Text>
-          {course.duration ? (
-            <Text style={s.heroMetaText}> · {course.duration}</Text>
-          ) : null}
+          {course.duration ? <Text style={s.heroMetaText}> · {course.duration}</Text> : null}
           {course.rating > 0 ? (
             <Text style={s.heroMetaText}> · ★ {course.rating.toFixed(1)}</Text>
           ) : null}
@@ -548,35 +750,62 @@ function FeaturedHero({
   );
 }
 
+function ProgressBar({ pct }: { pct: number }) {
+  const s = useStyles();
+  return (
+    <View style={s.progressTrack}>
+      <View style={[s.progressFill, { width: `${Math.min(100, Math.max(0, pct))}%` }]} />
+    </View>
+  );
+}
+
 function ContinueCard({
   course,
+  progress,
   onPress,
 }: {
   course: LmsCourseShell;
+  progress: CourseProgress | null;
   onPress: () => void;
 }) {
-  const { colors } = useTheme();
   const s = useStyles();
+  const pct = progress?.pct ?? 0;
+  const label =
+    pct >= 100
+      ? "Completed"
+      : pct > 0
+        ? `${pct}%${progress?.total ? ` · ${progress.completed}/${progress.total}` : ""}`
+        : "Not started";
 
   return (
     <Pressable onPress={onPress} style={s.continueCard}>
-      {course.coverUrl ? (
-        <Image source={{ uri: course.coverUrl }} style={s.continueCover} contentFit="cover" />
-      ) : (
-        <View style={[s.continueCover, s.continueFallback]}>
-          <Ionicons name="school" size={22} color={LEARN.solid} />
+      <View>
+        {course.coverUrl ? (
+          <Image source={{ uri: course.coverUrl }} style={s.continueCover} contentFit="cover" />
+        ) : (
+          <View style={[s.continueCover, s.continueFallback]}>
+            <Ionicons name="school" size={22} color={LEARN.solid} />
+          </View>
+        )}
+        <View style={s.continuePlay}>
+          <Ionicons name="play" size={14} color={LEARN.solid} />
         </View>
-      )}
+        {pct > 0 && (
+          <View style={s.continuePct}>
+            <Text style={s.continuePctText}>{pct}%</Text>
+          </View>
+        )}
+      </View>
       <Text style={s.continueTitle} numberOfLines={2}>
         {course.title}
       </Text>
       <Text style={s.continueMeta} numberOfLines={1}>
         {course.mentorName}
       </Text>
-      <View style={s.continueCta}>
-        <Ionicons name="play-circle" size={16} color={LEARN.solid} />
-        <Text style={s.continueCtaText}>Continue</Text>
+      <View style={s.continueBar}>
+        <ProgressBar pct={pct} />
       </View>
+      <Text style={s.continueLabel}>{label}</Text>
     </Pressable>
   );
 }
@@ -586,40 +815,73 @@ function CourseCard({
   enrolled,
   enrolling,
   continueMode,
+  progress,
+  wishlisted,
+  canWishlist,
   onOpen,
   onEnroll,
+  onToggleWishlist,
 }: {
   course: LmsCourseShell;
   enrolled: boolean;
   enrolling: boolean;
   continueMode?: boolean;
+  progress: CourseProgress | null;
+  wishlisted: boolean;
+  canWishlist: boolean;
   onOpen: () => void;
   onEnroll: () => void;
+  onToggleWishlist: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
+  const pct = progress?.pct ?? 0;
+  const showProgress = (continueMode || enrolled) && pct > 0;
 
   return (
     <Pressable onPress={onOpen} style={s.card}>
-      {course.coverUrl ? (
-        <Image source={{ uri: course.coverUrl }} style={s.cardCover} contentFit="cover" />
-      ) : (
+      <View>
+        {course.coverUrl ? (
+          <Image source={{ uri: course.coverUrl }} style={s.cardCover} contentFit="cover" />
+        ) : (
+          <LinearGradient colors={[LEARN.soft, "#DBEAFE"]} style={[s.cardCover, s.cardCoverFallback]}>
+            <Ionicons name="school" size={28} color={LEARN.solid} />
+          </LinearGradient>
+        )}
+        {enrolled && (
+          <View style={s.enrolledBadge}>
+            <Ionicons name="checkmark-circle" size={12} color="#fff" />
+            <Text style={s.enrolledBadgeText}>Enrolled</Text>
+          </View>
+        )}
+        {canWishlist && (
+          <Pressable
+            onPress={onToggleWishlist}
+            hitSlop={8}
+            style={[s.heart, wishlisted && s.heartOn]}
+            accessibilityLabel={wishlisted ? "Remove from wishlist" : "Save to wishlist"}
+          >
+            <Ionicons
+              name={wishlisted ? "heart" : "heart-outline"}
+              size={16}
+              color={wishlisted ? "#fff" : "#fff"}
+            />
+          </Pressable>
+        )}
         <LinearGradient
-          colors={[LEARN.soft, "#DBEAFE"]}
-          style={[s.cardCover, s.cardCoverFallback]}
-        >
-          <Ionicons name="school" size={28} color={LEARN.solid} />
-        </LinearGradient>
-      )}
-      <View style={s.cardBody}>
-        <View style={s.cardTop}>
+          colors={["transparent", "rgba(0,0,0,0.55)"]}
+          style={s.cardCoverScrim}
+          pointerEvents="none"
+        />
+        <View style={s.cardCoverFoot} pointerEvents="none">
+          <Text style={s.cardCat} numberOfLines={1}>
+            {course.category || course.level || "Course"}
+          </Text>
           <Text style={s.cardPrice}>{formatPrice(course)}</Text>
-          {course.level ? (
-            <Text style={s.cardLevel} numberOfLines={1}>
-              {course.level}
-            </Text>
-          ) : null}
         </View>
+      </View>
+
+      <View style={s.cardBody}>
         <Text style={s.cardTitle} numberOfLines={2}>
           {course.title}
         </Text>
@@ -627,15 +889,37 @@ function CourseCard({
           {course.mentorName}
           {course.duration ? ` · ${course.duration}` : ""}
         </Text>
+        {course.description ? (
+          <Text style={s.cardDesc} numberOfLines={2}>
+            {course.description}
+          </Text>
+        ) : null}
+
+        {showProgress && (
+          <View style={s.cardProgress}>
+            <View style={s.cardProgressHead}>
+              <Text style={s.cardProgressLabel}>Progress</Text>
+              <Text style={s.cardProgressPct}>{pct}%</Text>
+            </View>
+            <ProgressBar pct={pct} />
+          </View>
+        )}
+
         <View style={s.cardFooter}>
-          {course.rating > 0 ? (
-            <Text style={s.cardRating}>★ {course.rating.toFixed(1)}</Text>
-          ) : (
-            <Text style={s.cardRating}>{course.learnerCount || 0} learners</Text>
-          )}
+          <View style={s.cardStats}>
+            {course.rating > 0 ? (
+              <Text style={s.cardStat}>
+                <Ionicons name="star" size={12} color="#F59E0B" /> {course.rating.toFixed(1)}
+              </Text>
+            ) : null}
+            <Text style={s.cardStat}>
+              <Ionicons name="people" size={12} color={colors.muted} /> {course.learnerCount || 0}
+            </Text>
+          </View>
           {continueMode || enrolled ? (
             <View style={s.cardBtn}>
-              <Text style={s.cardBtnText}>Open</Text>
+              <Ionicons name="play" size={13} color="#fff" />
+              <Text style={s.cardBtnText}>{pct >= 100 ? "Review" : "Continue"}</Text>
             </View>
           ) : (
             <Pressable
@@ -648,6 +932,64 @@ function CourseCard({
               </Text>
             </Pressable>
           )}
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+function CertificateCard({
+  cert,
+  onOpen,
+}: {
+  cert: LmsCertificate;
+  onOpen: () => void;
+}) {
+  const s = useStyles();
+  const issued = cert.issuedAt
+    ? new Date(cert.issuedAt).toLocaleDateString("en-IN", {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+      })
+    : "";
+
+  async function copyCode() {
+    await Clipboard.setStringAsync(cert.verifyCode);
+    haptic("success");
+  }
+
+  return (
+    <Pressable onPress={onOpen} style={s.cert}>
+      <View style={s.certCoverWrap}>
+        {cert.coverUrl ? (
+          <Image source={{ uri: cert.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+        ) : (
+          <LinearGradient colors={[LEARN.solid, "#1D4ED8"]} style={StyleSheet.absoluteFill} />
+        )}
+        <LinearGradient
+          colors={["transparent", "rgba(0,0,0,0.65)"]}
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={s.certBadge}>
+          <Ionicons name="ribbon" size={12} color="#fff" />
+          <Text style={s.certBadgeText}>Certificate</Text>
+        </View>
+      </View>
+      <View style={s.certBody}>
+        <Text style={s.certTitle} numberOfLines={2}>
+          {cert.courseTitle}
+        </Text>
+        <Text style={s.certIssued}>Issued {issued}</Text>
+        <View style={s.certFooter}>
+          <Pressable onPress={copyCode} style={s.certCode} hitSlop={6}>
+            <Ionicons name="copy-outline" size={12} color={LEARN.text} />
+            <Text style={s.certCodeText}>{cert.verifyCode}</Text>
+          </Pressable>
+          <View style={s.certOpen}>
+            <Text style={s.certOpenText}>Open course</Text>
+            <Ionicons name="chevron-forward" size={13} color={LEARN.solid} />
+          </View>
         </View>
       </View>
     </Pressable>
@@ -667,7 +1009,6 @@ function Empty({
 }) {
   const { colors } = useTheme();
   const s = useStyles();
-
   return (
     <View style={s.empty}>
       <Ionicons name="book-outline" size={36} color={colors.muted} />
@@ -695,6 +1036,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: LEARN.border,
+    marginRight: 4,
   },
   statPillText: { fontSize: 12, fontWeight: "800", color: LEARN.text },
   statPillDot: { color: LEARN.border, fontWeight: "700" },
@@ -725,6 +1067,50 @@ const useStyles = createThemedStyles((colors) => ({
   catText: { fontSize: 12.5, fontWeight: "700", color: colors.muted },
   catTextOn: { color: "#fff" },
 
+  /* Your progress card */
+  progressCard: {
+    marginTop: 16,
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    borderCurve: "continuous",
+    padding: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: LEARN.border,
+  },
+  progressHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+  progressLabel: {
+    fontSize: 10.5,
+    fontWeight: "900",
+    letterSpacing: 0.8,
+    color: LEARN.text,
+  },
+  progressLink: { flexDirection: "row", alignItems: "center", gap: 2 },
+  progressLinkText: { fontSize: 12, fontWeight: "800", color: LEARN.solid },
+  progressRow: { flexDirection: "row", gap: 8 },
+  progressStat: { flex: 1, alignItems: "center", gap: 4 },
+  progressIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: LEARN.soft,
+  },
+  progressValue: {
+    fontSize: 17,
+    fontWeight: "900",
+    color: colors.text,
+    letterSpacing: -0.3,
+    fontVariant: ["tabular-nums"],
+  },
+  progressStatLabel: { fontSize: 10.5, fontWeight: "700", color: colors.muted },
+
   section: { marginTop: 18 },
   sectionHead: {
     flexDirection: "row",
@@ -745,6 +1131,7 @@ const useStyles = createThemedStyles((colors) => ({
   hero: {
     marginTop: 16,
     borderRadius: 18,
+    borderCurve: "continuous",
     overflow: "hidden",
     minHeight: 220,
     backgroundColor: LEARN.solid,
@@ -784,32 +1171,57 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: 14,
     paddingVertical: 11,
     borderRadius: 12,
+    borderCurve: "continuous",
   },
   heroPrimaryText: { color: LEARN.solid, fontWeight: "800", fontSize: 13.5 },
   heroSecondary: {
     paddingHorizontal: 14,
     paddingVertical: 11,
     borderRadius: 12,
+    borderCurve: "continuous",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.3)",
     backgroundColor: "rgba(255,255,255,0.1)",
   },
   heroSecondaryText: { color: "#fff", fontWeight: "800", fontSize: 13.5 },
 
+  /* Continue rail cards */
   continueCard: {
-    width: 168,
+    width: 176,
     backgroundColor: colors.card,
-    borderRadius: 14,
+    borderRadius: 16,
+    borderCurve: "continuous",
     overflow: "hidden",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.hairline,
-    paddingBottom: 10,
+    paddingBottom: 12,
   },
-  continueCover: { height: 88, width: "100%", backgroundColor: LEARN.soft },
+  continueCover: { height: 96, width: "100%", backgroundColor: LEARN.soft },
   continueFallback: { alignItems: "center", justifyContent: "center" },
+  continuePlay: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  continuePct: {
+    position: "absolute",
+    bottom: 8,
+    left: 8,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  continuePctText: { color: "#fff", fontSize: 10.5, fontWeight: "900" },
   continueTitle: {
-    marginTop: 8,
-    paddingHorizontal: 10,
+    marginTop: 9,
+    paddingHorizontal: 11,
     fontSize: 13.5,
     fontWeight: "800",
     color: colors.text,
@@ -817,64 +1229,137 @@ const useStyles = createThemedStyles((colors) => ({
   },
   continueMeta: {
     marginTop: 3,
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     fontSize: 11.5,
     color: colors.muted,
     fontWeight: "600",
   },
-  continueCta: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginTop: 8,
-    paddingHorizontal: 10,
+  continueBar: { paddingHorizontal: 11, marginTop: 9 },
+  continueLabel: {
+    marginTop: 6,
+    paddingHorizontal: 11,
+    fontSize: 10.5,
+    fontWeight: "800",
+    color: LEARN.text,
   },
-  continueCtaText: { fontSize: 12, fontWeight: "800", color: LEARN.solid },
 
+  /* Shared progress bar */
+  progressTrack: {
+    height: 5,
+    borderRadius: 999,
+    backgroundColor: colors.hairline,
+    overflow: "hidden",
+  },
+  progressFill: { height: "100%", borderRadius: 999, backgroundColor: LEARN.solid },
+
+  /* Course cards */
   grid: { gap: 12 },
   card: {
     backgroundColor: colors.card,
-    borderRadius: 16,
+    borderRadius: 18,
+    borderCurve: "continuous",
     overflow: "hidden",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.hairline,
   },
-  cardCover: { height: 140, width: "100%", backgroundColor: LEARN.soft },
+  cardCover: { height: 158, width: "100%", backgroundColor: LEARN.soft },
   cardCoverFallback: { alignItems: "center", justifyContent: "center" },
-  cardBody: { padding: 12 },
-  cardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  cardPrice: {
-    fontSize: 12,
+  cardCoverScrim: { position: "absolute", left: 0, right: 0, bottom: 0, height: 64 },
+  cardCoverFoot: {
+    position: "absolute",
+    left: 12,
+    right: 12,
+    bottom: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  cardCat: {
+    color: "#fff",
+    fontSize: 10,
     fontWeight: "800",
-    color: LEARN.solid,
-    backgroundColor: LEARN.soft,
+    letterSpacing: 0.4,
+    textTransform: "uppercase",
+    backgroundColor: "rgba(0,0,0,0.35)",
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
     overflow: "hidden",
+    maxWidth: "62%",
   },
-  cardLevel: { fontSize: 11, fontWeight: "600", color: colors.muted, maxWidth: "50%" },
+  cardPrice: {
+    fontSize: 12,
+    fontWeight: "900",
+    color: colors.text,
+    backgroundColor: "#fff",
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+    overflow: "hidden",
+  },
+  enrolledBadge: {
+    position: "absolute",
+    top: 10,
+    left: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: "#10B981",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  enrolledBadgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },
+  heart: {
+    position: "absolute",
+    top: 10,
+    right: 10,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.4)",
+  },
+  heartOn: { backgroundColor: "#F43F5E" },
+  cardBody: { padding: 13 },
   cardTitle: {
-    marginTop: 8,
-    fontSize: 16,
+    fontSize: 16.5,
     fontWeight: "800",
     color: colors.text,
-    letterSpacing: -0.2,
+    letterSpacing: -0.3,
     lineHeight: 21,
   },
   cardMentor: { marginTop: 4, fontSize: 12.5, color: colors.muted, fontWeight: "600" },
+  cardDesc: {
+    marginTop: 7,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: colors.muted,
+    fontWeight: "500",
+  },
+  cardProgress: { marginTop: 12, gap: 6 },
+  cardProgressHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  cardProgressLabel: { fontSize: 10.5, fontWeight: "800", color: colors.muted },
+  cardProgressPct: { fontSize: 11, fontWeight: "900", color: LEARN.solid },
   cardFooter: {
-    marginTop: 12,
+    marginTop: 13,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  cardRating: { fontSize: 12.5, fontWeight: "700", color: colors.muted },
+  cardStats: { flexDirection: "row", alignItems: "center", gap: 12 },
+  cardStat: { fontSize: 12.5, fontWeight: "700", color: colors.muted },
   cardBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
     backgroundColor: LEARN.solid,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 10,
+    paddingHorizontal: 15,
+    paddingVertical: 9,
+    borderRadius: 11,
+    borderCurve: "continuous",
   },
   cardBtnOutline: {
     backgroundColor: LEARN.soft,
@@ -883,9 +1368,68 @@ const useStyles = createThemedStyles((colors) => ({
   },
   cardBtnText: { color: "#fff", fontWeight: "800", fontSize: 12.5 },
 
+  /* Certificate cards */
+  cert: {
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    borderCurve: "continuous",
+    overflow: "hidden",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: LEARN.border,
+  },
+  certCoverWrap: { height: 108, width: "100%", backgroundColor: LEARN.soft },
+  certBadge: {
+    position: "absolute",
+    top: 10,
+    left: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#F59E0B",
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  certBadgeText: { color: "#fff", fontSize: 10.5, fontWeight: "800" },
+  certBody: { padding: 14 },
+  certTitle: {
+    fontSize: 15.5,
+    fontWeight: "900",
+    color: colors.text,
+    letterSpacing: -0.2,
+    lineHeight: 20,
+  },
+  certIssued: { marginTop: 4, fontSize: 12, color: colors.muted, fontWeight: "600" },
+  certFooter: {
+    marginTop: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  certCode: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: LEARN.soft,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 9,
+  },
+  certCodeText: {
+    fontSize: 11.5,
+    fontWeight: "800",
+    color: LEARN.text,
+    fontVariant: ["tabular-nums"],
+  },
+  certOpen: { flexDirection: "row", alignItems: "center", gap: 2 },
+  certOpenText: { fontSize: 12.5, fontWeight: "800", color: LEARN.solid },
+
+  /* Leaderboard */
   youCard: {
     backgroundColor: colors.card,
     borderRadius: 16,
+    borderCurve: "continuous",
     padding: 14,
     marginBottom: 10,
     borderWidth: StyleSheet.hairlineWidth,
@@ -905,7 +1449,7 @@ const useStyles = createThemedStyles((colors) => ({
     color: colors.text,
     letterSpacing: -0.3,
   },
-  youMeta: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6 },
+  youMeta: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6, flexWrap: "wrap" },
   youMetaText: { fontSize: 12, fontWeight: "600", color: colors.muted },
   youMetaDot: { color: colors.hairline },
   ptsHint: { marginTop: 8, fontSize: 11, fontWeight: "600", color: LEARN.text },
@@ -921,12 +1465,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderBottomColor: colors.hairline,
   },
   leaderMe: { backgroundColor: LEARN.soft },
-  rank: {
-    width: 32,
-    fontSize: 13,
-    fontWeight: "800",
-    color: colors.muted,
-  },
+  rank: { width: 32, fontSize: 13, fontWeight: "800", color: colors.muted },
   leaderInfo: { flex: 1, minWidth: 0 },
   leaderName: { fontSize: 14.5, fontWeight: "800", color: colors.text },
   leaderMeta: { fontSize: 11.5, fontWeight: "600", color: colors.muted, marginTop: 2 },
@@ -938,13 +1477,9 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: 24,
     backgroundColor: colors.card,
     borderRadius: 16,
+    borderCurve: "continuous",
   },
-  emptyTitle: {
-    marginTop: 10,
-    fontSize: 16,
-    fontWeight: "800",
-    color: colors.text,
-  },
+  emptyTitle: { marginTop: 10, fontSize: 16, fontWeight: "800", color: colors.text },
   emptyCopy: {
     marginTop: 6,
     fontSize: 13.5,
@@ -958,6 +1493,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 12,
+    borderCurve: "continuous",
   },
   emptyBtnText: { color: "#fff", fontWeight: "800", fontSize: 13.5 },
 }));

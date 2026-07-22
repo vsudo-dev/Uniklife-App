@@ -303,23 +303,87 @@ export async function loadAuthSessionInfo(): Promise<AuthSessionInfo | null> {
   };
 }
 
-export async function listAuthSessions(): Promise<
-  { id: string; userAgent: string | null; createdAt: string; current: boolean }[]
-> {
+export type DeviceSession = {
+  id: string;
+  userAgent: string | null;
+  ip: string | null;
+  createdAt: string;
+  lastSeen: string | null;
+  current: boolean;
+  platform: string | null;
+  deviceName: string | null;
+  osName: string | null;
+  osVersion: string | null;
+  client: string | null;
+  appVersion: string | null;
+};
+
+/**
+ * Real multi-device session list from auth.sessions via the list_my_sessions()
+ * RPC (SECURITY DEFINER, scoped to auth.uid()). Falls back to the current
+ * device if the RPC is unavailable.
+ */
+export async function listAuthSessions(): Promise<DeviceSession[]> {
   if (!supabase) return [];
-  const { data } = await supabase.auth.getSession();
-  const sess = data.session;
+  const { data, error } = await supabase.rpc("list_my_sessions");
+  if (!error && Array.isArray(data)) {
+    return (data as Record<string, unknown>[]).map((r) => ({
+      id: String(r.session_id),
+      userAgent: (r.user_agent as string | null) ?? null,
+      ip: (r.ip as string | null) ?? null,
+      createdAt: String(r.created_at ?? new Date().toISOString()),
+      lastSeen: (r.last_seen as string | null) ?? null,
+      current: Boolean(r.is_current),
+      platform: (r.platform as string | null) ?? null,
+      deviceName: (r.device_name as string | null) ?? null,
+      osName: (r.os_name as string | null) ?? null,
+      osVersion: (r.os_version as string | null) ?? null,
+      client: (r.client as string | null) ?? null,
+      appVersion: (r.app_version as string | null) ?? null,
+    }));
+  }
+  const { data: s } = await supabase.auth.getSession();
+  const sess = s.session;
   if (!sess) return [];
   return [
     {
       id: sess.access_token.slice(-12),
       userAgent: `${process.env.EXPO_OS} · Unikbiz app`,
-      createdAt: new Date(
-        (sess.expires_at || 0) * 1000 - 3600 * 1000,
-      ).toISOString(),
+      ip: null,
+      createdAt: new Date((sess.expires_at || 0) * 1000 - 3600 * 1000).toISOString(),
+      lastSeen: null,
       current: true,
+      platform: process.env.EXPO_OS ?? null,
+      deviceName: null,
+      osName: null,
+      osVersion: null,
+      client: "Unikbiz app",
+      appVersion: null,
     },
   ];
+}
+
+/** Revoke one other device by its session id. */
+export async function revokeSession(
+  sessionId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: "Cloud is offline" };
+  const { error } = await supabase.rpc("revoke_my_session", {
+    p_session_id: sessionId,
+  });
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+/** Sign out every device except this one. */
+export async function revokeOtherSessions(): Promise<{
+  ok: boolean;
+  count?: number;
+  error?: string;
+}> {
+  if (!supabase) return { ok: false, error: "Cloud is offline" };
+  const { data, error } = await supabase.rpc("revoke_my_other_sessions");
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, count: typeof data === "number" ? data : undefined };
 }
 
 export async function changePassword(
@@ -442,4 +506,18 @@ export function securityBand(score: number): {
   if (score < 80) return { label: "Good", tone: "info" };
   if (score < 95) return { label: "Strong", tone: "success" };
   return { label: "Excellent", tone: "success" };
+}
+
+/* ---------------------------------------------------------------------------
+   Account deletion (Apple 5.1.1: must be initiable in-app).
+   Records a pending request via RPC; purge completes within 30 days.
+--------------------------------------------------------------------------- */
+export async function requestAccountDeletion(
+  reason?: string,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: "Cloud is offline" };
+  const { error } = await supabase.rpc("request_account_deletion", {
+    p_reason: reason ?? null,
+  });
+  return error ? { ok: false, error: error.message } : { ok: true };
 }

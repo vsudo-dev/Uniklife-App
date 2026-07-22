@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * Product detail — live catalogue only.
- * Gallery from product_media · specs from product_specs · related from DB.
- * No mock products, fake variants, or placeholder media.
+ * Product full view — rail-free, wide canvas.
+ * Gallery · buy box · specs · seller · reviews · related.
+ * Live catalogue only (no mock media / fake specs).
  */
 import { createProductEnquiry } from "@/lib/rfq";
 import { useEffect, useMemo, useState } from "react";
@@ -13,19 +13,19 @@ import {
   ArrowLeft,
   BadgeCheck,
   Bookmark,
+  ChevronRight,
   Clock,
   FileText,
   GitCompare,
   MapPin,
-  MessageCircle,
   MessageSquare,
   Package,
   Play,
-  Sparkles,
+  Share2,
   Star,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
-import { Chip, TrustScore, Verified } from "@/components/ui/badge";
+import { TrustScore, Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { ProductCard } from "@/components/market/market-cards";
 import { EnquiryModal } from "@/components/actions/enquiry-modal";
@@ -76,7 +76,6 @@ function galleryItems(product: Product): MediaItem[] {
 
   if (real.length) return real;
 
-  // Real imageUrls without media rows
   if (product.imageUrls?.length) {
     return product.imageUrls.map((url, i) => ({
       id: `${product.dbId || product.id}-img${i}`,
@@ -87,7 +86,6 @@ function galleryItems(product: Product): MediaItem[] {
     }));
   }
 
-  // Honest empty — no fake packaging/video slides
   return [];
 }
 
@@ -95,7 +93,6 @@ function specsFromProduct(product: Product): [string, string][] {
   if (product.specs?.length) {
     return product.specs.map((x) => [x.key, x.value] as [string, string]);
   }
-  // Only show fields that exist on the live row — never invent material/GST
   const rows: [string, string][] = [];
   if (product.unit) rows.push(["Unit", product.unit]);
   if (product.moq) rows.push(["MOQ", product.moq]);
@@ -151,7 +148,10 @@ export function ProductDetail({
 
   const reviewKey = product.dbId || product.id;
   const reviews = useMemo(
-    () => dealReviews.filter((r) => r.productId === reviewKey || r.productId === product.id),
+    () =>
+      dealReviews.filter(
+        (r) => r.productId === reviewKey || r.productId === product.id,
+      ),
     [dealReviews, reviewKey, product.id],
   );
   const liveRating = useMemo(
@@ -170,18 +170,59 @@ export function ProductDetail({
     router.push("/messages");
   }
 
-  return (
-    <div className="space-y-4">
-      <Link
-        href="/marketplace"
-        className="inline-flex items-center gap-1 text-xs font-semibold text-ink-2 transition hover:text-ink"
-      >
-        <ArrowLeft className="size-4" /> Marketplace
-      </Link>
+  const ratingLabel =
+    liveRating.count > 0
+      ? `${liveRating.rating.toFixed(1)} · ${liveRating.count} review${liveRating.count === 1 ? "" : "s"}`
+      : product.rating > 0
+        ? product.rating.toFixed(1)
+        : "New";
 
-      <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
-        {/* Gallery — real images only */}
-        <div>
+  return (
+    <div className="ub-product-page">
+      {/* ── Top bar ───────────────────────────────────────────────────── */}
+      <header className="ub-product-topbar">
+        <Link href="/marketplace" className="ub-product-back">
+          <ArrowLeft className="size-4" strokeWidth={2.2} />
+          <span className="hidden sm:inline">Marketplace</span>
+        </Link>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[13px] font-bold tracking-tight text-ink">
+            {product.title}
+          </p>
+          <p className="truncate text-[11px] text-ink-3">
+            {[product.seller, product.city].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => toggleEntityBookmark(bookKey)}
+            className={cn(
+              "ub-product-icon-btn",
+              bookmarked && "text-brand",
+            )}
+            aria-label={bookmarked ? "Saved" : "Save"}
+          >
+            <Bookmark
+              className={cn("size-4", bookmarked && "fill-current")}
+              strokeWidth={2}
+            />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShare(true)}
+            className="ub-product-icon-btn"
+            aria-label="Share"
+          >
+            <Share2 className="size-4" strokeWidth={2} />
+          </button>
+        </div>
+      </header>
+
+      {/* ── Hero stage: gallery + buy box ─────────────────────────────── */}
+      <div className="ub-product-hero">
+        {/* Gallery */}
+        <section className="ub-product-gallery" aria-label="Product photos">
           <button
             type="button"
             onClick={() => {
@@ -189,7 +230,7 @@ export function ProductDetail({
             }}
             disabled={!media.length}
             className={cn(
-              "relative flex h-64 w-full items-center justify-center overflow-hidden rounded-2xl border border-line sm:h-80",
+              "ub-product-stage",
               !heroUrl && `bg-gradient-to-br ${product.grad}`,
             )}
             aria-label={media.length ? "Open gallery" : "No product photos yet"}
@@ -202,34 +243,35 @@ export function ProductDetail({
                 className="absolute inset-0 size-full object-cover"
               />
             ) : (
-              <div className="flex flex-col items-center gap-2 text-ink-3">
-                <Package className="size-12 opacity-60" />
+              <div className="flex flex-col items-center gap-2.5 text-ink-3">
+                <span className="flex size-16 items-center justify-center rounded-2xl bg-card-2/80">
+                  <Package className="size-8 opacity-70" strokeWidth={1.6} />
+                </span>
                 <span className="text-[12px] font-semibold">No photos yet</span>
               </div>
             )}
             {media.length > 0 ? (
-              <span className="pill absolute right-3 bottom-3 bg-black/45 font-semibold text-white backdrop-blur-sm">
-                {media.length} photo{media.length === 1 ? "" : "s"}
+              <span className="ub-product-count">
+                {activeMedia + 1} / {media.length}
               </span>
             ) : null}
           </button>
 
           {media.length > 1 ? (
-            <div className="mt-3 grid grid-cols-5 gap-2">
-              {media.slice(0, 10).map((m, i) => (
+            <div className="ub-product-thumbs">
+              {media.slice(0, 8).map((m, i) => (
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => {
-                    setActiveMedia(i);
+                  onClick={() => setActiveMedia(i)}
+                  onDoubleClick={() => {
                     if (m.url) openViewer(media, i);
                   }}
                   aria-label={m.label}
+                  aria-current={i === activeMedia}
                   className={cn(
-                    "relative flex h-16 items-center justify-center overflow-hidden rounded-xl border transition",
-                    i === activeMedia
-                      ? "border-brand ring-2 ring-brand/25"
-                      : "border-line opacity-90 hover:opacity-100",
+                    "ub-product-thumb",
+                    i === activeMedia && "ub-product-thumb--active",
                     !m.url && `bg-gradient-to-br ${m.grad}`,
                   )}
                 >
@@ -242,226 +284,275 @@ export function ProductDetail({
                     />
                   ) : null}
                   {m.kind === "video" && (
-                    <Play className="relative size-4 fill-white/80 text-white/80" />
+                    <Play className="relative size-3.5 fill-white/90 text-white/90" />
                   )}
                   {m.kind === "doc" && (
-                    <FileText className="relative size-4 text-ink-2" />
+                    <FileText className="relative size-3.5 text-ink-2" />
                   )}
                 </button>
               ))}
             </div>
           ) : null}
-        </div>
+        </section>
 
-        {/* Buy box */}
-        <div className="card p-5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {product.sellerVerified !== false ? (
-              <Chip className="bg-black/5 font-semibold text-ink-2 dark:bg-white/10">
-                <BadgeCheck className="size-3 text-brand" /> Verified supplier
-              </Chip>
-            ) : null}
-            {product.city ? (
-              <Chip className="bg-card-2 font-semibold text-ink-2">
-                <MapPin className="size-3" /> {product.city}
-              </Chip>
-            ) : null}
-          </div>
-          <h1 className="mt-2 text-xl font-extrabold tracking-tight">
-            {product.title}
-          </h1>
-          {product.description ? (
-            <p className="mt-2 text-[13px] leading-relaxed text-ink-2">
-              {product.description}
-            </p>
-          ) : null}
-          <p className="mt-2 flex items-baseline gap-1.5">
-            <span className="text-2xl font-extrabold">{product.price}</span>
-            <span className="text-sm text-ink-3">
-              {[product.unit, product.moq].filter(Boolean).join(" · ")}
-            </span>
-          </p>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-3">
-            <span className="inline-flex items-center gap-1 font-semibold text-ink">
-              <Star className="size-3.5 fill-warning text-warning" />
-              {liveRating.count > 0
-                ? `${liveRating.rating.toFixed(1)} · ${liveRating.count} review${liveRating.count === 1 ? "" : "s"}`
-                : product.rating > 0
-                  ? product.rating.toFixed(1)
-                  : "No reviews yet"}
-            </span>
-            {product.response ? (
-              <span className="inline-flex items-center gap-1">
-                <Clock className="size-3.5" /> replies {product.response}
+        {/* Buy box — sticky on desktop */}
+        <aside className="ub-product-buy">
+          <div className="ub-product-buy-inner">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {product.sellerVerified !== false ? (
+                <span className="ub-product-chip ub-product-chip--brand">
+                  <BadgeCheck className="size-3" strokeWidth={2.2} />
+                  Verified supplier
+                </span>
+              ) : null}
+              {product.city ? (
+                <span className="ub-product-chip">
+                  <MapPin className="size-3" strokeWidth={2.2} />
+                  {product.city}
+                </span>
+              ) : null}
+              {product.featured ? (
+                <span className="ub-product-chip ub-product-chip--market">
+                  Featured
+                </span>
+              ) : null}
+            </div>
+
+            <h1 className="ub-product-title">{product.title}</h1>
+
+            <div className="ub-product-price-row">
+              <p className="ub-product-price">{product.price}</p>
+              {(product.unit || product.moq) && (
+                <p className="ub-product-meta">
+                  {[product.unit, product.moq].filter(Boolean).join(" · ")}
+                </p>
+              )}
+            </div>
+
+            <div className="ub-product-stats">
+              <span className="inline-flex items-center gap-1 font-semibold text-ink">
+                <Star className="size-3.5 fill-warning text-warning" />
+                {ratingLabel}
               </span>
-            ) : null}
-          </p>
+              {product.response ? (
+                <span className="inline-flex items-center gap-1 text-ink-3">
+                  <Clock className="size-3.5" />
+                  Replies {product.response}
+                </span>
+              ) : null}
+            </div>
 
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setQuote(true)}
-              className={btn("market", "md", "flex-1")}
-            >
-              Request quote
-            </button>
-            <button type="button" onClick={chat} className={btn("soft", "md")}>
-              <MessageSquare className="size-4" /> Chat
-            </button>
-            {!isOwn && (
+            {product.description ? (
+              <p className="ub-product-desc">{product.description}</p>
+            ) : null}
+
+            <div className="ub-product-cta">
               <button
                 type="button"
-                onClick={() => setRateOpen(true)}
-                className={btn("outline", "md")}
+                onClick={() => setQuote(true)}
+                className={btn("market", "lg", "w-full")}
               >
-                <Star className="size-4" /> Rate deal
+                Request quote
               </button>
-            )}
-          </div>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                toast("Use Chat or Request quote to reach the seller", "info")
-              }
-              className={btn("soft", "sm")}
-            >
-              <MessageCircle className="size-3.5" /> WhatsApp
-            </button>
-            <button
-              type="button"
-              onClick={() => toggleCompare(compareKey)}
-              className={btn(inCompare ? "primary" : "soft", "sm")}
-            >
-              <GitCompare className="size-3.5" />{" "}
-              {inCompare ? "Comparing" : "Compare"}
-            </button>
-            <button
-              type="button"
-              onClick={() => toggleEntityBookmark(bookKey)}
-              className={btn(bookmarked ? "primary" : "soft", "sm")}
-            >
-              <Bookmark className={cn("size-3.5", bookmarked && "fill-current")} />{" "}
-              {bookmarked ? "Saved" : "Save"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShare(true)}
-              className={btn("soft", "sm")}
-            >
-              Share
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Specifications — only real fields */}
-      {specs.length > 0 ? (
-        <div className="card p-4">
-          <h2 className="text-sm font-bold">Details</h2>
-          <dl className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-2">
-            {specs.map(([k, v]) => (
-              <div
-                key={k}
-                className="flex items-center justify-between border-b border-line/60 py-1.5 text-sm"
-              >
-                <dt className="text-ink-3">{k}</dt>
-                <dd className="font-semibold text-right">{v}</dd>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={chat}
+                  className={btn("soft", "md", "w-full")}
+                >
+                  <MessageSquare className="size-4" />
+                  Chat
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleCompare(compareKey)}
+                  className={btn(inCompare ? "primary" : "soft", "md", "w-full")}
+                >
+                  <GitCompare className="size-4" />
+                  {inCompare ? "Comparing" : "Compare"}
+                </button>
               </div>
-            ))}
-          </dl>
-        </div>
-      ) : null}
+              {!isOwn ? (
+                <button
+                  type="button"
+                  onClick={() => setRateOpen(true)}
+                  className={btn("outline", "sm", "w-full")}
+                >
+                  <Star className="size-3.5" />
+                  Rate this deal
+                </button>
+              ) : null}
+            </div>
 
-      {/* Seller — live fields from product join */}
-      <div className="card p-4">
-        <h2 className="text-sm font-bold">Seller</h2>
-        <div className="mt-3 flex items-center gap-3">
-          <Avatar
-            name={product.seller}
-            src={product.sellerLogoUrl}
-            size={44}
-            shape="squircle"
-          />
-          <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-1 text-sm font-bold">
-              <span className="truncate">{product.seller}</span>
-              {product.sellerVerified !== false ? <Verified /> : null}
-            </p>
-            <p className="text-xs text-ink-3">
-              {[product.sellerCategory, product.city].filter(Boolean).join(" · ") ||
-                "Business on Unikbiz"}
-            </p>
-          </div>
-          {product.sellerRating != null && product.sellerRating > 0 ? (
-            <TrustScore score={Math.round(product.sellerRating * 20)} />
-          ) : null}
-        </div>
-        <div className="mt-3 flex gap-2">
-          <Link
-            href={businessHref(product)}
-            className={btn("outline", "sm", "flex-1")}
-          >
-            Visit business
-          </Link>
-          <button
-            type="button"
-            onClick={chat}
-            className={btn("primary", "sm", "flex-1")}
-          >
-            Message seller
-          </button>
-        </div>
-      </div>
-
-      {/* Reviews */}
-      <div className="card p-4">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-bold">Reviews</h2>
-          <span className="inline-flex items-center gap-1 text-xs font-semibold">
-            <Star className="size-3.5 fill-warning text-warning" />
-            {liveRating.count > 0 ? liveRating.rating.toFixed(1) : "—"}
-            <span className="font-normal text-ink-3">
-              ({liveRating.count} review{liveRating.count === 1 ? "" : "s"})
-            </span>
-          </span>
-        </div>
-        {reviews.length === 0 ? (
-          <p className="mt-3 text-sm text-ink-3">
-            No marketplace reviews yet. Counterparties rate after deals —
-            ratings update the product and seller score automatically.
-          </p>
-        ) : (
-          <div className="mt-3 space-y-3">
-            {reviews.map((r) => (
-              <div key={r.id} className="rounded-xl bg-card-2 p-3">
-                <div className="flex items-center gap-1">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <Star
-                      key={i}
-                      className={cn(
-                        "size-3",
-                        i < r.rating
-                          ? "fill-warning text-warning"
-                          : "text-line-strong",
-                      )}
-                    />
-                  ))}
-                </div>
-                {r.text ? (
-                  <p className="mt-1.5 text-[13px] leading-relaxed text-ink-2">
-                    “{r.text}”
-                  </p>
-                ) : null}
-                <p className="mt-1 text-[11px] font-semibold text-ink-3">
-                  {r.from}
+            {/* Seller strip inside buy box */}
+            <div className="ub-product-seller-strip">
+              <Avatar
+                name={product.seller}
+                src={product.sellerLogoUrl}
+                size={40}
+                shape="squircle"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-1 text-[13px] font-bold tracking-tight">
+                  <span className="truncate">{product.seller}</span>
+                  {product.sellerVerified !== false ? <Verified /> : null}
+                </p>
+                <p className="truncate text-[11px] text-ink-3">
+                  {[product.sellerCategory, product.city]
+                    .filter(Boolean)
+                    .join(" · ") || "Business on Unikbiz"}
                 </p>
               </div>
-            ))}
+              <Link
+                href={businessHref(product)}
+                className="ub-product-icon-btn shrink-0"
+                aria-label="Visit business"
+              >
+                <ChevronRight className="size-4" />
+              </Link>
+            </div>
           </div>
-        )}
+        </aside>
       </div>
 
+      {/* ── Details + reviews ─────────────────────────────────────────── */}
+      <div className="ub-product-body">
+        {specs.length > 0 ? (
+          <section className="ub-product-panel ub-product-panel--wide">
+            <h2 className="ub-product-h2">Specifications</h2>
+            <dl className="ub-product-specs">
+              {specs.map(([k, v]) => (
+                <div key={k} className="ub-product-spec">
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ) : null}
+
+        <section className="ub-product-panel">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="ub-product-h2">Seller</h2>
+            {product.sellerRating != null && product.sellerRating > 0 ? (
+              <TrustScore score={Math.round(product.sellerRating * 20)} />
+            ) : null}
+          </div>
+          <div className="mt-4 flex items-center gap-3">
+            <Avatar
+              name={product.seller}
+              src={product.sellerLogoUrl}
+              size={52}
+              shape="squircle"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="flex items-center gap-1.5 text-[15px] font-bold tracking-tight">
+                <span className="truncate">{product.seller}</span>
+                {product.sellerVerified !== false ? <Verified /> : null}
+              </p>
+              <p className="mt-0.5 text-[12px] text-ink-3">
+                {[product.sellerCategory, product.city]
+                  .filter(Boolean)
+                  .join(" · ") || "Verified catalogue on Unikbiz"}
+              </p>
+            </div>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <Link
+              href={businessHref(product)}
+              className={btn("outline", "md", "w-full")}
+            >
+              Visit business
+            </Link>
+            <button
+              type="button"
+              onClick={chat}
+              className={btn("primary", "md", "w-full")}
+            >
+              Message seller
+            </button>
+          </div>
+        </section>
+
+        <section className="ub-product-panel">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="ub-product-h2">Reviews</h2>
+            <span className="inline-flex items-center gap-1 text-[12px] font-semibold tabular-nums">
+              <Star className="size-3.5 fill-warning text-warning" />
+              {liveRating.count > 0 ? liveRating.rating.toFixed(1) : "—"}
+              <span className="font-normal text-ink-3">
+                ({liveRating.count})
+              </span>
+            </span>
+          </div>
+          {reviews.length === 0 ? (
+            <div className="ub-product-empty-reviews">
+              <Star className="size-5 text-ink-3 opacity-50" strokeWidth={1.6} />
+              <p>
+                No marketplace reviews yet. Buyers rate after deals — scores
+                update this product automatically.
+              </p>
+            </div>
+          ) : (
+            <div className="mt-4 space-y-3">
+              {reviews.map((r) => (
+                <article key={r.id} className="ub-product-review">
+                  <div className="flex items-center gap-0.5">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <Star
+                        key={i}
+                        className={cn(
+                          "size-3",
+                          i < r.rating
+                            ? "fill-warning text-warning"
+                            : "text-line-strong",
+                        )}
+                      />
+                    ))}
+                  </div>
+                  {r.text ? (
+                    <p className="mt-2 text-[13px] leading-relaxed text-ink-2">
+                      “{r.text}”
+                    </p>
+                  ) : null}
+                  <p className="mt-1.5 text-[11px] font-semibold text-ink-3">
+                    {r.from}
+                  </p>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* ── Related ───────────────────────────────────────────────────── */}
+      {related.length > 0 ? (
+        <section className="ub-product-related">
+          <div className="mb-4 flex items-end justify-between gap-3">
+            <div>
+              <h2 className="text-[15px] font-extrabold tracking-tight">
+                Related products
+              </h2>
+              <p className="mt-0.5 text-[12px] text-ink-3">
+                More from similar suppliers
+              </p>
+            </div>
+            <Link
+              href="/marketplace"
+              className="text-[12px] font-bold text-brand transition hover:brightness-110"
+            >
+              Browse all
+            </Link>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {related.map((p) => (
+              <ProductCard key={p.dbId || p.id} product={p} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {/* ── Modals ────────────────────────────────────────────────────── */}
       <Modal
         open={rateOpen}
         onClose={() => setRateOpen(false)}
@@ -530,18 +621,6 @@ export function ProductDetail({
           </Field>
         </div>
       </Modal>
-
-      {/* Related — live products only */}
-      {related.length > 0 ? (
-        <section>
-          <h2 className="mb-3 text-sm font-bold">Related products</h2>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {related.map((p) => (
-              <ProductCard key={p.dbId || p.id} product={p} />
-            ))}
-          </div>
-        </section>
-      ) : null}
 
       <EnquiryModal
         open={quote}

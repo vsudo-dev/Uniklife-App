@@ -39,6 +39,7 @@ import {
 } from "@/lib/businesses";
 import {
   fetchMarketplaceBundle,
+  productPath,
   type MarketProduct,
   type MarketRfq,
 } from "@/lib/marketplace";
@@ -330,6 +331,7 @@ export default function MarketplaceScreen() {
                 <ProductCard
                   key={p.id}
                   product={p}
+                  onOpen={() => router.push(productPath(p) as never)}
                   onQuote={() => setEnquiryProduct(p)}
                   onChat={() => router.push("/(tabs)/messages" as never)}
                 />
@@ -499,10 +501,12 @@ export default function MarketplaceScreen() {
 
 function ProductCard({
   product,
+  onOpen,
   onQuote,
   onChat,
 }: {
   product: MarketProduct;
+  onOpen: () => void;
   onQuote: () => void;
   onChat: () => void;
 }) {
@@ -511,7 +515,7 @@ function ProductCard({
   const hasRating = product.rating > 0;
 
   return (
-    <View style={s.productCard}>
+    <Pressable style={s.productCard} onPress={onOpen}>
       <View style={s.productHero}>
         {product.imageUrl ? (
           <Image
@@ -582,7 +586,7 @@ function ProductCard({
           </Pressable>
         </View>
       </View>
-    </View>
+    </Pressable>
   );
 }
 

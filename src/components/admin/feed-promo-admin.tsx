@@ -6,9 +6,13 @@ import {
   ArrowUp,
   CloudUpload,
   GalleryHorizontal,
+  Globe,
   ImagePlus,
+  Monitor,
   Plus,
   RotateCcw,
+  Ruler,
+  Smartphone,
   Sparkles,
   Trash2,
 } from "lucide-react";
@@ -16,9 +20,12 @@ import { btn } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { uploadCmsImage } from "@/lib/cms";
 import {
+  defaultSurfaces,
   LINK_KIND_META,
+  SURFACE_META,
   uidFlip,
   type FeedFlipCard,
+  type FeedSurface,
   type FlipLinkKind,
 } from "@/lib/feed-promo";
 import {
@@ -64,6 +71,14 @@ export function FeedPromoAdmin({ embedded = false }: { embedded?: boolean }) {
     [promo.cards],
   );
   const enabledCount = sorted.filter((c) => c.enabled).length;
+  const surfaces = promo.surfaces ?? defaultSurfaces();
+  const surfaceOnCount = (Object.keys(SURFACE_META) as FeedSurface[]).filter(
+    (k) => surfaces[k],
+  ).length;
+
+  function toggleSurface(s: FeedSurface) {
+    updateFeedPromo({ surfaces: { ...surfaces, [s]: !surfaces[s] } });
+  }
 
   function updateCard(id: string, patch: Partial<FeedFlipCard>) {
     setFeedPromo({
@@ -214,6 +229,96 @@ export function FeedPromoAdmin({ embedded = false }: { embedded?: boolean }) {
             </span>
           </Field>
         </div>
+      </Panel>
+
+      {/* Per-surface visibility — one config, shown where you choose */}
+      <Panel
+        title="Where it shows"
+        sub={`Visible on ${surfaceOnCount} of 3 surfaces · one showcase, published everywhere`}
+      >
+        <div className="grid gap-3 sm:grid-cols-3">
+          {(Object.keys(SURFACE_META) as FeedSurface[]).map((s) => {
+            const Icon = s === "desktop" ? Monitor : s === "mobileApp" ? Smartphone : Globe;
+            const on = surfaces[s];
+            return (
+              <div
+                key={s}
+                className={cn(
+                  "flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition",
+                  on ? "border-brand/40 bg-brand/[0.05]" : "border-line bg-card-2/40",
+                )}
+              >
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className={cn(
+                      "flex size-8 items-center justify-center rounded-lg",
+                      on ? "bg-brand/15 text-brand" : "bg-card-2 text-ink-3",
+                    )}
+                  >
+                    <Icon className="size-4" />
+                  </span>
+                  <div>
+                    <p className="text-[13px] font-bold">{SURFACE_META[s].label}</p>
+                    <p className="text-[10px] text-ink-3">{SURFACE_META[s].hint}</p>
+                  </div>
+                </div>
+                <Switch on={on} onToggle={() => toggleSurface(s)} label={SURFACE_META[s].label} />
+              </div>
+            );
+          })}
+        </div>
+        {!promo.enabled && (
+          <p className="mt-3 rounded-lg bg-warn/10 px-3 py-2 text-[11px] font-semibold text-warn">
+            Master “Show on feed” is off — the rail is hidden on every surface regardless of the
+            switches above.
+          </p>
+        )}
+        {surfaceOnCount === 0 && promo.enabled && (
+          <p className="mt-3 rounded-lg bg-danger/10 px-3 py-2 text-[11px] font-semibold text-danger">
+            All surfaces are off — turn on at least one so the showcase appears somewhere.
+          </p>
+        )}
+      </Panel>
+
+      {/* Architect sizing guide — keeps art crisp across every surface */}
+      <Panel title="Recommended sizes" sub="Design covers once, ship everywhere — 4:3 crops the same on all surfaces">
+        <div className="grid gap-2 sm:grid-cols-3">
+          {[
+            {
+              icon: Monitor,
+              label: "Desktop web",
+              card: "252 × 216 px card",
+              img: "Cover 1200 × 900 (4:3)",
+            },
+            {
+              icon: Smartphone,
+              label: "Mobile app",
+              card: "≈ 300 × 254 pt card",
+              img: "Cover 1200 × 900 (4:3)",
+            },
+            {
+              icon: Globe,
+              label: "Mobile web",
+              card: "238 × 200 px card",
+              img: "Cover 1200 × 900 (4:3)",
+            },
+          ].map((r) => (
+            <div key={r.label} className="rounded-xl border border-line bg-card-2/40 p-3">
+              <p className="flex items-center gap-1.5 text-[12px] font-bold">
+                <r.icon className="size-3.5 text-brand" /> {r.label}
+              </p>
+              <p className="mt-1.5 text-[11px] text-ink-2">{r.card}</p>
+              <p className="text-[11px] text-ink-3">{r.img}</p>
+            </div>
+          ))}
+        </div>
+        <p className="mt-3 flex items-start gap-1.5 text-[11px] text-ink-3">
+          <Ruler className="mt-0.5 size-3.5 shrink-0 text-ink-3" />
+          Upload one <b className="mx-1 font-semibold text-ink-2">1200 × 900 px</b> cover per card
+          (JPG / PNG / WebP, ~2× for retina). All three surfaces share a 4:3 frame, so the same image
+          crops identically — no per-device art needed. Keep the badge + title in the lower-left
+          third; that zone stays clear on every size.
+        </p>
       </Panel>
 
       {/* Live strip preview */}

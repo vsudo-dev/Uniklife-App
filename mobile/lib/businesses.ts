@@ -48,6 +48,8 @@ export type DirectoryProduct = {
   rating: number;
   businessId?: string;
   updatedAt?: string;
+  imageUrl?: string;
+  slug?: string;
 };
 
 export function slugify(name: string): string {
@@ -248,11 +250,34 @@ export async function fetchProductsForBusiness(
       .limit(40);
   }
 
-  return (res.data ?? []).map((raw) => {
-    const r = raw as Record<string, unknown>;
+  const rows = (res.data ?? []) as Record<string, unknown>[];
+
+  // Real cover photos (first image per product) — never invent media.
+  const ids = rows.map((r) => s(r.id)).filter(Boolean);
+  const cover = new Map<string, string>();
+  if (ids.length) {
+    const { data: media } = await supabase
+      .from("product_media")
+      .select("product_id, url, kind, position")
+      .in("product_id", ids)
+      .order("position", { ascending: true });
+    for (const m of media ?? []) {
+      const row = m as Record<string, unknown>;
+      const pid = s(row.product_id);
+      const url = s(row.url);
+      const kind = s(row.kind, "image");
+      if (!pid || !url || cover.has(pid)) continue;
+      if (kind && kind !== "image" && kind !== "photo") continue;
+      cover.set(pid, url);
+    }
+  }
+
+  return rows.map((r) => {
+    const id = s(r.id);
     const price = n(r.price);
+    const topCover = s(r.image_url) || s(r.cover_url) || s(r.thumbnail_url);
     return {
-      id: s(r.id),
+      id,
       title: s(r.title),
       price: price > 0 ? `₹${price.toLocaleString("en-IN")}` : "On quote",
       unit: s(r.unit) ? `/${s(r.unit)}` : "",
@@ -262,6 +287,8 @@ export async function fetchProductsForBusiness(
       rating: n(r.rating),
       businessId: s(r.business_id) || undefined,
       updatedAt: s(r.updated_at) || undefined,
+      imageUrl: cover.get(id) || topCover || undefined,
+      slug: s(r.slug) || undefined,
     };
   });
 }

@@ -13,7 +13,15 @@ import { supabase } from "./client";
 export async function signIn(email: string, password: string): Promise<string | null> {
   if (!supabase) return "Supabase is not configured";
   const { error } = await supabase.auth.signInWithPassword({ email, password });
-  return error ? error.message : null;
+  if (error) return error.message;
+  // Record this browser as a device (best-effort, non-blocking).
+  try {
+    const { registerThisDevice } = await import("../device-register");
+    void registerThisDevice(true);
+  } catch {
+    /* ignore */
+  }
+  return null;
 }
 
 export async function signUpUser(opts: {
@@ -43,7 +51,16 @@ export async function signUpUser(opts: {
   return error ? error.message : null;
 }
 
-export async function signOutUser(): Promise<void> {
+/**
+ * Sign out.
+ *
+ * scope "local" (default) ends ONLY this device's session — other devices stay
+ * signed in. scope "global" ends every device (the "log out everywhere" action).
+ *
+ * The previous default was "global", which is why signing out on one device
+ * logged the account out everywhere; it now defaults to "local".
+ */
+export async function signOutUser(scope: "local" | "global" = "local"): Promise<void> {
   // Wipe local identity first so UI never keeps showing the previous member
   // while the network sign-out is in flight.
   try {
@@ -54,8 +71,7 @@ export async function signOutUser(): Promise<void> {
   }
 
   try {
-    // local + global so multi-tab / persisted session cannot reopen private pages
-    await supabase?.auth.signOut({ scope: "global" });
+    await supabase?.auth.signOut({ scope });
   } catch {
     try {
       await supabase?.auth.signOut({ scope: "local" });

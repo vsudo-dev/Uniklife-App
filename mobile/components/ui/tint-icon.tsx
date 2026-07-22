@@ -121,6 +121,7 @@ export function SpringPress({
   hapticKind = "selection",
   style,
   accessibilityLabel,
+  disabled = false,
 }: {
   children: ReactNode;
   onPress?: () => void;
@@ -129,19 +130,24 @@ export function SpringPress({
   hapticKind?: Parameters<typeof haptic>[0] | null;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
+  disabled?: boolean;
 }) {
   const scale = useSharedValue(1);
   const anim = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return (
     <Pressable
+      disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled }}
       onPress={() => {
+        if (disabled) return;
         if (hapticKind) haptic(hapticKind);
         onPress?.();
       }}
       onLongPress={onLongPress}
       onPressIn={() => {
+        if (disabled) return;
         scale.value = withSpring(scaleTo, SPRING);
       }}
       onPressOut={() => {

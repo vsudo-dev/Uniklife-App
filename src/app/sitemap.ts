@@ -29,6 +29,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: absoluteFromSeo(seo, "/explore"), changeFrequency: "daily", priority: 0.75 },
     { url: absoluteFromSeo(seo, "/pricing"), changeFrequency: "monthly", priority: 0.7 },
     { url: absoluteFromSeo(seo, "/login"), changeFrequency: "monthly", priority: 0.4 },
+    /* Public policy pages (store review + trust) */
+    { url: absoluteFromSeo(seo, "/legal"), changeFrequency: "monthly", priority: 0.4 },
+    { url: absoluteFromSeo(seo, "/terms"), changeFrequency: "monthly", priority: 0.4 },
+    { url: absoluteFromSeo(seo, "/privacy"), changeFrequency: "monthly", priority: 0.4 },
+    { url: absoluteFromSeo(seo, "/refund"), changeFrequency: "monthly", priority: 0.4 },
+    { url: absoluteFromSeo(seo, "/faq"), changeFrequency: "monthly", priority: 0.4 },
+    { url: absoluteFromSeo(seo, "/delete-account"), changeFrequency: "monthly", priority: 0.3 },
   ];
 
   if (!supabase) return entries;

@@ -2,22 +2,27 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
+  Alert,
   LayoutChangeEvent,
   Linking,
   Modal,
   Platform,
   Pressable,
+  Share,
   StatusBar,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from "react-native";
-import { BlurView } from "expo-blur";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import * as ScreenOrientation from "expo-screen-orientation";
-import { useVideoPlayer, VideoView } from "expo-video";
+import {
+  isPictureInPictureSupported,
+  useVideoPlayer,
+  VideoView,
+} from "expo-video";
 import { WebView } from "react-native-webview";
 import Animated, {
   FadeIn,
@@ -230,10 +235,25 @@ function NativeCinema({
   onToggleFullscreen,
 }: ShellProps & { fullscreen: boolean; onToggleFullscreen: () => void }) {
   const insets = useSafeAreaInsets();
-  const player = useVideoPlayer(src, (p) => {
+  const videoRef = useRef<VideoView>(null);
+  const mediaSource = useMemo(
+    () => ({
+      uri: src,
+      metadata: {
+        title: title || "Unikbiz Learning",
+        artist: subtitle || "Unikbiz",
+        artwork: posterUrl,
+      },
+    }),
+    [src, title, subtitle, posterUrl],
+  );
+  const player = useVideoPlayer(mediaSource, (p) => {
     p.loop = false;
     p.timeUpdateEventInterval = 0.25;
     p.preservesPitch = true;
+    p.staysActiveInBackground = true;
+    p.showNowPlayingNotification = true;
+    p.audioMixingMode = "doNotMix";
     if (startAt > 0) p.currentTime = startAt;
     if (autoplay) p.play();
   });
@@ -246,6 +266,15 @@ function NativeCinema({
   const [buffering, setBuffering] = useState(true);
   const [chromeOn, setChromeOn] = useState(true);
   const [speedOpen, setSpeedOpen] = useState(false);
+  const [pipActive, setPipActive] = useState(false);
+  const [captionsOn, setCaptionsOn] = useState(false);
+  const [pipSupported] = useState(() => {
+    try {
+      return Platform.OS !== "web" && isPictureInPictureSupported();
+    } catch {
+      return false;
+    }
+  });
   const [ended, setEnded] = useState(false);
   const [scrubbing, setScrubbing] = useState(false);
   const [scrubT, setScrubT] = useState(0);
@@ -349,6 +378,51 @@ function NativeCinema({
     showChrome();
   }
 
+  async function togglePictureInPicture() {
+    if (!pipSupported) {
+      Alert.alert(
+        "Picture in Picture unavailable",
+        "PiP needs Android 8 or newer, or a supported iPhone/iPad, and must be tested in the newly rebuilt app rather than Expo Go.",
+      );
+      return;
+    }
+    if (!videoRef.current) {
+      Alert.alert("Player not ready", "Start the video, then try Picture in Picture again.");
+      return;
+    }
+    try {
+      if (pipActive) await videoRef.current.stopPictureInPicture();
+      else await videoRef.current.startPictureInPicture();
+    } catch (error) {
+      Alert.alert(
+        "Couldn’t start Picture in Picture",
+        error instanceof Error ? error.message : "Check that PiP is allowed for Unikbiz in system settings.",
+      );
+    }
+    showChrome();
+  }
+
+  function shareLesson() {
+    void Share.share({
+      title: title || "Unikbiz Learning",
+      message: title ? `${title}\n${src}` : src,
+      url: Platform.OS === "ios" ? src : undefined,
+    });
+    showChrome();
+  }
+
+  function toggleCaptions() {
+    const tracks = player.availableSubtitleTracks;
+    if (captionsOn) {
+      player.subtitleTrack = null;
+      setCaptionsOn(false);
+    } else if (tracks.length > 0) {
+      player.subtitleTrack = tracks.find((track) => track.isDefault) ?? tracks[0];
+      setCaptionsOn(true);
+    }
+    showChrome();
+  }
+
   function onZoneTap(side: "left" | "right") {
     const now = Date.now();
     const prev = lastTap.current;
@@ -391,11 +465,16 @@ function NativeCinema({
     <View style={[styles.fill, fullscreen && styles.fsFill]}>
       {/* Video surface */}
       <VideoView
+        ref={videoRef}
         player={player}
         style={StyleSheet.absoluteFill}
-        contentFit="contain"
+        contentFit={fullscreen ? "contain" : "cover"}
         nativeControls={false}
         fullscreenOptions={{ enable: false }}
+        allowsPictureInPicture
+        startsPictureInPictureAutomatically
+        onPictureInPictureStart={() => setPipActive(true)}
+        onPictureInPictureStop={() => setPipActive(false)}
       />
 
       {/* Poster while buffering at start */}
@@ -500,13 +579,12 @@ function NativeCinema({
           {/* Top bar */}
           <View style={styles.topChrome} pointerEvents="box-none">
             {fullscreen ? (
-              <Pressable onPress={onToggleFullscreen} style={styles.chromeIcon} hitSlop={10}>
-                <Ionicons name="chevron-down" size={26} color="#fff" />
+              <Pressable onPress={onToggleFullscreen} style={styles.brandMark} hitSlop={10}>
+                <Ionicons name="chevron-back" size={23} color="#fff" />
               </Pressable>
             ) : (
-              <View style={styles.livePill}>
-                <View style={styles.liveDot} />
-                <Text style={styles.liveText}>LEARNING</Text>
+              <View style={styles.brandMark}>
+                <Text style={styles.brandMarkText}>U</Text>
               </View>
             )}
             <View style={styles.topMeta}>
@@ -521,51 +599,29 @@ function NativeCinema({
                 </Text>
               ) : null}
             </View>
-            <Pressable
-              onPress={() => {
-                player.muted = !player.muted;
-                setMuted(player.muted);
-                showChrome();
-              }}
-              style={styles.chromeIcon}
-              hitSlop={10}
-            >
-              <Ionicons name={muted ? "volume-mute" : "volume-high"} size={22} color="#fff" />
-            </Pressable>
+            <View style={styles.statusPill}>
+              <View style={[styles.statusDot, !playing && styles.statusDotPaused]} />
+              <Text style={styles.statusText}>{playing ? "Playing" : "Paused"}</Text>
+            </View>
           </View>
 
           {/* Center transport */}
           <View style={styles.centerRow} pointerEvents="box-none">
-            <Pressable onPress={() => skip(-1)} style={styles.skipBtn} hitSlop={12}>
-              <Ionicons name="play-back" size={26} color="#fff" />
-              <Text style={styles.skipLabel}>{SKIP}</Text>
-            </Pressable>
-
             <Pressable onPress={togglePlay}>
               <Animated.View style={[styles.playOrb, playStyle]}>
-                {process.env.EXPO_OS === "ios" ? (
-                  <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />
-                ) : (
-                  <View style={[StyleSheet.absoluteFill, styles.playOrbBg]} />
-                )}
-                <Ionicons name={playing ? "pause" : "play"} size={34} color="#fff" style={playing ? undefined : { marginLeft: 3 }} />
+                <LinearGradient
+                  colors={["#D4B45E", "#9E7B2D"]}
+                  start={{ x: 0.15, y: 0 }}
+                  end={{ x: 0.9, y: 1 }}
+                  style={StyleSheet.absoluteFill}
+                />
+                <Ionicons name={playing ? "pause" : "play"} size={31} color="#fff" style={playing ? undefined : { marginLeft: 3 }} />
               </Animated.View>
-            </Pressable>
-
-            <Pressable onPress={() => skip(1)} style={styles.skipBtn} hitSlop={12}>
-              <Ionicons name="play-forward" size={26} color="#fff" />
-              <Text style={styles.skipLabel}>{SKIP}</Text>
             </Pressable>
           </View>
 
           {/* Bottom: scrubber + tools */}
           <View style={styles.bottomChrome} pointerEvents="box-none">
-            <View style={styles.timeRow}>
-              <Text style={styles.timeText}>{fmt(displayT)}</Text>
-              <Text style={styles.timeSep}>/</Text>
-              <Text style={styles.timeTextMuted}>{fmt(duration)}</Text>
-            </View>
-
             <Pressable
               style={styles.scrubWrap}
               onLayout={onTrackLayout}
@@ -601,17 +657,64 @@ function NativeCinema({
               />
             </Pressable>
 
-            <View style={styles.toolRow}>
-              <Pressable
-                onPress={() => {
-                  setSpeedOpen((v) => !v);
-                  showChrome();
-                }}
-                style={styles.toolBtn}
-              >
-                <Ionicons name="speedometer-outline" size={18} color="#fff" />
-                <Text style={styles.toolLabel}>{rate === 1 ? "Speed" : `${rate}x`}</Text>
-              </Pressable>
+            <View style={styles.controlDock}>
+              <View style={styles.transportDock}>
+                <Pressable onPress={togglePlay} style={styles.dockButton} hitSlop={8}>
+                  <Ionicons name={playing ? "pause" : "play"} size={22} color="#fff" />
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    player.muted = !player.muted;
+                    setMuted(player.muted);
+                    showChrome();
+                  }}
+                  style={styles.dockButton}
+                  hitSlop={8}
+                >
+                  <Ionicons name={muted ? "volume-mute" : "volume-high"} size={21} color="#fff" />
+                </Pressable>
+                <View style={styles.remainingPill}>
+                  <Text style={styles.remainingText}>-{fmt(Math.max(0, duration - displayT))}</Text>
+                </View>
+              </View>
+
+              <View style={styles.toolRow}>
+                <Pressable onPress={shareLesson} style={styles.toolBtn} accessibilityLabel="Share lesson">
+                  <Ionicons name="share-outline" size={21} color="#fff" />
+                </Pressable>
+
+                <Pressable
+                  onPress={() => {
+                    setSpeedOpen((v) => !v);
+                    showChrome();
+                  }}
+                  style={styles.toolBtn}
+                  accessibilityLabel={`Playback speed ${rate}x`}
+                >
+                  <Ionicons name="settings-outline" size={21} color="#fff" />
+                </Pressable>
+
+              {player.availableSubtitleTracks.length > 0 ? (
+                <Pressable
+                  onPress={toggleCaptions}
+                  style={[styles.toolBtn, captionsOn && styles.toolBtnOn]}
+                  accessibilityRole="button"
+                  accessibilityLabel={captionsOn ? "Turn captions off" : "Turn captions on"}
+                >
+                  <Ionicons name="logo-closed-captioning" size={20} color="#fff" />
+                </Pressable>
+              ) : null}
+
+              {Platform.OS !== "web" ? (
+                <Pressable
+                  onPress={() => void togglePictureInPicture()}
+                  style={[styles.toolBtn, pipActive && styles.toolBtnOn, !pipSupported && styles.toolBtnDisabled]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Picture in Picture"
+                >
+                  <Ionicons name="albums-outline" size={20} color="#fff" />
+                </Pressable>
+              ) : null}
 
               <Pressable onPress={onToggleFullscreen} style={styles.toolBtn}>
                 <Ionicons
@@ -619,8 +722,8 @@ function NativeCinema({
                   size={20}
                   color="#fff"
                 />
-                <Text style={styles.toolLabel}>{fullscreen ? "Exit" : "Full"}</Text>
               </Pressable>
+              </View>
             </View>
 
             {speedOpen && (
@@ -883,6 +986,7 @@ const styles = StyleSheet.create({
     aspectRatio: 16 / 9,
     backgroundColor: "#000",
     overflow: "hidden",
+    borderRadius: 18,
   },
   stageHidden: {
     opacity: 0,
@@ -949,12 +1053,12 @@ const styles = StyleSheet.create({
   chrome: {
     ...StyleSheet.absoluteFill,
     justifyContent: "space-between",
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
   },
   topChrome: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 10,
   },
   topMeta: { flex: 1, minWidth: 0 },
   chromeTitle: {
@@ -965,18 +1069,53 @@ const styles = StyleSheet.create({
   },
   chromeSub: {
     color: "rgba(255,255,255,0.72)",
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: "600",
     marginTop: 2,
   },
   chromeIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.22)",
+  },
+  brandMark: {
     width: 40,
     height: 40,
     borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.1)",
+    backgroundColor: "rgba(255,255,255,0.16)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.18)",
   },
+  brandMarkText: {
+    color: "#fff",
+    fontSize: 17,
+    fontWeight: "800",
+    letterSpacing: -0.5,
+  },
+  statusPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 11,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "rgba(18,18,20,0.5)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.14)",
+  },
+  statusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: "#FF3040",
+  },
+  statusDotPaused: { backgroundColor: "rgba(255,255,255,0.5)" },
+  statusText: { color: "#fff", fontSize: 11.5, fontWeight: "700" },
   livePill: {
     flexDirection: "row",
     alignItems: "center",
@@ -1003,25 +1142,21 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 28,
   },
-  skipBtn: { alignItems: "center", gap: 2, minWidth: 44 },
+  skipBtn: { alignItems: "center", gap: 1, minWidth: 42 },
   skipLabel: { color: "rgba(255,255,255,0.85)", fontSize: 10, fontWeight: "800" },
   playOrb: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 62,
+    height: 62,
+    borderRadius: 31,
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
-    borderWidth: StyleSheet.hairlineWidth * 2,
-    borderColor: "rgba(255,255,255,0.35)",
+    boxShadow: shadow(0, 8, 18, "#000", 0.35),
   },
-  playOrbBg: {
-    backgroundColor: "rgba(20,20,24,0.72)",
-  },
+  playOrbBg: { backgroundColor: "rgba(12,12,14,0.58)" },
 
-  bottomChrome: { gap: 8 },
+  bottomChrome: { gap: 4 },
   timeRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   timeText: { color: "#fff", fontSize: 12, fontWeight: "800", fontVariant: ["tabular-nums"] },
   timeSep: { color: "rgba(255,255,255,0.4)", fontSize: 12, fontWeight: "600" },
@@ -1032,13 +1167,13 @@ const styles = StyleSheet.create({
     fontVariant: ["tabular-nums"],
   },
   scrubWrap: {
-    height: 28,
+    height: 18,
     justifyContent: "center",
   },
   scrubTrack: {
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: "rgba(255,255,255,0.25)",
+    height: 3,
+    borderRadius: 1.5,
+    backgroundColor: "rgba(255,255,255,0.32)",
     overflow: "visible",
   },
   scrubFill: {
@@ -1051,11 +1186,11 @@ const styles = StyleSheet.create({
   },
   scrubThumb: {
     position: "absolute",
-    top: -5,
-    marginLeft: -7,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
+    top: -4.5,
+    marginLeft: -6,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
     backgroundColor: "#fff",
     boxShadow: shadow(0, 2, 4, "#000", 0.35),
   },
@@ -1063,18 +1198,56 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-end",
-    gap: 8,
+    gap: 1,
   },
-  toolBtn: {
+  controlDock: {
+    minHeight: 46,
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.12)",
+    justifyContent: "space-between",
+    gap: 8,
+    paddingHorizontal: 5,
+    borderRadius: 23,
+    backgroundColor: "rgba(18,18,20,0.5)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.13)",
   },
-  toolLabel: { color: "#fff", fontSize: 12, fontWeight: "800" },
+  transportDock: { flexDirection: "row", alignItems: "center", gap: 1 },
+  dockButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  remainingPill: {
+    minWidth: 52,
+    height: 30,
+    paddingHorizontal: 8,
+    borderRadius: 15,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.1)",
+  },
+  remainingText: {
+    color: "rgba(255,255,255,0.88)",
+    fontSize: 11,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  toolBtn: {
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "transparent",
+  },
+  toolBtnOn: { backgroundColor: "rgba(255,255,255,0.18)" },
+  toolBtnDisabled: { opacity: 0.42 },
+  toolLabel: { color: "#fff", fontSize: 12, fontWeight: "700" },
+  rateLabel: { color: "#fff", fontSize: 12, fontWeight: "800" },
   speedSheet: {
     flexDirection: "row",
     flexWrap: "wrap",

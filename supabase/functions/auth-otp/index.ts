@@ -131,7 +131,7 @@ async function sendViaProvider(
           },
           body: JSON.stringify({
             personalizations: [{ to: [{ email: to }] }],
-            from: { email: from || "noreply@unikbiz.in" },
+            from: { email: from || "noreply@unikbiz.com" },
             subject: subject || "Your Unikbiz code",
             content: [
               { type: "text/plain", value: bodyText },
@@ -154,7 +154,7 @@ async function sendViaProvider(
             Accept: "application/json",
           },
           body: JSON.stringify({
-            sender: { email: from || "noreply@unikbiz.in", name: "Unikbiz" },
+            sender: { email: from || "noreply@unikbiz.com", name: "Unikbiz" },
             to: [{ email: to }],
             subject: subject || "Your Unikbiz code",
             htmlContent: bodyHtml || bodyText,

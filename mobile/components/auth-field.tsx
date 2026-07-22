@@ -8,6 +8,11 @@ import {
   type TextInputProps,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
 import { colors } from "@/lib/theme";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
@@ -15,12 +20,13 @@ import { useTheme } from "@/providers/theme-provider";
 type Props = TextInputProps & {
   label: string;
   isPassword?: boolean;
+  icon?: keyof typeof Ionicons.glyphMap;
   /** Optional: parent scrolls this field into view (once, no spam). */
   onFocusField?: () => void;
 };
 
 export const AuthField = forwardRef<TextInput, Props>(function AuthField(
-  { label, isPassword, style, onFocusField, ...rest },
+  { label, isPassword, icon, style, onFocusField, ...rest },
   forwardedRef,
 ) {
   const { colors } = useTheme();
@@ -37,6 +43,11 @@ export const AuthField = forwardRef<TextInput, Props>(function AuthField(
   const [focused, setFocused] = useState(false);
   const [show, setShow] = useState(false);
   const secure = !!isPassword && !show;
+  const focusScale = useSharedValue(1);
+  const boxMotion = useAnimatedStyle(() => ({
+    transform: [{ scale: focusScale.value }],
+  }));
+  const leadingIcon = icon ?? (isPassword ? "lock-closed-outline" : "mail-outline");
 
   function toggleShow() {
     // Keep keyboard open when flipping secureTextEntry (avoids open/close glitch)
@@ -68,9 +79,9 @@ export const AuthField = forwardRef<TextInput, Props>(function AuthField(
         ) : null}
       </View>
 
-      <View style={[styles.box, focused && styles.boxFocus]}>
+      <Animated.View style={[styles.box, focused && styles.boxFocus, boxMotion]}>
         <Ionicons
-          name={isPassword ? "lock-closed-outline" : "mail-outline"}
+          name={leadingIcon}
           size={18}
           color={focused ? colors.blue : colors.muted}
           style={styles.leadingIcon}
@@ -83,11 +94,21 @@ export const AuthField = forwardRef<TextInput, Props>(function AuthField(
           placeholderTextColor={colors.muted}
           onFocus={(e) => {
             setFocused(true);
+            focusScale.value = withSpring(1.008, {
+              damping: 22,
+              stiffness: 300,
+              mass: 0.55,
+            });
             onFocusField?.();
             rest.onFocus?.(e);
           }}
           onBlur={(e) => {
             setFocused(false);
+            focusScale.value = withSpring(1, {
+              damping: 22,
+              stiffness: 300,
+              mass: 0.55,
+            });
             rest.onBlur?.(e);
           }}
           underlineColorAndroid="transparent"
@@ -114,7 +135,7 @@ export const AuthField = forwardRef<TextInput, Props>(function AuthField(
             />
           </Pressable>
         ) : null}
-      </View>
+      </Animated.View>
     </View>
   );
 });

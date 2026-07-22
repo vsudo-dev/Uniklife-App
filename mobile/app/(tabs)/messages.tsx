@@ -22,6 +22,7 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ChatRoundDots from "reicon-react-native/icons/ChatRoundDots";
 import { Avatar } from "@/components/avatar";
+import { SwipeTabPager } from "@/components/swipe-tab-pager";
 import {
   GlassHeader,
   GlassHeaderAction,
@@ -94,7 +95,7 @@ export default function Messages() {
   });
 
   return (
-    <View style={s.page}>
+    <SwipeTabPager style={s.page}>
       <Animated.FlatList
         data={shown}
         keyExtractor={(c) => c.id}
@@ -255,7 +256,7 @@ export default function Messages() {
           />
         }
       />
-    </View>
+    </SwipeTabPager>
   );
 }
 

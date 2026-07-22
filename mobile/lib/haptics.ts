@@ -1,13 +1,14 @@
 /**
- * Haptic feedback — per the expo-native-ui skill, fire conditionally on iOS
- * (Android system vibration is heavy-handed for chat micro-interactions).
+ * Haptic feedback for delightful micro-interactions. Fires on iOS and Android
+ * (expo-haptics uses each platform's native haptic engine — Android's modern
+ * HapticFeedback, not the old buzzy vibrator). Skipped on web.
  */
 import * as Haptics from "expo-haptics";
 
 type Kind = "light" | "medium" | "success" | "warning" | "error" | "selection";
 
 export function haptic(kind: Kind = "light") {
-  if (process.env.EXPO_OS !== "ios") return;
+  if (process.env.EXPO_OS === "web") return;
   switch (kind) {
     case "light":
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

@@ -170,7 +170,7 @@ export function SeoAdmin() {
                 className="input font-mono text-[13px]"
                 value={form.siteUrl}
                 onChange={(e) => patch("siteUrl", e.target.value)}
-                placeholder="https://unikbiz.in"
+                placeholder="https://unikbiz.com"
               />
             </Field>
             <Field label="Site name">

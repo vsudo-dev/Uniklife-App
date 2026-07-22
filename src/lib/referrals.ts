@@ -136,7 +136,7 @@ export function absoluteInviteUrl(code: string): string {
   const base =
     process.env.NEXT_PUBLIC_APP_URL ||
     process.env.NEXT_PUBLIC_SITE_URL ||
-    "https://unikbiz.in";
+    "https://unikbiz.com";
   return `${base.replace(/\/$/, "")}${path}`;
 }
 

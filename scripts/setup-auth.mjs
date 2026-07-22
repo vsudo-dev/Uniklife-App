@@ -27,14 +27,14 @@ console.log("auth config:", cfg.status === 200 ? "autoconfirm on" : `HTTP ${cfg.
 // 3. Users
 const USERS = [
   { email: "unikbizpro@gmail.com", password: "Unik@123", name: "Venu Kalyan", handle: "venu-kalyan" },
-  { email: "priya@demo.unikbiz.in", name: "Priya Sharma", handle: "priya-sharma" },
-  { email: "arjun@demo.unikbiz.in", name: "Arjun Mehta", handle: "arjun-mehta" },
-  { email: "kavya@demo.unikbiz.in", name: "Kavya Reddy", handle: "kavya-reddy" },
-  { email: "rohan@demo.unikbiz.in", name: "Rohan Kulkarni", handle: "rohan-kulkarni" },
-  { email: "ananya@demo.unikbiz.in", name: "Ananya Iyer", handle: "ananya-iyer" },
-  { email: "vikram@demo.unikbiz.in", name: "Vikram Singh", handle: "vikram-singh" },
-  { email: "neha@demo.unikbiz.in", name: "Neha Gupta", handle: "neha-gupta" },
-  { email: "sandeep@demo.unikbiz.in", name: "Sandeep Verma", handle: "sandeep-verma" },
+  { email: "priya@demo.unikbiz.com", name: "Priya Sharma", handle: "priya-sharma" },
+  { email: "arjun@demo.unikbiz.com", name: "Arjun Mehta", handle: "arjun-mehta" },
+  { email: "kavya@demo.unikbiz.com", name: "Kavya Reddy", handle: "kavya-reddy" },
+  { email: "rohan@demo.unikbiz.com", name: "Rohan Kulkarni", handle: "rohan-kulkarni" },
+  { email: "ananya@demo.unikbiz.com", name: "Ananya Iyer", handle: "ananya-iyer" },
+  { email: "vikram@demo.unikbiz.com", name: "Vikram Singh", handle: "vikram-singh" },
+  { email: "neha@demo.unikbiz.com", name: "Neha Gupta", handle: "neha-gupta" },
+  { email: "sandeep@demo.unikbiz.com", name: "Sandeep Verma", handle: "sandeep-verma" },
 ];
 
 for (const u of USERS) {

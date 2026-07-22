@@ -112,8 +112,9 @@ export function AuthCard({
 
 export function AuthFooter() {
   const links = [
-    { label: "Terms", href: "/content/legal/terms" },
-    { label: "Privacy", href: "/content/legal/privacy" },
+    { label: "Terms", href: "/terms" },
+    { label: "Privacy", href: "/privacy" },
+    { label: "Refunds", href: "/refund" },
     { label: "Support", href: "/content/help/getting-started" },
   ] as const;
 

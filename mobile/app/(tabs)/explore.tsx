@@ -2,7 +2,7 @@
  * Explore — discovery hub for founders.
  * Signature: search hero · accent shortcut grid · grouped destinations · growth rail.
  */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { shadow } from "@/lib/shadow";
 import {
   Pressable,
@@ -12,9 +12,14 @@ import {
   View,
 } from "react-native";
 import Animated, {
+  Easing,
   FadeInDown,
+  interpolate,
+  useAnimatedStyle,
   useAnimatedScrollHandler,
   useSharedValue,
+  withRepeat,
+  withTiming,
 } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
@@ -29,14 +34,30 @@ import Sparkles from "reicon-react-native/icons/Sparkles";
 import Grid from "reicon-react-native/icons/Grid";
 import Compass from "reicon-react-native/icons/Compass";
 import type { ReiconProps } from "@/components/ui/tint-icon";
+import {
+  IconChip,
+  SpringPress,
+  type TintName,
+} from "@/components/ui/tint-icon";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlassHeader, GlassHeaderAction, glassHeaderHeight } from "@/components/glass-header";
+import { SwipeTabPager } from "@/components/swipe-tab-pager";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { useT } from "@/providers/locale-provider";
 
 type Accent = "brand" | "market" | "community" | "events" | "learn" | "ai" | "gold";
+
+const ACCENT_TINT: Record<Accent, TintName> = {
+  brand: "blue",
+  market: "amber",
+  community: "emerald",
+  events: "teal",
+  learn: "orange",
+  ai: "violet",
+  gold: "amber",
+};
 
 type Destination = {
   id: string;
@@ -194,6 +215,46 @@ function useAccent() {
   );
 }
 
+function DiscoveryOrb() {
+  const { colors, isDark } = useTheme();
+  const s = useStyles();
+  const motion = useSharedValue(0);
+
+  useEffect(() => {
+    motion.value = withRepeat(
+      withTiming(1, { duration: 5200, easing: Easing.linear }),
+      -1,
+      false,
+    );
+  }, [motion]);
+
+  const orbitMotion = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${motion.value * 360}deg` }],
+  }));
+  const chipMotion = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: interpolate(motion.value, [0, 0.5, 1], [0, -4, 0]) },
+      { scale: interpolate(motion.value, [0, 0.5, 1], [1, 1.035, 1]) },
+    ],
+  }));
+
+  return (
+    <View style={s.discoveryOrb} pointerEvents="none">
+      <Animated.View
+        style={[s.discoveryRing, orbitMotion, { borderColor: colors.blue + "30" }]}
+      >
+        <View style={[s.discoveryNode, { backgroundColor: colors.blue }]} />
+      </Animated.View>
+      <Animated.View style={chipMotion}>
+        <IconChip icon={Compass} tint="violet" size={58} isDark={isDark} />
+        <View style={[s.discoveryBadge, { backgroundColor: colors.blue }]}>
+          <Sparkles size={11} weight="Filled" color="#FFFFFF" />
+        </View>
+      </Animated.View>
+    </View>
+  );
+}
+
 export default function Explore() {
   const { colors, isDark } = useTheme();
   const t = useT();
@@ -248,7 +309,7 @@ export default function Explore() {
   const searching = q.length > 0;
 
   return (
-    <View style={s.page}>
+    <SwipeTabPager style={s.page}>
       <Animated.ScrollView
         onScroll={onScroll}
         scrollEventThrottle={16}
@@ -271,14 +332,25 @@ export default function Explore() {
           end={{ x: 0.6, y: 1 }}
           style={s.hero}
         >
-          <Text style={s.heroEye}>{t("Discover")}</Text>
-          <Text style={s.heroTitle}>{t("Grow your network")}</Text>
-          <Text style={s.heroSub}>
-            Markets, communities, learning and AI — one place to expand your
-            business.
-          </Text>
+          <Animated.View
+            entering={FadeInDown.duration(260)}
+            style={s.heroIntro}
+          >
+            <View style={s.heroCopy}>
+              <Text style={s.heroEye}>{t("Discover")}</Text>
+              <Text style={s.heroTitle}>{t("Grow your network")}</Text>
+              <Text style={s.heroSub}>
+                Markets, communities, learning and AI — one place to expand your
+                business.
+              </Text>
+            </View>
+            <DiscoveryOrb />
+          </Animated.View>
 
-          <View style={s.searchShell}>
+          <Animated.View
+            entering={FadeInDown.delay(60).duration(260)}
+            style={s.searchShell}
+          >
             <Ionicons name="search" size={18} color={colors.muted} />
             <TextInput
               value={query}
@@ -294,40 +366,43 @@ export default function Explore() {
                 <Ionicons name="close-circle" size={18} color={colors.muted3} />
               </Pressable>
             ) : null}
-          </View>
+          </Animated.View>
         </LinearGradient>
 
         {/* ── Quick launch ─────────────────────────────────────── */}
         {!searching ? (
           <View style={s.quickRow}>
             {QUICK.map((item, i) => {
-              const ac = accentOf(item.accent);
               return (
                 <Animated.View
                   key={item.id}
-                  entering={FadeInDown.delay(40 * i).springify().damping(16)}
+                  entering={FadeInDown.delay(40 * i).duration(240)}
                   style={{ flex: 1 }}
                 >
-                  <Pressable
+                  <SpringPress
                     onPress={() => router.push(item.href as never)}
-                    style={({ pressed }) => [
-                      s.quickCard,
-                      pressed && s.pressed,
-                    ]}
+                    scaleTo={0.93}
+                    style={s.quickPress}
+                    accessibilityLabel={item.title}
                   >
-                    <View style={[s.quickIcon, { backgroundColor: ac.bg }]}>
-                      <item.ricon size={19} weight="Filled" color={ac.fg} />
+                    <View style={s.quickCard}>
+                      <IconChip
+                        icon={item.ricon}
+                        tint={ACCENT_TINT[item.accent]}
+                        size={42}
+                        isDark={isDark}
+                      />
+                      <Text style={s.quickLabel} numberOfLines={1}>
+                        {item.title === "Market"
+                          ? t("Marketplace")
+                          : item.title === "Directory"
+                            ? t("Directory")
+                            : item.title === "Groups"
+                              ? t("Communities")
+                              : t(item.title)}
+                      </Text>
                     </View>
-                    <Text style={s.quickLabel} numberOfLines={1}>
-                      {item.title === "Market"
-                        ? t("Marketplace")
-                        : item.title === "Directory"
-                          ? t("Business Directory")
-                          : item.title === "Groups"
-                            ? t("Communities")
-                            : t(item.title)}
-                    </Text>
-                  </Pressable>
+                  </SpringPress>
                 </Animated.View>
               );
             })}
@@ -347,44 +422,44 @@ export default function Explore() {
                 return (
                   <Animated.View
                     key={d.id}
-                    entering={FadeInDown.delay(60 + i * 35)
-                      .springify()
-                      .damping(16)}
+                    entering={FadeInDown.delay(60 + i * 35).duration(240)}
                     style={s.featureHalf}
                   >
-                    <Pressable
+                    <SpringPress
                       onPress={() => router.push(d.href as never)}
-                      style={({ pressed }) => [
-                        s.featureCard,
-                        pressed && s.pressed,
-                      ]}
+                      scaleTo={0.965}
+                      style={s.featurePress}
+                      accessibilityLabel={d.title}
                     >
-                      <LinearGradient
-                        colors={
-                          isDark
-                            ? [ac.bg, colors.card]
-                            : [ac.bg, colors.card]
-                        }
-                        style={StyleSheet.absoluteFill}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
-                      />
-                      <View style={[s.featureIcon, { backgroundColor: colors.card }]}>
-                        <d.ricon size={21} weight="Filled" color={ac.fg} />
-                      </View>
-                      <Text style={s.featureTitle} numberOfLines={1}>
-                        {d.title}
-                      </Text>
-                      <Text style={s.featureHint} numberOfLines={2}>
-                        {d.hint}
-                      </Text>
-                      <View style={s.featureGo}>
-                        <Text style={[s.featureGoText, { color: ac.fg }]}>
-                          {t("Open")}
+                      <View style={s.featureCard}>
+                        <LinearGradient
+                          colors={[ac.bg, colors.card]}
+                          style={StyleSheet.absoluteFill}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 1 }}
+                        />
+                        <IconChip
+                          icon={d.ricon}
+                          tint={ACCENT_TINT[d.accent]}
+                          size={42}
+                          isDark={isDark}
+                        />
+                        <Text style={s.featureTitle} numberOfLines={1}>
+                          {d.title}
                         </Text>
-                        <Ionicons name="arrow-forward" size={12} color={ac.fg} />
+                        <Text style={s.featureHint} numberOfLines={2}>
+                          {d.hint}
+                        </Text>
+                        <View style={s.featureGo}>
+                          <Text style={[s.featureGoText, { color: ac.fg }]}>
+                            {t("Open")}
+                          </Text>
+                          <View style={[s.featureArrow, { backgroundColor: ac.fg + "18" }]}>
+                            <Ionicons name="arrow-forward" size={12} color={ac.fg} />
+                          </View>
+                        </View>
                       </View>
-                    </Pressable>
+                    </SpringPress>
                   </Animated.View>
                 );
               })}
@@ -420,7 +495,6 @@ export default function Explore() {
                   <DestRow
                     key={d.id}
                     dest={d}
-                    accent={accentOf(d.accent)}
                     last={i === filtered.length - 1}
                   />
                 ))}
@@ -437,16 +511,13 @@ export default function Explore() {
                 </View>
               </View>
               <Animated.View
-                entering={FadeInDown.delay(80 + gi * 40)
-                  .springify()
-                  .damping(18)}
+                entering={FadeInDown.delay(80 + gi * 40).duration(240)}
                 style={s.listCard}
               >
                 {g.items.map((d, i) => (
                   <DestRow
                     key={d.id}
                     dest={d}
-                    accent={accentOf(d.accent)}
                     last={i === g.items.length - 1}
                   />
                 ))}
@@ -480,54 +551,96 @@ export default function Explore() {
           />
         }
       />
-    </View>
+    </SwipeTabPager>
   );
 }
 
 function DestRow({
   dest,
-  accent,
   last,
 }: {
   dest: Destination;
-  accent: { fg: string; bg: string };
   last?: boolean;
 }) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const s = useStyles();
   return (
-    <Pressable
+    <SpringPress
       onPress={() => router.push(dest.href as never)}
-      style={({ pressed }) => [
-        s.row,
-        !last && s.rowBorder,
-        pressed && { backgroundColor: colors.card2 },
-      ]}
+      scaleTo={0.985}
+      style={s.rowPress}
+      accessibilityLabel={dest.title}
     >
-      <View style={[s.rowIcon, { backgroundColor: accent.bg }]}>
-        <dest.ricon size={20} weight="Filled" color={accent.fg} />
+      <View style={[s.row, !last && s.rowBorder]}>
+        <IconChip
+          icon={dest.ricon}
+          tint={ACCENT_TINT[dest.accent]}
+          size={42}
+          isDark={isDark}
+          glow={false}
+        />
+        <View style={s.rowBody}>
+          <Text style={s.rowTitle}>{dest.title}</Text>
+          <Text style={s.rowHint} numberOfLines={2}>
+            {dest.hint}
+          </Text>
+        </View>
+        <View style={[s.rowChevron, { backgroundColor: colors.card2 }]}>
+          <Ionicons name="arrow-forward" size={13} color={colors.muted} />
+        </View>
       </View>
-      <View style={s.rowBody}>
-        <Text style={s.rowTitle}>{dest.title}</Text>
-        <Text style={s.rowHint} numberOfLines={2}>
-          {dest.hint}
-        </Text>
-      </View>
-      <View style={[s.rowChevron, { backgroundColor: colors.card2 }]}>
-        <Ionicons name="chevron-forward" size={14} color={colors.muted} />
-      </View>
-    </Pressable>
+    </SpringPress>
   );
 }
 
 const useStyles = createThemedStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
-  pressed: { opacity: 0.88, transform: [{ scale: 0.985 }] },
 
   hero: {
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 18,
+  },
+  heroIntro: {
+    minHeight: 112,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+    gap: 10,
+  },
+  heroCopy: { flex: 1, minWidth: 0 },
+  discoveryOrb: {
+    width: 78,
+    height: 78,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  discoveryRing: {
+    position: "absolute" as const,
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    borderWidth: 1,
+    alignItems: "flex-end" as const,
+    justifyContent: "center" as const,
+  },
+  discoveryNode: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    boxShadow: shadow(0, 0, 9, "#2563EB", 0.55),
+  },
+  discoveryBadge: {
+    position: "absolute" as const,
+    right: -5,
+    bottom: -3,
+    width: 23,
+    height: 23,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: c.card,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
   },
   heroEye: {
     fontSize: 10.5,
@@ -579,6 +692,7 @@ const useStyles = createThemedStyles((c) => ({
     marginTop: 4,
     marginBottom: 8,
   },
+  quickPress: { flex: 1 },
   quickCard: {
     alignItems: "center" as const,
     gap: 8,
@@ -588,13 +702,6 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
-  },
-  quickIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
   },
   quickLabel: {
     fontSize: 11,
@@ -632,6 +739,7 @@ const useStyles = createThemedStyles((c) => ({
     flexGrow: 1,
     minWidth: "46%",
   },
+  featurePress: { flex: 1 },
   featureCard: {
     borderRadius: 18,
     padding: 14,
@@ -671,6 +779,13 @@ const useStyles = createThemedStyles((c) => ({
     gap: 4,
     marginTop: 4,
   },
+  featureArrow: {
+    width: 22,
+    height: 22,
+    borderRadius: 8,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
   featureGoText: {
     fontSize: 12,
     fontWeight: "800" as const,
@@ -683,6 +798,7 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.border,
     overflow: "hidden" as const,
   },
+  rowPress: { width: "100%" },
   row: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
@@ -694,13 +810,6 @@ const useStyles = createThemedStyles((c) => ({
   rowBorder: {
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: c.border,
-  },
-  rowIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
   },
   rowBody: { flex: 1, minWidth: 0 },
   rowTitle: {
