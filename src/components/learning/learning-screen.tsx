@@ -3,12 +3,14 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  Award,
   BookOpen,
   CheckCircle2,
   ChevronRight,
   Clock3,
   Flame,
   GraduationCap,
+  Heart,
   Loader2,
   Play,
   Search,
@@ -22,10 +24,14 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { LearningLeaderboard } from "@/components/learning/learning-leaderboard";
 import {
   enrollInCourse,
+  fetchMyCertificates,
   fetchMyLearningScore,
   fetchPublishedCourses,
   fetchUserEnrollments,
+  fetchWishlistCourseIds,
+  toggleCourseWishlist,
   toStoreCourse,
+  type LmsCertificate,
   type LmsCourse,
   type MyLearningScore,
 } from "@/lib/lms";
@@ -46,7 +52,7 @@ import { cn } from "@/lib/utils";
 
 type CourseShell = Omit<LmsCourse, "modules" | "resources">;
 
-type HubTab = "home" | "catalog" | "mine" | "board";
+type HubTab = "home" | "catalog" | "mine" | "wishlist" | "certificates" | "board";
 
 /**
  * TagMango-style Learning hub (desktop-first).
@@ -66,7 +72,17 @@ export function LearningScreen() {
   const [tab, setTab] = useState<HubTab>("home");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<string>("All");
+  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
+  const [certificates, setCertificates] = useState<LmsCertificate[]>([]);
   const pts = learningPointsBreakdown();
+
+  // Deep-link: /learning?tab=certificates (from the course-complete banner).
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab");
+    if (t === "certificates" || t === "wishlist" || t === "mine" || t === "catalog" || t === "board") {
+      setTab(t as HubTab);
+    }
+  }, []);
 
   /* Show the server score once it lands; fall back to local so the numbers
      aren't blank on first paint. */
@@ -92,16 +108,22 @@ export function LearningScreen() {
         setCourses(list);
         if (authUser?.id) {
           // Server score is authoritative (derived from lesson_views).
-          const [ids, score] = await Promise.all([
+          const [ids, score, wl, certs] = await Promise.all([
             fetchUserEnrollments(authUser.id),
             fetchMyLearningScore(authUser.id),
+            fetchWishlistCourseIds(authUser.id),
+            fetchMyCertificates(authUser.id),
           ]);
           if (cancelled) return;
           setEnrolledIds(ids);
           setServerScore(score);
+          setWishlistIds(wl);
+          setCertificates(certs);
         } else {
           setEnrolledIds([]);
           setServerScore(null);
+          setWishlistIds([]);
+          setCertificates([]);
         }
         if (!cancelled) setProgressMap(loadAllCourseProgressMap(authUser?.id));
       } finally {
@@ -161,6 +183,12 @@ export function LearningScreen() {
     [courses, enrolledSet],
   );
 
+  const wishlistSet = useMemo(() => new Set(wishlistIds), [wishlistIds]);
+  const wishlistCourses = useMemo(
+    () => courses.filter((c) => wishlistSet.has(c.id)),
+    [courses, wishlistSet],
+  );
+
   const categories = useMemo(() => {
     const set = new Set<string>();
     for (const c of courses) {
@@ -217,6 +245,16 @@ export function LearningScreen() {
     toast("Enrolled — open the course to start", "success");
   }
 
+  async function onToggleWishlist(courseId: string) {
+    if (!authUser?.id) {
+      toast("Sign in to save courses", "danger");
+      return;
+    }
+    const next = await toggleCourseWishlist(authUser.id, courseId);
+    setWishlistIds((prev) => (next ? [...prev, courseId] : prev.filter((id) => id !== courseId)));
+    toast(next ? "Saved to wishlist" : "Removed from wishlist", next ? "success" : "info");
+  }
+
   if (loading) {
     return (
       <div className="flex flex-col items-center gap-2 py-24 text-ink-3">
@@ -252,11 +290,22 @@ export function LearningScreen() {
             {(
               [
                 { id: "home" as const, label: "Home" },
-                { id: "catalog" as const, label: "Courses" },
+                { id: "catalog" as const, label: "Explore" },
                 { id: "mine" as const, label: "My learning" },
+                { id: "wishlist" as const, label: "Wishlist" },
+                { id: "certificates" as const, label: "Certificates" },
                 { id: "board" as const, label: "Leaders" },
               ] as const
-            ).map((t) => (
+            ).map((t) => {
+              const badge =
+                t.id === "mine"
+                  ? mine.length
+                  : t.id === "wishlist"
+                    ? wishlistCourses.length
+                    : t.id === "certificates"
+                      ? certificates.length
+                      : 0;
+              return (
               <button
                 key={t.id}
                 type="button"
@@ -269,18 +318,19 @@ export function LearningScreen() {
                 )}
               >
                 {t.label}
-                {t.id === "mine" && mine.length > 0 ? (
+                {badge > 0 ? (
                   <span
                     className={cn(
                       "ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums",
                       tab === t.id ? "bg-white/20" : "bg-card-2 text-ink-3",
                     )}
                   >
-                    {mine.length}
+                    {badge}
                   </span>
                 ) : null}
               </button>
-            ))}
+              );
+            })}
           </nav>
 
           <div className="hidden shrink-0 items-center gap-2 sm:flex">
@@ -477,6 +527,8 @@ export function LearningScreen() {
                   courses={popular.length ? popular : filtered}
                   enrolledIds={enrolledSet}
                   onEnroll={(id) => void enroll(id)}
+                  wishlistIds={wishlistSet}
+                  onToggleWishlist={(id) => void onToggleWishlist(id)}
                 />
               </section>
             </>
@@ -497,6 +549,8 @@ export function LearningScreen() {
                 courses={filtered}
                 enrolledIds={enrolledSet}
                 onEnroll={(id) => void enroll(id)}
+                wishlistIds={wishlistSet}
+                onToggleWishlist={(id) => void onToggleWishlist(id)}
               />
             </section>
           )}
@@ -536,6 +590,70 @@ export function LearningScreen() {
                   progressMap={progressMap}
                   userId={authUser?.id}
                 />
+              )}
+            </section>
+          )}
+
+          {/* WISHLIST */}
+          {tab === "wishlist" && (
+            <section className="space-y-3">
+              <SectionHead
+                title="Wishlist"
+                sub={
+                  wishlistCourses.length
+                    ? `${wishlistCourses.length} saved course${wishlistCourses.length === 1 ? "" : "s"}`
+                    : "Save courses to come back to"
+                }
+              />
+              {wishlistCourses.length === 0 ? (
+                <EmptyState
+                  icon={Heart}
+                  title="Your wishlist is empty"
+                  description="Tap the heart on any course to save it here for later."
+                  action={
+                    <button type="button" className={btn("primary", "sm")} onClick={() => setTab("catalog")}>
+                      Browse courses
+                    </button>
+                  }
+                />
+              ) : (
+                <CourseGrid
+                  courses={wishlistCourses}
+                  enrolledIds={enrolledSet}
+                  onEnroll={(id) => void enroll(id)}
+                  progressMap={progressMap}
+                  userId={authUser?.id}
+                  wishlistIds={wishlistSet}
+                  onToggleWishlist={(id) => void onToggleWishlist(id)}
+                />
+              )}
+            </section>
+          )}
+
+          {/* CERTIFICATES */}
+          {tab === "certificates" && (
+            <section className="space-y-3">
+              <SectionHead
+                title="Certificates"
+                sub={certificates.length ? `${certificates.length} earned` : "Complete a course to earn one"}
+              />
+              {certificates.length === 0 ? (
+                <EmptyState
+                  icon={Award}
+                  title="No certificates yet"
+                  description="Finish every lesson in a course to unlock its completion certificate."
+                  action={
+                    <button type="button" className={btn("primary", "sm")} onClick={() => setTab("mine")}>
+                      Go to my courses
+                    </button>
+                  }
+                />
+              ) : (
+                <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {certificates.map((cert) => (
+                    <CertificateCard key={cert.id} cert={cert} />
+                  ))}
+                </div>
               )}
             </section>
           )}
@@ -734,6 +852,45 @@ function ContinueCard({
   );
 }
 
+function CertificateCard({ cert }: { cert: LmsCertificate }) {
+  const issued = cert.issuedAt
+    ? new Date(cert.issuedAt).toLocaleDateString(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+      })
+    : "";
+  return (
+    <article className="flex flex-col overflow-hidden rounded-2xl border border-gold/30 bg-gradient-to-br from-gold/10 via-card to-card shadow-soft">
+      <div className="relative h-28 overflow-hidden bg-card-2">
+        {cert.coverUrl ? (
+          <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${cert.coverUrl})` }} />
+        ) : (
+          <div className="absolute inset-0 bg-gradient-to-br from-learn/20 to-card-2" />
+        )}
+        <div className="absolute inset-0 bg-gradient-to-t from-card/85 to-transparent" />
+        <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-gold px-2 py-0.5 text-[10px] font-bold text-white shadow-soft">
+          <Award className="size-3" /> Certificate
+        </span>
+      </div>
+      <div className="flex flex-1 flex-col p-4">
+        <p className="line-clamp-2 text-[14px] font-extrabold text-ink">{cert.courseTitle}</p>
+        <p className="mt-1 text-[11px] text-ink-3">Issued {issued}</p>
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <span className="rounded-lg bg-card-2 px-2 py-1 font-mono text-[11px] text-ink-2">
+            {cert.verifyCode}
+          </span>
+          {cert.courseSlug ? (
+            <Link href={`/course/${cert.courseSlug}`} className={cn(btn("soft", "sm"))}>
+              Open course
+            </Link>
+          ) : null}
+        </div>
+      </div>
+    </article>
+  );
+}
+
 function CourseGrid({
   courses,
   enrolledIds,
@@ -741,6 +898,8 @@ function CourseGrid({
   continueMode,
   progressMap,
   userId,
+  wishlistIds,
+  onToggleWishlist,
 }: {
   courses: CourseShell[];
   enrolledIds: Set<string>;
@@ -748,6 +907,8 @@ function CourseGrid({
   continueMode?: boolean;
   progressMap?: Record<string, CourseProgressSummary>;
   userId?: string | null;
+  wishlistIds?: Set<string>;
+  onToggleWishlist?: (id: string) => void;
 }) {
   if (courses.length === 0) {
     return (
@@ -772,6 +933,23 @@ function CourseGrid({
             key={c.id}
             className="ub-lms-card group flex flex-col overflow-hidden rounded-2xl border border-line bg-card shadow-soft transition hover:-translate-y-0.5 hover:shadow-lift"
           >
+            <div className="relative">
+            {onToggleWishlist && (
+              <button
+                type="button"
+                onClick={() => onToggleWishlist(c.id)}
+                aria-label={wishlistIds?.has(c.id) ? "Remove from wishlist" : "Save to wishlist"}
+                aria-pressed={wishlistIds?.has(c.id) ?? false}
+                className={cn(
+                  "absolute top-2.5 right-2.5 z-10 inline-flex size-8 items-center justify-center rounded-full backdrop-blur-sm transition",
+                  wishlistIds?.has(c.id)
+                    ? "bg-rose-500 text-white shadow-soft"
+                    : "bg-black/35 text-white hover:bg-black/50",
+                )}
+              >
+                <Heart className={cn("size-3.5", wishlistIds?.has(c.id) && "fill-current")} />
+              </button>
+            )}
             <Link href={`/course/${c.slug}`} className="relative block h-40 overflow-hidden bg-card-2">
               <div
                 className="absolute inset-0 transition duration-500 group-hover:scale-[1.03]"
@@ -802,6 +980,7 @@ function CourseGrid({
                 </span>
               )}
             </Link>
+            </div>
 
             <div className="flex flex-1 flex-col p-4">
               <Link href={`/course/${c.slug}`}>

@@ -706,6 +706,12 @@ function CourseDetailsForm({
   const [duration, setDuration] = useState(course.duration);
   const [price, setPrice] = useState(String(course.price || 0));
   const [isFree, setIsFree] = useState(course.isFree);
+  // Tutor-style course metadata (one bullet per line in the textareas).
+  const [learnText, setLearnText] = useState(course.learnPoints.join("\n"));
+  const [reqText, setReqText] = useState(course.requirements.join("\n"));
+  const [audText, setAudText] = useState(course.targetAudience.join("\n"));
+  const [instructorTitle, setInstructorTitle] = useState(course.instructorTitle);
+  const [instructorBio, setInstructorBio] = useState(course.instructorBio);
 
   useEffect(() => {
     setTitle(course.title);
@@ -716,6 +722,11 @@ function CourseDetailsForm({
     setDuration(course.duration);
     setPrice(String(course.price || 0));
     setIsFree(course.isFree);
+    setLearnText(course.learnPoints.join("\n"));
+    setReqText(course.requirements.join("\n"));
+    setAudText(course.targetAudience.join("\n"));
+    setInstructorTitle(course.instructorTitle);
+    setInstructorBio(course.instructorBio);
   }, [course]);
 
   return (
@@ -740,6 +751,53 @@ function CourseDetailsForm({
       <Field label="Description">
         <textarea className="input min-h-24 w-full resize-y" value={description} onChange={(e) => setDescription(e.target.value)} />
       </Field>
+
+      {/* Tutor-style course landing metadata — one item per line. */}
+      <Field label="What you'll learn (one per line)">
+        <textarea
+          className="input min-h-20 w-full resize-y"
+          value={learnText}
+          onChange={(e) => setLearnText(e.target.value)}
+          placeholder={"Build a GST-ready invoice flow\nRun paid ads that convert\nNegotiate better supplier terms"}
+        />
+      </Field>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Requirements (one per line)">
+          <textarea
+            className="input min-h-20 w-full resize-y"
+            value={reqText}
+            onChange={(e) => setReqText(e.target.value)}
+            placeholder={"A registered business\nBasic spreadsheet skills"}
+          />
+        </Field>
+        <Field label="Who this is for (one per line)">
+          <textarea
+            className="input min-h-20 w-full resize-y"
+            value={audText}
+            onChange={(e) => setAudText(e.target.value)}
+            placeholder={"Founders and operators\nSales & growth teams"}
+          />
+        </Field>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Instructor title">
+          <input
+            className="input w-full"
+            value={instructorTitle}
+            onChange={(e) => setInstructorTitle(e.target.value)}
+            placeholder="Founder, Unikbiz · 12 yrs in exports"
+          />
+        </Field>
+      </div>
+      <Field label="Instructor bio">
+        <textarea
+          className="input min-h-20 w-full resize-y"
+          value={instructorBio}
+          onChange={(e) => setInstructorBio(e.target.value)}
+          placeholder="A short background that builds trust with learners."
+        />
+      </Field>
+
       <div className="flex flex-wrap items-center gap-4">
         <label className="flex items-center gap-2 text-[13px] font-semibold">
           <Switch on={isFree} onToggle={() => setIsFree((v) => !v)} label="Free course" />
@@ -783,6 +841,11 @@ function CourseDetailsForm({
             duration,
             isFree,
             price: Number(price) || 0,
+            learnPoints: learnText.split("\n"),
+            requirements: reqText.split("\n"),
+            targetAudience: audText.split("\n"),
+            instructorTitle,
+            instructorBio,
           })
         }
       >

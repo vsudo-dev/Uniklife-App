@@ -59,16 +59,27 @@ export type LmsCourse = {
   price: number;
   isFree: boolean;
   rating: number;
+  reviewCount: number;
   learnerCount: number;
   coverUrl: string;
   status: CourseStatus;
   authorId: string | null;
+  /* Tutor-style course "marketing" metadata (Phase 1). */
+  learnPoints: string[];
+  requirements: string[];
+  targetAudience: string[];
+  instructorTitle: string;
+  instructorBio: string;
+  instructorAvatarUrl: string;
   modules: LmsModule[];
   resources: LmsResource[];
 };
 
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
+/* Postgres text[] → clean string list (drops blanks). */
+const sa = (v: unknown): string[] =>
+  Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x.trim() : "")).filter(Boolean) : [];
 
 export const VIDEO_PROVIDERS: {
   id: VideoProvider;
@@ -205,10 +216,17 @@ function mapCourseShell(r: Record<string, unknown>): Omit<LmsCourse, "modules" |
     price: n(r.price),
     isFree: r.is_free === true || n(r.price) === 0,
     rating: n(r.rating),
+    reviewCount: n(r.review_count),
     learnerCount: n(r.learner_count),
     coverUrl: s(r.cover_url),
     status: (s(r.status, "draft") as CourseStatus) || "draft",
     authorId: s(r.author_id) || null,
+    learnPoints: sa(r.learn_points),
+    requirements: sa(r.requirements),
+    targetAudience: sa(r.target_audience),
+    instructorTitle: s(r.instructor_title),
+    instructorBio: s(r.instructor_bio),
+    instructorAvatarUrl: s(r.instructor_avatar_url),
   };
 }
 
@@ -372,6 +390,12 @@ export async function updateCourse(
     isFree: boolean;
     status: CourseStatus;
     coverUrl: string;
+    learnPoints: string[];
+    requirements: string[];
+    targetAudience: string[];
+    instructorTitle: string;
+    instructorBio: string;
+    instructorAvatarUrl: string;
   }>,
 ): Promise<boolean> {
   if (!supabase) return false;
@@ -392,6 +416,14 @@ export async function updateCourse(
     if (patch.status === "published") fields.published_at = new Date().toISOString();
   }
   if (patch.coverUrl != null) fields.cover_url = patch.coverUrl || null;
+  // Clean string-list fields (drop blank bullets, trim).
+  const cleanList = (xs: string[]) => xs.map((x) => x.trim()).filter(Boolean);
+  if (patch.learnPoints != null) fields.learn_points = cleanList(patch.learnPoints);
+  if (patch.requirements != null) fields.requirements = cleanList(patch.requirements);
+  if (patch.targetAudience != null) fields.target_audience = cleanList(patch.targetAudience);
+  if (patch.instructorTitle != null) fields.instructor_title = patch.instructorTitle || null;
+  if (patch.instructorBio != null) fields.instructor_bio = patch.instructorBio || null;
+  if (patch.instructorAvatarUrl != null) fields.instructor_avatar_url = patch.instructorAvatarUrl || null;
   const { error } = await supabase.from("courses").update(fields).eq("id", id);
   return !error;
 }
@@ -625,6 +657,202 @@ export async function recordLessonView(input: {
   }
   const { error } = await supabase.from("lesson_views").insert(row);
   return !error;
+}
+
+/* ============================== wishlist ================================== */
+/* Course wishlist reuses the universal `saved_entities` table (RLS: own rows). */
+
+export async function fetchWishlistCourseIds(userId: string): Promise<string[]> {
+  if (!supabase || !userId) return [];
+  const { data } = await supabase
+    .from("saved_entities")
+    .select("entity_id")
+    .eq("user_id", userId)
+    .eq("entity_type", "course");
+  return (data ?? []).map((r) => String(r.entity_id));
+}
+
+export async function isCourseWishlisted(userId: string, courseId: string): Promise<boolean> {
+  if (!supabase || !userId || !courseId) return false;
+  const { data } = await supabase
+    .from("saved_entities")
+    .select("entity_id")
+    .eq("user_id", userId)
+    .eq("entity_type", "course")
+    .eq("entity_id", courseId)
+    .maybeSingle();
+  return !!data;
+}
+
+/** Toggle wishlist membership; returns the new saved state. */
+export async function toggleCourseWishlist(userId: string, courseId: string): Promise<boolean> {
+  if (!supabase || !userId || !courseId) return false;
+  const saved = await isCourseWishlisted(userId, courseId);
+  if (saved) {
+    await supabase
+      .from("saved_entities")
+      .delete()
+      .eq("user_id", userId)
+      .eq("entity_type", "course")
+      .eq("entity_id", courseId);
+    return false;
+  }
+  await supabase
+    .from("saved_entities")
+    .insert({ user_id: userId, entity_type: "course", entity_id: courseId });
+  return true;
+}
+
+/* =============================== reviews ================================= */
+
+export type CourseReview = {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorHandle: string;
+  authorAvatarUrl: string;
+  rating: number;
+  body: string;
+  createdAt: string;
+};
+
+function mapReviewRow(r: Record<string, unknown>): CourseReview {
+  const prof = ((r.profiles ?? {}) as Record<string, unknown>) || {};
+  return {
+    id: s(r.id),
+    authorId: s(r.author_id),
+    authorName: s(prof.name, "Member"),
+    authorHandle: s(prof.handle),
+    authorAvatarUrl: s(prof.avatar_url),
+    rating: n(r.rating),
+    body: s(r.body),
+    createdAt: s(r.created_at),
+  };
+}
+
+/** All reviews for a course, newest first, author profile embedded. */
+export async function fetchCourseReviews(courseId: string): Promise<CourseReview[]> {
+  if (!supabase || !courseId) return [];
+  const { data, error } = await supabase
+    .from("reviews")
+    // reviews has 3 FKs to profiles (author_id/created_by/updated_by) — the
+    // implicit embed is ambiguous, so pin the author relationship by name.
+    .select("id, author_id, rating, body, created_at, profiles!reviews_author_id_fkey(name, handle, avatar_url)")
+    .eq("subject_type", "course")
+    .eq("subject_id", courseId)
+    .order("created_at", { ascending: false });
+  if (error || !data) {
+    // Fall back without the author embed if the FK relationship can't resolve.
+    const { data: plain } = await supabase
+      .from("reviews")
+      .select("id, author_id, rating, body, created_at")
+      .eq("subject_type", "course")
+      .eq("subject_id", courseId)
+      .order("created_at", { ascending: false });
+    return (plain ?? []).map((r) => mapReviewRow(r as Record<string, unknown>));
+  }
+  return data.map((r) => mapReviewRow(r as Record<string, unknown>));
+}
+
+/** The caller's own review for a course, if any. */
+export async function fetchMyCourseReview(
+  userId: string,
+  courseId: string,
+): Promise<CourseReview | null> {
+  if (!supabase || !userId || !courseId) return null;
+  const { data } = await supabase
+    .from("reviews")
+    .select("id, author_id, rating, body, created_at")
+    .eq("subject_type", "course")
+    .eq("subject_id", courseId)
+    .eq("author_id", userId)
+    .maybeSingle();
+  return data ? mapReviewRow(data as Record<string, unknown>) : null;
+}
+
+/** Create or update the caller's single review for a course.
+    Check-then-write (not upsert): the one-review-per-learner uniqueness is a
+    PARTIAL index (subject_type='course'), which PostgREST's on_conflict cannot
+    target. The partial index still guards against concurrent double-inserts. */
+export async function upsertCourseReview(
+  userId: string,
+  courseId: string,
+  rating: number,
+  body: string,
+): Promise<boolean> {
+  if (!supabase || !userId || !courseId) return false;
+  const payload = { rating: Math.min(5, Math.max(1, Math.round(rating))), body: body.trim() || null };
+  const { data: existing } = await supabase
+    .from("reviews")
+    .select("id")
+    .eq("subject_type", "course")
+    .eq("subject_id", courseId)
+    .eq("author_id", userId)
+    .maybeSingle();
+  if (existing?.id) {
+    const { error } = await supabase.from("reviews").update(payload).eq("id", existing.id);
+    return !error;
+  }
+  const { error } = await supabase.from("reviews").insert({
+    subject_type: "course",
+    subject_id: courseId,
+    author_id: userId,
+    ...payload,
+  });
+  return !error;
+}
+
+/* ============================ certificates =============================== */
+
+export type LmsCertificate = {
+  id: string;
+  courseId: string;
+  courseTitle: string;
+  courseSlug: string;
+  coverUrl: string;
+  verifyCode: string;
+  issuedAt: string;
+};
+
+/** Issue a completion certificate — idempotent (one per user+course). */
+export async function ensureCertificate(userId: string, courseId: string): Promise<boolean> {
+  if (!supabase || !userId || !courseId) return false;
+  const { data: existing } = await supabase
+    .from("certificates")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("course_id", courseId)
+    .maybeSingle();
+  if (existing?.id) return true;
+  const verifyCode = `UB-${Math.random().toString(36).slice(2, 8).toUpperCase()}${Date.now().toString(36).slice(-4).toUpperCase()}`;
+  const { error } = await supabase
+    .from("certificates")
+    .insert({ user_id: userId, course_id: courseId, verify_code: verifyCode });
+  // unique(user,course) can race under double-completion — treat dup as success.
+  if (error && !/duplicate|unique|conflict/i.test(error.message)) return false;
+  return true;
+}
+
+export async function fetchMyCertificates(userId: string): Promise<LmsCertificate[]> {
+  if (!supabase || !userId) return [];
+  const { data, error } = await supabase
+    .from("certificates")
+    .select("id, course_id, verify_code, issued_at, courses(title, slug, cover_url)")
+    .eq("user_id", userId)
+    .order("issued_at", { ascending: false });
+  if (error || !data) return [];
+  return data.map((r) => {
+    const c = ((r as Record<string, unknown>).courses ?? {}) as Record<string, unknown>;
+    return {
+      id: s(r.id),
+      courseId: s(r.course_id),
+      courseTitle: s(c.title, "Course"),
+      courseSlug: s(c.slug),
+      coverUrl: s(c.cover_url),
+      verifyCode: s(r.verify_code),
+      issuedAt: s(r.issued_at),
+    };
+  });
 }
 
 export type LearningLeaderEntry = {
