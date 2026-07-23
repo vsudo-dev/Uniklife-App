@@ -77,26 +77,17 @@ import { cn } from "@/lib/utils";
 import {
   ADMIN_REPORTS,
   ADMIN_USERS,
-  API_KEYS,
   AUDIT_LOG,
-  CORE_APIS,
   DB_SERVICES,
   DB_TABLES,
-  ENDPOINT_METRICS,
   FEATURE_FLAGS,
   INDEX_KINDS,
-  INTEGRATIONS,
   PARTITIONS,
   PERF_GOALS,
   PLANS,
-  RATE_LIMITS,
   SCALING,
-  SDKS,
   TICKETS,
   TRANSACTIONS,
-  WEBHOOK_DELIVERIES,
-  WEBHOOK_EVENTS,
-  WEBHOOKS,
   type AdminUser,
   type UserStatus,
 } from "./data";
@@ -110,6 +101,7 @@ import { CmsAdmin } from "./cms-admin";
 import { SeoAdmin } from "./seo-admin";
 import { CommunicationsAdmin } from "./communications-admin";
 import { MonetizationAdmin } from "./monetization-admin";
+import { IntegrationsAdmin } from "./integrations-admin";
 import { ReferralsAdmin } from "./referrals-admin";
 import { SECURITY_LEVELS } from "./data";
 import { LmsAdmin } from "./lms-admin";
@@ -172,7 +164,7 @@ export function AdminSection({ slug }: { slug: string }) {
     case "cms": body = <CmsAdmin />; break;
     case "seo": body = <SeoAdmin />; break;
     case "reports": body = <Reports />; break;
-    case "integrations": body = <Integrations />; break;
+    case "integrations": body = <IntegrationsAdmin />; break;
     case "database": body = <DatabaseSection />; break;
     case "storage": body = <StorageSection />; break;
     default: body = <Overview />;
@@ -1263,276 +1255,6 @@ function Reports() {
           </Panel>
         ))}
       </div>
-    </div>
-  );
-}
-
-/* ============================= Integrations ============================= */
-
-function Integrations() {
-  return (
-    <div className="space-y-4">
-      <SectionHead
-        title="API & Integrations"
-        sub="Every feature is programmable — keys, webhooks, endpoints, SDKs & connectors."
-        actions={<button onClick={() => toast("Opening developer portal…", "info")} className={btn("primary", "sm")}><Code2 className="size-3.5" /> Developer portal</button>}
-      />
-      <Tabs
-        items={[
-          { id: "overview", label: "Overview", content: <ApiOverview /> },
-          { id: "keys", label: "API Keys", content: <ApiKeys /> },
-          { id: "webhooks", label: "Webhooks", content: <ApiWebhooks /> },
-          { id: "integrations", label: "Integrations", content: <ApiIntegrations /> },
-          { id: "endpoints", label: "Endpoints", content: <ApiEndpoints /> },
-          { id: "monitoring", label: "Monitoring", content: <ApiMonitoring /> },
-        ]}
-      />
-    </div>
-  );
-}
-
-const PORTAL = ["API docs", "Playground", "Sandbox", "Postman collection", "GraphQL explorer", "Status page", "Changelog"];
-
-function ApiOverview() {
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="API requests (mo)" value="0" delta="16%" up icon={Zap} tone="brand" />
-        <Kpi label="Avg latency" value="�" delta="6%" up icon={Gauge} tone="info" />
-        <Kpi label="Error rate" value="�" icon={AlertTriangle} tone="success" />
-        <Kpi label="Uptime (90d)" value="�" icon={Server} tone="success" />
-        <Kpi label="Webhook success" value="�" delta="0.3%" up icon={Webhook} tone="success" />
-        <Kpi label="Active keys" value={`${API_KEYS.length}`} icon={KeyRound} tone="warning" />
-        <Kpi label="Connected apps" value={`${INTEGRATIONS.filter((i) => i.status === "Connected").length}`} icon={Blocks} tone="ai" />
-        <Kpi label="SDKs" value={`${SDKS.length}`} icon={Code2} tone="brand" />
-      </div>
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Panel title="API traffic" sub="Requests · last 12 weeks" className="lg:col-span-2">
-          <MiniBars data={[48, 52, 55, 61, 58, 67, 71, 74, 80, 78, 86, 92]} tone="brand" className="h-40" />
-        </Panel>
-        <Panel title="Rate limits" sub="By tier">
-          <div className="space-y-2">
-            {RATE_LIMITS.map((r) => (
-              <div key={r.tier} className="flex items-center justify-between rounded-lg bg-card-2 px-3 py-2 text-[12px]">
-                <span className="font-semibold">{r.tier}</span><span className="text-ink-3">{r.limit}</span>
-              </div>
-            ))}
-          </div>
-        </Panel>
-      </div>
-      <Panel title="Developer portal" sub="Docs, playground, SDKs & status — everything a developer needs">
-        <div className="flex flex-wrap gap-1.5">
-          {PORTAL.map((p) => (
-            <button key={p} onClick={() => toast(`Opening ${p}…`, "info")}><Pill tone="muted">{p}</Pill></button>
-          ))}
-        </div>
-      </Panel>
-    </div>
-  );
-}
-
-function ApiKeys() {
-  const [keys, setKeys] = useState(API_KEYS);
-  const [name, setName] = useState("");
-  const [env, setEnv] = useState<"live" | "test">("test");
-  const idRef = useRef(1000);
-
-  function create() {
-    if (!name.trim()) return;
-    setKeys((k) => [{ id: `k${idRef.current++}`, name: name.trim(), env, scopes: "read", lastUsed: "never", created: "just now" }, ...k]);
-    toast(`Key created — ub_${env}_sk_••••${idRef.current}. Copy it now, it won't be shown again.`, "success");
-    setName("");
-  }
-
-  return (
-    <div className="space-y-3">
-      <Panel title="Create an API key" sub="Scope it to least-privilege — rotate regularly">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="text-[11px] text-ink-3"><span className="mb-1 block">Name</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Production server" className="input h-9 w-48" /></label>
-          <label className="text-[11px] text-ink-3"><span className="mb-1 block">Environment</span>
-            <select value={env} onChange={(e) => setEnv(e.target.value as "live" | "test")} className="input h-9 w-28"><option value="test">Test</option><option value="live">Live</option></select>
-          </label>
-          <button onClick={create} disabled={!name.trim()} className={btn("primary", "sm", "disabled:opacity-40")}><Plus className="size-3.5" /> Create key</button>
-        </div>
-      </Panel>
-      <Table head={["Name", "Env", "Secret", "Scopes", "Last used", "Actions"]}>
-        {keys.map((k) => (
-          <tr key={k.id}>
-            <td className="px-4 py-2.5 font-semibold">{k.name}</td>
-            <td className="px-4 py-2.5"><Pill tone={k.env === "live" ? "success" : "muted"}>{k.env}</Pill></td>
-            <td className="px-4 py-2.5 font-mono text-[11px] text-ink-3">ub_{k.env}_sk_••••{k.id.slice(-4)}</td>
-            <td className="px-4 py-2.5 text-ink-2">{k.scopes}</td>
-            <td className="whitespace-nowrap px-4 py-2.5 text-ink-3">{k.lastUsed}</td>
-            <td className="px-4 py-2.5">
-              <div className="flex justify-end gap-1.5">
-                <button onClick={() => toast("Secret copied", "success")} aria-label="Copy" className={btn("soft", "sm")}><Copy className="size-3.5" /></button>
-                <button onClick={() => toast(`${k.name} rotated`, "info")} className={btn("soft", "sm")}>Rotate</button>
-                <button onClick={() => { setKeys((list) => list.filter((x) => x.id !== k.id)); toast(`${k.name} revoked`, "danger"); }} aria-label="Revoke" className={btn("soft", "sm")}><Trash2 className="size-3.5 text-danger" /></button>
-              </div>
-            </td>
-          </tr>
-        ))}
-      </Table>
-    </div>
-  );
-}
-
-const DELIVERY_TONE: Record<string, Tone> = { "200 OK": "success", Failed: "danger", Retrying: "warning" };
-
-function ApiWebhooks() {
-  const [hooks, setHooks] = useState(WEBHOOKS);
-  const [url, setUrl] = useState("");
-  const idRef = useRef(1000);
-
-  function add() {
-    if (!url.trim()) return;
-    setHooks((h) => [{ id: `w${idRef.current++}`, url: url.trim(), events: WEBHOOK_EVENTS.length, status: "active", success: "—", lastDelivery: "never" }, ...h]);
-    toast("Webhook endpoint added", "success");
-    setUrl("");
-  }
-
-  return (
-    <div className="space-y-3">
-      <Panel title="Add a webhook endpoint" sub="Receive platform events in real time">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex-1 text-[11px] text-ink-3"><span className="mb-1 block">Endpoint URL</span><input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://your-app.com/hooks/unikbiz" className="input h-9 w-full" /></label>
-          <button onClick={add} disabled={!url.trim()} className={btn("primary", "sm", "disabled:opacity-40")}><Plus className="size-3.5" /> Add</button>
-        </div>
-      </Panel>
-
-      <div className="space-y-2">
-        {hooks.map((h) => (
-          <div key={h.id} className="card flex flex-wrap items-center gap-3 p-3.5">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand"><Webhook className="size-4" /></span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-mono text-[12px] font-semibold">{h.url}</p>
-              <p className="text-[11px] text-ink-3">{h.events} events · {h.success} delivered · {h.lastDelivery}</p>
-            </div>
-            <Pill tone={h.status === "active" ? "success" : "muted"}>{h.status}</Pill>
-            <button onClick={() => toast("Test event sent", "info")} className={btn("soft", "sm")}><Play className="size-3.5" /> Test</button>
-            <button onClick={() => { setHooks((l) => l.filter((x) => x.id !== h.id)); toast("Endpoint removed", "info"); }} aria-label="Delete" className={btn("soft", "sm")}><Trash2 className="size-3.5 text-danger" /></button>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Event catalog" sub="Every platform action emits an event">
-          <div className="flex flex-wrap gap-1.5">
-            {WEBHOOK_EVENTS.map((e) => <Pill key={e} tone="muted">{e}</Pill>)}
-          </div>
-        </Panel>
-        <Panel title="Recent deliveries">
-          <div className="space-y-1.5">
-            {WEBHOOK_DELIVERIES.map((d, i) => (
-              <div key={i} className="flex items-center gap-2 text-[12px]">
-                <span className="flex-1 truncate font-mono">{d.event}</span>
-                <span className="text-ink-3">{d.time}</span>
-                <Pill tone={DELIVERY_TONE[d.status]}>{d.status}</Pill>
-              </div>
-            ))}
-          </div>
-        </Panel>
-      </div>
-    </div>
-  );
-}
-
-function ApiIntegrations() {
-  const cats = Array.from(new Set(INTEGRATIONS.map((i) => i.category)));
-  return (
-    <div className="space-y-5">
-      {cats.map((cat) => (
-        <div key={cat}>
-          <p className="mb-2 text-[11px] font-bold tracking-wide text-ink-3 uppercase">{cat}</p>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {INTEGRATIONS.filter((i) => i.category === cat).map((it) => (
-              <div key={it.name} className="card flex items-center gap-3 p-4">
-                <Avatar name={it.name} size={38} shape="squircle" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-bold">{it.name}</p>
-                  <p className="text-[11px] text-ink-3">{it.category}</p>
-                </div>
-                {it.status === "Connected" ? (
-                  <button onClick={() => toast(`Managing ${it.name}…`, "info")} className={btn("soft", "sm")}>Manage</button>
-                ) : (
-                  <button onClick={() => toast(`${it.name} connected`, "success")} className={btn("primary", "sm")}>Connect</button>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function ApiEndpoints() {
-  const [method, setMethod] = useState("GET");
-  const [path, setPath] = useState("/v1/businesses");
-  return (
-    <div className="space-y-3">
-      <Panel title="Playground" sub="Try any endpoint against the sandbox">
-        <div className="flex flex-wrap items-center gap-2">
-          <select value={method} onChange={(e) => setMethod(e.target.value)} className="input h-9 w-24">
-            {["GET", "POST", "PATCH", "DELETE"].map((m) => <option key={m}>{m}</option>)}
-          </select>
-          <input value={path} onChange={(e) => setPath(e.target.value)} className="input h-9 min-w-0 flex-1 font-mono" />
-          <button onClick={() => toast(`200 OK · ${method} ${path} · 124ms`, "success")} className={btn("primary", "sm")}><Play className="size-3.5" /> Send</button>
-        </div>
-        <pre className="mt-3 overflow-x-auto rounded-xl bg-card-2 p-3 font-mono text-[11px] text-ink-2">{`{
-  "data": [ /* ${path} */ ],
-  "page": 1,
-  "has_more": true
-}`}</pre>
-      </Panel>
-
-      <Table head={["API", "Path", "Version", "Methods", "Status"]}>
-        {CORE_APIS.map((a) => (
-          <tr key={a.path}>
-            <td className="px-4 py-2.5 font-semibold">{a.name}</td>
-            <td className="px-4 py-2.5 font-mono text-[11px] text-ink-2">{a.path}</td>
-            <td className="px-4 py-2.5"><Pill tone="muted">{a.version}</Pill></td>
-            <td className="px-4 py-2.5 font-mono text-[11px] text-ink-3">{a.methods}</td>
-            <td className="px-4 py-2.5"><Pill tone={a.status === "Stable" ? "success" : "warning"}>{a.status}</Pill></td>
-          </tr>
-        ))}
-      </Table>
-
-      <Panel title="SDKs" sub="Official client libraries" action={<button onClick={() => toast("Postman collection downloaded", "success")} className={btn("soft", "sm")}><Download className="size-3.5" /> Postman</button>}>
-        <div className="flex flex-wrap gap-1.5">
-          {SDKS.map((s) => <button key={s} onClick={() => toast(`${s} SDK — install instructions`, "info")}><Pill tone="brand">{s}</Pill></button>)}
-        </div>
-      </Panel>
-    </div>
-  );
-}
-
-function ApiMonitoring() {
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Requests (24h)" value="0" delta="8%" up icon={Zap} tone="brand" />
-        <Kpi label="p95 latency" value="�" icon={Gauge} tone="info" />
-        <Kpi label="5xx errors" value="�" icon={AlertTriangle} tone="success" />
-        <Kpi label="Webhook retries" value="0" icon={RefreshCw} tone="warning" />
-      </div>
-      <Panel title="Endpoint performance">
-        <Table head={["Endpoint", "Calls (mo)", "Avg latency", "Errors"]}>
-          {ENDPOINT_METRICS.map((m) => (
-            <tr key={m.path}>
-              <td className="px-4 py-2.5 font-mono text-[12px] font-semibold">{m.path}</td>
-              <td className="px-4 py-2.5">{m.calls}</td>
-              <td className="px-4 py-2.5">{m.latency}</td>
-              <td className="px-4 py-2.5">{m.errors}</td>
-            </tr>
-          ))}
-        </Table>
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {["OpenTelemetry", "Distributed tracing", "Structured logs", "Audit logs", "Alerts"].map((o) => (
-          <Pill key={o} tone="success"><CheckCircle2 className="size-3" /> {o}</Pill>
-        ))}
-      </div>
-      </Panel>
     </div>
   );
 }

@@ -435,6 +435,22 @@ verify_jwt = false
 [functions.comm-gateway]
 verify_jwt = false
 
+# Public login/OTP endpoint — callers are unauthenticated by design (sign-in,
+# password recovery). Function rate-limits per identity and validates its inputs.
+[functions.auth-otp]
+verify_jwt = false
+
+# API & Integrations. `integrations` validates staff perms itself; `api-gateway`
+# authenticates by hashed API key; `integrations-dispatch` by staff or cron secret.
+[functions.integrations]
+verify_jwt = false
+
+[functions.api-gateway]
+verify_jwt = false
+
+[functions.integrations-dispatch]
+verify_jwt = false
+
 [functions.admin-ops]
 # Caller JWT required — function validates staff permissions itself
 verify_jwt = false

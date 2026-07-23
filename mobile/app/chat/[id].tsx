@@ -751,8 +751,9 @@ export default function Chat() {
                 disabled={sending}
                 style={s.micBtn}
                 hitSlop={4}
+                accessibilityLabel="Record voice note"
               >
-                <Ionicons name="mic" size={22} color={colors.muted} />
+                <Ionicons name="mic" size={22} color={colors.blue} />
               </Pressable>
             ) : (
               <Animated.View entering={FadeIn.duration(120)}>
@@ -989,27 +990,34 @@ function PulsingDot() {
   return <Animated.View style={[s.recDot, anim]} />;
 }
 
-/** Deterministic waveform heights from URL seed. */
-function voiceBars(src: string, count = 22): number[] {
+/** Deterministic waveform heights from URL seed — denser bars for modern chrome. */
+function voiceBars(src: string, count = 32): number[] {
   let h = 0;
   for (let i = 0; i < src.length; i++) h = (h * 31 + src.charCodeAt(i)) >>> 0;
   const out: number[] = [];
   for (let i = 0; i < count; i++) {
     h = (h * 1664525 + 1013904223) >>> 0;
     const t = i / (count - 1);
-    const envelope = 0.55 + 0.45 * Math.sin(t * Math.PI);
-    const noise = 0.35 + ((h % 100) / 100) * 0.65;
-    out.push(Math.min(1, Math.max(0.28, envelope * noise)));
+    const envelope = 0.52 + 0.48 * Math.sin(t * Math.PI);
+    const noise = 0.32 + ((h % 100) / 100) * 0.68;
+    out.push(Math.min(1, Math.max(0.22, envelope * noise)));
   }
   return out;
 }
 
-function fmtSec(sec: number) {
-  const s = Math.max(0, Math.floor(sec));
+function fmtSec(sec: number, mode: "floor" | "round" = "floor") {
+  const raw = Math.max(0, sec || 0);
+  const s = mode === "round" ? Math.round(raw) : Math.floor(raw);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
 const SPEEDS = [1, 1.5, 2] as const;
+
+/**
+ * Only one voice note should play at a time (WhatsApp / iMessage behaviour).
+ * Each player registers a pause handle while mounted.
+ */
+let pauseActiveVoice: (() => void) | null = null;
 
 function VoiceNote({
   url,
@@ -1020,7 +1028,7 @@ function VoiceNote({
   durationSec?: number;
   mine: boolean;
 }) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const s = useStyles();
   // downloadFirst so duration is known before play; 50ms ticks keep bar on the audio clock.
   const player = useAudioPlayer(
@@ -1031,6 +1039,27 @@ function VoiceNote({
   const bars = useMemo(() => voiceBars(url), [url]);
   const [speedIdx, setSpeedIdx] = useState(0);
   const [buffering, setBuffering] = useState(false);
+  /** Optimistic scrub position while seeking — avoids bar jumping back to clock. */
+  const [scrub, setScrub] = useState<number | null>(null);
+  const waveW = useRef(0);
+  /** Latest pause impl (player identity can change); stable handle for exclusivity. */
+  const pauseImpl = useRef(() => {
+    try {
+      player.pause();
+    } catch {
+      /* ignore */
+    }
+  });
+  pauseImpl.current = () => {
+    try {
+      player.pause();
+    } catch {
+      /* ignore */
+    }
+  };
+  const stablePause = useRef(() => {
+    pauseImpl.current();
+  });
 
   const metaDur = durationSec && durationSec > 0 ? durationSec : 0;
   const mediaDur =
@@ -1039,36 +1068,98 @@ function VoiceNote({
   const duration = mediaDur > 0 ? mediaDur : metaDur;
   const playing = status.playing;
   const finished = status.didJustFinish;
-  const position = finished ? 0 : status.currentTime || 0;
+  const clockPos = finished ? 0 : status.currentTime || 0;
+  const position = scrub != null ? scrub : clockPos;
   const progress =
-    finished || duration <= 0 ? 0 : Math.min(1, Math.max(0, position / duration));
+    finished && scrub == null
+      ? 0
+      : duration <= 0
+        ? 0
+        : Math.min(1, Math.max(0, position / duration));
   const active = playing || position > 0.04;
-  const display = active && !finished ? fmtSec(position) : fmtSec(duration);
+  // Idle → full length (rounded). Active → elapsed. Unknown → placeholder.
+  const display =
+    duration <= 0
+      ? "0:00"
+      : active && !finished
+        ? fmtSec(position, "floor")
+        : fmtSec(duration, "round");
 
-  // Clear the buffering spinner once playback actually starts or the clip ends.
+  // Clear buffering + scrub once the clock catches up.
   useEffect(() => {
     if (playing || finished) setBuffering(false);
   }, [playing, finished]);
+
+  useEffect(() => {
+    if (scrub == null) return;
+    if (Math.abs(clockPos - scrub) < 0.12 || finished) setScrub(null);
+  }, [clockPos, scrub, finished]);
+
+  // Drop exclusive lock when this bubble unmounts mid-play.
+  useEffect(() => {
+    const handle = stablePause.current;
+    return () => {
+      if (pauseActiveVoice === handle) pauseActiveVoice = null;
+    };
+  }, []);
+
+  async function seekToRatio(ratio: number) {
+    if (duration <= 0) return;
+    const next = Math.min(duration, Math.max(0, ratio * duration));
+    setScrub(next);
+    try {
+      await player.seekTo(next);
+    } catch {
+      setScrub(null);
+    }
+  }
+
+  function onWavePress(x: number) {
+    if (waveW.current <= 0 || duration <= 0) return;
+    haptic("selection");
+    void seekToRatio(x / waveW.current);
+  }
 
   async function toggle() {
     try {
       haptic("selection");
       if (playing) {
         player.pause();
+        if (pauseActiveVoice === stablePause.current) pauseActiveVoice = null;
         return;
       }
+      // Stop any other voice note first.
+      if (pauseActiveVoice && pauseActiveVoice !== stablePause.current) {
+        pauseActiveVoice();
+      }
+      pauseActiveVoice = stablePause.current;
+
       if (!status.isLoaded) setBuffering(true);
-      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false });
+      await setAudioModeAsync({
+        playsInSilentMode: true,
+        allowsRecording: false,
+        interruptionMode: "doNotMix",
+      });
       if (
         finished ||
         (duration > 0 && (status.currentTime || 0) >= duration - 0.05)
       ) {
         await player.seekTo(0);
+        setScrub(0);
+      }
+      // Re-apply speed (some platforms reset rate after seek/end).
+      try {
+        player.setPlaybackRate(SPEEDS[speedIdx], "medium");
+      } catch {
+        try {
+          player.setPlaybackRate(SPEEDS[speedIdx]);
+        } catch {
+          /* 1× */
+        }
       }
       player.play();
     } catch {
       setBuffering(false);
-      /* leave status-driven UI as-is */
     }
   }
 
@@ -1077,78 +1168,117 @@ function VoiceNote({
     const next = (speedIdx + 1) % SPEEDS.length;
     setSpeedIdx(next);
     try {
-      player.setPlaybackRate(SPEEDS[next]);
+      player.setPlaybackRate(SPEEDS[next], "medium");
     } catch {
-      /* older runtimes: speed stays 1× */
+      try {
+        player.setPlaybackRate(SPEEDS[next]);
+      } catch {
+        /* older runtimes: speed stays 1× */
+      }
     }
   }
+
+  const speedLabel =
+    SPEEDS[speedIdx] === 1
+      ? "1×"
+      : SPEEDS[speedIdx] === 1.5
+        ? "1.5×"
+        : "2×";
 
   return (
     <View style={s.voiceRow}>
       <Pressable
         onPress={() => void toggle()}
-        style={[s.voicePlay, mine ? s.voicePlayMine : s.voicePlayThem]}
-        hitSlop={4}
+        style={[
+          s.voicePlay,
+          mine ? s.voicePlayMine : s.voicePlayThem,
+          !mine && {
+            boxShadow: isDark
+              ? "0 2px 8px rgba(59,130,246,0.35)"
+              : "0 2px 10px rgba(29,78,216,0.28)",
+          },
+        ]}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel={playing ? "Pause voice note" : "Play voice note"}
       >
         {buffering && !playing ? (
           <ActivityIndicator size="small" color="#fff" />
         ) : (
           <Ionicons
             name={playing ? "pause" : "play"}
-            size={16}
+            size={17}
             color="#fff"
             style={!playing ? { marginLeft: 2 } : undefined}
           />
         )}
       </Pressable>
+
       <View style={s.voiceWaveCol}>
-        <View style={s.voiceWave}>
+        <Pressable
+          onLayout={(e) => {
+            waveW.current = e.nativeEvent.layout.width;
+          }}
+          onPress={(e) => onWavePress(e.nativeEvent.locationX)}
+          style={s.voiceWave}
+          accessibilityRole="adjustable"
+          accessibilityLabel="Seek voice note"
+          accessibilityValue={{
+            min: 0,
+            max: Math.round(duration),
+            now: Math.round(position),
+          }}
+        >
           {bars.map((h, i) => {
-            const filled = (i + 0.5) / bars.length <= progress;
+            const t = (i + 0.5) / bars.length;
+            const filled = t <= progress;
             const atHead =
-              playing &&
-              Math.abs((i + 0.5) / bars.length - progress) <= 0.6 / bars.length;
+              (playing || scrub != null) &&
+              Math.abs(t - progress) <= 0.55 / bars.length;
             return (
               <View
                 key={i}
                 style={[
                   s.voiceBar,
+                  atHead && s.voiceBarHead,
                   {
                     height: Math.max(
                       3,
-                      Math.round(h * 22 * (atHead ? 1.2 : 1)),
+                      Math.round(h * 26 * (atHead ? 1.22 : 1)),
                     ),
                     backgroundColor: mine
                       ? filled
-                        ? "rgba(255,255,255,0.95)"
-                        : "rgba(255,255,255,0.32)"
+                        ? "rgba(255,255,255,0.98)"
+                        : "rgba(255,255,255,0.28)"
                       : filled
                         ? colors.blue
-                        : colors.borderStrong,
-                    opacity: atHead ? 1 : filled ? 0.95 : 0.85,
+                        : isDark
+                          ? "rgba(255,255,255,0.18)"
+                          : colors.borderStrong,
+                    opacity: atHead ? 1 : filled ? 1 : 0.88,
                   },
                 ]}
               />
             );
           })}
-        </View>
+        </Pressable>
+
         <View style={s.voiceFoot}>
           <Text style={[s.voiceDur, mine && s.voiceDurMine]}>{display}</Text>
           {playing || speedIdx > 0 ? (
             <Pressable
               onPress={cycleSpeed}
-              hitSlop={8}
+              hitSlop={10}
               style={[s.speedChip, mine ? s.speedChipMine : s.speedChipThem]}
+              accessibilityLabel={`Playback speed ${speedLabel}`}
             >
               <Text style={[s.speedText, mine && s.speedTextMine]}>
-                {SPEEDS[speedIdx] === 1
-                  ? "1×"
-                  : SPEEDS[speedIdx] === 1.5
-                    ? "1.5×"
-                    : "2×"}
+                {speedLabel}
               </Text>
             </Pressable>
-          ) : null}
+          ) : (
+            <Text style={[s.voiceHint, mine && s.voiceHintMine]}>Voice</Text>
+          )}
         </View>
       </View>
     </View>
@@ -1350,7 +1480,9 @@ function Bubble({
     borderTopRightRadius: mine && groupTop ? 6 : 18,
     borderBottomRightRadius: !mine ? 18 : groupBottom ? 6 : 5,
   };
-  const showMeta = !groupBottom || m.status === "failed";
+  const isVoice = !!m.audioUrl;
+  // Voice notes always show the meta row so duration + clock stay legible.
+  const showMeta = isVoice || !groupBottom || m.status === "failed";
   const isFailed = m.status === "failed";
 
   const content = (
@@ -1369,23 +1501,28 @@ function Bubble({
           s.bubble,
           { maxWidth: bubbleMax },
           mine ? s.bubbleMine : s.bubbleThem,
+          mine ? s.bubbleMineElev : s.bubbleThemElev,
+          isVoice && s.bubbleVoice,
           corner,
           m.status === "failed" && s.bubbleFailed,
         ]}
       >
-        {m.audioUrl ? (
+        {isVoice ? (
           <VoiceNote
-            url={m.audioUrl}
+            url={m.audioUrl!}
             durationSec={m.durationSec}
             mine={mine}
           />
         ) : (
-          <Text style={[s.bubbleText, mine && s.bubbleTextMine]}>
+          <Text
+            selectable
+            style={[s.bubbleText, mine && s.bubbleTextMine]}
+          >
             {m.text || "Message"}
           </Text>
         )}
         {showMeta ? (
-          <View style={s.bubbleMeta}>
+          <View style={[s.bubbleMeta, isVoice && s.bubbleMetaVoice]}>
             {isFailed && mine && onRetry ? (
               <Pressable onPress={onRetry} hitSlop={6} style={s.retryRow}>
                 <Ionicons name="refresh" size={12} color="#fff" />
@@ -1393,7 +1530,9 @@ function Bubble({
               </Pressable>
             ) : (
               <>
-                <Text style={[s.bubbleTime, mine && s.bubbleTimeMine]}>{m.time}</Text>
+                <Text style={[s.bubbleTime, mine && s.bubbleTimeMine]}>
+                  {m.time}
+                </Text>
                 {mine ? (
                   <Ionicons name={tickName} size={13} color={tickColor} />
                 ) : null}
@@ -1548,27 +1687,28 @@ const useStyles = createThemedStyles((c) => ({
     fontWeight: "700" as const,
     color: c.muted,
     backgroundColor: c.card2,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
     borderRadius: 999,
     overflow: "hidden" as const,
+    letterSpacing: 0.1,
   },
 
   bubbleRow: {
     flexDirection: "row" as const,
     justifyContent: "flex-start" as const,
-    marginBottom: 3,
+    marginBottom: 4,
   },
   bubbleRowMine: {
     justifyContent: "flex-end" as const,
   },
   /** Grouped neighbours sit tighter together. */
   bubbleRowGrouped: {
-    marginBottom: 1,
+    marginBottom: 2,
   },
   bubble: {
     maxWidth: "82%",
-    paddingHorizontal: 14,
+    paddingHorizontal: 13,
     paddingTop: 9,
     paddingBottom: 7,
     borderCurve: "continuous" as const,
@@ -1580,14 +1720,28 @@ const useStyles = createThemedStyles((c) => ({
   bubbleMine: {
     backgroundColor: c.blue,
   },
+  /** Soft lift — modern messenger depth without heavy chrome */
+  bubbleMineElev: {
+    boxShadow: "0 2px 10px rgba(29,78,216,0.22)",
+  },
+  bubbleThemElev: {
+    boxShadow: "0 1px 3px rgba(10,10,11,0.05)",
+  },
+  /** Voice notes need horizontal room for play + waveform + duration */
+  bubbleVoice: {
+    minWidth: 210,
+    paddingHorizontal: 11,
+    paddingTop: 10,
+    paddingBottom: 8,
+  },
   bubbleFailed: {
     opacity: 0.75,
   },
   bubbleText: {
-    fontSize: 15,
-    lineHeight: 21,
+    fontSize: 15.5,
+    lineHeight: 21.5,
     fontWeight: "400" as const,
-    letterSpacing: -0.15,
+    letterSpacing: -0.2,
     color: c.text,
   },
   bubbleTextMine: {
@@ -1599,6 +1753,9 @@ const useStyles = createThemedStyles((c) => ({
     justifyContent: "flex-end" as const,
     gap: 4,
     marginTop: 3,
+  },
+  bubbleMetaVoice: {
+    marginTop: 5,
   },
   bubbleTime: {
     fontSize: 10.5,
@@ -1762,6 +1919,7 @@ const useStyles = createThemedStyles((c) => ({
     alignItems: "center" as const,
     justifyContent: "center" as const,
     marginBottom: 1,
+    backgroundColor: c.blueSoft,
   },
   emojiPanel: {
     flexDirection: "row" as const,
@@ -1839,19 +1997,19 @@ const useStyles = createThemedStyles((c) => ({
   voiceRow: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 10,
-    minWidth: 178,
-    maxWidth: 240,
+    gap: 11,
+    minWidth: 188,
+    maxWidth: 268,
   },
   voicePlay: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
   voicePlayMine: {
-    backgroundColor: "rgba(255,255,255,0.22)",
+    backgroundColor: "rgba(255,255,255,0.24)",
   },
   voicePlayThem: {
     backgroundColor: c.blue,
@@ -1859,47 +2017,64 @@ const useStyles = createThemedStyles((c) => ({
   voiceWaveCol: {
     flex: 1,
     minWidth: 0,
-    gap: 3,
+    gap: 4,
   },
   voiceWave: {
     flexDirection: "row" as const,
     alignItems: "flex-end" as const,
-    gap: 2,
-    height: 22,
+    gap: 1.5,
+    height: 28,
+    paddingVertical: 1,
   },
   voiceBar: {
-    width: 2.5,
+    flex: 1,
+    minWidth: 2,
+    maxWidth: 3.5,
     borderRadius: 2,
+  },
+  voiceBarHead: {
+    maxWidth: 4,
   },
   voiceFoot: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
     justifyContent: "space-between" as const,
     gap: 8,
+    minHeight: 16,
   },
   voiceDur: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "700" as const,
     color: c.muted3,
     fontVariant: ["tabular-nums"] as const,
+    letterSpacing: 0.2,
   },
   voiceDurMine: {
-    color: "rgba(255,255,255,0.68)",
+    color: "rgba(255,255,255,0.72)",
+  },
+  voiceHint: {
+    fontSize: 10,
+    fontWeight: "600" as const,
+    color: c.muted3,
+    letterSpacing: 0.1,
+  },
+  voiceHintMine: {
+    color: "rgba(255,255,255,0.5)",
   },
   speedChip: {
-    paddingHorizontal: 7,
+    paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 8,
+    borderRadius: 999,
     borderCurve: "continuous" as const,
   },
   speedChipMine: {
-    backgroundColor: "rgba(255,255,255,0.22)",
+    backgroundColor: "rgba(255,255,255,0.24)",
   },
   speedChipThem: {
     backgroundColor: c.blueSoft,
   },
   speedText: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: "800" as const,
     color: c.blue,
     fontVariant: ["tabular-nums"] as const,

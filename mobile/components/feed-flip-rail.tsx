@@ -150,8 +150,17 @@ export function FeedFlipRail() {
 
   const onScrollEnd = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const i = Math.round(e.nativeEvent.contentOffset.x / step);
-      indexRef.current = Math.max(0, Math.min(cards.length - 1, i));
+      const i = Math.max(
+        0,
+        Math.min(cards.length - 1, Math.round(e.nativeEvent.contentOffset.x / step)),
+      );
+      if (i !== indexRef.current) {
+        indexRef.current = i;
+        // User-driven snap between showcase cards.
+        if (interactingRef.current) haptic("segment");
+      } else {
+        indexRef.current = i;
+      }
     },
     [cards.length, step],
   );
@@ -182,8 +191,8 @@ export function FeedFlipRail() {
           interactingRef.current = true;
         }}
         onMomentumScrollEnd={(e) => {
-          interactingRef.current = false;
           onScrollEnd(e);
+          interactingRef.current = false;
         }}
         renderItem={({ item }) => (
           <FlipCard

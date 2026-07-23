@@ -21,7 +21,7 @@
     "db:diff": "supabase db diff",
     "db:link": "supabase link --project-ref tbajavepfxxgncnfunvz",
     "db:push": "supabase db push",
-    "fn:deploy": "supabase functions deploy ai-gateway verify-gst send-notification payments-webhook storage comm-gateway admin-ops auth-otp checkout verify-payment"
+    "fn:deploy": "supabase functions deploy ai-gateway verify-gst send-notification payments-webhook storage comm-gateway admin-ops auth-otp checkout verify-payment integrations integrations-dispatch api-gateway"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.110.3",

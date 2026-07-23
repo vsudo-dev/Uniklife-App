@@ -37,6 +37,7 @@ import { SwipeTabPager } from "@/components/swipe-tab-pager";
 import { XTopBar, xTopBarHeight } from "@/components/x-top-bar";
 import { PersonalizeSheet } from "@/components/personalize-sheet";
 import { useSession } from "@/providers/session-provider";
+import { useMobileConfig } from "@/providers/mobile-config-provider";
 import { supabase } from "@/lib/supabase";
 import { colors } from "@/lib/theme";
 import { createThemedStyles } from "@/lib/themed-styles";
@@ -87,6 +88,7 @@ function openCreate(opts?: { kind?: string; media?: "image" | "video" | "photo" 
 export default function Home() {
   const { colors } = useTheme();
   const styles = useStyles();
+  const { features } = useMobileConfig().config;
 
   const insets = useSafeAreaInsets();
   const scrollY = useSharedValue(0);
@@ -255,25 +257,27 @@ export default function Home() {
               <FeedFlipRail />
 
               {/* X / IG composer entry */}
-              <View style={styles.composerCard}>
-                <Pressable
-                  onPress={() => openCreate()}
-                  style={styles.composer}
-                  accessibilityRole="button"
-                  accessibilityLabel="Create a post"
-                >
-                  <Avatar name={meName} uri={meAvatarUrl} size={40} />
-                  <View style={styles.composerField}>
-                    <Text style={styles.composerCopy}>What&apos;s happening?</Text>
+              {features.composer ? (
+                <View style={styles.composerCard}>
+                  <Pressable
+                    onPress={() => openCreate()}
+                    style={styles.composer}
+                    accessibilityRole="button"
+                    accessibilityLabel="Create a post"
+                  >
+                    <Avatar name={meName} uri={meAvatarUrl} size={40} />
+                    <View style={styles.composerField}>
+                      <Text style={styles.composerCopy}>What&apos;s happening?</Text>
+                    </View>
+                  </Pressable>
+                  <View style={styles.composerActions}>
+                    <ComposerAction icon={Image2} tint="emerald" label="Photo" onPress={() => openCreate({ media: "image" })} />
+                    <ComposerAction icon={VideoPlay} tint="indigo" label="Video" onPress={() => openCreate({ media: "video" })} />
+                    <ComposerAction icon={ChartBar} tint="cyan" label="Poll" onPress={() => openCreate({ kind: "poll" })} />
+                    <ComposerAction icon={Briefcase} tint="amber" label="RFQ" onPress={() => openCreate({ kind: "requirement" })} />
                   </View>
-                </Pressable>
-                <View style={styles.composerActions}>
-                  <ComposerAction icon={Image2} tint="emerald" label="Photo" onPress={() => openCreate({ media: "image" })} />
-                  <ComposerAction icon={VideoPlay} tint="indigo" label="Video" onPress={() => openCreate({ media: "video" })} />
-                  <ComposerAction icon={ChartBar} tint="cyan" label="Poll" onPress={() => openCreate({ kind: "poll" })} />
-                  <ComposerAction icon={Briefcase} tint="amber" label="RFQ" onPress={() => openCreate({ kind: "requirement" })} />
                 </View>
-              </View>
+              ) : null}
 
               {/* Events story rail */}
               {events.length > 0 && (
@@ -330,16 +334,18 @@ export default function Home() {
           paddingBottom: 96 + insets.bottom,
         }}
         refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={async () => {
-              setRefreshing(true);
-              await load();
-              setRefreshing(false);
-            }}
-            tintColor={colors.blue}
-            progressViewOffset={headerH}
-          />
+          features.pullToRefresh ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={async () => {
+                setRefreshing(true);
+                await load();
+                setRefreshing(false);
+              }}
+              tintColor={colors.blue}
+              progressViewOffset={headerH}
+            />
+          ) : undefined
         }
         ListEmptyComponent={
           loading ? (

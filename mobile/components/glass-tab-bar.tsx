@@ -20,6 +20,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { haptic } from "@/lib/haptics";
 import { useTheme } from "@/providers/theme-provider";
+import { useMobileConfig } from "@/providers/mobile-config-provider";
 import { useT } from "@/providers/locale-provider";
 import { glassChrome } from "@/components/glass-chrome";
 import type { ReiconProps } from "@/components/ui/tint-icon";
@@ -56,6 +57,7 @@ export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const bottom = Math.max(insets.bottom, 8);
   const { isDark, colors } = useTheme();
+  const createFab = useMobileConfig().config.features.createFab;
   const t = useT();
   const g = glassChrome(isDark);
 
@@ -98,7 +100,8 @@ export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
             const label = t(meta.labelKey);
 
             const onPress = () => {
-              haptic("selection");
+              if (!focused) haptic("page");
+              else haptic("selection");
               const event = navigation.emit({
                 type: "tabPress",
                 target: route.key,
@@ -110,6 +113,9 @@ export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
             };
 
             if (isCreate) {
+              // Admin "Create FAB" toggle hides the floating compose button
+              // (the create screen stays reachable from the composer entry).
+              if (!createFab) return null;
               return (
                 <CreateTab key={route.key} onPress={onPress} isDark={isDark} />
               );

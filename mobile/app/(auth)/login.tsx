@@ -8,12 +8,15 @@ import { AuthShell } from "@/components/auth-shell";
 import { toastError, toastWarn } from "@/lib/feedback";
 import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase";
+import { useMobileConfig } from "@/providers/mobile-config-provider";
 import { useTheme } from "@/providers/theme-provider";
 
 const REMEMBER_KEY = "ub-login-email";
 
 export default function Login() {
   const { colors } = useTheme();
+  const { config } = useMobileConfig();
+  const { appName, tagline } = config.branding;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
@@ -73,7 +76,7 @@ export default function Login() {
     <AuthShell
       eyebrow="Welcome back"
       title="Your next opportunity is waiting."
-      subtitle="Sign in to your network, conversations and business workspace."
+      subtitle={tagline || "Sign in to your network, conversations and business workspace."}
       busy={busy}
       busyLabel="Signing you in"
     >
@@ -128,7 +131,7 @@ export default function Login() {
       />
       <View style={styles.divider}>
         <View style={[styles.line, { backgroundColor: colors.border }]} />
-        <Text style={[styles.or, { color: colors.muted }]}>NEW TO UNIKBIZ?</Text>
+        <Text style={[styles.or, { color: colors.muted }]}>NEW TO {appName.toUpperCase()}?</Text>
         <View style={[styles.line, { backgroundColor: colors.border }]} />
       </View>
       <Link href="/(auth)/signup" style={[styles.signup, { color: colors.blue }]}>

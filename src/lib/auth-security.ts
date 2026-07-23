@@ -227,7 +227,13 @@ async function callAuthOtp(body: Record<string, unknown>): Promise<{
   };
 }
 
-/** Send email OTP via Communications (when provider set) or Supabase Auth. */
+/**
+ * Send an email OTP via the Communications provider (auth-otp edge function).
+ *
+ * Deliberately does NOT fall back to `supabase.auth.signInWithOtp` — that path
+ * sends Supabase's own magic-link email, which is exactly what we don't want:
+ * codes must go through the admin-configured provider (MailerSend/Resend/…).
+ */
 export async function sendEmailOtp(email: string): Promise<string | null> {
   if (!supabase) return "Supabase is not configured";
   try {
@@ -237,71 +243,78 @@ export async function sendEmailOtp(email: string): Promise<string | null> {
       identity: email.trim(),
       purpose: "login",
     });
-    if (r.ok) return null;
-    // Fallback native
-    const { error } = await supabase.auth.signInWithOtp({
-      email: email.trim(),
-      options: { shouldCreateUser: true },
-    });
-    return error ? r.error || error.message : null;
+    return r.ok ? null : r.error || "Couldn't send the code. Please try again.";
   } catch (e) {
-    const { error } = await supabase.auth.signInWithOtp({
-      email: email.trim(),
-      options: { shouldCreateUser: true },
-    });
-    return error ? error.message : e instanceof Error ? e.message : "Send failed";
+    return e instanceof Error ? e.message : "Couldn't send the code. Please try again.";
   }
 }
 
 export async function verifyEmailOtp(email: string, token: string): Promise<string | null> {
   if (!supabase) return "Supabase is not configured";
+  const em = email.trim();
+  const code = token.trim();
+  let serverErr: string | undefined;
+
+  // 1) Custom OTP (Communications provider) verified by the auth-otp edge function.
   try {
     const r = await callAuthOtp({
       action: "verify",
       channel: "email",
-      identity: email.trim(),
-      code: token.trim(),
+      identity: em,
+      code,
       purpose: "login",
     });
+
+    // Best path — the server minted a real session for us.
     if (r.session?.access_token && r.session.refresh_token) {
-      await supabase.auth.setSession({
+      const { error } = await supabase.auth.setSession({
         access_token: r.session.access_token,
         refresh_token: r.session.refresh_token,
       });
-      return null;
-    }
-    if (r.email_otp || r.hashed_token) {
-      const { error } = await supabase.auth.verifyOtp({
-        email: email.trim(),
-        token: r.email_otp || token.trim(),
-        type: "email",
-      });
       if (!error) return null;
+      serverErr = error.message;
     }
-    if (r.ok) {
-      // Custom OTP verified — try native verify as well
-      const { error } = await supabase.auth.verifyOtp({
-        email: email.trim(),
-        token: token.trim(),
-        type: "email",
-      });
-      return error ? null : null; // verified on server even if no session object
+    // Server verified the code and handed us a magic-link token to redeem.
+    if (r.hashed_token) {
+      const { error } = await supabase.auth.verifyOtp({ token_hash: r.hashed_token, type: "email" });
+      if (!error) return null;
+      serverErr = error.message;
     }
-    // Fallback native
-    const { error } = await supabase.auth.verifyOtp({
-      email: email.trim(),
-      token: token.trim(),
-      type: "email",
-    });
-    return error ? r.error || error.message : null;
-  } catch {
-    const { error } = await supabase.auth.verifyOtp({
-      email: email.trim(),
-      token: token.trim(),
-      type: "email",
-    });
-    return error ? error.message : null;
+    // Or a one-time password bound to this email.
+    if (r.email_otp) {
+      const { error } = await supabase.auth.verifyOtp({ email: em, token: r.email_otp, type: "email" });
+      if (!error) return null;
+      serverErr = error.message;
+    }
+    if (!r.ok && r.error) serverErr = r.error;
+  } catch (e) {
+    serverErr = e instanceof Error ? e.message : undefined;
   }
+
+  // 2) Native Supabase Auth OTP fallback (no Communications provider configured).
+  const { error } = await supabase.auth.verifyOtp({ email: em, token: code, type: "email" });
+  if (!error) {
+    const { data: sess } = await supabase.auth.getSession();
+    if (sess.session) return null;
+  }
+
+  // Never report success without an actual session.
+  const { data: sess } = await supabase.auth.getSession();
+  if (sess.session) return null;
+
+  return serverErr || error?.message || "That code didn't work — request a new one.";
+}
+
+/**
+ * Set a new password for the signed-in user. Used by the forgot-password flow
+ * once an emailed recovery code has been verified (which establishes a session).
+ */
+export async function updateAccountPassword(newPassword: string): Promise<string | null> {
+  if (!supabase) return "Supabase is not configured";
+  const { data: sess } = await supabase.auth.getSession();
+  if (!sess.session) return "Verify your recovery code first";
+  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  return error ? error.message : null;
 }
 
 export async function sendPhoneOtp(

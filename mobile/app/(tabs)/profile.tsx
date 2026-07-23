@@ -32,6 +32,7 @@ import {
 } from "@/components/glass-header";
 import User from "reicon-react-native/icons/User";
 import { useSession } from "@/providers/session-provider";
+import { useMobileConfig } from "@/providers/mobile-config-provider";
 import {
   computeProfileMetrics,
   fetchConnectionCount,
@@ -133,6 +134,7 @@ export default function Profile() {
   );
   const completion = profileCompletion(profile, primary, metrics.productCount);
   const trust = trustFromProfile(profile, primary, metrics);
+  const showTrustRing = useMobileConfig().config.features.profileTrustRing;
 
   const fallbackName =
     (session?.user.user_metadata?.name as string | undefined) ||
@@ -252,12 +254,16 @@ export default function Profile() {
                       <Text style={s.addHandle}>Add username</Text>
                     </Pressable>
                   )}
-                  <View style={s.trustPill}>
-                    <Text style={s.trustText}>{trust.score}</Text>
-                  </View>
-                  <View style={s.levelPill}>
-                    <Text style={s.levelText}>L{trust.level}</Text>
-                  </View>
+                  {showTrustRing ? (
+                    <>
+                      <View style={s.trustPill}>
+                        <Text style={s.trustText}>{trust.score}</Text>
+                      </View>
+                      <View style={s.levelPill}>
+                        <Text style={s.levelText}>L{trust.level}</Text>
+                      </View>
+                    </>
+                  ) : null}
                   {profile?.availableForWork ? (
                     <View style={s.availPill}>
                       <Ionicons name="checkmark-circle" size={12} color={colors.green} />

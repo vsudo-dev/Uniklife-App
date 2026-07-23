@@ -15,8 +15,11 @@ import {
   type AppColors,
   type ThemeMode,
 } from "@/lib/theme";
+import { useMobileConfig } from "@/providers/mobile-config-provider";
 
 const STORAGE_KEY = "ub-theme";
+
+const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 type ThemeContextValue = {
   mode: ThemeMode;
@@ -80,8 +83,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setMode(mode === "dark" ? "light" : "dark");
   }, [mode, setMode]);
 
-  // Fresh colors object identity each mode change → useMemo styles rebuild
-  const palette = useMemo(() => getColors(mode), [mode]);
+  // Admin-published brand color (system_settings.mobile_app → branding).
+  const { config } = useMobileConfig();
+  const brand = config.branding.primaryColor;
+
+  // Fresh colors object identity each mode change → useMemo styles rebuild.
+  // The admin brand color overrides the palette's blue so tabs, links and CTAs
+  // recolor live when an admin republishes.
+  const palette = useMemo(() => {
+    const base = getColors(mode);
+    if (HEX.test(brand)) base.blue = brand;
+    return base;
+  }, [mode, brand]);
 
   const value = useMemo<ThemeContextValue>(
     () => ({

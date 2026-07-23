@@ -20,17 +20,21 @@ function barsFromSrc(src: string, count: number): number[] {
   for (let i = 0; i < count; i++) {
     h = (h * 1664525 + 1013904223) >>> 0;
     const t = i / (count - 1);
-    const envelope = 0.55 + 0.45 * Math.sin(t * Math.PI);
-    const noise = 0.35 + ((h % 100) / 100) * 0.65;
-    out.push(Math.min(1, Math.max(0.28, envelope * noise)));
+    const envelope = 0.52 + 0.48 * Math.sin(t * Math.PI);
+    const noise = 0.32 + ((h % 100) / 100) * 0.68;
+    out.push(Math.min(1, Math.max(0.22, envelope * noise)));
   }
   return out;
 }
 
-function formatSec(sec: number) {
-  const s = Math.max(0, Math.floor(sec || 0));
+function formatSec(sec: number, mode: "floor" | "round" = "floor") {
+  const raw = Math.max(0, sec || 0);
+  const s = mode === "round" ? Math.round(raw) : Math.floor(raw);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
+
+/** Exclusive playback — only one voice note plays at a time. */
+let pauseActiveWebVoice: (() => void) | null = null;
 
 function mediaDuration(el: HTMLAudioElement): number {
   const d = el.duration;
@@ -50,7 +54,17 @@ export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(metaDur);
   const labelId = useId();
-  const bars = useMemo(() => barsFromSrc(src, 28), [src]);
+  const bars = useMemo(() => barsFromSrc(src, 32), [src]);
+  const pauseImpl = useRef(() => {
+    audioRef.current?.pause();
+  });
+  pauseImpl.current = () => {
+    audioRef.current?.pause();
+  };
+  /** Stable identity for exclusive-playback registry. */
+  const stablePause = useRef(() => {
+    pauseImpl.current();
+  });
 
   useEffect(() => {
     setCurrentTime(0);
@@ -98,6 +112,9 @@ export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
       setPlaying(false);
       stopRaf();
       sync();
+      if (pauseActiveWebVoice === stablePause.current) {
+        pauseActiveWebVoice = null;
+      }
     };
     const onEnded = () => {
       setPlaying(false);
@@ -105,6 +122,9 @@ export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
       const learned = mediaDuration(el) || el.currentTime || metaDur;
       if (learned > 0) setDuration(learned);
       setCurrentTime(0);
+      if (pauseActiveWebVoice === stablePause.current) {
+        pauseActiveWebVoice = null;
+      }
       try {
         el.currentTime = 0;
       } catch {
@@ -130,6 +150,9 @@ export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
 
     return () => {
       stopRaf();
+      if (pauseActiveWebVoice === stablePause.current) {
+        pauseActiveWebVoice = null;
+      }
       el.pause();
       el.removeEventListener("play", onPlay);
       el.removeEventListener("playing", onPlay);
@@ -150,6 +173,11 @@ export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
       return;
     }
     try {
+      if (pauseActiveWebVoice && pauseActiveWebVoice !== stablePause.current) {
+        pauseActiveWebVoice();
+      }
+      pauseActiveWebVoice = stablePause.current;
+
       const d = mediaDuration(el) || duration || metaDur;
       if (el.ended || (d > 0 && el.currentTime >= d - 0.04)) {
         el.currentTime = 0;
@@ -158,6 +186,9 @@ export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
       await el.play();
     } catch {
       setPlaying(false);
+      if (pauseActiveWebVoice === stablePause.current) {
+        pauseActiveWebVoice = null;
+      }
     }
   }
 
@@ -179,13 +210,18 @@ export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
     total > 0 && !(!playing && currentTime < 0.04)
       ? Math.min(1, Math.max(0, currentTime / total))
       : 0;
-  // Idle: total length. Active: elapsed — both from the same clock.
-  const displayTime = active ? formatSec(currentTime) : formatSec(total);
+  // Idle: total length (rounded). Active: elapsed.
+  const displayTime =
+    total <= 0
+      ? "0:00"
+      : active
+        ? formatSec(currentTime, "floor")
+        : formatSec(total, "round");
 
   return (
     <div
       className={cn(
-        "flex min-w-[11.5rem] max-w-[16.5rem] items-center gap-2.5",
+        "flex min-w-[12.5rem] max-w-[17.5rem] items-center gap-3",
         className,
       )}
       role="group"
@@ -203,10 +239,10 @@ export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
         onClick={() => void toggle()}
         aria-label={playing ? "Pause voice note" : "Play voice note"}
         className={cn(
-          "flex size-9 shrink-0 items-center justify-center rounded-full transition active:scale-[0.96]",
+          "flex size-10 shrink-0 items-center justify-center rounded-full transition active:scale-[0.96]",
           mine
-            ? "bg-white/20 text-white hover:bg-white/28"
-            : "bg-brand text-white hover:brightness-110",
+            ? "bg-white/22 text-white hover:bg-white/30"
+            : "bg-brand text-white shadow-[0_2px_10px_rgba(29,78,216,0.28)] hover:brightness-110",
         )}
       >
         {playing ? (
@@ -221,7 +257,7 @@ export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
           type="button"
           id={labelId}
           aria-label="Seek voice note"
-          className="relative flex h-7 w-full items-end gap-[2px]"
+          className="relative flex h-8 w-full items-end gap-[1.5px]"
           onClick={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
             const ratio = (e.clientX - rect.left) / rect.width;
@@ -232,7 +268,7 @@ export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
             const filled = (i + 0.5) / bars.length <= progress;
             const atHead =
               playing &&
-              Math.abs((i + 0.5) / bars.length - progress) <= 0.5 / bars.length;
+              Math.abs((i + 0.5) / bars.length - progress) <= 0.55 / bars.length;
             return (
               <span
                 key={i}
@@ -241,7 +277,7 @@ export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
                   mine
                     ? filled
                       ? "bg-white"
-                      : "bg-white/30"
+                      : "bg-white/28"
                     : filled
                       ? "bg-brand"
                       : "bg-ink/15 dark:bg-white/18",
@@ -252,14 +288,19 @@ export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
             );
           })}
         </button>
-        <p
+        <div
           className={cn(
-            "mt-0.5 text-[10px] font-semibold tabular-nums tracking-wide",
-            mine ? "text-white/70" : "text-ink-3",
+            "mt-1 flex items-center justify-between gap-2 text-[11px] font-semibold tabular-nums tracking-wide",
+            mine ? "text-white/72" : "text-ink-3",
           )}
         >
-          {displayTime}
-        </p>
+          <span>{displayTime}</span>
+          {!active ? (
+            <span className={cn("text-[10px] font-medium", mine ? "text-white/45" : "text-ink-3/80")}>
+              Voice
+            </span>
+          ) : null}
+        </div>
       </div>
     </div>
   );

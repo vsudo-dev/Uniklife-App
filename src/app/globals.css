@@ -1073,14 +1073,20 @@ html.ub-standalone .ub-bottom-nav {
   background: var(--brand);
   color: #fff;
   border-radius: 18px 18px 5px 18px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 28%, transparent);
 }
 .ub-msg-bubble-them {
   background: color-mix(in srgb, var(--card-2) 92%, var(--ink) 2%);
   color: var(--ink);
   border-radius: 18px 18px 18px 5px;
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 5%, transparent);
 }
 [data-theme="dark"] .ub-msg-bubble-them {
   background: color-mix(in srgb, var(--card-2) 100%, #fff 2%);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+[data-theme="dark"] .ub-msg-bubble-mine {
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--brand) 35%, transparent);
 }
 .ub-msg-biz {
   border: none;

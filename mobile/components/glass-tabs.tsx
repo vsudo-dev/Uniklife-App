@@ -86,7 +86,8 @@ export function GlassTabs<Id extends string>({
           <Pressable
             key={t.id}
             onPress={() => {
-              haptic("selection");
+              if (t.id === active) return;
+              haptic("segment");
               onChange(t.id);
               place(t.id, true);
             }}

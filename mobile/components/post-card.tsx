@@ -49,6 +49,7 @@ import { useSession } from "@/providers/session-provider";
 import { colors } from "@/lib/theme";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
+import { useMobileConfig } from "@/providers/mobile-config-provider";
 import { confirm, toastError, toastSuccess, toastWarn } from "@/lib/feedback";
 
 /** Kind chips — soft badge density (resolved per theme) */
@@ -115,6 +116,7 @@ type Props = {
 
 export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive = false }: Props) {
   const { colors } = useTheme();
+  const showTrust = useMobileConfig().config.features.trustScores;
   const styles = useStyles();
 
   const { session } = useSession();
@@ -337,7 +339,7 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
             <Text style={styles.name} numberOfLines={1}>
               {author.name}
             </Text>
-            {author.verified ? (
+            {showTrust && author.verified ? (
               <Ionicons name="checkmark-circle" size={15} color={colors.blue} style={{ marginLeft: 3 }} />
             ) : null}
             <Text style={styles.dot}>·</Text>
@@ -539,7 +541,9 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
               <PostMediaCarousel
                 items={post.media}
                 fullBleed={reel}
-                active={mediaActive}
+                // While the full reel player is open, the inline feed video must
+                // go idle — otherwise the same clip plays in two places at once.
+                active={mediaActive && !reelOpen}
                 onReport={() => setReportOpen(true)}
                 onOpenVideo={() => setReelOpen(true)}
                 viewerOverlay={

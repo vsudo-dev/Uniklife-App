@@ -198,6 +198,78 @@ export function applyCoupon(amount: number, c: Coupon): number {
   return Math.max(0, amount - c.value);
 }
 
+/* --------------------- personalized plan recommender --------------------- */
+/* Turns the signed-in member's real behaviour & usage into a plan suggestion.
+   Pure + synchronous so the pricing screen can recompute it live (no toast). */
+
+export type PlanSignals = {
+  current: PlanId;
+  /** Catalogue / products listed (free 3 · pro 50 · max 250). */
+  catalogue: number;
+  /** Posts authored (free 10/mo · pro 100/mo · max unlimited). */
+  posts: number;
+  /** Accepted connections (free 10/mo · pro 100/mo). */
+  connections: number;
+  /** Active DM threads (free has no direct messaging). */
+  conversations: number;
+  /** Quotations / enquiries raised (free none). */
+  rfqs: number;
+  /** Business profiles owned (max includes 3). */
+  businesses: number;
+  /** Courses enrolled (premium LMS is max-only). */
+  enrolled: number;
+  /** Sells to export markets — leans on highest search visibility. */
+  exporter: boolean;
+};
+
+export type PlanRecommendation = {
+  planId: PlanId;
+  /** Human-readable, number-backed justifications tied to their usage. */
+  reasons: string[];
+  /** How strongly the signals point at this plan. */
+  confidence: "high" | "medium" | "low";
+  /** True when they already own the right plan (affirm, don't upsell). */
+  isCurrent: boolean;
+};
+
+export function recommendPlan(sig: PlanSignals): PlanRecommendation {
+  const proReasons: string[] = [];
+  const maxReasons: string[] = [];
+
+  // Signals that outgrow Free → Pro.
+  if (sig.conversations > 0) proReasons.push(`You're running ${sig.conversations} chat${sig.conversations === 1 ? "" : "s"} — direct messaging needs Pro`);
+  if (sig.rfqs > 0) proReasons.push(`${sig.rfqs} quotation${sig.rfqs === 1 ? "" : "s"} raised — enquiries & quotes are Pro`);
+  if (sig.posts > 10) proReasons.push(`${sig.posts} posts published — Free is capped at 10/mo`);
+  if (sig.connections > 10) proReasons.push(`${sig.connections} connections — Free is capped at 10/mo`);
+  if (sig.catalogue > 3) proReasons.push(`${sig.catalogue} catalogue items — Free caps at 3`);
+
+  // Signals that outgrow Pro → Max.
+  if (sig.catalogue > 50) maxReasons.push(`${sig.catalogue} catalogue items — beyond Pro's 50`);
+  if (sig.posts > 100) maxReasons.push(`${sig.posts} posts published — Pro caps at 100/mo`);
+  if (sig.connections > 100) maxReasons.push(`${sig.connections} connections — Pro caps at 100/mo`);
+  if (sig.businesses > 1) maxReasons.push(`${sig.businesses} business profiles — Max includes 3`);
+  if (sig.enrolled > 0) maxReasons.push(`Learning ${sig.enrolled} course${sig.enrolled === 1 ? "" : "s"} — premium LMS is Max`);
+  if (sig.exporter) maxReasons.push("Exporter — Max gives highest search visibility & advanced lead analytics");
+
+  let planId: PlanId = "free";
+  let reasons: string[] = [];
+  if (maxReasons.length) {
+    planId = "max";
+    reasons = maxReasons.slice(0, 3);
+  } else if (proReasons.length) {
+    planId = "pro";
+    reasons = proReasons.slice(0, 3);
+  } else {
+    planId = "free";
+    reasons = ["Your activity fits Free comfortably — upgrade when you start messaging, quoting or listing more"];
+  }
+
+  const strength = Math.max(maxReasons.length, proReasons.length);
+  const confidence: PlanRecommendation["confidence"] = strength >= 3 ? "high" : strength >= 1 ? "medium" : "low";
+
+  return { planId, reasons, confidence, isCurrent: planId === sig.current };
+}
+
 /* ----------------------- complimentary memberships ----------------------- */
 
 export type CompMember = { name: string; email: string; plan: PlanId; months: number; reason: string };

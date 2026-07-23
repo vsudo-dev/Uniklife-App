@@ -8,13 +8,16 @@
 
 export const MOBILE_SETTINGS_KEY = "mobile_app";
 
+/** Real Expo bottom tabs — keep in sync with mobile/app/(tabs). */
+export type MobileTab = "home" | "explore" | "create" | "messages" | "profile";
+
 export type MobileHeroSlide = {
   id: string;
   title: string;
   subtitle: string;
   imageUrl: string;
   ctaLabel: string;
-  ctaTab: "feed" | "market" | "alerts" | "profile" | "";
+  ctaTab: MobileTab | "";
   enabled: boolean;
   order: number;
   accent: string;
@@ -55,12 +58,7 @@ export type MobileFeatures = {
   pullToRefresh: boolean;
 };
 
-export type MobileScreens = {
-  feed: boolean;
-  market: boolean;
-  alerts: boolean;
-  profile: boolean;
-};
+export type MobileScreens = Record<MobileTab, boolean>;
 
 export type MobileConfig = {
   version: number;
@@ -111,9 +109,10 @@ export function defaultMobileConfig(): MobileConfig {
       pullToRefresh: true,
     },
     screens: {
-      feed: true,
-      market: true,
-      alerts: true,
+      home: true,
+      explore: true,
+      create: true,
+      messages: true,
       profile: true,
     },
     heroSlides: [
@@ -122,8 +121,8 @@ export function defaultMobileConfig(): MobileConfig {
         title: "Source smarter",
         subtitle: "Verified suppliers across India with live enquiries.",
         imageUrl: "",
-        ctaLabel: "Open Market",
-        ctaTab: "market",
+        ctaLabel: "Open Explore",
+        ctaTab: "explore",
         enabled: true,
         order: 0,
         accent: "#F59E0B",
@@ -133,8 +132,8 @@ export function defaultMobileConfig(): MobileConfig {
         title: "Grow your network",
         subtitle: "Connect with founders, buyers and communities.",
         imageUrl: "",
-        ctaLabel: "View Feed",
-        ctaTab: "feed",
+        ctaLabel: "View Home",
+        ctaTab: "home",
         enabled: true,
         order: 1,
         accent: "#2563EB",
@@ -145,7 +144,7 @@ export function defaultMobileConfig(): MobileConfig {
         subtitle: "Business insights that feel premium and native.",
         imageUrl: "",
         ctaLabel: "Explore",
-        ctaTab: "feed",
+        ctaTab: "home",
         enabled: true,
         order: 2,
         accent: "#7C3AED",

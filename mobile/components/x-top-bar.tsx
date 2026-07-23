@@ -84,7 +84,10 @@ export function XTopBar<Id extends string>({
 
         <View style={styles.actions}>
           <Pressable
-            onPress={() => router.push("/notifications" as never)}
+            onPress={() => {
+              haptic("selection");
+              router.push("/notifications" as never);
+            }}
             hitSlop={8}
             style={styles.iconBtn}
             accessibilityLabel="Notifications"

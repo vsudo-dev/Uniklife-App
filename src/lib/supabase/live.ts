@@ -25,6 +25,7 @@ import {
 import {
   applyRemote,
   applyRemoteFeedPromo,
+  applyRemoteMobileConfig,
   applySessionBusiness,
   applySessionProfile,
   clearSessionIdentity,
@@ -587,6 +588,7 @@ async function doRefetchAll(): Promise<boolean> {
       profiles,
       notices,
       promo,
+      mobileCfg,
     ] = await Promise.all([
       sb.from("businesses").select("*").order("created_at", { ascending: true }).limit(INITIAL_LIMITS.businesses),
       sb.from("products").select("*").is("deleted_at", null).order("created_at", { ascending: true }).limit(INITIAL_LIMITS.products),
@@ -651,6 +653,7 @@ async function doRefetchAll(): Promise<boolean> {
           })()
         : Promise.resolve({ data: [] as Row[], error: null }),
       sb.from("system_settings").select("value").eq("key", "feed_promo").maybeSingle(),
+      sb.from("system_settings").select("value").eq("key", "mobile_app").maybeSingle(),
     ]);
 
     // At least one core content table must load — otherwise schema isn't ready.
@@ -845,6 +848,7 @@ async function doRefetchAll(): Promise<boolean> {
     }
 
     if (promo.data?.value) applyRemoteFeedPromo((promo.data as Row).value);
+    if (mobileCfg.data?.value) applyRemoteMobileConfig((mobileCfg.data as Row).value);
 
     // Apply only successful slices so a posts error cannot wipe communities.
     const patch: Record<string, unknown> = {};

@@ -167,7 +167,30 @@ async function sendViaProvider(
         }
         return { ok: true, vendor };
       }
-      return { ok: false, error: `Email vendor ${vendor} send not wired yet — use Resend/SendGrid/Brevo`, vendor };
+      if (vendor === "mailersend") {
+        const res = await fetch("https://api.mailersend.com/v1/email", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+            "X-Requested-With": "XMLHttpRequest",
+          },
+          body: JSON.stringify({
+            from: { email: from || "no-reply@unikbiz.com", name: "Unikbiz" },
+            to: [{ email: to }],
+            subject: subject || "Your Unikbiz code",
+            text: bodyText,
+            html: bodyHtml || bodyText,
+          }),
+        });
+        // MailerSend returns 202 Accepted on success.
+        if (!res.ok) {
+          const t = await res.text().catch(() => "");
+          return { ok: false, error: `MailerSend ${res.status}: ${t.slice(0, 180)}`, vendor };
+        }
+        return { ok: true, vendor };
+      }
+      return { ok: false, error: `Email vendor ${vendor} send not wired yet — use Resend/SendGrid/Brevo/MailerSend`, vendor };
     }
 
     if (channel === "sms") {
@@ -522,13 +545,8 @@ Deno.serve(async (req) => {
     }
 
     if (verifiedCustom) {
-      // Create or find user and issue a magic session via admin generateLink / invite
+      // Create or find user and issue a real session via admin generateLink.
       if (channel === "email") {
-        // Ensure user exists
-        const { data: listed } = await db.auth.admin.listUsers({ page: 1, perPage: 1 });
-        // Use generateLink magiclink then exchange is complex on client;
-        // Prefer updating user and returning success for client to call signInWithOtp verify
-        // For custom OTP: create session with admin
         let userId: string | null = null;
         const { data: usersPage } = await db.auth.admin.listUsers({ page: 1, perPage: 200 });
         const found = usersPage?.users?.find((u) => u.email?.toLowerCase() === identity);
@@ -543,19 +561,44 @@ Deno.serve(async (req) => {
           }
           userId = created.user.id;
         }
-        // Generate magic link session tokens
+
+        // Mint a real session server-side: generate a magic-link token, then redeem
+        // it here so the client only needs setSession (no SMTP / second round-trip).
         const { data: linkData, error: lErr } = await db.auth.admin.generateLink({
           type: "magiclink",
           email: identity,
         });
-        if (lErr) return json({ ok: true, verified: true, user_id: userId, note: "verified — complete session on client" });
+        const hashedToken = linkData?.properties?.hashed_token;
+        if (!lErr && hashedToken) {
+          const { data: vData, error: vErr } = await db.auth.verifyOtp({
+            token_hash: hashedToken,
+            type: "email",
+          });
+          if (!vErr && vData.session) {
+            return json({
+              ok: true,
+              verified: true,
+              user_id: userId,
+              session: {
+                access_token: vData.session.access_token,
+                refresh_token: vData.session.refresh_token,
+              },
+            });
+          }
+          // Couldn't mint here — hand the client what it needs to finish.
+          return json({
+            ok: true,
+            verified: true,
+            user_id: userId,
+            email_otp: linkData?.properties?.email_otp,
+            hashed_token: hashedToken,
+          });
+        }
         return json({
           ok: true,
           verified: true,
           user_id: userId,
-          // hashed_token allows client verifyOtp type email
-          email_otp: linkData?.properties?.email_otp,
-          hashed_token: linkData?.properties?.hashed_token,
+          note: lErr?.message || "verified — complete session on client",
         });
       }
 

@@ -27,6 +27,10 @@ Deno.serve(async (req) => {
     review_id?: string;
     certificate_id?: string;
     reason?: string | null;
+    /** grant_plan */
+    plan_key?: string;
+    cycle?: string;
+    months?: number;
   };
   try {
     body = await req.json();
@@ -254,6 +258,294 @@ Deno.serve(async (req) => {
       counts[id] = (counts[id] ?? 0) + 1;
     }
     return json({ ok: true, counts });
+  }
+
+  /* ── User admin detail (users.read) ─────────────────────────────────────── */
+  const canReadUsers = async () =>
+    (await hasStaffPermission(user, "users.read")) ||
+    (await hasStaffPermission(user, "users.write")) ||
+    (await hasStaffPermission(user, "admin.access"));
+
+  if (action === "user_admin_view") {
+    if (!(await canReadUsers())) return json({ error: "Forbidden — users.read required" }, 403);
+    const uid = body.user_id?.trim();
+    if (!uid) return json({ error: "user_id required" }, 400);
+
+    const { data: prof } = await sb
+      .from("profiles")
+      .select("email, phone, name")
+      .eq("id", uid)
+      .maybeSingle();
+    const email = (prof?.email ?? "").toLowerCase();
+
+    // Subscription + active complimentary grant
+    const { data: sub } = await sb
+      .from("user_subscriptions")
+      .select("plan_key, cycle, status, source, current_period_end, coupon_code, updated_at")
+      .eq("user_id", uid)
+      .maybeSingle();
+    const { data: compRows } = await sb
+      .from("complimentary_memberships")
+      .select("plan_key, active, expires_at, reason, months, created_at, granted_by")
+      .eq("user_id", uid)
+      .eq("active", true)
+      .order("created_at", { ascending: false })
+      .limit(1);
+    const comp = (compRows ?? [])[0] ?? null;
+
+    // Businesses (to scope products)
+    const { data: bizRows } = await sb.from("businesses").select("id, name").eq("owner_id", uid);
+    const bizIds = (bizRows ?? []).map((b) => String((b as { id: string }).id));
+    const bizName = new Map(
+      (bizRows ?? []).map((b) => [String((b as { id: string }).id), String((b as { name: string }).name || "")]),
+    );
+
+    // Content lists (bounded)
+    const [{ data: posts }, { data: rfqs }] = await Promise.all([
+      sb
+        .from("posts")
+        .select("id, kind, text, like_count, comment_count, share_count, visibility, created_at, edited_at")
+        .eq("author_id", uid)
+        .order("created_at", { ascending: false })
+        .limit(50),
+      sb
+        .from("rfqs")
+        .select("id, title, category, city, budget, status, quote_count, closes_at, created_at")
+        .eq("buyer_id", uid)
+        .order("created_at", { ascending: false })
+        .limit(50),
+    ]);
+
+    let products: Record<string, unknown>[] = [];
+    if (bizIds.length) {
+      const { data: prods } = await sb
+        .from("products")
+        .select("id, slug, title, price, currency, city, active, created_at, business_id")
+        .in("business_id", bizIds)
+        .order("created_at", { ascending: false })
+        .limit(50);
+      products = (prods ?? []).map((p) => ({
+        ...(p as Record<string, unknown>),
+        business_name: bizName.get(String((p as { business_id: string }).business_id)) ?? "",
+      }));
+    }
+
+    // Payments — by user_id, fall back to email
+    const { data: paysByUser } = await sb
+      .from("payments")
+      .select("id, plan_key, cycle, amount_inr, discount_inr, status, gateway_vendor, method, coupon_code, created_at")
+      .eq("user_id", uid)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    let payments = paysByUser ?? [];
+    if (payments.length === 0 && email) {
+      const { data: paysByEmail } = await sb
+        .from("payments")
+        .select("id, plan_key, cycle, amount_inr, discount_inr, status, gateway_vendor, method, coupon_code, created_at")
+        .eq("email", email)
+        .order("created_at", { ascending: false })
+        .limit(50);
+      payments = paysByEmail ?? [];
+    }
+
+    // Devices / sessions
+    const { data: devices } = await sb
+      .from("user_devices")
+      .select("session_id, platform, device_name, os_name, os_version, client, app_version, last_seen, created_at")
+      .eq("user_id", uid)
+      .order("last_seen", { ascending: false })
+      .limit(50);
+
+    // Activity — this user as subject or actor
+    const { data: activity } = await sb
+      .from("audit_logs")
+      .select("id, actor_id, action, subject_type, subject_id, reason, meta, created_at")
+      .or(`subject_id.eq.${uid},actor_id.eq.${uid}`)
+      .order("created_at", { ascending: false })
+      .limit(60);
+
+    // Security posture
+    const { data: settings } = await sb
+      .from("user_settings")
+      .select("twofa_enabled, passkey_enabled")
+      .eq("user_id", uid)
+      .maybeSingle();
+    const { count: passkeyCount } = await sb
+      .from("user_passkeys")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", uid);
+    let lastSignInAt: string | null = null;
+    let emailConfirmed = false;
+    let phone: string | null = prof?.phone ? String(prof.phone) : null;
+    try {
+      const { data: au } = await sb.auth.admin.getUserById(uid);
+      lastSignInAt = au.user?.last_sign_in_at ?? null;
+      emailConfirmed = !!au.user?.email_confirmed_at;
+      phone = au.user?.phone || phone;
+    } catch {
+      /* auth admin optional */
+    }
+
+    // Counts (head-only)
+    const headCount = async (table: string, col: string, val: string) => {
+      const { count } = await sb.from(table).select("id", { count: "exact", head: true }).eq(col, val);
+      return count ?? 0;
+    };
+    const [postsCount, rfqsCount] = await Promise.all([
+      headCount("posts", "author_id", uid),
+      headCount("rfqs", "buyer_id", uid),
+    ]);
+    let productsCount = 0;
+    if (bizIds.length) {
+      const { count } = await sb
+        .from("products")
+        .select("id", { count: "exact", head: true })
+        .in("business_id", bizIds);
+      productsCount = count ?? 0;
+    }
+
+    return json({
+      ok: true,
+      subscription: sub
+        ? {
+            planKey: String((sub as Record<string, unknown>).plan_key ?? "free"),
+            cycle: String((sub as Record<string, unknown>).cycle ?? "monthly"),
+            status: String((sub as Record<string, unknown>).status ?? "active"),
+            source: String((sub as Record<string, unknown>).source ?? ""),
+            currentPeriodEnd: (sub as Record<string, unknown>).current_period_end
+              ? String((sub as Record<string, unknown>).current_period_end)
+              : null,
+            couponCode: (sub as Record<string, unknown>).coupon_code
+              ? String((sub as Record<string, unknown>).coupon_code)
+              : null,
+            updatedAt: (sub as Record<string, unknown>).updated_at
+              ? String((sub as Record<string, unknown>).updated_at)
+              : null,
+          }
+        : null,
+      comp: comp
+        ? {
+            planKey: String((comp as Record<string, unknown>).plan_key ?? ""),
+            active: (comp as Record<string, unknown>).active === true,
+            expiresAt: (comp as Record<string, unknown>).expires_at
+              ? String((comp as Record<string, unknown>).expires_at)
+              : null,
+            reason: String((comp as Record<string, unknown>).reason ?? ""),
+            months: Number((comp as Record<string, unknown>).months ?? 0),
+          }
+        : null,
+      security: {
+        twofaEnabled: (settings as Record<string, unknown> | null)?.twofa_enabled === true,
+        passkeyEnabled: (settings as Record<string, unknown> | null)?.passkey_enabled === true,
+        passkeyCount: passkeyCount ?? 0,
+        phone,
+        lastSignInAt,
+        emailConfirmed,
+      },
+      counts: {
+        posts: postsCount,
+        products: productsCount,
+        rfqs: rfqsCount,
+        payments: payments.length,
+        devices: (devices ?? []).length,
+      },
+      posts: posts ?? [],
+      products,
+      rfqs: rfqs ?? [],
+      payments,
+      devices: devices ?? [],
+      activity: activity ?? [],
+    });
+  }
+
+  /* ── Admin plan grant (billing.write) ───────────────────────────────────── */
+  if (action === "grant_plan") {
+    const can =
+      (await hasStaffPermission(user, "billing.write")) ||
+      (await hasStaffPermission(user, "users.write")) ||
+      (await hasStaffPermission(user, "admin.access"));
+    if (!can) return json({ error: "Forbidden — billing.write required" }, 403);
+
+    const uid = body.user_id?.trim();
+    const planKey = (body.plan_key ?? "").trim();
+    if (!uid || !planKey) return json({ error: "user_id and plan_key required" }, 400);
+
+    const { data: prof } = await sb.from("profiles").select("id, name, email").eq("id", uid).maybeSingle();
+    if (!prof) return json({ error: "User not found" }, 404);
+
+    // Free = revoke any grant and reset the subscription.
+    if (planKey === "free") {
+      await sb.from("complimentary_memberships").update({ active: false }).eq("user_id", uid).eq("active", true);
+      const { error } = await sb.from("user_subscriptions").upsert({
+        user_id: uid,
+        plan_key: "free",
+        cycle: "monthly",
+        status: "active",
+        source: "admin",
+        current_period_end: null,
+        updated_at: new Date().toISOString(),
+      });
+      if (error) return json({ error: error.message }, 400);
+      try {
+        await sb.from("audit_logs").insert({
+          actor_id: user.id,
+          action: "Plan Set to Free (admin)",
+          subject_type: "user",
+          subject_id: uid,
+          reason: body.reason ?? null,
+          meta: { plan_key: "free" },
+        });
+      } catch {
+        /* audit optional */
+      }
+      return json({ ok: true, plan_key: "free", cycle: "monthly", months: 0, current_period_end: null });
+    }
+
+    const cycle = body.cycle === "yearly" ? "yearly" : "monthly";
+    const months = Math.max(1, Math.min(120, Math.round(Number(body.months) || 12)));
+    const expires = new Date();
+    expires.setMonth(expires.getMonth() + months);
+    const expiresIso = expires.toISOString();
+
+    // Supersede prior grants, then record the new one.
+    await sb.from("complimentary_memberships").update({ active: false }).eq("user_id", uid).eq("active", true);
+    await sb.from("complimentary_memberships").insert({
+      name: String((prof as Record<string, unknown>).name ?? ""),
+      email: String((prof as Record<string, unknown>).email ?? "").toLowerCase(),
+      user_id: uid,
+      plan_key: planKey,
+      months,
+      reason: body.reason || "Granted by admin",
+      active: true,
+      expires_at: expiresIso,
+      granted_by: user.id,
+    });
+
+    const { error } = await sb.from("user_subscriptions").upsert({
+      user_id: uid,
+      plan_key: planKey,
+      cycle,
+      status: "comp",
+      source: "admin",
+      current_period_end: expiresIso,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) return json({ error: error.message }, 400);
+
+    try {
+      await sb.from("audit_logs").insert({
+        actor_id: user.id,
+        action: "Plan Granted (admin)",
+        subject_type: "user",
+        subject_id: uid,
+        reason: body.reason ?? null,
+        meta: { plan_key: planKey, cycle, months, expires_at: expiresIso },
+      });
+    } catch {
+      /* audit optional */
+    }
+
+    return json({ ok: true, plan_key: planKey, cycle, months, current_period_end: expiresIso });
   }
 
   return json({ error: `Unknown action: ${action}` }, 400);

@@ -28,7 +28,7 @@ export function ChatThread({ convId, messages, compact, className, autoFocusComp
       <div
         ref={scrollRef}
         className={cn(
-          "min-h-0 flex-1 space-y-2.5 overflow-y-auto scrollbar-thin",
+          "min-h-0 flex-1 space-y-2 overflow-y-auto scrollbar-thin",
           /* Soft wash — no busy multi-stop gradient chrome */
           compact
             ? "bg-bg/25 px-3 py-3"

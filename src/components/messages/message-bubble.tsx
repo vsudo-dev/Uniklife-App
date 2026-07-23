@@ -326,7 +326,7 @@ function MessageBubbleBody({ m, convId }: { m: ChatMessage; convId?: string }) {
       className={cn(
         "max-w-[min(100%,20.5rem)] px-3.5 py-2 text-[14.5px] leading-[1.45] tracking-[-0.011em]",
         mine ? "ub-msg-bubble-mine ml-auto" : "ub-msg-bubble-them",
-        isVoice && "py-2.5 pr-3",
+        isVoice && "min-w-[13.5rem] px-3 py-2.5",
         m.status === "failed" && mine && "ring-1 ring-danger/40",
       )}
     >
@@ -342,6 +342,7 @@ function MessageBubbleBody({ m, convId }: { m: ChatMessage; convId?: string }) {
       <span
         className={cn(
           "mt-1 flex items-center justify-end gap-1 text-[10px] tabular-nums",
+          isVoice && "mt-1.5",
           mine ? "text-white/65" : "text-ink-3",
           m.status === "failed" && "text-danger",
         )}

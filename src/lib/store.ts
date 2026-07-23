@@ -3879,6 +3879,16 @@ export function applyRemoteFeedPromo(value: unknown) {
   }));
 }
 
+/** Load the published mobile-app config from Supabase (called from live layer)
+ *  so the admin panel edits the live state instead of a blank draft. */
+export function applyRemoteMobileConfig(value: unknown) {
+  if (!value || typeof value !== "object") return;
+  set((s) => ({
+    ...s,
+    mobileConfig: mergeMobileConfig(s.mobileConfig, value as Partial<MobileConfig>),
+  }));
+}
+
 /** Persist draft locally and upsert to Supabase so the Expo app can pull it. */
 export async function publishMobileConfig(): Promise<boolean> {
   const next: MobileConfig = {

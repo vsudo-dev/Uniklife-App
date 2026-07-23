@@ -250,7 +250,7 @@ export function MobileConfigSection() {
       subtitle: "Describe the moment for mobile users.",
       imageUrl: "",
       ctaLabel: "Learn more",
-      ctaTab: "feed",
+      ctaTab: "home",
       enabled: true,
       order: maxOrder + 1,
       accent: "#2563EB",
@@ -310,7 +310,7 @@ export function MobileConfigSection() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Config version" value={`v${cfg.version}`} icon={Layers} tone="brand" />
         <Kpi label="Features on" value={`${activeCount}/${Object.keys(cfg.features).length}`} icon={ToggleLeft} tone="success" />
-        <Kpi label="Tabs enabled" value={`${screenCount}/4`} icon={Smartphone} tone="info" />
+        <Kpi label="Tabs enabled" value={`${screenCount}/5`} icon={Smartphone} tone="info" />
         <Kpi label="Assets set" value={String(assetCount)} icon={Images} tone="ai" />
       </div>
 
@@ -424,7 +424,7 @@ export function MobileConfigSection() {
                         <div className="h-16 rounded-xl border border-white/5 bg-white/5" />
                         <div className="h-16 rounded-xl border border-white/5 bg-white/5" />
                         <div className="mt-2 flex justify-between px-2">
-                          {(["Feed", "Market", "Alerts", "You"] as const).map((t) => (
+                          {(["Home", "Explore", "Messages", "You"] as const).map((t) => (
                             <span key={t} className="text-[9px] font-semibold text-zinc-500">{t}</span>
                           ))}
                         </div>
@@ -539,9 +539,9 @@ export function MobileConfigSection() {
                               <Field label="CTA label"><input className="input h-9 w-full" value={slide.ctaLabel} onChange={(e) => updateSlide(slide.id, { ctaLabel: e.target.value })} /></Field>
                               <Field label="CTA opens">
                                 <select className="input h-9 w-full" value={slide.ctaTab} onChange={(e) => updateSlide(slide.id, { ctaTab: e.target.value as MobileHeroSlide["ctaTab"] })}>
-                                  <option value="feed">Feed</option>
-                                  <option value="market">Market</option>
-                                  <option value="alerts">Alerts</option>
+                                  <option value="home">Home</option>
+                                  <option value="explore">Explore</option>
+                                  <option value="messages">Messages</option>
                                   <option value="profile">Profile</option>
                                   <option value="">None</option>
                                 </select>
@@ -709,10 +709,11 @@ export function MobileConfigSection() {
                     <div className="space-y-2">
                       {(
                         [
-                          { k: "feed" as const, label: "Feed", desc: "Home network stream" },
-                          { k: "market" as const, label: "Market", desc: "Marketplace grid" },
-                          { k: "alerts" as const, label: "Alerts", desc: "Notifications" },
-                          { k: "profile" as const, label: "You / Profile", desc: "Account & settings" },
+                          { k: "home" as const, label: "Home", desc: "Feed & network stream" },
+                          { k: "explore" as const, label: "Explore", desc: "Discover & marketplace" },
+                          { k: "create" as const, label: "Create", desc: "Central compose button" },
+                          { k: "messages" as const, label: "Messages", desc: "Chats & enquiries" },
+                          { k: "profile" as const, label: "Profile", desc: "Account & settings" },
                         ] as const
                       ).map((t) => (
                         <FeatureToggle

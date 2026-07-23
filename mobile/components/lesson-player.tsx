@@ -22,6 +22,7 @@ import {
   isPictureInPictureSupported,
   useVideoPlayer,
   VideoView,
+  type VideoPlayer,
 } from "expo-video";
 import { WebView } from "react-native-webview";
 import Animated, {
@@ -147,6 +148,39 @@ function CinemaShell(props: ShellProps) {
   // After landscape lock, the long edge is width
   const landscape = width > height;
 
+  // ── Persistent native player ────────────────────────────────────────────
+  // Created HERE (CinemaShell never unmounts) rather than inside NativeCinema,
+  // which moves between the inline stage and the fullscreen <Modal> and would
+  // otherwise remount — recreating the player and restarting from 0 on every
+  // small↔full toggle. With one persistent player, the VideoView simply
+  // re-attaches and playback continues seamlessly (PiP included).
+  const mediaSource = useMemo(
+    () => ({
+      uri: props.src,
+      metadata: {
+        title: props.title || "Unikbiz Learning",
+        artist: props.subtitle || "Unikbiz",
+        artwork: props.posterUrl,
+      },
+    }),
+    [props.src, props.title, props.subtitle, props.posterUrl],
+  );
+  const nativePlayer = useVideoPlayer(
+    props.mode === "native" ? mediaSource : null,
+    (p) => {
+      p.loop = false;
+      p.timeUpdateEventInterval = 0.25;
+      p.preservesPitch = true;
+      p.staysActiveInBackground = true;
+      p.showNowPlayingNotification = true;
+      p.audioMixingMode = "doNotMix";
+      if (props.mode === "native") {
+        if (props.startAt && props.startAt > 0) p.currentTime = props.startAt;
+        if (props.autoplay !== false) p.play();
+      }
+    },
+  );
+
   const openFullscreen = useCallback(() => {
     setFullscreen(true);
     void enterLandscapeFullscreen();
@@ -176,6 +210,7 @@ function CinemaShell(props: ShellProps) {
     props.mode === "native" ? (
       <NativeCinema
         {...props}
+        player={nativePlayer}
         fullscreen={fullscreen}
         onToggleFullscreen={fullscreen ? closeFullscreen : openFullscreen}
       />
@@ -224,46 +259,31 @@ function NativeCinema({
   src,
   title,
   subtitle,
-  posterUrl,
   nextTitle,
   onEnded,
   onNext,
   onProgress,
-  startAt = 0,
-  autoplay = true,
   fullscreen,
   onToggleFullscreen,
-}: ShellProps & { fullscreen: boolean; onToggleFullscreen: () => void }) {
+  player,
+  posterUrl,
+}: ShellProps & {
+  fullscreen: boolean;
+  onToggleFullscreen: () => void;
+  /** Owned by CinemaShell so it survives the inline↔fullscreen remount. */
+  player: VideoPlayer;
+}) {
   const insets = useSafeAreaInsets();
   const videoRef = useRef<VideoView>(null);
-  const mediaSource = useMemo(
-    () => ({
-      uri: src,
-      metadata: {
-        title: title || "Unikbiz Learning",
-        artist: subtitle || "Unikbiz",
-        artwork: posterUrl,
-      },
-    }),
-    [src, title, subtitle, posterUrl],
-  );
-  const player = useVideoPlayer(mediaSource, (p) => {
-    p.loop = false;
-    p.timeUpdateEventInterval = 0.25;
-    p.preservesPitch = true;
-    p.staysActiveInBackground = true;
-    p.showNowPlayingNotification = true;
-    p.audioMixingMode = "doNotMix";
-    if (startAt > 0) p.currentTime = startAt;
-    if (autoplay) p.play();
-  });
 
-  const [playing, setPlaying] = useState(true);
-  const [muted, setMuted] = useState(false);
-  const [time, setTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [rate, setRate] = useState(1);
-  const [buffering, setBuffering] = useState(true);
+  // Seed from the persistent player so a fullscreen remount resumes mid-video
+  // instead of flashing 0:00 / a spinner.
+  const [playing, setPlaying] = useState(() => player.playing);
+  const [muted, setMuted] = useState(() => player.muted);
+  const [time, setTime] = useState(() => player.currentTime || 0);
+  const [duration, setDuration] = useState(() => player.duration || 0);
+  const [rate, setRate] = useState(() => player.playbackRate || 1);
+  const [buffering, setBuffering] = useState(() => player.status === "loading");
   const [chromeOn, setChromeOn] = useState(true);
   const [speedOpen, setSpeedOpen] = useState(false);
   const [pipActive, setPipActive] = useState(false);
@@ -342,11 +362,10 @@ function NativeCinema({
   }, [player, scrubbing, onEnded, onProgress]);
 
   useEffect(() => {
-    // re-source handled by hook key via parent remount on url change
+    // A new lesson gives CinemaShell a fresh player (currentTime 0), so we don't
+    // zero time/duration here — that would also fire on the harmless fullscreen
+    // remount and flash 0:00. State is seeded from the player instead.
     setEnded(false);
-    setTime(0);
-    setDuration(0);
-    setBuffering(true);
     showChrome();
   }, [src]); // eslint-disable-line react-hooks/exhaustive-deps
 

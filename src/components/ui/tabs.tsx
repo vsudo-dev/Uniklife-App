@@ -22,10 +22,13 @@ export function Tabs({
   const [active, setActive] = useState(defaultId ?? items[0]?.id);
   return (
     <div className={className}>
+      {/* Wraps to multiple rows instead of a horizontal scroll rail — so
+          selecting a tab can never scroll the strip (no overflow container to
+          jump) and every tab, including the active one, stays visible. */}
       <div
         role="tablist"
         className={cn(
-          "scroll-rail -mx-1 flex gap-0.5 rounded-2xl bg-card-2/80 p-1",
+          "-mx-1 flex flex-wrap gap-0.5 rounded-2xl bg-card-2/80 p-1",
           "touch-manipulation",
         )}
       >

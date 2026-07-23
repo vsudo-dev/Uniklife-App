@@ -49,6 +49,7 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { useT } from "@/providers/locale-provider";
 import { useSession } from "@/providers/session-provider";
+import { useMobileConfig } from "@/providers/mobile-config-provider";
 import {
   liveSearch,
   SEARCH_GROUP_LABEL,
@@ -274,6 +275,7 @@ export default function Explore() {
   const insets = useSafeAreaInsets();
   const scrollY = useSharedValue(0);
   const headerH = glassHeaderHeight(insets.top);
+  const marketSearch = useMobileConfig().config.features.marketSearch;
   const [query, setQuery] = useState("");
 
   const { session } = useSession();
@@ -387,26 +389,28 @@ export default function Explore() {
             <DiscoveryOrb />
           </Animated.View>
 
-          <Animated.View
-            entering={FadeInDown.delay(60).duration(260)}
-            style={s.searchShell}
-          >
-            <Ionicons name="search" size={18} color={colors.muted} />
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder={t("Search people, businesses, products")}
-              placeholderTextColor={colors.muted3}
-              style={s.searchInput}
-              returnKeyType="search"
-              clearButtonMode="while-editing"
-            />
-            {query.length > 0 ? (
-              <Pressable onPress={() => setQuery("")} hitSlop={8}>
-                <Ionicons name="close-circle" size={18} color={colors.muted3} />
-              </Pressable>
-            ) : null}
-          </Animated.View>
+          {marketSearch ? (
+            <Animated.View
+              entering={FadeInDown.delay(60).duration(260)}
+              style={s.searchShell}
+            >
+              <Ionicons name="search" size={18} color={colors.muted} />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder={t("Search people, businesses, products")}
+                placeholderTextColor={colors.muted3}
+                style={s.searchInput}
+                returnKeyType="search"
+                clearButtonMode="while-editing"
+              />
+              {query.length > 0 ? (
+                <Pressable onPress={() => setQuery("")} hitSlop={8}>
+                  <Ionicons name="close-circle" size={18} color={colors.muted3} />
+                </Pressable>
+              ) : null}
+            </Animated.View>
+          ) : null}
         </LinearGradient>
 
         {/* ── Quick launch ─────────────────────────────────────── */}

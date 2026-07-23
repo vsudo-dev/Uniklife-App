@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Check, Minus, ShieldCheck, Sparkles, Star } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, Check, Minus, ShieldCheck, Sparkles, Star } from "lucide-react";
 import { Chip } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { CheckoutModal } from "@/components/billing/checkout-modal";
 import { dbPlanToUi, listPlans, persistPlanChange } from "@/lib/monetization";
 import { setBillingCycle, setPlan, toast, updatePlanPrice, useStore } from "@/lib/store";
-import { ADDONS, MATRIX, PLANS, planRank, priceFor, type Plan, type PlanId } from "@/lib/plans";
+import { ADDONS, MATRIX, PLANS, planRank, priceFor, recommendPlan, type Plan, type PlanId } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 
 export function PricingScreen() {
@@ -18,6 +18,33 @@ export function PricingScreen() {
   // Admin Monetization → subscription_plans is the live catalogue (no store price overlay).
   const plans = catalog;
   const [checkout, setCheckout] = useState<PlanId | null>(null);
+  const [showRec, setShowRec] = useState(false);
+
+  // Live, user-scoped behavioural signals — recompute the recommendation as the store changes.
+  const posts = useStore((s) => s.posts);
+  const conn = useStore((s) => s.conn);
+  const convOrder = useStore((s) => s.convOrder);
+  const enrolled = useStore((s) => s.enrolled);
+  const userBusiness = useStore((s) => s.userBusiness);
+  const myId = authUser?.id;
+
+  const rec = useMemo(
+    () =>
+      recommendPlan({
+        current,
+        // Catalogue size isn't tracked per-user here — messaging/quotes/scale drive the call instead.
+        catalogue: 0,
+        posts: myId ? posts.filter((p) => p.authorId === myId).length : 0,
+        connections: Object.values(conn).filter((c) => c === "connected").length,
+        conversations: convOrder.length,
+        // Quotations aren't tracked per-user in this store — omit as a personal signal.
+        rfqs: 0,
+        businesses: userBusiness?.name?.trim() ? 1 : 0,
+        enrolled: Object.values(enrolled).filter(Boolean).length,
+        exporter: !!userBusiness?.exporter,
+      }),
+    [current, posts, conn, convOrder, enrolled, userBusiness, myId],
+  );
 
   useEffect(() => {
     void listPlans(false).then(({ data }) => {
@@ -251,10 +278,49 @@ export function PricingScreen() {
       <div className="card flex flex-col items-center gap-2 bg-gradient-to-br from-brand/10 via-transparent to-ai/10 p-6 text-center">
         <Star className="size-5 text-gold" />
         <p className="text-sm font-bold">Not sure which plan fits?</p>
-        <p className="max-w-sm text-xs text-ink-3">Ask Unik AI — it recommends a plan from your business size, goals and usage.</p>
-        <button onClick={() => toast("Unik AI recommends: Professional — best ROI for your growth stage.", "ai")} className={btn("ai", "sm", "mt-1")}>
+        <p className="max-w-sm text-xs text-ink-3">Unik AI reads your real activity — messaging, connections, posts and business setup — to suggest the right plan.</p>
+        <button onClick={() => setShowRec(true)} className={btn("ai", "sm", "mt-1")}>
           <Sparkles className="size-3.5" /> Recommend a plan
         </button>
+
+        {showRec && (() => {
+          const plan = plans.find((p) => p.id === rec.planId) ?? plans[0];
+          const price = priceFor(plan, cycle);
+          const isUpgrade = planRank(plan.id) > planRank(current);
+          return (
+            <div className="mt-3 w-full max-w-md rounded-2xl border border-ai/30 bg-card p-4 text-left shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-ai">
+                  <Sparkles className="size-3.5" /> Unik AI · {rec.confidence} confidence
+                </span>
+                {rec.isCurrent && (
+                  <span className="rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-bold text-success">You're on it</span>
+                )}
+              </div>
+
+              <p className="mt-1.5 text-sm font-extrabold">
+                {rec.isCurrent ? `${plan.name} is the right fit` : `We recommend ${plan.name}`}
+                {price.amount !== null && price.amount > 0 && (
+                  <span className="ml-1.5 text-xs font-medium text-ink-3">₹{price.amount.toLocaleString("en-IN")}{price.per}</span>
+                )}
+              </p>
+
+              <ul className="mt-2 space-y-1.5">
+                {rec.reasons.map((r) => (
+                  <li key={r} className="flex gap-2 text-[12px] leading-snug text-ink-2">
+                    <Check className="mt-0.5 size-3.5 shrink-0 text-ai" /> {r}
+                  </li>
+                ))}
+              </ul>
+
+              {!rec.isCurrent && (
+                <button onClick={() => void choose(rec.planId)} className={btn(isUpgrade ? "primary" : "outline", "sm", "mt-3 w-full")}>
+                  {isUpgrade ? "Buy now" : "Switch to this plan"} <ArrowRight className="size-3.5" />
+                </button>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       <CheckoutModal open={checkout !== null} onClose={() => setCheckout(null)} planId={checkout} cycle={cycle} />

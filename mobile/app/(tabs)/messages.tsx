@@ -151,7 +151,11 @@ export default function Messages() {
                 return (
                   <Pressable
                     key={f.id}
-                    onPress={() => { haptic("selection"); setFilter(f.id); }}
+                    onPress={() => {
+                      if (filter === f.id) return;
+                      haptic("segment");
+                      setFilter(f.id);
+                    }}
                     style={[s.filterChip, on && s.filterChipOn]}
                   >
                     <Text style={[s.filterText, on && s.filterTextOn]}>
