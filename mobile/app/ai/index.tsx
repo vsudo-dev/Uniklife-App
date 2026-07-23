@@ -16,13 +16,20 @@ import {
   View,
 } from "react-native";
 import Animated, {
+  Easing,
+  FadeIn,
   FadeInDown,
   FadeInUp,
   useAnimatedScrollHandler,
+  useAnimatedStyle,
   useSharedValue,
+  withDelay,
+  withRepeat,
+  withTiming,
 } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
+import * as Clipboard from "expo-clipboard";
 import { Stack, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Sparkles from "reicon-react-native/icons/Sparkles";
@@ -46,7 +53,8 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useSession } from "@/providers/session-provider";
 import { useTheme } from "@/providers/theme-provider";
 import { useT } from "@/providers/locale-provider";
-import { toastInfo } from "@/lib/feedback";
+import { haptic } from "@/lib/haptics";
+import { toastInfo, toastSuccess } from "@/lib/feedback";
 
 type AccentKey =
   | "brand"
@@ -157,6 +165,41 @@ export default function UnikAiScreen() {
     setThinking(false);
     setInput("");
     scrollY.value = 0;
+  }
+
+  const bubbleToText = (m: AiMessage) =>
+    m.bullets?.length ? m.bullets.map((b) => `• ${b}`).join("\n") : m.text;
+
+  async function copyMessage(m: AiMessage) {
+    const text = bubbleToText(m);
+    if (!text.trim()) return;
+    await Clipboard.setStringAsync(text);
+    haptic("success");
+    toastSuccess("Copied");
+  }
+
+  /** Re-ask the last user prompt, replacing the trailing AI reply. */
+  async function regenerate() {
+    if (thinking) return;
+    let idx = messages.length - 1;
+    while (idx >= 0 && messages[idx].role !== "user") idx--;
+    if (idx < 0) return;
+    const prompt = messages[idx].text;
+    const upto = messages.slice(0, idx + 1);
+    setMessages(upto);
+    setThinking(true);
+    haptic("selection");
+    scrollEnd();
+    const history = upto.map((m) => ({
+      role: (m.role === "user" ? "user" : "assistant") as "user" | "assistant",
+      content: bubbleToText(m),
+    }));
+    const res = await askUnikAi({ prompt, userId: myId, history });
+    setThinking(false);
+    setMessages((m) => [...m, res.message]);
+    if (res.providerLabel) setProviderLabel(res.providerLabel);
+    setOffline(!!res.offline);
+    scrollEnd();
   }
 
   function onModule(m: AiModule) {
@@ -384,42 +427,54 @@ export default function UnikAiScreen() {
               ListFooterComponent={
                 thinking ? (
                   <Animated.View entering={FadeInUp} style={s.thinking}>
-                    <View style={s.thinkingDot} />
-                    <Text style={s.thinkingText}>Unik AI is thinking…</Text>
+                    <View style={s.aiHead}>
+                      <Ionicons name="sparkles" size={12} color={colors.ai} />
+                      <Text style={s.aiLabel}>Unik AI</Text>
+                    </View>
+                    <TypingDots color={colors.ai} />
                   </Animated.View>
                 ) : (
                   <View style={{ height: 8 }} />
                 )
               }
-              renderItem={({ item }) =>
+              renderItem={({ item, index }) =>
                 item.role === "user" ? (
                   <View style={s.userBubble}>
-                    <Text style={s.userText}>{item.text}</Text>
+                    <Text selectable style={s.userText}>{item.text}</Text>
                   </View>
                 ) : (
-                  <View style={s.aiBubble}>
-                    <View style={s.aiHead}>
-                      <Ionicons name="sparkles" size={12} color={colors.ai} />
-                      <Text style={s.aiLabel}>Unik AI</Text>
-                    </View>
-                    {item.bullets?.length ? (
-                      <View style={s.bulletList}>
-                        {item.bullets.map((b, i) => (
-                          <View key={i} style={s.bulletRow}>
-                            <Ionicons
-                              name="sparkles"
-                              size={12}
-                              color={colors.ai}
-                              style={{ marginTop: 3 }}
-                            />
-                            <Text style={s.bulletText}>{b}</Text>
-                          </View>
-                        ))}
+                  <Animated.View entering={FadeIn.duration(160)}>
+                    <View style={s.aiBubble}>
+                      <View style={s.aiHead}>
+                        <Ionicons name="sparkles" size={12} color={colors.ai} />
+                        <Text style={s.aiLabel}>Unik AI</Text>
                       </View>
-                    ) : (
-                      <Text style={s.aiText}>{item.text}</Text>
-                    )}
-                  </View>
+                      {item.bullets?.length ? (
+                        <View style={s.bulletList}>
+                          {item.bullets.map((b, i) => (
+                            <Text key={i} selectable style={s.bulletText}>
+                              {"•  "}
+                              {b}
+                            </Text>
+                          ))}
+                        </View>
+                      ) : (
+                        <Text selectable style={s.aiText}>{item.text}</Text>
+                      )}
+                    </View>
+                    <View style={s.aiActions}>
+                      <Pressable onPress={() => void copyMessage(item)} style={s.aiActionBtn} hitSlop={6}>
+                        <Ionicons name="copy-outline" size={13} color={colors.muted} />
+                        <Text style={s.aiActionText}>Copy</Text>
+                      </Pressable>
+                      {index === messages.length - 1 && !thinking ? (
+                        <Pressable onPress={() => void regenerate()} style={s.aiActionBtn} hitSlop={6}>
+                          <Ionicons name="refresh" size={13} color={colors.muted} />
+                          <Text style={s.aiActionText}>Regenerate</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  </Animated.View>
                 )
               }
             />
@@ -498,6 +553,35 @@ export default function UnikAiScreen() {
         }
       />
     </View>
+  );
+}
+
+function TypingDots({ color }: { color: string }) {
+  return (
+    <View style={{ flexDirection: "row", gap: 5, alignItems: "center", height: 14 }}>
+      {[0, 1, 2].map((i) => (
+        <TypingDot key={i} delay={i * 160} color={color} />
+      ))}
+    </View>
+  );
+}
+
+function TypingDot({ delay, color }: { delay: number; color: string }) {
+  const v = useSharedValue(0.3);
+  useEffect(() => {
+    v.value = withDelay(
+      delay,
+      withRepeat(withTiming(1, { duration: 480, easing: Easing.inOut(Easing.quad) }), -1, true),
+    );
+  }, [v, delay]);
+  const style = useAnimatedStyle(() => ({
+    opacity: v.value,
+    transform: [{ scale: 0.7 + v.value * 0.5 }],
+  }));
+  return (
+    <Animated.View
+      style={[{ width: 7, height: 7, borderRadius: 4, backgroundColor: color }, style]}
+    />
   );
 }
 
@@ -769,42 +853,52 @@ const useStyles = createThemedStyles((c) => ({
     color: c.text,
     lineHeight: 20,
   },
-  bulletList: { gap: 8 },
+  bulletList: { gap: 9 },
   bulletRow: {
     flexDirection: "row" as const,
-    gap: 8,
+    gap: 9,
     alignItems: "flex-start" as const,
   },
+  bulletDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: c.ai,
+    marginTop: 7,
+  },
   bulletText: {
-    flex: 1,
     fontSize: 13.5,
     fontWeight: "500" as const,
     color: c.text,
-    lineHeight: 19,
+    lineHeight: 20,
   },
-  thinking: {
+  aiActions: {
+    flexDirection: "row" as const,
+    gap: 6,
+    marginTop: 6,
+    marginLeft: 4,
+  },
+  aiActionBtn: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 10,
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: c.card2,
+  },
+  aiActionText: { fontSize: 11.5, fontWeight: "700" as const, color: c.muted },
+  thinking: {
     alignSelf: "flex-start" as const,
+    gap: 8,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    borderRadius: 16,
+    borderRadius: 18,
+    borderBottomLeftRadius: 6,
     backgroundColor: c.softPurple,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.ai + "33",
     marginTop: 4,
-  },
-  thinkingDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: c.ai,
-  },
-  thinkingText: {
-    fontSize: 13,
-    fontWeight: "700" as const,
-    color: c.ai,
   },
 
   composer: {

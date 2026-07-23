@@ -61,22 +61,6 @@ export const AuthField = forwardRef<TextInput, Props>(function AuthField(
     <View style={styles.wrap}>
       <View style={styles.labelRow}>
         <Text style={styles.label}>{label}</Text>
-        {isPassword ? (
-          <Pressable
-            onPress={toggleShow}
-            hitSlop={8}
-            style={styles.showToggle}
-            accessibilityRole="button"
-            accessibilityLabel={show ? "Hide password" : "Show password"}
-          >
-            <Ionicons
-              name={show ? "eye-off-outline" : "eye-outline"}
-              size={16}
-              color={colors.blue}
-            />
-            <Text style={styles.showToggleText}>{show ? "Hide" : "Show"}</Text>
-          </Pressable>
-        ) : null}
       </View>
 
       <Animated.View style={[styles.box, focused && styles.boxFocus, boxMotion]}>
@@ -153,18 +137,6 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: 12,
     fontWeight: "800",
     letterSpacing: 0.2,
-  },
-  showToggle: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingVertical: 2,
-    paddingHorizontal: 4,
-  },
-  showToggleText: {
-    color: colors.blue,
-    fontSize: 12,
-    fontWeight: "800",
   },
   box: {
     minHeight: 54,

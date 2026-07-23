@@ -19,7 +19,10 @@ import { Ionicons } from "@expo/vector-icons";
 import Animated, {
   Extrapolation,
   interpolate,
+  useAnimatedReaction,
   useAnimatedStyle,
+  useSharedValue,
+  withTiming,
   type SharedValue,
 } from "react-native-reanimated";
 import { GlassSurface } from "@/components/glass-surface";
@@ -65,6 +68,24 @@ export function GlassHeader<Id extends string>({
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
   const topPad = Math.max(insets.top, 0);
+  // Full sticky height — how far the bar slides up when hidden.
+  const fullHeight = topPad + GLASS_HEADER_ROW + (tabs ? GLASS_TABS_HEIGHT : 0);
+
+  // Hide the whole bar on scroll-down, reveal on any scroll-up (like Home).
+  const hidden = useSharedValue(0);
+  useAnimatedReaction(
+    () => (scrollY ? scrollY.value : 0),
+    (y, prev) => {
+      if (prev == null) return;
+      const dy = y - prev;
+      if (y > 60 && dy > 3) hidden.value = 1;
+      else if (dy < -3 || y <= 60) hidden.value = 0;
+    },
+    [scrollY],
+  );
+  const slideStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: withTiming(hidden.value ? -fullHeight : 0, { duration: 220 }) }],
+  }));
 
   // Subtitle dissolves into the title as content rises behind the glass.
   const subStyle = useAnimatedStyle(() => {
@@ -76,7 +97,7 @@ export function GlassHeader<Id extends string>({
   }, [scrollY]);
 
   return (
-    <GlassSurface scrollY={scrollY}>
+    <GlassSurface scrollY={scrollY} style={slideStyle}>
       <View style={[styles.row, { paddingTop: topPad }]}>
         {back ? (
           <Pressable

@@ -16,6 +16,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import {
@@ -1177,6 +1178,10 @@ function Bubble({
 }) {
   const { colors } = useTheme();
   const s = useStyles();
+  const { width } = useWindowDimensions();
+  // Numeric cap (not a %) — a percentage maxWidth inside the animated wrapper
+  // collapses the bubble to one word per line on some devices.
+  const bubbleMax = Math.round(width * 0.78);
   const mine = m.from === "me";
   const pressed = useSharedValue(1);
   const swipeRef = useRef<Swipeable | null>(null);
@@ -1199,6 +1204,7 @@ function Bubble({
         <View
           style={[
             s.bubble,
+            { maxWidth: bubbleMax },
             mine ? s.bubbleMine : s.bubbleThem,
             s.tombstoneBubble,
             {
@@ -1361,6 +1367,7 @@ function Bubble({
         }}
         style={[
           s.bubble,
+          { maxWidth: bubbleMax },
           mine ? s.bubbleMine : s.bubbleThem,
           corner,
           m.status === "failed" && s.bubbleFailed,

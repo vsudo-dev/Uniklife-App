@@ -77,6 +77,13 @@ import {
   type UserSettings,
 } from "@/lib/user-settings";
 import { fetchMyProfile } from "@/lib/profiles";
+import {
+  checkForUpdate,
+  getCurrentVersion,
+  type AndroidRelease,
+  type CurrentVersion,
+} from "@/lib/app-update";
+import { UpdateSheet } from "@/components/update-sheet";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
@@ -476,6 +483,66 @@ export default function SettingsScreen() {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
+   APP UPDATES (in-app APK — Android)
+═══════════════════════════════════════════════════════════════════════ */
+
+function AppUpdateGroup() {
+  const t = useT();
+  const [current] = useState<CurrentVersion>(() => getCurrentVersion());
+  const [status, setStatus] = useState<string>("");
+  const [checking, setChecking] = useState(false);
+  const [release, setRelease] = useState<AndroidRelease | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+
+  async function check() {
+    setChecking(true);
+    setStatus("Checking…");
+    const res = await checkForUpdate();
+    setChecking(false);
+    if (res.status === "available") {
+      setRelease(res.release);
+      setStatus(`v${res.release.versionName} ready`);
+      setSheetOpen(true);
+    } else if (res.status === "current") {
+      setStatus("Up to date");
+      toastSuccess("You're on the latest version", `v${current.versionName}`);
+    } else if (res.status === "unsupported") {
+      setStatus("Use the App Store");
+      toastWarn("Updates are managed by the store on this platform");
+    } else {
+      setStatus("Check failed");
+      toastError("Could not check for updates", res.error);
+    }
+  }
+
+  return (
+    <SettingsGroup title={t("App")} hint="In-app updates" accent="brand">
+      <SettingsInfoRow
+        icon="phone-portrait-outline"
+        label={t("Version")}
+        value={`v${current.versionName} (${current.versionCode})`}
+        accent="brand"
+      />
+      <SettingsNavRow
+        icon="cloud-download-outline"
+        label={t("Check for updates")}
+        description={checking ? "Checking…" : "Download the latest Unikbiz build"}
+        value={status || undefined}
+        accent="brand"
+        onPress={checking ? undefined : () => void check()}
+        last
+      />
+      <UpdateSheet
+        visible={sheetOpen}
+        release={release}
+        current={current}
+        onClose={() => setSheetOpen(false)}
+      />
+    </SettingsGroup>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
    GENERAL
 ═══════════════════════════════════════════════════════════════════════ */
 
@@ -623,6 +690,8 @@ function GeneralPanel({
           last
         />
       </SettingsGroup>
+
+      <AppUpdateGroup />
 
       <SettingsGroup title={t("About & legal")} accent="muted">
         <SettingsNavRow

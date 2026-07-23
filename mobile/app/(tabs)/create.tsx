@@ -109,7 +109,7 @@ export default function Create() {
   // it stays compact so that content sits right under the text (not pushed off
   // the bottom). The content-aware value is derived in the render (needs state).
   const fullBodyHeight = Math.max(160, winH - headerH - insets.bottom - 210);
-  const { session } = useSession();
+  const { session, me } = useSession();
   const params = useLocalSearchParams<{ kind?: string; media?: string }>();
   const displayName =
     (session?.user?.user_metadata?.name as string | undefined) ||
@@ -713,7 +713,7 @@ export default function Create() {
           {/* Thread row — avatar | content (X) */}
           <View style={styles.thread}>
             <View style={styles.threadRail}>
-              <Avatar name={displayName} size={42} />
+              <Avatar name={displayName} uri={me?.avatarUrl} size={42} />
               <View style={styles.threadLine} />
             </View>
 

@@ -385,6 +385,8 @@ export async function updateMyBusiness(
     address: string;
     published: boolean;
     gst: boolean;
+    logoUrl: string;
+    coverUrl: string;
   }>,
 ): Promise<{ error?: string }> {
   if (!supabase) return { error: "Cloud is offline" };
@@ -402,6 +404,8 @@ export async function updateMyBusiness(
   if (patch.address != null) body.address = patch.address.trim() || null;
   if (patch.published != null) body.published = patch.published;
   if (patch.gst != null) body.gst = patch.gst;
+  if (patch.logoUrl != null) body.logo_url = patch.logoUrl || null;
+  if (patch.coverUrl != null) body.cover_url = patch.coverUrl || null;
 
   const { error } = await supabase.from("businesses").update(body).eq("id", businessId);
   return error ? { error: error.message } : {};

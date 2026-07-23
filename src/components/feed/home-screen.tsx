@@ -19,6 +19,7 @@ import { ProductCard } from "@/components/market/market-cards";
 import { PersonCard } from "@/components/people/person-card";
 import type { Product } from "@/lib/mock";
 import { needsPersonalization } from "@/lib/onboarding";
+import { rankForYou, rankTrending } from "@/lib/feed-rank";
 import { openComposer, useStore, type FeedPost } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -30,8 +31,6 @@ const TABS = [
   { id: "saved", label: "Saved" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
-
-const engagement = (p: FeedPost) => p.likes + p.comments + p.commentList.length + p.shares;
 
 export function HomeScreen() {
   const posts = useStore((s) => s.posts);
@@ -76,33 +75,31 @@ export function HomeScreen() {
     }
   }
 
-  const connected = new Set(
-    Object.entries(conn)
-      .filter(([, v]) => v === "connected")
-      .map(([n]) => n),
+  const connected = useMemo(
+    () =>
+      new Set(
+        Object.entries(conn)
+          .filter(([, v]) => v === "connected")
+          .map(([n]) => n),
+      ),
+    [conn],
   );
 
-  // Soft boost: posts whose text/industry tags match profile company industry keywords
+  // For You — a genuine personalized blend (recency + diminishing engagement +
+  // affinity + relevance), never a fallback to raw order or pure engagement.
   const forYou = useMemo(() => {
-    const keys = [profile.company, profile.role, profile.city, profile.headline]
+    const keywords = [profile.company, profile.role, profile.city, profile.headline]
       .filter(Boolean)
       .join(" ")
       .toLowerCase()
       .split(/[^a-z0-9]+/)
       .filter((w) => w.length > 3);
-    if (!keys.length) return posts;
-    return [...posts].sort((a, b) => {
-      const score = (p: FeedPost) => {
-        const hay = `${p.text} ${p.author.company || ""} ${p.author.city || ""}`.toLowerCase();
-        return keys.reduce((n, k) => n + (hay.includes(k) ? 1 : 0), 0);
-      };
-      return score(b) - score(a) || engagement(b) - engagement(a);
-    });
-  }, [posts, profile.company, profile.role, profile.city, profile.headline]);
+    return rankForYou(posts, { connectedNames: connected, keywords });
+  }, [posts, connected, profile.company, profile.role, profile.city, profile.headline]);
 
   let shown = tab === "foryou" ? forYou : posts;
   if (tab === "following") shown = posts.filter((p) => connected.has(p.author.name));
-  else if (tab === "trending") shown = [...posts].sort((a, b) => engagement(b) - engagement(a));
+  else if (tab === "trending") shown = rankTrending(posts);
   else if (tab === "saved") shown = posts.filter((p) => p.saved);
 
   const savedCount = posts.filter((p) => p.saved).length;

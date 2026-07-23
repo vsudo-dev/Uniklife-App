@@ -23,8 +23,6 @@ import {
 import Animated, {
   FadeInDown,
   FadeOutUp,
-  SlideInDown,
-  SlideOutDown,
 } from "react-native-reanimated";
 import { BlurView } from "expo-blur";
 import { Ionicons } from "@expo/vector-icons";
@@ -242,7 +240,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       <Modal
         visible={!!confirmState}
         transparent
-        animationType="fade"
+        animationType="slide"
         statusBarTranslucent
         onRequestClose={() => closeConfirm(false)}
       >
@@ -251,11 +249,8 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
             style={StyleSheet.absoluteFill}
             onPress={() => closeConfirm(false)}
           />
-          <View style={s.backdropFill} pointerEvents="none" />
           {confirmState ? (
-            <Animated.View
-              entering={SlideInDown.springify().damping(20).stiffness(200)}
-              exiting={SlideOutDown.duration(160)}
+            <View
               style={[
                 s.sheet,
                 { paddingBottom: Math.max(insets.bottom, 16) + 8 },
@@ -318,7 +313,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                   </Text>
                 </Pressable>
               </View>
-            </Animated.View>
+            </View>
           ) : null}
         </View>
       </Modal>
@@ -442,9 +437,6 @@ const useStyles = createThemedStyles((c) => ({
   sheetRoot: {
     flex: 1,
     justifyContent: "flex-end" as const,
-  },
-  backdropFill: {
-    ...StyleSheet.absoluteFill,
     backgroundColor: "rgba(0,0,0,0.45)",
   },
   backdropCenter: {

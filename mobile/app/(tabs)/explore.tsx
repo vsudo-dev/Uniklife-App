@@ -5,6 +5,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { shadow } from "@/lib/shadow";
 import {
+  ActivityIndicator,
+  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -46,6 +48,15 @@ import { SwipeTabPager } from "@/components/swipe-tab-pager";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { useT } from "@/providers/locale-provider";
+import { useSession } from "@/providers/session-provider";
+import {
+  liveSearch,
+  SEARCH_GROUP_LABEL,
+  SEARCH_GROUP_ORDER,
+  SEARCH_KIND_ICON,
+  type SearchHit,
+  type SearchResults,
+} from "@/lib/search";
 
 type Accent = "brand" | "market" | "community" | "events" | "learn" | "ai" | "gold";
 
@@ -265,11 +276,40 @@ export default function Explore() {
   const headerH = glassHeaderHeight(insets.top);
   const [query, setQuery] = useState("");
 
+  const { session } = useSession();
+  const selfId = session?.user?.id ?? null;
+  const [results, setResults] = useState<SearchResults | null>(null);
+  const [searchLoading, setSearchLoading] = useState(false);
+
   const onScroll = useAnimatedScrollHandler({
     onScroll: (e) => {
       scrollY.value = e.contentOffset.y;
     },
   });
+
+  // Debounced universal live search — people, businesses, products, RFQs,
+  // communities, events and learning, scoped to what RLS allows.
+  useEffect(() => {
+    const term = query.trim();
+    if (term.length < 2) {
+      setResults(null);
+      setSearchLoading(false);
+      return;
+    }
+    setSearchLoading(true);
+    let alive = true;
+    const handle = setTimeout(() => {
+      void liveSearch(term, { selfId, limitPerKind: 8 }).then((r) => {
+        if (!alive) return;
+        setResults(r);
+        setSearchLoading(false);
+      });
+    }, 260);
+    return () => {
+      alive = false;
+      clearTimeout(handle);
+    };
+  }, [query, selfId]);
 
   const localized = useMemo(
     () =>
@@ -469,38 +509,13 @@ export default function Explore() {
 
         {/* ── Search results / grouped list ────────────────────── */}
         {searching ? (
-          <View style={s.section}>
-            <View style={s.sectionHead}>
-              <Text style={s.sectionTitle}>
-                {filtered.length} result{filtered.length === 1 ? "" : "s"}
-              </Text>
-              <Text style={s.sectionSub}>Matching “{query.trim()}”</Text>
-            </View>
-            {filtered.length === 0 ? (
-              <View style={s.empty}>
-                <View style={s.emptyIcon}>
-                  <Ionicons name="search-outline" size={26} color={colors.muted3} />
-                </View>
-                <Text style={s.emptyTitle}>{t("No matches")}</Text>
-                <Text style={s.emptyCopy}>
-                  Try marketplace, communities, events or learning.
-                </Text>
-                <Pressable style={s.emptyBtn} onPress={() => setQuery("")}>
-                  <Text style={s.emptyBtnText}>{t("Clear search")}</Text>
-                </Pressable>
-              </View>
-            ) : (
-              <View style={s.listCard}>
-                {filtered.map((d, i) => (
-                  <DestRow
-                    key={d.id}
-                    dest={d}
-                    last={i === filtered.length - 1}
-                  />
-                ))}
-              </View>
-            )}
-          </View>
+          <SearchResultsView
+            query={query.trim()}
+            results={results}
+            loading={searchLoading}
+            jumpTo={filtered}
+            onClear={() => setQuery("")}
+          />
         ) : (
           byGroup.map((g, gi) => (
             <View key={g.id} style={s.section}>
@@ -584,6 +599,140 @@ function DestRow({
           <Text style={s.rowHint} numberOfLines={2}>
             {dest.hint}
           </Text>
+        </View>
+        <View style={[s.rowChevron, { backgroundColor: colors.card2 }]}>
+          <Ionicons name="arrow-forward" size={13} color={colors.muted} />
+        </View>
+      </View>
+    </SpringPress>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   UNIVERSAL SEARCH RESULTS — live people / businesses / products / RFQs /
+   communities / events / learning, grouped and tappable (web parity).
+═══════════════════════════════════════════════════════════════════════ */
+
+function SearchResultsView({
+  query,
+  results,
+  loading,
+  jumpTo,
+  onClear,
+}: {
+  query: string;
+  results: SearchResults | null;
+  loading: boolean;
+  jumpTo: Destination[];
+  onClear: () => void;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const t = useT();
+
+  const groups = SEARCH_GROUP_ORDER.map((kind) => ({
+    kind,
+    label: SEARCH_GROUP_LABEL[kind],
+    items: results?.byKind[kind] ?? [],
+  })).filter((g) => g.items.length > 0);
+
+  const total = results?.hits.length ?? 0;
+  const showEmpty = !loading && !!results && total === 0;
+
+  return (
+    <>
+      {/* Quick app-area jumps (e.g. typing "market" → Marketplace) */}
+      {jumpTo.length > 0 && jumpTo.length < DESTINATIONS.length ? (
+        <View style={s.section}>
+          <View style={s.sectionHead}>
+            <Text style={s.sectionTitle}>{t("Go to")}</Text>
+          </View>
+          <View style={s.listCard}>
+            {jumpTo.slice(0, 3).map((d, i) => (
+              <DestRow key={d.id} dest={d} last={i === Math.min(2, jumpTo.length - 1)} />
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      <View style={s.section}>
+        <View style={s.sectionHead}>
+          <Text style={s.sectionTitle}>
+            {loading && total === 0
+              ? t("Searching…")
+              : `${total} result${total === 1 ? "" : "s"}`}
+          </Text>
+          <Text style={s.sectionSub}>
+            {t("Matching")} “{query}”
+          </Text>
+        </View>
+
+        {loading && total === 0 ? (
+          <View style={s.searchLoading}>
+            <ActivityIndicator color={colors.blue} />
+            <Text style={s.searchLoadingText}>{t("Searching the Unikbiz network…")}</Text>
+          </View>
+        ) : showEmpty ? (
+          <View style={s.empty}>
+            <View style={s.emptyIcon}>
+              <Ionicons name="search-outline" size={26} color={colors.muted3} />
+            </View>
+            <Text style={s.emptyTitle}>{t("No matches")}</Text>
+            <Text style={s.emptyCopy}>
+              Try a name, business, product, community, event or course.
+            </Text>
+            <Pressable style={s.emptyBtn} onPress={onClear}>
+              <Text style={s.emptyBtnText}>{t("Clear search")}</Text>
+            </Pressable>
+          </View>
+        ) : (
+          groups.map((g) => (
+            <View key={g.kind} style={s.searchGroup}>
+              <Text style={s.searchGroupLabel}>{t(g.label)}</Text>
+              <View style={s.listCard}>
+                {g.items.map((hit, i) => (
+                  <SearchHitRow key={hit.kind + hit.id} hit={hit} last={i === g.items.length - 1} />
+                ))}
+              </View>
+            </View>
+          ))
+        )}
+      </View>
+    </>
+  );
+}
+
+function SearchHitRow({ hit, last }: { hit: SearchHit; last?: boolean }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  return (
+    <SpringPress
+      onPress={() => router.push(hit.href as never)}
+      scaleTo={0.985}
+      style={s.rowPress}
+      accessibilityLabel={hit.title}
+    >
+      <View style={[s.row, !last && s.rowBorder]}>
+        {hit.imageUrl ? (
+          <Image source={{ uri: hit.imageUrl }} style={s.hitAvatar} />
+        ) : (
+          <View style={[s.hitIcon, { backgroundColor: colors.card2 }]}>
+            <Ionicons
+              name={SEARCH_KIND_ICON[hit.kind] as keyof typeof Ionicons.glyphMap}
+              size={19}
+              color={colors.blue}
+            />
+          </View>
+        )}
+        <View style={s.rowBody}>
+          <Text style={s.rowTitle} numberOfLines={1}>
+            {hit.title}
+          </Text>
+          {hit.subtitle ? (
+            <Text style={s.rowHint} numberOfLines={1}>
+              {hit.subtitle}
+            </Text>
+          ) : null}
         </View>
         <View style={[s.rowChevron, { backgroundColor: colors.card2 }]}>
           <Ionicons name="arrow-forward" size={13} color={colors.muted} />
@@ -797,6 +946,39 @@ const useStyles = createThemedStyles((c) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
     overflow: "hidden" as const,
+  },
+  searchGroup: { marginBottom: 14 },
+  searchGroupLabel: {
+    fontSize: 11,
+    fontWeight: "800" as const,
+    letterSpacing: 0.4,
+    color: c.muted3,
+    textTransform: "uppercase" as const,
+    marginBottom: 7,
+    marginLeft: 4,
+  },
+  searchLoading: {
+    alignItems: "center" as const,
+    paddingVertical: 34,
+    gap: 10,
+  },
+  searchLoadingText: {
+    fontSize: 12.5,
+    fontWeight: "600" as const,
+    color: c.muted,
+  },
+  hitAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: c.card2,
+  },
+  hitIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
   },
   rowPress: { width: "100%" },
   row: {

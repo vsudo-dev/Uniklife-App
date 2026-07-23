@@ -5,12 +5,12 @@ import {
   KeyboardAvoidingView,
   Modal,
   Pressable,
-  Share,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -23,14 +23,18 @@ import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { Avatar } from "@/components/avatar";
+import { EditPostSheet } from "@/components/edit-post-sheet";
 import { EnquirySheet } from "@/components/enquiry-sheet";
 import { PostMediaCarousel } from "@/components/post-media";
+import { LinkEmbed } from "@/components/link-embed";
+import { VideoReelFeed } from "@/components/video-reel-feed";
 import { PostTranslate } from "@/components/post-translate";
 import { PostPoll } from "@/components/post-poll";
 import { QuoteSheet } from "@/components/quote-sheet";
 import { ReactGlyph, reactionColor } from "@/components/reaction-icons";
 import { ReactionSummary } from "@/components/reaction-summary";
 import { ReportSheet } from "@/components/report-sheet";
+import { ShareChoiceSheet } from "@/components/share-choice-sheet";
 import { deletePostRemote, relTime, setPostReaction } from "@/lib/feed";
 import { supabase } from "@/lib/supabase";
 import { isRealId } from "@/lib/rfq";
@@ -126,7 +130,13 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
   const [picker, setPicker] = useState(false);
   const [poll, setPoll] = useState<Poll | undefined>(post.poll);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [liveText, setLiveText] = useState(post.text);
+  const [editedAt, setEditedAt] = useState<string | null>(post.edited_at ?? null);
   const [reportOpen, setReportOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [reelOpen, setReelOpen] = useState(false);
+  const insets = useSafeAreaInsets();
   const [commentOpen, setCommentOpen] = useState(false);
   const [commentDraft, setCommentDraft] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -148,6 +158,8 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
     setReactors(post.reactors ?? []);
     setComments(post.comment_count ?? 0);
     setRfqResponses(post.rfq?.responses ?? 0);
+    setLiveText(post.text);
+    setEditedAt(post.edited_at ?? null);
   }, [
     post.id,
     post.poll,
@@ -157,6 +169,8 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
     post.reaction_counts,
     post.reactors,
     post.rfq?.responses,
+    post.text,
+    post.edited_at,
   ]);
 
   useEffect(() => {
@@ -174,7 +188,7 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
   const product = post.product;
   const kind = poll ? "poll" : product && post.kind === "update" ? "product" : post.kind;
   const kindMeta = kind && kind !== "update" ? kindMetaFor(kind, colors) : null;
-  const rawBody = (post.text || "").trim();
+  const rawBody = (liveText || "").trim();
   const body = rfq
     ? cleanRfqBody(rawBody)
     : product
@@ -271,17 +285,9 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
     onDeleted?.(post.id);
   }
 
-  async function sharePost() {
-    try {
-      await Share.share({
-        message: body
-          ? `${author.name} on Unikbiz:\n${body.slice(0, 280)}`
-          : `Post by ${author.name} on Unikbiz`,
-      });
-    } catch {
-      /* cancelled */
-    }
-  }
+  const shareText = body
+    ? `${author.name} on Unikbiz:\n${body.slice(0, 280)}`
+    : `Post by ${author.name} on Unikbiz`;
 
   async function onSave() {
     const next = await toggleSavedPost(post.id);
@@ -336,6 +342,12 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
             ) : null}
             <Text style={styles.dot}>·</Text>
             <Text style={styles.time}>{relTime(post.created_at)}</Text>
+            {editedAt ? (
+              <>
+                <Text style={styles.dot}>·</Text>
+                <Text style={styles.time}>Edited</Text>
+              </>
+            ) : null}
           </View>
           {[author.role, author.company, author.city].filter(Boolean).length ? (
             <Text style={styles.meta} numberOfLines={1}>
@@ -517,32 +529,43 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
       )}
 
       {hasMedia && !product ? (
-        <View style={isFeed ? styles.mediaBleed : styles.mediaInset}>
-          {/* Media is inset (mediaBleed margins) so it never touches the screen
-              edges — not full-bleed. */}
-          <PostMediaCarousel
-            items={post.media}
-            fullBleed={false}
-            active={mediaActive}
-            viewerOverlay={
-              <ViewerActionBar
-                reaction={reaction}
-                reactionTotal={reactionTotal}
-                comments={comments}
-                shareCount={post.share_count}
-                saved={saved}
-                authorName={author.name}
-                avatarUrl={author.avatar_url}
-                caption={body}
-                onReact={(k) => void applyReaction(k)}
-                onComment={() => setCommentOpen(true)}
-                onShare={() => void sharePost()}
-                onSave={() => void onSave()}
+        (() => {
+          // Video posts bleed to the screen edges (Instagram-reel look); image
+          // posts stay inside the card with rounded corners.
+          const isVideoPost = post.media.some((m) => m.kind === "video");
+          const reel = isVideoPost && isFeed;
+          return (
+            <View style={reel ? styles.mediaVideoReel : isFeed ? styles.mediaBleed : styles.mediaInset}>
+              <PostMediaCarousel
+                items={post.media}
+                fullBleed={reel}
+                active={mediaActive}
+                onReport={() => setReportOpen(true)}
+                onOpenVideo={() => setReelOpen(true)}
+                viewerOverlay={
+                  <ViewerActionBar
+                    reaction={reaction}
+                    reactionTotal={reactionTotal}
+                    comments={comments}
+                    shareCount={post.share_count}
+                    saved={saved}
+                    authorName={author.name}
+                    avatarUrl={author.avatar_url}
+                    caption={body}
+                    onReact={(k) => void applyReaction(k)}
+                    onComment={() => setCommentOpen(true)}
+                    onShare={() => setShareOpen(true)}
+                    onSave={() => void onSave()}
+                  />
+                }
               />
-            }
-          />
-        </View>
+            </View>
+          );
+        })()
       ) : null}
+
+      {/* Rich link embed — YouTube player / link card (Instagram-style) */}
+      {!hasMedia && !product && !rfq && !poll ? <LinkEmbed text={body} /> : null}
 
       {/* Who reacted — stacked chips (web ReactionSummary), tappable */}
       {hasEngagement ? (
@@ -650,7 +673,7 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
 
         <Pressable
           style={styles.action}
-          onPress={() => void sharePost()}
+          onPress={() => setShareOpen(true)}
           hitSlop={6}
           accessibilityLabel="Share"
         >
@@ -734,10 +757,22 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
               <Text style={styles.menuText}>View profile</Text>
             </Pressable>
             {isOwner ? (
-              <Pressable onPress={confirmDelete} style={styles.menuItem}>
-                <Ionicons name="trash-outline" size={18} color={colors.danger} />
-                <Text style={[styles.menuText, { color: colors.danger }]}>Delete post</Text>
-              </Pressable>
+              <>
+                <Pressable
+                  onPress={() => {
+                    setMenuOpen(false);
+                    setEditOpen(true);
+                  }}
+                  style={styles.menuItem}
+                >
+                  <Ionicons name="create-outline" size={18} color={colors.text} />
+                  <Text style={styles.menuText}>Edit post</Text>
+                </Pressable>
+                <Pressable onPress={confirmDelete} style={styles.menuItem}>
+                  <Ionicons name="trash-outline" size={18} color={colors.danger} />
+                  <Text style={[styles.menuText, { color: colors.danger }]}>Delete post</Text>
+                </Pressable>
+              </>
             ) : (
               <Pressable
                 onPress={() => {
@@ -757,6 +792,19 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
         </Pressable>
       </Modal>
 
+      <EditPostSheet
+        visible={editOpen}
+        onClose={() => setEditOpen(false)}
+        postId={post.id}
+        initialText={liveText}
+        allowEmpty={hasMedia || !!poll}
+        onSaved={({ text, editedAt: at }) => {
+          setLiveText(text);
+          setEditedAt(at);
+          toastSuccess("Post updated");
+        }}
+      />
+
       <ReportSheet
         visible={reportOpen}
         onClose={() => setReportOpen(false)}
@@ -766,6 +814,40 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
           toastSuccess("Report submitted", "Thanks — our team will review this post.")
         }
       />
+
+      <ShareChoiceSheet
+        visible={shareOpen}
+        onClose={() => setShareOpen(false)}
+        shareText={shareText}
+      />
+
+      {/* Full reel-style player (Instagram/Shorts) for video posts. */}
+      <Modal
+        visible={reelOpen}
+        animationType="slide"
+        statusBarTranslucent
+        presentationStyle="fullScreen"
+        onRequestClose={() => setReelOpen(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: "#000" }}>
+          {reelOpen ? (
+            <VideoReelFeed
+              posts={[post]}
+              topInset={insets.top}
+              reactionByPost={{ [post.id]: { reaction, total: reactionTotal } }}
+              onReactPost={(_id, next) => void applyReaction(next)}
+            />
+          ) : null}
+          <Pressable
+            onPress={() => setReelOpen(false)}
+            style={[styles.reelClose, { top: Math.max(insets.top, 12) + 4 }]}
+            hitSlop={10}
+            accessibilityLabel="Close video"
+          >
+            <Ionicons name="close" size={24} color="#fff" />
+          </Pressable>
+        </View>
+      </Modal>
 
       {rfq?.rfqId ? (
         <QuoteSheet
@@ -1273,6 +1355,25 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 6,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
+  },
+  // Full-bleed reel: negate the card's 12px side margin so the video reaches
+  // the screen edges (excluding safe area on notched devices).
+  mediaVideoReel: {
+    marginTop: 10,
+    marginHorizontal: -12,
+    overflow: "hidden" as const,
+    backgroundColor: "#000",
+  },
+  reelClose: {
+    position: "absolute" as const,
+    left: 14,
+    zIndex: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    backgroundColor: "rgba(0,0,0,0.5)",
   },
 
   /* Stats — compact strip */

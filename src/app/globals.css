@@ -4100,3 +4100,35 @@ html {
 .safe-pt {
   padding-top: env(safe-area-inset-top, 0px);
 }
+
+/* Facebook-style viewer volume slider — flat track, small white thumb */
+.viewer-volume {
+  -webkit-appearance: none;
+  appearance: none;
+  border-radius: 9999px;
+  outline: none;
+}
+.viewer-volume::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+}
+.viewer-volume::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: none;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+}
+.viewer-volume::-moz-range-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: transparent;
+}

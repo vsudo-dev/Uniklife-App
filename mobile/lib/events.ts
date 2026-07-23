@@ -439,6 +439,21 @@ export async function deleteEventRemote(
   return {};
 }
 
+/** Host updates the event's logo / cover (RLS lets the host write their event). */
+export async function updateEventMedia(
+  eventId: string,
+  patch: { logoUrl?: string; coverUrl?: string },
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Cloud is offline" };
+  if (!eventId || !/^[0-9a-f-]{36}$/i.test(eventId)) return { error: "Invalid event" };
+  const body: Record<string, unknown> = {};
+  if (patch.logoUrl !== undefined) body.logo_url = patch.logoUrl || null;
+  if (patch.coverUrl !== undefined) body.cover_url = patch.coverUrl || null;
+  if (!Object.keys(body).length) return {};
+  const { error } = await supabase.from("events").update(body).eq("id", eventId);
+  return error ? { error: error.message } : {};
+}
+
 export type EventAttendee = {
   userId: string;
   status: EventRsvpStatus;

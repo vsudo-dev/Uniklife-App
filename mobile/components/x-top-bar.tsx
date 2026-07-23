@@ -18,7 +18,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { Avatar } from "@/components/avatar";
 import { GlassSurface } from "@/components/glass-surface";
-import { GlassTabs, GLASS_TABS_HEIGHT } from "@/components/glass-tabs";
+import { GlassTabs, GLASS_TABS_HEIGHT, type GlassTab } from "@/components/glass-tabs";
 import { haptic } from "@/lib/haptics";
 import { useTheme } from "@/providers/theme-provider";
 
@@ -39,7 +39,7 @@ export function XTopBar<Id extends string>({
 }: {
   meName: string;
   meAvatarUrl?: string;
-  tabs: readonly { id: Id; label: string }[];
+  tabs: readonly GlassTab<Id>[];
   active: Id;
   onChange: (id: Id) => void;
   /** 1 → header slides off-screen (scroll down), 0 → visible. */

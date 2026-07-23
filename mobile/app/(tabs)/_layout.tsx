@@ -9,6 +9,9 @@ export default function TabLayout() {
         headerShown: false,
         // content draws under floating glass bar
         tabBarStyle: { position: "absolute", backgroundColor: "transparent", borderTopWidth: 0, boxShadow: "none" },
+        // Transparent scene so the themed Stack background shows through — no
+        // white flash behind tab switches / swipe-paging in dark mode.
+        sceneStyle: { backgroundColor: "transparent" },
         // labels still used by custom bar
         title: undefined,
       }}

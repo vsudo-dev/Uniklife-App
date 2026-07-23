@@ -47,6 +47,7 @@ import {
   type MyBusiness,
 } from "@/lib/business-profiles";
 import { LockerPanel } from "@/components/locker-panel";
+import { PhotoField } from "@/components/photo-field";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
@@ -903,6 +904,31 @@ function EditPanel({
 
   return (
     <View style={{ gap: 12 }}>
+      {/* Logo + cover — crop + upload, exact web sizes (logo 512², cover 1500×500) */}
+      <View style={{ gap: 14 }}>
+        <PhotoField
+          slot="business_cover"
+          kind="cover"
+          label="Business cover"
+          url={business.coverUrl}
+          onChange={(url) => {
+            onSaved({ ...business, coverUrl: url });
+            void updateMyBusiness(business.id, { coverUrl: url });
+          }}
+        />
+        <PhotoField
+          slot="business_logo"
+          kind="avatar-rounded"
+          label="Business logo"
+          url={business.logoUrl}
+          name={business.name}
+          onChange={(url) => {
+            onSaved({ ...business, logoUrl: url });
+            void updateMyBusiness(business.id, { logoUrl: url });
+          }}
+        />
+      </View>
+
       <EditField label="Name" value={name} onChangeText={setName} />
       <EditField label="Category" value={category} onChangeText={setCategory} />
       <EditField label="City" value={city} onChangeText={setCity} />

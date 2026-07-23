@@ -762,6 +762,32 @@ export function avgBusinessRating(businesses: ProfileBusiness[]): {
   return { rating: weighted / reviews, reviewCount: reviews };
 }
 
+/** All connected user ids for the "Following" feed tab (both schemas). */
+export async function fetchConnectionIds(userId: string): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!supabase || !userId) return out;
+  try {
+    const [asReq, asAdd] = await Promise.all([
+      supabase.from("connections").select("addressee_id").eq("state", "connected").eq("requester_id", userId).limit(500),
+      supabase.from("connections").select("requester_id").eq("state", "connected").eq("addressee_id", userId).limit(500),
+    ]);
+    if (!asReq.error) for (const r of asReq.data ?? []) { const id = s((r as Row).addressee_id); if (id) out.add(id); }
+    if (!asAdd.error) for (const r of asAdd.data ?? []) { const id = s((r as Row).requester_id); if (id) out.add(id); }
+    if (asReq.error && asAdd.error) {
+      // Schema B fallback: user_id / peer_id / status
+      const [a, b] = await Promise.all([
+        supabase.from("connections").select("peer_id").eq("status", "connected").eq("user_id", userId).limit(500),
+        supabase.from("connections").select("user_id").eq("status", "connected").eq("peer_id", userId).limit(500),
+      ]);
+      for (const r of a.data ?? []) { const id = s((r as Row).peer_id); if (id) out.add(id); }
+      for (const r of b.data ?? []) { const id = s((r as Row).user_id); if (id) out.add(id); }
+    }
+  } catch {
+    /* ignore — empty set */
+  }
+  return out;
+}
+
 /* ── Local post bookmarks ─────────────────────────────────────────── */
 
 const SAVE_KEY = "ub-saved-posts-v1";

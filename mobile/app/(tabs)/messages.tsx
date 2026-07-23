@@ -162,15 +162,6 @@ export default function Messages() {
                 );
               })}
             </View>
-
-            {/* Quick tips strip */}
-            <View style={s.tipStrip}>
-              {["Quotes", "Products", "Invoices", "Meetings"].map((tag) => (
-                <View key={tag} style={s.tipChip}>
-                  <Text style={s.tipChipText}>{tag}</Text>
-                </View>
-              ))}
-            </View>
           </View>
         }
         renderItem={({ item, index }) => (
@@ -276,15 +267,14 @@ function ConvRow({
   const unread = conv.unread > 0;
 
   return (
-    <Animated.View entering={FadeInDown.delay(Math.min(index * 24, 180)).duration(200)}>
+    <Animated.View entering={FadeInDown.delay(Math.min(index * 20, 160)).duration(180)}>
       <Pressable
         onPress={onPress}
+        android_ripple={{ color: colors.card2 }}
         style={({ pressed }) => [s.row, pressed && s.rowPressed]}
       >
         <Pressable onPress={onAvatarPress} hitSlop={4}>
-          <View style={s.avatarWrap}>
-            <Avatar name={conv.peer.name} uri={conv.peer.avatarUrl} size={52} />
-          </View>
+          <Avatar name={conv.peer.name} uri={conv.peer.avatarUrl} size={56} />
         </Pressable>
 
         <View style={s.rowBody}>
@@ -300,22 +290,18 @@ function ConvRow({
             <Text style={[s.time, unread && s.timeUnread]}>{conv.time}</Text>
           </View>
 
-          {conv.peer.company ? (
-            <Text style={s.company} numberOfLines={1}>
-              {conv.peer.company}
-            </Text>
-          ) : null}
-
           <View style={s.rowBottom}>
             <Text style={[s.preview, unread && s.previewUnread]} numberOfLines={1}>
               {conv.last || "Start the conversation"}
             </Text>
             {unread ? (
-              <View style={s.unreadBadge}>
-                <Text style={s.unreadBadgeText}>
-                  {conv.unread > 99 ? "99+" : conv.unread}
-                </Text>
-              </View>
+              conv.unread > 1 ? (
+                <View style={s.unreadBadge}>
+                  <Text style={s.unreadBadgeText}>{conv.unread > 99 ? "99+" : conv.unread}</Text>
+                </View>
+              ) : (
+                <View style={s.unreadDot} />
+              )
             ) : null}
           </View>
         </View>
@@ -400,17 +386,16 @@ const useStyles = createThemedStyles((c) => ({
     color: c.muted,
   },
 
-  sep: { height: 2, backgroundColor: "transparent" },
+  // Inset hairline like Messenger/IG — starts after the avatar column.
+  sep: { height: StyleSheet.hairlineWidth, backgroundColor: c.border, marginLeft: 85 },
 
   row: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 12,
-    marginHorizontal: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    borderRadius: 16,
-    backgroundColor: c.card,
+    gap: 13,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    backgroundColor: c.bg,
   },
   rowPressed: {
     backgroundColor: c.card2,
@@ -488,6 +473,12 @@ const useStyles = createThemedStyles((c) => ({
     color: "#fff",
     fontSize: 10.5,
     fontWeight: "800" as const,
+  },
+  unreadDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: c.blue,
   },
 
   empty: {

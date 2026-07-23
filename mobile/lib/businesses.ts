@@ -35,7 +35,100 @@ export type DirectoryBusiness = {
   /** ISO timestamp for freshness ranking / “Updated” labels */
   updatedAt?: string;
   createdAt?: string;
+  /** Parsed weekly opening hours (jsonb column) — powers Open-now on the map. */
+  hours?: BusinessHours;
 };
+
+/* ----------------------------- opening hours ----------------------------- */
+
+export type DayKey = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+export type DayHours = { open: string; close: string; closed: boolean };
+export type BusinessHours = Record<DayKey, DayHours> & { note?: string };
+
+const DAY_KEYS: DayKey[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+export function parseBusinessHours(raw: unknown): BusinessHours | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const o = raw as Record<string, unknown>;
+  const out = {} as BusinessHours;
+  let any = false;
+  for (const k of DAY_KEYS) {
+    const d = o[k];
+    if (d && typeof d === "object" && !Array.isArray(d)) {
+      const row = d as Record<string, unknown>;
+      out[k] = {
+        open: typeof row.open === "string" ? row.open : "09:00",
+        close: typeof row.close === "string" ? row.close : "18:00",
+        closed: row.closed === true,
+      };
+      any = true;
+    } else {
+      out[k] = { open: "09:00", close: "18:00", closed: false };
+    }
+  }
+  if (typeof o.note === "string") out.note = o.note;
+  return any ? out : undefined;
+}
+
+function parseHm(hm: string): number {
+  const [h, m] = hm.split(":").map((x) => Number(x));
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return 0;
+  return h * 60 + m;
+}
+
+/** Whether the business is open right now (device local time). null = unknown. */
+export function isOpenNow(hours?: BusinessHours | null): boolean | null {
+  if (!hours) return null;
+  const now = new Date();
+  const map: DayKey[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+  const day = map[now.getDay()];
+  const mins = now.getHours() * 60 + now.getMinutes();
+  const d = hours[day];
+  if (!d || d.closed) return false;
+  const open = parseHm(d.open);
+  const close = parseHm(d.close);
+  if (close <= open) return mins >= open || mins < close; // overnight
+  return mins >= open && mins < close;
+}
+
+export function todayHoursLabel(hours?: BusinessHours | null): string {
+  if (!hours) return "";
+  const now = new Date();
+  const map: DayKey[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+  const d = hours[map[now.getDay()]];
+  if (!d || d.closed) return "Closed today";
+  return `${d.open} – ${d.close}`;
+}
+
+/* ------------------------------- pin kinds ------------------------------- */
+
+export type PinKind =
+  | "manufacturer"
+  | "supplier"
+  | "distributor"
+  | "retailer"
+  | "service"
+  | "warehouse";
+
+export const KIND_META: Record<PinKind, { label: string; color: string }> = {
+  manufacturer: { label: "Manufacturer", color: "#2563EB" },
+  supplier: { label: "Supplier", color: "#F59E0B" },
+  distributor: { label: "Distributor", color: "#0891B2" },
+  retailer: { label: "Retailer", color: "#EC4899" },
+  service: { label: "Service", color: "#7C3AED" },
+  warehouse: { label: "Warehouse", color: "#475569" },
+};
+
+export function kindOf(cat: string): PinKind {
+  const c = (cat || "").toLowerCase();
+  if (/logistic|freight|warehouse|storage/.test(c)) return "warehouse";
+  if (/distribut|wholesale|trader/.test(c)) return "distributor";
+  if (/packag|engineer|textile|food|manufact|apparel|steel|chemical|pharma/.test(c))
+    return "manufacturer";
+  if (/decor|retail|store|shop|boutique/.test(c)) return "retailer";
+  if (/service|consult|agency|studio|design|market|software|it\b/.test(c)) return "service";
+  return "supplier";
+}
 
 export type DirectoryProduct = {
   id: string;
@@ -107,6 +200,7 @@ export function mapBusinessRow(r: Record<string, unknown>, myId?: string | null)
     published,
     updatedAt: s(r.updated_at) || undefined,
     createdAt: s(r.created_at) || undefined,
+    hours: parseBusinessHours(r.hours),
     isOwn: !!(myId && ownerId && ownerId === myId),
   };
 }
@@ -353,19 +447,57 @@ export function relativeUpdated(iso?: string): string {
   return `Updated ${new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`;
 }
 
+export type MapPinLite = {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  kind: PinKind;
+  color: string;
+  verified: boolean;
+  open: boolean | null;
+  logoUrl?: string;
+};
+
+/**
+ * Rich directory map (leaflet in a WebView) — kind-coloured markers, business
+ * logos, a live "you are here" dot, and a dark/standard basemap. Exposes JS
+ * hooks (__recenter / __setMode / __select) so the RN chrome can drive it
+ * without reloading the page.
+ */
 export function buildMapHtml(
-  pins: { id: string; name: string; lat: number; lng: number; verified?: boolean }[],
+  pins: MapPinLite[],
   center: { lat: number; lng: number },
+  me: { lat: number; lng: number } | null,
+  mode: "standard" | "dark",
+  selectedId: string | null,
 ): string {
   const data = JSON.stringify(pins);
+  const meJson = me ? JSON.stringify(me) : "null";
   return `<!DOCTYPE html>
 <html>
 <head>
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <style>
-  html,body,#map{margin:0;height:100%;background:#E8EEF6}
-  .popup{font-family:system-ui,sans-serif;font-size:13px;font-weight:700}
+  html,body,#map{margin:0;height:100%;width:100%}
+  body{background:#E8EEF6}
+  .leaflet-container{background:#E8EEF6}
+  .mk{position:relative;width:30px;height:30px}
+  .mk .b{width:30px;height:30px;border-radius:50%;border:2.5px solid #fff;
+    box-shadow:0 3px 8px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;
+    overflow:hidden;transition:transform .15s ease}
+  .mk .b img{width:100%;height:100%;object-fit:cover}
+  .mk .g{width:9px;height:9px;border-radius:50%;background:#fff}
+  .mk.sel .b{transform:scale(1.25);border-color:#fff;box-shadow:0 0 0 3px var(--c),0 4px 12px rgba(0,0,0,.4)}
+  .mk .v{position:absolute;right:-3px;top:-3px;width:13px;height:13px;border-radius:50%;
+    background:#16A34A;border:2px solid #fff;display:flex;align-items:center;justify-content:center}
+  .mk .v svg{width:8px;height:8px}
+  .me{width:18px;height:18px;border-radius:50%;background:#2563EB;border:3px solid #fff;
+    box-shadow:0 0 0 4px rgba(37,99,235,.25)}
+  .me .ring{position:absolute;left:-11px;top:-11px;width:40px;height:40px;border-radius:50%;
+    background:rgba(37,99,235,.18);animation:pulse 2s ease-out infinite}
+  @keyframes pulse{0%{transform:scale(.5);opacity:.9}100%{transform:scale(1.6);opacity:0}}
 </style>
 </head>
 <body>
@@ -373,24 +505,64 @@ export function buildMapHtml(
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
   var pins = ${data};
-  var map = L.map('map', { zoomControl: true }).setView([${center.lat}, ${center.lng}], pins.length ? 5 : 4);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 18,
-    attribution: '&copy; OpenStreetMap'
-  }).addTo(map);
-  var bounds = [];
-  pins.forEach(function(p) {
-    var m = L.marker([p.lat, p.lng]).addTo(map);
-    m.bindPopup('<div class="popup">' + p.name + (p.verified ? ' ✓' : '') + '</div>');
-    m.on('click', function() {
-      if (window.ReactNativeWebView) {
-        window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'select', id: p.id }));
-      }
+  var me = ${meJson};
+  var TILES = {
+    standard: { url:'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', attribution:'&copy; OpenStreetMap' },
+    dark: { url:'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', attribution:'&copy; OSM &copy; CARTO' }
+  };
+  var map = L.map('map', { zoomControl: false, attributionControl: false })
+    .setView([${center.lat}, ${center.lng}], pins.length === 1 ? 11 : 5);
+  var tile = L.tileLayer(TILES['${mode}'].url, { maxZoom: 19 }).addTo(map);
+  var post = function(o){ if(window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(o)); };
+
+  var markers = {};
+  var selId = ${selectedId ? JSON.stringify(selectedId) : "null"};
+  var check = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4"><path d="M20 6L9 17l-5-5"/></svg>';
+
+  function iconFor(p, sel){
+    var inner = p.logoUrl
+      ? '<img src="'+p.logoUrl+'"/>'
+      : '<span class="g"></span>';
+    var v = p.verified ? '<span class="v">'+check+'</span>' : '';
+    return L.divIcon({
+      className:'', iconSize:[30,30], iconAnchor:[15,15],
+      html:'<div class="mk'+(sel?' sel':'')+'" style="--c:'+p.color+'">'
+        +'<div class="b" style="background:'+p.color+'">'+inner+'</div>'+v+'</div>'
     });
+  }
+
+  var bounds = [];
+  pins.forEach(function(p){
+    var m = L.marker([p.lat, p.lng], { icon: iconFor(p, p.id===selId) }).addTo(map);
+    m.on('click', function(){ selectPin(p.id, false); post({ type:'select', id:p.id }); });
+    markers[p.id] = { m:m, p:p };
     bounds.push([p.lat, p.lng]);
   });
-  if (bounds.length > 1) map.fitBounds(bounds, { padding: [40, 40] });
+
+  if (me) {
+    L.marker([me.lat, me.lng], {
+      icon: L.divIcon({ className:'', iconSize:[18,18], iconAnchor:[9,9],
+        html:'<div class="me"><div class="ring"></div></div>' }),
+      interactive:false, zIndexOffset:-100
+    }).addTo(map);
+  }
+
+  if (bounds.length > 1) map.fitBounds(bounds, { padding:[50,50], maxZoom:12 });
   else if (bounds.length === 1) map.setView(bounds[0], 12);
+
+  function selectPin(id, fly){
+    Object.keys(markers).forEach(function(k){
+      var it = markers[k];
+      it.m.setIcon(iconFor(it.p, k===id));
+    });
+    selId = id;
+    if (fly && markers[id]) map.flyTo([markers[id].p.lat, markers[id].p.lng], Math.max(map.getZoom(), 12), { duration:.4 });
+  }
+
+  window.__recenter = function(lat, lng, zoom){ map.flyTo([lat, lng], zoom || 11, { duration:.5 }); };
+  window.__setMode = function(mode){ tile.setUrl(TILES[mode].url); };
+  window.__select = function(id){ selectPin(id, true); };
+  post({ type:'ready' });
 </script>
 </body>
 </html>`;

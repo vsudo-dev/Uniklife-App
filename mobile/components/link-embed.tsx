@@ -1,0 +1,186 @@
+/**
+ * Rich link embed for post bodies — Instagram/X-style.
+ *  - YouTube: 16∶9 thumbnail with a play button; tap plays in-app (WebView).
+ *  - Any other link: favicon + domain card; tap opens the browser.
+ * Renders nothing when the text has no URL.
+ */
+import { useMemo, useState } from "react";
+import {
+  Linking,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { Image } from "expo-image";
+import { WebView } from "react-native-webview";
+import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { detectEmbed } from "@/lib/link-embed";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
+import { haptic } from "@/lib/haptics";
+
+export function LinkEmbed({ text }: { text?: string }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const [playing, setPlaying] = useState(false);
+  const embed = useMemo(() => detectEmbed(text || ""), [text]);
+
+  if (!embed) return null;
+
+  if (embed.kind === "youtube") {
+    return (
+      <>
+        <Pressable
+          style={s.ytCard}
+          onPress={() => {
+            haptic("selection");
+            setPlaying(true);
+          }}
+          accessibilityLabel="Play video"
+        >
+          <Image source={{ uri: embed.thumb }} style={StyleSheet.absoluteFill} contentFit="cover" />
+          <View style={s.ytScrim} />
+          <View style={s.ytPlay}>
+            <Ionicons name="play" size={26} color="#fff" style={{ marginLeft: 3 }} />
+          </View>
+          <View style={s.ytBadge}>
+            <Ionicons name="logo-youtube" size={13} color="#FF0000" />
+            <Text style={s.ytBadgeText}>YouTube</Text>
+          </View>
+        </Pressable>
+
+        <Modal visible={playing} transparent animationType="fade" onRequestClose={() => setPlaying(false)}>
+          <YouTubePlayer id={embed.id} onClose={() => setPlaying(false)} />
+        </Modal>
+      </>
+    );
+  }
+
+  return (
+    <Pressable style={s.linkCard} onPress={() => void Linking.openURL(embed.url)}>
+      <View style={s.favWrap}>
+        <Image source={{ uri: embed.favicon }} style={s.favicon} contentFit="contain" />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={s.linkDomain} numberOfLines={1}>
+          {embed.domain}
+        </Text>
+        <Text style={s.linkLabel} numberOfLines={1}>
+          {embed.label}
+        </Text>
+      </View>
+      <Ionicons name="open-outline" size={16} color={colors.muted} />
+    </Pressable>
+  );
+}
+
+function YouTubePlayer({ id, onClose }: { id: string; onClose: () => void }) {
+  const insets = useSafeAreaInsets();
+  const s = useStyles();
+  const uri = `https://www.youtube.com/embed/${id}?autoplay=1&playsinline=1&rel=0&modestbranding=1`;
+  return (
+    <View style={s.playerBackdrop}>
+      <Pressable style={[s.playerClose, { top: insets.top + 8 }]} onPress={onClose} hitSlop={10}>
+        <Ionicons name="close" size={26} color="#fff" />
+      </Pressable>
+      <View style={s.playerFrame}>
+        <WebView
+          source={{ uri }}
+          style={{ flex: 1, backgroundColor: "#000" }}
+          allowsInlineMediaPlayback
+          mediaPlaybackRequiresUserAction={false}
+          javaScriptEnabled
+          domStorageEnabled
+        />
+      </View>
+    </View>
+  );
+}
+
+const useStyles = createThemedStyles((c) => ({
+  ytCard: {
+    marginTop: 10,
+    aspectRatio: 16 / 9,
+    borderRadius: 16,
+    overflow: "hidden" as const,
+    borderCurve: "continuous" as const,
+    backgroundColor: c.card2,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  ytScrim: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: "rgba(0,0,0,0.18)",
+  },
+  ytPlay: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    borderWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.35)",
+  },
+  ytBadge: {
+    position: "absolute" as const,
+    left: 10,
+    bottom: 10,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 4,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  ytBadgeText: { color: "#fff", fontSize: 11, fontWeight: "800" as const },
+
+  linkCard: {
+    marginTop: 10,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 12,
+    padding: 12,
+    borderRadius: 14,
+    borderCurve: "continuous" as const,
+    backgroundColor: c.card2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+  },
+  favWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: c.card,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    overflow: "hidden" as const,
+  },
+  favicon: { width: 24, height: 24 },
+  linkDomain: { fontSize: 13.5, fontWeight: "800" as const, color: c.text, letterSpacing: -0.2 },
+  linkLabel: { marginTop: 2, fontSize: 12, fontWeight: "500" as const, color: c.muted },
+
+  playerBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.96)", justifyContent: "center" as const },
+  playerClose: {
+    position: "absolute" as const,
+    right: 14,
+    zIndex: 2,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(255,255,255,0.15)",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  playerFrame: {
+    marginHorizontal: 10,
+    aspectRatio: 16 / 9,
+    borderRadius: 14,
+    overflow: "hidden" as const,
+    backgroundColor: "#000",
+  },
+}));

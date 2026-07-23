@@ -16,11 +16,13 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, {
   FadeIn,
   FadeOut,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -28,6 +30,9 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useVideoAspect } from "@/lib/video-aspect";
 import { useVideoPoster } from "@/lib/video-poster";
+import { saveMediaToLibrary } from "@/lib/media-save";
+import { haptic } from "@/lib/haptics";
+import { toastError, toastSuccess } from "@/lib/feedback";
 import type { PostMedia } from "@/lib/types";
 
 const MIN_FEED_ASPECT = 4 / 5;
@@ -46,6 +51,10 @@ type Props = {
    * so opening an image behaves like X — same actions on the same screen.
    */
   viewerOverlay?: ReactNode;
+  /** Report the post from the fullscreen viewer's top-right. */
+  onReport?: () => void;
+  /** Open the full reel-style player for videos instead of the image viewer. */
+  onOpenVideo?: () => void;
 };
 
 /**
@@ -60,6 +69,8 @@ export function PostMediaCarousel({
   fullBleed = true,
   active = false,
   viewerOverlay,
+  onReport,
+  onOpenVideo,
 }: Props) {
   const { width: screenW } = useWindowDimensions();
   const fallbackW = fullBleed ? screenW : Math.max(240, screenW - 24);
@@ -165,18 +176,15 @@ export function PostMediaCarousel({
               <FeedVideo
                 uri={item.url}
                 active={active && index === mediaIndex && viewer == null}
-                onOpen={() => setViewer(mediaIndex)}
+                onOpen={() => (onOpenVideo ? onOpenVideo() : setViewer(mediaIndex))}
                 onAspect={mediaIndex === 0 ? setSourceAspect : undefined}
               />
             ) : (
-              <Pressable style={StyleSheet.absoluteFill} onPress={() => setViewer(mediaIndex)}>
-                <Image
-                  source={{ uri: item.url }}
-                  style={styles.media}
-                  resizeMode="cover"
-                  accessibilityLabel={item.label || "Post image"}
-                />
-              </Pressable>
+              <FeedZoomImage
+                uri={item.url}
+                label={item.label}
+                onOpen={() => setViewer(mediaIndex)}
+              />
             )}
 
             {item.kind === "doc" ? (
@@ -202,6 +210,14 @@ export function PostMediaCarousel({
         initialIndex={viewer}
         onClose={() => setViewer(null)}
         overlay={viewerOverlay}
+        onReport={
+          onReport
+            ? () => {
+                setViewer(null);
+                onReport();
+              }
+            : undefined
+        }
       />
     </View>
   );
@@ -245,6 +261,7 @@ function FeedVideo({
   // punches a hole, so the poster must cover it UNTIL playback actually starts
   // (otherwise the hole shows black while loading).
   const [revealed, setRevealed] = useState(false);
+  const [trackW, setTrackW] = useState(0);
   const playerAspect = useVideoAspect(player);
 
   // Aspect comes from the poster first (available even before playback), so
@@ -323,6 +340,15 @@ function FeedVideo({
         )
       ) : null}
 
+      {/* Reel gradient — top + bottom scrims for control legibility. */}
+      <LinearGradient
+        colors={["rgba(0,0,0,0.34)", "transparent", "transparent", "rgba(0,0,0,0.55)"]}
+        locations={[0, 0.22, 0.6, 1]}
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+      />
+
+      {/* Tap the frame to play/pause (or open a dormant card). */}
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={active ? togglePlayback : onOpen}
@@ -330,40 +356,125 @@ function FeedVideo({
         accessibilityLabel={active ? (playing ? "Pause video" : "Play video") : "Play video"}
       />
 
+      {/* Center play (reel style) when paused. */}
       {showBadge ? (
         <Animated.View
           entering={FadeIn.duration(120)}
           exiting={FadeOut.duration(100)}
-          style={styles.playBadge}
+          style={styles.centerPlay}
           pointerEvents="none"
         >
-          <Ionicons name="play" size={28} color="#fff" style={{ marginLeft: 3 }} />
+          <Ionicons name="play" size={34} color="#fff" style={{ marginLeft: 4 }} />
         </Animated.View>
       ) : null}
 
       {showSpinner ? (
-        <View style={styles.buffering} pointerEvents="none">
-          <ActivityIndicator color="#fff" />
+        <View style={styles.centerLoading} pointerEvents="none">
+          <ActivityIndicator color="#fff" size="large" />
         </View>
       ) : null}
 
+      {/* Top-right: mute + fullscreen (reel/shorts controls). */}
       <View style={styles.videoActions}>
-        <Pressable onPress={onOpen} style={styles.videoAction} accessibilityLabel="Open video fullscreen">
-          <Ionicons name="expand-outline" size={18} color="#fff" />
-        </Pressable>
         {active ? (
           <Pressable onPress={toggleMute} style={styles.videoAction} accessibilityLabel={muted ? "Unmute video" : "Mute video"}>
             <Ionicons name={muted ? "volume-mute" : "volume-high"} size={18} color="#fff" />
           </Pressable>
         ) : null}
+        <Pressable onPress={onOpen} style={styles.videoAction} accessibilityLabel="Open video fullscreen">
+          <Ionicons name="expand" size={17} color="#fff" />
+        </Pressable>
       </View>
 
+      {/* Scrubbable timeline — tap anywhere to seek (like Reels/Shorts). */}
       {active ? (
-        <View style={styles.videoProgress} pointerEvents="none">
-          <View style={[styles.videoProgressFill, { width: `${progress * 100}%` }]} />
+        <View style={styles.videoTimeRow} pointerEvents="box-none">
+          <Text style={styles.videoTime}>
+            {fmtClock(time)} / {fmtClock(duration)}
+          </Text>
+          <Pressable
+            style={styles.timeline}
+            onLayout={(e) => setTrackW(e.nativeEvent.layout.width)}
+            onPress={(e) => {
+              if (duration <= 0 || trackW <= 0) return;
+              player.currentTime = Math.max(
+                0,
+                Math.min(duration, (e.nativeEvent.locationX / trackW) * duration),
+              );
+            }}
+          >
+            <View style={styles.timelineTrack}>
+              <View style={[styles.timelineFill, { width: `${progress * 100}%` }]} />
+            </View>
+            <View style={[styles.timelineKnob, { left: `${progress * 100}%` }]} />
+          </Pressable>
         </View>
       ) : null}
     </View>
+  );
+}
+
+function fmtClock(sec: number) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/**
+ * Feed image with inline pinch-to-zoom (Instagram-style peek): pinch to zoom in
+ * place, release springs back. A tap opens the fullscreen viewer for persistent
+ * zoom + pan. Two-finger pinch never conflicts with the feed's vertical scroll.
+ */
+function FeedZoomImage({
+  uri,
+  label,
+  onOpen,
+}: {
+  uri: string;
+  label?: string;
+  onOpen: () => void;
+}) {
+  const scale = useSharedValue(1);
+  const tx = useSharedValue(0);
+  const ty = useSharedValue(0);
+
+  const pinch = Gesture.Pinch()
+    .onUpdate((e) => {
+      scale.value = Math.max(1, Math.min(3.5, e.scale));
+    })
+    .onEnd(() => {
+      scale.value = withSpring(1, { damping: 18, stiffness: 200 });
+      tx.value = withSpring(0);
+      ty.value = withSpring(0);
+    });
+
+  // Pan the zoomed image while pinching (two-finger drag).
+  const pan = Gesture.Pan()
+    .minPointers(2)
+    .onUpdate((e) => {
+      if (scale.value <= 1) return;
+      tx.value = e.translationX;
+      ty.value = e.translationY;
+    })
+    .onEnd(() => {
+      tx.value = withSpring(0);
+      ty.value = withSpring(0);
+    });
+
+  const imgStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: scale.value }],
+  }));
+
+  return (
+    <GestureDetector gesture={Gesture.Simultaneous(pinch, pan)}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={onOpen}>
+        <Animated.Image
+          source={{ uri }}
+          style={[styles.media, imgStyle]}
+          resizeMode="cover"
+          accessibilityLabel={label || "Post image"}
+        />
+      </Pressable>
+    </GestureDetector>
   );
 }
 
@@ -387,15 +498,19 @@ function MediaViewer({
   initialIndex,
   onClose,
   overlay,
+  onReport,
 }: {
   items: PostMedia[];
   initialIndex: number | null;
   onClose: () => void;
   overlay?: ReactNode;
+  onReport?: () => void;
 }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [current, setCurrent] = useState(initialIndex ?? 0);
+  const [zoomed, setZoomed] = useState(false);
+  const [saving, setSaving] = useState(false);
   const listRef = useRef<FlatList<PostMedia>>(null);
 
   useEffect(() => {
@@ -410,6 +525,22 @@ function MediaViewer({
     [items.length, width],
   );
 
+  const item = items[current];
+
+  async function download() {
+    if (saving || !item?.url) return;
+    haptic("selection");
+    setSaving(true);
+    const res = await saveMediaToLibrary(item.url, item.kind === "video" ? "video" : "image");
+    setSaving(false);
+    if (res.ok) {
+      haptic("success");
+      toastSuccess("Saved", "Added to your photos.");
+    } else {
+      toastError("Couldn’t save", res.error);
+    }
+  }
+
   return (
     <Modal
       visible={initialIndex != null}
@@ -418,26 +549,32 @@ function MediaViewer({
       statusBarTranslucent
       onRequestClose={onClose}
     >
-      <View style={styles.modal}>
+      {/* Gesture-handler gestures (pinch/pan/double-tap) do NOT work inside a
+          RN Modal unless the modal's tree has its own root — without this the
+          fullscreen image simply wouldn't zoom. */}
+      <GestureHandlerRootView style={styles.modal}>
         <FlatList
           ref={listRef}
           data={items}
           key={`${initialIndex ?? 0}-${Math.round(width)}`}
-          keyExtractor={(item, itemIndex) => item.id || `viewer-${itemIndex}`}
+          keyExtractor={(m, itemIndex) => m.id || `viewer-${itemIndex}`}
           horizontal
           pagingEnabled
           bounces={false}
           directionalLockEnabled
+          // Lock horizontal paging while an image is pinched-zoomed so the pan
+          // gesture can move around inside it (Instagram behaviour).
+          scrollEnabled={!zoomed}
           showsHorizontalScrollIndicator={false}
           initialScrollIndex={initialIndex ?? 0}
           getItemLayout={(_, itemIndex) => ({ length: width, offset: width * itemIndex, index: itemIndex })}
           onMomentumScrollEnd={onScrollEnd}
-          renderItem={({ item, index: itemIndex }) => (
+          renderItem={({ item: m, index: itemIndex }) => (
             <View style={{ width, height }}>
-              {item.kind === "video" ? (
-                <ViewerVideo uri={item.url} active={current === itemIndex} />
+              {m.kind === "video" ? (
+                <ViewerVideo uri={m.url} active={current === itemIndex} />
               ) : (
-                <ZoomableImage uri={item.url} label={item.label} />
+                <ZoomableImage uri={m.url} label={m.label} onZoomChange={setZoomed} />
               )}
             </View>
           )}
@@ -448,7 +585,33 @@ function MediaViewer({
             <Ionicons name="close" size={24} color="#fff" />
           </Pressable>
           <Text style={styles.viewerCount}>{current + 1} / {items.length}</Text>
-          <View style={styles.viewerClosePlaceholder} />
+          {/* Top-right controls: download + report */}
+          <View style={styles.viewerActionsTop}>
+            <Pressable
+              style={styles.viewerClose}
+              onPress={() => void download()}
+              disabled={saving}
+              accessibilityLabel="Download"
+            >
+              {saving ? (
+                <ActivityIndicator color="#fff" size="small" />
+              ) : (
+                <Ionicons name="download-outline" size={21} color="#fff" />
+              )}
+            </Pressable>
+            {onReport ? (
+              <Pressable
+                style={styles.viewerClose}
+                onPress={() => {
+                  haptic("selection");
+                  onReport();
+                }}
+                accessibilityLabel="Report post"
+              >
+                <Ionicons name="flag-outline" size={19} color="#fff" />
+              </Pressable>
+            ) : null}
+          </View>
         </View>
 
         {items.length > 1 ? <PageDots count={items.length} index={current} /> : null}
@@ -461,50 +624,109 @@ function MediaViewer({
             {overlay}
           </View>
         ) : null}
-      </View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
 
-function ZoomableImage({ uri, label }: { uri: string; label?: string }) {
+/**
+ * Pinch-to-zoom with pan-while-zoomed and double-tap. Reports its zoom state up
+ * so the pager can lock horizontal scroll while you explore a zoomed image.
+ */
+function ZoomableImage({
+  uri,
+  label,
+  onZoomChange,
+}: {
+  uri: string;
+  label?: string;
+  onZoomChange?: (zoomed: boolean) => void;
+}) {
+  const { width, height } = useWindowDimensions();
+  const [zoomed, setZoomed] = useState(false);
   const scale = useSharedValue(1);
-  const startScale = useSharedValue(1);
+  const savedScale = useSharedValue(1);
+  const tx = useSharedValue(0);
+  const ty = useSharedValue(0);
+  const stx = useSharedValue(0);
+  const sty = useSharedValue(0);
+
+  const reset = useCallback(() => {
+    scale.value = 1;
+    savedScale.value = 1;
+    tx.value = 0;
+    ty.value = 0;
+    stx.value = 0;
+    sty.value = 0;
+    setZoomed(false);
+    onZoomChange?.(false);
+  }, [scale, savedScale, tx, ty, stx, sty, onZoomChange]);
 
   useEffect(() => {
-    scale.value = 1;
-    startScale.value = 1;
-  }, [uri, scale, startScale]);
+    reset();
+  }, [uri, reset]);
+
+  const flagZoom = useCallback(
+    (v: boolean) => {
+      setZoomed(v);
+      onZoomChange?.(v);
+    },
+    [onZoomChange],
+  );
 
   const pinch = Gesture.Pinch()
-    .onBegin(() => {
-      startScale.value = scale.value;
-    })
-    .onUpdate((event) => {
-      scale.value = Math.min(4, Math.max(1, startScale.value * event.scale));
+    .onUpdate((e) => {
+      scale.value = Math.min(4, Math.max(1, savedScale.value * e.scale));
     })
     .onEnd(() => {
-      scale.value = withSpring(Math.min(4, Math.max(1, scale.value)), {
-        damping: 20,
-        stiffness: 220,
-      });
+      savedScale.value = scale.value;
+      if (scale.value <= 1.02) {
+        scale.value = withSpring(1);
+        tx.value = withSpring(0);
+        ty.value = withSpring(0);
+        savedScale.value = 1;
+        runOnJS(flagZoom)(false);
+      } else {
+        runOnJS(flagZoom)(true);
+      }
+    });
+
+  const pan = Gesture.Pan()
+    .enabled(zoomed)
+    .onBegin(() => {
+      stx.value = tx.value;
+      sty.value = ty.value;
+    })
+    .onUpdate((e) => {
+      const maxX = (width * (scale.value - 1)) / 2;
+      const maxY = (height * (scale.value - 1)) / 2;
+      tx.value = Math.min(maxX, Math.max(-maxX, stx.value + e.translationX));
+      ty.value = Math.min(maxY, Math.max(-maxY, sty.value + e.translationY));
     });
 
   const doubleTap = Gesture.Tap()
     .numberOfTaps(2)
     .maxDuration(260)
     .onEnd(() => {
-      scale.value = withSpring(scale.value > 1.05 ? 1 : 2.5, {
-        damping: 18,
-        stiffness: 220,
-      });
+      if (scale.value > 1.05) {
+        scale.value = withSpring(1);
+        tx.value = withSpring(0);
+        ty.value = withSpring(0);
+        savedScale.value = 1;
+        runOnJS(flagZoom)(false);
+      } else {
+        scale.value = withSpring(2.5);
+        savedScale.value = 2.5;
+        runOnJS(flagZoom)(true);
+      }
     });
 
   const imageStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
+    transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: scale.value }],
   }));
 
   return (
-    <GestureDetector gesture={Gesture.Simultaneous(pinch, doubleTap)}>
+    <GestureDetector gesture={Gesture.Simultaneous(pinch, pan, doubleTap)}>
       <Animated.Image
         source={{ uri }}
         style={[styles.viewerMedia, imageStyle]}
@@ -579,10 +801,24 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: "rgba(0,0,0,0.42)",
   },
+  centerPlay: {
+    position: "absolute",
+    alignSelf: "center",
+    top: "42%",
+    width: 66,
+    height: 66,
+    borderRadius: 33,
+    backgroundColor: "rgba(0,0,0,0.42)",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.28)",
+  },
+  centerLoading: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
   videoActions: {
     position: "absolute",
     right: 10,
-    bottom: 12,
+    top: 12,
     flexDirection: "row",
     gap: 7,
   },
@@ -592,19 +828,43 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(0,0,0,0.58)",
+    backgroundColor: "rgba(0,0,0,0.5)",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(255,255,255,0.18)",
+    borderColor: "rgba(255,255,255,0.2)",
   },
-  videoProgress: {
+  videoTimeRow: {
     position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 2,
-    backgroundColor: "rgba(255,255,255,0.24)",
+    left: 12,
+    right: 12,
+    bottom: 10,
   },
-  videoProgressFill: { height: "100%", backgroundColor: "#fff" },
+  videoTime: {
+    color: "rgba(255,255,255,0.9)",
+    fontSize: 11,
+    fontWeight: "800",
+    fontVariant: ["tabular-nums"],
+    marginBottom: 6,
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowRadius: 4,
+  },
+  // Tall transparent hit-area so the thin bar is easy to scrub.
+  timeline: { height: 20, justifyContent: "center" },
+  timelineTrack: {
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: "rgba(255,255,255,0.3)",
+    overflow: "hidden",
+  },
+  timelineFill: { height: "100%", backgroundColor: "#fff" },
+  timelineKnob: {
+    position: "absolute",
+    marginLeft: -6,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: "#fff",
+    top: 4,
+  },
   docBadge: {
     position: "absolute",
     left: 12,
@@ -687,6 +947,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.12)",
   },
   viewerClosePlaceholder: { width: 40, height: 40 },
+  viewerActionsTop: { flexDirection: "row", alignItems: "center", gap: 8 },
   viewerCount: {
     color: "#fff",
     fontSize: 13,

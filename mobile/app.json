@@ -3,7 +3,7 @@
     "name": "Unikbiz",
     "slug": "unikbiz",
     "scheme": "unikbiz",
-    "version": "1.0.0",
+    "version": "1.1.1",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "splash": {
@@ -21,10 +21,12 @@
     },
     "android": {
       "package": "com.unikbiz.app",
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#07111f"
       },
-      "softwareKeyboardLayoutMode": "pan"
+      "softwareKeyboardLayoutMode": "pan",
+      "permissions": ["android.permission.REQUEST_INSTALL_PACKAGES"]
     },
     "plugins": [
       "expo-router",
@@ -45,6 +47,14 @@
         }
       ],
       [
+        "expo-media-library",
+        {
+          "photosPermission": "Unikbiz saves photos and videos you download to your gallery.",
+          "savePhotosPermission": "Unikbiz saves photos and videos you download to your gallery.",
+          "isAccessMediaLocationEnabled": false
+        }
+      ],
+      [
         "expo-video",
         {
           "supportsBackgroundPlayback": true,
@@ -55,6 +65,15 @@
         "expo-screen-orientation",
         {
           "initialOrientation": "PORTRAIT_UP"
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Unikbiz uses your location to show nearby businesses and distances on the directory map.",
+          "locationWhenInUsePermission": "Unikbiz uses your location to show nearby businesses and distances on the directory map.",
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false
         }
       ],
       "expo-sqlite"

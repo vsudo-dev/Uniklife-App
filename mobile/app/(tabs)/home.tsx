@@ -22,14 +22,17 @@ import Buildings from "reicon-react-native/icons/Buildings";
 import Users from "reicon-react-native/icons/Users";
 import GraduationCap from "reicon-react-native/icons/GraduationCap";
 import Shop from "reicon-react-native/icons/Shop";
+import Sparkles from "reicon-react-native/icons/Sparkles";
+import UsersIcon from "reicon-react-native/icons/Users";
+import ChartBarTrendUp from "reicon-react-native/icons/ChartBarTrendUp";
+import Clock from "reicon-react-native/icons/Clock";
+import Bookmark from "reicon-react-native/icons/Bookmark";
 import { IconChip, SpringPress, TINTS, type ReiconProps, type TintName } from "@/components/ui/tint-icon";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PostCard } from "@/components/post-card";
-import { VideoReelFeed } from "@/components/video-reel-feed";
 import { FeedFlipRail } from "@/components/feed-flip-rail";
 import { Avatar } from "@/components/avatar";
-import { glassTabBarHeight } from "@/components/glass-tab-bar";
 import { SwipeTabPager } from "@/components/swipe-tab-pager";
 import { XTopBar, xTopBarHeight } from "@/components/x-top-bar";
 import { PersonalizeSheet } from "@/components/personalize-sheet";
@@ -39,15 +42,11 @@ import { colors } from "@/lib/theme";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { fetchFeedPosts, fetchUpcomingEvents } from "@/lib/feed";
+import { rankForYou, rankTrending } from "@/lib/feed-rank";
+import { fetchConnectionIds, loadSavedPostIds } from "@/lib/profiles";
 import type { FeedEvent, FeedPost } from "@/lib/types";
 
-type FeedFilter =
-  | "all"
-  | "requirement"
-  | "poll"
-  | "video"
-  | "event"
-  | "achievement";
+type FeedFilter = "foryou" | "following" | "trending" | "latest" | "saved";
 
 const welcome: FeedPost = {
   id: "welcome",
@@ -66,13 +65,12 @@ const welcome: FeedPost = {
   media: [],
 };
 
-const FILTERS: { id: FeedFilter; label: string }[] = [
-  { id: "all", label: "For you" },
-  { id: "poll", label: "Polls" },
-  { id: "video", label: "Video" },
-  { id: "requirement", label: "Requirements" },
-  { id: "event", label: "Events" },
-  { id: "achievement", label: "Wins" },
+const FILTERS: { id: FeedFilter; label: string; icon: React.ComponentType<ReiconProps> }[] = [
+  { id: "foryou", label: "For You", icon: Sparkles },
+  { id: "following", label: "Following", icon: UsersIcon },
+  { id: "trending", label: "Trending", icon: ChartBarTrendUp },
+  { id: "latest", label: "Latest", icon: Clock },
+  { id: "saved", label: "Saved", icon: Bookmark },
 ];
 
 /** Open create tab with post type / media intent pre-selected. */
@@ -93,19 +91,23 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const scrollY = useSharedValue(0);
   const headerH = xTopBarHeight(insets.top);
-  const { session } = useSession();
+  const { session, me } = useSession();
   const userId = session?.user?.id ?? null;
   const meName =
+    me?.name ||
     (session?.user?.user_metadata?.name as string | undefined) ||
     session?.user?.email?.split("@")[0] ||
     "You";
+  const meAvatarUrl = me?.avatarUrl;
 
   const [posts, setPosts] = useState<FeedPost[]>([welcome]);
   const [events, setEvents] = useState<FeedEvent[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [needsPersonalize, setNeedsPersonalize] = useState(false);
-  const [filter, setFilter] = useState<FeedFilter>("all");
+  const [filter, setFilter] = useState<FeedFilter>("foryou");
+  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
+  const [connectionIds, setConnectionIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (!userId || !supabase) return;
@@ -125,32 +127,57 @@ export default function Home() {
 
   const load = useCallback(async () => {
     try {
-      const [feed, upcoming] = await Promise.all([
+      const [feed, upcoming, saved, conns] = await Promise.all([
         fetchFeedPosts(40),
         fetchUpcomingEvents(8),
+        loadSavedPostIds(),
+        userId ? fetchConnectionIds(userId) : Promise.resolve(new Set<string>()),
       ]);
       setPosts(feed.length ? feed : [welcome]);
       setEvents(upcoming);
+      setSavedIds(saved);
+      setConnectionIds(conns);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
   const filtered = useMemo(() => {
-    if (filter === "all") return posts;
-    if (filter === "poll") return posts.filter((p) => p.kind === "poll" || !!p.poll);
-    if (filter === "video") {
-      return posts.filter((p) => (p.media ?? []).some((m) => m.kind === "video"));
+    const byTime = (a: FeedPost, b: FeedPost) =>
+      new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    switch (filter) {
+      case "following":
+        // People you follow, newest first (their posts, chronological).
+        return posts
+          .filter((p) => p.author_id && connectionIds.has(p.author_id))
+          .sort(byTime);
+      case "trending":
+        // Engagement heat — what's hot for everyone.
+        return rankTrending(posts);
+      case "latest":
+        return [...posts].sort(byTime);
+      case "saved":
+        return posts.filter((p) => savedIds.has(p.id));
+      case "foryou":
+      default:
+        // Personalized blend — distinct from both Trending and Latest.
+        return rankForYou(posts, { connectionIds });
     }
-    if (filter === "event") {
-      return posts.filter((p) => p.kind === "event");
-    }
-    return posts.filter((p) => p.kind === filter);
-  }, [posts, filter]);
+  }, [posts, filter, connectionIds, savedIds]);
+
+  const tabs = useMemo(
+    () =>
+      FILTERS.map((f) =>
+        f.id === "saved" && savedIds.size > 0
+          ? { ...f, label: `Saved ${savedIds.size}` }
+          : f,
+      ),
+    [savedIds],
+  );
 
   const [activePostId, setActivePostId] = useState<string | null>(null);
   const feedViewability = useRef({
@@ -180,28 +207,23 @@ export default function Home() {
     },
   });
 
+  const filterIndex = Math.max(0, FILTERS.findIndex((f) => f.id === filter));
+
   return (
-    <SwipeTabPager style={styles.page}>
+    <SwipeTabPager
+      style={styles.page}
+      pages={{
+        index: filterIndex,
+        count: FILTERS.length,
+        onChange: (i) => setFilter(FILTERS[i].id),
+      }}
+    >
       <PersonalizeSheet
         visible={needsPersonalize}
         userId={userId}
         onDone={() => setNeedsPersonalize(false)}
       />
 
-      {filter === "video" ? (
-        /* Reel strip lives BETWEEN the floating top bar and the bottom tab
-           bar (YouTube-Shorts-in-a-tab pattern) — no more overlap with either. */
-        <View
-          style={{
-            flex: 1,
-            paddingTop: headerH,
-            paddingBottom: glassTabBarHeight(insets.bottom),
-            backgroundColor: colors.bg,
-          }}
-        >
-          <VideoReelFeed posts={filtered} />
-        </View>
-      ) : (
       <Animated.FlatList
         data={filtered}
         extraData={`${filter}:${activePostId ?? "none"}`}
@@ -227,80 +249,81 @@ export default function Home() {
         initialNumToRender={4}
         maxToRenderPerBatch={4}
         ListHeaderComponent={
-          <>
-            {/* Feed showcase — flip cards, shared config with web (admin-editable) */}
-            <FeedFlipRail />
+          filter === "foryou" ? (
+            <>
+              {/* Feed showcase — flip cards, shared config with web (admin-editable) */}
+              <FeedFlipRail />
 
-            {/* X / IG composer entry */}
-            <View style={styles.composerCard}>
-              <Pressable
-                onPress={() => openCreate()}
-                style={styles.composer}
-                accessibilityRole="button"
-                accessibilityLabel="Create a post"
-              >
-                <Avatar name={meName} size={40} />
-                <View style={styles.composerField}>
-                  <Text style={styles.composerCopy}>What&apos;s happening?</Text>
+              {/* X / IG composer entry */}
+              <View style={styles.composerCard}>
+                <Pressable
+                  onPress={() => openCreate()}
+                  style={styles.composer}
+                  accessibilityRole="button"
+                  accessibilityLabel="Create a post"
+                >
+                  <Avatar name={meName} uri={meAvatarUrl} size={40} />
+                  <View style={styles.composerField}>
+                    <Text style={styles.composerCopy}>What&apos;s happening?</Text>
+                  </View>
+                </Pressable>
+                <View style={styles.composerActions}>
+                  <ComposerAction icon={Image2} tint="emerald" label="Photo" onPress={() => openCreate({ media: "image" })} />
+                  <ComposerAction icon={VideoPlay} tint="indigo" label="Video" onPress={() => openCreate({ media: "video" })} />
+                  <ComposerAction icon={ChartBar} tint="cyan" label="Poll" onPress={() => openCreate({ kind: "poll" })} />
+                  <ComposerAction icon={Briefcase} tint="amber" label="RFQ" onPress={() => openCreate({ kind: "requirement" })} />
                 </View>
-              </Pressable>
-              <View style={styles.composerActions}>
-                <ComposerAction icon={Image2} tint="emerald" label="Photo" onPress={() => openCreate({ media: "image" })} />
-                <ComposerAction icon={VideoPlay} tint="indigo" label="Video" onPress={() => openCreate({ media: "video" })} />
-                <ComposerAction icon={ChartBar} tint="cyan" label="Poll" onPress={() => openCreate({ kind: "poll" })} />
-                <ComposerAction icon={Briefcase} tint="amber" label="RFQ" onPress={() => openCreate({ kind: "requirement" })} />
               </View>
-            </View>
 
-            {/* Events story rail */}
-            {events.length > 0 && (
-              <View style={styles.eventsBlock}>
-                <View style={styles.eventsHead}>
-                  <Text style={styles.railTitle}>Upcoming events</Text>
-                  <Pressable hitSlop={8} onPress={() => router.push("/events" as never)}>
-                    <Text style={styles.railLink}>See all</Text>
-                  </Pressable>
+              {/* Events story rail */}
+              {events.length > 0 && (
+                <View style={styles.eventsBlock}>
+                  <View style={styles.eventsHead}>
+                    <Text style={styles.railTitle}>Upcoming events</Text>
+                    <Pressable hitSlop={8} onPress={() => router.push("/events" as never)}>
+                      <Text style={styles.railLink}>See all</Text>
+                    </Pressable>
+                  </View>
+                  <Animated.FlatList
+                    horizontal
+                    data={events}
+                    keyExtractor={(e) => e.id}
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.eventRow}
+                    renderItem={({ item }) => <EventChip event={item} />}
+                  />
                 </View>
-                <Animated.FlatList
-                  horizontal
-                  data={events}
-                  keyExtractor={(e) => e.id}
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.eventRow}
-                  renderItem={({ item }) => <EventChip event={item} />}
+              )}
+
+              {/* Network shortcuts — LinkedIn “grow” density */}
+              <View style={styles.shortcuts}>
+                <Shortcut
+                  icon={Buildings}
+                  tint="blue"
+                  label="Directory"
+                  onPress={() => router.push("/directory" as never)}
+                />
+                <Shortcut
+                  icon={Users}
+                  tint="emerald"
+                  label="Communities"
+                  onPress={() => router.push("/communities" as never)}
+                />
+                <Shortcut
+                  icon={GraduationCap}
+                  tint="orange"
+                  label="Learning"
+                  onPress={() => router.push("/learning" as never)}
+                />
+                <Shortcut
+                  icon={Shop}
+                  tint="amber"
+                  label="Market"
+                  onPress={() => router.push("/explore" as never)}
                 />
               </View>
-            )}
-
-            {/* Network shortcuts — LinkedIn “grow” density */}
-            <View style={styles.shortcuts}>
-              <Shortcut
-                icon={Buildings}
-                tint="blue"
-                label="Directory"
-                onPress={() => router.push("/directory" as never)}
-              />
-              <Shortcut
-                icon={Users}
-                tint="emerald"
-                label="Communities"
-                onPress={() => router.push("/communities" as never)}
-              />
-              <Shortcut
-                icon={GraduationCap}
-                tint="orange"
-                label="Learning"
-                onPress={() => router.push("/learning" as never)}
-              />
-              <Shortcut
-                icon={Shop}
-                tint="amber"
-                label="Market"
-                onPress={() => router.push("/explore" as never)}
-              />
-            </View>
-
-          </>
+            </>
+          ) : null
         }
         contentContainerStyle={{
           paddingTop: headerH,
@@ -326,26 +349,13 @@ export default function Home() {
               <Ionicons name="newspaper-outline" size={36} color={colors.muted} />
               <Text style={styles.emptyTitle}>Nothing here yet</Text>
               <Text style={styles.empty}>
-                {filter === "all"
-                  ? "Be the first to share an update with the network."
-                  : `No ${FILTERS.find((f) => f.id === filter)?.label.toLowerCase()} posts right now.`}
+                {filter === "saved"
+                  ? "Tap the bookmark on any post to save it here."
+                  : filter === "following"
+                    ? "Connect with people to see their posts here."
+                    : "Be the first to share an update with the network."}
               </Text>
-              <Pressable
-                onPress={() =>
-                  openCreate(
-                    filter === "poll"
-                      ? { kind: "poll" }
-                      : filter === "requirement"
-                        ? { kind: "requirement" }
-                        : filter === "event"
-                          ? { kind: "event" }
-                          : filter === "achievement"
-                            ? { kind: "achievement" }
-                            : undefined,
-                  )
-                }
-                style={styles.emptyBtn}
-              >
+              <Pressable onPress={() => openCreate()} style={styles.emptyBtn}>
                 <Text style={styles.emptyBtnText}>Create a post</Text>
               </Pressable>
             </View>
@@ -353,12 +363,12 @@ export default function Home() {
         }
         ItemSeparatorComponent={null}
       />
-      )}
 
       {/* X-style collapsing top bar — avatar · wordmark · Upgrade · tabs */}
       <XTopBar
         meName={meName}
-        tabs={FILTERS}
+        meAvatarUrl={meAvatarUrl}
+        tabs={tabs}
         active={filter}
         onChange={setFilter}
         hidden={barHidden}

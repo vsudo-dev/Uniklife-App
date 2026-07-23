@@ -27,8 +27,12 @@ import { setPostReaction } from "@/lib/feed";
 import { isRealId } from "@/lib/rfq";
 import { profilePath, toggleSavedPost } from "@/lib/profiles";
 import { supabase } from "@/lib/supabase";
-import type { FeedPost, PostMedia, Profile } from "@/lib/types";
+import type { FeedPost, PostMedia, Profile, ReactionKind } from "@/lib/types";
 import { useSession } from "@/providers/session-provider";
+
+/** Optional live reaction state, so a reel opened from a feed card stays in
+ *  sync with that card's reaction (and writes back to it). */
+export type ReelReactionState = { reaction: ReactionKind | null; total: number };
 
 type Reel = { key: string; post: FeedPost; media: PostMedia };
 type CommentRow = {
@@ -54,7 +58,20 @@ function postUrl(postId: string) {
   return `${origin}/post/${encodeURIComponent(postId)}`;
 }
 
-export function VideoReelFeed({ posts }: { posts: FeedPost[] }) {
+export function VideoReelFeed({
+  posts,
+  topInset = 0,
+  reactionByPost,
+  onReactPost,
+}: {
+  posts: FeedPost[];
+  /** Space to clear the status bar / notch when shown full-screen. */
+  topInset?: number;
+  /** Controlled reaction per post id — keeps the reel in sync with the feed card. */
+  reactionByPost?: Record<string, ReelReactionState>;
+  /** Bubble a reaction change back to the feed card (which owns the DB write). */
+  onReactPost?: (postId: string, reaction: ReactionKind | null) => void;
+}) {
   const [viewportH, setViewportH] = useState(1);
   const [activeIndex, setActiveIndex] = useState(0);
   const [commentPost, setCommentPost] = useState<FeedPost | null>(null);
@@ -130,9 +147,12 @@ export function VideoReelFeed({ posts }: { posts: FeedPost[] }) {
           <ReelCard
             reel={item}
             height={viewportH}
+            topInset={topInset}
             active={focused && index === activeIndex && !commentPost && !sharePost}
             commentCount={(item.post.comment_count ?? 0) + (commentAdjustments[item.post.id] ?? 0)}
             shareCount={(item.post.share_count ?? 0) + (shareAdjustments[item.post.id] ?? 0)}
+            controlledReaction={reactionByPost?.[item.post.id]}
+            onReact={onReactPost ? (r) => onReactPost(item.post.id, r) : undefined}
             onComment={() => setCommentPost(item.post)}
             onShare={() => setSharePost(item.post)}
           />
@@ -161,17 +181,24 @@ export function VideoReelFeed({ posts }: { posts: FeedPost[] }) {
 function ReelCard({
   reel,
   height,
+  topInset = 0,
   active,
   commentCount,
   shareCount,
+  controlledReaction,
+  onReact,
   onComment,
   onShare,
 }: {
   reel: Reel;
   height: number;
+  topInset?: number;
   active: boolean;
   commentCount: number;
   shareCount: number;
+  /** When provided, the feed card owns the reaction — reel mirrors it. */
+  controlledReaction?: ReelReactionState;
+  onReact?: (reaction: ReactionKind | null) => void;
   onComment: () => void;
   onShare: () => void;
 }) {
@@ -182,10 +209,16 @@ function ReelCard({
   const [buffering, setBuffering] = useState(true);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [liked, setLiked] = useState(reel.post.my_reaction === "like");
-  const [likes, setLikes] = useState(reel.post.like_count ?? 0);
+  const [localLiked, setLocalLiked] = useState(reel.post.my_reaction != null);
+  const [localLikes, setLocalLikes] = useState(reel.post.like_count ?? 0);
   const [saved, setSaved] = useState(false);
   const [trackW, setTrackW] = useState(0);
+
+  // Controlled by the feed card when opened from a post; otherwise self-managed
+  // (e.g. a standalone reels feed). Either way `liked`/`likes` drive the UI.
+  const controlled = controlledReaction != null;
+  const liked = controlled ? controlledReaction.reaction != null : localLiked;
+  const likes = controlled ? controlledReaction.total : localLikes;
 
   const player = useVideoPlayer(
     {
@@ -234,13 +267,19 @@ function ReelCard({
 
   async function toggleLike() {
     const next = !liked;
-    setLiked(next);
-    setLikes((current) => Math.max(0, current + (next ? 1 : -1)));
     haptic("selection");
+    if (controlled) {
+      // The feed card applies the optimistic update + DB write and pushes the
+      // new reaction back down through controlledReaction.
+      onReact?.(next ? "like" : null);
+      return;
+    }
+    setLocalLiked(next);
+    setLocalLikes((current) => Math.max(0, current + (next ? 1 : -1)));
     const ok = await setPostReaction(reel.post.id, next ? "like" : null);
     if (!ok) {
-      setLiked(!next);
-      setLikes((current) => Math.max(0, current + (next ? -1 : 1)));
+      setLocalLiked(!next);
+      setLocalLikes((current) => Math.max(0, current + (next ? -1 : 1)));
     }
   }
 
@@ -284,7 +323,7 @@ function ReelCard({
       ) : null}
 
       <Pressable
-        style={styles.mute}
+        style={[styles.mute, { top: 12 + topInset }]}
         onPress={() => {
           player.muted = !player.muted;
           setMuted(player.muted);

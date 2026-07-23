@@ -54,6 +54,8 @@ export type FeedPost = {
   text: string;
   kind: PostKind;
   created_at: string;
+  /** ISO timestamp of the last author edit (posts.edited_at). Null when never edited. */
+  edited_at?: string | null;
   like_count: number;
   comment_count: number;
   share_count: number;

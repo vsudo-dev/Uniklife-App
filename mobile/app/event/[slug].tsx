@@ -35,10 +35,12 @@ import {
   formatEventWhen,
   getEventCountdown,
   setEventRsvp,
+  updateEventMedia,
   type EventAttendee,
   type EventRsvpStatus,
   type UbEvent,
 } from "@/lib/events";
+import { PhotoField } from "@/components/photo-field";
 import { ensureDmConversation } from "@/lib/chat";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
@@ -354,6 +356,33 @@ export default function EventDetailScreen() {
             <Text style={s.heroWhen}>{formatEventWhen(event)}</Text>
           </View>
         </View>
+
+        {/* Host: edit event photos — crop + upload, exact web sizes */}
+        {isHost ? (
+          <View style={[s.section, { gap: 12 }]}>
+            <PhotoField
+              slot="event_cover"
+              kind="cover"
+              label="Event cover"
+              url={event.coverUrl}
+              onChange={(url) => {
+                setEvent((p) => (p ? { ...p, coverUrl: url } : p));
+                void updateEventMedia(event.id, { coverUrl: url });
+              }}
+            />
+            <PhotoField
+              slot="event_logo"
+              kind="avatar-rounded"
+              label="Event logo"
+              url={event.logoUrl}
+              name={event.title}
+              onChange={(url) => {
+                setEvent((p) => (p ? { ...p, logoUrl: url } : p));
+                void updateEventMedia(event.id, { logoUrl: url });
+              }}
+            />
+          </View>
+        ) : null}
 
         {/* Suspended / rejected banner */}
         {suspended ? (

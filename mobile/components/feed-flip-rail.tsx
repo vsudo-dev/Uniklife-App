@@ -162,12 +162,10 @@ export function FeedFlipRail() {
   return (
     <View style={styles.block}>
       <View style={styles.head}>
-        <View style={styles.eyebrowRow}>
-          <Ionicons name="sparkles" size={11} color={colors.blue} />
-          <Text style={styles.eyebrow}>SPOTLIGHT</Text>
+        <View style={styles.titleRow}>
+          <Ionicons name="sparkles" size={16} color={colors.blue} />
+          <Text style={styles.title}>Discover what&apos;s moving on Unikbiz</Text>
         </View>
-        <Text style={styles.title}>Discover what&apos;s moving on Unikbiz</Text>
-        <Text style={styles.hint}>Tap a card to flip · swipe to browse</Text>
       </View>
 
       <FlatList
@@ -327,21 +325,14 @@ function makeStyles(colors: AppColors, cardW: number, cardH: number) {
       borderBottomColor: colors.hairline,
     },
     head: { paddingHorizontal: H_PAD, marginBottom: 12 },
-    eyebrowRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-    eyebrow: {
-      fontSize: 10,
-      fontWeight: "900",
-      letterSpacing: 1.4,
-      color: colors.blue,
-    },
+    titleRow: { flexDirection: "row", alignItems: "center", gap: 7 },
     title: {
-      marginTop: 3,
       fontSize: 16,
       fontWeight: "800",
       color: colors.text,
       letterSpacing: -0.3,
+      flexShrink: 1,
     },
-    hint: { marginTop: 2, fontSize: 11.5, fontWeight: "600", color: colors.muted3 },
     row: { paddingHorizontal: H_PAD },
 
     face: {

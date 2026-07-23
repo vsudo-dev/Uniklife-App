@@ -1,0 +1,190 @@
+/**
+ * Share sheet — send a post inside Unikbiz (DM to a recent chat) or share it
+ * externally via the OS share sheet. Instagram-style.
+ */
+import { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Avatar } from "@/components/avatar";
+import { loadMyConversations, sendTextMessage, type LiveConv } from "@/lib/chat";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
+import { haptic } from "@/lib/haptics";
+import { toastError, toastSuccess } from "@/lib/feedback";
+
+export function ShareChoiceSheet({
+  visible,
+  onClose,
+  shareText,
+  title = "Share",
+}: {
+  visible: boolean;
+  onClose: () => void;
+  shareText: string;
+  title?: string;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const insets = useSafeAreaInsets();
+  const [convs, setConvs] = useState<LiveConv[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [sendingId, setSendingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!visible) return;
+    let live = true;
+    setLoading(true);
+    void loadMyConversations().then((res) => {
+      if (live) {
+        setConvs(res.convs);
+        setLoading(false);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [visible]);
+
+  async function sendTo(conv: LiveConv) {
+    if (sendingId) return;
+    setSendingId(conv.id);
+    const res = await sendTextMessage(conv.id, shareText);
+    setSendingId(null);
+    if (res.error) {
+      toastError("Couldn’t send", res.error);
+      return;
+    }
+    haptic("success");
+    toastSuccess("Sent", `Shared with ${conv.peer.name}.`);
+    onClose();
+  }
+
+  async function external() {
+    onClose();
+    try {
+      await Share.share({ message: shareText });
+    } catch {
+      /* cancelled */
+    }
+  }
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={s.scrim} onPress={onClose} />
+      <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        <View style={s.handle} />
+        <Text style={s.title}>{title}</Text>
+
+        <Text style={s.section}>Send in a message</Text>
+        {loading ? (
+          <ActivityIndicator color={colors.blue} style={{ marginVertical: 18 }} />
+        ) : convs.length === 0 ? (
+          <Text style={s.empty}>No conversations yet — start one from Messages.</Text>
+        ) : (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row}>
+            {convs.slice(0, 24).map((c) => (
+              <Pressable
+                key={c.id}
+                style={s.person}
+                onPress={() => void sendTo(c)}
+                disabled={!!sendingId}
+              >
+                <View style={s.avatarWrap}>
+                  <Avatar name={c.peer.name} uri={c.peer.avatarUrl} size={56} />
+                  {sendingId === c.id ? (
+                    <View style={s.sendingOverlay}>
+                      <ActivityIndicator color="#fff" size="small" />
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={s.personName} numberOfLines={1}>
+                  {c.peer.name}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
+
+        <Pressable style={s.externalRow} onPress={() => void external()}>
+          <View style={s.externalIcon}>
+            <Ionicons name="share-outline" size={18} color={colors.text} />
+          </View>
+          <Text style={s.externalText}>Share externally…</Text>
+          <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+        </Pressable>
+      </View>
+    </Modal>
+  );
+}
+
+const useStyles = createThemedStyles((c) => ({
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: c.overlay },
+  sheet: {
+    marginTop: "auto" as const,
+    backgroundColor: c.surface,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    paddingHorizontal: 16,
+  },
+  handle: {
+    alignSelf: "center" as const,
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: c.borderStrong,
+    marginTop: 10,
+    marginBottom: 8,
+  },
+  title: { fontSize: 17, fontWeight: "900" as const, color: c.text, letterSpacing: -0.3 },
+  section: {
+    marginTop: 14,
+    marginBottom: 8,
+    fontSize: 12,
+    fontWeight: "800" as const,
+    letterSpacing: 0.4,
+    color: c.muted,
+    textTransform: "uppercase" as const,
+  },
+  empty: { fontSize: 13.5, fontWeight: "500" as const, color: c.muted, paddingVertical: 12 },
+  row: { gap: 14, paddingVertical: 4, paddingRight: 8 },
+  person: { width: 64, alignItems: "center" as const, gap: 6 },
+  avatarWrap: { width: 56, height: 56 },
+  sendingOverlay: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: 28,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  personName: { fontSize: 11.5, fontWeight: "600" as const, color: c.text, maxWidth: 64, textAlign: "center" as const },
+  externalRow: {
+    marginTop: 14,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 12,
+    paddingVertical: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: c.border,
+  },
+  externalIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: c.card2,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  externalText: { flex: 1, fontSize: 15, fontWeight: "700" as const, color: c.text },
+}));

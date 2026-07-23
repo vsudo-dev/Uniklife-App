@@ -18,7 +18,6 @@ import {
   Loader2,
   MessageCircle,
   Pencil,
-  Play,
   Send,
   Share2,
   Trash2,
@@ -37,6 +36,8 @@ import { ReportModal } from "@/components/actions/report-modal";
 import { EditPostModal } from "@/components/feed/edit-post-modal";
 import { ShareSheet } from "@/components/feed/share-sheet";
 import { PostTranslate } from "@/components/feed/post-translate";
+import { LinkEmbed } from "@/components/feed/link-embed";
+import { FeedVideo } from "@/components/feed/feed-video";
 import { confirmDialog } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
 import type { PostMediaItem } from "@/lib/mock";
@@ -196,6 +197,7 @@ export function PostCard({
       label: m.label || mediaAttachment?.label || "Post media",
       grad: mediaAttachment?.grad || "from-sky-500/30 to-indigo-500/30",
       url: m.url || undefined,
+      thumb: m.thumb || undefined,
     }));
     openViewer(items, index, { postId: post.id, post });
   }
@@ -351,6 +353,9 @@ export function PostCard({
       </header>
 
       {post.text && <PostTranslate text={post.text} />}
+
+      {/* Rich link embed — YouTube player / link card */}
+      {!post.poll && !post.attachment ? <LinkEmbed text={post.text} /> : null}
 
       {post.poll && (
         <div className="mt-3 space-y-2">
@@ -623,10 +628,20 @@ export function PostCard({
   );
 }
 
+// Frame shape clamps — media keeps its natural aspect within these bounds so
+// nothing is squashed into a fixed crop (Facebook / Instagram behaviour).
+const MIN_IMG_ASPECT = 4 / 5; // portrait images bottom out at 4:5
+const MIN_VIDEO_ASPECT = 9 / 16; // vertical video may run reel-tall (9:16)
+const MAX_ASPECT = 1.91; // wide media tops out at 1.91:1
+
 /**
  * Multi-image feed media — Instagram / X / LinkedIn style carousel:
  * full-width slides, snap scroll, chevrons, counter, dots.
  * Single image stays a simple full-width tile.
+ *
+ * The frame adopts the lead item's real aspect ratio (clamped) instead of a
+ * hard-coded crop, and videos play inline via {@link FeedVideo} — a Facebook-
+ * style player (muted autoplay on scroll, scrubber, mute, fullscreen).
  */
 function PostMediaCarousel({
   items,
@@ -644,6 +659,16 @@ function PostMediaCarousel({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const [hovering, setHovering] = useState(false);
+
+  const firstIsVideo = items[0]?.kind === "video";
+  const [sourceAspect, setSourceAspect] = useState<number | null>(null);
+  // Reset the measured shape whenever the post's media changes.
+  useEffect(() => {
+    setSourceAspect(null);
+  }, [items]);
+  const frameAspect = firstIsVideo
+    ? Math.min(MAX_ASPECT, Math.max(MIN_VIDEO_ASPECT, sourceAspect ?? 16 / 9))
+    : Math.min(MAX_ASPECT, Math.max(MIN_IMG_ASPECT, sourceAspect ?? 1));
 
   const syncIndex = useCallback(() => {
     const el = scrollerRef.current;
@@ -698,14 +723,36 @@ function PostMediaCarousel({
         role={multi ? "region" : undefined}
         aria-roledescription={multi ? "carousel" : undefined}
         aria-label={multi ? `Post media, ${count} items` : undefined}
+        style={{ aspectRatio: frameAspect }}
         className={cn(
-          "flex w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain scroll-smooth",
+          "flex w-full max-h-[min(34rem,76vh)] snap-x snap-mandatory overflow-x-auto overscroll-x-contain scroll-smooth bg-black",
           "[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden",
           multi && "cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
         )}
       >
         {items.map((m, i) => {
           const hasUrl = !!m.url;
+          const isGif = m.kind === "gif" || m.url?.toLowerCase().includes(".gif");
+
+          // Video plays inline — its own frame, no modal-opening wrapper.
+          if (hasUrl && m.kind === "video") {
+            return (
+              <div
+                key={m.id || i}
+                className="relative h-full w-full min-w-full shrink-0 snap-center snap-always overflow-hidden"
+              >
+                <FeedVideo
+                  src={m.url}
+                  poster={m.thumb || undefined}
+                  label={m.label || fallbackLabel}
+                  active={i === index}
+                  onAspect={i === 0 ? setSourceAspect : undefined}
+                  onExpand={() => onOpen(i)}
+                />
+              </div>
+            );
+          }
+
           return (
             <button
               key={m.id || i}
@@ -713,28 +760,12 @@ function PostMediaCarousel({
               onClick={() => onOpen(i)}
               aria-label={m.label || fallbackLabel || `Media ${i + 1}`}
               className={cn(
-                "relative w-full min-w-full shrink-0 snap-center snap-always overflow-hidden",
-                "aspect-[4/5] max-h-[min(28rem,70vh)] sm:aspect-[16/10] sm:max-h-96",
+                "relative h-full w-full min-w-full shrink-0 snap-center snap-always overflow-hidden",
                 !hasUrl && cn("flex flex-col items-center justify-center gap-2 bg-gradient-to-br", fallbackGrad),
               )}
             >
               {hasUrl ? (
-                m.kind === "video" ? (
-                  <>
-                    <video
-                      src={m.url}
-                      className="size-full object-cover"
-                      muted
-                      playsInline
-                      preload="metadata"
-                    />
-                    <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                      <span className="flex size-14 items-center justify-center rounded-full bg-black/50 text-white shadow-lg backdrop-blur-sm">
-                        <Play className="size-7 fill-current" />
-                      </span>
-                    </span>
-                  </>
-                ) : m.kind === "doc" ? (
+                m.kind === "doc" ? (
                   <span className="flex size-full flex-col items-center justify-center gap-2.5 bg-card-2 px-6">
                     <span className="flex size-14 items-center justify-center rounded-2xl bg-card ring-1 ring-line">
                       <FileText className="size-7 text-brand" />
@@ -754,6 +785,13 @@ function PostMediaCarousel({
                     className="size-full object-cover"
                     loading={i === 0 ? "eager" : "lazy"}
                     draggable={false}
+                    onLoad={(e) => {
+                      if (i !== 0) return;
+                      const el = e.currentTarget;
+                      if (el.naturalWidth > 0 && el.naturalHeight > 0) {
+                        setSourceAspect(el.naturalWidth / el.naturalHeight);
+                      }
+                    }}
                   />
                 )
               ) : (
@@ -762,7 +800,7 @@ function PostMediaCarousel({
                   <p className="px-4 text-center text-xs font-medium text-ink-2">{fallbackLabel}</p>
                 </>
               )}
-              {(m.kind === "gif" || m.url?.toLowerCase().includes(".gif")) && (
+              {isGif && (
                 <span className="absolute bottom-3 left-3 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white">
                   GIF
                 </span>

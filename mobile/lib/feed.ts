@@ -79,7 +79,7 @@ export async function fetchFeedPosts(limit = 40): Promise<FeedPost[]> {
   const { data, error } = await supabase
     .from("posts")
     .select(
-      `id, text, kind, created_at, like_count, comment_count, share_count, author_id, rfq_id,
+      `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id,
        author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score),
        media:post_media(id, kind, url, label, position)`,
     )
@@ -92,7 +92,7 @@ export async function fetchFeedPosts(limit = 40): Promise<FeedPost[]> {
     const { data: plain } = await supabase
       .from("posts")
       .select(
-        `id, text, kind, created_at, like_count, comment_count, share_count, author_id, rfq_id,
+        `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id,
          author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score)`,
       )
       .eq("visibility", "public")
@@ -122,6 +122,7 @@ function mapPostRow(r: Record<string, unknown>): FeedPost {
     text,
     kind,
     created_at: s(r.created_at),
+    edited_at: s(r.edited_at) || null,
     like_count: n(r.like_count),
     comment_count: n(r.comment_count),
     share_count: n(r.share_count),
@@ -321,6 +322,36 @@ export async function deletePostRemote(postId: string): Promise<{ error?: string
     }
   }
   return {};
+}
+
+/**
+ * Author edit — updates post text and stamps edited_at (web parity: posts.edited_at).
+ * Scoped to the author via author_id so RLS + the filter both enforce ownership.
+ * Returns the new edited_at ISO on success so the card can show an "Edited" marker.
+ */
+export async function editPostRemote(
+  postId: string,
+  text: string,
+): Promise<{ editedAt?: string; error?: string }> {
+  if (!supabase) return { error: "Cloud is offline" };
+  if (!/^[0-9a-f-]{36}$/i.test(postId)) return { error: "This post can’t be edited yet" };
+
+  const { data: sess } = await supabase.auth.getUser();
+  const uid = sess.user?.id;
+  if (!uid) return { error: "Sign in to edit this post" };
+
+  const body = text.trim();
+  const editedAt = new Date().toISOString();
+
+  const { error } = await supabase
+    .from("posts")
+    // Keep a single space for media-only posts so NOT NULL / non-empty checks pass.
+    .update({ text: body || " ", edited_at: editedAt })
+    .eq("id", postId)
+    .eq("author_id", uid);
+
+  if (error) return { error: error.message };
+  return { editedAt };
 }
 
 export type ReportSubjectType =

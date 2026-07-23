@@ -257,14 +257,9 @@ export function FeedFlipRail() {
       />
 
       <div className="relative mb-3 px-3 sm:px-4">
-        <p className="flex items-center gap-1.5 text-[10px] font-extrabold tracking-[0.14em] text-brand uppercase">
-          <Sparkles className="size-3 animate-twinkle" /> Spotlight
-        </p>
-        <p className="mt-0.5 text-sm font-bold text-ink sm:text-[15px]">
+        <p className="flex items-center gap-1.5 text-sm font-bold text-ink sm:text-[15px]">
+          <Sparkles className="size-4 shrink-0 text-brand animate-twinkle" />
           Discover what&apos;s moving on Unikbiz
-        </p>
-        <p className="mt-0.5 text-[11px] text-ink-3">
-          {dragging ? "Drag left or right" : "Hover to pause · drag to scrub · tap to flip"}
         </p>
       </div>
 

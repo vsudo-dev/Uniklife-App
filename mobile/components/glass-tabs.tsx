@@ -4,19 +4,27 @@
  * The underline is measured from real tab layouts and sprung between them,
  * so it tracks label widths instead of assuming equal segments.
  */
-import { useRef } from "react";
-import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
+import type { ComponentType } from "react";
+import { useEffect, useRef } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withSpring,
 } from "react-native-reanimated";
 import { haptic } from "@/lib/haptics";
+import type { ReiconProps } from "@/components/ui/tint-icon";
 import { useTheme } from "@/providers/theme-provider";
 
 export const GLASS_TABS_HEIGHT = 44;
 
 const SPRING = { damping: 26, stiffness: 320 };
+
+export type GlassTab<Id extends string> = {
+  id: Id;
+  label: string;
+  icon?: ComponentType<ReiconProps>;
+};
 
 export function GlassTabs<Id extends string>({
   tabs,
@@ -25,7 +33,7 @@ export function GlassTabs<Id extends string>({
   /** Spread evenly across the width (home feed) vs. left-aligned scroll row. */
   fill = true,
 }: {
-  tabs: readonly { id: Id; label: string }[];
+  tabs: readonly GlassTab<Id>[];
   active: Id;
   onChange: (id: Id) => void;
   fill?: boolean;
@@ -50,6 +58,12 @@ export function GlassTabs<Id extends string>({
     }
   };
 
+  // Follow external active changes (e.g. swipe-paging the feed tabs), not just taps.
+  useEffect(() => {
+    place(active, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
+
   const lineStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: lineX.value }],
     width: lineW.value,
@@ -66,6 +80,8 @@ export function GlassTabs<Id extends string>({
     >
       {tabs.map((t) => {
         const on = t.id === active;
+        const Icon = t.icon;
+        const tint = on ? colors.text : colors.muted;
         return (
           <Pressable
             key={t.id}
@@ -86,16 +102,17 @@ export function GlassTabs<Id extends string>({
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
           >
-            <Text
-              style={[
-                styles.text,
-                { color: on ? colors.text : colors.muted },
-                on && styles.textOn,
-              ]}
-              numberOfLines={1}
-            >
-              {t.label}
-            </Text>
+            <View style={styles.tabInner}>
+              {Icon ? (
+                <Icon size={15} weight={on ? "Filled" : "Outline"} color={tint} />
+              ) : null}
+              <Text
+                style={[styles.text, { color: tint }, on && styles.textOn]}
+                numberOfLines={1}
+              >
+                {t.label}
+              </Text>
+            </View>
           </Pressable>
         );
       })}
@@ -110,10 +127,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   tab: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     height: GLASS_TABS_HEIGHT,
     alignItems: "center",
     justifyContent: "center",
+  },
+  tabInner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
   },
   text: {
     fontSize: 14.5,

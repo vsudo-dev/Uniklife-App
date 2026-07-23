@@ -269,7 +269,9 @@ export async function createCommunity(input: {
 
 export async function updateCommunityRemote(
   id: string,
-  patch: Partial<Pick<Community, "name" | "blurb" | "category" | "location" | "type">>,
+  patch: Partial<
+    Pick<Community, "name" | "blurb" | "category" | "location" | "type" | "avatarUrl" | "coverUrl">
+  >,
 ): Promise<{ error?: string }> {
   if (!supabase) return { error: "Cloud is offline" };
   const fields: Record<string, unknown> = { updated_at: new Date().toISOString() };
@@ -278,6 +280,8 @@ export async function updateCommunityRemote(
   if (patch.category !== undefined) fields.category = patch.category || null;
   if (patch.location !== undefined) fields.location = patch.location || null;
   if (patch.type !== undefined) fields.type = patch.type || null;
+  if (patch.avatarUrl !== undefined) fields.avatar_url = patch.avatarUrl || null;
+  if (patch.coverUrl !== undefined) fields.cover_url = patch.coverUrl || null;
   const { error } = await supabase.from("communities").update(fields).eq("id", id);
   return error ? { error: error.message } : {};
 }

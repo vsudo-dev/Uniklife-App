@@ -101,6 +101,8 @@ export type MediaItem = {
   grad: string;
   /** Public URL when media is real (Supabase Storage / remote). */
   url?: string;
+  /** Poster/thumbnail frame for videos. */
+  thumb?: string;
 };
 
 /** Editable identity for the signed-in user (profile hero + overview). */

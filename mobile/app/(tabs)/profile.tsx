@@ -47,11 +47,14 @@ import {
   type PublicProfile,
 } from "@/lib/profiles";
 import type { FeedPost } from "@/lib/types";
+import { PhotoField } from "@/components/photo-field";
+import { pickCropUpload } from "@/lib/image-upload";
+import { haptic } from "@/lib/haptics";
 import { colors } from "@/lib/theme";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { supabase } from "@/lib/supabase";
-import { toastError, toastWarn } from "@/lib/feedback";
+import { toastError, toastSuccess, toastWarn } from "@/lib/feedback";
 
 type TabId =
   | "overview"
@@ -79,7 +82,7 @@ export default function Profile() {
   const insets = useSafeAreaInsets();
   const scrollY = useSharedValue(0);
   const headerH = glassHeaderHeight(insets.top);
-  const { session } = useSession();
+  const { session, patchMe } = useSession();
   const userId = session?.user?.id ?? null;
 
   const [profile, setProfile] = useState<PublicProfile | null>(null);
@@ -155,6 +158,23 @@ export default function Profile() {
     }
   }
 
+  /** Tap the hero DP to crop + upload a new profile photo. */
+  async function changeDp() {
+    if (!userId) return;
+    haptic("selection");
+    const res = await pickCropUpload("profile_avatar");
+    if (res.canceled) return;
+    if (res.error || !res.url) {
+      toastError("Couldn’t upload", res.error);
+      return;
+    }
+    haptic("success");
+    setProfile((p) => (p ? { ...p, avatarUrl: res.url } : p));
+    patchMe({ avatarUrl: res.url }); // instant refresh of home top bar etc.
+    void updateMyProfile(userId, { avatarUrl: res.url });
+    toastSuccess("Profile photo updated");
+  }
+
   return (
     <SwipeTabPager style={s.page}>
       <Animated.ScrollView
@@ -192,9 +212,12 @@ export default function Profile() {
 
               <View style={s.heroBody}>
                 <View style={s.avatarRow}>
-                  <View style={s.avatarRing}>
+                  <Pressable style={s.avatarRing} onPress={() => void changeDp()} accessibilityLabel="Change profile photo">
                     <Avatar name={name} uri={profile?.avatarUrl} size={88} />
-                  </View>
+                    <View style={s.dpBadge}>
+                      <Ionicons name="camera" size={14} color="#fff" />
+                    </View>
+                  </Pressable>
                   <View style={s.heroActions}>
                     <Pressable style={s.softBtn} onPress={() => void shareProfile()}>
                       <Ionicons name="share-outline" size={16} color={colors.text} />
@@ -1073,6 +1096,8 @@ function EditProfileModal({
 }) {
   const { colors } = useTheme();
   const s = useStyles();
+  const insets = useSafeAreaInsets();
+  const { patchMe } = useSession();
 
   const [form, setForm] = useState(profile);
   const [skillDraft, setSkillDraft] = useState("");
@@ -1136,6 +1161,7 @@ function EditProfileModal({
       toastError("Could not save", res.error);
       return;
     }
+    patchMe({ name: form.name.trim(), avatarUrl: form.avatarUrl || undefined });
     onSaved({
       ...form,
       name: form.name.trim(),
@@ -1149,7 +1175,7 @@ function EditProfileModal({
         style={s.editRoot}
         behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
       >
-        <View style={s.editTop}>
+        <View style={[s.editTop, { paddingTop: Math.max(insets.top, 12) + 8 }]}>
           <Pressable onPress={onClose} hitSlop={10}>
             <Text style={s.editCancel}>Cancel</Text>
           </Pressable>
@@ -1162,6 +1188,32 @@ function EditProfileModal({
         </View>
         <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.editBody} keyboardShouldPersistTaps="handled">
           <Text style={s.editSub}>Personal details shown on your public profile</Text>
+
+          {/* Photos — crop + upload, exact web sizes (DP 512², cover 1500×500) */}
+          <View style={s.photoBlock}>
+            <PhotoField
+              slot="profile_cover"
+              kind="cover"
+              label="Cover photo"
+              url={form.coverUrl}
+              onChange={(url) => {
+                setField("coverUrl", url);
+                void updateMyProfile(userId, { coverUrl: url });
+              }}
+            />
+            <PhotoField
+              slot="profile_avatar"
+              kind="avatar-circle"
+              label="Profile photo"
+              url={form.avatarUrl}
+              name={form.name}
+              onChange={(url) => {
+                setField("avatarUrl", url);
+                patchMe({ avatarUrl: url });
+                void updateMyProfile(userId, { avatarUrl: url });
+              }}
+            />
+          </View>
 
           <Field label="Full name">
             <TextInput
@@ -1370,6 +1422,19 @@ const useStyles = createThemedStyles((colors) => ({
     borderWidth: 3,
     borderColor: colors.card,
     backgroundColor: colors.card,
+  },
+  dpBadge: {
+    position: "absolute",
+    right: 0,
+    bottom: 2,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.blue,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: colors.card,
   },
   heroActions: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 4, maxWidth: "62%", justifyContent: "flex-end" },
   softBtn: {
@@ -1897,6 +1962,7 @@ const useStyles = createThemedStyles((colors) => ({
     fontWeight: "500",
     marginBottom: 12,
   },
+  photoBlock: { gap: 14, marginBottom: 14 },
   field: { marginBottom: 12 },
   fieldLabel: {
     fontSize: 12,

@@ -550,6 +550,12 @@ function mapNotices(rows: Row[]): StoreNotice[] {
 let refetchInflight: Promise<boolean> | null = null;
 let lastRefetchAt = 0;
 
+/* Cached auth user id, kept fresh by the onAuthStateChange listener below.
+   We read this during refetch instead of calling sb.auth.getSession(), whose
+   token-refresh network call can throw "Failed to fetch" (offline, or a browser
+   extension that wraps window.fetch) and pollute the console on every poll. */
+let liveUserId: string | null = null;
+
 async function refetchAll(): Promise<boolean> {
   if (refetchInflight) return refetchInflight;
   refetchInflight = doRefetchAll().finally(() => {
@@ -563,16 +569,11 @@ async function doRefetchAll(): Promise<boolean> {
   const sb = supabase;
   if (!sb) return false;
   try {
-    // Token refresh can throw "Failed to fetch" (offline, or a browser extension
-    // that wraps window.fetch). Don't let that abort the whole refetch — public
-    // content should still load; we just treat the viewer as signed-out.
-    let userId: string | null = null;
-    try {
-      const { data: sess } = await sb.auth.getSession();
-      userId = sess.session?.user.id ?? null;
-    } catch {
-      userId = null;
-    }
+    // Use the id cached by onAuthStateChange rather than sb.auth.getSession():
+    // getSession() can trigger a token-refresh fetch that throws "Failed to fetch"
+    // (offline, or a browser extension that wraps window.fetch). Public content
+    // should still load; an unauthenticated viewer just reads as signed-out.
+    const userId: string | null = liveUserId;
 
     // Fetch slices independently — one failing query must NOT wipe communities etc.
     const [
@@ -1085,6 +1086,7 @@ async function openLiveConnection(): Promise<void> {
 
   const { data: authSub } = sb.auth.onAuthStateChange((event, session) => {
     const u = session?.user;
+    liveUserId = u?.id ?? null;
     if (u) {
       setAuthUser({
         id: u.id,
@@ -1155,6 +1157,16 @@ async function openLiveConnection(): Promise<void> {
       scheduleRefetch();
     }
   });
+
+  // Seed the cached user id once so the boot refetch is personalized. This is
+  // the only getSession() call in the live layer; the periodic/visibility
+  // refetches read liveUserId instead, and onAuthStateChange keeps it fresh.
+  try {
+    const { data: sess } = await sb.auth.getSession();
+    liveUserId = sess.session?.user.id ?? liveUserId;
+  } catch {
+    /* offline or extension-wrapped fetch — INITIAL_SESSION will set it shortly */
+  }
 
   const ok = await refetchAll();
   if (!ok) {

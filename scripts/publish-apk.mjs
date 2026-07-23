@@ -1,0 +1,179 @@
+/* Publish a release APK to Cloudflare R2 and update the in-app update manifest.
+ *
+ *   node scripts/publish-apk.mjs <apk> <versionName> <versionCode> [--notes "..."] [--mandatory]
+ *
+ * Example:
+ *   node scripts/publish-apk.mjs \
+ *     mobile/android/app/build/outputs/apk/release/app-release.apk 1.1.0 2 \
+ *     --notes "• Directory map + For You\n• In-app updates"
+ *
+ * Reads the Supabase Management API token from SUPABASE_ACCESS_TOKEN (same as
+ * scripts/apply-sql.mjs). R2 credentials are read from `storage_settings` via
+ * the Management API — nothing is hardcoded. The APK is PUT directly to R2
+ * (S3 SigV4, UNSIGNED-PAYLOAD) so its full size never passes through an Edge
+ * Function, then `system_settings.app_update` is upserted with the new manifest.
+ */
+
+import { readFileSync, statSync } from "node:fs";
+import crypto from "node:crypto";
+
+const token = process.env.SUPABASE_ACCESS_TOKEN;
+const ref = process.env.SUPABASE_PROJECT_REF || "tbajavepfxxgncnfunvz";
+if (!token) {
+  console.error("SUPABASE_ACCESS_TOKEN not set (Supabase Management API PAT).");
+  process.exit(1);
+}
+
+/* ------------------------------ args ------------------------------ */
+const argv = process.argv.slice(2);
+const positional = [];
+let notes = "";
+let mandatory = false;
+for (let i = 0; i < argv.length; i++) {
+  if (argv[i] === "--notes") notes = argv[++i] ?? "";
+  else if (argv[i] === "--mandatory") mandatory = true;
+  else positional.push(argv[i]);
+}
+const [apkPath, versionName, versionCodeRaw] = positional;
+const versionCode = Number(versionCodeRaw);
+if (!apkPath || !versionName || !Number.isInteger(versionCode) || versionCode <= 0) {
+  console.error("Usage: node scripts/publish-apk.mjs <apk> <versionName> <versionCode> [--notes \"...\"] [--mandatory]");
+  process.exit(1);
+}
+// Un-escape a literal "\n" typed on the command line into real newlines.
+notes = notes.replace(/\\n/g, "\n");
+
+/* --------------------------- Management API --------------------------- */
+const endpoint = `https://api.supabase.com/v1/projects/${ref}/database/query`;
+async function sql(query) {
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ query }),
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    let msg = text;
+    try {
+      msg = JSON.parse(text).message ?? text;
+    } catch {
+      /* keep raw */
+    }
+    throw new Error(`SQL failed (HTTP ${res.status}): ${msg}`);
+  }
+  return text ? JSON.parse(text) : [];
+}
+
+function normalizeBaseUrl(v) {
+  let out = String(v ?? "").trim().replace(/\/+$/, "");
+  if (!out) return "";
+  if (!/^https?:\/\//i.test(out)) out = `https://${out}`;
+  return out;
+}
+
+/* ------------------------------ R2 SigV4 ------------------------------ */
+function hmac(key, str) {
+  return crypto.createHmac("sha256", key).update(str, "utf8").digest();
+}
+function sha256hex(str) {
+  return crypto.createHash("sha256").update(str, "utf8").digest("hex");
+}
+
+async function r2Put({ accountId, accessKeyId, secretAccessKey, bucket, key, body, contentType }) {
+  const host = `${accountId}.r2.cloudflarestorage.com`;
+  const region = "auto";
+  const service = "s3";
+  const amzdate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, ""); // YYYYMMDDTHHMMSSZ
+  const datestamp = amzdate.slice(0, 8);
+  const payloadHash = "UNSIGNED-PAYLOAD"; // avoids hashing a 100+ MB file
+
+  const canonicalUri = "/" + [bucket, ...key.split("/")].map(encodeURIComponent).join("/");
+  const canonicalHeaders =
+    `host:${host}\n` +
+    `x-amz-content-sha256:${payloadHash}\n` +
+    `x-amz-date:${amzdate}\n`;
+  const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+  const canonicalRequest = [
+    "PUT",
+    canonicalUri,
+    "",
+    canonicalHeaders,
+    signedHeaders,
+    payloadHash,
+  ].join("\n");
+
+  const scope = `${datestamp}/${region}/${service}/aws4_request`;
+  const stringToSign = ["AWS4-HMAC-SHA256", amzdate, scope, sha256hex(canonicalRequest)].join("\n");
+
+  let signingKey = hmac(`AWS4${secretAccessKey}`, datestamp);
+  signingKey = hmac(signingKey, region);
+  signingKey = hmac(signingKey, service);
+  signingKey = hmac(signingKey, "aws4_request");
+  const signature = crypto.createHmac("sha256", signingKey).update(stringToSign, "utf8").digest("hex");
+
+  const authorization =
+    `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${scope}, ` +
+    `SignedHeaders=${signedHeaders}, Signature=${signature}`;
+
+  const res = await fetch(`https://${host}${canonicalUri}`, {
+    method: "PUT",
+    headers: {
+      Authorization: authorization,
+      "x-amz-content-sha256": payloadHash,
+      "x-amz-date": amzdate,
+      "content-type": contentType,
+      "content-length": String(body.length),
+    },
+    body,
+  });
+  if (!res.ok) throw new Error(`R2 PUT ${res.status}: ${await res.text()}`);
+}
+
+/* ------------------------------- run ------------------------------- */
+(async () => {
+  const size = statSync(apkPath).size;
+  const sizeMb = Math.round(size / (1024 * 1024));
+  console.log(`APK: ${apkPath} (${sizeMb} MB) → v${versionName} (${versionCode})`);
+
+  // 1) R2 config from storage_settings (service-role table; readable via Mgmt API).
+  const rows = await sql(
+    "select r2_account_id, r2_bucket, r2_access_key_id, r2_secret_access_key, r2_public_base_url from storage_settings where id = 'default';",
+  );
+  const cfg = Array.isArray(rows) ? rows[0] : null;
+  if (!cfg || !cfg.r2_account_id || !cfg.r2_bucket || !cfg.r2_access_key_id || !cfg.r2_secret_access_key || !cfg.r2_public_base_url) {
+    console.error("R2 is not fully configured in storage_settings (need account id, bucket, keys, public base URL).");
+    process.exit(2);
+  }
+
+  // 2) Upload the APK to R2.
+  const key = `app/android/unikbiz-${versionName}-${versionCode}.apk`;
+  const body = readFileSync(apkPath);
+  console.log(`Uploading to r2://${cfg.r2_bucket}/${key} …`);
+  await r2Put({
+    accountId: String(cfg.r2_account_id),
+    accessKeyId: String(cfg.r2_access_key_id),
+    secretAccessKey: String(cfg.r2_secret_access_key),
+    bucket: String(cfg.r2_bucket),
+    key,
+    body,
+    contentType: "application/vnd.android.package-archive",
+  });
+  const publicUrl = `${normalizeBaseUrl(cfg.r2_public_base_url)}/${key}`;
+  console.log(`Uploaded → ${publicUrl}`);
+
+  // 3) Publish the manifest (upsert system_settings.app_update).
+  const manifest = {
+    enabled: true,
+    android: { versionCode, versionName, url: publicUrl, notes, mandatory, sizeMb },
+  };
+  const json = JSON.stringify(manifest).replace(/'/g, "''"); // SQL-escape single quotes
+  await sql(
+    `insert into system_settings (key, value) values ('app_update', '${json}'::jsonb)
+     on conflict (key) do update set value = excluded.value;`,
+  );
+
+  console.log(`Published app_update manifest. Devices below versionCode ${versionCode} will now see the update.`);
+})().catch((e) => {
+  console.error(e.message || e);
+  process.exit(3);
+});

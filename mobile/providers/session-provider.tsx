@@ -1,16 +1,64 @@
 import type { Session } from "@supabase/supabase-js";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { registerThisDevice } from "@/lib/device-register";
 
-const Context = createContext<{ session: Session | null; loading: boolean }>({
+/** The signed-in user's live profile chrome — name + DP shown app-wide. */
+export type MeProfile = { id: string; name: string; avatarUrl?: string };
+
+type SessionCtx = {
+  session: Session | null;
+  loading: boolean;
+  /** Current user's profile (name + avatar) — updates when the DP changes. */
+  me: MeProfile | null;
+  /** Re-fetch `me` after a profile/photo edit so headers refresh everywhere. */
+  refreshMe: () => Promise<void>;
+  /** Optimistic patch (e.g. right after a DP upload) before the refetch lands. */
+  patchMe: (patch: Partial<MeProfile>) => void;
+};
+
+const Context = createContext<SessionCtx>({
   session: null,
   loading: true,
+  me: null,
+  refreshMe: async () => {},
+  patchMe: () => {},
 });
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [me, setMe] = useState<MeProfile | null>(null);
+
+  const loadMe = useCallback(async (sess: Session | null) => {
+    const uid = sess?.user?.id;
+    if (!supabase || !uid) {
+      setMe(null);
+      return;
+    }
+    const metaName =
+      (sess.user.user_metadata?.name as string | undefined) ||
+      sess.user.email?.split("@")[0] ||
+      "You";
+    try {
+      const { data } = await supabase
+        .from("profiles")
+        .select("id, name, avatar_url")
+        .eq("id", uid)
+        .maybeSingle();
+      const row = data as { id?: string; name?: string; avatar_url?: string } | null;
+      setMe({
+        id: uid,
+        name: (row?.name && String(row.name)) || metaName,
+        avatarUrl:
+          (row?.avatar_url && String(row.avatar_url)) ||
+          (sess.user.user_metadata?.avatar_url as string | undefined) ||
+          undefined,
+      });
+    } catch {
+      setMe({ id: uid, name: metaName });
+    }
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -34,11 +82,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         if (!alive) return;
         setSession(data.session);
         setLoading(false);
+        void loadMe(data.session);
         if (data.session) void registerThisDevice(true);
       })
       .catch(() => {
         if (!alive) return;
         setSession(null);
+        setMe(null);
         setLoading(false);
       })
       .finally(() => clearTimeout(safety));
@@ -48,6 +98,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     } = supabase.auth.onAuthStateChange((event, next) => {
       if (!alive) return;
       setSession(next);
+      void loadMe(next);
       if (next && (event === "SIGNED_IN" || event === "TOKEN_REFRESHED")) {
         void registerThisDevice(event === "SIGNED_IN");
       }
@@ -58,9 +109,20 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       clearTimeout(safety);
       subscription.unsubscribe();
     };
-  }, []);
+  }, [loadMe]);
 
-  return <Context.Provider value={{ session, loading }}>{children}</Context.Provider>;
+  const refreshMe = useCallback(() => loadMe(session), [loadMe, session]);
+  const patchMe = useCallback(
+    (patch: Partial<MeProfile>) =>
+      setMe((prev) => (prev ? { ...prev, ...patch } : prev)),
+    [],
+  );
+
+  return (
+    <Context.Provider value={{ session, loading, me, refreshMe, patchMe }}>
+      {children}
+    </Context.Provider>
+  );
 }
 
 export const useSession = () => useContext(Context);

@@ -22,6 +22,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Users from "reicon-react-native/icons/Users";
 import { Avatar } from "@/components/avatar";
+import { PhotoField } from "@/components/photo-field";
 import {
   GlassHeader,
   GlassHeaderAction,
@@ -478,6 +479,7 @@ function MenuItem({
 function FeedTab({ communityName, isMember }: { communityName: string; isMember: boolean }) {
   const { colors } = useTheme();
   const s = useStyles();
+  const { me } = useSession();
 
   return (
     <View style={s.panel}>
@@ -485,7 +487,7 @@ function FeedTab({ communityName, isMember }: { communityName: string; isMember:
         onPress={() => router.push("/(tabs)/create")}
         style={s.composer}
       >
-        <Avatar name="You" size={36} />
+        <Avatar name={me?.name || "You"} uri={me?.avatarUrl} size={36} />
         <Text style={s.composerText}>Share an update with {communityName}…</Text>
         <Ionicons name="image-outline" size={20} color={colors.green} />
       </Pressable>
@@ -968,6 +970,30 @@ function EditModal({
       <View style={s.modalBackdrop}>
         <View style={s.modalSheet}>
           <Text style={s.modalTitle}>Edit community</Text>
+          {/* Photos — crop + upload, exact web sizes (avatar 512², cover 1500×500) */}
+          <View style={{ gap: 12, marginBottom: 12 }}>
+            <PhotoField
+              slot="community_cover"
+              kind="cover"
+              label="Cover"
+              url={community.coverUrl}
+              onChange={(url) => {
+                onSaved({ coverUrl: url });
+                void updateCommunityRemote(community.id, { coverUrl: url });
+              }}
+            />
+            <PhotoField
+              slot="community_avatar"
+              kind="avatar-rounded"
+              label="Community photo"
+              url={community.avatarUrl}
+              name={community.name}
+              onChange={(url) => {
+                onSaved({ avatarUrl: url });
+                void updateCommunityRemote(community.id, { avatarUrl: url });
+              }}
+            />
+          </View>
           <TextInput value={name} onChangeText={setName} placeholder="Name" placeholderTextColor={colors.muted} style={s.field} />
           <TextInput value={category} onChangeText={setCategory} placeholder="Category" placeholderTextColor={colors.muted} style={s.field} />
           <TextInput value={location} onChangeText={setLocation} placeholder="Location" placeholderTextColor={colors.muted} style={s.field} />

@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { FilePreview } from "@/components/media/file-preview";
+import { ViewerVideo } from "@/components/media/viewer-video";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import { ShareSheet } from "@/components/feed/share-sheet";
@@ -562,14 +563,11 @@ export function MediaViewer() {
               {/* Full viewport fit — no forced padding that shrinks the image */}
               <div className="flex h-full w-full items-center justify-center">
                 {item.url && isVideo ? (
-                  <video
+                  <ViewerVideo
                     key={item.id + (item.url || "")}
                     src={item.url}
-                    className="max-h-full max-w-full object-contain outline-none"
-                    controls
-                    playsInline
-                    autoPlay
-                    onClick={(e) => e.stopPropagation()}
+                    poster={item.thumb || undefined}
+                    label={item.label}
                   />
                 ) : item.url && isImage ? (
                   // eslint-disable-next-line @next/next/no-img-element
