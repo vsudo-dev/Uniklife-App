@@ -306,11 +306,6 @@ function FeedVideo({
   const showBadge = showPoster || (!playing && !buffering);
   const showSpinner = active && buffering && !showPoster;
 
-  function togglePlayback() {
-    if (player.playing) player.pause();
-    else player.play();
-  }
-
   function toggleMute() {
     player.muted = !player.muted;
     setMuted(player.muted);
@@ -349,12 +344,21 @@ function FeedVideo({
         pointerEvents="none"
       />
 
-      {/* Tap the frame to play/pause (or open a dormant card). */}
+      {/*
+        Tap the frame to open the full-screen reel.
+
+        This used to pause the video when it was the active/autoplaying card, so
+        tapping the one video actually playing never opened the reel — only the
+        small expand button did. Tap-to-open matches the Reels/Shorts model this
+        component is built around (muted autoplay in the feed, sound and paging
+        full-screen). Inline playback is still controllable via the scrubber, and
+        playback pauses on its own once the card scrolls out of the viewport.
+      */}
       <Pressable
         style={StyleSheet.absoluteFill}
-        onPress={active ? togglePlayback : onOpen}
+        onPress={onOpen}
         accessibilityRole="button"
-        accessibilityLabel={active ? (playing ? "Pause video" : "Play video") : "Play video"}
+        accessibilityLabel="Open video full screen"
       />
 
       {/* Center play (reel style) when paused. */}

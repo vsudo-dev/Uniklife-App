@@ -183,6 +183,18 @@ export default function Home() {
     }
   }, [posts, filter, connectionIds, savedIds, shuffleSeed]);
 
+  /**
+   * The feed's video posts, in the order they appear.
+   *
+   * Handed to every PostCard so tapping a video opens a reel that pages through
+   * all of them. Derived from `filtered` rather than `posts` so the reel order
+   * matches what the viewer is actually scrolling.
+   */
+  const videoPosts = useMemo(
+    () => filtered.filter((p) => (p.media ?? []).some((m) => m.kind === "video")),
+    [filtered],
+  );
+
   // Interleave the suggestion rails MID-feed (not pinned on top). Positions are
   // picked once per feed load and spaced apart, so they read as organic — like
   // top-tier apps drop "who to follow" a few posts in, then again further down.
@@ -259,6 +271,9 @@ export default function Home() {
               index={index}
               variant="feed"
               mediaActive={activePostId === item.id}
+              // Tapping a video opens the reel over the whole feed's videos, so
+              // it pages up/down like Shorts instead of being a single page.
+              reelPosts={videoPosts}
               onDeleted={(id) => setPosts((prev) => prev.filter((p) => p.id !== id))}
             />
             {filter === "foryou" && features.suppliersRail && index === railSlots.suppliers ? (

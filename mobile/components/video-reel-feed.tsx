@@ -67,6 +67,7 @@ export function VideoReelFeed({
   topInset = 0,
   reactionByPost,
   onReactPost,
+  initialPostId,
 }: {
   posts: FeedPost[];
   /** Space to clear the status bar / notch when shown full-screen. */
@@ -75,9 +76,16 @@ export function VideoReelFeed({
   reactionByPost?: Record<string, ReelReactionState>;
   /** Bubble a reaction change back to the feed card (which owns the DB write). */
   onReactPost?: (postId: string, reaction: ReactionKind | null) => void;
+  /**
+   * Open on this post's video instead of the first.
+   *
+   * Keyed by post id rather than an index because `reels` is a FLATTENED
+   * post x video-media list — a post with two videos occupies two slots, so a
+   * caller's post index would not line up.
+   */
+  initialPostId?: string;
 }) {
   const [viewportH, setViewportH] = useState(1);
-  const [activeIndex, setActiveIndex] = useState(0);
   const [commentPost, setCommentPost] = useState<FeedPost | null>(null);
   const [sharePost, setSharePost] = useState<FeedPost | null>(null);
   // Pause playback (incl. unmuted audio) whenever this screen loses focus —
@@ -92,6 +100,16 @@ export function VideoReelFeed({
   const [commentAdjustments, setCommentAdjustments] = useState<Record<string, number>>({});
   const [shareAdjustments, setShareAdjustments] = useState<Record<string, number>>({});
 
+  /**
+   * Audio is ON when the reel opens — going full-screen is an explicit request
+   * to watch, unlike the muted autoplay in the feed.
+   *
+   * Held here rather than per card so the choice survives swiping: mute on one
+   * video and the next one stays muted, instead of every swipe resetting to
+   * unmuted.
+   */
+  const [muted, setMuted] = useState(false);
+
   const reels = useMemo<Reel[]>(
     () =>
       posts.flatMap((post) =>
@@ -101,6 +119,25 @@ export function VideoReelFeed({
       ),
     [posts],
   );
+
+  /** Slot of the post the viewer tapped; 0 when unspecified or not found. */
+  const initialIndex = useMemo(() => {
+    if (!initialPostId) return 0;
+    const at = reels.findIndex((r) => r.post.id === initialPostId);
+    return at >= 0 ? at : 0;
+  }, [reels, initialPostId]);
+
+  // Seeded from initialIndex so the tapped video is the one that plays on open.
+  // Left at 0, the first reel would autoplay for the frame or two before
+  // onViewableItemsChanged fires — audible, and it burns the single Android
+  // decoder on the wrong video.
+  const [activeIndex, setActiveIndex] = useState(initialIndex);
+
+  // A remount for a different post (tapping a second video without unmounting)
+  // has to re-point the active index.
+  useEffect(() => {
+    setActiveIndex(initialIndex);
+  }, [initialIndex]);
 
   const onViewableItemsChanged = useRef(
     ({ viewableItems }: { viewableItems: ViewToken<Reel>[] }) => {
@@ -144,6 +181,10 @@ export function VideoReelFeed({
         maxToRenderPerBatch={3}
         windowSize={5}
         removeClippedSubviews
+        // Open on the tapped video. Safe with getItemLayout below (every row is
+        // exactly viewportH), which is what initialScrollIndex needs to jump
+        // without measuring.
+        initialScrollIndex={initialIndex}
         getItemLayout={(_, index) => ({ length: viewportH, offset: viewportH * index, index })}
         onViewableItemsChanged={onViewableItemsChanged}
         viewabilityConfig={viewabilityConfig}
@@ -153,6 +194,8 @@ export function VideoReelFeed({
             height={viewportH}
             topInset={topInset}
             active={focused && index === activeIndex && !commentPost && !sharePost}
+            muted={muted}
+            onToggleMute={() => setMuted((m) => !m)}
             commentCount={(item.post.comment_count ?? 0) + (commentAdjustments[item.post.id] ?? 0)}
             shareCount={(item.post.share_count ?? 0) + (shareAdjustments[item.post.id] ?? 0)}
             controlledReaction={reactionByPost?.[item.post.id]}
@@ -187,6 +230,8 @@ function ReelCard({
   height,
   topInset = 0,
   active,
+  muted,
+  onToggleMute,
   commentCount,
   shareCount,
   controlledReaction,
@@ -198,6 +243,9 @@ function ReelCard({
   height: number;
   topInset?: number;
   active: boolean;
+  /** Reel-wide audio preference — starts unmuted, persists across swipes. */
+  muted: boolean;
+  onToggleMute: () => void;
   commentCount: number;
   shareCount: number;
   /** When provided, the feed card owns the reaction — reel mirrors it. */
@@ -209,7 +257,6 @@ function ReelCard({
   const { session } = useSession();
   const author = reel.post.author ?? { id: reel.post.author_id || "", name: "Unikbiz member" };
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(true);
   const [buffering, setBuffering] = useState(true);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -235,10 +282,19 @@ function ReelCard({
     },
     (instance) => {
       instance.loop = true;
-      instance.muted = true;
+      // Reels open with sound. The effect below keeps this in step with the
+      // reel-wide preference as the viewer toggles and swipes.
+      instance.muted = muted;
       instance.timeUpdateEventInterval = 0.25;
     },
   );
+
+  // Mirror the shared preference onto this player. Needed because the init
+  // callback above runs once at creation, while `muted` can change afterwards
+  // (the viewer toggles it, possibly on a different card).
+  useEffect(() => {
+    player.muted = muted;
+  }, [muted, player]);
 
   useEffect(() => {
     const subscriptions = [
@@ -328,10 +384,11 @@ function ReelCard({
 
       <Touchable
         style={[styles.mute, { top: 12 + topInset }]}
-        onPress={() => {
-          player.muted = !player.muted;
-          setMuted(player.muted);
-        }}
+        // Flips the reel-wide preference; the effect above applies it to this
+        // player and to every other card, so the choice carries across swipes.
+        onPress={onToggleMute}
+        haptics="selection"
+        scaleTo={0.88}
         accessibilityLabel={muted ? "Unmute video" : "Mute video"}
       >
         <Ionicons name={muted ? "volume-mute" : "volume-high"} size={18} color="#fff" />

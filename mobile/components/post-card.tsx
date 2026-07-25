@@ -114,9 +114,25 @@ type Props = {
   variant?: "feed" | "card";
   /** Feed-level viewport ownership: only this post may autoplay media. */
   mediaActive?: boolean;
+  /**
+   * Every video post in the surrounding feed, in feed order.
+   *
+   * Tapping a video opens the full-screen reel; without this the reel received
+   * only `[post]`, so there was a single page and swiping up/down did nothing.
+   * The reel opens on this post and pages through the rest. Omit it (profile
+   * grids, single-post views) and the reel falls back to just this post.
+   */
+  reelPosts?: FeedPost[];
 };
 
-export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive = false }: Props) {
+export function PostCard({
+  post,
+  index,
+  onDeleted,
+  variant = "feed",
+  mediaActive = false,
+  reelPosts,
+}: Props) {
   const { colors } = useTheme();
   const showTrust = useMobileConfig().config.features.trustScores;
   const styles = useStyles();
@@ -906,10 +922,18 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
         <View style={{ flex: 1, backgroundColor: "#000" }}>
           {reelOpen ? (
             <VideoReelFeed
-              posts={[post]}
+              // Page through the whole feed's videos, starting on this one.
+              // Previously `[post]` — one page, so swiping did nothing.
+              posts={reelPosts?.length ? reelPosts : [post]}
+              initialPostId={post.id}
               topInset={insets.top}
+              // Only THIS post's reaction is controlled (this card owns its DB
+              // write). Sibling posts in the reel self-manage, which ReelCard
+              // already supports when controlledReaction is undefined.
               reactionByPost={{ [post.id]: { reaction, total: reactionTotal } }}
-              onReactPost={(_id, next) => void applyReaction(next)}
+              onReactPost={(postId, next) => {
+                if (postId === post.id) void applyReaction(next);
+              }}
             />
           ) : null}
           <Touchable
