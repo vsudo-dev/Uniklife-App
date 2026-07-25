@@ -282,7 +282,9 @@ async function attachRfqs(
 
   const { data } = await supabase
     .from("rfqs")
-    .select("id, title, category, city, budget, quantity, quote_count, closes_at, status")
+    .select(
+      "id, title, category, city, budget, quantity, quote_count, closes_at, status, created_at, buyer_id, buyer:profiles!rfqs_buyer_id_fkey(id, name, handle, company, avatar_url)",
+    )
     .in("id", missingIds);
 
   const byId = new Map<string, ReturnType<typeof mapRfqRow>>();
@@ -305,6 +307,9 @@ async function attachRfqs(
       responses: rfq.responses,
       category: rfq.category,
       closes: rfq.closes,
+      closesAt: rfq.closesAt,
+      postedAt: rfq.postedAt,
+      buyer: rfq.buyer,
       status: rfq.status,
     };
   }

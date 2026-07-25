@@ -47,7 +47,7 @@ import {
   type MarketProduct,
   type MarketRfq,
 } from "@/lib/marketplace";
-import { isRealId } from "@/lib/rfq";
+import { daysUntilClose, isRealId, postedLabel } from "@/lib/rfq";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastWarn } from "@/lib/feedback";
@@ -808,6 +808,24 @@ function RfqCard({
       <Text style={s.rfqTitle} numberOfLines={2}>
         {rfq.title}
       </Text>
+      {/* Who asked and when — neither was on the card, so a supplier could not tell
+          whose requirement this was or whether it was still fresh. */}
+      {rfq.buyer || rfq.postedAt ? (
+        <View style={s.rfqByline}>
+          {rfq.buyer ? (
+            <Avatar name={rfq.buyer.name} uri={rfq.buyer.avatarUrl} size={18} />
+          ) : null}
+          <Text style={s.rfqBylineText} numberOfLines={1}>
+            {[
+              rfq.buyer?.name,
+              rfq.buyer?.company,
+              postedLabel(rfq.postedAt),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </Text>
+        </View>
+      ) : null}
       <View style={s.rfqGrid}>
         <View style={s.rfqCell}>
           <Text style={s.rfqCellLabel}>Qty</Text>
@@ -828,11 +846,28 @@ function RfqCard({
           </Text>
         </View>
       </View>
-      <Text style={s.rfqQuotes}>
-        {rfq.quotes === 0
-          ? "No quotes yet — be first"
-          : `${rfq.quotes} quote${rfq.quotes === 1 ? "" : "s"} received`}
-      </Text>
+      <View style={s.rfqFootRow}>
+        <Text style={s.rfqQuotes}>
+          {rfq.quotes === 0
+            ? "No quotes yet — be first"
+            : `${rfq.quotes} quote${rfq.quotes === 1 ? "" : "s"} received`}
+        </Text>
+        {(() => {
+          const d = daysUntilClose(rfq.closesAt);
+          if (d === null) return null;
+          const expired = d < 0;
+          const urgent = d >= 0 && d <= 2;
+          if (!expired && !urgent) return null;
+          // Only surface the deadline when it actually changes the decision.
+          return (
+            <Text
+              style={[s.rfqDeadline, { color: expired ? colors.danger : colors.orange }]}
+            >
+              {expired ? "Expired" : d === 0 ? "Closes today" : d + "d left"}
+            </Text>
+          );
+        })()}
+      </View>
       <Touchable
         onPress={onQuote}
         style={[s.ctaPrimary, { backgroundColor: colors.market, marginTop: 10 }]}
@@ -1321,6 +1356,20 @@ const useStyles = createThemedStyles((c) => ({
     fontWeight: "800" as const,
     color: c.text,
   },
+  rfqByline: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 6,
+    marginTop: 6,
+  },
+  rfqBylineText: { fontSize: 12, fontWeight: "600" as const, color: c.muted, flex: 1 },
+  rfqFootRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+    gap: 8,
+  },
+  rfqDeadline: { fontSize: 11.5, fontWeight: "800" as const },
   rfqQuotes: {
     marginTop: 10,
     fontSize: 11.5,

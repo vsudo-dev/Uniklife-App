@@ -58,7 +58,13 @@ import {
   type Visibility,
 } from "@/lib/composer";
 import { savePostPoll } from "@/lib/feed";
-import { createCatalogueProduct, createRfqRow } from "@/lib/rfq";
+import {
+  createCatalogueProduct,
+  createRfqRow,
+  rfqCloseHint,
+  RFQ_EXPIRY_DEFAULT,
+  RFQ_EXPIRY_PRESETS,
+} from "@/lib/rfq";
 import { useSession } from "@/providers/session-provider";
 import { supabase } from "@/lib/supabase";
 import { compressImageAsync } from "@/lib/image-compress";
@@ -211,7 +217,8 @@ export default function Create() {
   const [budget, setBudget] = useState("");
   const [city, setCity] = useState("");
   const [category, setCategory] = useState("");
-  const [deadline, setDeadline] = useState("");
+  // Pre-selected so a posted RFQ always has an explicit, visible expiry.
+  const [deadline, setDeadline] = useState(RFQ_EXPIRY_DEFAULT);
   const [title, setTitle] = useState("");
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
@@ -241,7 +248,7 @@ export default function Create() {
     setBudget(d.budget ?? "");
     setCity(d.city ?? "");
     setCategory(d.category ?? "");
-    setDeadline(d.deadline ?? "");
+    setDeadline(d.deadline || RFQ_EXPIRY_DEFAULT);
     setDate(d.date ?? "");
     setTime(d.time ?? "");
     setMode(d.mode ?? "In-person");
@@ -1331,13 +1338,42 @@ export default function Create() {
                   onChangeText={setCity}
                   placeholder="Deliver to"
                 />
-                <IconField
-                  icon="time-outline"
-                  label="Closes"
-                  value={deadline}
-                  onChangeText={setDeadline}
-                  placeholder="7 days"
-                />
+              </View>
+
+              {/*
+                Expiry as presets rather than a free-text box.
+                "Closes" was a text field whose value was regex-parsed for
+                /(d+)s*day/ and silently defaulted to +7 days on anything it did
+                not understand — so "next Friday" or "end of month" became 7 days
+                without telling anyone. Three explicit choices cannot be
+                misinterpreted, and the resolved date is shown so there is nothing
+                to guess.
+              */}
+              <View style={styles.expiryBlock}>
+                <Text style={styles.expiryLabel}>Quotes close in</Text>
+                <View style={styles.expiryRow}>
+                  {RFQ_EXPIRY_PRESETS.map((p) => {
+                    const on = deadline === p.value;
+                    return (
+                      <Touchable
+                        key={p.value}
+                        onPress={() => setDeadline(p.value)}
+                        style={[styles.expiryChip, on && styles.expiryChipOn]}
+                        scaleTo={0.96}
+                        haptics="selection"
+                        selected={on}
+                        accessibilityLabel={"Quotes close in " + p.label}
+                      >
+                        <Text style={[styles.expiryChipText, on && styles.expiryChipTextOn]}>
+                          {p.label}
+                        </Text>
+                      </Touchable>
+                    );
+                  })}
+                </View>
+                <Text style={styles.expiryHint}>
+                  {rfqCloseHint(deadline)}
+                </Text>
               </View>
             </Animated.View>
           )}
@@ -1643,6 +1679,31 @@ const useStyles = createThemedStyles((c) => ({
     paddingTop: 14,
   },
   /* Post as — you or one of your businesses */
+  /* RFQ expiry presets */
+  expiryBlock: { paddingHorizontal: 14, paddingTop: 12, gap: 8 },
+  expiryLabel: {
+    fontSize: 11,
+    fontWeight: "800" as const,
+    letterSpacing: 0.4,
+    textTransform: "uppercase" as const,
+    color: c.muted,
+  },
+  expiryRow: { flexDirection: "row" as const, gap: 8 },
+  expiryChip: {
+    flex: 1,
+    minHeight: 40,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    borderRadius: 12,
+    borderCurve: "continuous" as const,
+    borderWidth: 1,
+    borderColor: c.border,
+    backgroundColor: c.bg,
+  },
+  expiryChipOn: { borderColor: c.blue, backgroundColor: c.blueSoft },
+  expiryChipText: { fontSize: 14, fontWeight: "700" as const, color: c.muted },
+  expiryChipTextOn: { color: c.blue },
+  expiryHint: { fontSize: 12, color: c.muted3 },
   postAsRow: {
     flexDirection: "row" as const,
     alignItems: "center" as const,

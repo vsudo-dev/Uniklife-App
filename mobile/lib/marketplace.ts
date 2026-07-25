@@ -6,7 +6,7 @@ import {
   fetchDirectoryBusinesses,
   type DirectoryBusiness,
 } from "@/lib/businesses";
-import { closesLabel } from "@/lib/rfq";
+import { closesLabel , mapRfqBuyer } from "@/lib/rfq";
 
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
@@ -36,6 +36,10 @@ export type MarketRfq = {
   quotes: number;
   closes: string;
   status: string;
+  /** Who asked and when — an RFQ with no attribution is not actionable. */
+  buyer?: { id: string; name: string; handle?: string; company?: string; avatarUrl?: string };
+  postedAt?: string;
+  closesAt?: string | null;
 };
 
 export type ProductMediaItem = { id: string; kind: string; url: string; label?: string };
@@ -168,7 +172,7 @@ export async function fetchMarketplaceRfqs(limit = 40): Promise<MarketRfq[]> {
   let res = await supabase
     .from("rfqs")
     .select(
-      "id, title, category, city, budget, quantity, quote_count, closes_at, status, created_at",
+      "id, title, category, city, budget, quantity, quote_count, closes_at, status, created_at, buyer_id, buyer:profiles!rfqs_buyer_id_fkey(id, name, handle, company, avatar_url)",
     )
     .order("created_at", { ascending: false })
     .limit(limit);
@@ -191,6 +195,9 @@ export async function fetchMarketplaceRfqs(limit = 40): Promise<MarketRfq[]> {
         quantity: s(r.quantity) || "—",
         quotes: n(r.quote_count),
         closes: closesLabel(r.closes_at),
+        closesAt: s(r.closes_at) || null,
+        postedAt: s(r.created_at) || undefined,
+        buyer: mapRfqBuyer(r.buyer, s(r.buyer_id)),
         status,
       } satisfies MarketRfq;
     })

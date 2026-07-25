@@ -41,7 +41,7 @@ import { shareUrls } from "@/lib/share-links";
 import type { AppColors } from "@/lib/theme";
 import { deletePostRemote, relTime, setPostReaction } from "@/lib/feed";
 import { supabase } from "@/lib/supabase";
-import { isRealId } from "@/lib/rfq";
+import { isRealId, daysUntilClose, postedLabel } from "@/lib/rfq";
 import {
   emptyReactionCounts,
   REACTION_UI,
@@ -462,8 +462,17 @@ export function PostCard({
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.rfqKicker}>Requirement</Text>
+                {/* Who asked and when. The card previously showed only category and
+                    a closing label, so a supplier could not tell whose requirement
+                    this was or whether it was still fresh. */}
                 <Text style={styles.rfqMeta} numberOfLines={1}>
-                  {[rfq.category, rfq.closes].filter(Boolean).join(" · ") || "Open RFQ"}
+                  {[
+                    rfq.buyer?.name ? "by " + rfq.buyer.name : null,
+                    postedLabel(rfq.postedAt),
+                    rfq.category,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "Open RFQ"}
                 </Text>
               </View>
             </View>
@@ -493,6 +502,57 @@ export function PostCard({
               <Text style={styles.rfqCellLabel}>Deliver to</Text>
               <Text style={styles.rfqCellValue} numberOfLines={2}>
                 {rfq.city || "—"}
+              </Text>
+            </View>
+          </View>
+
+          {/* Expiry and response count: both drive whether it is worth quoting, and
+              neither was on the card. Expired requirements say so rather than
+              continuing to invite quotes. */}
+          <View style={styles.rfqStatusRow}>
+            {(() => {
+              const d = daysUntilClose(rfq.closesAt);
+              const expired = d !== null && d < 0;
+              const urgent = d !== null && d >= 0 && d <= 2;
+              return (
+                <View
+                  style={[
+                    styles.rfqChip,
+                    expired && styles.rfqChipDead,
+                    urgent && styles.rfqChipUrgent,
+                  ]}
+                >
+                  <Ionicons
+                    name={expired ? "close-circle-outline" : "time-outline"}
+                    size={12}
+                    color={expired ? colors.danger : urgent ? colors.orange : colors.muted}
+                  />
+                  <Text
+                    style={[
+                      styles.rfqChipText,
+                      expired && { color: colors.danger },
+                      urgent && { color: colors.orange },
+                    ]}
+                  >
+                    {d === null
+                      ? "No deadline"
+                      : expired
+                        ? "Expired"
+                        : d === 0
+                          ? "Closes today"
+                          : d === 1
+                            ? "1 day left"
+                            : d + " days left"}
+                  </Text>
+                </View>
+              );
+            })()}
+            <View style={styles.rfqChip}>
+              <Ionicons name="chatbox-ellipses-outline" size={12} color={colors.muted} />
+              <Text style={styles.rfqChipText}>
+                {(rfq.responses ?? 0) > 0
+                  ? (rfq.responses ?? 0) + ((rfq.responses ?? 0) === 1 ? " quote" : " quotes")
+                  : "No quotes yet"}
               </Text>
             </View>
           </View>
@@ -1379,6 +1439,20 @@ const useStyles = createThemedStyles((colors) => ({
     fontWeight: "800" as const,
     color: colors.text,
   },
+  /* RFQ status strip — expiry urgency + how many suppliers already replied */
+  rfqStatusRow: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 6, marginTop: 8 },
+  rfqChip: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: colors.bg,
+  },
+  rfqChipUrgent: { backgroundColor: colors.softGold },
+  rfqChipDead: { backgroundColor: colors.softOrange },
+  rfqChipText: { fontSize: 11, fontWeight: "700" as const, color: colors.muted },
   rfqFoot: {
     flexDirection: "row" as const,
     alignItems: "center" as const,

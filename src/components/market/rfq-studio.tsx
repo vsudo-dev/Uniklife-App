@@ -259,6 +259,34 @@ export function RfqStudio() {
                   </div>
                 </div>
 
+                {/*
+                  Why this quote lost.
+                  A declined quote used to end at the status chip, so a supplier
+                  learned nothing and could not price better next time. Either the
+                  buyer's own reason via decline_quote(), or the automatic "Another
+                  quotation was accepted" that accept_quote now records for the
+                  losing quotes.
+                */}
+                {q.status === "declined" && q.declineReason && (
+                  <div className="mt-2.5 rounded-lg border border-warning/30 bg-warning/[0.06] p-2.5">
+                    <p className="text-[10px] font-extrabold tracking-wide text-warning uppercase">
+                      Why it was declined
+                    </p>
+                    <p className="mt-1 text-[12.5px] leading-relaxed text-ink-2">
+                      {q.declineReason}
+                    </p>
+                    {q.declinedAt && (
+                      <p className="mt-1 text-[11px] text-ink-3">
+                        {new Date(q.declinedAt).toLocaleDateString("en-IN", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })}
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5">
                   {won && (
                     <Chip className={cn("font-semibold", RFQ_STAGE_CLS[stage])}>

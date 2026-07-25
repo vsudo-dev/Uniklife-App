@@ -8,15 +8,64 @@ const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
 
 export type RfqStatus = "open" | "closed" | "awarded" | "in_progress" | "completed" | "cancelled";
 
+/**
+ * How long an RFQ accepts quotes.
+ *
+ * The composer used a free-text "Closes" field whose value was regex-parsed for
+ * /(d+)s*day/ and silently defaulted to +7 days on anything it did not match —
+ * so "next Friday" became seven days with no indication. The values here are the
+ * strings parseClosesAt already understands, so the parser is unchanged; the input
+ * is simply no longer ambiguous.
+ */
+export const RFQ_EXPIRY_PRESETS: { value: string; label: string; days: number }[] = [
+  { value: "7 days", label: "7 days", days: 7 },
+  { value: "14 days", label: "14 days", days: 14 },
+  { value: "30 days", label: "30 days", days: 30 },
+];
+
+/** Default when the buyer never touches the control — matches parseClosesAt. */
+export const RFQ_EXPIRY_DEFAULT = "7 days";
+
+/**
+ * The actual date a choice resolves to, shown under the chips.
+ *
+ * "14 days" is easy to pick and hard to picture; the resolved date removes the
+ * arithmetic and makes an accidental choice obvious before posting.
+ */
+export function rfqCloseHint(deadline?: string): string {
+  const preset = RFQ_EXPIRY_PRESETS.find((p) => p.value === deadline);
+  const days = preset?.days ?? 7;
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const when = d.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+  return `Closes ${when}${preset ? "" : " (default)"}`;
+}
+
 export type PostRfq = {
   rfqId: string;
   qty: string;
   budget: string;
   city: string;
+  /** quote_count — how many suppliers have already responded. */
   responses: number;
   category?: string;
   closes?: string;
   status?: RfqStatus;
+  /**
+   * Who asked, and when.
+   *
+   * An RFQ card showed quantity, budget, city and a closing label but never the
+   * buyer or the post time, so a supplier could not tell whose requirement it was
+   * or whether it was still fresh without opening it.
+   */
+  buyer?: { id: string; name: string; handle?: string; company?: string; avatarUrl?: string };
+  postedAt?: string;
+  /** ISO closes_at, so the UI can compute urgency instead of parsing a label. */
+  closesAt?: string | null;
 };
 
 export type PostProduct = {
@@ -216,8 +265,65 @@ export function mapRfqRow(r: Record<string, unknown>): PostRfq {
     responses: n(r.quote_count),
     category: s(r.category) || undefined,
     closes: closesLabel(r.closes_at),
+    closesAt: s(r.closes_at) || null,
+    postedAt: s(r.created_at) || undefined,
+    buyer: mapRfqBuyer(r.buyer, s(r.buyer_id)),
     status: (s(r.status, "open") as RfqStatus) || "open",
   };
+}
+
+/**
+ * The buyer behind a requirement.
+ *
+ * Falls back to the bare id when the profile join is unavailable, so the card can
+ * still say "a member" and link somewhere rather than showing an anonymous
+ * requirement.
+ */
+export function mapRfqBuyer(
+  raw: unknown,
+  fallbackId = "",
+): NonNullable<PostRfq["buyer"]> | undefined {
+  const row = (Array.isArray(raw) ? raw[0] : raw) as Record<string, unknown> | null;
+  if (!row || typeof row !== "object") {
+    return fallbackId ? { id: fallbackId, name: "Unikbiz member" } : undefined;
+  }
+  const id = s(row.id) || fallbackId;
+  if (!id) return undefined;
+  return {
+    id,
+    name: s(row.name, "Unikbiz member"),
+    handle: s(row.handle) || undefined,
+    company: s(row.company) || undefined,
+    avatarUrl: s(row.avatar_url) || undefined,
+  };
+}
+
+/** Relative "posted" label — same vocabulary as the feed. */
+export function postedLabel(iso?: string): string {
+  if (!iso) return "";
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return "";
+  const mins = Math.max(0, Math.floor((Date.now() - t) / 60000));
+  if (mins < 1) return "just now";
+  if (mins < 60) return mins + "m ago";
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return hrs + "h ago";
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return days + "d ago";
+  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+/**
+ * Days until an RFQ closes, for urgency.
+ *
+ * Negative means it has already expired, which the UI must say plainly rather than
+ * continuing to invite quotes on a dead requirement.
+ */
+export function daysUntilClose(closesAt?: string | null): number | null {
+  if (!closesAt) return null;
+  const t = Date.parse(closesAt);
+  if (Number.isNaN(t)) return null;
+  return Math.ceil((t - Date.now()) / 86400000);
 }
 
 /**

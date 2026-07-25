@@ -89,6 +89,17 @@ export type FeedPost = {
     category?: string;
     closes?: string;
     status?: string;
+    /**
+     * Who asked, and when.
+     *
+     * An RFQ card showed quantity, budget, city and a closing label but never the
+     * buyer or the post time — so a supplier could not tell whose requirement it
+     * was, or whether it was fresh, without opening it.
+     */
+    buyer?: { id: string; name: string; handle?: string; company?: string; avatarUrl?: string };
+    postedAt?: string;
+    /** ISO closes_at, so the UI can compute urgency rather than parse a label. */
+    closesAt?: string | null;
   };
   /** Product listing attachment (catalogue / product-style feed card) */
   product?: {

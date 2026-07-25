@@ -57,6 +57,16 @@ export type Quote = {
   validUntil: string | null;
   acceptedAt: string | null;
   createdAt: string;
+  /**
+   * Why the buyer declined, and when.
+   *
+   * A rejected quote previously ended at status='declined' with no explanation, so
+   * a supplier learned nothing and could not price better next time. Set either by
+   * the buyer through decline_quote(), or automatically to "Another quotation was
+   * accepted" for the losing quotes when one is accepted (migration 0081).
+   */
+  declineReason: string | null;
+  declinedAt: string | null;
 };
 
 export type ProductEnquiry = {
@@ -109,6 +119,8 @@ function mapQuote(r: Record<string, unknown>): Quote {
     conversationId: r.conversation_id ? s(r.conversation_id) : null,
     validUntil: r.valid_until ? s(r.valid_until) : null,
     acceptedAt: r.accepted_at ? s(r.accepted_at) : null,
+    declineReason: r.decline_reason ? s(r.decline_reason) : null,
+    declinedAt: r.declined_at ? s(r.declined_at) : null,
     createdAt: s(r.created_at),
   };
 }
@@ -272,6 +284,24 @@ export async function loadMyQuotesWithRfq(userId: string): Promise<QuoteWithRfq[
 }
 
 /** Requirements this user posted (buyer view). */
+/**
+ * Decline a quotation with a reason (buyer only).
+ *
+ * Goes through the definer RPC: only the RFQ's buyer may decline, and that fact
+ * lives on the rfqs row, so it cannot be expressed as a policy on quotes alone.
+ */
+export async function declineQuote(
+  quoteId: string,
+  reason?: string,
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Supabase is not configured" };
+  const { error } = await supabase.rpc("decline_quote", {
+    p_quote_id: quoteId,
+    p_reason: reason?.trim() || null,
+  });
+  return error ? { error: error.message.replace(/^.*?:s*/, "") } : {};
+}
+
 export async function loadMyRfqs(userId: string): Promise<Rfq[]> {
   if (!supabase || !userId) return [];
   const { data } = await supabase
