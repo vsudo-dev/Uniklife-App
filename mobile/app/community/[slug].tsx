@@ -12,6 +12,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
@@ -192,9 +193,9 @@ export default function CommunityDetail() {
       <View style={s.page}>
         <View style={[s.center, { flex: 1, padding: 24, paddingTop: H }]}>
           <Text style={s.missingTitle}>Community not found</Text>
-          <Pressable onPress={() => router.replace("/communities")} style={s.primaryBtn}>
+          <Touchable onPress={() => router.replace("/communities")} style={s.primaryBtn}>
             <Text style={s.primaryBtnText}>Back to communities</Text>
-          </Pressable>
+          </Touchable>
         </View>
         <GlassHeader title="Community" icon={Users} tint="emerald" />
       </View>
@@ -227,8 +228,11 @@ export default function CommunityDetail() {
               </View>
               <View style={s.actions}>
                 {!isOwner ? (
-                  <Pressable
-                    onPress={() => void onJoinToggle()}
+                  <Touchable
+                    onPress={onJoinToggle}
+                    haptics={community.joined ? "warning" : "success"}
+                    scaleTo={0.95}
+                    accessibilityLabel={community.joined ? "Leave community" : "Join community"}
                     disabled={joining}
                     style={[s.actionBtn, community.joined ? s.actionSoft : s.actionPrimary]}
                   >
@@ -240,21 +244,21 @@ export default function CommunityDetail() {
                     <Text style={[s.actionText, community.joined ? { color: colors.text } : { color: "#fff" }]}>
                       {joining ? "…" : community.joined ? "Leave" : "Join"}
                     </Text>
-                  </Pressable>
+                  </Touchable>
                 ) : null}
                 {canManage ? (
-                  <Pressable onPress={() => setAddOpen(true)} style={[s.actionBtn, s.actionSoft]}>
+                  <Touchable onPress={() => setAddOpen(true)} style={[s.actionBtn, s.actionSoft]}>
                     <Ionicons name="person-add-outline" size={15} color={colors.text} />
                     <Text style={[s.actionText, { color: colors.text }]}>Add</Text>
-                  </Pressable>
+                  </Touchable>
                 ) : null}
-                <Pressable
+                <Touchable
                   onPress={() => router.push("/(tabs)/create")}
                   style={[s.actionBtn, s.actionPrimary]}
                 >
                   <Ionicons name="create-outline" size={15} color="#fff" />
                   <Text style={[s.actionText, { color: "#fff" }]}>Post</Text>
-                </Pressable>
+                </Touchable>
               </View>
             </View>
 
@@ -352,7 +356,17 @@ export default function CommunityDetail() {
 
       {/* More menu */}
       <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
-        <Pressable style={s.menuBackdrop} onPress={() => setMenuOpen(false)}>
+        <View style={s.menuBackdrop}>
+          {/*
+            Backdrop is a sibling of the card, not its parent. While it wrapped
+            the card, taps on the card's padding and the gaps between rows
+            bubbled up and dismissed the menu.
+          */}
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setMenuOpen(false)}
+            accessibilityLabel="Dismiss menu"
+          />
           <View style={s.menuCard}>
             {isOwner ? (
               <MenuItem
@@ -395,7 +409,7 @@ export default function CommunityDetail() {
             ) : null}
             <MenuItem icon="close" label="Cancel" onPress={() => setMenuOpen(false)} muted />
           </View>
-        </Pressable>
+        </View>
       </Modal>
 
       <EditModal
@@ -467,12 +481,12 @@ function MenuItem({
   const s = useStyles();
 
   return (
-    <Pressable onPress={onPress} style={s.menuItem}>
+    <Touchable onPress={onPress} style={s.menuItem}>
       <Ionicons name={icon} size={18} color={danger ? colors.danger : muted ? colors.muted : colors.text} />
       <Text style={[s.menuItemText, danger && { color: colors.danger }, muted && { color: colors.muted }]}>
         {label}
       </Text>
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -483,14 +497,14 @@ function FeedTab({ communityName, isMember }: { communityName: string; isMember:
 
   return (
     <View style={s.panel}>
-      <Pressable
+      <Touchable
         onPress={() => router.push("/(tabs)/create")}
         style={s.composer}
       >
         <Avatar name={me?.name || "You"} uri={me?.avatarUrl} size={36} />
         <Text style={s.composerText}>Share an update with {communityName}…</Text>
         <Ionicons name="image-outline" size={20} color={colors.green} />
-      </Pressable>
+      </Touchable>
       <View style={s.emptyPanel}>
         <Ionicons name="newspaper-outline" size={28} color={colors.muted} />
         <Text style={s.emptyPanelTitle}>Community feed</Text>
@@ -578,9 +592,9 @@ function ChatTab({
         <Ionicons name="chatbubbles-outline" size={28} color={colors.muted} />
         <Text style={s.emptyPanelTitle}>Members only</Text>
         <Text style={s.emptyPanelCopy}>Join this community to use group chat.</Text>
-        <Pressable onPress={onNeedJoin} style={s.primaryBtn}>
+        <Touchable onPress={onNeedJoin} style={s.primaryBtn} scaleTo={0.95} haptics="medium" accessibilityLabel="Join community">
           <Text style={s.primaryBtnText}>Join community</Text>
-        </Pressable>
+        </Touchable>
       </View>
     );
   }
@@ -617,9 +631,9 @@ function ChatTab({
             style={s.chatInput}
             onSubmitEditing={() => void send()}
           />
-          <Pressable onPress={() => void send()} disabled={sending || !text.trim()} style={s.sendBtn}>
+          <Touchable onPress={() => void send()} disabled={sending || !text.trim()} style={s.sendBtn}>
             <Ionicons name="send" size={18} color="#fff" />
-          </Pressable>
+          </Touchable>
         </View>
       </View>
     </KeyboardAvoidingView>
@@ -678,10 +692,10 @@ function DiscussionsTab({
       <View style={s.panelHead}>
         <Text style={s.panelTitle}>Discussions</Text>
         {canPost ? (
-          <Pressable onPress={() => setCompose(true)} style={s.smallPrimary}>
+          <Touchable onPress={() => setCompose(true)} style={s.smallPrimary}>
             <Ionicons name="add" size={16} color="#fff" />
             <Text style={s.smallPrimaryText}>Start thread</Text>
-          </Pressable>
+          </Touchable>
         ) : null}
       </View>
       {loading ? (
@@ -730,16 +744,16 @@ function DiscussionsTab({
               style={[s.field, { minHeight: 100, textAlignVertical: "top" }]}
             />
             <View style={s.modalRow}>
-              <Pressable onPress={() => setCompose(false)} style={s.modalCancel}>
+              <Touchable onPress={() => setCompose(false)} style={s.modalCancel}>
                 <Text style={s.modalCancelText}>Cancel</Text>
-              </Pressable>
-              <Pressable
+              </Touchable>
+              <Touchable
                 onPress={() => void post()}
                 disabled={saving || !title.trim()}
                 style={[s.modalSave, (!title.trim() || saving) && { opacity: 0.5 }]}
               >
                 <Text style={s.modalSaveText}>{saving ? "Posting…" : "Post"}</Text>
-              </Pressable>
+              </Touchable>
             </View>
           </View>
         </View>
@@ -801,9 +815,9 @@ function MembersTab({
               <Text style={s.roleChipText}>{m.role}</Text>
             </View>
             {canManage && m.userId !== myId && m.role !== "owner" ? (
-              <Pressable onPress={() => void remove(m.userId)} hitSlop={8}>
+              <Touchable onPress={() => remove(m.userId)} hitSlop={12} scaleTo={0.85} haptics="warning" accessibilityLabel="Remove member">
                 <Ionicons name="close-circle" size={20} color={colors.muted} />
-              </Pressable>
+              </Touchable>
             ) : null}
           </View>
         ))}
@@ -816,10 +830,10 @@ function MembersTab({
       <View style={s.panelHead}>
         <Text style={s.panelTitle}>{members.length} members</Text>
         {canManage ? (
-          <Pressable onPress={onAdd} style={s.smallPrimary}>
+          <Touchable onPress={onAdd} style={s.smallPrimary}>
             <Ionicons name="person-add-outline" size={15} color="#fff" />
             <Text style={s.smallPrimaryText}>Add</Text>
-          </Pressable>
+          </Touchable>
         ) : null}
       </View>
       {members.length === 0 ? (
@@ -897,17 +911,17 @@ function AboutTab({
 
       {isOwner ? (
         <View style={s.aboutActions}>
-          <Pressable onPress={onEdit} style={s.secondaryBtn}>
+          <Touchable onPress={onEdit} style={s.secondaryBtn}>
             <Text style={s.secondaryBtnText}>Edit community</Text>
-          </Pressable>
-          <Pressable onPress={onDelete} style={[s.secondaryBtn, { borderColor: colors.danger }]}>
+          </Touchable>
+          <Touchable onPress={onDelete} style={[s.secondaryBtn, { borderColor: colors.danger }]}>
             <Text style={[s.secondaryBtnText, { color: colors.danger }]}>Delete</Text>
-          </Pressable>
+          </Touchable>
         </View>
       ) : isMember ? (
-        <Pressable onPress={onLeave} style={[s.secondaryBtn, { marginTop: 16 }]}>
+        <Touchable onPress={onLeave} style={[s.secondaryBtn, { marginTop: 16 }]} scaleTo={0.96} haptics="warning" accessibilityLabel="Leave community">
           <Text style={s.secondaryBtnText}>Leave community</Text>
-        </Pressable>
+        </Touchable>
       ) : null}
     </View>
   );
@@ -1006,16 +1020,16 @@ function EditModal({
             style={[s.field, { minHeight: 90, textAlignVertical: "top" }]}
           />
           <View style={s.modalRow}>
-            <Pressable onPress={onClose} style={s.modalCancel}>
+            <Touchable onPress={onClose} style={s.modalCancel}>
               <Text style={s.modalCancelText}>Cancel</Text>
-            </Pressable>
-            <Pressable
+            </Touchable>
+            <Touchable
               onPress={() => void save()}
               disabled={saving || !name.trim()}
               style={[s.modalSave, (saving || !name.trim()) && { opacity: 0.5 }]}
             >
               <Text style={s.modalSaveText}>{saving ? "Saving…" : "Save"}</Text>
-            </Pressable>
+            </Touchable>
           </View>
         </View>
       </View>
@@ -1076,7 +1090,7 @@ function AddMembersModal({
             {hits
               .filter((h) => !existingIds.has(h.id))
               .map((h) => (
-                <Pressable
+                <Touchable
                   key={h.id}
                   disabled={busy}
                   onPress={() => void add(h.id)}
@@ -1088,15 +1102,15 @@ function AddMembersModal({
                     {h.company ? <Text style={s.memberMeta}>{h.company}</Text> : null}
                   </View>
                   <Ionicons name="add-circle" size={24} color={colors.blue} />
-                </Pressable>
+                </Touchable>
               ))}
             {q.trim().length >= 2 && hits.filter((h) => !existingIds.has(h.id)).length === 0 ? (
               <Text style={s.chatEmpty}>No matches</Text>
             ) : null}
           </ScrollView>
-          <Pressable onPress={onClose} style={[s.modalCancel, { marginTop: 12 }]}>
+          <Touchable onPress={onClose} style={[s.modalCancel, { marginTop: 12 }]}>
             <Text style={s.modalCancelText}>Close</Text>
-          </Pressable>
+          </Touchable>
         </View>
       </View>
     </Modal>

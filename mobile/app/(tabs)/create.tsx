@@ -23,6 +23,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -718,19 +719,19 @@ export default function Create() {
         </View>
         <View style={styles.topBar}>
           {/* Close is a ghost action — draft is auto-saved, so leaving is safe. */}
-          <Pressable
+          <Touchable
             onPress={() => router.navigate("/(tabs)/home")}
             hitSlop={14}
             style={styles.closeHit}
             accessibilityLabel="Close"
           >
             <Ionicons name="close" size={26} color={colors.text} />
-          </Pressable>
+          </Touchable>
 
           <Text style={styles.topTitle}>Create Post</Text>
 
           {/* The ONE primary action. */}
-          <Pressable
+          <Touchable
             disabled={saving || !canPublish}
             onPress={() => void publish()}
             style={[styles.postBtn, (!canPublish || saving) && styles.postBtnOff]}
@@ -741,7 +742,7 @@ export default function Create() {
             ) : (
               <Text style={styles.postBtnText}>{ctaLabel(kind)}</Text>
             )}
-          </Pressable>
+          </Touchable>
         </View>
       </View>
       </GlassSurface>
@@ -778,7 +779,7 @@ export default function Create() {
         >
           <Ionicons name="cloud-offline-outline" size={18} color={colors.orange} />
           <Text style={styles.errorText}>{publishError}</Text>
-          <Pressable
+          <Touchable
             onPress={() => void publish()}
             disabled={saving}
             style={styles.retryBtn}
@@ -793,10 +794,10 @@ export default function Create() {
                 <Text style={styles.retryText}>Retry</Text>
               </>
             )}
-          </Pressable>
-          <Pressable onPress={() => setPublishError(null)} hitSlop={10} accessibilityLabel="Dismiss">
+          </Touchable>
+          <Touchable onPress={() => setPublishError(null)} hitSlop={10} accessibilityLabel="Dismiss">
             <Ionicons name="close" size={16} color={colors.muted} />
-          </Pressable>
+          </Touchable>
         </Animated.View>
       ) : null}
 
@@ -865,7 +866,7 @@ export default function Create() {
                 </Text>
               ) : null}
               {/* Invisible AI: one tap quietly polishes the draft — no chatbot. */}
-              <Pressable
+              <Touchable
                 onPress={() => void recompose()}
                 disabled={aiBusy}
                 accessibilityLabel="Enhance post with AI"
@@ -889,7 +890,7 @@ export default function Create() {
                     </Text>
                   </>
                 )}
-              </Pressable>
+              </Touchable>
             </View>
           </View>
         </View>
@@ -914,12 +915,12 @@ export default function Create() {
               keyboardShouldPersistTaps="handled"
             >
               {GIF_PACK.map((g) => (
-                <Pressable key={g.id} onPress={() => addGif(g)} style={styles.gifItem}>
+                <Touchable key={g.id} onPress={() => addGif(g)} style={styles.gifItem}>
                   <Image source={{ uri: g.url }} style={styles.gifImg} contentFit="cover" />
                   <Text style={styles.gifLabel} numberOfLines={1}>
                     {g.label}
                   </Text>
-                </Pressable>
+                </Touchable>
               ))}
             </ScrollView>
           </Animated.View>
@@ -940,7 +941,7 @@ export default function Create() {
                 {displayName}
               </Text>
               {/* Audience pill (right-aligned like the reference) */}
-              <Pressable
+              <Touchable
                 onPress={() => {
                   haptic("selection");
                   setShowVis((v) => !v);
@@ -951,7 +952,7 @@ export default function Create() {
                 <Ionicons name={vis.icon} size={13} color={colors.muted} />
                 <Text style={styles.audienceText}>{vis.label}</Text>
                 <Ionicons name="chevron-down" size={12} color={colors.muted} />
-              </Pressable>
+              </Touchable>
             </View>
 
             <View style={styles.cardBody}>
@@ -960,7 +961,7 @@ export default function Create() {
                   {VIS_OPTIONS.map((o) => {
                     const on = visibility === o.id;
                     return (
-                      <Pressable
+                      <Touchable
                         key={o.id}
                         onPress={() => {
                           haptic("selection");
@@ -980,7 +981,7 @@ export default function Create() {
                         {on ? (
                           <Ionicons name="checkmark" size={16} color={colors.blue} />
                         ) : null}
-                      </Pressable>
+                      </Touchable>
                     );
                   })}
                 </Animated.View>
@@ -997,9 +998,13 @@ export default function Create() {
                   const t = typeMeta(id);
                   const on = kind === id;
                   return (
-                    <Pressable
+                    <Touchable
                       key={id}
                       onPress={() => selectKind(id)}
+                      haptics={on ? null : "selection"}
+                      selected={on}
+                      scaleTo={0.94}
+                      accessibilityLabel={t.label}
                       style={[
                         styles.typeChip,
                         on && {
@@ -1018,7 +1023,7 @@ export default function Create() {
                       >
                         {t.label}
                       </Text>
-                    </Pressable>
+                    </Touchable>
                   );
                 })}
               </ScrollView>
@@ -1089,7 +1094,7 @@ export default function Create() {
                           </View>
                         )}
                         {m.kind === "image" && (
-                          <Pressable
+                          <Touchable
                             onPress={() => {
                               haptic("light");
                               setEditingId(m.id);
@@ -1100,16 +1105,18 @@ export default function Create() {
                           >
                             <Ionicons name="options-outline" size={17} color="#fff" />
                             <Text style={styles.mediaEditText}>Edit</Text>
-                          </Pressable>
+                          </Touchable>
                         )}
-                        <Pressable
+                        <Touchable
                           onPress={() => removeMedia(m.id)}
+                          haptics="warning"
+                          scaleTo={0.85}
                           style={styles.mediaRemove}
                           hitSlop={10}
                           accessibilityLabel="Remove media"
                         >
                           <Ionicons name="close" size={16} color="#fff" />
-                        </Pressable>
+                        </Touchable>
                       </Animated.View>
                     );
                   })}
@@ -1118,10 +1125,10 @@ export default function Create() {
 
               {/* "Add more image/video" outline pill (reference) */}
               {supportsMedia && media.length > 0 && media.length < 10 && (
-                <Pressable onPress={() => void pickMedia("mixed")} style={styles.addMoreBtn}>
+                <Touchable onPress={() => void pickMedia("mixed")} style={styles.addMoreBtn}>
                   <Text style={styles.addMoreText}>Add more image/video</Text>
                   <Ionicons name="add" size={17} color={colors.blue} />
-                </Pressable>
+                </Touchable>
               )}
             </View>
           </View>
@@ -1145,44 +1152,44 @@ export default function Create() {
                     style={styles.pollInput}
                   />
                   {pollOptions.length > 2 ? (
-                    <Pressable
+                    <Touchable
                       onPress={() => setPollOptions((o) => o.filter((_, j) => j !== i))}
                       hitSlop={10}
                       style={styles.pollRemove}
                     >
                       <Ionicons name="close" size={18} color={colors.muted} />
-                    </Pressable>
+                    </Touchable>
                   ) : (
                     <View style={{ width: 32 }} />
                   )}
                 </View>
               ))}
               {pollOptions.length < 6 && (
-                <Pressable
+                <Touchable
                   onPress={() => setPollOptions((o) => [...o, ""])}
                   style={styles.addRow}
                 >
                   <Ionicons name="add-circle-outline" size={18} color={colors.blue} />
                   <Text style={styles.addRowText}>Add option</Text>
-                </Pressable>
+                </Touchable>
               )}
               <View style={styles.seg}>
-                <Pressable
+                <Touchable
                   onPress={() => setPollAllowMultiple(false)}
                   style={[styles.segItem, !pollAllowMultiple && styles.segOn]}
                 >
                   <Text style={[styles.segText, !pollAllowMultiple && styles.segTextOn]}>
                     Single choice
                   </Text>
-                </Pressable>
-                <Pressable
+                </Touchable>
+                <Touchable
                   onPress={() => setPollAllowMultiple(true)}
                   style={[styles.segItem, pollAllowMultiple && styles.segOn]}
                 >
                   <Text style={[styles.segText, pollAllowMultiple && styles.segTextOn]}>
                     Multiple
                   </Text>
-                </Pressable>
+                </Touchable>
               </View>
             </Animated.View>
           )}
@@ -1194,7 +1201,7 @@ export default function Create() {
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 <View style={styles.chipRow}>
                   {RFQ_CATEGORIES.map((c) => (
-                    <Pressable
+                    <Touchable
                       key={c}
                       onPress={() => setCategory(c)}
                       style={[styles.chip, category === c && styles.chipOn]}
@@ -1202,7 +1209,7 @@ export default function Create() {
                       <Text style={[styles.chipText, category === c && styles.chipTextOn]}>
                         {c}
                       </Text>
-                    </Pressable>
+                    </Touchable>
                   ))}
                 </View>
               </ScrollView>
@@ -1246,7 +1253,7 @@ export default function Create() {
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 <View style={styles.chipRow}>
                   {EVENT_CATEGORIES.map((c) => (
-                    <Pressable
+                    <Touchable
                       key={c}
                       onPress={() => setCategory(c)}
                       style={[styles.chip, category === c && styles.chipOn]}
@@ -1254,7 +1261,7 @@ export default function Create() {
                       <Text style={[styles.chipText, category === c && styles.chipTextOn]}>
                         {c}
                       </Text>
-                    </Pressable>
+                    </Touchable>
                   ))}
                 </View>
               </ScrollView>
@@ -1275,7 +1282,7 @@ export default function Create() {
                 />
               </View>
               <View style={styles.seg}>
-                <Pressable
+                <Touchable
                   onPress={() => setMode("In-person")}
                   style={[styles.segItem, mode === "In-person" && styles.segOn]}
                 >
@@ -1287,8 +1294,8 @@ export default function Create() {
                   <Text style={[styles.segText, mode === "In-person" && styles.segTextOn]}>
                     In person
                   </Text>
-                </Pressable>
-                <Pressable
+                </Touchable>
+                <Touchable
                   onPress={() => setMode("Online")}
                   style={[styles.segItem, mode === "Online" && styles.segOn]}
                 >
@@ -1300,7 +1307,7 @@ export default function Create() {
                   <Text style={[styles.segText, mode === "Online" && styles.segTextOn]}>
                     Online
                   </Text>
-                </Pressable>
+                </Touchable>
               </View>
               <IconField
                 icon={mode === "Online" ? "link-outline" : "map-outline"}
@@ -1359,10 +1366,10 @@ export default function Create() {
             <View />
           )}
           {draftSaved || media.length > 0 ? (
-            <Pressable onPress={discardDraft} hitSlop={8} style={styles.discardBtn}>
+            <Touchable onPress={discardDraft} hitSlop={12} scaleTo={0.94} haptics="warning" accessibilityLabel="Discard draft" style={styles.discardBtn}>
               <Ionicons name="trash-outline" size={15} color={colors.muted} />
               <Text style={styles.discardText}>Discard</Text>
-            </Pressable>
+            </Touchable>
           ) : null}
         </View>
       </KeyboardAvoidingView>
@@ -1412,7 +1419,7 @@ function Tool({
   const { colors } = useTheme();
   const styles = useStyles();
   return (
-    <Pressable
+    <Touchable
       onPress={onPress}
       disabled={disabled}
       accessibilityLabel={label}
@@ -1429,7 +1436,7 @@ function Tool({
         color={active ? colors.blue : colors.muted}
       />
       <Text style={[styles.toolLabel, active && styles.toolLabelOn]}>{label}</Text>
-    </Pressable>
+    </Touchable>
   );
 }
 

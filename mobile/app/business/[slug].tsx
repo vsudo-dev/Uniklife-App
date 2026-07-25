@@ -10,6 +10,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
@@ -177,9 +178,9 @@ export default function BusinessProfileScreen() {
       <View style={s.page}>
         <View style={[s.center, { flex: 1, padding: 24, paddingTop: H }]}>
           <Text style={s.missing}>Business not found</Text>
-          <Pressable onPress={() => router.replace("/directory")} style={[s.btn, s.btnPrimary]}>
+          <Touchable onPress={() => router.replace("/directory")} style={[s.btn, s.btnPrimary]}>
             <Text style={s.btnPrimaryText}>Back to directory</Text>
-          </Pressable>
+          </Touchable>
         </View>
         <GlassHeader title="Business" back icon={Buildings} tint="blue" />
       </View>
@@ -229,7 +230,7 @@ export default function BusinessProfileScreen() {
               </View>
               <View style={s.actions}>
                 {isOwn ? (
-                  <Pressable
+                  <Touchable
                     onPress={() =>
                       router.push(
                         `/businesses/${encodeURIComponent(business.slug || business.id)}/workspace` as never,
@@ -238,34 +239,34 @@ export default function BusinessProfileScreen() {
                     style={[s.btn, s.btnPrimary]}
                   >
                     <Text style={s.btnPrimaryText}>Workspace</Text>
-                  </Pressable>
+                  </Touchable>
                 ) : (
                   <>
                     {business.phone ? (
-                      <Pressable
+                      <Touchable
                         onPress={() => void openUrl(`tel:${business.phone!.replace(/\s/g, "")}`)}
                         style={[s.btn, s.btnPrimary]}
                       >
                         <Ionicons name="call" size={14} color={onColor(colors.blue)} />
                         <Text style={s.btnPrimaryText}>Call</Text>
-                      </Pressable>
+                      </Touchable>
                     ) : null}
-                    <Pressable
+                    <Touchable
                       onPress={() => router.push("/(tabs)/messages")}
                       style={[s.btn, s.btnSoft]}
                     >
                       <Ionicons name="chatbubble-outline" size={14} color={colors.text} />
                       <Text style={s.btnSoftText}>Chat</Text>
-                    </Pressable>
-                    <Pressable
+                    </Touchable>
+                    <Touchable
                       onPress={() =>
                         toastSuccess("Quote requested", `We'll notify ${business.name} of your enquiry.`)
                       }
                       style={[s.btn, s.btnMarket]}
                     >
                       <Text style={s.btnMarketText}>Get quote</Text>
-                    </Pressable>
-                    <Pressable
+                    </Touchable>
+                    <Touchable
                       onPress={() => {
                         setFollowing((v) => !v);
                         toastInfo(following ? "Unfollowed" : `Following ${business.name}`);
@@ -273,7 +274,7 @@ export default function BusinessProfileScreen() {
                       style={[s.btn, s.btnSoft]}
                     >
                       <Text style={s.btnSoftText}>{following ? "Following" : "Follow"}</Text>
-                    </Pressable>
+                    </Touchable>
                   </>
                 )}
               </View>
@@ -487,10 +488,10 @@ function Quick({
   const s = useStyles();
 
   return (
-    <Pressable onPress={onPress} style={s.quick}>
+    <Touchable onPress={onPress} style={s.quick}>
       <Ionicons name={icon} size={16} color={colors.blue} />
       <Text style={s.quickText}>{label}</Text>
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -520,12 +521,12 @@ function Overview({
           </Text>
           <Text style={s.aiSub}>Business health, SWOT and growth opportunities.</Text>
         </View>
-        <Pressable
+        <Touchable
           onPress={() => toastInfo("Unik AI", "Analysing this business…")}
           style={s.aiBtn}
         >
           <Text style={s.aiBtnText}>Insights</Text>
-        </Pressable>
+        </Touchable>
       </View>
 
       <Card title="AI business summary" icon="sparkles-outline">
@@ -553,7 +554,7 @@ function Overview({
       {products.length > 0 ? (
         <Card title="Featured products" icon="cube-outline">
           {products.slice(0, 3).map((p) => (
-            <Pressable key={p.id} style={s.featRow} onPress={() => onOpenProduct(p)}>
+            <Touchable key={p.id} style={s.featRow} onPress={() => onOpenProduct(p)}>
               <View style={s.featThumb}>
                 {p.imageUrl ? (
                   <Image source={{ uri: p.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
@@ -571,7 +572,7 @@ function Overview({
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={16} color={colors.muted} />
-            </Pressable>
+            </Touchable>
           ))}
         </Card>
       ) : null}
@@ -612,12 +613,12 @@ function ProductsTab({
     <View style={s.panel}>
       <View style={s.panelHead}>
         <Text style={s.panelTitle}>Catalogue · {products.length}</Text>
-        <Pressable onPress={() => toastInfo("Catalogue", "PDF download coming soon")}>
+        <Touchable onPress={() => toastInfo("Catalogue", "PDF download coming soon")}>
           <Text style={s.link}>Download</Text>
-        </Pressable>
+        </Touchable>
       </View>
       {products.map((p) => (
-        <Pressable key={p.id} style={s.catRow} onPress={() => onOpen(p)}>
+        <Touchable key={p.id} style={s.catRow} onPress={() => onOpen(p)}>
           <View style={s.catThumb}>
             {p.imageUrl ? (
               <Image source={{ uri: p.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
@@ -640,17 +641,17 @@ function ProductsTab({
               ) : (
                 <Text style={s.catNew}>New</Text>
               )}
-              <Pressable
+              <Touchable
                 onPress={() => onEnquire(p)}
                 hitSlop={6}
                 style={[s.catQuote, { backgroundColor: colors.blue }]}
               >
                 <Text style={s.catQuoteText}>Get quote</Text>
-              </Pressable>
+              </Touchable>
             </View>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-        </Pressable>
+        </Touchable>
       ))}
     </View>
   );
@@ -667,12 +668,12 @@ function ServicesTab() {
           <Text style={s.prodTitle}>{svc.name}</Text>
           <Text style={s.prodPrice}>{svc.price}</Text>
           <Text style={s.body}>{svc.desc}</Text>
-          <Pressable
+          <Touchable
             onPress={() => toastSuccess("Quote", "Request sent")}
             style={[s.btn, s.btnMarket, { alignSelf: "flex-start", marginTop: 10 }]}
           >
             <Text style={s.btnMarketText}>Request quote</Text>
-          </Pressable>
+          </Touchable>
         </View>
       ))}
     </View>
@@ -686,7 +687,7 @@ function GalleryTab() {
   return (
     <View style={[s.panel, s.galleryGrid]}>
       {GALLERY.map((g) => (
-        <Pressable
+        <Touchable
           key={g.id}
           style={s.galleryItem}
           onPress={() => toastInfo(g.label, "Media viewer")}
@@ -699,7 +700,7 @@ function GalleryTab() {
             color={colors.blue}
           />
           <Text style={s.galleryLabel}>{g.label}</Text>
-        </Pressable>
+        </Touchable>
       ))}
     </View>
   );
@@ -868,7 +869,7 @@ function ContactTab({
       {/* Owner profile */}
       {owner ? (
         <Card title="Owner" icon="person-circle-outline">
-          <Pressable
+          <Touchable
             style={s.ownerRow}
             onPress={() =>
               router.push(
@@ -892,41 +893,47 @@ function ContactTab({
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-          </Pressable>
-          <Pressable
+          </Touchable>
+          <Touchable
             style={[s.btn, s.btnSoft, { marginTop: 12, alignSelf: "flex-start" }]}
             onPress={() => router.push("/(tabs)/messages")}
           >
             <Ionicons name="chatbubble-outline" size={14} color={colors.text} />
             <Text style={s.btnSoftText}>Message owner</Text>
-          </Pressable>
+          </Touchable>
         </Card>
       ) : null}
 
       <Card title="Contact center" icon="call-outline">
         {rows.map((r) => (
-          <Pressable
+          <Touchable
             key={r.label}
             style={s.contactRow}
-            onPress={() => r.action && onOpen(r.action)}
+            onPress={() => {
+              if (r.action) onOpen(r.action);
+            }}
             disabled={!r.action}
+            scaleTo={1}
+            dimTo={r.action ? 0.6 : 1}
+            haptics={r.action ? "light" : null}
+            accessibilityLabel={`${r.label}: ${r.value || "not set"}`}
           >
             <Text style={s.contactLab}>{r.label}</Text>
             <Text style={s.contactVal}>{r.value || "—"}</Text>
-          </Pressable>
+          </Touchable>
         ))}
-        <Pressable
+        <Touchable
           onPress={() => void saveContact()}
           disabled={saving}
           style={[s.btn, s.btnPrimary, { marginTop: 12, alignSelf: "flex-start" }]}
         >
           <Ionicons name="person-add-outline" size={15} color={onColor(colors.blue)} />
           <Text style={s.btnPrimaryText}>{saving ? "Opening…" : "Save contact"}</Text>
-        </Pressable>
+        </Touchable>
       </Card>
       <Card title={`Map · ${business.city}`} icon="map-outline">
         {hasCoords(business) ? (
-          <Pressable
+          <Touchable
             onPress={() =>
               onOpen(
                 `https://www.google.com/maps/dir/?api=1&destination=${business.lat},${business.lng}`,
@@ -936,7 +943,7 @@ function ContactTab({
           >
             <Ionicons name="navigate" size={16} color={onColor(colors.blue)} />
             <Text style={s.btnPrimaryText}>Directions</Text>
-          </Pressable>
+          </Touchable>
         ) : (
           <Text style={s.body}>No map coordinates yet.</Text>
         )}
