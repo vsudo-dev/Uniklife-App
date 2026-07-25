@@ -13,6 +13,8 @@ import {
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
+import { key, update } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { sharePayload, shareUrls } from "@/lib/share-links";
 import Animated, {
   useAnimatedScrollHandler,
@@ -81,9 +83,54 @@ export default function CommunityDetail() {
     session?.user?.email?.split("@")[0] ||
     "You";
 
-  const [community, setCommunity] = useState<Community | null>(null);
-  const [members, setMembers] = useState<CommunityMember[]>([]);
-  const [loading, setLoading] = useState(true);
+  /**
+   * Community + its members, cached per slug.
+   *
+   * The old loader also called setLoading(true) at the top, so even a pull to
+   * refresh blanked the whole screen. Members genuinely depend on the community
+   * id, so this stays two waves — but a revisit now paints from cache instead of
+   * re-running both.
+   */
+  const COMMUNITY_KEY = slug ? key("community", String(slug)) : null;
+  const {
+    data: detail,
+    loading,
+    refresh: load,
+  } = useCached(
+    COMMUNITY_KEY,
+    async () => {
+      const c = await fetchCommunityBySlug(String(slug));
+      const m = c ? await fetchCommunityMembers(c.id) : [];
+      return { community: c, members: m };
+    },
+    { ttl: 45_000 },
+  );
+  const community = detail?.community ?? null;
+  const members = detail?.members ?? [];
+
+  /** Community-record edits (join toggle, edit modal) write through the cache. */
+  const setCommunity = useCallback(
+    (next: Community) => {
+      if (!COMMUNITY_KEY) return;
+      update<{ community: Community | null; members: CommunityMember[] }>(
+        COMMUNITY_KEY,
+        (cur) => ({ ...cur, community: next }),
+      );
+    },
+    [COMMUNITY_KEY],
+  );
+
+  /** Member-list edits write through the cache so they survive a re-read. */
+  const setMembers = useCallback(
+    (next: CommunityMember[]) => {
+      if (!COMMUNITY_KEY) return;
+      update<{ community: Community | null; members: CommunityMember[] }>(
+        COMMUNITY_KEY,
+        (cur) => ({ ...cur, members: next }),
+      );
+    },
+    [COMMUNITY_KEY],
+  );
   const [tab, setTab] = useState<TabId>("feed");
   const [menuOpen, setMenuOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -124,21 +171,6 @@ export default function CommunityDetail() {
     isOwner ||
     members.some((m) => m.userId === myId && ["owner", "admin", "moderator"].includes(m.role));
 
-  const load = useCallback(async () => {
-    if (!slug) return;
-    setLoading(true);
-    const c = await fetchCommunityBySlug(String(slug));
-    setCommunity(c);
-    if (c) {
-      const m = await fetchCommunityMembers(c.id);
-      setMembers(m);
-    }
-    setLoading(false);
-  }, [slug]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   async function onJoinToggle() {
     if (!community) return;
@@ -549,27 +581,44 @@ function ChatTab({
   const { colors } = useTheme();
   const s = useStyles();
 
-  const [messages, setMessages] = useState<CommunityChatMessage[]>([]);
-  const [channelId, setChannelId] = useState<string | null>(null);
   const [text, setText] = useState("");
-  const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!isUuid) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    const ch = await ensureGeneralChannel(communityId);
-    setChannelId(ch?.id ?? null);
-    if (ch) setMessages(await listChannelMessages(ch.id, myId));
-    setLoading(false);
-  }, [communityId, isUuid, myId]);
+  // Cached per community so switching away from the Chat tab and back does not
+  // re-resolve the channel and re-list every message.
+  const CHAT_KEY = isUuid ? key("community-chat", communityId, myId) : null;
+  const {
+    data: chat,
+    loading,
+    refresh: load,
+  } = useCached(
+    CHAT_KEY,
+    async () => {
+      const ch = await ensureGeneralChannel(communityId);
+      const msgs = ch ? await listChannelMessages(ch.id, myId) : [];
+      return { channelId: ch?.id ?? null, messages: msgs };
+    },
+    { ttl: 15_000 },
+  );
+  const messages = chat?.messages ?? [];
+  const channelId = chat?.channelId ?? null;
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  /**
+   * Optimistic send/rollback against the cached message list.
+   *
+   * No-ops before the first load lands, which is fine: send() is unreachable
+   * until channelId resolves from that same payload.
+   */
+  const setMessages = useCallback(
+    (fn: (prev: CommunityChatMessage[]) => CommunityChatMessage[]) => {
+      if (!CHAT_KEY) return;
+      update<{ channelId: string | null; messages: CommunityChatMessage[] }>(
+        CHAT_KEY,
+        (cur) => ({ ...cur, messages: fn(cur.messages) }),
+      );
+    },
+    [CHAT_KEY],
+  );
 
   async function send() {
     if (!channelId || !myId || !text.trim()) return;
@@ -667,26 +716,20 @@ function DiscussionsTab({
   const { colors } = useTheme();
   const s = useStyles();
 
-  const [items, setItems] = useState<CommunityDiscussion[]>([]);
-  const [loading, setLoading] = useState(true);
   const [compose, setCompose] = useState(false);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!isUuid) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setItems(await listDiscussions(communityId));
-    setLoading(false);
-  }, [communityId, isUuid]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const {
+    data: items = [],
+    loading,
+    refresh: load,
+  } = useCached(
+    isUuid ? key("community-discussions", communityId) : null,
+    () => listDiscussions(communityId),
+    { ttl: 30_000 },
+  );
 
   async function post() {
     if (!myId) return toastInfo("Sign in required");

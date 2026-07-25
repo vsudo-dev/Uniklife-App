@@ -2,7 +2,9 @@
  * Settings — redesigned control surface (Figma-grade).
  * Identity hero · accent segments · iOS density groups · live cloud sync.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { key, peek, put } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
@@ -226,13 +228,33 @@ export default function SettingsScreen() {
   });
   const headerH = glassHeaderHeight(insets.top);
 
-  const [settings, setSettings] = useState<UserSettings | null>(null);
-  const [loading, setLoading] = useState(true);
+  /**
+   * Seeded from cache, not driven by useCached.
+   *
+   * Nine call sites mutate `settings` optimistically and a realtime subscription
+   * feeds setSettings directly, so this screen keeps owning its state; the cache
+   * only supplies an instant first paint. The fetch itself was already a single
+   * parallel wave, so the win here is purely the removed spinner.
+   */
+  const SETTINGS_KEY = myId ? key("settings", myId) : null;
+  const seed = SETTINGS_KEY
+    ? peek<{
+        settings: UserSettings | null;
+        profileName: string;
+        bizName: string;
+        avatarUrl?: string;
+        planLabel: string;
+      }>(SETTINGS_KEY)
+    : undefined;
+
+  const [settings, setSettings] = useState<UserSettings | null>(seed?.settings ?? null);
+  const [loading, setLoading] = useState(!seed);
+  const hasContentRef = useRef(!!seed);
   const [saving, setSaving] = useState<string | null>(null);
-  const [profileName, setProfileName] = useState("");
-  const [bizName, setBizName] = useState("");
-  const [avatarUrl, setAvatarUrl] = useState<string | undefined>();
-  const [planLabel, setPlanLabel] = useState("Free");
+  const [profileName, setProfileName] = useState(seed?.profileName ?? "");
+  const [bizName, setBizName] = useState(seed?.bizName ?? "");
+  const [avatarUrl, setAvatarUrl] = useState<string | undefined>(seed?.avatarUrl);
+  const [planLabel, setPlanLabel] = useState(seed?.planLabel ?? "Free");
 
   // Keep settings.locale in sync when app language changes elsewhere
   useEffect(() => {
@@ -251,7 +273,8 @@ export default function SettingsScreen() {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    // Never blank a screen that already has content.
+    if (!hasContentRef.current) setLoading(true);
     const [st, prof, sub] = await Promise.all([
       loadUserSettings(myId),
       fetchMyProfile(myId),
@@ -267,8 +290,23 @@ export default function SettingsScreen() {
     setProfileName(prof?.name || "");
     setBizName(prof?.company || "");
     setAvatarUrl(prof?.avatarUrl || undefined);
-    if (sub) setPlanLabel(getPlan(sub.planKey).name);
+    const plan = sub ? getPlan(sub.planKey).name : "Free";
+    if (sub) setPlanLabel(plan);
     setLoading(false);
+    hasContentRef.current = true;
+    if (SETTINGS_KEY) {
+      put(
+        SETTINGS_KEY,
+        {
+          settings: st,
+          profileName: prof?.name || "",
+          bizName: prof?.company || "",
+          avatarUrl: prof?.avatarUrl || undefined,
+          planLabel: plan,
+        },
+        { persist: true },
+      );
+    }
   }, [myId, applyFromSettings]);
 
   useEffect(() => {

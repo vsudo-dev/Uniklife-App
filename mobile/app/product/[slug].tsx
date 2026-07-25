@@ -4,6 +4,8 @@
  * "Request quote" opens the product enquiry (create_product_enquiry RPC).
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { key, update } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
@@ -66,36 +68,38 @@ export default function ProductDetailScreen() {
     },
   });
 
-  const [product, setProduct] = useState<MarketProductDetail | null>(null);
-  const [related, setRelated] = useState<MarketProduct[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Related products need the product first, so this stays two waves — but a
+  // revisit paints from cache rather than re-running both behind a spinner.
+  const {
+    data: detail,
+    loading,
+    refresh: load,
+  } = useCached(
+    slug ? key("product", String(slug)) : null,
+    async () => {
+      const res = await fetchProductDetail(String(slug));
+      const rel = res.product
+        ? await fetchRelatedProducts({
+            businessId: res.product.businessId,
+            excludeId: res.product.id,
+            limit: 6,
+          })
+        : [];
+      return { product: res.product, related: rel };
+    },
+    { ttl: 60_000 },
+  );
+  const product = detail?.product ?? null;
+  const related = detail?.related ?? [];
   const [activeMedia, setActiveMedia] = useState(0);
   const [viewerOpen, setViewerOpen] = useState(false);
   const [enquiryOpen, setEnquiryOpen] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!slug) return;
-    setLoading(true);
-    setActiveMedia(0);
-    const res = await fetchProductDetail(String(slug));
-    setProduct(res.product);
-    if (res.product) {
-      const rel = await fetchRelatedProducts({
-        businessId: res.product.businessId,
-        excludeId: res.product.id,
-        limit: 6,
-      });
-      setRelated(rel);
-    } else {
-      setRelated([]);
-    }
-    setLoading(false);
-  }, [slug]);
-
+  // Reset the gallery when the product changes.
   useEffect(() => {
-    void load();
-  }, [load]);
+    setActiveMedia(0);
+  }, [slug]);
 
   const isOwn = !!(userId && product?.sellerOwnerId && userId === product.sellerOwnerId);
 

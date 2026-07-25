@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { key as qkey } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
@@ -85,8 +87,16 @@ export default function DirectoryScreen() {
   const [view, setView] = useState<ViewMode>("list");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All");
-  const [rows, setRows] = useState<DirectoryBusiness[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Cached so returning to the directory (very common — you tap into a business
+  // and come back) paints the list and the map pins immediately.
+  const {
+    data: rows = [],
+    loading,
+    refresh: load,
+  } = useCached(qkey("directory"), fetchDirectoryBusinesses, {
+    ttl: 60_000,
+    persist: true,
+  });
   const [refreshing, setRefreshing] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [me, setMe] = useState(INDIA_CENTER);
@@ -118,26 +128,13 @@ export default function DirectoryScreen() {
   });
   const H = glassHeaderHeight(insets.top, { tabs: true });
 
-  const load = useCallback(async (opts?: { silent?: boolean }) => {
-    if (!opts?.silent) setLoading(true);
-    try {
-      const data = await fetchDirectoryBusinesses();
-      setRows(data);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
+  // Revalidate on focus; useCached already fetched on mount and shows cached rows
+  // meanwhile, so this never blanks the screen.
   useFocusEffect(
     useCallback(() => {
-      void load({ silent: true });
+      void load();
     }, [load]),
   );
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   // Real device GPS — for distance labels + the "you are here" dot.
   useEffect(() => {
@@ -201,7 +198,12 @@ export default function DirectoryScreen() {
 
   async function refresh() {
     setRefreshing(true);
-    await load({ silent: true });
+    try {
+      await load();
+    } finally {
+      // The old loader reset this in its own finally; useCached does not own it.
+      setRefreshing(false);
+    }
   }
 
   /* ── List view data ── */

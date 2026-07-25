@@ -8,6 +8,8 @@ import {
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
+import { key, update } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { shareUrls } from "@/lib/share-links";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
@@ -55,8 +57,38 @@ export default function CourseDetailScreen() {
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
 
-  const [tree, setTree] = useState<LmsCourse | null>(null);
-  const [loading, setLoading] = useState(true);
+  /**
+   * Course tree + my enrollment, completed lessons and points, in ONE wave.
+   *
+   * The old loader was three sequential waves: course, then enrollments+progress,
+   * then stats. Only the enrollment membership check actually relates them, so all
+   * four requests now go out together. A revisit paints from cache, not a spinner.
+   */
+  const {
+    data: bundle,
+    loading,
+    refresh: load,
+  } = useCached(
+    slug ? key("course", String(slug), userId) : null,
+    async () => {
+      const [c, enrolls, completed, st] = await Promise.all([
+        fetchCourseBySlug(String(slug)),
+        userId
+          ? import("@/lib/lms").then((m) => m.fetchUserEnrollments(userId))
+          : Promise.resolve([] as string[]),
+        userId ? fetchCompletedLessonIds(userId) : Promise.resolve([] as string[]),
+        loadLearningStats(),
+      ]);
+      return {
+        tree: c,
+        enrolled: !!c && enrolls.includes(c.id),
+        done: completed,
+        stats: st,
+      };
+    },
+    { ttl: 60_000 },
+  );
+  const tree = bundle?.tree ?? null;
   const [activeLessonId, setActiveLessonId] = useState<string | null>(null);
   const [done, setDone] = useState<Set<string>>(new Set());
   const [enrolled, setEnrolled] = useState(false);
@@ -75,33 +107,23 @@ export default function CourseDetailScreen() {
   });
   const H = glassHeaderHeight(insets.top);
 
-  const load = useCallback(async () => {
-    if (!slug) return;
-    setLoading(true);
-    const c = await fetchCourseBySlug(String(slug));
-    setTree(c);
-    if (c) {
-      const flat = c.modules.flatMap((m) => m.lessons);
-      setActiveLessonId(flat[0]?.id ?? null);
-      setOpenMods(new Set(c.modules.map((m) => m.id)));
-
-      if (userId) {
-        const [enrolls, completed] = await Promise.all([
-          // re-check via progress + enrollments inside parallel-ish
-          import("@/lib/lms").then((m) => m.fetchUserEnrollments(userId)),
-          fetchCompletedLessonIds(userId),
-        ]);
-        setEnrolled(enrolls.includes(c.id));
-        setDone(new Set(completed));
-      }
-    }
-    setStats(await loadLearningStats());
-    setLoading(false);
-  }, [slug, userId]);
-
+  /**
+   * Seed the interactive state from the cached payload.
+   *
+   * enrolled / done / stats stay local useState because completing a lesson mutates
+   * them optimistically and awards points; this only supplies their server starting
+   * point. activeLessonId keeps any existing selection, so a background
+   * revalidation cannot yank the learner back to lesson one mid-course.
+   */
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!bundle) return;
+    setEnrolled(bundle.enrolled);
+    setDone(new Set(bundle.done));
+    setStats(bundle.stats);
+    const flat = bundle.tree?.modules.flatMap((m) => m.lessons) ?? [];
+    setActiveLessonId((prev) => prev ?? flat[0]?.id ?? null);
+    setOpenMods(new Set(bundle.tree?.modules.map((m) => m.id) ?? []));
+  }, [bundle]);
 
   const lessonsFlat = useMemo(
     () => tree?.modules.flatMap((m) => m.lessons) ?? [],

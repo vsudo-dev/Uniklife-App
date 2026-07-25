@@ -37,6 +37,8 @@ import {
   type BusinessTeamMember,
   type DirectoryProduct,
 } from "@/lib/businesses";
+import { key, update } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { productPath } from "@/lib/marketplace";
 import { fetchPublicProfile, profilePath, type PublicProfile } from "@/lib/profiles";
 import { EnquirySheet } from "@/components/enquiry-sheet";
@@ -92,9 +94,27 @@ export default function BusinessProfileScreen() {
   const { session } = useSession();
   const myId = session?.user?.id;
 
-  const [business, setBusiness] = useState<DirectoryBusiness | null>(null);
-  const [products, setProducts] = useState<DirectoryProduct[]>([]);
-  const [loading, setLoading] = useState(true);
+  /**
+   * ttl 0 — this screen deliberately never trusts a cached business record (the
+   * original loader carried that note), so it revalidates on every mount and
+   * every focus. The cache is here purely so the paint is instant instead of a
+   * spinner while that read happens.
+   */
+  const {
+    data: detail,
+    loading,
+    refresh: load,
+  } = useCached(
+    slug ? key("business", String(slug)) : null,
+    async () => {
+      const b = await fetchBusinessByKey(String(slug));
+      const prods = b ? await fetchProductsForBusiness(b) : [];
+      return { business: b, products: prods };
+    },
+    { ttl: 0 },
+  );
+  const business = detail?.business ?? null;
+  const products = detail?.products ?? [];
   const [tab, setTab] = useState<TabId>("overview");
   const [following, setFollowing] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -122,23 +142,9 @@ export default function BusinessProfileScreen() {
     [products.length],
   );
 
-  const load = useCallback(async (opts?: { silent?: boolean }) => {
-    if (!slug) return;
-    if (!opts?.silent) setLoading(true);
-    try {
-      // Fresh network read every time — never keep an outdated business snapshot
-      const b = await fetchBusinessByKey(String(slug));
-      setBusiness(b);
-      if (b) setProducts(await fetchProductsForBusiness(b));
-      else setProducts([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [slug]);
-
   useFocusEffect(
     useCallback(() => {
-      void load({ silent: true });
+      void load();
     }, [load]),
   );
 

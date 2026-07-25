@@ -86,6 +86,8 @@ import {
   type ChatPeer,
 } from "@/lib/chat";
 import { Touchable } from "@/components/ui/press";
+import { key, peek, put } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { gradientFor, onColor } from "@/lib/color";
 import { haptic } from "@/lib/haptics";
 import {
@@ -193,10 +195,29 @@ export default function Chat() {
   // Live meter from the recorder itself (authoritative duration).
   const recState = useAudioRecorderState(recorder, 100);
 
-  const [peer, setPeer] = useState<ChatPeer | null>(null);
-  const [items, setItems] = useState<ChatMsg[]>([]);
+  /**
+   * Seeded from cache rather than driven by useCached.
+   *
+   * Unlike the list screens, realtime owns this state: the postgres_changes
+   * subscription, optimistic sends and read receipts all patch `items` directly.
+   * Routing every one of those through the cache would buy one round trip and risk
+   * dropping a live message, so instead the last known thread paints immediately
+   * and load() replaces it — the conversation opens on content instead of a
+   * spinner, and the realtime path is untouched.
+   */
+  const CHAT_KEY = id && id !== "welcome" && myId ? key("chat", String(id), myId) : null;
+  const cachedThread = CHAT_KEY
+    ? peek<{ messages: ChatMsg[]; peer: ChatPeer | null }>(CHAT_KEY)
+    : undefined;
+  const [peer, setPeer] = useState<ChatPeer | null>(cachedThread?.peer ?? null);
+  const [items, setItems] = useState<ChatMsg[]>(cachedThread?.messages ?? []);
   const [text, setText] = useState("");
-  const [loading, setLoading] = useState(true);
+  // Only a genuine cold open shows the spinner. Held in a ref as well as state so
+  // load() can consult it without listing it as a dependency — reading
+  // cachedThread directly inside that useCallback would capture the first render's
+  // value and go stale once the cache fills.
+  const [loading, setLoading] = useState(!cachedThread);
+  const hasContentRef = useRef(!!cachedThread);
   const [sending, setSending] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
@@ -231,16 +252,21 @@ export default function Chat() {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    // Keep whatever is on screen while refreshing — never blank an open thread.
+    if (!hasContentRef.current) setLoading(true);
     const [msgs, p, peerRead] = await Promise.all([
       loadMessages(id, myId),
       loadConversationPeer(id, myId),
       getPeerLastReadAt(id),
     ]);
     setPeerLastRead(peerRead);
-    setItems(applyReadReceipts(msgs.messages, peerRead));
+    const withReceipts = applyReadReceipts(msgs.messages, peerRead);
+    setItems(withReceipts);
     setPeer(p);
     setLoading(false);
+    hasContentRef.current = true;
+    // Persist so reopening this conversation paints instantly next time.
+    if (CHAT_KEY) put(CHAT_KEY, { messages: withReceipts, peer: p }, { persist: true });
     loadedAt.current = Date.now();
     void markConversationRead(id);
   }, [id, myId]);

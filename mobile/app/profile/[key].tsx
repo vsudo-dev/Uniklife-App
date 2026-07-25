@@ -3,6 +3,9 @@
  * Framer / Figma density: cover hero, trust chrome, connect, tabs, posts.
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+// Aliased: this screen already has a route param called `key`.
+import { key as qkey } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
@@ -88,60 +91,95 @@ export default function PublicProfileScreen() {
   });
   const H = glassHeaderHeight(insets.top);
 
-  const [profile, setProfile] = useState<PublicProfile | null>(null);
-  const [businesses, setBusinesses] = useState<ProfileBusiness[]>([]);
-  const [products, setProducts] = useState<ProfileProduct[]>([]);
-  const [posts, setPosts] = useState<FeedPost[]>([]);
-  const [peers, setPeers] = useState<PublicConnectionPeer[]>([]);
-  const [connectionCount, setConnectionCount] = useState(0);
+  /**
+   * The whole public profile behind one cache key.
+   *
+   * The old loader ran three waves and had businesses alone in the middle one;
+   * network, posts and connection status only need the profile id, so they now go
+   * out with it. Only the product lookup genuinely needs the business names.
+   *
+   * conn / connectionCount stay local useState below because the connect and
+   * disconnect buttons mutate them optimistically; this supplies their starting
+   * point.
+   */
+  const PROFILE_KEY = key ? qkey("public-profile", String(key), myId) : null;
+  const {
+    data: bundle,
+    loading,
+    refresh: load,
+  } = useCached(
+    PROFILE_KEY,
+    async () => {
+      const res = await fetchPublicProfile(String(key));
+      const p = res.profile;
+      if (!p) {
+        return {
+          profile: null,
+          error: res.error || "Profile not found",
+          businesses: [] as ProfileBusiness[],
+          products: [] as ProfileProduct[],
+          posts: [] as FeedPost[],
+          peers: [] as PublicConnectionPeer[],
+          connectionCount: 0,
+          conn: "none" as ConnState,
+        };
+      }
+      const pid = p.id;
+      const [biz, network, userPosts, status] = await Promise.all([
+        fetchProfileBusinesses(pid),
+        fetchPublicProfileNetwork(pid, { limit: 12 }),
+        fetchMyPosts(pid, 20),
+        myId ? fetchConnectionStatus(myId, pid) : Promise.resolve("none" as ConnState),
+      ]);
+      const names = biz
+        .map((b) => b.name)
+        .concat(p.company || "")
+        .filter(Boolean);
+      const prods = await fetchMyProducts(pid, names);
+      return {
+        profile: p,
+        error: null as string | null,
+        businesses: biz,
+        products: prods,
+        posts: userPosts,
+        peers: network.peers,
+        connectionCount: network.connectionCount,
+        conn: status,
+      };
+    },
+    { ttl: 60_000 },
+  );
+  const profile = bundle?.profile ?? null;
+  const businesses = bundle?.businesses ?? [];
+  const products = bundle?.products ?? [];
+  const posts = bundle?.posts ?? [];
+  const peers = bundle?.peers ?? [];
+  const error = bundle?.error ?? null;
+
+  // Plain local state seeded from the cached payload below. A delta-based shim was
+  // tempting but wrong: the disconnect path calls
+  // setConnectionCount((n) => Math.max(0, n - 1)), which evaluates to 0 at n = 0
+  // and would silently swallow the decrement.
   const [conn, setConn] = useState<ConnState>("none");
+  const [connectionCount, setConnectionCount] = useState(0);
   const [connBusy, setConnBusy] = useState(false);
   const [msgBusy, setMsgBusy] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<Tab>("about");
-  const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    if (!key) return;
-    setLoading(true);
-    const res = await fetchPublicProfile(String(key));
-    if (!res.profile) {
-      setError(res.error || "Profile not found");
-      setProfile(null);
-      setLoading(false);
-      return;
-    }
-    if (myId && res.profile.id === myId) {
-      router.replace("/(tabs)/profile" as never);
-      return;
-    }
-    setProfile(res.profile);
-    setError(null);
-
-    const pid = res.profile.id;
-    const biz = await fetchProfileBusinesses(pid);
-    setBusinesses(biz);
-    const names = biz.map((b) => b.name).concat(res.profile.company || "").filter(Boolean);
-
-    const [network, userPosts, prods, status] = await Promise.all([
-      fetchPublicProfileNetwork(pid, { limit: 12 }),
-      fetchMyPosts(pid, 20),
-      fetchMyProducts(pid, names),
-      myId ? fetchConnectionStatus(myId, pid) : Promise.resolve("none" as ConnState),
-    ]);
-
-    setConnectionCount(network.connectionCount);
-    setPeers(network.peers);
-    setPosts(userPosts);
-    setProducts(prods);
-    setConn(status);
-    setLoading(false);
-  }, [key, myId]);
-
+  // Seed the optimistic connection state from the server payload.
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!bundle) return;
+    setConn(bundle.conn);
+    setConnectionCount(bundle.connectionCount);
+  }, [bundle]);
+
+  // Viewing your own public profile redirects to the owned one. Kept out of the
+  // fetcher: navigation is a side effect and must not run inside a cached read
+  // (which may be shared or replayed).
+  useEffect(() => {
+    if (myId && profile?.id === myId) router.replace("/(tabs)/profile" as never);
+  }, [myId, profile?.id]);
 
   const primary = businesses[0] ?? null;
   const { rating: avgRating, reviewCount } = useMemo(

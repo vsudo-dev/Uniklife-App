@@ -3,6 +3,8 @@
  * Tabs: Dashboard · Catalogue · Enquiries · Edit · More
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { key, update } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
@@ -96,12 +98,44 @@ export default function BusinessWorkspace() {
   const initialTab = TABS.includes(tabParam as Tab) ? (tabParam as Tab) : "dashboard";
 
   const [tab, setTab] = useState<Tab>(initialTab);
-  const [business, setBusiness] = useState<MyBusiness | null>(null);
-  const [products, setProducts] = useState<
-    Awaited<ReturnType<typeof loadBusinessProducts>>
-  >([]);
-  const [enquiries, setEnquiries] = useState<BusinessEnquiry[]>([]);
-  const [loading, setLoading] = useState(true);
+  /**
+   * Workspace payload, cached per business.
+   *
+   * setActiveBusinessId is a write, so it stays OUT of the fetcher: a cached read
+   * can be replayed or shared and must not have side effects. It moved to an
+   * effect keyed on the resolved id.
+   */
+  const WORKSPACE_KEY = slug ? key("workspace", String(slug), myId) : null;
+  const {
+    data: bundle,
+    loading,
+    refresh: load,
+  } = useCached(
+    WORKSPACE_KEY,
+    async () => {
+      const b = await resolveMyBusiness(String(slug), myId);
+      if (!b) return { business: null, products: [], enquiries: [] };
+      const [prods, enqs] = await Promise.all([
+        loadBusinessProducts(b.id),
+        loadBusinessEnquiries(b.id),
+      ]);
+      return { business: b, products: prods, enquiries: enqs };
+    },
+    { ttl: 45_000 },
+  );
+  const business = bundle?.business ?? null;
+  /** Edits from the profile modal write through the cache. */
+  const setBusiness = useCallback(
+    (next: MyBusiness) => {
+      if (!WORKSPACE_KEY) return;
+      update<typeof bundle>(WORKSPACE_KEY, (cur) =>
+        cur ? { ...cur, business: next } : cur,
+      );
+    },
+    [WORKSPACE_KEY],
+  );
+  const products = bundle?.products ?? [];
+  const enquiries = bundle?.enquiries ?? [];
   const [refreshing, setRefreshing] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
 
@@ -113,28 +147,12 @@ export default function BusinessWorkspace() {
   });
   const H = glassHeaderHeight(insets.top);
 
-  const load = useCallback(async () => {
-    if (!slug) return;
-    const b = await resolveMyBusiness(String(slug), myId);
-    setBusiness(b);
-    if (b) {
-      void setActiveBusinessId(b.id, myId);
-      const [prods, enqs] = await Promise.all([
-        loadBusinessProducts(b.id),
-        loadBusinessEnquiries(b.id),
-      ]);
-      setProducts(prods);
-      setEnquiries(enqs);
-    } else {
-      setProducts([]);
-      setEnquiries([]);
-    }
-    setLoading(false);
-  }, [slug, myId]);
-
+  // Opening a workspace makes that business active. Kept as an effect rather than
+  // inside the cached fetcher, which must stay side-effect free.
   useEffect(() => {
-    void load();
-  }, [load]);
+    const bizId = bundle?.business?.id;
+    if (bizId) void setActiveBusinessId(bizId, myId);
+  }, [bundle?.business?.id, myId]);
 
   useEffect(() => {
     if (tabParam && (TABS as string[]).includes(tabParam)) {

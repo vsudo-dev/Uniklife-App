@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { key, update } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
@@ -88,37 +90,66 @@ export default function EventDetailScreen() {
     },
   });
 
-  const [event, setEvent] = useState<UbEvent | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [myRsvp, setMyRsvp] = useState<EventRsvpStatus | null>(null);
+  /**
+   * Event + my RSVP + (host only) attendees.
+   *
+   * The old loader ran three waves: event, then the RSVP map, then attendees. The
+   * RSVP map is keyed by user and does not depend on the event, so it now goes out
+   * alongside it; only the attendee list genuinely needs the resolved hostId.
+   * Three waves become two, and a revisit paints from cache.
+   */
+  const EVENT_KEY = slug ? key("event", String(slug), userId) : null;
+  const {
+    data: detail,
+    loading,
+    refresh: load,
+  } = useCached(
+    EVENT_KEY,
+    async () => {
+      const [res, rsvpMap] = await Promise.all([
+        fetchEventByKey(String(slug)),
+        userId
+          ? fetchMyEventRsvps(userId)
+          : Promise.resolve({} as Record<string, EventRsvpStatus>),
+      ]);
+      const ev = res.event;
+      const att =
+        ev && userId && userId === ev.hostId
+          ? (await fetchEventAttendees(ev.id)).attendees
+          : [];
+      return { event: ev, myRsvp: ev ? rsvpMap[ev.id] ?? null : null, attendees: att };
+    },
+    { ttl: 45_000 },
+  );
+  const event = detail?.event ?? null;
+  const myRsvp = detail?.myRsvp ?? null;
+
+  /** RSVP and cover/logo edits write through the cache so a re-read keeps them. */
+  const setMyRsvp = useCallback(
+    (next: EventRsvpStatus | null) => {
+      if (!EVENT_KEY) return;
+      update<typeof detail>(EVENT_KEY, (cur) => (cur ? { ...cur, myRsvp: next } : cur));
+    },
+    [EVENT_KEY],
+  );
+  const setEvent = useCallback(
+    (fn: (prev: UbEvent | null) => UbEvent | null) => {
+      if (!EVENT_KEY) return;
+      update<typeof detail>(EVENT_KEY, (cur) =>
+        cur ? { ...cur, event: fn(cur.event) } : cur,
+      );
+    },
+    [EVENT_KEY],
+  );
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<Tab>("overview");
-  const [attendees, setAttendees] = useState<EventAttendee[]>([]);
+  // Comes from the cached payload now — it was left as dead local state that
+  // nothing wrote, which would have rendered the host attendee list permanently
+  // empty.
+  const attendees = detail?.attendees ?? [];
   // Slow page tick for the hero status chip + header headline.
   const [now, setNow] = useState(Date.now());
 
-  const load = useCallback(async () => {
-    if (!slug) return;
-    setLoading(true);
-    const res = await fetchEventByKey(String(slug));
-    setEvent(res.event);
-    if (res.event && userId) {
-      const map = await fetchMyEventRsvps(userId);
-      setMyRsvp(map[res.event.id] ?? null);
-      if (userId === res.event.hostId) {
-        const att = await fetchEventAttendees(res.event.id);
-        setAttendees(att.attendees);
-      }
-    } else {
-      setMyRsvp(null);
-      setAttendees([]);
-    }
-    setLoading(false);
-  }, [slug, userId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 20_000);

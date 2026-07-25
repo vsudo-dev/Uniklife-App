@@ -36,6 +36,8 @@ import {
   type ReferralInvite,
 } from "@/lib/referrals";
 import { useSession } from "@/providers/session-provider";
+import { key as qkey } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastInfo } from "@/lib/feedback";
@@ -66,8 +68,15 @@ export default function ReferScreen() {
     session?.user?.email?.split("@")[0] ||
     "Member";
 
-  const [data, setData] = useState<MyReferralDashboard | null>(null);
-  const [loading, setLoading] = useState(true);
+  const {
+    data,
+    loading,
+    refresh: load,
+  } = useCached(
+    myId ? qkey("referral-dashboard", myId, displayName) : null,
+    () => loadMyReferralDashboard(myId, displayName),
+    { ttl: 60_000, persist: true },
+  );
   const [refreshing, setRefreshing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [tab, setTab] = useState<"board" | "invites" | "earnings" | "overview">(
@@ -82,15 +91,6 @@ export default function ReferScreen() {
   });
   const H = glassHeaderHeight(insets.top);
 
-  const load = useCallback(async () => {
-    const dash = await loadMyReferralDashboard(myId, displayName);
-    setData(dash);
-    setLoading(false);
-  }, [myId, displayName]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   async function copyLink() {
     if (!data?.shareUrl) return;

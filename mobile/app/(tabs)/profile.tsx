@@ -19,6 +19,8 @@ import Animated, {
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
+import { key, update } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { getActiveBusinessId } from "@/lib/business-profiles";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -90,46 +92,61 @@ export default function Profile() {
   const { session, patchMe } = useSession();
   const userId = session?.user?.id ?? null;
 
-  const [profile, setProfile] = useState<PublicProfile | null>(null);
-  const [businesses, setBusinesses] = useState<ProfileBusiness[]>([]);
+
+
   // Primary business = profiles.active_business_id (same as web) — not just the
   // first in the list, so setting a Primary elsewhere reflects here too.
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [products, setProducts] = useState<ProfileProduct[]>([]);
-  const [posts, setPosts] = useState<FeedPost[]>([]);
-  const [connections, setConnections] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [activeIdOverride, setActiveId] = useState<string | null>(null);
+  /**
+   * Your own profile in one cached payload.
+   *
+   * The old loader was three waves: profile, then businesses+primary, then
+   * products+posts+connections. Only the product lookup needs the business names,
+   * so everything else now goes out together — three waves become two — and a tab
+   * switch back paints from cache instead of reloading the whole profile.
+   */
+  const MY_PROFILE_KEY = userId ? key("my-profile", userId) : null;
+  const {
+    data: bundle,
+    loading,
+    refresh: load,
+  } = useCached(
+    MY_PROFILE_KEY,
+    async () => {
+      const [p, biz, aId, myPosts, conn] = await Promise.all([
+        fetchMyProfile(userId!),
+        fetchProfileBusinesses(userId!),
+        getActiveBusinessId(userId!),
+        fetchMyPosts(userId!),
+        fetchConnectionCount(userId!),
+      ]);
+      const names = biz
+        .map((b) => b.name)
+        .concat(p?.company || "")
+        .filter(Boolean);
+      const prods = await fetchMyProducts(userId!, names);
+      return {
+        profile: p,
+        businesses: biz,
+        activeId: aId,
+        products: prods,
+        posts: myPosts,
+        connections: conn,
+      };
+    },
+    { ttl: 45_000, persist: true },
+  );
+  const profile = bundle?.profile ?? null;
+  const businesses = bundle?.businesses ?? [];
+  // Local override so the focus re-read of the Primary shows immediately without
+  // refetching the whole profile.
+  const activeId = activeIdOverride ?? bundle?.activeId ?? null;
+  const products = bundle?.products ?? [];
+  const posts = bundle?.posts ?? [];
+  const connections = bundle?.connections ?? 0;
   const [tab, setTab] = useState<TabId>("overview");
   const [editOpen, setEditOpen] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!userId) {
-      setLoading(false);
-      return;
-    }
-    const p = await fetchMyProfile(userId);
-    setProfile(p);
-    const [biz, aId] = await Promise.all([
-      fetchProfileBusinesses(userId),
-      getActiveBusinessId(userId),
-    ]);
-    setBusinesses(biz);
-    setActiveId(aId);
-    const names = biz.map((b) => b.name).concat(p?.company || "").filter(Boolean);
-    const [prods, myPosts, conn] = await Promise.all([
-      fetchMyProducts(userId, names),
-      fetchMyPosts(userId),
-      fetchConnectionCount(userId),
-    ]);
-    setProducts(prods);
-    setPosts(myPosts);
-    setConnections(conn);
-    setLoading(false);
-  }, [userId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   // Cheaply re-read the Primary on focus so a change made in the Businesses
   // screen shows the moment you return here (no full reload needed).
@@ -207,7 +224,13 @@ export default function Profile() {
       return;
     }
     haptic("success");
-    setProfile((p) => (p ? { ...p, avatarUrl: res.url } : p));
+    if (MY_PROFILE_KEY) {
+      update<typeof bundle>(MY_PROFILE_KEY, (cur) =>
+        cur && cur.profile
+          ? { ...cur, profile: { ...cur.profile, avatarUrl: res.url! } }
+          : cur,
+      );
+    }
     patchMe({ avatarUrl: res.url }); // instant refresh of home top bar etc.
     void updateMyProfile(userId, { avatarUrl: res.url });
     toastSuccess("Profile photo updated");
@@ -616,7 +639,11 @@ export default function Profile() {
           emailFallback={session?.user?.email || ""}
           onClose={() => setEditOpen(false)}
           onSaved={(next) => {
-            setProfile(next);
+            if (MY_PROFILE_KEY) {
+              update<typeof bundle>(MY_PROFILE_KEY, (cur) =>
+                cur ? { ...cur, profile: next } : cur,
+              );
+            }
             setEditOpen(false);
           }}
         />
