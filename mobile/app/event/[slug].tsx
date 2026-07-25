@@ -9,6 +9,7 @@ import {
   Pressable,
   Share,
   StyleSheet,
+  ScrollView,
   Text,
   View,
 } from "react-native";
@@ -54,7 +55,29 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { confirm, toastError, toastInfo, toastSuccess } from "@/lib/feedback";
 
-type Tab = "overview" | "people" | "gallery" | "organizer";
+/**
+ * Two fixed tabs, down from four that changed shape.
+ *
+ * The old set was Overview · People · Gallery · Organizer, but People only existed
+ * for the host and Gallery only when photos existed — so the tab bar had a
+ * different shape depending on who you were and what the event happened to have.
+ * There was even an effect resetting the active tab when the set changed, which is
+ * the symptom rather than the fix: a layout you learn should not move.
+ *
+ * Two of the four also were not destinations:
+ *
+ *   Organizer  ~58 lines: host name, a Message button, a few stats, sponsors and
+ *              partners. That is a card. Worse, who is hosting is the strongest
+ *              trust signal for deciding whether to attend, so putting it behind a
+ *              tab most people never open is backwards — and the hero already
+ *              prints "by {host}" above the fold, so it partly repeated itself.
+ *   Gallery    supporting media for the event, read while you read about it, not
+ *              somewhere you navigate to.
+ *
+ * Both are now sections inside About. People becomes permanent and serves both
+ * audiences: social proof for a visitor, the attendee list for the host.
+ */
+type Tab = "about" | "people";
 
 /** Build a Google Calendar "add event" link (opens Calendar app / web). */
 function googleCalendarUrl(event: UbEvent, place: string): string | null {
@@ -145,7 +168,7 @@ export default function EventDetailScreen() {
     [EVENT_KEY],
   );
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Tab>("about");
   // Comes from the cached payload now — it was left as dead local state that
   // nothing wrote, which would have rendered the host attendee list permanently
   // empty.
@@ -274,19 +297,28 @@ export default function EventDetailScreen() {
   const online = event?.mode === "Online";
   const isHost = !!(userId && event?.hostId && userId === event.hostId);
   const gallery = event?.gallery ?? [];
+  /**
+   * Attendee total for the tab label and the People panel.
+   *
+   * Non-hosts cannot read event_attendees, so they get the denormalised count on
+   * the event row; the host gets the real length. Using max() means the label never
+   * shows a smaller number than the list beneath it.
+   */
+  const attendeeTotal = Math.max(event?.attendeeCount ?? 0, attendees.length);
 
-  const tabs = useMemo(() => {
-    const list: { id: Tab; label: string }[] = [{ id: "overview", label: "Overview" }];
-    if (isHost) list.push({ id: "people", label: "People" });
-    if (gallery.length) list.push({ id: "gallery", label: "Gallery" });
-    list.push({ id: "organizer", label: "Organizer" });
-    return list;
-  }, [isHost, gallery.length]);
-
-  // Keep the active tab valid if the available set changes.
-  useEffect(() => {
-    if (!tabs.some((t) => t.id === tab)) setTab("overview");
-  }, [tabs, tab]);
+  // Fixed. No effect is needed to repair the active tab any more, because the set
+  // no longer changes underneath the user.
+  const tabs = useMemo<{ id: Tab; label: string }[]>(
+    () => [
+      { id: "about", label: "About" },
+      {
+        id: "people",
+        // The count is the social proof, so it belongs on the label itself.
+        label: attendeeTotal > 0 ? `People ${attendeeTotal}` : "People",
+      },
+    ],
+    [attendeeTotal],
+  );
 
   if (loading) {
     return (
@@ -533,15 +565,55 @@ export default function EventDetailScreen() {
           ))}
         </View>
 
-        {tab === "overview" ? (
-          <Overview event={event} isHost={isHost} online={online} place={place} />
+        {tab === "about" ? (
+          <>
+            <Overview event={event} isHost={isHost} online={online} place={place} />
+            {/* Organizer was a tab; it is a trust signal, so it reads here where
+                someone is actually deciding whether to attend. */}
+            <Organizer
+              event={event}
+              isHost={isHost}
+              online={online}
+              onContact={() => void contactOrganizer()}
+            />
+            {/* Gallery was a tab that only appeared when photos existed. As a strip
+                it is context for the event rather than a destination, and its
+                absence no longer changes the navigation. */}
+            <GalleryStrip gallery={gallery} />
+          </>
         ) : null}
 
         {tab === "people" ? (
           <View style={s.panel}>
-            <Text style={s.panelTitle}>Attendees</Text>
-            <Text style={s.panelSub}>{event.attendeeCount || 0} registered · host view</Text>
-            {attendees.length > 0 ? (
+            <Text style={s.panelTitle}>Who's coming</Text>
+            <Text style={s.panelSub}>
+              {attendeeTotal > 0
+                ? `${attendeeTotal} registered${isHost ? " · host view" : ""}`
+                : "No registrations yet"}
+            </Text>
+            {/* A visitor cannot read event_attendees (RLS restricts the rows to the
+                host), so instead of an empty list they get the count and an honest
+                statement of it. Previously non-hosts had no People tab at all, which
+                meant no social proof anywhere — the thing that actually drives an
+                RSVP decision. */}
+            {!isHost ? (
+              attendeeTotal > 0 ? (
+                <View style={s.socialProof}>
+                  <Ionicons name="people" size={18} color={EVENTS.solid} />
+                  <Text style={s.socialProofText}>
+                    {attendeeTotal} {attendeeTotal === 1 ? "person is" : "people are"} going
+                    {event.seatsLeft ? ` · ${event.seatsLeft} seats left` : ""}
+                  </Text>
+                </View>
+              ) : (
+                <View style={s.peopleEmpty}>
+                  <Ionicons name="people-outline" size={28} color={colors.muted} />
+                  <Text style={s.peopleEmptyText}>
+                    Be the first to register for this event.
+                  </Text>
+                </View>
+              )
+            ) : attendees.length > 0 ? (
               attendees.map((a) => (
                 <View key={a.userId} style={s.personRow}>
                   <Avatar name={a.name} uri={a.avatarUrl} size={40} />
@@ -581,26 +653,7 @@ export default function EventDetailScreen() {
           </View>
         ) : null}
 
-        {tab === "gallery" ? (
-          <View style={s.panel}>
-            <Text style={s.panelTitle}>Gallery</Text>
-            <Text style={s.panelSub}>{gallery.length} photo{gallery.length === 1 ? "" : "s"} from the host</Text>
-            <View style={s.galleryGrid}>
-              {gallery.map((g, i) => (
-                <Image
-                  key={`${g.url}-${i}`}
-                  source={{ uri: g.url }}
-                  style={s.galleryImg}
-                  contentFit="cover"
-                />
-              ))}
-            </View>
-          </View>
-        ) : null}
 
-        {tab === "organizer" ? (
-          <Organizer event={event} isHost={isHost} online={online} onContact={() => void contactOrganizer()} />
-        ) : null}
       </Animated.ScrollView>
 
       <GlassHeader
@@ -853,6 +906,43 @@ function OrgBlock({
 }
 
 /* ── Organizer tab ────────────────────────────────────────────────────────── */
+
+/**
+ * Event photos as a horizontal strip inside About.
+ *
+ * Was a whole tab that only existed when the event had photos, so its presence
+ * changed the navigation. Renders nothing when empty — a section can be absent
+ * without the user noticing, which is not true of a tab.
+ *
+ * Horizontal rather than the old wrapping grid: it sits mid-scroll among other
+ * sections, and a grid there would push everything below it off the screen.
+ */
+function GalleryStrip({ gallery }: { gallery: { url: string }[] }) {
+  const s = useStyles();
+  if (!gallery.length) return null;
+  return (
+    <View style={s.panel}>
+      <Text style={s.panelTitle}>Photos</Text>
+      <Text style={s.panelSub}>
+        {gallery.length} photo{gallery.length === 1 ? "" : "s"} from the host
+      </Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={s.stripRow}
+      >
+        {gallery.map((g, i) => (
+          <Image
+            key={`${g.url}-${i}`}
+            source={{ uri: g.url }}
+            style={s.stripImg}
+            contentFit="cover"
+          />
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
 
 function Organizer({
   event,
@@ -1316,9 +1406,33 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: 16,
   },
 
-  galleryGrid: { marginTop: 12, flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  galleryImg: { width: "48%", flexGrow: 1, aspectRatio: 1, borderRadius: 12, backgroundColor: colors.bg },
 
+  stripRow: { gap: 8, paddingTop: 10, paddingRight: 4 },
+  stripImg: {
+    width: 132,
+    height: 99,
+    borderRadius: 12,
+    borderCurve: "continuous" as const,
+    backgroundColor: colors.card2,
+  },
+  /** Visitor-facing social proof, in place of a list they cannot read. */
+  socialProof: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 9,
+    marginTop: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 13,
+    borderRadius: 14,
+    borderCurve: "continuous" as const,
+    backgroundColor: EVENTS.soft,
+  },
+  socialProofText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: "700" as const,
+    color: colors.text,
+  },
   stickyBar: {
     position: "absolute",
     left: 0,
