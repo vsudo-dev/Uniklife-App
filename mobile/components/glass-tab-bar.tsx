@@ -22,7 +22,9 @@ import { gradientFor, onColor } from "@/lib/color";
 import { haptic } from "@/lib/haptics";
 import { useTheme } from "@/providers/theme-provider";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
+import { useSession } from "@/providers/session-provider";
 import { useT } from "@/providers/locale-provider";
+import { Avatar } from "@/components/avatar";
 import { glassChrome } from "@/components/glass-chrome";
 import type { ReiconProps } from "@/components/ui/tint-icon";
 
@@ -59,6 +61,12 @@ export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   const bottom = Math.max(insets.bottom, 8);
   const { isDark, colors } = useTheme();
   const createFab = useMobileConfig().config.features.createFab;
+  const { session, me } = useSession();
+  const meName =
+    me?.name ||
+    (session?.user?.user_metadata?.name as string | undefined) ||
+    session?.user?.email?.split("@")[0] ||
+    "You";
   const t = useT();
   const g = glassChrome(isDark);
 
@@ -139,6 +147,13 @@ export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
                 onPress={onPress}
                 activeColor={activeColor}
                 idleColor={idleColor}
+                // Profile shows the signed-in user's photo rather than a generic
+                // person glyph, so the tab reads as "you".
+                avatar={
+                  route.name === "profile"
+                    ? { name: meName, uri: me?.avatarUrl }
+                    : undefined
+                }
               />
             );
           })}
@@ -155,6 +170,7 @@ function TabItem({
   onPress,
   activeColor,
   idleColor,
+  avatar,
 }: {
   label: string;
   icon: ComponentType<ReiconProps>;
@@ -162,6 +178,8 @@ function TabItem({
   onPress: () => void;
   activeColor: string;
   idleColor: string;
+  /** Profile tab: the signed-in user's photo replaces the glyph. */
+  avatar?: { name: string; uri?: string };
 }) {
   const scale = useSharedValue(1);
   const anim = useAnimatedStyle(() => ({
@@ -184,11 +202,29 @@ function TabItem({
     >
       <Animated.View style={[styles.itemInner, anim]}>
         <View style={styles.iconFrame}>
-          <Icon
-            size={focused ? 24 : 23}
-            weight={focused ? "Filled" : "Outline"}
-            color={focused ? activeColor : idleColor}
-          />
+          {avatar ? (
+            /*
+              The photo carries no filled/outline state, so selection is shown
+              with a brand ring instead — the same signal the label and the
+              underline already use.
+            */
+            <View
+              style={[
+                styles.avatarRing,
+                focused
+                  ? { borderColor: activeColor }
+                  : { borderColor: "transparent" },
+              ]}
+            >
+              <Avatar name={avatar.name} uri={avatar.uri} size={focused ? 22 : 23} />
+            </View>
+          ) : (
+            <Icon
+              size={focused ? 24 : 23}
+              weight={focused ? "Filled" : "Outline"}
+              color={focused ? activeColor : idleColor}
+            />
+          )}
         </View>
         <Text
           style={[
@@ -301,6 +337,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 3,
     minWidth: 56,
+  },
+  avatarRing: {
+    borderWidth: 2,
+    borderRadius: 999,
+    padding: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
   },
   iconFrame: {
     width: 36,

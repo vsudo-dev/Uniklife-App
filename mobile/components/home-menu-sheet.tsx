@@ -15,7 +15,6 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { Avatar } from "@/components/avatar";
 import { Touchable } from "@/components/ui/press";
 import { alpha, gradientFor, onColor } from "@/lib/color";
@@ -154,170 +153,177 @@ export function HomeMenuSheet({
     t === "gold" ? colors.softGold : t === "green" ? colors.softMint : t === "events" ? colors.softTeal : colors.blueSoft;
 
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
-      <View style={s.root}>
-        {/* Backdrop is a sibling of the panel, so taps on the panel's padding
-            never bubble up and dismiss it. */}
-        <Animated.View entering={FadeIn.duration(140)} style={StyleSheet.absoluteFill}>
-          <Pressable
-            style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]}
-            onPress={onClose}
-            accessibilityLabel="Dismiss menu"
-          />
-        </Animated.View>
+    /*
+      Native `animationType="slide"` — the same pattern as every other sheet in
+      the app (share-choice, update, quote, enquiry).
 
-        <Animated.View
-          entering={FadeInDown.duration(200).springify().damping(22)}
-          style={[s.panel, { paddingBottom: Math.max(insets.bottom, 14) + 4 }]}
+      This previously used animationType="none" plus Reanimated FadeIn/FadeInDown
+      entering animations, which flickered: the modal window appears immediately,
+      the Reanimated driver attaches a frame later and re-animates from scratch,
+      and the backdrop and panel ran as two independent animations that could
+      desync. It also had no exit animation, so closing was a hard cut. Letting
+      the platform own the transition fixes all three and matches the rest of the
+      app's sheets.
+    */
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      {/* Scrim and panel are siblings directly under the Modal, and the panel is
+          pushed down with marginTop:"auto" — the exact structure the app's other
+          sheets use. Taps on the panel never bubble to the scrim, so its own
+          padding cannot dismiss it. */}
+      <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Dismiss menu" />
+      <View style={[s.panel, { paddingBottom: Math.max(insets.bottom, 14) + 4 }]}>
+        <View style={s.handle} />
+
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={s.scroll}
+          bounces={false}
         >
-          <View style={s.handle} />
-
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={s.scroll}
-            bounces={false}
+          {/* Identity — same destination as the Profile details row in Settings */}
+          <Touchable
+            onPress={() => go("/(tabs)/profile")}
+            style={s.identity}
+            scaleTo={0.98}
+            accessibilityLabel="Your profile"
           >
-            {/* Identity — same destination as the Profile details row in Settings */}
-            <Touchable
-              onPress={() => go("/(tabs)/profile")}
-              style={s.identity}
-              scaleTo={0.98}
-              accessibilityLabel="Your profile"
-            >
-              <Avatar name={meName} uri={meAvatarUrl} size={52} />
-              <View style={s.identityText}>
-                <Text style={s.identityName} numberOfLines={1}>
-                  {meName}
-                </Text>
-                <Text style={s.identitySub} numberOfLines={1}>
-                  {meHandle ? `@${meHandle} · ${planName}` : planName}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.muted3} />
-            </Touchable>
+            <Avatar name={meName} uri={meAvatarUrl} size={52} />
+            <View style={s.identityText}>
+              <Text style={s.identityName} numberOfLines={1}>
+                {meName}
+              </Text>
+              <Text style={s.identitySub} numberOfLines={1}>
+                {meHandle ? `@${meHandle} · ${planName}` : planName}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.muted3} />
+          </Touchable>
 
-            <View style={s.divider} />
+          <View style={s.divider} />
 
-            {/*
-              Business workspace. Goes straight to the active business's
-              workspace when there is one; otherwise to the businesses list so
-              the user can create or pick one, rather than a dead route.
-            */}
+          {/*
+            Business workspace. Goes straight to the active business's
+            workspace when there is one; otherwise to the businesses list so
+            the user can create or pick one, rather than a dead route.
+          */}
+          <Touchable
+            onPress={() =>
+              go(workspace ? workspacePath(workspace.slug) : "/businesses")
+            }
+            style={s.row}
+            scaleTo={1}
+            dimTo={0.6}
+            accessibilityLabel={
+              workspace
+                ? `Business workspace for ${workspace.name}`
+                : "Set up a business workspace"
+            }
+          >
+            <View style={[s.rowIcon, { backgroundColor: colors.blueSoft }]}>
+              <Ionicons name="grid-outline" size={18} color={colors.blue} />
+            </View>
+            <View style={s.rowText}>
+              <Text style={s.rowLabel}>Business workspace</Text>
+              <Text style={s.rowSub} numberOfLines={1}>
+                {workspace
+                  ? workspace.name
+                  : bizCount === 0
+                    ? "Create your business profile"
+                    : "Catalogue, enquiries and locker"}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={colors.muted3} />
+          </Touchable>
+
+          {ROWS.map((r) => (
             <Touchable
-              onPress={() =>
-                go(workspace ? workspacePath(workspace.slug) : "/businesses")
-              }
+              key={r.key}
+              onPress={() => go(r.to)}
               style={s.row}
+              // Full-width rows dim rather than scale so they stay flush.
               scaleTo={1}
               dimTo={0.6}
-              accessibilityLabel={
-                workspace
-                  ? `Business workspace for ${workspace.name}`
-                  : "Set up a business workspace"
-              }
+              accessibilityLabel={`${r.label}. ${r.sub}`}
             >
-              <View style={[s.rowIcon, { backgroundColor: colors.blueSoft }]}>
-                <Ionicons name="grid-outline" size={18} color={colors.blue} />
+              <View style={[s.rowIcon, { backgroundColor: softFor(r.tint) }]}>
+                <Ionicons name={r.icon} size={18} color={tintFor(r.tint)} />
               </View>
               <View style={s.rowText}>
-                <Text style={s.rowLabel}>Business workspace</Text>
+                <Text style={s.rowLabel}>{r.label}</Text>
                 <Text style={s.rowSub} numberOfLines={1}>
-                  {workspace
-                    ? workspace.name
-                    : bizCount === 0
-                      ? "Create your business profile"
-                      : "Catalogue, enquiries and locker"}
+                  {r.sub}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={16} color={colors.muted3} />
             </Touchable>
+          ))}
 
-            {ROWS.map((r) => (
-              <Touchable
-                key={r.key}
-                onPress={() => go(r.to)}
-                style={s.row}
-                // Full-width rows dim rather than scale so they stay flush.
-                scaleTo={1}
-                dimTo={0.6}
-                accessibilityLabel={`${r.label}. ${r.sub}`}
-              >
-                <View style={[s.rowIcon, { backgroundColor: softFor(r.tint) }]}>
-                  <Ionicons name={r.icon} size={18} color={tintFor(r.tint)} />
-                </View>
-                <View style={s.rowText}>
-                  <Text style={s.rowLabel}>{r.label}</Text>
-                  <Text style={s.rowSub} numberOfLines={1}>
-                    {r.sub}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={colors.muted3} />
-              </Touchable>
-            ))}
-
-            {/* Upgrade — the web sidebar's gradient card, brand-derived so it
-                follows a published brand colour rather than a fixed blue. */}
-            {canUpgrade ? (
-              <Touchable
-                onPress={() => go("/settings?tab=billing")}
-                style={s.upgradeWrap}
-                scaleTo={0.98}
-                haptics="medium"
-                accessibilityLabel="Upgrade to Pro — AI matching and priority RFQs"
+          {/* Upgrade — the web sidebar's gradient card, brand-derived so it
+              follows a published brand colour rather than a fixed blue. */}
+          {canUpgrade ? (
+            <Touchable
+              onPress={() => go("/settings?tab=billing")}
+              style={s.upgradeWrap}
+              scaleTo={0.98}
+              haptics="medium"
+              accessibilityLabel="Upgrade to Pro — AI matching and priority RFQs"
+            >
+              <LinearGradient
+                colors={[alpha(colors.blue, 0.14), alpha(colors.ai, 0.12)]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={s.upgrade}
               >
                 <LinearGradient
-                  colors={[alpha(colors.blue, 0.14), alpha(colors.ai, 0.12)]}
+                  colors={gradientFor(colors.blue)}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
-                  style={s.upgrade}
+                  style={s.upgradeIcon}
                 >
-                  <LinearGradient
-                    colors={gradientFor(colors.blue)}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={s.upgradeIcon}
-                  >
-                    <Ionicons name="sparkles" size={15} color={onColor(colors.blue)} />
-                  </LinearGradient>
-                  <View style={s.rowText}>
-                    <Text style={s.upgradeTitle}>
-                      {plan === "free" ? "Upgrade to Pro" : "Upgrade to Max"}
-                    </Text>
-                    <Text style={s.upgradeSub}>AI matching &amp; priority RFQs</Text>
-                  </View>
+                  <Ionicons name="sparkles" size={15} color={onColor(colors.blue)} />
                 </LinearGradient>
-              </Touchable>
-            ) : null}
-
-            <View style={s.divider} />
-
-            <Touchable
-              onPress={signOut}
-              style={s.row}
-              scaleTo={1}
-              dimTo={0.6}
-              haptics="warning"
-              accessibilityLabel="Sign out"
-            >
-              <View style={[s.rowIcon, { backgroundColor: colors.softRed }]}>
-                <Ionicons name="log-out-outline" size={18} color={colors.danger} />
-              </View>
-              <View style={s.rowText}>
-                <Text style={[s.rowLabel, { color: colors.danger }]}>Sign out</Text>
-                <Text style={s.rowSub}>Ends this session on this device</Text>
-              </View>
+                <View style={s.rowText}>
+                  <Text style={s.upgradeTitle}>
+                    {plan === "free" ? "Upgrade to Pro" : "Upgrade to Max"}
+                  </Text>
+                  <Text style={s.upgradeSub}>AI matching &amp; priority RFQs</Text>
+                </View>
+              </LinearGradient>
             </Touchable>
-          </ScrollView>
-        </Animated.View>
+          ) : null}
+
+          <View style={s.divider} />
+
+          <Touchable
+            onPress={signOut}
+            style={s.row}
+            scaleTo={1}
+            dimTo={0.6}
+            haptics="warning"
+            accessibilityLabel="Sign out"
+          >
+            <View style={[s.rowIcon, { backgroundColor: colors.softRed }]}>
+              <Ionicons name="log-out-outline" size={18} color={colors.danger} />
+            </View>
+            <View style={s.rowText}>
+              <Text style={[s.rowLabel, { color: colors.danger }]}>Sign out</Text>
+              <Text style={s.rowSub}>Ends this session on this device</Text>
+            </View>
+          </Touchable>
+        </ScrollView>
       </View>
     </Modal>
   );
 }
 
 const useStyles = createThemedStyles((c) => ({
-  root: { flex: 1, justifyContent: "flex-end" },
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: c.overlay },
   panel: {
+    // Pushed to the bottom by auto margin rather than a flex wrapper — matches
+    // the other sheets and keeps the Modal's child tree one level shallower.
+    marginTop: "auto" as const,
     backgroundColor: c.surface,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,
     borderCurve: "continuous",
