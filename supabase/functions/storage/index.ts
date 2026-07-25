@@ -146,20 +146,8 @@ async function r2SignGet(cfg: Record<string, unknown>, bucket: string, key: stri
   return signed.url;
 }
 
-function bunnyReady(cfg: Record<string, unknown>): boolean {
-  return Boolean(cfg.bunny_storage_zone && cfg.bunny_access_key && cfg.bunny_pull_zone_url);
-}
-
-/* Route by kind, but degrade gracefully: if a kind is routed to a provider
-   that isn't fully configured yet (e.g. R2 selected before the API keys are
-   pasted into admin), fall back to Supabase so uploads never break. Once the
-   provider is fully configured the very next upload flips to it automatically. */
-function providerFor(cfg: Record<string, unknown>, kind: Kind): "supabase" | "r2" | "bunny" {
-  const v = String(cfg[`route_${kind}`] ?? "supabase");
-  if (v === "r2") return r2Ready(cfg) ? "r2" : "supabase";
-  if (v === "bunny") return bunnyReady(cfg) ? "bunny" : "supabase";
-  return "supabase";
-}
+/* Bunny/Supabase are no longer upload targets (R2-only policy). The delete side
+   below still handles Bunny objects created before the policy, via deleteBunny. */
 
 async function putR2(cfg: Record<string, unknown>, key: string, body: ArrayBuffer, type: string) {
   const aws = new AwsClient({
@@ -172,17 +160,6 @@ async function putR2(cfg: Record<string, unknown>, key: string, body: ArrayBuffe
   const res = await aws.fetch(endpoint, { method: "PUT", body, headers: { "content-type": type } });
   if (!res.ok) throw new Error(`R2 ${res.status}: ${await res.text()}`);
   return `${normalizeBaseUrl(cfg.r2_public_base_url)}/${key}`;
-}
-
-async function putBunny(cfg: Record<string, unknown>, key: string, body: ArrayBuffer, type: string) {
-  const host = String(cfg.bunny_hostname || "storage.bunnycdn.com");
-  const res = await fetch(`https://${host}/${cfg.bunny_storage_zone}/${key}`, {
-    method: "PUT",
-    headers: { AccessKey: String(cfg.bunny_access_key), "content-type": type },
-    body,
-  });
-  if (!res.ok) throw new Error(`Bunny ${res.status}: ${await res.text()}`);
-  return `${normalizeBaseUrl(cfg.bunny_pull_zone_url)}/${key}`;
 }
 
 async function deleteR2(cfg: Record<string, unknown>, key: string) {
@@ -547,30 +524,19 @@ Deno.serve(async (req) => {
       }
     }
 
-    const provider = providerFor(cfg, kind);
+    // R2-only policy: every public upload goes to Cloudflare R2. There is NO
+    // Supabase/Bunny fallback for uploads — if R2 isn't fully configured we fail
+    // loudly (400) rather than silently landing files in another provider. The
+    // `route_*` admin settings and Bunny remain only for the delete/cleanup side
+    // below, which must still resolve objects created before this policy.
+    if (!r2Ready(cfg)) {
+      return json({ error: "Cloudflare R2 is not fully configured" }, 400);
+    }
     const key = `${category}/${user.id}/${crypto.randomUUID()}-${sanitizeName(file.name)}`;
 
     try {
-      let url: string;
-      if (provider === "r2") {
-        if (!cfg.r2_account_id || !cfg.r2_bucket || !cfg.r2_public_base_url) {
-          return json({ error: "Cloudflare R2 is not fully configured" }, 400);
-        }
-        url = await putR2(cfg, key, buf, file.type || "application/octet-stream");
-      } else if (provider === "bunny") {
-        if (!cfg.bunny_storage_zone || !cfg.bunny_pull_zone_url) {
-          return json({ error: "Bunny storage is not fully configured" }, 400);
-        }
-        url = await putBunny(cfg, key, buf, file.type || "application/octet-stream");
-      } else {
-        const { error } = await svc().storage.from("post-media").upload(key, buf, {
-          contentType: file.type || "application/octet-stream",
-          upsert: true,
-        });
-        if (error) throw new Error(error.message);
-        url = svc().storage.from("post-media").getPublicUrl(key).data.publicUrl;
-      }
-      return json({ url, provider, key });
+      const url = await putR2(cfg, key, buf, file.type || "application/octet-stream");
+      return json({ url, provider: "r2", key });
     } catch (e) {
       return json({ error: `Upload failed: ${(e as Error).message}` }, 502);
     }

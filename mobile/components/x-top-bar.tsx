@@ -21,6 +21,8 @@ import { GlassSurface } from "@/components/glass-surface";
 import { GlassTabs, GLASS_TABS_HEIGHT, type GlassTab } from "@/components/glass-tabs";
 import { HomeMenuSheet } from "@/components/home-menu-sheet";
 import { Touchable } from "@/components/ui/press";
+import { onColor } from "@/lib/color";
+import { useNotifications } from "@/providers/notifications-provider";
 import { useTheme } from "@/providers/theme-provider";
 
 export const X_BAR_ROW1 = 52;
@@ -54,6 +56,7 @@ export function XTopBar<Id extends string>({
   const { colors } = useTheme();
   const topPad = Math.max(insets.top, 0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const { unread } = useNotifications();
 
   const slideStyle = useAnimatedStyle(() => ({
     transform: [
@@ -98,9 +101,20 @@ export function XTopBar<Id extends string>({
             hitSlop={10}
             scaleTo={0.88}
             style={styles.iconBtn}
-            accessibilityLabel="Notifications"
+            accessibilityLabel={
+              unread > 0 ? `Notifications, ${unread} unread` : "Notifications"
+            }
           >
             <Bell size={22} weight="Outline" color={colors.text as string} />
+            {/* There was no unread indicator anywhere, so the only way to find
+                out about a notification was to open the screen. */}
+            {unread > 0 ? (
+              <View style={[styles.badge, { backgroundColor: colors.danger }]}>
+                <Text style={[styles.badgeText, { color: onColor(colors.danger) }]}>
+                  {unread > 99 ? "99+" : unread}
+                </Text>
+              </View>
+            ) : null}
           </Touchable>
         </View>
       </View>
@@ -151,5 +165,21 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
+  },
+  badge: {
+    position: "absolute",
+    top: 3,
+    right: 2,
+    minWidth: 17,
+    height: 17,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  badgeText: {
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: -0.2,
   },
 });

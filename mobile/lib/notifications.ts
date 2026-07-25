@@ -245,3 +245,67 @@ export function noticeHref(n: LiveNotice): string {
     return "";
   }
 }
+
+/* ------------------------------ live updates ----------------------------- */
+
+/**
+ * Unread count for the bell badge.
+ *
+ * There was no badge anywhere, so the only way to discover a new notification
+ * was to open the screen and look.
+ */
+export async function countUnreadNotices(userId: string): Promise<number> {
+  const sb = supabase;
+  if (!sb || !userId) return 0;
+  const { count } = await sb
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("read", false)
+    .gte("created_at", noticeCutoffIso());
+  return typeof count === "number" ? count : 0;
+}
+
+/**
+ * Stream new notifications for this user.
+ *
+ * `notifications` is already in the supabase_realtime publication and the
+ * send-notification edge function's comment says "Realtime pushes the row to the
+ * signed-in client" — but nothing on mobile ever subscribed, so a new
+ * notification only appeared after leaving and re-entering the screen.
+ *
+ * Returns an unsubscribe function. The topic is uniquified because
+ * supabase.channel() hands back the cached instance for a repeated topic, and
+ * adding callbacks to an already-subscribed channel throws on remount.
+ */
+export function subscribeMyNotifications(
+  userId: string,
+  onInsert: (notice: LiveNotice) => void,
+): () => void {
+  const sb = supabase;
+  if (!sb || !userId) return () => {};
+
+  const channel = sb
+    .channel(`notifications-${userId}-${Date.now()}`)
+    .on(
+      "postgres_changes",
+      {
+        event: "INSERT",
+        schema: "public",
+        table: "notifications",
+        filter: `user_id=eq.${userId}`,
+      },
+      (payload) => {
+        if (!payload.new) return;
+        // The realtime payload carries the row only — no joined actor profile —
+        // so mapRow yields the notice without actor name/avatar. That is fine
+        // for the badge and the toast; the next full load fills the actor in.
+        onInsert(mapRow(payload.new as Row));
+      },
+    )
+    .subscribe();
+
+  return () => {
+    void sb.removeChannel(channel);
+  };
+}

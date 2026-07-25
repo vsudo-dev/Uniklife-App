@@ -94,10 +94,77 @@ Deno.serve(async (req) => {
   const channels: Record<string, string> = { inapp: "delivered" };
   const want = (k: "push" | "email" | "sms" | "whatsapp") => prefs?.[k] !== false;
 
-  if (want("push")) channels.push = Deno.env.get("FCM_SERVER_KEY") ? "queued" : "no provider key";
+  if (want("push")) channels.push = await sendPush(sb, userId, type, text, body);
+  // Email / SMS / WhatsApp still only report intent — no sender is implemented
+  // for them here. Left as-is rather than made to look delivered.
   if (want("email")) channels.email = Deno.env.get("RESEND_API_KEY") ? "queued" : "no provider key";
   if (want("sms")) channels.sms = Deno.env.get("MSG91_AUTH_KEY") ? "queued" : "no provider key";
   if (want("whatsapp")) channels.whatsapp = Deno.env.get("MSG91_AUTH_KEY") ? "queued" : "no provider key";
 
   return json({ id: notice.id, channels });
 });
+
+/**
+ * Deliver to this user's registered devices via Expo's push service.
+ *
+ * This used to be `channels.push = FCM_SERVER_KEY ? "queued" : "no provider key"`
+ * — a status string and nothing else. It never read devices.push_token and never
+ * sent anything, so a caller saw "queued" and reasonably concluded push worked.
+ *
+ * Returns a human-readable status that reflects what actually happened.
+ */
+async function sendPush(
+  // deno-lint-ignore no-explicit-any
+  sb: any,
+  userId: string,
+  type: string,
+  text: string,
+  body: Record<string, unknown>,
+): Promise<string> {
+  const { data: devices } = await sb
+    .from("devices")
+    .select("push_token")
+    .eq("user_id", userId);
+
+  const tokens = (devices ?? [])
+    .map((d: { push_token?: string }) => String(d.push_token ?? "").trim())
+    .filter((t: string) => t.startsWith("ExponentPushToken") || t.startsWith("ExpoPushToken"));
+
+  if (tokens.length === 0) return "no registered device";
+
+  const messages = tokens.map((to: string) => ({
+    to,
+    title: "Unikbiz",
+    body: text,
+    sound: "default",
+    // Mirrors the payload the mobile tap handler reads, so a push and an in-app
+    // notification open the same destination.
+    data: {
+      noticeId: null,
+      entityType: body.entity_type ?? null,
+      entityId: body.entity_id ?? null,
+      type,
+    },
+  }));
+
+  try {
+    const res = await fetch("https://exp.host/--/api/v2/push/send", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        // Only needed when the Expo project enforces push security.
+        ...(Deno.env.get("EXPO_ACCESS_TOKEN")
+          ? { Authorization: `Bearer ${Deno.env.get("EXPO_ACCESS_TOKEN")}` }
+          : {}),
+      },
+      body: JSON.stringify(messages),
+    });
+    if (!res.ok) return `expo push failed (${res.status})`;
+    const out = (await res.json()) as { data?: { status?: string }[] };
+    const ok = (out.data ?? []).filter((d) => d.status === "ok").length;
+    return ok > 0 ? `sent to ${ok}/${tokens.length}` : "expo push rejected";
+  } catch (e) {
+    return `expo push error: ${e instanceof Error ? e.message : "unknown"}`;
+  }
+}

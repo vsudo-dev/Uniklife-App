@@ -16,6 +16,8 @@ import {
 import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { clearNotificationBadge } from "@/lib/push";
+import { useNotifications } from "@/providers/notifications-provider";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   useAnimatedScrollHandler,
@@ -31,6 +33,7 @@ import { Avatar } from "@/components/avatar";
 import {
   deleteNotice,
   loadMyNotifications,
+  subscribeMyNotifications,
   markAllNoticesRead,
   noticeHref,
   type LiveNotice,
@@ -80,6 +83,7 @@ export default function Notifications() {
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
 
+  const { refreshUnread, clearUnread } = useNotifications();
   const [items, setItems] = useState<LiveNotice[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -111,6 +115,20 @@ export default function Notifications() {
     void load();
   }, [load]);
 
+  // Opening the screen is the user seeing them: drop the OS badge, and keep the
+  // in-app count in step with what this screen does to the rows.
+  useEffect(() => {
+    void clearNotificationBadge();
+  }, []);
+
+  // Live arrivals land at the top instead of only on the next visit.
+  useEffect(() => {
+    if (!myId) return;
+    return subscribeMyNotifications(myId, (notice) => {
+      setItems((prev) => (prev.some((n) => n.id === notice.id) ? prev : [notice, ...prev]));
+    });
+  }, [myId]);
+
   const unread = useMemo(() => items.filter((n) => !n.read).length, [items]);
   const shown = useMemo(() => {
     if (filter === "unread") return items.filter((n) => !n.read);
@@ -128,6 +146,7 @@ export default function Notifications() {
       void load();
       return;
     }
+    refreshUnread();
     if (dest) {
       router.push(dest as never);
     }
@@ -140,7 +159,9 @@ export default function Notifications() {
     if (res.error) {
       toastError("Could not remove", res.error);
       void load();
+      return;
     }
+    refreshUnread();
   }
 
   async function markAll() {
@@ -152,6 +173,7 @@ export default function Notifications() {
       void load();
       return;
     }
+    clearUnread();
     toastInfo("All caught up", "Marked all as read");
   }
 

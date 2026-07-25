@@ -8,6 +8,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { FeedbackProvider } from "@/providers/feedback-provider";
 import { LocaleProvider } from "@/providers/locale-provider";
 import { MobileConfigProvider } from "@/providers/mobile-config-provider";
+import { NotificationsProvider } from "@/providers/notifications-provider";
 import { SessionProvider } from "@/providers/session-provider";
 import { ThemeProvider, useTheme } from "@/providers/theme-provider";
 import { THEME_CHROME } from "@/lib/theme";
@@ -58,7 +59,12 @@ export default function RootLayout() {
             <SessionProvider>
               <LocaleProvider>
                 <FeedbackProvider>
-                  <ThemedShell />
+                  {/* Inside FeedbackProvider — it raises a toast on each
+                      incoming notification. Needs the session, so it sits under
+                      SessionProvider. */}
+                  <NotificationsProvider>
+                    <ThemedShell />
+                  </NotificationsProvider>
                 </FeedbackProvider>
               </LocaleProvider>
             </SessionProvider>
