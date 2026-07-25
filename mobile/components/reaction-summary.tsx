@@ -15,7 +15,7 @@ import {
 import { Touchable } from "@/components/ui/press";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
-import { ReactionChip } from "@/components/reaction-icons";
+import { ReactionBadge, ReactionChip, ReactionGlyph } from "@/components/reaction-icons";
 import {
   formatReactionCount,
   loadReactionsForPost,
@@ -26,6 +26,8 @@ import {
   totalFromCounts,
   type PostReactions,
 } from "@/lib/reactions";
+import { key, update } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import type { FeedPost, ReactionKind, Reactor } from "@/lib/types";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
@@ -64,19 +66,23 @@ export function ReactionSummary({
     <>
       <Touchable
         onPress={() => setOpen(true)}
-        hitSlop={8}
+        hitSlop={10}
+        scaleTo={0.97}
+        haptics="selection"
         style={styles.summaryBtn}
-        accessibilityLabel={`${total} reactions. See who reacted.`}
+        accessibilityLabel={`${total} reaction${total === 1 ? "" : "s"}. See who reacted.`}
       >
         <View style={styles.chipStack}>
           {icons.map((id, i) => (
             <ReactionChip
               key={id}
               kind={id}
-              size={15}
+              size={20}
               ringColor={colors.card}
               zIndex={icons.length - i}
-              marginLeft={i > 0 ? -4 : 0}
+              // Overlap scales with the disc: -4 at 20px left too much of each
+              // glyph covered, so the stack read as one shape.
+              marginLeft={i > 0 ? -6 : 0}
             />
           ))}
         </View>
@@ -154,18 +160,13 @@ function ReactionDetailsSheet({
   }, [open, postId, myId, seedCounts, seedReactors]);
 
   const tabs = useMemo(() => {
-    const list: { id: Tab; label: string; count: number; emoji?: string }[] = [
+    const list: { id: Tab; label: string; count: number }[] = [
       { id: "all", label: "All", count: total },
     ];
     for (const id of REACTION_ORDER) {
       const n = counts?.[id] || 0;
       if (n > 0) {
-        list.push({
-          id,
-          label: REACTION_LABELS[id],
-          count: n,
-          emoji: META[id]?.emoji,
-        });
+        list.push({ id, label: REACTION_LABELS[id], count: n });
       }
     }
     return list;
@@ -207,7 +208,15 @@ function ReactionDetailsSheet({
                     },
                   ]}
                 >
-                  {t.emoji ? <Text style={styles.tabEmoji}>{t.emoji}</Text> : null}
+                  {t.id !== "all" ? (
+                    <ReactionGlyph
+                      kind={t.id as ReactionKind}
+                      size={13}
+                      color={
+                        (META[t.id as ReactionKind]?.color ?? colors.blue) as string
+                      }
+                    />
+                  ) : null}
                   <Text
                     style={[
                       styles.tabText,
@@ -239,7 +248,6 @@ function ReactionDetailsSheet({
               style={styles.list}
               showsVerticalScrollIndicator={false}
               renderItem={({ item }) => {
-                const m = META[item.reaction];
                 return (
                   <Touchable style={styles.person} onPress={() => openProfile(item.userId)}>
                     <Avatar name={item.name} uri={item.avatarUrl} size={40} />
@@ -253,9 +261,7 @@ function ReactionDetailsSheet({
                           REACTION_LABELS[item.reaction]}
                       </Text>
                     </View>
-                    <View style={[styles.personReact, { backgroundColor: `${m.color}18` }]}>
-                      <Text style={styles.personReactEmoji}>{m.emoji}</Text>
-                    </View>
+                    <ReactionBadge kind={item.reaction} size={34} />
                   </Touchable>
                 );
               }}
@@ -268,21 +274,31 @@ function ReactionDetailsSheet({
 }
 
 const useStyles = createThemedStyles((c) => ({
+  /**
+   * 44pt tall. This was paddingVertical: 2 around a 15px chip — about 19px, and
+   * even with hitSlop it fell short of the minimum touch target for a control that
+   * opens a sheet.
+   */
   summaryBtn: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 5,
-    paddingVertical: 2,
-    paddingRight: 4,
+    gap: 7,
+    minHeight: 44,
+    paddingRight: 6,
   },
   chipStack: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
   },
+  /**
+   * The count is the point of this row, so it takes text colour rather than muted.
+   * At muted 12 it was the faintest element in the group it was meant to quantify.
+   * tabular-nums keeps the stack from shifting as the number grows.
+   */
   summaryCount: {
-    color: c.muted,
-    fontSize: 12,
-    fontWeight: "700" as const,
+    color: c.text,
+    fontSize: 13,
+    fontWeight: "800" as const,
     fontVariant: ["tabular-nums"] as ("tabular-nums")[],
   },
 
@@ -337,7 +353,6 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.border,
     backgroundColor: c.bg,
   },
-  tabEmoji: { fontSize: 12 },
   tabText: {
     fontSize: 12,
     fontWeight: "700" as const,
@@ -364,14 +379,6 @@ const useStyles = createThemedStyles((c) => ({
     fontWeight: "600" as const,
     color: c.muted,
   },
-  personReact: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  personReactEmoji: { fontSize: 16 },
   empty: {
     textAlign: "center" as const,
     color: c.muted,
