@@ -29,6 +29,7 @@ import {
 import { Chip } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { RfqInsightsPanel } from "@/components/market/rfq-insights-panel";
 import { SegmentTabs } from "@/components/ui/tabs";
 import { StatTile } from "@/components/ui/stat-tile";
 import { RfqQuotesModal } from "@/components/market/rfq-quotes-modal";
@@ -62,6 +63,17 @@ export function RfqStudio() {
   const [loading, setLoading] = useState(true);
   const [openRfq, setOpenRfq] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+
+  /**
+   * Received defaults to requirements that actually went somewhere.
+   *
+   * A buyer's own list fills up with open requirements that never got a usable
+   * quote, and those bury the deals in flight. "Awarded" is the default so the tab
+   * opens on live business — but the filter exists rather than hard-locking the
+   * view, because permanently hiding your own open RFQs would be worse than
+   * cluttering them.
+   */
+  const [recvFilter, setRecvFilter] = useState<"awarded" | "open" | "all">("awarded");
 
   const load = useCallback(async () => {
     if (!authUser?.id) {
@@ -102,6 +114,17 @@ export function RfqStudio() {
       awardedValue,
     };
   }, [rfqs, quotes]);
+
+  const awardedRfqs = useMemo(
+    () =>
+      rfqs.filter((r) =>
+        ["awarded", "in_progress", "completed"].includes(r.status),
+      ),
+    [rfqs],
+  );
+  const openRfqs = useMemo(() => rfqs.filter((r) => r.status === "open"), [rfqs]);
+  const shownRfqs =
+    recvFilter === "awarded" ? awardedRfqs : recvFilter === "open" ? openRfqs : rfqs;
 
   /** Supplier advances the work on a requirement they won. */
   async function advance(q: QuoteWithRfq, next: "in_progress" | "completed") {
@@ -149,6 +172,9 @@ export function RfqStudio() {
         </div>
       </div>
 
+      {/* AI insights — measured figures, then a clearly-labelled AI read of them. */}
+      <RfqInsightsPanel rfqs={rfqs} quotes={quotes} />
+
       <SegmentTabs
         items={[
           { id: "received", label: "Received", badge: rfqs.length || undefined },
@@ -178,7 +204,42 @@ export function RfqStudio() {
           />
         ) : (
           <div className="space-y-2">
-            {rfqs.map((r) => (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: "awarded", label: "Awarded", n: awardedRfqs.length },
+                  { id: "open", label: "Open", n: openRfqs.length },
+                  { id: "all", label: "All", n: rfqs.length },
+                ] as const
+              ).map((f) => {
+                const on = recvFilter === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setRecvFilter(f.id)}
+                    aria-pressed={on}
+                    className={cn(
+                      "rounded-full border px-2.5 py-1 text-[11.5px] font-bold transition",
+                      on
+                        ? "border-market bg-market/10 text-market"
+                        : "border-line text-ink-3 hover:text-ink",
+                    )}
+                  >
+                    {f.label}
+                    {f.n > 0 ? <span className="ml-1 tabular-nums">{f.n}</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+            {shownRfqs.length === 0 ? (
+              <p className="py-6 text-center text-[13px] text-ink-3">
+                {recvFilter === "awarded"
+                  ? "No awarded requirements yet — accept a quotation to start a deal."
+                  : "Nothing here."}
+              </p>
+            ) : null}
+            {shownRfqs.map((r) => (
               <div key={r.id} className="card p-3.5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
