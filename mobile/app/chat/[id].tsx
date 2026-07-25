@@ -85,6 +85,8 @@ import {
   type ChatMsg,
   type ChatPeer,
 } from "@/lib/chat";
+import { Touchable } from "@/components/ui/press";
+import { gradientFor, onColor } from "@/lib/color";
 import { haptic } from "@/lib/haptics";
 import {
   fetchMyProducts,
@@ -346,7 +348,6 @@ export default function Chat() {
     if (!audio) setText("");
     setEmojiOpen(false);
     setSending(true);
-    haptic("light");
 
     const optimistic: ChatMsg = {
       id: `local_${Date.now()}`,
@@ -558,46 +559,53 @@ export default function Chat() {
           entering={FadeIn.duration(140)}
           style={[s.header, { paddingTop: Math.max(insets.top, 8) }]}
         >
-          <Pressable
+          <Touchable
             onPress={() => setSelected(null)}
             style={s.headerBtn}
-            hitSlop={8}
+            hitSlop={12}
+            scaleTo={0.85}
             accessibilityLabel="Clear selection"
           >
             <X size={22} color={colors.text as string} weight="Outline" />
-          </Pressable>
+          </Touchable>
           <Text style={s.selCount}>1 selected</Text>
           <View style={s.selActions}>
             {selected.kind === "text" && !!selected.text && !selected.audioUrl ? (
-              <Pressable
-                onPress={() => void copyMessage(selected)}
+              <Touchable
+                onPress={() => copyMessage(selected)}
                 style={s.headerBtn}
-                hitSlop={8}
+                hitSlop={12}
+                scaleTo={0.85}
                 accessibilityLabel="Copy message"
               >
                 <Copy size={20} color={colors.text as string} weight="Outline" />
-              </Pressable>
+              </Touchable>
             ) : null}
             {selected.from === "me" && !selected.deleted ? (
-              <Pressable
-                onPress={() => void deleteForEveryone(selected)}
+              <Touchable
+                onPress={() => deleteForEveryone(selected)}
                 style={[s.headerBtn, s.headerDangerBtn]}
-                hitSlop={8}
+                hitSlop={12}
+                scaleTo={0.85}
+                haptics="warning"
                 accessibilityLabel="Delete for everyone"
               >
                 <Trash size={20} color={colors.danger as string} weight="Outline" />
-              </Pressable>
+              </Touchable>
             ) : null}
           </View>
         </Animated.View>
       ) : (
       <View style={[s.header, { paddingTop: Math.max(insets.top, 8) }]}>
-        <Pressable onPress={() => router.back()} style={s.headerBtn} hitSlop={8}>
+        <Touchable onPress={() => router.back()} style={s.headerBtn} hitSlop={12} scaleTo={0.85} haptics="selection" accessibilityLabel="Back">
           <ChevronLeft size={24} color={colors.text as string} weight="Outline" />
-        </Pressable>
+        </Touchable>
 
-        <Pressable
+        <Touchable
           style={s.identity}
+          scaleTo={1}
+          dimTo={0.6}
+          accessibilityLabel={`Open ${peer?.name ?? "profile"}`}
           onPress={() => {
             if (!peer?.id) return;
             router.push(
@@ -624,10 +632,13 @@ export default function Chat() {
                 "Unikbiz chat"}
             </Text>
           </View>
-        </Pressable>
+        </Touchable>
 
-        <Pressable
+        <Touchable
           style={s.headerBtn}
+          hitSlop={12}
+          scaleTo={0.85}
+          accessibilityLabel="View profile"
           onPress={() => {
             if (!peer?.id) return;
             router.push(
@@ -638,10 +649,9 @@ export default function Chat() {
               }) as never,
             );
           }}
-          hitSlop={8}
         >
           <InfoCircle size={22} color={colors.muted as string} weight="Outline" />
-        </Pressable>
+        </Touchable>
       </View>
       )}
       </GlassSurface>
@@ -678,13 +688,16 @@ export default function Chat() {
               </Text>
               <View style={s.quickReactRow}>
                 {QUICK_EMOJIS.slice(0, 6).map((em) => (
-                  <Pressable
+                  <Touchable
                     key={em}
-                    onPress={() => void send(em)}
+                    onPress={() => send(em)}
+                    scaleTo={0.86}
+                    haptics="selection"
+                    accessibilityLabel={`Send ${em}`}
                     style={s.quickReactChip}
                   >
                     <Text style={s.quickReactText}>{em}</Text>
-                  </Pressable>
+                  </Touchable>
                 ))}
               </View>
             </View>
@@ -757,11 +770,9 @@ export default function Chat() {
         {emojiOpen ? (
           <EmojiPanel
             onPick={(em) => {
-              haptic("selection");
               setText((t) => t + em);
             }}
             onSendSolo={(em) => {
-              haptic("selection");
               setEmojiOpen(false);
               void send(em);
             }}
@@ -769,14 +780,16 @@ export default function Chat() {
         ) : null}
         {recording ? (
           <Animated.View entering={FadeInUp.duration(160)} style={s.recBar}>
-            <Pressable
-              onPress={() => void finishRecording("discard")}
+            <Touchable
+              onPress={() => finishRecording("discard")}
               style={s.recCancel}
-              hitSlop={6}
+              hitSlop={12}
+              scaleTo={0.85}
+              haptics="warning"
               accessibilityLabel="Delete recording"
             >
               <Trash size={18} color={colors.danger as string} weight="Outline" />
-            </Pressable>
+            </Touchable>
             <PulsingDot />
             <View style={s.recWave}>
               {Array.from({ length: 22 }).map((_, i) => (
@@ -795,45 +808,49 @@ export default function Chat() {
               {Math.floor(recSecs / 60)}:
               {String(recSecs % 60).padStart(2, "0")}
             </Text>
-            <Pressable onPress={() => void toggleRecord()} style={s.recSend}>
+            <Touchable onPress={() => toggleRecord()} style={s.recSend} scaleTo={0.9} haptics="success" accessibilityLabel="Send voice note">
               <LinearGradient
-                colors={["#38BDF8", "#1D9BF0", "#1D4ED8"]}
+                colors={gradientFor(colors.blue)}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={s.recSendGrad}
               >
-                <Send size={16} color="#fff" weight="Filled" />
+                <Send size={16} color={onColor(colors.blue)} weight="Filled" />
               </LinearGradient>
-            </Pressable>
+            </Touchable>
           </Animated.View>
         ) : (
           <View style={s.composerRow}>
-            <Pressable
+            <Touchable
               style={s.attachBtn}
-              hitSlop={6}
+              hitSlop={12}
+              scaleTo={0.85}
+              haptics="selection"
               onPress={() => {
-                haptic("selection");
                 setEmojiOpen(false);
                 setAttachOpen(true);
-              }}
+                }}
               accessibilityLabel="Share business content"
             >
               <Plus size={22} color={colors.muted as string} weight="Outline" />
-            </Pressable>
-            <Pressable
+            </Touchable>
+            <Touchable
               style={[s.attachBtn, emojiOpen && s.attachBtnOn]}
-              hitSlop={6}
+              hitSlop={12}
+              scaleTo={0.85}
+              haptics="selection"
+              selected={emojiOpen}
+              accessibilityLabel="Emoji"
               onPress={() => {
-                haptic("selection");
                 setEmojiOpen((v) => !v);
-              }}
+                }}
             >
               {emojiOpen ? (
                 <X size={20} color={colors.blue as string} weight="Outline" />
               ) : (
                 <FaceSmile size={22} color={colors.muted as string} weight="Outline" />
               )}
-            </Pressable>
+            </Touchable>
             <View style={s.inputWrap}>
               <TextInput
                 value={text}
@@ -846,27 +863,35 @@ export default function Chat() {
               />
             </View>
             {!text.trim() ? (
-              <Pressable
-                onPress={() => void toggleRecord()}
+              <Touchable
+                onPress={() => toggleRecord()}
                 disabled={sending}
                 style={s.micBtn}
-                hitSlop={4}
+                hitSlop={12}
+                scaleTo={0.85}
+                // Recording start fires its own medium tick once the recorder is
+                // actually live. prepareToRecordAsync outlasts the haptic
+                // debounce, so a press tick here would double-buzz.
+                haptics={null}
                 accessibilityLabel="Record voice note"
               >
                 <Mic size={20} color={colors.blue as string} weight="Filled" />
-              </Pressable>
+              </Touchable>
             ) : (
               <Animated.View entering={FadeIn.duration(120)}>
-                <Pressable
-                  onPress={() => void send()}
+                <Touchable
+                  onPress={send}
                   disabled={!text.trim() || sending}
+                  scaleTo={0.9}
+                  haptics="success"
+                  accessibilityLabel="Send message"
                   style={[s.send, (!text.trim() || sending) && s.sendOff]}
                 >
                   {sending ? (
-                    <ActivityIndicator color="#fff" size="small" />
+                    <ActivityIndicator color={onColor(colors.blue)} size="small" />
                   ) : (
                     <LinearGradient
-                      colors={["#38BDF8", "#1D9BF0", "#1D4ED8"]}
+                      colors={gradientFor(colors.blue)}
                       start={{ x: 0, y: 0 }}
                       end={{ x: 1, y: 1 }}
                       style={s.sendGrad}
@@ -874,7 +899,7 @@ export default function Chat() {
                       <Send size={17} color="#fff" weight="Filled" />
                     </LinearGradient>
                   )}
-                </Pressable>
+                </Touchable>
               </Animated.View>
             )}
           </View>
@@ -961,7 +986,6 @@ function AttachSheet({
       return;
     }
     setBusy(true);
-    haptic("selection");
     const res = await sendChatKind(conversationId, kind, body);
     setBusy(false);
     if (res.error) {
@@ -1059,9 +1083,11 @@ function AttachSheet({
         <Text style={s.attachSub}>Turn the conversation into business</Text>
         <View style={s.attachGrid}>
           {items.map((it) => (
-            <Pressable
+            <Touchable
               key={it.label}
-              style={({ pressed }) => [s.attachItem, pressed && s.pressedItem]}
+              style={s.attachItem}
+              scaleTo={0.94}
+              accessibilityLabel={it.label}
               onPress={it.onPress}
               disabled={busy}
             >
@@ -1074,7 +1100,7 @@ function AttachSheet({
                   {it.hint}
                 </Text>
               </View>
-            </Pressable>
+            </Touchable>
           ))}
         </View>
       </View>
@@ -1136,15 +1162,17 @@ function EmojiPanel({
     <Animated.View entering={FadeInUp.duration(180)} exiting={FadeOut.duration(120)} style={s.emojiPanel}>
       <View style={s.quickReactRow}>
         {QUICK_EMOJIS.map((em) => (
-          <Pressable
+          <Touchable
             key={`q-${em}`}
             onPress={() => onSendSolo(em)}
             onLongPress={() => onPick(em)}
-            style={({ pressed }) => [s.quickReactChip, pressed && s.emojiBtnPressed]}
+            style={s.quickReactChip}
+            scaleTo={0.86}
+            haptics="selection"
             accessibilityLabel={`Send ${em}`}
           >
             <Text style={s.quickReactText}>{em}</Text>
-          </Pressable>
+          </Touchable>
         ))}
       </View>
       <Text style={s.emojiHint}>Tap to send · hold to insert</Text>
@@ -1152,28 +1180,36 @@ function EmojiPanel({
         {EMOJI_CATS.map((c) => {
           const on = c.id === cat;
           return (
-            <Pressable
+            <Touchable
               key={c.id}
+              haptics={on ? null : "selection"}
+              scaleTo={0.94}
+              dimTo={on ? 1 : 0.65}
+              selected={on}
+              accessibilityRole="tab"
+              accessibilityLabel={c.label}
               onPress={() => {
-                haptic("selection");
                 setCat(c.id);
               }}
               style={[s.emojiCat, on && s.emojiCatOn]}
             >
               <Text style={[s.emojiCatText, on && s.emojiCatTextOn]}>{c.label}</Text>
-            </Pressable>
+            </Touchable>
           );
         })}
       </ScrollView>
       <View style={s.emojiGrid}>
         {active.emojis.map((em) => (
-          <Pressable
+          <Touchable
             key={`${cat}-${em}`}
             onPress={() => onPick(em)}
-            style={({ pressed }) => [s.emojiBtn, pressed && s.emojiBtnPressed]}
+            style={s.emojiBtn}
+            scaleTo={0.86}
+            haptics="selection"
+            accessibilityLabel={em}
           >
             <Text style={s.emojiText}>{em}</Text>
-          </Pressable>
+          </Touchable>
         ))}
       </View>
     </Animated.View>
@@ -1289,7 +1325,6 @@ function VoiceNote({
 
   async function toggle() {
     try {
-      haptic("selection");
       if (playing) {
         player.pause();
         if (pauseActiveVoice === stablePause.current) pauseActiveVoice = null;
@@ -1331,7 +1366,6 @@ function VoiceNote({
   }
 
   function cycleSpeed() {
-    haptic("selection");
     const next = (speedIdx + 1) % SPEEDS.length;
     setSpeedIdx(next);
     try {
@@ -1354,9 +1388,10 @@ function VoiceNote({
 
   return (
     <View style={s.voiceRow}>
-      <Pressable
-        onPress={() => void toggle()}
-        hitSlop={6}
+      <Touchable
+        onPress={() => toggle()}
+        hitSlop={12}
+        scaleTo={0.88}
         accessibilityRole="button"
         accessibilityLabel={playing ? "Pause voice note" : "Play voice note"}
       >
@@ -1374,7 +1409,7 @@ function VoiceNote({
           </View>
         ) : (
           <LinearGradient
-            colors={isDark ? ["#3B82F6", "#1D4ED8"] : ["#60A5FA", "#1D9BF0", "#1D4ED8"]}
+            colors={gradientFor(colors.blue)}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={[
@@ -1398,7 +1433,7 @@ function VoiceNote({
             )}
           </LinearGradient>
         )}
-      </Pressable>
+      </Touchable>
 
       <View style={s.voiceWaveCol}>
         <Pressable
@@ -1452,16 +1487,18 @@ function VoiceNote({
         <View style={s.voiceFoot}>
           <Text style={[s.voiceDur, mine && s.voiceDurMine]}>{display}</Text>
           {playing || speedIdx > 0 ? (
-            <Pressable
+            <Touchable
               onPress={cycleSpeed}
-              hitSlop={10}
+              hitSlop={12}
+              scaleTo={0.9}
+              haptics="selection"
               style={[s.speedChip, mine ? s.speedChipMine : s.speedChipThem]}
               accessibilityLabel={`Playback speed ${speedLabel}`}
             >
               <Text style={[s.speedText, mine && s.speedTextMine]}>
                 {speedLabel}
               </Text>
-            </Pressable>
+            </Touchable>
           ) : (
             <View style={s.voiceMicHint}>
               <Mic
@@ -1715,10 +1752,10 @@ function Bubble({
         {showMeta ? (
           <View style={[s.bubbleMeta, isVoice && s.bubbleMetaVoice]}>
             {isFailed && mine && onRetry ? (
-              <Pressable onPress={onRetry} hitSlop={6} style={s.retryRow}>
+              <Touchable onPress={onRetry} hitSlop={12} scaleTo={0.94} haptics="medium" accessibilityLabel="Retry sending" style={s.retryRow}>
                 <Ionicons name="refresh" size={12} color="#fff" />
                 <Text style={s.retryText}>Failed · Tap to retry</Text>
-              </Pressable>
+              </Touchable>
             ) : (
               <>
                 <Text
@@ -1773,7 +1810,9 @@ function Bubble({
       overshootRight={false}
       rightThreshold={40}
       renderRightActions={() => (
-        <Pressable
+        <Touchable
+          haptics="warning"
+          scaleTo={0.92}
           onPress={() => {
             swipeRef.current?.close();
             onDelete?.();
@@ -1790,7 +1829,7 @@ function Bubble({
             <Trash size={18} color="#fff" weight="Filled" />
             <Text style={s.swipeDeleteText}>Delete</Text>
           </LinearGradient>
-        </Pressable>
+        </Touchable>
       )}
     >
       {row}
