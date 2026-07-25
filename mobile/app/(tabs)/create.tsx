@@ -805,6 +805,126 @@ export default function Create() {
         behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
         keyboardVerticalOffset={0}
       >
+        {/*
+          Tool rail — image · camera · video · GIF · poll, plus the character
+          counter and AI Enhance.
+
+          Pinned ABOVE the scroll area, not below it. As a bottom dock it was
+          unreachable while typing: Android runs softwareKeyboardLayoutMode
+          "pan" and KeyboardAvoidingView has no behavior on Android, so the
+          window pans up and the keyboard sits on top of the dock — you had to
+          dismiss the keyboard to attach anything. Anchored to the top it stays
+          put, and the counter and Enhance become visible exactly when they are
+          useful, which is mid-typing.
+        */}
+        <View style={styles.dockWrap}>
+          <View style={styles.dock}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.dockTools}
+              keyboardShouldPersistTaps="handled"
+              style={styles.dockScroll}
+            >
+              {supportsMedia ? (
+                <>
+                  <Tool icon="image-outline" onPress={() => void pickMedia("image")} label="Photo" />
+                  <Tool icon="camera-outline" onPress={() => void takePhoto()} label="Camera" />
+                  <Tool icon="videocam-outline" onPress={() => void pickMedia("video")} label="Video" />
+                  <Tool
+                    icon="happy-outline"
+                    onPress={() => {
+                      haptic("light");
+                      setShowGif((v) => !v);
+                    }}
+                    active={showGif}
+                    label="GIF"
+                  />
+                  <Tool icon="stats-chart-outline" onPress={() => selectKind("poll")} label="Poll" />
+                </>
+              ) : (
+                <View style={styles.dockHint}>
+                  <Ionicons name="information-circle-outline" size={15} color={colors.muted3} />
+                  <Text style={styles.dockHintText}>
+                    {kind === "poll" ? "Polls are text — add options below." : "Fill the details below."}
+                  </Text>
+                </View>
+              )}
+            </ScrollView>
+
+            <View style={styles.aiWrap}>
+              {charLen > 0 && charLimit - charLen < 60 ? (
+                <Text
+                  style={[
+                    styles.aiCount,
+                    charWarn && { color: colors.orange },
+                    charLen >= charLimit && { color: colors.danger },
+                  ]}
+                >
+                  {charLimit - charLen}
+                </Text>
+              ) : null}
+              {/* Invisible AI: one tap quietly polishes the draft — no chatbot. */}
+              <Pressable
+                onPress={() => void recompose()}
+                disabled={aiBusy}
+                accessibilityLabel="Enhance post with AI"
+                hitSlop={8}
+                style={[styles.aiBtn, text.trim().length > 0 && styles.aiBtnOn]}
+              >
+                {aiBusy ? (
+                  <ActivityIndicator size="small" color={colors.ai} />
+                ) : (
+                  <>
+                    <Ionicons
+                      name="sparkles"
+                      size={20}
+                      color={text.trim().length > 0 ? colors.ai : colors.muted3}
+                    />
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.aiBtnLabel, text.trim().length > 0 && { color: colors.ai }]}
+                    >
+                      Enhance
+                    </Text>
+                  </>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+
+        {/*
+          GIF tray drops straight out of the rail that opens it. It used to be
+          the last child of the scroll view, which was fine when the GIF button
+          was also at the bottom — but with the rail on top, tapping GIF would
+          have opened a tray far below the fold (further still with media
+          attached). FadeInDown reads as the tray unfurling from the rail.
+        */}
+        {showGif && (
+          <Animated.View
+            entering={FadeInDown.duration(140)}
+            style={[styles.gifTray, styles.gifTrayDocked]}
+          >
+            <Text style={styles.blockLabel}>Pick a GIF</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.gifRow}
+              keyboardShouldPersistTaps="handled"
+            >
+              {GIF_PACK.map((g) => (
+                <Pressable key={g.id} onPress={() => addGif(g)} style={styles.gifItem}>
+                  <Image source={{ uri: g.url }} style={styles.gifImg} contentFit="cover" />
+                  <Text style={styles.gifLabel} numberOfLines={1}>
+                    {g.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </Animated.View>
+        )}
+
         <ScrollView contentInsetAdjustmentBehavior="never"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -1224,108 +1344,8 @@ export default function Create() {
             </Animated.View>
           )}
 
-          {/* GIF tray */}
-          {showGif && (
-            <Animated.View entering={FadeInDown.duration(140)} style={styles.gifTray}>
-              <Text style={styles.blockLabel}>Pick a GIF</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.gifRow}
-              >
-                {GIF_PACK.map((g) => (
-                  <Pressable key={g.id} onPress={() => addGif(g)} style={styles.gifItem}>
-                    <Image source={{ uri: g.url }} style={styles.gifImg} contentFit="cover" />
-                    <Text style={styles.gifLabel} numberOfLines={1}>
-                      {g.label}
-                    </Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            </Animated.View>
-          )}
-
           <View style={{ height: 20 }} />
         </ScrollView>
-
-        {/* Bottom tool dock — reference's rounded rail (image · camera · video ·
-            GIF · poll · AI). Media tools show only for types that take media. */}
-        <View style={styles.dockWrap}>
-          <View style={styles.dock}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.dockTools}
-              keyboardShouldPersistTaps="handled"
-              style={styles.dockScroll}
-            >
-              {supportsMedia ? (
-                <>
-                  <Tool icon="image-outline" onPress={() => void pickMedia("image")} label="Photo" />
-                  <Tool icon="camera-outline" onPress={() => void takePhoto()} label="Camera" />
-                  <Tool icon="videocam-outline" onPress={() => void pickMedia("video")} label="Video" />
-                  <Tool
-                    icon="happy-outline"
-                    onPress={() => {
-                      haptic("light");
-                      setShowGif((v) => !v);
-                    }}
-                    active={showGif}
-                    label="GIF"
-                  />
-                  <Tool icon="stats-chart-outline" onPress={() => selectKind("poll")} label="Poll" />
-                </>
-              ) : (
-                <View style={styles.dockHint}>
-                  <Ionicons name="information-circle-outline" size={15} color={colors.muted3} />
-                  <Text style={styles.dockHintText}>
-                    {kind === "poll" ? "Polls are text — add options above." : "Fill the details above."}
-                  </Text>
-                </View>
-              )}
-            </ScrollView>
-
-            <View style={styles.aiWrap}>
-              {charLen > 0 && charLimit - charLen < 60 ? (
-                <Text
-                  style={[
-                    styles.aiCount,
-                    charWarn && { color: colors.orange },
-                    charLen >= charLimit && { color: colors.danger },
-                  ]}
-                >
-                  {charLimit - charLen}
-                </Text>
-              ) : null}
-              {/* Invisible AI: one tap quietly polishes the draft — no chatbot. */}
-              <Pressable
-                onPress={() => void recompose()}
-                disabled={aiBusy}
-                accessibilityLabel="Enhance post with AI"
-                hitSlop={8}
-                style={[styles.aiBtn, text.trim().length > 0 && styles.aiBtnOn]}
-              >
-                {aiBusy ? (
-                  <ActivityIndicator size="small" color={colors.ai} />
-                ) : (
-                  <>
-                    <Ionicons
-                      name="sparkles"
-                      size={20}
-                      color={text.trim().length > 0 ? colors.ai : colors.muted3}
-                    />
-                    <Text
-                      numberOfLines={1}
-                      style={[styles.aiBtnLabel, text.trim().length > 0 && { color: colors.ai }]}
-                    >
-                      Enhance
-                    </Text>
-                  </>
-                )}
-              </Pressable>
-            </View>
-          </View>
-        </View>
 
         {/* Footer — secondary actions only (the primary CTA lives up top). A
             quiet auto-save badge reassures; Discard is a deprioritised ghost. */}
@@ -1880,6 +1900,22 @@ const useStyles = createThemedStyles((c) => ({
     borderTopColor: c.border,
     gap: 10,
   },
+  /**
+   * Docked under the top rail: a full-width chrome band rather than an inset
+   * section. Drops the base style's top border (the rail already carries a
+   * bottom hairline — two in a row reads as a seam) and separates itself from
+   * the scrolling composer with its own bottom hairline instead.
+   */
+  gifTrayDocked: {
+    marginTop: 0,
+    marginHorizontal: 0,
+    paddingHorizontal: 14,
+    paddingBottom: 12,
+    borderTopWidth: 0,
+    backgroundColor: c.surface,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: c.border,
+  },
   gifRow: {
     gap: 10,
     paddingBottom: 4,
@@ -2055,11 +2091,16 @@ const useStyles = createThemedStyles((c) => ({
   },
 
   /* Bottom tool rail — rounded floating dock (reference) */
+  // Top-mounted rail: it reads as one chrome block with the header, and the
+  // hairline plus the rail's own downward shadow say the composer scrolls
+  // beneath it. (Hairline separation is the house style — see lib/theme.ts.)
   dockWrap: {
     paddingHorizontal: 14,
-    paddingTop: 6,
-    paddingBottom: 6,
+    paddingTop: 8,
+    paddingBottom: 10,
     backgroundColor: c.surface,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: c.border,
   },
   dock: {
     borderRadius: 20,
