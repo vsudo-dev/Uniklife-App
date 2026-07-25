@@ -1,6 +1,7 @@
 /**
  * Account settings — port of web `src/lib/user-settings.ts` for React Native.
  */
+import { currentUserEmail, currentUserId } from "@/lib/auth-cache";
 import { supabase } from "@/lib/supabase";
 import type { LocaleId, NativeLangId } from "@/lib/i18n";
 
@@ -198,8 +199,7 @@ export async function loadUserSettings(
   if (!supabase) return defaultUserSettings(userId || "");
   let uid = userId;
   if (!uid) {
-    const { data } = await supabase.auth.getUser();
-    uid = data.user?.id ?? null;
+    uid = await currentUserId();
   }
   if (!uid) return defaultUserSettings();
 
@@ -229,8 +229,7 @@ export async function patchUserSettings(
   if (!supabase) return { ok: false, error: "Cloud is offline" };
   let uid = userId;
   if (!uid) {
-    const { data } = await supabase.auth.getUser();
-    uid = data.user?.id ?? null;
+    uid = await currentUserId();
   }
   if (!uid) return { ok: false, error: "Sign in required" };
 
@@ -407,8 +406,7 @@ export type PaymentRow = {
 
 export async function listMyPayments(limit = 20): Promise<PaymentRow[]> {
   if (!supabase) return [];
-  const { data: auth } = await supabase.auth.getUser();
-  const uid = auth.user?.id;
+  const uid = await currentUserId();
   if (!uid) return [];
   const { data, error } = await supabase
     .from("payments")
@@ -438,10 +436,9 @@ export async function loadUserSubscription(): Promise<{
   periodEnd: string | null;
 } | null> {
   if (!supabase) return null;
-  const { data: auth } = await supabase.auth.getUser();
-  const uid = auth.user?.id;
+  const uid = await currentUserId();
   if (!uid) return null;
-  const email = (auth.user?.email || "").toLowerCase();
+  const email = (await currentUserEmail() || "").toLowerCase();
 
   if (email) {
     const { data: comps } = await supabase

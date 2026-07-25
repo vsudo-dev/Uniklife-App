@@ -1,3 +1,4 @@
+import { currentUserId } from "@/lib/auth-cache";
 import { supabase } from "@/lib/supabase";
 import {
   emptyReactionCounts,
@@ -101,17 +102,37 @@ export async function fetchFeedPosts(limit = 40): Promise<FeedPost[]> {
 
     const posts = (plain ?? []).map((r) => mapPostRow(r as Record<string, unknown>));
     await attachMedia(posts);
-    await attachRfqs(posts, plain as Record<string, unknown>[] | null);
-    await attachReactions(posts);
-    await attachPolls(posts);
+    await enrich(posts, plain as Record<string, unknown>[] | null);
     return posts;
   }
 
   const posts = (data ?? []).map((r) => mapPostRow(r as Record<string, unknown>));
-  await attachRfqs(posts, data as Record<string, unknown>[] | null);
-  await attachReactions(posts);
-  await attachPolls(posts);
+  await enrich(posts, data as Record<string, unknown>[] | null);
   return posts;
+}
+
+/**
+ * Attach RFQs, reactions and polls concurrently.
+ *
+ * These three ran sequentially (`await attachRfqs; await attachReactions; await
+ * attachPolls`), and each issued its own query — two of them also called
+ * auth.getUser(), a network round trip each. With a measured ~195ms per round trip
+ * that made a feed load 7-8 serial hops before anything rendered.
+ *
+ * They read different tables and never touch the same field of a post, so there is
+ * no ordering requirement between them. Running them together turns those hops
+ * into one wait, and the getUser() calls are gone (see lib/auth-cache).
+ */
+async function enrich(
+  posts: FeedPost[],
+  rawRows: Record<string, unknown>[] | null,
+): Promise<void> {
+  if (!posts.length) return;
+  await Promise.all([
+    attachRfqs(posts, rawRows),
+    attachReactions(posts),
+    attachPolls(posts),
+  ]);
 }
 
 /**
@@ -158,16 +179,12 @@ export async function fetchPostById(id: string): Promise<FeedPost | null> {
     row = plain as Record<string, unknown>;
     const posts = [mapPostRow(row)];
     await attachMedia(posts);
-    await attachRfqs(posts, [row]);
-    await attachReactions(posts);
-    await attachPolls(posts);
+    await enrich(posts, [row]);
     return posts[0] ?? null;
   }
 
   const posts = [mapPostRow(row)];
-  await attachRfqs(posts, [row]);
-  await attachReactions(posts);
-  await attachPolls(posts);
+  await enrich(posts, [row]);
   return posts[0] ?? null;
 }
 
@@ -291,8 +308,7 @@ async function attachMedia(posts: FeedPost[]) {
 /** Attach full reaction payload (counts + reactors + my reaction) — web parity. */
 async function attachReactions(posts: FeedPost[]) {
   if (!supabase || !posts.length) return;
-  const { data: sess } = await supabase.auth.getUser();
-  const uid = sess.user?.id ?? null;
+  const uid = await currentUserId();
   const ids = posts.map((p) => p.id).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
   if (!ids.length) return;
 
@@ -313,8 +329,7 @@ export async function setPostReaction(
   reaction: ReactionKind | null,
 ): Promise<boolean> {
   if (!supabase || !/^[0-9a-f-]{36}$/i.test(postId)) return false;
-  const { data: sess } = await supabase.auth.getUser();
-  const uid = sess.user?.id;
+  const uid = await currentUserId();
   if (!uid) return false;
   if (!reaction) {
     const { error } = await supabase.from("reactions").delete().eq("post_id", postId).eq("user_id", uid);
@@ -393,8 +408,7 @@ export async function editPostRemote(
   if (!supabase) return { error: "Cloud is offline" };
   if (!/^[0-9a-f-]{36}$/i.test(postId)) return { error: "This post can’t be edited yet" };
 
-  const { data: sess } = await supabase.auth.getUser();
-  const uid = sess.user?.id;
+  const uid = await currentUserId();
   if (!uid) return { error: "Sign in to edit this post" };
 
   const body = text.trim();
@@ -428,8 +442,7 @@ export async function submitReport(input: {
   subjectLabel?: string;
 }): Promise<{ error?: string }> {
   if (!supabase) return { error: "Cloud is offline" };
-  const { data: auth } = await supabase.auth.getUser();
-  const uid = auth.user?.id;
+  const uid = await currentUserId();
   if (!uid) return { error: "Sign in to report content" };
 
   const reason = input.reason.trim();
@@ -532,8 +545,7 @@ async function attachPolls(posts: FeedPost[]) {
   const ids = posts.map((p) => p.id).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
   if (!ids.length) return;
 
-  const { data: sess } = await supabase.auth.getUser();
-  const uid = sess.user?.id ?? null;
+  const uid = await currentUserId();
   const pollMap = await loadPollsForPosts(ids, uid);
   if (!pollMap.size) return;
 
@@ -560,8 +572,7 @@ export async function persistPollVote(input: {
 }): Promise<{ error?: string }> {
   const sb = supabase;
   if (!sb) return { error: "Cloud is offline" };
-  const { data: auth } = await sb.auth.getUser();
-  const uid = auth.user?.id;
+  const uid = await currentUserId();
   if (!uid) return { error: "Sign in to vote" };
 
   const { postId, optionId, allowMultiple, select, previousOptionIds } = input;

@@ -12,6 +12,8 @@
  * mobile-config cache and brand colour describe the device and the deployment,
  * not the person, and wiping them would make sign-out look like a reinstall.
  */
+import { resetUserIdCache } from "@/lib/auth-cache";
+import { invalidate } from "@/lib/query-cache";
 import { storage } from "@/lib/storage";
 import { clearVideoPosters } from "@/lib/video-poster";
 import { clearTranslationCache } from "@/lib/translate";
@@ -53,4 +55,10 @@ export function clearUserScopedData(): void {
   clearVideoPosters();
   // Translations are of that account's posts and messages.
   clearTranslationCache();
+  // The SWR cache holds whole screens of the previous account's data — feed,
+  // messages, profile — in memory AND on disk. Without this, the next sign-in
+  // would paint the previous user's content instantly, which is exactly the
+  // property that makes the cache fast.
+  invalidate();
+  resetUserIdCache();
 }

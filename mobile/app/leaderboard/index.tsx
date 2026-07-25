@@ -2,6 +2,8 @@
  * Leaderboard — web reputation board for React Native.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { key, update } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
@@ -61,10 +63,15 @@ export default function LeaderboardScreen() {
 
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<BoardFilter>("all");
-  const [leaders, setLeaders] = useState<Awaited<ReturnType<typeof fetchLeaderboard>>["leaders"]>([]);
-  const [loading, setLoading] = useState(true);
+  // Cached: the board changes slowly, so a revisit should never spin.
+  const {
+    data: board,
+    loading,
+    refresh: load,
+  } = useCached(key("leaderboard"), fetchLeaderboard, { ttl: 120_000, persist: true });
+  const leaders = board?.leaders ?? [];
+  const error = board?.error ?? null;
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState(false);
 
   const scrollY = useSharedValue(0);
@@ -74,18 +81,6 @@ export default function LeaderboardScreen() {
     },
   });
   const H = glassHeaderHeight(insets.top);
-
-  const load = useCallback(async () => {
-    setError(null);
-    const res = await fetchLeaderboard();
-    setLeaders(res.leaders);
-    if (res.error) setError(res.error);
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   const filtered = useMemo(() => {
     if (filter === "all") return leaders;

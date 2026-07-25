@@ -47,6 +47,8 @@ import { fetchFeedPosts, fetchUpcomingEvents } from "@/lib/feed";
 import { rankForYou, rankTrending } from "@/lib/feed-rank";
 import { haptic } from "@/lib/haptics";
 import { fetchConnectionIds, loadSavedPostIds } from "@/lib/profiles";
+import { key, peek, put } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import type { FeedEvent, FeedPost } from "@/lib/types";
 
 type FeedFilter = "foryou" | "following" | "trending" | "latest" | "saved";
@@ -104,14 +106,9 @@ export default function Home() {
     "You";
   const meAvatarUrl = me?.avatarUrl;
 
-  const [posts, setPosts] = useState<FeedPost[]>([welcome]);
-  const [events, setEvents] = useState<FeedEvent[]>([]);
   const [refreshing, setRefreshing] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [needsPersonalize, setNeedsPersonalize] = useState(false);
   const [filter, setFilter] = useState<FeedFilter>("foryou");
-  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
-  const [connectionIds, setConnectionIds] = useState<Set<string>>(new Set());
   // Re-rolled on refresh + on re-entering Home so For You / Trending re-shuffle
   // gently (same ranking formula, new arrangement) — never feels frozen.
   const [shuffleSeed, setShuffleSeed] = useState(() => Math.floor(Math.random() * 1e9));
@@ -132,26 +129,76 @@ export default function Home() {
     };
   }, [userId]);
 
-  const load = useCallback(async () => {
-    try {
+  /**
+   * The whole feed payload behind one cache key.
+   *
+   * Previously this ran on every mount behind `loading = true`, so re-entering
+   * Home meant a spinner and 7-8 serial round trips before any post appeared.
+   * Now the last payload paints on the first render and a refresh runs underneath
+   * — the same feel as X or Instagram, where returning to the timeline is instant
+   * and new items settle in a moment later.
+   *
+   * `persist` keeps it across an app restart, so a cold launch also opens on
+   * content rather than an empty screen.
+   *
+   * Sets are serialised as arrays: the persisted tier is JSON, and a Set would
+   * come back as {} and silently break saved/following filtering.
+   */
+  const feedKey = userId ? key("home-feed", userId) : null;
+  const {
+    data: bundle,
+    loading,
+    refresh: refreshFeed,
+  } = useCached(
+    feedKey,
+    async () => {
       const [feed, upcoming, saved, conns] = await Promise.all([
         fetchFeedPosts(40),
         fetchUpcomingEvents(8),
         loadSavedPostIds(),
         userId ? fetchConnectionIds(userId) : Promise.resolve(new Set<string>()),
       ]);
-      setPosts(feed.length ? feed : [welcome]);
-      setEvents(upcoming);
-      setSavedIds(saved);
-      setConnectionIds(conns);
-    } finally {
-      setLoading(false);
-    }
-  }, [userId]);
+      return {
+        posts: feed,
+        events: upcoming,
+        savedIds: [...saved],
+        connectionIds: [...conns],
+      };
+    },
+    { ttl: 45_000, persist: true },
+  );
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const posts = bundle?.posts?.length ? bundle.posts : [welcome];
+  const events = bundle?.events ?? [];
+  const savedIds = useMemo(
+    () => new Set(bundle?.savedIds ?? []),
+    [bundle?.savedIds],
+  );
+  const connectionIds = useMemo(
+    () => new Set(bundle?.connectionIds ?? []),
+    [bundle?.connectionIds],
+  );
+
+  /**
+   * Remove a deleted post from the cached payload.
+   *
+   * The list is served from the cache now, so filtering local state is not enough
+   * — the row would reappear the next time this key is read. Writing back through
+   * put() also notifies any other screen subscribed to the same key.
+   */
+  const dropCachedPost = useCallback(
+    (postId: string) => {
+      if (!feedKey) return;
+      const current = peek<typeof bundle>(feedKey);
+      if (!current) return;
+      put(
+        feedKey,
+        { ...current, posts: current.posts.filter((p) => p.id !== postId) },
+        { persist: true },
+      );
+    },
+    [feedKey],
+  );
 
   // New shuffle each time Home regains focus (tab re-enter / navigation back).
   useFocusEffect(
@@ -274,7 +321,7 @@ export default function Home() {
               // Tapping a video opens the reel over the whole feed's videos, so
               // it pages up/down like Shorts instead of being a single page.
               reelPosts={videoPosts}
-              onDeleted={(id) => setPosts((prev) => prev.filter((p) => p.id !== id))}
+              onDeleted={dropCachedPost}
             />
             {filter === "foryou" && features.suppliersRail && index === railSlots.suppliers ? (
               <SuppliersRail />
@@ -392,7 +439,7 @@ export default function Home() {
                 haptic("light");
                 setRefreshing(true);
                 setShuffleSeed(Math.floor(Math.random() * 1e9));
-                await load();
+                await refreshFeed();
                 setRefreshing(false);
               }}
               tintColor={colors.blue}

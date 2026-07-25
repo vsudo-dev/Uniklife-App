@@ -1,3 +1,4 @@
+import { currentUserId } from "@/lib/auth-cache";
 import { supabase } from "@/lib/supabase";
 
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
@@ -95,8 +96,7 @@ function mapCommunity(r: Record<string, unknown>, i = 0, joinedIds?: Set<string>
 export async function fetchMyJoinedIds(): Promise<Set<string>> {
   const set = new Set<string>();
   if (!supabase) return set;
-  const { data: sess } = await supabase.auth.getUser();
-  const uid = sess.user?.id;
+  const uid = await currentUserId();
   if (!uid) return set;
   const { data } = await supabase
     .from("community_members")
@@ -154,8 +154,7 @@ export async function toggleJoinCommunity(
   currentlyJoined: boolean,
 ): Promise<{ error?: string; joined: boolean }> {
   if (!supabase) return { error: "Cloud is offline", joined: currentlyJoined };
-  const { data: sess } = await supabase.auth.getUser();
-  const uid = sess.user?.id;
+  const uid = await currentUserId();
   if (!uid) return { error: "Sign in to join communities", joined: currentlyJoined };
 
   if (currentlyJoined) {
@@ -232,8 +231,7 @@ export async function createCommunity(input: {
   location?: string;
 }): Promise<{ error?: string; community?: Community }> {
   if (!supabase) return { error: "Cloud is offline" };
-  const { data: sess } = await supabase.auth.getUser();
-  const uid = sess.user?.id;
+  const uid = await currentUserId();
   if (!uid) return { error: "Sign in to create a community" };
   const name = input.name.trim();
   if (!name) return { error: "Name is required" };

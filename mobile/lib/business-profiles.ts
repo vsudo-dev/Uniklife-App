@@ -2,6 +2,7 @@
  * Multi-business layer — web `src/lib/business-profiles.ts` parity for RN.
  * Same `businesses` + `business_members` + `profiles.active_business_id`.
  */
+import { currentUserId } from "@/lib/auth-cache";
 import { parseBusinessHours, type BusinessHours } from "@/lib/businesses";
 import { markReferralActivated } from "@/lib/referrals";
 import { storage } from "@/lib/storage";
@@ -224,8 +225,7 @@ export async function listMyBusinesses(userId?: string | null): Promise<MyBusine
   if (!supabase) return [];
   let uid = userId;
   if (!uid) {
-    const { data } = await supabase.auth.getUser();
-    uid = data.user?.id ?? null;
+    uid = await currentUserId();
   }
   if (!uid) return [];
 
@@ -301,8 +301,7 @@ export async function getActiveBusinessId(userId?: string | null): Promise<strin
   if (!supabase) return null;
   let uid = userId;
   if (!uid) {
-    const { data } = await supabase.auth.getUser();
-    uid = data.user?.id ?? null;
+    uid = await currentUserId();
   }
   if (!uid) return null;
   const { data } = await supabase
@@ -326,8 +325,7 @@ export async function setActiveBusinessId(
   if (!supabase) return;
   let uid = userId;
   if (!uid) {
-    const { data } = await supabase.auth.getUser();
-    uid = data.user?.id ?? null;
+    uid = await currentUserId();
   }
   if (!uid || !/^[0-9a-f-]{36}$/i.test(businessId)) return;
   await supabase
@@ -343,8 +341,7 @@ export async function createBusiness(
   if (!supabase) return { ok: false, error: "Cloud is offline" };
   let uid = userId;
   if (!uid) {
-    const { data } = await supabase.auth.getUser();
-    uid = data.user?.id ?? null;
+    uid = await currentUserId();
   }
   if (!uid) return { ok: false, error: "Sign in required" };
 

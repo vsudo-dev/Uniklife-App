@@ -1,6 +1,7 @@
 /**
  * Messaging — web `src/lib/chat.ts` parity for React Native.
  */
+import { currentUserId } from "@/lib/auth-cache";
 import { supabase } from "@/lib/supabase";
 import { uploadFileViaGateway } from "@/lib/storage-upload";
 
@@ -204,8 +205,7 @@ export async function loadMyConversations(): Promise<{
   error?: string;
 }> {
   if (!supabase) return { convs: [], error: "Cloud is offline" };
-  const { data: auth } = await supabase.auth.getUser();
-  const uid = auth.user?.id;
+  const uid = await currentUserId();
   if (!uid) return { convs: [] };
 
   const { data: parts, error } = await supabase
@@ -309,8 +309,7 @@ export async function loadMessages(
 
 export async function markConversationRead(conversationId: string): Promise<void> {
   if (!supabase) return;
-  const { data: auth } = await supabase.auth.getUser();
-  const uid = auth.user?.id;
+  const uid = await currentUserId();
   if (!uid) return;
   await supabase
     .from("conversation_participants")
@@ -323,8 +322,7 @@ export async function getPeerLastReadAt(
   conversationId: string,
 ): Promise<string | null> {
   if (!supabase || !conversationId) return null;
-  const { data: auth } = await supabase.auth.getUser();
-  const uid = auth.user?.id;
+  const uid = await currentUserId();
   if (!uid) return null;
   const { data: parts } = await supabase
     .from("conversation_participants")
@@ -364,8 +362,7 @@ export async function sendTextMessage(
   if (!supabase) return { error: "Offline" };
   const trimmed = text.trim();
   if (!trimmed && !opts?.audioUrl) return { error: "Empty message" };
-  const { data: auth } = await supabase.auth.getUser();
-  const uid = auth.user?.id;
+  const uid = await currentUserId();
   if (!uid) return { error: "Sign in to send messages" };
 
   const body: Record<string, unknown> = {
@@ -454,8 +451,7 @@ export async function sendChatKind(
   body: Record<string, unknown>,
 ): Promise<{ error?: string }> {
   if (!supabase) return { error: "Offline" };
-  const { data: auth } = await supabase.auth.getUser();
-  const uid = auth.user?.id;
+  const uid = await currentUserId();
   if (!uid) return { error: "Sign in to send" };
   if (!/^[0-9a-f-]{36}$/i.test(conversationId)) {
     return { error: "Chat is still opening — try again in a moment" };
@@ -521,8 +517,7 @@ export async function ensureDmConversation(
   peerUserId: string,
 ): Promise<{ conversationId?: string; error?: string }> {
   if (!supabase) return { error: "Offline" };
-  const { data: auth } = await supabase.auth.getUser();
-  const uid = auth.user?.id;
+  const uid = await currentUserId();
   if (!uid) return { error: "Sign in to message" };
   if (peerUserId === uid) return { error: "Cannot message yourself" };
   if (!/^[0-9a-f-]{36}$/i.test(peerUserId)) {

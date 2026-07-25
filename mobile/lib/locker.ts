@@ -7,6 +7,7 @@
  * is UX convenience only.
  */
 import * as FileSystem from "expo-file-system/legacy";
+import { currentUserId } from "@/lib/auth-cache";
 import { supabase } from "@/lib/supabase";
 import { uploadFileViaGateway } from "@/lib/storage-upload";
 
@@ -184,8 +185,7 @@ export async function uploadLockerAsset(
   input: LockerUploadInput,
 ): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) return { ok: false, error: "Offline" };
-  const { data: auth } = await supabase.auth.getUser();
-  const owner = auth.user?.id;
+  const owner = await currentUserId();
   if (!owner) return { ok: false, error: "Sign in first" };
 
   // File size for the metadata row — read without loading the bytes into memory.

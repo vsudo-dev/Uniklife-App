@@ -32,6 +32,8 @@ import {
   toggleJoinCommunity,
   type Community,
 } from "@/lib/communities";
+import { key, update } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastError } from "@/lib/feedback";
@@ -41,8 +43,14 @@ export default function CommunitiesScreen() {
   const s = useStyles();
 
   const insets = useSafeAreaInsets();
-  const [rows, setRows] = useState<Community[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Cached so re-entering the hub paints the list instantly instead of spinning
+  // through a fresh fetch every mount.
+  const COMMUNITIES_KEY = key("communities");
+  const {
+    data: rows = [],
+    loading,
+    refresh: load,
+  } = useCached(COMMUNITIES_KEY, fetchCommunities, { ttl: 60_000, persist: true });
   const [refreshing, setRefreshing] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
@@ -58,15 +66,6 @@ export default function CommunitiesScreen() {
     },
   });
 
-  const load = useCallback(async () => {
-    const data = await fetchCommunities();
-    setRows(data);
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   async function refresh() {
     setRefreshing(true);
@@ -77,7 +76,7 @@ export default function CommunitiesScreen() {
   async function onJoin(c: Community) {
     const res = await toggleJoinCommunity(c.id, !!c.joined);
     if (res.error) return toastError("Could not update", res.error);
-    setRows((prev) =>
+    update<Community[]>(COMMUNITIES_KEY, (prev) =>
       prev.map((x) =>
         x.id === c.id
           ? {

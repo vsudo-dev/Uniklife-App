@@ -4,6 +4,8 @@
  * Rows older than 15 days are purged automatically.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { key, update } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
@@ -84,11 +86,8 @@ export default function Notifications() {
   const myId = session?.user?.id ?? null;
 
   const { refreshUnread, clearUnread } = useNotifications();
-  const [items, setItems] = useState<LiveNotice[]>([]);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
-  const [error, setError] = useState<string | null>(null);
 
   const H = glassHeaderHeight(insets.top);
   const scrollY = useSharedValue(0);
@@ -98,22 +97,40 @@ export default function Notifications() {
     },
   });
 
-  const load = useCallback(async () => {
-    if (!myId) {
-      setItems([]);
-      setLoading(false);
-      return;
-    }
-    const res = await loadMyNotifications(myId);
-    if (res.error) setError(res.error);
-    else setError(null);
-    setItems(res.notices);
-    setLoading(false);
-  }, [myId]);
+  /**
+   * Cached list. Short TTL — this screen is specifically about new things — but a
+   * revisit still paints the last list immediately rather than spinning.
+   *
+   * Every mutation below writes through setItems, which patches the cache, so an
+   * optimistic delete or mark-all is not undone by the next cache read.
+   */
+  const NOTICES_KEY = myId ? key("notifications", myId) : null;
+  const {
+    data: payload,
+    loading,
+    refresh: load,
+  } = useCached(
+    NOTICES_KEY,
+    async () => {
+      const res = await loadMyNotifications(myId!);
+      return { notices: res.notices, error: res.error ?? null };
+    },
+    { ttl: 15_000 },
+  );
+  const items = payload?.notices ?? [];
+  const error = payload?.error ?? null;
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  /** Patch the cached list — the local-state equivalent this screen used to have. */
+  const setItems = useCallback(
+    (fn: (prev: LiveNotice[]) => LiveNotice[]) => {
+      if (!NOTICES_KEY) return;
+      update<{ notices: LiveNotice[]; error: string | null }>(NOTICES_KEY, (cur) => ({
+        ...cur,
+        notices: fn(cur.notices),
+      }));
+    },
+    [NOTICES_KEY],
+  );
 
   // Opening the screen is the user seeing them: drop the OS badge, and keep the
   // in-app count in step with what this screen does to the rows.

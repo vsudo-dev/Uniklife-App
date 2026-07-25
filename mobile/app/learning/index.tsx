@@ -47,6 +47,8 @@ import {
   pushLocalScoreToLeaderboard,
   type LearningStats,
 } from "@/lib/lms-gamify";
+import { key, update } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { haptic } from "@/lib/haptics";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
@@ -72,14 +74,73 @@ export default function LearningScreen() {
   const userId = session?.user?.id ?? null;
 
   const [courses, setCourses] = useState<LmsCourseShell[]>([]);
-  const [enrolledIds, setEnrolledIds] = useState<string[]>([]);
-  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
-  const [certificates, setCertificates] = useState<LmsCertificate[]>([]);
-  const [progressMap, setProgressMap] = useState<Record<string, CourseProgress>>({});
-  const [leaders, setLeaders] = useState<LearningLeaderEntry[]>([]);
-  const [stats, setStats] = useState<LearningStats | null>(null);
-  const [serverScore, setServerScore] = useState<MyLearningScore | null>(null);
-  const [loading, setLoading] = useState(true);
+  /**
+   * The whole Learning hub in one cached bundle.
+   *
+   * This screen was the slowest in the app: four SEQUENTIAL waves of requests
+   * (courses+stats, then the four per-user lists, then progress, then the
+   * leaderboard) before anything rendered — roughly 4 x 195ms of pure waiting on
+   * top of a spinner, on every single visit.
+   *
+   * Only course progress genuinely depends on an earlier result (it needs the
+   * enrolled ids), so everything else now goes out at once: two waves instead of
+   * four. Combined with the cache, a revisit renders immediately.
+   */
+  const LEARNING_KEY = key("learning-hub", userId);
+  const {
+    data: hub,
+    loading,
+    refresh: load,
+  } = useCached(
+    LEARNING_KEY,
+    async () => {
+      const [list, st, ids, wl, certs, score, board] = await Promise.all([
+        fetchPublishedCourses(),
+        loadLearningStats(),
+        userId ? fetchUserEnrollments(userId) : Promise.resolve([] as string[]),
+        userId ? fetchWishlistCourseIds(userId) : Promise.resolve([] as string[]),
+        userId ? fetchMyCertificates(userId) : Promise.resolve([] as LmsCertificate[]),
+        userId
+          ? fetchMyLearningScore(userId)
+          : Promise.resolve(null as MyLearningScore | null),
+        fetchLearningLeaderboard(25),
+      ]);
+      void pushLocalScoreToLeaderboard(st);
+      // The only real dependency in the set.
+      const progress =
+        userId && ids.length
+          ? await fetchCoursesProgress(userId, ids)
+          : ({} as Record<string, CourseProgress>);
+      return {
+        courses: list,
+        stats: st,
+        enrolledIds: ids,
+        wishlistIds: wl,
+        certificates: certs,
+        serverScore: score,
+        leaders: board,
+        progressMap: progress,
+      };
+    },
+    { ttl: 60_000, persist: true },
+  );
+  const enrolledIds = hub?.enrolledIds ?? [];
+  const wishlistIds = hub?.wishlistIds ?? [];
+  const certificates = hub?.certificates ?? [];
+  const progressMap = hub?.progressMap ?? {};
+  const leaders = hub?.leaders ?? [];
+  const stats = hub?.stats ?? null;
+  const serverScore = hub?.serverScore ?? null;
+
+  /** Optimistic wishlist edit, written through the cache so it survives a re-read. */
+  const patchWishlist = useCallback(
+    (fn: (prev: string[]) => string[]) => {
+      update<typeof hub>(LEARNING_KEY, (cur) =>
+        cur ? { ...cur, wishlistIds: fn(cur.wishlistIds) } : cur,
+      );
+    },
+    [LEARNING_KEY],
+  );
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<HubTab>("home");
   const [query, setQuery] = useState("");
@@ -94,41 +155,6 @@ export default function LearningScreen() {
     },
   });
 
-  const load = useCallback(async () => {
-    const [list, st] = await Promise.all([fetchPublishedCourses(), loadLearningStats()]);
-    setCourses(list);
-    setStats(st);
-    void pushLocalScoreToLeaderboard(st);
-
-    if (userId) {
-      const [ids, wl, certs, score] = await Promise.all([
-        fetchUserEnrollments(userId),
-        fetchWishlistCourseIds(userId),
-        fetchMyCertificates(userId),
-        fetchMyLearningScore(userId),
-      ]);
-      setEnrolledIds(ids);
-      setWishlistIds(wl);
-      setCertificates(certs);
-      setServerScore(score);
-      // Progress only matters for enrolled courses.
-      setProgressMap(ids.length ? await fetchCoursesProgress(userId, ids) : {});
-    } else {
-      setEnrolledIds([]);
-      setWishlistIds([]);
-      setCertificates([]);
-      setServerScore(null);
-      setProgressMap({});
-    }
-
-    const board = await fetchLearningLeaderboard(25);
-    setLeaders(board);
-    setLoading(false);
-  }, [userId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   async function refresh() {
     setRefreshing(true);
@@ -222,7 +248,16 @@ export default function LearningScreen() {
     setEnrolling(null);
     if (ok) {
       haptic("success");
-      setEnrolledIds((ids) => (ids.includes(courseId) ? ids : [...ids, courseId]));
+      update<typeof hub>(LEARNING_KEY, (cur) =>
+        cur
+          ? {
+              ...cur,
+              enrolledIds: cur.enrolledIds.includes(courseId)
+                ? cur.enrolledIds
+                : [...cur.enrolledIds, courseId],
+            }
+          : cur,
+      );
     }
   }
 
@@ -231,11 +266,11 @@ export default function LearningScreen() {
     // Press tick is owned by the Touchable that invoked this.
     // Optimistic — flip immediately, reconcile with the server result.
     const wasSaved = wishlistSet.has(courseId);
-    setWishlistIds((prev) =>
+    patchWishlist((prev) =>
       wasSaved ? prev.filter((id) => id !== courseId) : [...prev, courseId],
     );
     const next = await toggleCourseWishlist(userId, courseId);
-    setWishlistIds((prev) => {
+    patchWishlist((prev) => {
       const without = prev.filter((id) => id !== courseId);
       return next ? [...without, courseId] : without;
     });

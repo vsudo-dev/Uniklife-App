@@ -1,5 +1,6 @@
 /* Local LMS points + streaks (localStorage polyfill), synced to learning_scores like web. */
 
+import { currentUserId } from "@/lib/auth-cache";
 import { storage } from "@/lib/storage";
 import { syncLearningScore } from "@/lib/lms";
 import { supabase } from "@/lib/supabase";
@@ -140,8 +141,7 @@ export async function pushLocalScoreToLeaderboard(stats?: LearningStats): Promis
   try {
     const s = stats ?? (await loadLearningStats());
     if (!supabase) return;
-    const { data } = await supabase.auth.getUser();
-    const uid = data.user?.id;
+    const uid = await currentUserId();
     if (!uid) return;
     await syncLearningScore({
       userId: uid,

@@ -1,3 +1,4 @@
+import { currentUserId } from "@/lib/auth-cache";
 import { supabase } from "@/lib/supabase";
 
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
@@ -243,8 +244,7 @@ function isVisibleInDirectory(b: DirectoryBusiness, myId?: string | null): boole
  */
 export async function fetchDirectoryBusinesses(): Promise<DirectoryBusiness[]> {
   if (!supabase) return [];
-  const { data: sess } = await supabase.auth.getUser();
-  const myId = sess.user?.id ?? null;
+  const myId = await currentUserId();
 
   // Prefer updated_at so tracking/edits surface as the current row
   let res = await supabase
@@ -271,8 +271,7 @@ export async function fetchDirectoryBusinesses(): Promise<DirectoryBusiness[]> {
 export async function fetchBusinessByKey(key: string): Promise<DirectoryBusiness | null> {
   if (!supabase || !key) return null;
   const raw = decodeURIComponent(key).trim();
-  const { data: sess } = await supabase.auth.getUser();
-  const myId = sess.user?.id ?? null;
+  const myId = await currentUserId();
 
   const mapOne = (row: Record<string, unknown> | null) =>
     row ? mapBusinessRow(row, myId) : null;

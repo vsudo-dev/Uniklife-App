@@ -2,6 +2,8 @@
  * Manage businesses — list + switcher + open workspace.
  */
 import { useCallback, useState } from "react";
+import { key, update } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
@@ -46,9 +48,7 @@ export default function BusinessesManage() {
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
 
-  const [list, setList] = useState<MyBusiness[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [activeIdOverride, setActiveId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const scrollY = useSharedValue(0);
@@ -59,22 +59,30 @@ export default function BusinessesManage() {
   });
   const H = glassHeaderHeight(insets.top);
 
-  const load = useCallback(async () => {
-    if (!myId) {
-      setList([]);
-      setLoading(false);
-      return;
-    }
-    const [biz, stored] = await Promise.all([
-      listMyBusinesses(myId),
-      getActiveBusinessId(myId),
-    ]);
-    setList(biz);
-    setActiveId(
-      stored && biz.some((b) => b.id === stored) ? stored : biz[0]?.id ?? null,
-    );
-    setLoading(false);
-  }, [myId]);
+  // Cached: your own businesses barely change, so this should never spin.
+  const {
+    data: bundle,
+    loading,
+    refresh: load,
+  } = useCached(
+    myId ? key("my-businesses", myId) : null,
+    async () => {
+      const [biz, stored] = await Promise.all([
+        listMyBusinesses(myId!),
+        getActiveBusinessId(myId!),
+      ]);
+      return {
+        list: biz,
+        activeId:
+          stored && biz.some((b) => b.id === stored) ? stored : biz[0]?.id ?? null,
+      };
+    },
+    { ttl: 60_000, persist: true },
+  );
+  const list = bundle?.list ?? [];
+  // Local override wins so tapping a business in the switcher is immediate,
+  // otherwise fall back to whatever the cached bundle resolved.
+  const activeId = activeIdOverride ?? bundle?.activeId ?? null;
 
   useFocusEffect(
     useCallback(() => {

@@ -1,5 +1,6 @@
 /* Profiles data layer — same cloud tables as web own-profile. */
 
+import { currentUserId } from "@/lib/auth-cache";
 import { supabase } from "@/lib/supabase";
 import type { FeedPost } from "@/lib/types";
 import { fetchFeedPosts } from "@/lib/feed";
@@ -808,8 +809,7 @@ export type SuggestedPerson = {
  */
 export async function fetchSuggestedPeople(limit = 6): Promise<SuggestedPerson[]> {
   if (!supabase) return [];
-  const { data: sess } = await supabase.auth.getUser();
-  const myId = sess.user?.id ?? null;
+  const myId = await currentUserId();
 
   let q = supabase
     .from("profiles")

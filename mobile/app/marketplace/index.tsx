@@ -3,6 +3,8 @@
  * Framer density: market accent tabs, search, filters, rich cards, quote CTAs.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { key, update } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
@@ -75,10 +77,17 @@ export default function MarketplaceScreen() {
   const [query, setQuery] = useState("");
   const [productFilter, setProductFilter] = useState<string>("All");
   const [supplierFilter, setSupplierFilter] = useState<string>("All");
-  const [products, setProducts] = useState<MarketProduct[]>([]);
-  const [suppliers, setSuppliers] = useState<DirectoryBusiness[]>([]);
-  const [rfqs, setRfqs] = useState<MarketRfq[]>([]);
-  const [loading, setLoading] = useState(true);
+  // One cached bundle for the whole hub — products, suppliers and RFQs arrive
+  // together, so they cache and revalidate together.
+  const MARKET_KEY = key("marketplace");
+  const {
+    data: bundle,
+    loading,
+    refresh: load,
+  } = useCached(MARKET_KEY, fetchMarketplaceBundle, { ttl: 60_000, persist: true });
+  const products = bundle?.products ?? [];
+  const suppliers = bundle?.suppliers ?? [];
+  const rfqs = bundle?.rfqs ?? [];
   const [refreshing, setRefreshing] = useState(false);
 
   const [enquiryProduct, setEnquiryProduct] = useState<MarketProduct | null>(null);
@@ -93,17 +102,6 @@ export default function MarketplaceScreen() {
   });
   const H = glassHeaderHeight(insets.top);
 
-  const load = useCallback(async () => {
-    const data = await fetchMarketplaceBundle();
-    setProducts(data.products);
-    setSuppliers(data.suppliers);
-    setRfqs(data.rfqs);
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   const q = query.trim().toLowerCase();
 
@@ -486,10 +484,15 @@ export default function MarketplaceScreen() {
             rfqTitle={quoteRfq.title}
             defaultItem={quoteRfq.quantity !== "—" ? quoteRfq.quantity : ""}
             onSent={() => {
-              setRfqs((prev) =>
-                prev.map((x) =>
-                  x.id === quoteRfq.id ? { ...x, quotes: x.quotes + 1 } : x,
-                ),
+              update<typeof bundle>(MARKET_KEY, (prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      rfqs: prev.rfqs.map((x) =>
+                        x.id === quoteRfq.id ? { ...x, quotes: x.quotes + 1 } : x,
+                      ),
+                    }
+                  : prev,
               );
               setQuoteRfq(null);
             }}

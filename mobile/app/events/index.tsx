@@ -37,6 +37,8 @@ import {
   type UbEvent,
 } from "@/lib/events";
 import { useSession } from "@/providers/session-provider";
+import { key, update } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
@@ -82,9 +84,28 @@ export default function EventsScreen() {
     },
   });
 
-  const [events, setEvents] = useState<UbEvent[]>([]);
-  const [rsvp, setRsvp] = useState<Record<string, EventRsvpStatus>>({});
-  const [loading, setLoading] = useState(true);
+  // Events + my RSVPs in one cached bundle, so re-entering the hub is instant.
+  const EVENTS_KEY = key("events", userId);
+  const {
+    data: bundle,
+    loading,
+    refresh: load,
+  } = useCached(
+    EVENTS_KEY,
+    async () => {
+      // Both were awaited in sequence; the RSVP map does not depend on the list.
+      const [list, map] = await Promise.all([
+        fetchEvents(80),
+        userId
+          ? fetchMyEventRsvps(userId)
+          : Promise.resolve({} as Record<string, EventRsvpStatus>),
+      ]);
+      return { events: list, rsvp: map };
+    },
+    { ttl: 60_000, persist: true },
+  );
+  const events = bundle?.events ?? [];
+  const rsvp = bundle?.rsvp ?? {};
   const [refreshing, setRefreshing] = useState(false);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -95,21 +116,6 @@ export default function EventsScreen() {
     return () => clearInterval(t);
   }, []);
 
-  const load = useCallback(async () => {
-    const list = await fetchEvents(80);
-    setEvents(list);
-    if (userId) {
-      const map = await fetchMyEventRsvps(userId);
-      setRsvp(map);
-    } else {
-      setRsvp({});
-    }
-    setLoading(false);
-  }, [userId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   async function refresh() {
     setRefreshing(true);

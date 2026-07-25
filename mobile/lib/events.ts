@@ -1,5 +1,6 @@
 /* Events data layer — same cloud tables as web (events, event_registrations). */
 
+import { currentUserId } from "@/lib/auth-cache";
 import { supabase } from "@/lib/supabase";
 
 export type EventMode = "Online" | "In-person";
@@ -384,8 +385,7 @@ export async function setEventRsvp(
   status: EventRsvpStatus | null,
 ): Promise<{ error?: string }> {
   if (!supabase) return { error: "Cloud is offline" };
-  const { data: auth } = await supabase.auth.getUser();
-  const uid = auth.user?.id;
+  const uid = await currentUserId();
   if (!uid) return { error: "Sign in required" };
   if (!eventId || !/^[0-9a-f-]{36}$/i.test(eventId)) return { error: "Invalid event" };
 
@@ -415,8 +415,8 @@ export async function deleteEventRemote(
   if (!supabase) return { error: "Cloud is offline" };
   if (!eventId || !/^[0-9a-f-]{36}$/i.test(eventId)) return { error: "Invalid event" };
 
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user?.id) return { error: "Sign in required" };
+  const uid = await currentUserId();
+  if (!uid) return { error: "Sign in required" };
 
   const { data: softRow, error: softErr } = await supabase
     .from("events")

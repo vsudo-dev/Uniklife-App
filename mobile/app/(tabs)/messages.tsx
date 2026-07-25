@@ -36,6 +36,8 @@ import {
 import { loadMyConversations, type LiveConv } from "@/lib/chat";
 import { haptic } from "@/lib/haptics";
 import { profilePath } from "@/lib/profiles";
+import { key } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
@@ -51,29 +53,34 @@ export default function Messages() {
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
 
-  const [convs, setConvs] = useState<LiveConv[]>([]);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    if (!myId) {
-      setConvs([]);
-      setLoading(false);
-      return;
-    }
-    const res = await loadMyConversations();
-    if (res.error) setError(res.error);
-    else setError(null);
-    setConvs(res.convs);
-    setLoading(false);
-  }, [myId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  /**
+   * Conversations from the cache first.
+   *
+   * This screen re-fetched the whole conversation list on every mount behind a
+   * spinner, so tabbing to Messages and back always cost a round trip before any
+   * thread appeared. Now the previous list paints immediately and refreshes
+   * underneath. Short TTL because a new message should show up quickly; realtime
+   * still updates rows independently of this.
+   */
+  const convKey = myId ? key("conversations", myId) : null;
+  const {
+    data: payload,
+    loading,
+    refresh: load,
+  } = useCached(
+    convKey,
+    async () => {
+      const res = await loadMyConversations();
+      return { convs: res.convs, error: res.error ?? null };
+    },
+    { ttl: 20_000, persist: true },
+  );
+  const convs = payload?.convs ?? [];
+  const error = payload?.error ?? null;
 
   const unreadTotal = useMemo(
     () => convs.reduce((n, c) => n + (c.unread || 0), 0),

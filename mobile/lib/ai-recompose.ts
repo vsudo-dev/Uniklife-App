@@ -7,6 +7,7 @@
  * usage into `ai_usage_events`, so the monthly allowance is enforced by summing
  * that log for the current calendar month and comparing to the plan's budget.
  */
+import { currentUserId } from "@/lib/auth-cache";
 import { supabase } from "@/lib/supabase";
 import { loadUserSubscription, type PlanId } from "@/lib/user-settings";
 
@@ -48,8 +49,7 @@ export async function fetchMonthlyAiTokens(userId: string): Promise<number> {
 export async function fetchAiBudget(): Promise<{ plan: PlanId; allowance: number; used: number; remaining: number }> {
   const fallback = { plan: "free" as PlanId, allowance: AI_TOKEN_ALLOWANCE.free, used: 0, remaining: AI_TOKEN_ALLOWANCE.free };
   if (!supabase) return fallback;
-  const { data: auth } = await supabase.auth.getUser();
-  const userId = auth.user?.id;
+  const userId = await currentUserId();
   if (!userId) return fallback;
   const sub = await loadUserSubscription().catch(() => null);
   const plan = ((sub?.planKey as PlanId) || "free");
