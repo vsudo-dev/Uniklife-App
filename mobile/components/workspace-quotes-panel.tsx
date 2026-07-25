@@ -22,6 +22,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Avatar } from "@/components/avatar";
+import { RfqInsightsCard } from "@/components/rfq-insights-card";
 import {
   DealRoadmap,
   stagesForQuote,
@@ -268,6 +269,12 @@ export function WorkspaceQuotesPanel({ userId }: { userId: string | null }) {
           </Touchable>
         ))
       )}
+
+      {/* Quoting insights. Collapsed and fetched on demand: it costs an AI call,
+          so it must not fire every time this tab is opened. */}
+      {rfqs.length > 0 || quotes.length > 0 ? (
+        <RfqInsightsCard rfqs={rfqs} quotes={quotes} />
+      ) : null}
 
       {/* Roadmap sheet */}
       <RoadmapSheet
