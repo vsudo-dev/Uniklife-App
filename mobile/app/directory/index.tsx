@@ -3,7 +3,6 @@ import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
   Linking,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -48,7 +47,8 @@ import {
   type RecType,
 } from "@/lib/directory-recs";
 import { isRealId } from "@/lib/rfq";
-import { alpha } from "@/lib/color";
+import { Touchable } from "@/components/ui/press";
+import { alpha, onColor } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
@@ -354,9 +354,9 @@ export default function DirectoryScreen() {
                 style={s.search}
               />
               {query ? (
-                <Pressable onPress={() => setQuery("")} hitSlop={8}>
+                <Touchable onPress={() => setQuery("")} hitSlop={12} scaleTo={0.85} accessibilityLabel="Clear search">
                   <Ionicons name="close-circle" size={17} color={colors.muted} />
-                </Pressable>
+                </Touchable>
               ) : null}
             </View>
             <ScrollView
@@ -420,19 +420,24 @@ export default function DirectoryScreen() {
               <View style={s.mapControls}>
                 <View style={s.modeToggle}>
                   {(["standard", "dark"] as const).map((m) => (
-                    <Pressable
+                    <Touchable
                       key={m}
                       onPress={() => setMapMode(m)}
+                      haptics={mapMode === m ? null : "selection"}
+                      scaleTo={0.94}
+                      dimTo={mapMode === m ? 1 : 0.65}
+                      selected={mapMode === m}
+                      accessibilityLabel={` map style`}
                       style={[s.modeBtn, mapMode === m && s.modeBtnOn]}
                     >
                       <Text style={[s.modeText, mapMode === m && s.modeTextOn]}>{m}</Text>
-                    </Pressable>
+                    </Touchable>
                   ))}
                 </View>
-                <Pressable style={s.nearMeBtn} onPress={recenterMe}>
+                <Touchable style={s.nearMeBtn} onPress={recenterMe} scaleTo={0.94} accessibilityLabel="Centre map on me">
                   <Ionicons name="locate" size={14} color={colors.blue} />
                   <Text style={s.nearMeText}>Near me</Text>
-                </Pressable>
+                </Touchable>
               </View>
 
               <View style={s.pinCount}>
@@ -490,20 +495,25 @@ export default function DirectoryScreen() {
                         </Text>
                       </View>
                     </View>
-                    <Pressable onPress={() => setSelectedId(null)} hitSlop={8}>
+                    <Touchable onPress={() => setSelectedId(null)} hitSlop={12} scaleTo={0.85} accessibilityLabel="Close">
                       <Ionicons name="close" size={18} color={colors.muted} />
-                    </Pressable>
+                    </Touchable>
                   </View>
                   <View style={s.selActions}>
-                    <Pressable
+                    <Touchable
                       onPress={() => setEnquiryBiz(selected)}
                       disabled={!isRealId(selected.id)}
+                      scaleTo={0.94}
+                      accessibilityLabel="Enquire"
                       style={[s.selSoft, !isRealId(selected.id) && { opacity: 0.5 }]}
                     >
                       <Ionicons name="chatbubble-ellipses-outline" size={14} color={colors.blue} />
                       <Text style={s.selSoftText}>Enquire</Text>
-                    </Pressable>
-                    <Pressable
+                    </Touchable>
+                    <Touchable
+                      scaleTo={0.94}
+                      haptics="medium"
+                      accessibilityLabel="Directions"
                       onPress={() =>
                         void Linking.openURL(
                           `https://www.google.com/maps/dir/?api=1&destination=${selected.lat},${selected.lng}`,
@@ -511,16 +521,18 @@ export default function DirectoryScreen() {
                       }
                       style={[s.selPrimary, { backgroundColor: colors.blue }]}
                     >
-                      <Ionicons name="navigate" size={14} color="#fff" />
+                      <Ionicons name="navigate" size={14} color={onColor(colors.blue)} />
                       <Text style={s.selPrimaryText}>Directions</Text>
-                    </Pressable>
-                    <Pressable
+                    </Touchable>
+                    <Touchable
                       onPress={() => router.push(`/business/${businessPathSlug(selected)}` as never)}
+                      scaleTo={0.94}
+                      accessibilityLabel="View business"
                       style={s.selGhost}
                     >
                       <Text style={s.selGhostText}>View</Text>
                       <Ionicons name="arrow-forward" size={13} color={colors.text} />
-                    </Pressable>
+                    </Touchable>
                   </View>
                 </View>
               ) : (
@@ -531,9 +543,11 @@ export default function DirectoryScreen() {
                   contentContainerStyle={{ gap: 10, paddingHorizontal: 12 }}
                 >
                   {nearby.slice(0, 20).map(({ p, d }) => (
-                    <Pressable
+                    <Touchable
                       key={p.id}
                       onPress={() => setSelectedId(p.id)}
+                      scaleTo={0.95}
+                      accessibilityLabel={p.name}
                       style={s.nearCard}
                     >
                       <View style={[s.nearDot, { backgroundColor: p.color }]}>
@@ -552,7 +566,7 @@ export default function DirectoryScreen() {
                           {KIND_META[p.kind].label} · {meReal ? `${d < 10 ? d.toFixed(1) : Math.round(d)} km` : ""}
                         </Text>
                       </View>
-                    </Pressable>
+                    </Touchable>
                   ))}
                 </ScrollView>
               )}
@@ -586,9 +600,9 @@ export default function DirectoryScreen() {
                 <Ionicons name="sparkles" size={15} color="#7C3AED" />
                 <Text style={s.signalsTitleText}>Tuned from your live data</Text>
               </View>
-              <Pressable onPress={() => router.push("/(tabs)/profile")} style={s.improveBtn}>
+              <Touchable onPress={() => router.push("/(tabs)/profile")} style={s.improveBtn} scaleTo={0.94} accessibilityLabel="Improve your profile">
                 <Text style={s.improveText}>Improve</Text>
-              </Pressable>
+              </Touchable>
             </View>
             <View style={s.signalChips}>
               {signals.map((sig) => (
@@ -608,13 +622,19 @@ export default function DirectoryScreen() {
             {REC_CATS.map((c) => {
               const on = recCat === c.id;
               return (
-                <Pressable
+                <Touchable
                   key={c.id}
                   onPress={() => setRecCat(c.id)}
+                  haptics={on ? null : "selection"}
+                  scaleTo={0.94}
+                  dimTo={on ? 1 : 0.65}
+                  selected={on}
+                  accessibilityRole="tab"
+                  accessibilityLabel={c.label}
                   style={[s.catTab, on && s.catTabOn]}
                 >
                   <Text style={[s.catTabText, on && s.catTabTextOn]}>{c.label}</Text>
-                </Pressable>
+                </Touchable>
               );
             })}
           </ScrollView>
@@ -677,9 +697,9 @@ export default function DirectoryScreen() {
               style={s.search}
             />
             {query ? (
-              <Pressable onPress={() => setQuery("")} hitSlop={8}>
+              <Touchable onPress={() => setQuery("")} hitSlop={12} scaleTo={0.85} accessibilityLabel="Clear search">
                 <Ionicons name="close-circle" size={18} color={colors.muted} />
-              </Pressable>
+              </Touchable>
             ) : null}
           </View>
 
@@ -691,9 +711,9 @@ export default function DirectoryScreen() {
             {FILTERS.map((f) => {
               const on = filter === f;
               return (
-                <Pressable key={f} onPress={() => setFilter(f)} style={[s.chip, on && s.chipOn]}>
+                <Touchable key={f} onPress={() => setFilter(f)} haptics={on ? null : "selection"} scaleTo={0.94} dimTo={on ? 1 : 0.65} selected={on} accessibilityLabel={f} style={[s.chip, on && s.chipOn]}>
                   <Text style={[s.chipText, on && s.chipTextOn]}>{f}</Text>
-                </Pressable>
+                </Touchable>
               );
             })}
           </ScrollView>
@@ -702,14 +722,19 @@ export default function DirectoryScreen() {
             {SORTS.map((so) => {
               const on = sort === so.id;
               return (
-                <Pressable
+                <Touchable
                   key={so.id}
                   onPress={() => setSort(so.id)}
+                  haptics={on ? null : "selection"}
+                  scaleTo={0.94}
+                  dimTo={on ? 1 : 0.65}
+                  selected={on}
+                  accessibilityLabel={`Sort by ${so.label}`}
                   style={[s.sortChip, on && s.sortChipOn]}
                 >
                   <Ionicons name={so.icon} size={13} color={on ? colors.blue : colors.muted} />
                   <Text style={[s.sortText, on && { color: colors.blue }]}>{so.label}</Text>
-                </Pressable>
+                </Touchable>
               );
             })}
           </View>
@@ -721,10 +746,10 @@ export default function DirectoryScreen() {
               contentContainerStyle={s.catRow}
             >
               {categories.map((cat) => (
-                <Pressable key={cat} onPress={() => setQuery(cat)} style={s.catChip}>
+                <Touchable key={cat} onPress={() => setQuery(cat)} scaleTo={0.94} accessibilityLabel={`Search `} style={s.catChip}>
                   <Ionicons name="pricetag-outline" size={11} color={colors.muted} />
                   <Text style={s.catChipText}>{cat}</Text>
-                </Pressable>
+                </Touchable>
               ))}
             </ScrollView>
           ) : null}
@@ -805,11 +830,11 @@ function MapChip({
 }) {
   const s = useStyles();
   return (
-    <Pressable onPress={onPress} style={[s.mapChip, active && s.mapChipOn]}>
+    <Touchable onPress={onPress} haptics={active ? null : "selection"} scaleTo={0.94} dimTo={active ? 1 : 0.65} selected={active} style={[s.mapChip, active && s.mapChipOn]}>
       <Text style={[s.mapChipText, active && s.mapChipTextOn]} numberOfLines={1}>
         {children}
       </Text>
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -869,12 +894,12 @@ function RecCard({
             </Text>
           ) : null}
         </View>
-        <Pressable onPress={onDismiss} hitSlop={8} style={s.recClose}>
+        <Touchable onPress={onDismiss} hitSlop={12} scaleTo={0.85} accessibilityLabel="Dismiss recommendation" style={s.recClose}>
           <Ionicons name="close" size={16} color={colors.muted} />
-        </Pressable>
+        </Touchable>
       </View>
 
-      <Pressable onPress={onWhy} style={s.whyBtn}>
+      <Touchable onPress={onWhy} scaleTo={1} dimTo={0.6} accessibilityLabel="Why am I seeing this?" style={s.whyBtn}>
         <Ionicons name="help-circle-outline" size={14} color={colors.muted} />
         <Text style={s.whyText}>Why am I seeing this?</Text>
         <Ionicons
@@ -882,7 +907,7 @@ function RecCard({
           size={12}
           color={colors.muted}
         />
-      </Pressable>
+      </Touchable>
       {open ? (
         <View style={s.reasons}>
           {rec.reasons.map((why, i) => (
@@ -895,17 +920,17 @@ function RecCard({
       ) : null}
 
       <View style={s.recActions}>
-        <Pressable onPress={onAction} style={[s.recAction, { backgroundColor: colors.blue }]}>
+        <Touchable onPress={onAction} scaleTo={0.95} haptics="medium" accessibilityLabel={meta.action} style={[s.recAction, { backgroundColor: colors.blue }]}>
           <Text style={s.recActionText}>{meta.action}</Text>
-          <Ionicons name="arrow-forward" size={13} color="#fff" />
-        </Pressable>
+          <Ionicons name="arrow-forward" size={13} color={onColor(colors.blue)} />
+        </Touchable>
         <View style={{ flex: 1 }} />
-        <Pressable style={s.thumb} hitSlop={6} onPress={() => {}}>
+        <Touchable style={s.thumb} hitSlop={12} scaleTo={0.85} accessibilityLabel="Helpful" onPress={() => {}}>
           <Ionicons name="thumbs-up-outline" size={16} color={colors.muted} />
-        </Pressable>
-        <Pressable style={s.thumb} hitSlop={6} onPress={onDismiss}>
+        </Touchable>
+        <Touchable style={s.thumb} hitSlop={12} scaleTo={0.85} accessibilityLabel="Not helpful" onPress={onDismiss}>
           <Ionicons name="thumbs-down-outline" size={16} color={colors.muted} />
-        </Pressable>
+        </Touchable>
       </View>
     </View>
   );
@@ -932,7 +957,7 @@ function BusinessCard({
   const open = isOpenNow(b.hours);
 
   return (
-    <Pressable onPress={onPress} style={[s.card, b.isOwn && s.cardOwn]}>
+    <Touchable onPress={onPress} scaleTo={0.97} accessibilityLabel={b.name} style={[s.card, b.isOwn && s.cardOwn]}>
       {b.isOwn ? (
         <View style={s.ownBadge}>
           <Ionicons name="star" size={10} color="#fff" />
@@ -990,33 +1015,39 @@ function BusinessCard({
         </View>
 
         <View style={s.actionRow}>
-          <Pressable onPress={onPress} style={s.actOutline}>
+          <Touchable onPress={onPress} scaleTo={0.94} accessibilityLabel="View business" style={s.actOutline}>
             <Text style={s.actOutlineText}>View</Text>
-          </Pressable>
+          </Touchable>
           {b.isOwn ? (
-            <Pressable
+            <Touchable
               onPress={() => router.push("/(tabs)/profile" as never)}
+              scaleTo={0.94}
+              haptics="medium"
+              accessibilityLabel="Manage your business"
               style={[s.actPrimary, { backgroundColor: colors.blue }]}
             >
               <Text style={s.actPrimaryText}>Manage</Text>
-            </Pressable>
+            </Touchable>
           ) : (
-            <Pressable
+            <Touchable
               onPress={onEnquire}
               disabled={!canEnquire}
+              scaleTo={0.94}
+              haptics="medium"
+              accessibilityLabel="Enquire"
               style={[s.actPrimary, { backgroundColor: colors.blue }, !canEnquire && { opacity: 0.5 }]}
             >
               <Text style={s.actPrimaryText}>Enquire</Text>
-            </Pressable>
+            </Touchable>
           )}
           {!b.isOwn && onCall ? (
-            <Pressable onPress={onCall} style={s.actIcon}>
+            <Touchable onPress={onCall} scaleTo={0.9} haptics="medium" accessibilityLabel="Call business" style={s.actIcon}>
               <Ionicons name="call-outline" size={16} color={colors.blue} />
-            </Pressable>
+            </Touchable>
           ) : null}
         </View>
       </View>
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -1046,9 +1077,9 @@ function Empty({
       <Text style={s.emptyTitle}>{title}</Text>
       <Text style={s.emptyCopy}>{copy}</Text>
       {actionLabel && onAction ? (
-        <Pressable onPress={onAction} style={s.emptyBtn}>
+        <Touchable onPress={onAction} scaleTo={0.95} haptics="medium" accessibilityLabel={actionLabel} style={s.emptyBtn}>
           <Text style={s.emptyBtnText}>{actionLabel}</Text>
-        </Pressable>
+        </Touchable>
       ) : null}
     </View>
   );
@@ -1081,7 +1112,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   chipOn: { backgroundColor: colors.blue, borderColor: colors.blue },
   chipText: { color: colors.text, fontWeight: "800", fontSize: 12 },
-  chipTextOn: { color: "#fff" },
+  chipTextOn: { color: onColor(colors.blue) },
 
   sortRow: {
     flexDirection: "row",
@@ -1151,7 +1182,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 10,
     borderRadius: 12,
   },
-  actPrimaryText: { fontSize: 13, fontWeight: "800", color: "#fff" },
+  actPrimaryText: { fontSize: 13, fontWeight: "800", color: onColor(colors.blue) },
   actIcon: {
     width: 42,
     height: 42,
@@ -1210,7 +1241,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 10,
     borderRadius: 999,
   },
-  emptyBtnText: { color: "#fff", fontWeight: "800", fontSize: 13 },
+  emptyBtnText: { color: onColor(colors.blue), fontWeight: "800", fontSize: 13 },
 
   /* ── Map ── */
   mapWrap: { flex: 1 },
@@ -1320,7 +1351,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: 14,
     borderRadius: 12,
   },
-  selPrimaryText: { fontSize: 12.5, fontWeight: "800", color: "#fff" },
+  selPrimaryText: { fontSize: 12.5, fontWeight: "800", color: onColor(colors.blue) },
   selGhost: {
     flexDirection: "row",
     alignItems: "center",
@@ -1444,7 +1475,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 9,
     borderRadius: 999,
   },
-  recActionText: { color: "#fff", fontWeight: "800", fontSize: 13 },
+  recActionText: { color: onColor(colors.blue), fontWeight: "800", fontSize: 13 },
   thumb: {
     width: 34,
     height: 34,

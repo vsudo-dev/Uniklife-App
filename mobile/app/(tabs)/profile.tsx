@@ -4,7 +4,6 @@ import {
   KeyboardAvoidingView,
   Linking,
   Modal,
-  Pressable,
   ScrollView,
   Share,
   StyleSheet,
@@ -25,6 +24,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
 import { PostCard } from "@/components/post-card";
+import { Touchable } from "@/components/ui/press";
+import { onColor } from "@/lib/color";
 import { SwipeTabPager } from "@/components/swipe-tab-pager";
 import {
   GlassHeader,
@@ -231,28 +232,46 @@ export default function Profile() {
 
               <View style={s.heroBody}>
                 <View style={s.avatarRow}>
-                  <Pressable style={s.avatarRing} onPress={() => void changeDp()} accessibilityLabel="Change profile photo">
+                  <Touchable
+                    style={s.avatarRing}
+                    onPress={changeDp}
+                    scaleTo={0.95}
+                    accessibilityLabel="Change profile photo"
+                  >
                     <Avatar name={name} uri={profile?.avatarUrl} size={88} />
                     <View style={s.dpBadge}>
-                      <Ionicons name="camera" size={14} color="#fff" />
+                      <Ionicons name="camera" size={14} color={onColor(colors.blue)} />
                     </View>
-                  </Pressable>
+                  </Touchable>
                   <View style={s.heroActions}>
-                    <Pressable style={s.softBtn} onPress={() => void shareProfile()}>
+                    <Touchable
+                      style={s.softBtn}
+                      onPress={shareProfile}
+                      scaleTo={0.95}
+                      accessibilityLabel="Share profile"
+                    >
                       <Ionicons name="share-outline" size={16} color={colors.text} />
                       <Text style={s.softBtnText}>Share</Text>
-                    </Pressable>
-                    <Pressable
+                    </Touchable>
+                    <Touchable
                       style={s.outlineBtn}
                       onPress={() => router.push("/businesses" as never)}
+                      scaleTo={0.95}
+                      accessibilityLabel="Your businesses"
                     >
                       <Ionicons name="business-outline" size={16} color={colors.text} />
                       <Text style={s.softBtnText}>Businesses</Text>
-                    </Pressable>
-                    <Pressable style={s.primaryBtn} onPress={() => setEditOpen(true)}>
-                      <Ionicons name="create-outline" size={16} color="#fff" />
+                    </Touchable>
+                    <Touchable
+                      style={s.primaryBtn}
+                      onPress={() => setEditOpen(true)}
+                      scaleTo={0.95}
+                      haptics="medium"
+                      accessibilityLabel="Edit profile"
+                    >
+                      <Ionicons name="create-outline" size={16} color={onColor(colors.blue)} />
                       <Text style={s.primaryBtnText}>Edit</Text>
-                    </Pressable>
+                    </Touchable>
                   </View>
                 </View>
 
@@ -267,9 +286,15 @@ export default function Profile() {
                   {handle ? (
                     <Text style={s.handle}>@{handle}</Text>
                   ) : (
-                    <Pressable onPress={() => setEditOpen(true)}>
+                    <Touchable
+                      onPress={() => setEditOpen(true)}
+                      scaleTo={1}
+                      dimTo={0.5}
+                      hitSlop={10}
+                      accessibilityLabel="Add username"
+                    >
                       <Text style={s.addHandle}>Add username</Text>
-                    </Pressable>
+                    </Touchable>
                   )}
                   {showTrustRing ? (
                     <>
@@ -295,9 +320,11 @@ export default function Profile() {
                 </Text>
 
                 {primary ? (
-                  <Pressable
+                  <Touchable
                     style={s.primaryBizChip}
                     onPress={() => router.push("/businesses" as never)}
+                    scaleTo={0.96}
+                    accessibilityLabel={`Primary business: ${primary.name}`}
                   >
                     <Avatar name={primary.name} uri={primary.logoUrl} size={22} />
                     <Text style={s.primaryBizName} numberOfLines={1}>
@@ -309,7 +336,7 @@ export default function Profile() {
                     {primary.gst ? (
                       <Ionicons name="shield-checkmark" size={12} color={colors.blue} />
                     ) : null}
-                  </Pressable>
+                  </Touchable>
                 ) : null}
 
                 {/* Meta chips */}
@@ -368,9 +395,15 @@ export default function Profile() {
                       <Text style={s.completeChipText}>Complete</Text>
                     </View>
                   ) : (
-                    <Pressable onPress={() => setEditOpen(true)}>
+                    <Touchable
+                      onPress={() => setEditOpen(true)}
+                      scaleTo={1}
+                      dimTo={0.5}
+                      hitSlop={10}
+                      accessibilityLabel="Improve profile completeness"
+                    >
                       <Text style={s.improve}>Improve</Text>
-                    </Pressable>
+                    </Touchable>
                   )}
                 </View>
                 <View style={s.progressTrack}>
@@ -407,26 +440,30 @@ export default function Profile() {
 
             {/* Growth shortcuts — web nav parity */}
             <View style={s.growthRow}>
-              <Pressable
+              <Touchable
                 style={s.growthCard}
                 onPress={() => router.push("/leaderboard" as never)}
+                scaleTo={0.96}
+                accessibilityLabel="Leaderboard — reputation rankings"
               >
                 <View style={[s.growthIcon, { backgroundColor: colors.softGold }]}>
                   <Ionicons name="trophy" size={18} color={colors.gold} />
                 </View>
                 <Text style={s.growthTitle}>Leaderboard</Text>
                 <Text style={s.growthSub}>Reputation rankings</Text>
-              </Pressable>
-              <Pressable
+              </Touchable>
+              <Touchable
                 style={s.growthCard}
                 onPress={() => router.push("/refer" as never)}
+                scaleTo={0.96}
+                accessibilityLabel="Invite members — share link and earn"
               >
                 <View style={[s.growthIcon, { backgroundColor: colors.softMint }]}>
                   <Ionicons name="gift" size={18} color={colors.events} />
                 </View>
                 <Text style={s.growthTitle}>Invite members</Text>
                 <Text style={s.growthSub}>Share link & earn</Text>
-              </Pressable>
+              </Touchable>
             </View>
 
             {/* Tabs */}
@@ -446,16 +483,23 @@ export default function Profile() {
                         ? metrics.reviewCount
                         : 0;
                 return (
-                  <Pressable
+                  <Touchable
                     key={t.id}
                     onPress={() => setTab(t.id)}
+                    // Re-tapping the active tab is a no-op, so it must not tick.
+                    haptics={on ? null : "selection"}
+                    scaleTo={0.96}
+                    dimTo={on ? 1 : 0.7}
+                    accessibilityRole="tab"
+                    accessibilityLabel={t.label}
+                    selected={on}
                     style={[s.tab, on && s.tabOn]}
                   >
                     <Text style={[s.tabText, on && s.tabTextOn]}>
                       {t.label}
                       {badge > 0 ? ` ${badge}` : ""}
                     </Text>
-                  </Pressable>
+                  </Touchable>
                 );
               })}
             </ScrollView>
@@ -516,10 +560,17 @@ export default function Profile() {
               />
             )}
 
-            <Pressable onPress={logout} style={s.logout}>
+            <Touchable
+              onPress={logout}
+              style={s.logout}
+              scaleTo={0.98}
+              // Signing out ends the session — a warning tick, not a tap tick.
+              haptics="warning"
+              accessibilityLabel="Sign out"
+            >
               <Ionicons name="log-out-outline" color={colors.danger} size={20} />
               <Text style={s.logoutText}>Sign out</Text>
-            </Pressable>
+            </Touchable>
           </>
         )}
       </Animated.ScrollView>
@@ -573,16 +624,22 @@ function Chip({
   const s = useStyles();
 
   return (
-    <Pressable
+    <Touchable
       onPress={onPress}
       disabled={!onPress}
+      // Meta chips are often purely informational; only tick when actionable.
+      haptics={onPress ? "light" : null}
+      scaleTo={onPress ? 0.94 : 1}
+      dimTo={onPress ? 0.6 : 1}
+      accessibilityRole={onPress ? "button" : "none"}
+      accessibilityLabel={label}
       style={[s.chip, brand && s.chipBrand]}
     >
       <Ionicons name={icon} size={12} color={brand ? colors.blue : colors.muted} />
       <Text style={[s.chipText, brand && { color: colors.blue }]} numberOfLines={1}>
         {label}
       </Text>
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -642,9 +699,9 @@ function OverviewPanel({
       <Section
         title="About"
         action={
-          <Pressable onPress={onEdit}>
+          <Touchable onPress={onEdit} scaleTo={1} dimTo={0.5} hitSlop={10} accessibilityLabel="Edit">
             <Text style={s.link}>Edit</Text>
-          </Pressable>
+          </Touchable>
         }
       >
         <Text style={s.body}>
@@ -702,9 +759,9 @@ function OverviewPanel({
       <Section
         title="Primary business"
         action={
-          <Pressable onPress={() => router.push("/businesses" as never)}>
+          <Touchable onPress={() => router.push("/businesses" as never)} scaleTo={1} dimTo={0.5} hitSlop={10} accessibilityLabel="Manage businesses">
             <Text style={s.link}>Manage</Text>
-          </Pressable>
+          </Touchable>
         }
       >
         {primary ? (
@@ -733,23 +790,25 @@ function OverviewPanel({
             </View>
           </View>
         ) : (
-          <Pressable
+          <Touchable
             style={s.emptyBiz}
             onPress={() => router.push("/businesses" as never)}
+            scaleTo={0.98}
+            accessibilityLabel="No primary business yet — open businesses"
           >
             <Text style={s.emptyBizTitle}>No primary business yet</Text>
             <Text style={s.emptyBizSub}>
               Set a primary on Business Profiles to feature it here.
             </Text>
             <Text style={s.link}>Open businesses</Text>
-          </Pressable>
+          </Touchable>
         )}
       </Section>
 
       {others.length > 0 && (
         <Section title="Other businesses">
           {others.map((b) => (
-            <Pressable
+            <Touchable
               key={b.id}
               style={s.otherBiz}
               onPress={() =>
@@ -757,6 +816,11 @@ function OverviewPanel({
                   (b.slug ? `/business/${b.slug}` : `/business/${b.id}`) as never,
                 )
               }
+              // Full-width row: dim rather than scale, so it stays flush with
+              // its neighbours' hairlines.
+              scaleTo={1}
+              dimTo={0.6}
+              accessibilityLabel={b.name}
             >
               <Avatar name={b.name} uri={b.logoUrl} size={40} />
               <View style={{ flex: 1 }}>
@@ -766,7 +830,7 @@ function OverviewPanel({
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-            </Pressable>
+            </Touchable>
           ))}
         </Section>
       )}
@@ -774,9 +838,9 @@ function OverviewPanel({
       <Section
         title="Certifications"
         action={
-          <Pressable onPress={onEdit}>
+          <Touchable onPress={onEdit} scaleTo={1} dimTo={0.5} hitSlop={10} accessibilityLabel="Edit">
             <Text style={s.link}>Edit</Text>
-          </Pressable>
+          </Touchable>
         }
       >
         {profile?.certifications?.length ? (
@@ -880,24 +944,29 @@ function BusinessPanel({
             />
           </View>
 
-          <Pressable
+          <Touchable
             style={s.manageBiz}
             onPress={() =>
               router.push(
                 `/businesses/${encodeURIComponent(workspaceSlug)}/workspace` as never,
               )
             }
+            scaleTo={0.98}
+            haptics="medium"
+            accessibilityLabel="Open workspace"
           >
-            <Ionicons name="grid" size={16} color="#fff" />
+            <Ionicons name="grid" size={16} color={onColor(colors.blue)} />
             <Text style={s.manageBizText}>Open workspace</Text>
-          </Pressable>
-          <Pressable
+          </Touchable>
+          <Touchable
             style={[s.manageBiz, { backgroundColor: colors.blueSoft, marginTop: 8 }]}
             onPress={() => router.push("/businesses" as never)}
+            scaleTo={0.98}
+            accessibilityLabel="Switch business"
           >
             <Ionicons name="swap-horizontal" size={16} color={colors.blue} />
             <Text style={[s.manageBizText, { color: colors.blue }]}>Switch business</Text>
-          </Pressable>
+          </Touchable>
         </View>
       </View>
     </View>
@@ -916,9 +985,15 @@ function PostsPanel({
 
   return (
     <View style={s.panelStack}>
-      <Pressable style={s.composer} onPress={onCreate}>
+      <Touchable
+        style={s.composer}
+        onPress={onCreate}
+        scaleTo={0.99}
+        dimTo={0.8}
+        accessibilityLabel="Share an update with your network"
+      >
         <Text style={s.composerText}>Share an update with your network…</Text>
-      </Pressable>
+      </Touchable>
       {posts.length === 0 ? (
         <Text style={s.emptyCenter}>No posts yet — share your first update.</Text>
       ) : (
@@ -954,9 +1029,15 @@ function ProductsPanel({
               : " · no reviews yet"}
           </Text>
         </View>
-        <Pressable style={s.marketBtn} onPress={onAdd}>
+        <Touchable
+          style={s.marketBtn}
+          onPress={onAdd}
+          scaleTo={0.95}
+          haptics="medium"
+          accessibilityLabel="Add product"
+        >
           <Text style={s.marketBtnText}>Add product</Text>
-        </Pressable>
+        </Touchable>
       </View>
       {products.length === 0 ? (
         <EmptyPanel
@@ -1017,9 +1098,15 @@ function EmptyPanel({
       <Text style={s.emptyBizTitle}>{title}</Text>
       <Text style={s.emptyBizSub}>{sub}</Text>
       {cta && onCta ? (
-        <Pressable style={s.primaryBtn} onPress={onCta}>
+        <Touchable
+          style={s.primaryBtn}
+          onPress={onCta}
+          scaleTo={0.95}
+          haptics="medium"
+          accessibilityLabel={cta}
+        >
           <Text style={s.primaryBtnText}>{cta}</Text>
-        </Pressable>
+        </Touchable>
       ) : null}
     </View>
   );
@@ -1040,14 +1127,20 @@ function ContactRow({
   const s = useStyles();
 
   return (
-    <Pressable style={s.contactRow} onPress={onPress}>
+    <Touchable
+      style={s.contactRow}
+      onPress={onPress}
+      scaleTo={1}
+      dimTo={0.6}
+      accessibilityLabel={label}
+    >
       <View style={[s.contactIcon, empty && { backgroundColor: colors.bg }]}>
         <Ionicons name={icon} size={16} color={empty ? colors.muted : colors.blue} />
       </View>
       <Text style={[s.contactText, empty && { color: colors.muted }]} numberOfLines={1}>
         {label}
       </Text>
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -1199,15 +1292,29 @@ function EditProfileModal({
         behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
       >
         <View style={[s.editTop, { paddingTop: Math.max(insets.top, 12) + 8 }]}>
-          <Pressable onPress={onClose} hitSlop={10}>
+          <Touchable
+            onPress={onClose}
+            hitSlop={12}
+            scaleTo={1}
+            dimTo={0.5}
+            accessibilityLabel="Cancel"
+          >
             <Text style={s.editCancel}>Cancel</Text>
-          </Pressable>
+          </Touchable>
           <Text style={s.editTitle}>Edit profile</Text>
-          <Pressable onPress={() => void save()} disabled={saving} hitSlop={10}>
+          <Touchable
+            onPress={save}
+            disabled={saving}
+            hitSlop={12}
+            scaleTo={1}
+            dimTo={0.5}
+            haptics="success"
+            accessibilityLabel="Save profile"
+          >
             <Text style={[s.editSave, saving && { opacity: 0.5 }]}>
               {saving ? "Saving…" : "Save"}
             </Text>
-          </Pressable>
+          </Touchable>
         </View>
         <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.editBody} keyboardShouldPersistTaps="handled">
           <Text style={s.editSub}>Personal details shown on your public profile</Text>
@@ -1346,9 +1453,15 @@ function EditProfileModal({
           <Field label="Skills">
             <View style={s.chipWrap}>
               {form.skills.map((sk) => (
-                <Pressable key={sk} onPress={() => removeTag("skills", sk)} style={s.skillChip}>
+                <Touchable
+                  key={sk}
+                  onPress={() => removeTag("skills", sk)}
+                  style={s.skillChip}
+                  scaleTo={0.9}
+                  accessibilityLabel={`Remove skill ${sk}`}
+                >
                   <Text style={s.skillChipText}>{sk} ×</Text>
-                </Pressable>
+                </Touchable>
               ))}
             </View>
             <View style={s.tagAdd}>
@@ -1360,22 +1473,29 @@ function EditProfileModal({
                 placeholderTextColor={colors.muted}
                 onSubmitEditing={() => addTag("skills", skillDraft)}
               />
-              <Pressable style={s.tagAddBtn} onPress={() => addTag("skills", skillDraft)}>
+              <Touchable
+                style={s.tagAddBtn}
+                onPress={() => addTag("skills", skillDraft)}
+                scaleTo={0.94}
+                accessibilityLabel="Add skill"
+              >
                 <Text style={s.tagAddBtnText}>Add</Text>
-              </Pressable>
+              </Touchable>
             </View>
           </Field>
 
           <Field label="Certifications">
             <View style={s.chipWrap}>
               {form.certifications.map((c) => (
-                <Pressable
+                <Touchable
                   key={c}
                   onPress={() => removeTag("certifications", c)}
                   style={s.certChip}
+                  scaleTo={0.9}
+                  accessibilityLabel={`Remove certification ${c}`}
                 >
                   <Text style={s.certChipText}>{c} ×</Text>
-                </Pressable>
+                </Touchable>
               ))}
             </View>
             <View style={s.tagAdd}>
@@ -1387,12 +1507,14 @@ function EditProfileModal({
                 placeholderTextColor={colors.muted}
                 onSubmitEditing={() => addTag("certifications", certDraft)}
               />
-              <Pressable
+              <Touchable
                 style={s.tagAddBtn}
                 onPress={() => addTag("certifications", certDraft)}
+                scaleTo={0.94}
+                accessibilityLabel="Add certification"
               >
                 <Text style={s.tagAddBtnText}>Add</Text>
-              </Pressable>
+              </Touchable>
             </View>
           </Field>
         </ScrollView>
