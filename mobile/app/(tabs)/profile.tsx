@@ -27,6 +27,7 @@ import { PostCard } from "@/components/post-card";
 import { Touchable } from "@/components/ui/press";
 import { clearUserScopedData } from "@/lib/session-teardown";
 import { onColor } from "@/lib/color";
+import { sharePayload, shareUrls } from "@/lib/share-links";
 import { SwipeTabPager } from "@/components/swipe-tab-pager";
 import {
   GlassHeader,
@@ -58,7 +59,7 @@ import { haptic } from "@/lib/haptics";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { supabase } from "@/lib/supabase";
-import { toastError, toastSuccess, toastWarn } from "@/lib/feedback";
+import { toastError, toastInfo, toastSuccess, toastWarn } from "@/lib/feedback";
 
 type TabId =
   | "overview"
@@ -173,11 +174,23 @@ export default function Profile() {
   }
 
   async function shareProfile() {
+    // A handle is nicer in a shared link; fall back to the user id so the share
+    // still resolves for accounts that have not picked one.
+    const key = handle || userId;
+    if (!key) {
+      return toastInfo("Add a username", "Pick a username so your profile can be shared.");
+    }
     try {
-      await Share.share({
-        message: `${name}${handle ? ` (@${handle})` : ""} on Unikbiz`,
-        title: name,
-      });
+      await Share.share(
+        sharePayload({
+          title: name,
+          lines: [
+            `${name}${handle ? ` (@${handle})` : ""} on Unikbiz`,
+            profile?.headline || null,
+          ],
+          url: shareUrls.profile(key),
+        }),
+      );
     } catch {
       /* cancelled */
     }

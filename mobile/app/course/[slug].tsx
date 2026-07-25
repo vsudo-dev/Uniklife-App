@@ -8,6 +8,7 @@ import {
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
+import { shareUrls } from "@/lib/share-links";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
@@ -262,6 +263,7 @@ export default function CourseDetailScreen() {
               title={active.title}
               subtitle={`${tree.title}${active.durationLabel ? ` · ${active.durationLabel}` : ""}`}
               posterUrl={active.posterUrl || tree.coverUrl}
+              shareUrl={shareUrls.course(tree.slug || tree.id)}
               nextTitle={nextLesson?.title}
               onEnded={() => void onCompleteLesson()}
               onNext={nextLesson ? () => selectLesson(nextLesson) : undefined}

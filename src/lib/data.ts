@@ -145,6 +145,9 @@ function toCourse(r: Row): Course {
     rating: num(r.rating),
     learners: kFmt(num(r.learner_count)),
     grad: gradFor(slug),
+    // courses.cover_url existed but was dropped here, so course links had no
+    // image for their preview card.
+    coverUrl: s(r.cover_url) || undefined,
   };
 }
 
@@ -452,4 +455,46 @@ export async function getRelatedProducts(
     out.push(toProduct(r, { media }));
   }
   return out;
+}
+
+/**
+ * Minimal public profile for shared-link preview cards.
+ *
+ * The /profile/[username] route built its metadata from the URL string alone, so
+ * a shared profile link previewed the raw handle with a generic description and
+ * no image. `profiles` is publicly readable (p_profiles_read, migration 0002),
+ * so the card can carry the real name, headline and photo.
+ *
+ * Accepts a uuid, a handle, or a name slug — the same keys the client route
+ * resolves, so a link that opens works in the preview too.
+ */
+export async function getPublicProfileMeta(key: string): Promise<{
+  name: string;
+  handle: string;
+  headline?: string;
+  avatarUrl?: string;
+  city?: string;
+  company?: string;
+} | null> {
+  if (!supabase) return null;
+  const want = key.trim();
+  if (!want) return null;
+
+  const cols = "id, name, handle, headline, avatar_url, city, company";
+  const isUuid = /^[0-9a-f-]{36}$/i.test(want);
+
+  const { data } = isUuid
+    ? await supabase.from("profiles").select(cols).eq("id", want).maybeSingle()
+    : await supabase.from("profiles").select(cols).ilike("handle", want).maybeSingle();
+
+  const row = (data ?? null) as Row | null;
+  if (!row) return null;
+  return {
+    name: s(row.name, "Member"),
+    handle: s(row.handle),
+    headline: s(row.headline) || undefined,
+    avatarUrl: s(row.avatar_url) || undefined,
+    city: s(row.city) || undefined,
+    company: s(row.company) || undefined,
+  };
 }

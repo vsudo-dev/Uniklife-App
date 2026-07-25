@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Touchable } from "@/components/ui/press";
 import { dialog, toastError, toastInfo } from "@/lib/feedback";
+import { sharePayload } from "@/lib/share-links";
 import { haptic } from "@/lib/haptics";
 import { shadow } from "@/lib/shadow";
 import {
@@ -91,6 +92,13 @@ export type LessonPlayerProps = {
   onProgress?: (p: { currentTime: number; duration: number; ratio: number; playing: boolean }) => void;
   startAt?: number;
   autoplay?: boolean;
+  /**
+   * Public page URL for the Share action.
+   *
+   * Without it, Share sent the raw video file URL — a media file serves no Open
+   * Graph metadata, so it could never render a preview card.
+   */
+  shareUrl?: string;
 };
 
 function fmt(t: number) {
@@ -269,6 +277,7 @@ function NativeCinema({
   onToggleFullscreen,
   player,
   posterUrl,
+  shareUrl,
 }: ShellProps & {
   fullscreen: boolean;
   onToggleFullscreen: () => void;
@@ -432,11 +441,15 @@ function NativeCinema({
   }
 
   function shareLesson() {
-    void Share.share({
-      title: title || "Unikbiz Learning",
-      message: title ? `${title}\n${src}` : src,
-      url: Platform.OS === "ios" ? src : undefined,
-    });
+    // Prefer the course page — it serves Open Graph metadata. The raw media URL
+    // (the previous behaviour) is a video file and can never render a card.
+    void Share.share(
+      sharePayload({
+        title: title || "Unikbiz Learning",
+        lines: [title || "Unikbiz Learning", subtitle || null],
+        url: shareUrl || src,
+      }),
+    );
     showChrome();
   }
 

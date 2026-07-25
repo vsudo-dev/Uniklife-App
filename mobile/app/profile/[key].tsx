@@ -16,6 +16,7 @@ import {
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
+import { sharePayload, shareUrls } from "@/lib/share-links";
 import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
@@ -174,10 +175,17 @@ export default function PublicProfileScreen() {
   async function shareProfile() {
     if (!profile) return;
     try {
-      await Share.share({
-        message: `${profile.name}${profile.headline ? ` — ${profile.headline}` : ""}\n@${profile.handle} on Unikbiz`,
-        title: profile.name,
-      });
+      await Share.share(
+        sharePayload({
+          title: profile.name,
+          lines: [
+            `${profile.name}${profile.headline ? ` — ${profile.headline}` : ""}`,
+            profile.handle ? `@${profile.handle} on Unikbiz` : "on Unikbiz",
+          ],
+          // Handle reads better than a uuid in a shared link.
+          url: shareUrls.profile(profile.handle || profile.id),
+        }),
+      );
     } catch {
       /* cancelled */
     }

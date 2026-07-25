@@ -37,6 +37,7 @@ import { ReportSheet } from "@/components/report-sheet";
 import { ShareChoiceSheet } from "@/components/share-choice-sheet";
 import { Touchable, slopFor } from "@/components/ui/press";
 import { onColor } from "@/lib/color";
+import { shareUrls } from "@/lib/share-links";
 import type { AppColors } from "@/lib/theme";
 import { deletePostRemote, relTime, setPostReaction } from "@/lib/feed";
 import { supabase } from "@/lib/supabase";
@@ -909,6 +910,7 @@ export function PostCard({
         visible={shareOpen}
         onClose={() => setShareOpen(false)}
         shareText={shareText}
+        shareUrl={shareUrls.post(post.id)}
       />
 
       {/* Full reel-style player (Instagram/Shorts) for video posts. */}

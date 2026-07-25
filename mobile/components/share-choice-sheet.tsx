@@ -27,13 +27,26 @@ export function ShareChoiceSheet({
   visible,
   onClose,
   shareText,
+  shareUrl,
   title = "Share",
 }: {
   visible: boolean;
   onClose: () => void;
   shareText: string;
+  /**
+   * Public link to the shared item.
+   *
+   * Both paths out of this sheet previously carried text only, so an external
+   * share produced no tappable link (and therefore no preview card), and an
+   * in-app DM gave the recipient nothing to open.
+   */
+  shareUrl?: string;
   title?: string;
 }) {
+  // Text sent to a DM or an external app — link on its own final line so every
+  // messenger auto-links it.
+  const body = shareUrl ? `${shareText}
+${shareUrl}` : shareText;
   const { colors } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
@@ -59,7 +72,7 @@ export function ShareChoiceSheet({
   async function sendTo(conv: LiveConv) {
     if (sendingId) return;
     setSendingId(conv.id);
-    const res = await sendTextMessage(conv.id, shareText);
+    const res = await sendTextMessage(conv.id, body);
     setSendingId(null);
     if (res.error) {
       toastError("Couldn’t send", res.error);
@@ -73,7 +86,9 @@ export function ShareChoiceSheet({
   async function external() {
     onClose();
     try {
-      await Share.share({ message: shareText });
+      await Share.share(
+        shareUrl ? { message: body, url: shareUrl } : { message: body },
+      );
     } catch {
       /* cancelled */
     }

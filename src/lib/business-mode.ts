@@ -22,10 +22,21 @@ export const GUEST_ALLOWED_PATH_PREFIXES = [
   "/explore",
   "/marketplace",
   "/pricing",
-  /* Shareable public deep links (Google / link previews) */
+  /*
+    Shareable public deep links (Google / link previews).
+
+    Every entity the apps can share must be listed here. Community, event,
+    course and profile links were shareable but NOT guest-allowed, so a
+    recipient without an account was redirected to /login — and a crawler
+    fetching the link previewed the login page instead of the content.
+  */
   "/post",
   "/product",
   "/business",
+  "/community",
+  "/event",
+  "/course",
+  "/profile",
   "/content",
   "/i",
 ] as const;

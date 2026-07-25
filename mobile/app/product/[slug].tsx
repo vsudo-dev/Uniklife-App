@@ -17,6 +17,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
+import { sharePayload, shareUrls } from "@/lib/share-links";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
@@ -109,10 +110,17 @@ export default function ProductDetailScreen() {
   async function shareProduct() {
     if (!product) return;
     try {
-      await Share.share({
-        message: `${product.title}\n${product.price}${product.unit ? ` · ${product.unit}` : ""}\nby ${product.seller}\nOpen on Unikbiz`,
-        title: product.title,
-      });
+      await Share.share(
+        sharePayload({
+          title: product.title,
+          lines: [
+            product.title,
+            `${product.price}${product.unit ? ` · ${product.unit}` : ""}`,
+            product.seller ? `by ${product.seller}` : null,
+          ],
+          url: shareUrls.product(product.slug || product.id),
+        }),
+      );
     } catch {
       /* cancelled */
     }

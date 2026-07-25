@@ -24,6 +24,7 @@ import {
   glassHeaderHeight,
 } from "@/components/glass-header";
 import {
+  businessPathSlug,
   fetchBusinessByKey,
   fetchProductsForBusiness,
   hasCoords,
@@ -44,6 +45,7 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastError, toastInfo, toastSuccess } from "@/lib/feedback";
 import { alpha, onColor } from "@/lib/color";
+import { sharePayload, shareUrls } from "@/lib/share-links";
 
 const WEEK: { key: DayKey; label: string }[] = [
   { key: "mon", label: "Monday" },
@@ -434,10 +436,16 @@ export default function BusinessProfileScreen() {
             name="share-outline"
             label="Share business"
             onPress={() =>
-              void Share.share({
-                message: `Check out ${business.name} on Unikbiz`,
-                title: business.name,
-              })
+              void Share.share(
+                sharePayload({
+                  title: business.name,
+                  lines: [
+                    `Check out ${business.name} on Unikbiz`,
+                    [business.category, business.city].filter(Boolean).join(" · ") || null,
+                  ],
+                  url: shareUrls.business(businessPathSlug(business)),
+                }),
+              )
             }
           />
         }

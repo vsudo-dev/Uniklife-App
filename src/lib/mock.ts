@@ -395,6 +395,8 @@ export type Course = {
   rating: number;
   learners: string;
   grad: string;
+  /** Cover image — used for the shared-link preview card. */
+  coverUrl?: string;
 };
 
 export const courses: Course[] = [];

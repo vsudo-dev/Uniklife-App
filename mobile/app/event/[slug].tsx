@@ -44,6 +44,7 @@ import { PhotoField } from "@/components/photo-field";
 import { ensureDmConversation } from "@/lib/chat";
 import { useSession } from "@/providers/session-provider";
 import { Touchable } from "@/components/ui/press";
+import { sharePayload, shareUrls } from "@/lib/share-links";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { confirm, toastError, toastInfo, toastSuccess } from "@/lib/feedback";
@@ -158,10 +159,17 @@ export default function EventDetailScreen() {
   async function shareEvent() {
     if (!event) return;
     try {
-      await Share.share({
-        message: `${event.title}\n${formatEventWhen(event)}\nHosted by ${event.host}\nOpen on Unikbiz`,
-        title: event.title,
-      });
+      await Share.share(
+        sharePayload({
+          title: event.title,
+          lines: [
+            event.title,
+            formatEventWhen(event),
+            event.host ? `Hosted by ${event.host}` : null,
+          ],
+          url: shareUrls.event(event.slug || event.id),
+        }),
+      );
     } catch {
       /* cancelled */
     }

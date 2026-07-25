@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
+import { sharePayload, shareUrls } from "@/lib/share-links";
 import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
@@ -153,10 +154,16 @@ export default function CommunityDetail() {
   async function onShare() {
     if (!community) return;
     try {
-      await Share.share({
-        message: `Join ${community.name} on Unikbiz`,
-        title: community.name,
-      });
+      await Share.share(
+        sharePayload({
+          title: community.name,
+          lines: [
+            `Join ${community.name} on Unikbiz`,
+            community.category || community.location || null,
+          ],
+          url: shareUrls.community(communityPathSlug(community)),
+        }),
+      );
     } catch {
       /* ignore */
     }
@@ -383,9 +390,15 @@ export default function CommunityDetail() {
               label="Copy invite link"
               onPress={() => {
                 setMenuOpen(false);
-                void Share.share({
-                  message: `https://unikbiz.app/community/${communityPathSlug(community)}`,
-                });
+                // Was hardcoded to unikbiz.app — the wrong domain, so the
+                // "invite link" was dead. Canonical builder now owns the origin.
+                void Share.share(
+                  sharePayload({
+                    title: community.name,
+                    lines: [`Join ${community.name} on Unikbiz`],
+                    url: shareUrls.community(communityPathSlug(community)),
+                  }),
+                );
               }}
             />
             <MenuItem
