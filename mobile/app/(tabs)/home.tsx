@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Image,
-  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
@@ -28,6 +26,9 @@ import ChartBarTrendUp from "reicon-react-native/icons/ChartBarTrendUp";
 import Clock from "reicon-react-native/icons/Clock";
 import Bookmark from "reicon-react-native/icons/Bookmark";
 import { IconChip, SpringPress, TINTS, type ReiconProps, type TintName } from "@/components/ui/tint-icon";
+import { Btn, Touchable } from "@/components/ui/press";
+import { SkeletonList } from "@/components/ui/skeleton";
+import { onColor } from "@/lib/color";
 import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PostCard } from "@/components/post-card";
@@ -289,17 +290,18 @@ export default function Home() {
               {/* X / IG composer entry */}
               {features.composer ? (
                 <View style={styles.composerCard}>
-                  <Pressable
+                  <Touchable
                     onPress={() => openCreate()}
+                    scaleTo={0.99}
+                    dimTo={0.8}
                     style={styles.composer}
-                    accessibilityRole="button"
                     accessibilityLabel="Create a post"
                   >
                     <Avatar name={meName} uri={meAvatarUrl} size={40} />
                     <View style={styles.composerField}>
                       <Text style={styles.composerCopy}>What&apos;s happening?</Text>
                     </View>
-                  </Pressable>
+                  </Touchable>
                   <View style={styles.composerActions}>
                     <ComposerAction icon={Image2} tint="emerald" label="Photo" onPress={() => openCreate({ media: "image" })} />
                     <ComposerAction icon={VideoPlay} tint="indigo" label="Video" onPress={() => openCreate({ media: "video" })} />
@@ -314,9 +316,14 @@ export default function Home() {
                 <View style={styles.eventsBlock}>
                   <View style={styles.eventsHead}>
                     <Text style={styles.railTitle}>Upcoming events</Text>
-                    <Pressable hitSlop={8} onPress={() => router.push("/events" as never)}>
+                    <Touchable
+                      hitSlop={12}
+                      scaleTo={0.94}
+                      onPress={() => router.push("/events" as never)}
+                      accessibilityLabel="See all events"
+                    >
                       <Text style={styles.railLink}>See all</Text>
-                    </Pressable>
+                    </Touchable>
                   </View>
                   <Animated.FlatList
                     horizontal
@@ -381,7 +388,9 @@ export default function Home() {
         }
         ListEmptyComponent={
           loading ? (
-            <ActivityIndicator color={colors.blue} style={{ marginTop: 48 }} />
+            // Skeleton cards keep the feed's height and rhythm while loading
+            // instead of collapsing to a lone spinner and snapping back.
+            <SkeletonList count={4} media style={{ paddingHorizontal: 12 }} />
           ) : (
             <View style={styles.emptyWrap}>
               <Ionicons name="newspaper-outline" size={36} color={colors.muted} />
@@ -393,9 +402,12 @@ export default function Home() {
                     ? "Connect with people to see their posts here."
                     : "Be the first to share an update with the network."}
               </Text>
-              <Pressable onPress={() => openCreate()} style={styles.emptyBtn}>
-                <Text style={styles.emptyBtnText}>Create a post</Text>
-              </Pressable>
+              <Btn
+                label="Create a post"
+                onPress={() => openCreate()}
+                size="md"
+                style={{ marginTop: 4 }}
+              />
             </View>
           )
         }
@@ -480,7 +492,12 @@ function EventChip({ event }: { event: FeedEvent }) {
   const href = `/event/${encodeURIComponent(event.slug || event.id)}`;
 
   return (
-    <Pressable style={styles.eventCard} onPress={() => router.push(href as never)}>
+    <Touchable
+      style={styles.eventCard}
+      onPress={() => router.push(href as never)}
+      scaleTo={0.96}
+      accessibilityLabel={`Event: ${event.title}`}
+    >
       {event.cover_url ? (
         <Image source={{ uri: event.cover_url }} style={styles.eventCover} />
       ) : (
@@ -502,7 +519,7 @@ function EventChip({ event }: { event: FeedEvent }) {
           </Text>
         ) : null}
       </View>
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -678,7 +695,8 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: colors.blue,
   },
   segText: { fontSize: 13, fontWeight: "700", color: colors.muted },
-  segTextOn: { color: "#FFFFFF", fontWeight: "800" },
+  // Derived, not assumed white — a light published brand needs dark ink here.
+  segTextOn: { color: onColor(colors.blue), fontWeight: "800" },
 
   emptyWrap: {
     alignItems: "center",
@@ -701,12 +719,4 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: 14,
     lineHeight: 20,
   },
-  emptyBtn: {
-    marginTop: 16,
-    backgroundColor: colors.blue,
-    paddingHorizontal: 18,
-    paddingVertical: 11,
-    borderRadius: 12,
-  },
-  emptyBtnText: { color: "#fff", fontWeight: "800", fontSize: 14 },
 }));

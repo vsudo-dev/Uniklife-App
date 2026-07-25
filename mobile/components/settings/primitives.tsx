@@ -7,7 +7,6 @@ import type { ReactNode } from "react";
 import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
-  Pressable,
   StyleSheet,
   Switch,
   Text,
@@ -16,6 +15,9 @@ import {
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { glassChrome } from "@/components/glass-chrome";
+import { Touchable } from "@/components/ui/press";
+import { onColor } from "@/lib/color";
+import { haptic } from "@/lib/haptics";
 import {
   ChevronLeft,
   ChevronRight,
@@ -112,13 +114,15 @@ export function SettingsChrome({
       )}
       <View style={[s.chromeEdge, { borderBottomColor: g.edge }]} />
       <View style={s.chromeRow}>
-        <Pressable
+        <Touchable
           onPress={onBack}
-          style={({ pressed }) => [s.chromeBtn, pressed && s.pressed]}
+          style={s.chromeBtn}
           hitSlop={10}
+          scaleTo={0.88}
+          accessibilityLabel="Back"
         >
           <ChevronLeft size={22} color={colors.text as string} weight="Outline" />
-        </Pressable>
+        </Touchable>
         <View style={s.chromeTitles}>
           <Text style={s.chromeTitle}>{title}</Text>
           {subtitle ? <Text style={s.chromeSub}>{subtitle}</Text> : null}
@@ -157,25 +161,34 @@ export function SegmentRail<T extends string>({
           const on = value === item.id;
           const ac = accentColor(colors, item.accent);
           return (
-            <Pressable
+            <Touchable
               key={item.id}
               onPress={() => onChange(item.id)}
-              style={({ pressed }) => [
-                s.seg,
-                on && { backgroundColor: ac },
-                pressed && !on && s.pressed,
-              ]}
+              haptics="selection"
+              scaleTo={0.96}
+              dimTo={on ? 1 : 0.7}
+              selected={on}
+              accessibilityRole="tab"
+              accessibilityLabel={item.label}
+              style={[s.seg, on && { backgroundColor: ac }]}
             >
               <SettingsGlyph
                 icon={item.icon}
                 size={16}
-                color={on ? "#fff" : (colors.muted as string)}
+                color={on ? onColor(ac as string) : (colors.muted as string)}
                 weight={on ? "Filled" : "Outline"}
               />
-              <Text style={[s.segText, on && s.segTextOn]} numberOfLines={1}>
+              <Text
+                style={[
+                  s.segText,
+                  on && s.segTextOn,
+                  on && { color: onColor(ac as string) },
+                ]}
+                numberOfLines={1}
+              >
                 {item.label}
               </Text>
-            </Pressable>
+            </Touchable>
           );
         })}
       </View>
@@ -209,7 +222,11 @@ export function IdentityHero({
     score >= 80 ? colors.green : score >= 60 ? colors.blue : colors.gold;
 
   return (
-    <Pressable onPress={onPressProfile} style={({ pressed }) => pressed && s.pressed}>
+    <Touchable
+      onPress={onPressProfile}
+      scaleTo={0.985}
+      accessibilityLabel="Open your profile"
+    >
       <LinearGradient
         colors={
           isDark
@@ -250,7 +267,7 @@ export function IdentityHero({
           <ChevronRight size={18} color={colors.muted3 as string} weight="Outline" />
         </View>
       </LinearGradient>
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -310,14 +327,17 @@ export function SettingsNavRow({
   const soft = accentSoft(colors, accent);
 
   return (
-    <Pressable
+    <Touchable
       onPress={onPress}
       disabled={!onPress}
-      style={({ pressed }) => [
-        s.row,
-        !last && s.rowBorder,
-        pressed && onPress && s.rowPressed,
-      ]}
+      // Rows are full-width targets, so dim rather than scale — a scaling row
+      // pulls away from its neighbours' hairlines and looks detached.
+      scaleTo={1}
+      dimTo={onPress ? 0.6 : 1}
+      haptics={onPress ? "light" : null}
+      accessibilityRole={onPress ? "button" : "none"}
+      accessibilityLabel={[label, value, description].filter(Boolean).join(", ")}
+      style={[s.row, !last && s.rowBorder]}
     >
       <View style={[s.rowIcon, { backgroundColor: soft }]}>
         <SettingsGlyph icon={icon} size={18} color={ac as string} weight="Filled" />
@@ -334,7 +354,7 @@ export function SettingsNavRow({
       {onPress ? (
         <ChevronRight size={16} color={colors.muted3 as string} weight="Outline" />
       ) : null}
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -362,8 +382,20 @@ export function SettingsToggleRow({
   const ac = accentColor(colors, accent);
   const soft = accentSoft(colors, accent);
 
+  // The whole row toggles, not just the switch — tapping a setting's label is
+  // the expected gesture and the switch alone is a small target.
   return (
-    <View style={[s.row, !last && s.rowBorder]}>
+    <Touchable
+      onPress={onToggle}
+      disabled={busy}
+      scaleTo={1}
+      dimTo={0.6}
+      haptics="selection"
+      accessibilityRole="switch"
+      accessibilityLabel={[label, description].filter(Boolean).join(", ")}
+      selected={on}
+      style={[s.row, !last && s.rowBorder]}
+    >
       <View style={[s.rowIcon, { backgroundColor: soft }]}>
         <SettingsGlyph icon={icon} size={18} color={ac as string} weight="Filled" />
       </View>
@@ -376,13 +408,16 @@ export function SettingsToggleRow({
       ) : (
         <Switch
           value={on}
-          onValueChange={() => onToggle()}
+          onValueChange={() => {
+            haptic("selection");
+            onToggle();
+          }}
           trackColor={{ false: colors.borderStrong, true: ac }}
           thumbColor="#fff"
           ios_backgroundColor={colors.borderStrong}
         />
       )}
-    </View>
+    </Touchable>
   );
 }
 
@@ -444,16 +479,20 @@ export function ChoiceChip({
   const ac = accentColor(colors, accent);
 
   return (
-    <Pressable
+    <Touchable
       onPress={onPress}
-      style={({ pressed }) => [
+      haptics="selection"
+      scaleTo={0.96}
+      accessibilityRole="radio"
+      accessibilityLabel={[label, sub].filter(Boolean).join(", ")}
+      selected={selected}
+      style={[
         s.choice,
         wide && s.choiceWide,
         selected && {
           borderColor: ac,
           backgroundColor: accentSoft(colors, accent),
         },
-        pressed && s.pressed,
       ]}
     >
       <Text style={[s.choiceLabel, selected && { color: ac }]} numberOfLines={1}>
@@ -469,7 +508,7 @@ export function ChoiceChip({
           <CheckCircle size={14} color={ac as string} weight="Filled" />
         </View>
       ) : null}
-    </Pressable>
+    </Touchable>
   );
 }
 
