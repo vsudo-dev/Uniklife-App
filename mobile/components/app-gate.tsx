@@ -20,6 +20,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import {
   checkForUpdate,
@@ -151,7 +152,7 @@ function GateScreen({
       <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
       <Text style={[styles.message, { color: colors.muted }]}>{message}</Text>
 
-      <Pressable
+      <Touchable
         onPress={openPrimary}
         style={[styles.primary, { backgroundColor: accent }]}
         accessibilityRole="button"
@@ -161,12 +162,12 @@ function GateScreen({
         ) : (
           <Text style={styles.primaryText}>{primaryLabel}</Text>
         )}
-      </Pressable>
+      </Touchable>
 
       {secondary ? (
-        <Pressable onPress={secondary.onPress} style={styles.secondary} accessibilityRole="button">
+        <Touchable onPress={secondary.onPress} style={styles.secondary} accessibilityRole="button">
           <Text style={[styles.secondaryText, { color: accent }]}>{secondary.label}</Text>
-        </Pressable>
+        </Touchable>
       ) : null}
     </View>
   );

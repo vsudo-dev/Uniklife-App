@@ -13,6 +13,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Image } from "expo-image";
 import { WebView } from "react-native-webview";
 import { Ionicons } from "@expo/vector-icons";
@@ -33,12 +34,11 @@ export function LinkEmbed({ text }: { text?: string }) {
   if (embed.kind === "youtube") {
     return (
       <>
-        <Pressable
+        <Touchable
           style={s.ytCard}
-          onPress={() => {
-            haptic("selection");
-            setPlaying(true);
-          }}
+          onPress={() => setPlaying(true)}
+          haptics="selection"
+          scaleTo={0.98}
           accessibilityLabel="Play video"
         >
           <Image source={{ uri: embed.thumb }} style={StyleSheet.absoluteFill} contentFit="cover" />
@@ -50,7 +50,7 @@ export function LinkEmbed({ text }: { text?: string }) {
             <Ionicons name="logo-youtube" size={13} color="#FF0000" />
             <Text style={s.ytBadgeText}>YouTube</Text>
           </View>
-        </Pressable>
+        </Touchable>
 
         <Modal visible={playing} transparent animationType="fade" onRequestClose={() => setPlaying(false)}>
           <YouTubePlayer id={embed.id} onClose={() => setPlaying(false)} />
@@ -60,7 +60,7 @@ export function LinkEmbed({ text }: { text?: string }) {
   }
 
   return (
-    <Pressable style={s.linkCard} onPress={() => void Linking.openURL(embed.url)}>
+    <Touchable style={s.linkCard} onPress={() => void Linking.openURL(embed.url)}>
       <View style={s.favWrap}>
         <Image source={{ uri: embed.favicon }} style={s.favicon} contentFit="contain" />
       </View>
@@ -73,7 +73,7 @@ export function LinkEmbed({ text }: { text?: string }) {
         </Text>
       </View>
       <Ionicons name="open-outline" size={16} color={colors.muted} />
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -83,9 +83,9 @@ function YouTubePlayer({ id, onClose }: { id: string; onClose: () => void }) {
   const uri = `https://www.youtube.com/embed/${id}?autoplay=1&playsinline=1&rel=0&modestbranding=1`;
   return (
     <View style={s.playerBackdrop}>
-      <Pressable style={[s.playerClose, { top: insets.top + 8 }]} onPress={onClose} hitSlop={10}>
+      <Touchable style={[s.playerClose, { top: insets.top + 8 }]} onPress={onClose} hitSlop={10}>
         <Ionicons name="close" size={26} color="#fff" />
-      </Pressable>
+      </Touchable>
       <View style={s.playerFrame}>
         <WebView
           source={{ uri }}

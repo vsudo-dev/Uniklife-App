@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
@@ -211,9 +212,9 @@ export default function EventsScreen() {
                 style={s.searchInput}
               />
               {q ? (
-                <Pressable onPress={() => setQ("")} hitSlop={8}>
+                <Touchable onPress={() => setQ("")} hitSlop={8}>
                   <Ionicons name="close-circle" size={18} color={colors.muted} />
-                </Pressable>
+                </Touchable>
               ) : null}
             </View>
 
@@ -237,7 +238,7 @@ export default function EventsScreen() {
                             ? onlineCount
                             : inPersonCount;
                 return (
-                  <Pressable
+                  <Touchable
                     key={f.id}
                     onPress={() => setFilter(f.id)}
                     style={[s.filter, on && s.filterOn]}
@@ -251,7 +252,7 @@ export default function EventsScreen() {
                       {f.label}
                       {count > 0 ? ` ${count}` : ""}
                     </Text>
-                  </Pressable>
+                  </Touchable>
                 );
               })}
             </ScrollView>
@@ -268,9 +269,9 @@ export default function EventsScreen() {
                   <Text style={s.cityLeadText}>Cities</Text>
                 </View>
                 {cities.map((c) => (
-                  <Pressable key={c} onPress={() => setQ(c)} style={s.cityChip}>
+                  <Touchable key={c} onPress={() => setQ(c)} style={s.cityChip}>
                     <Text style={s.cityChipText}>{c}</Text>
-                  </Pressable>
+                  </Touchable>
                 ))}
               </ScrollView>
             ) : filter !== "all" || q.trim() ? (
@@ -280,7 +281,7 @@ export default function EventsScreen() {
                   {" · event"}
                   {filtered.length === 1 ? "" : "s"}
                 </Text>
-                <Pressable
+                <Touchable
                   onPress={() => {
                     setQ("");
                     setFilter("all");
@@ -290,7 +291,7 @@ export default function EventsScreen() {
                 >
                   <Ionicons name="close" size={12} color={colors.muted} />
                   <Text style={s.clearText}>Clear</Text>
-                </Pressable>
+                </Touchable>
               </View>
             ) : null}
           </View>
@@ -323,7 +324,7 @@ export default function EventsScreen() {
                   ? "RSVP to events to see them here."
                   : "Try another filter or host the first meetup."}
               </Text>
-              <Pressable
+              <Touchable
                 style={s.emptyBtn}
                 onPress={() =>
                   filter !== "all" ? setFilter("all") : router.push("/(tabs)/create" as never)
@@ -332,7 +333,7 @@ export default function EventsScreen() {
                 <Text style={s.emptyBtnText}>
                   {filter !== "all" ? "Browse all" : "Host an event"}
                 </Text>
-              </Pressable>
+              </Touchable>
             </View>
           ) : (
             <View style={s.list}>
@@ -402,7 +403,7 @@ function FeaturedCard({
   const online = event.mode === "Online";
 
   return (
-    <Pressable onPress={onPress} style={s.hero}>
+    <Touchable onPress={onPress} style={s.hero}>
       {event.coverUrl ? (
         <Image source={{ uri: event.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
       ) : null}
@@ -463,7 +464,7 @@ function FeaturedCard({
           </View>
         </View>
       </View>
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -487,7 +488,7 @@ function EventRow({
   const cd = getEventCountdown(event.startsAt, now);
 
   return (
-    <Pressable onPress={onPress} style={s.card}>
+    <Touchable onPress={onPress} style={s.card}>
       {event.coverUrl ? (
         <Image source={{ uri: event.coverUrl }} style={s.cardCover} contentFit="cover" />
       ) : (
@@ -547,7 +548,7 @@ function EventRow({
           )}
         </View>
       </View>
-    </Pressable>
+    </Touchable>
   );
 }
 

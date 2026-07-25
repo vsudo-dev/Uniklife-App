@@ -13,6 +13,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import Settings2 from "reicon-react-native/icons/Settings2";
 import { router } from "expo-router";
@@ -95,7 +96,7 @@ export function BusinessSwitcher({
 
   return (
     <>
-      <Pressable
+      <Touchable
         onPress={() => setOpen(true)}
         style={[s.trigger, compact && s.triggerCompact]}
         accessibilityRole="button"
@@ -135,7 +136,7 @@ export function BusinessSwitcher({
             <Ionicons name="chevron-down" size={16} color={colors.muted} />
           </>
         )}
-      </Pressable>
+      </Touchable>
 
       <Modal visible={open} animationType="slide" transparent onRequestClose={() => setOpen(false)}>
         <Pressable style={s.scrim} onPress={() => setOpen(false)} />
@@ -143,9 +144,9 @@ export function BusinessSwitcher({
           <View style={s.handle} />
           <View style={s.sheetHead}>
             <Text style={s.sheetTitle}>Your businesses</Text>
-            <Pressable onPress={() => setOpen(false)} hitSlop={10} style={s.closeBtn}>
+            <Touchable onPress={() => setOpen(false)} hitSlop={10} style={s.closeBtn}>
               <Ionicons name="close" size={20} color={colors.muted} />
-            </Pressable>
+            </Touchable>
           </View>
 
           <ScrollView contentInsetAdjustmentBehavior="automatic"
@@ -164,7 +165,7 @@ export function BusinessSwitcher({
               list.map((b) => {
                 const on = b.id === activeId;
                 return (
-                  <Pressable
+                  <Touchable
                     key={b.id}
                     onPress={() => void switchTo(b)}
                     style={[s.row, on && s.rowOn]}
@@ -192,14 +193,14 @@ export function BusinessSwitcher({
                     ) : (
                       <Ionicons name="chevron-forward" size={18} color={colors.muted3} />
                     )}
-                  </Pressable>
+                  </Touchable>
                 );
               })
             )}
           </ScrollView>
 
           <View style={s.sheetActions}>
-            <Pressable
+            <Touchable
               style={s.manageBtn}
               onPress={() => {
                 setOpen(false);
@@ -208,8 +209,8 @@ export function BusinessSwitcher({
             >
               <Settings2 size={16} color={colors.blue as string} weight="Outline" />
               <Text style={s.manageBtnText}>Manage businesses</Text>
-            </Pressable>
-            <Pressable
+            </Touchable>
+            <Touchable
               style={s.createBtn}
               onPress={() => {
                 setOpen(false);
@@ -218,7 +219,7 @@ export function BusinessSwitcher({
             >
               <Ionicons name="add" size={18} color="#fff" />
               <Text style={s.createBtnText}>New business</Text>
-            </Pressable>
+            </Touchable>
           </View>
         </View>
       </Modal>

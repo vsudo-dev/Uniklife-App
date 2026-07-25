@@ -942,12 +942,12 @@ export default function Create() {
               </Text>
               {/* Audience pill (right-aligned like the reference) */}
               <Touchable
-                onPress={() => {
-                  haptic("selection");
-                  setShowVis((v) => !v);
-                }}
+                haptics="selection"
+                scaleTo={0.94}
+                accessibilityLabel={`Audience: ${vis.label}`}
+                onPress={() => setShowVis((v) => !v)}
                 style={styles.audience}
-                hitSlop={6}
+                hitSlop={10}
               >
                 <Ionicons name={vis.icon} size={13} color={colors.muted} />
                 <Text style={styles.audienceText}>{vis.label}</Text>
@@ -963,8 +963,10 @@ export default function Create() {
                     return (
                       <Touchable
                         key={o.id}
+                        haptics="selection"
+                        selected={on}
+                        accessibilityLabel={o.label}
                         onPress={() => {
-                          haptic("selection");
                           setVisibility(o.id);
                           setShowVis(false);
                         }}
@@ -1095,10 +1097,7 @@ export default function Create() {
                         )}
                         {m.kind === "image" && (
                           <Touchable
-                            onPress={() => {
-                              haptic("light");
-                              setEditingId(m.id);
-                            }}
+                            onPress={() => setEditingId(m.id)}
                             style={styles.mediaEdit}
                             hitSlop={8}
                             accessibilityLabel="Edit photo"

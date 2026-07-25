@@ -13,6 +13,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
@@ -188,7 +189,7 @@ export default function LeaderboardScreen() {
             {FILTERS.map((f) => {
               const on = filter === f.id;
               return (
-                <Pressable
+                <Touchable
                   key={f.id}
                   onPress={() => setFilter(f.id)}
                   style={[s.chip, on && s.chipOn]}
@@ -199,7 +200,7 @@ export default function LeaderboardScreen() {
                     color={on ? "#fff" : colors.muted}
                   />
                   <Text style={[s.chipText, on && s.chipTextOn]}>{f.label}</Text>
-                </Pressable>
+                </Touchable>
               );
             })}
           </ScrollView>
@@ -236,9 +237,9 @@ export default function LeaderboardScreen() {
           <View style={s.empty}>
             <Text style={s.emptyTitle}>Could not load</Text>
             <Text style={s.emptyCopy}>{error}</Text>
-            <Pressable style={s.retry} onPress={() => void load()}>
+            <Touchable style={s.retry} onPress={() => void load()}>
               <Text style={s.retryText}>Retry</Text>
-            </Pressable>
+            </Touchable>
           </View>
         ) : ranked.length === 0 ? (
           <View style={s.empty}>
@@ -260,7 +261,7 @@ export default function LeaderboardScreen() {
 
             <View style={s.list}>
               {list.map((l) => (
-                <Pressable
+                <Touchable
                   key={l.id}
                   style={[s.row, l.id === myId && s.rowYou]}
                   onPress={() =>
@@ -293,7 +294,7 @@ export default function LeaderboardScreen() {
                     <Text style={s.rep}>{l.reputation}</Text>
                     <Text style={s.repLab}>rep</Text>
                   </View>
-                </Pressable>
+                </Touchable>
               ))}
             </View>
           </>
@@ -324,7 +325,7 @@ export default function LeaderboardScreen() {
           </View>
         ) : null}
 
-        <Pressable
+        <Touchable
           style={s.inviteCta}
           onPress={() => router.push("/refer" as never)}
         >
@@ -336,7 +337,7 @@ export default function LeaderboardScreen() {
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={16} color={colors.muted} />
-        </Pressable>
+        </Touchable>
       </Animated.ScrollView>
 
       <GlassHeader
@@ -382,7 +383,7 @@ function PodiumPlace({
   const medal =
     place === 1 ? "#F59E0B" : place === 2 ? "#94A3B8" : "#D97706";
   return (
-    <Pressable
+    <Touchable
       style={[s.podiumCol, tall && s.podiumTall]}
       onPress={() =>
         router.push(
@@ -401,7 +402,7 @@ function PodiumPlace({
       {leader.verified ? (
         <Ionicons name="checkmark-circle" size={14} color={colors.blue} />
       ) : null}
-    </Pressable>
+    </Touchable>
   );
 }
 

@@ -3,6 +3,7 @@
  * Native mirror of the web /legal page (store review requires in-app access).
  */
 import { Linking, Pressable, Text, View } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
@@ -47,9 +48,9 @@ export default function LegalHubScreen() {
         </Text>
 
         {LEGAL_DOC_LIST.map((doc) => (
-          <Pressable
+          <Touchable
             key={doc.slug}
-            style={({ pressed }) => [s.card, pressed && { opacity: 0.85 }]}
+            style={s.card}
             onPress={() => router.push(`/legal/${doc.slug}` as never)}
           >
             <View style={s.cardIcon}>
@@ -65,7 +66,7 @@ export default function LegalHubScreen() {
               <Text style={s.cardMeta}>Last updated: {doc.updated}</Text>
             </View>
             <Ionicons name="chevron-forward" size={17} color={colors.muted3} />
-          </Pressable>
+          </Touchable>
         ))}
 
         <View style={s.contact}>
@@ -73,7 +74,7 @@ export default function LegalHubScreen() {
           <Text style={s.contactLine}>
             {LEGAL_CONTACT.company} · {LEGAL_CONTACT.country}
           </Text>
-          <Pressable
+          <Touchable
             onPress={() =>
               void Linking.openURL(`mailto:${LEGAL_CONTACT.email}`)
             }
@@ -81,14 +82,14 @@ export default function LegalHubScreen() {
             <Text style={[s.contactLine, { color: colors.blue }]}>
               {LEGAL_CONTACT.email}
             </Text>
-          </Pressable>
-          <Pressable
+          </Touchable>
+          <Touchable
             onPress={() => void Linking.openURL(LEGAL_CONTACT.website)}
           >
             <Text style={[s.contactLine, { color: colors.blue }]}>
               {LEGAL_CONTACT.website}
             </Text>
-          </Pressable>
+          </Touchable>
         </View>
       </Animated.ScrollView>
 

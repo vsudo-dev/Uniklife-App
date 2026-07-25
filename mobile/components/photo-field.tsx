@@ -5,6 +5,7 @@
  */
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { Avatar } from "@/components/avatar";
@@ -58,7 +59,7 @@ export function PhotoField({
   return (
     <View style={wide ? undefined : s.tileWrap}>
       {label ? <Text style={s.label}>{label}</Text> : null}
-      <Pressable
+      <Touchable
         onPress={pick}
         disabled={busy}
         style={[
@@ -87,7 +88,7 @@ export function PhotoField({
             <Ionicons name="camera" size={wide ? 16 : 14} color="#fff" />
           )}
         </View>
-      </Pressable>
+      </Touchable>
     </View>
   );
 }

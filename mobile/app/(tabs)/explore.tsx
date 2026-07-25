@@ -13,6 +13,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import Animated, {
   Easing,
   FadeInDown,
@@ -405,9 +406,9 @@ export default function Explore() {
                 clearButtonMode="while-editing"
               />
               {query.length > 0 ? (
-                <Pressable onPress={() => setQuery("")} hitSlop={8}>
+                <Touchable onPress={() => setQuery("")} hitSlop={8}>
                   <Ionicons name="close-circle" size={18} color={colors.muted3} />
-                </Pressable>
+                </Touchable>
               ) : null}
             </Animated.View>
           ) : null}
@@ -685,9 +686,9 @@ function SearchResultsView({
             <Text style={s.emptyCopy}>
               Try a name, business, product, community, event or course.
             </Text>
-            <Pressable style={s.emptyBtn} onPress={onClear}>
+            <Touchable style={s.emptyBtn} onPress={onClear}>
               <Text style={s.emptyBtnText}>{t("Clear search")}</Text>
-            </Pressable>
+            </Touchable>
           </View>
         ) : (
           groups.map((g) => (

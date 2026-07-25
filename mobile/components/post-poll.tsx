@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { LayoutChangeEvent, Pressable, StyleSheet, Text, View } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import Animated, {
   Easing,
   FadeIn,
@@ -68,7 +69,7 @@ function PollOptionRow({
 
   return (
     <Animated.View style={pressStyle}>
-      <Pressable
+      <Touchable
         onPress={() => {
           scale.value = withSpring(0.97, { damping: 16, stiffness: 340 });
           scale.value = withSpring(1, { damping: 14, stiffness: 280 });
@@ -108,7 +109,7 @@ function PollOptionRow({
             </Animated.Text>
           ) : null}
         </View>
-      </Pressable>
+      </Touchable>
     </Animated.View>
   );
 }

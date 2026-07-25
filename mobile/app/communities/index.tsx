@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -198,16 +199,16 @@ export default function CommunitiesScreen() {
               multiline
             />
             <View style={s.modalActions}>
-              <Pressable onPress={() => setCreateOpen(false)} style={s.modalCancel}>
+              <Touchable onPress={() => setCreateOpen(false)} style={s.modalCancel}>
                 <Text style={s.modalCancelText}>Cancel</Text>
-              </Pressable>
-              <Pressable
+              </Touchable>
+              <Touchable
                 onPress={() => void onCreate()}
                 disabled={saving || !name.trim()}
                 style={[s.modalSave, (!name.trim() || saving) && { opacity: 0.5 }]}
               >
                 <Text style={s.modalSaveText}>{saving ? "Creating…" : "Create"}</Text>
-              </Pressable>
+              </Touchable>
             </View>
           </View>
         </View>
@@ -251,9 +252,9 @@ function Empty({
       <Text style={s.emptyTitle}>{title}</Text>
       {copy ? <Text style={s.emptyCopy}>{copy}</Text> : null}
       {actionLabel && onAction ? (
-        <Pressable onPress={onAction} style={s.emptyBtn}>
+        <Touchable onPress={onAction} style={s.emptyBtn}>
           <Text style={s.emptyBtnText}>{actionLabel}</Text>
-        </Pressable>
+        </Touchable>
       ) : null}
     </View>
   );
@@ -272,7 +273,7 @@ function CommunityRow({
   const s = useStyles();
 
   return (
-    <Pressable onPress={onPress} style={s.row}>
+    <Touchable onPress={onPress} style={s.row}>
       <Avatar name={c.name} uri={c.avatarUrl} size={48} />
       <View style={s.rowBody}>
         <Text style={s.rowName} numberOfLines={1}>
@@ -287,10 +288,10 @@ function CommunityRow({
           </Text>
         ) : null}
       </View>
-      <Pressable onPress={onJoin} style={[s.joinSm, c.joined && s.joinedSm]}>
+      <Touchable onPress={onJoin} style={[s.joinSm, c.joined && s.joinedSm]}>
         <Text style={[s.joinSmText, c.joined && s.joinedSmText]}>{c.joined ? "Joined" : "Join"}</Text>
-      </Pressable>
-    </Pressable>
+      </Touchable>
+    </Touchable>
   );
 }
 
@@ -307,7 +308,7 @@ function CommunityCard({
   const s = useStyles();
 
   return (
-    <Pressable onPress={onPress} style={s.card}>
+    <Touchable onPress={onPress} style={s.card}>
       {c.coverUrl ? (
         <Image source={{ uri: c.coverUrl }} style={s.cardCover} contentFit="cover" />
       ) : (
@@ -321,13 +322,13 @@ function CommunityCard({
         <Text style={s.cardMeta} numberOfLines={1}>
           <Ionicons name="people-outline" size={12} color={colors.muted} /> {c.members} · {c.category}
         </Text>
-        <Pressable onPress={onJoin} style={[s.joinFull, c.joined && s.joinedFull]}>
+        <Touchable onPress={onJoin} style={[s.joinFull, c.joined && s.joinedFull]}>
           <Text style={[s.joinFullText, c.joined && s.joinedFullText]}>
             {c.joined ? "Joined" : "Join community"}
           </Text>
-        </Pressable>
+        </Touchable>
       </View>
-    </Pressable>
+    </Touchable>
   );
 }
 

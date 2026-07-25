@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -199,7 +200,7 @@ export default function Feature() {
           )
         }
         renderItem={({ item }) => (
-          <Pressable
+          <Touchable
             style={s.item}
             onPress={() => router.push(`/${feature}/${item.slug || item.id}` as never)}
           >
@@ -210,7 +211,7 @@ export default function Feature() {
               {String(item.description || item.category || item.city || "Open to view details")}
             </Text>
             <Ionicons name="chevron-forward" color={colors.muted} size={20} />
-          </Pressable>
+          </Touchable>
         )}
       />
       <GlassHeader

@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -252,7 +253,7 @@ function FlipCard({
   const accentDark = "#0B0B0F";
 
   return (
-    <Pressable
+    <Touchable
       onPress={onToggle}
       style={{ width, height }}
       accessibilityRole="button"
@@ -310,7 +311,7 @@ function FlipCard({
         <Text style={styles.backText} numberOfLines={5}>
           {card.backText}
         </Text>
-        <Pressable
+        <Touchable
           onPress={() => openCard(card)}
           style={[styles.cta, { backgroundColor: card.accent }]}
           accessibilityRole="button"
@@ -318,9 +319,9 @@ function FlipCard({
         >
           <Text style={styles.ctaText}>{card.ctaLabel}</Text>
           <Ionicons name="arrow-forward" size={15} color="#fff" />
-        </Pressable>
+        </Touchable>
       </Animated.View>
-    </Pressable>
+    </Touchable>
   );
 }
 

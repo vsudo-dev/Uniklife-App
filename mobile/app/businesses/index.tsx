@@ -11,6 +11,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
@@ -124,12 +125,12 @@ export default function BusinessesManage() {
             <Text style={s.emptyCopy}>
               List products, receive enquiries, and manage RFQs from one workspace.
             </Text>
-            <Pressable
+            <Touchable
               style={s.primaryCta}
               onPress={() => router.push("/businesses/new" as never)}
             >
               <Text style={s.primaryCtaText}>Create business</Text>
-            </Pressable>
+            </Touchable>
           </View>
         ) : (
           <View style={s.list}>
@@ -137,7 +138,7 @@ export default function BusinessesManage() {
               const active = b.id === activeId;
               return (
                 <View key={b.id} style={[s.card, active && s.cardActive]}>
-                  <Pressable
+                  <Touchable
                     style={s.cardMain}
                     onPress={() =>
                       router.push(
@@ -187,10 +188,10 @@ export default function BusinessesManage() {
                       </View>
                     </View>
                     <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-                  </Pressable>
+                  </Touchable>
                   <View style={s.cardActions}>
                     {!active ? (
-                      <Pressable
+                      <Touchable
                         style={s.secondary}
                         onPress={() => {
                           void setActiveBusinessId(b.id, myId).then(() => setActiveId(b.id));
@@ -198,17 +199,17 @@ export default function BusinessesManage() {
                       >
                         <Ionicons name="star-outline" size={13} color={colors.blue} />
                         <Text style={s.secondaryText}>Make primary</Text>
-                      </Pressable>
+                      </Touchable>
                     ) : null}
-                    <Pressable
+                    <Touchable
                       style={s.secondary}
                       onPress={() =>
                         router.push(`/business/${encodeURIComponent(b.slug || b.id)}` as never)
                       }
                     >
                       <Text style={s.secondaryText}>Public page</Text>
-                    </Pressable>
-                    <Pressable
+                    </Touchable>
+                    <Touchable
                       style={s.workspaceBtn}
                       onPress={() =>
                         router.push(
@@ -217,7 +218,7 @@ export default function BusinessesManage() {
                       }
                     >
                       <Text style={s.workspaceBtnText}>Workspace</Text>
-                    </Pressable>
+                    </Touchable>
                   </View>
                 </View>
               );

@@ -7,6 +7,7 @@ import {
   View,
   type TextInputProps,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, {
   useAnimatedStyle,
@@ -105,7 +106,7 @@ export const AuthField = forwardRef<TextInput, Props>(function AuthField(
             : {})}
         />
         {isPassword ? (
-          <Pressable
+          <Touchable
             onPress={toggleShow}
             hitSlop={10}
             style={styles.eye}
@@ -116,7 +117,7 @@ export const AuthField = forwardRef<TextInput, Props>(function AuthField(
               size={22}
               color={show ? colors.blue : colors.muted}
             />
-          </Pressable>
+          </Touchable>
         ) : null}
       </Animated.View>
     </View>

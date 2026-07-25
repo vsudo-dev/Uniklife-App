@@ -62,7 +62,13 @@ export function slopFor(size: number): number {
 }
 
 type BaseProps = {
-  onPress?: () => void | Promise<unknown>;
+  /**
+   * Return value is ignored, except that a Promise opts the press into the
+   * single-flight guard. Typed `unknown` rather than `void` so idiomatic
+   * short-circuit handlers (`() => cond && doThing()`) stay valid — Pressable
+   * accepts those, and tightening it would only force churn at call sites.
+   */
+  onPress?: () => unknown;
   onLongPress?: () => void;
   disabled?: boolean;
   /** Haptic on press; `null` opts out (e.g. inside a scroll-heavy list row). */
@@ -71,6 +77,8 @@ type BaseProps = {
   accessibilityHint?: string;
   /** Marks the control as currently-selected for screen readers. */
   selected?: boolean;
+  /** Checked state for checkbox / radio / switch roles. */
+  checked?: boolean;
   testID?: string;
 };
 
@@ -107,6 +115,7 @@ export function Touchable({
   accessibilityHint,
   accessibilityRole = "button",
   selected,
+  checked,
   testID,
 }: TouchableProps) {
   const scale = useSharedValue(1);
@@ -165,6 +174,7 @@ export function Touchable({
         disabled: disabled || busy,
         busy,
         ...(selected === undefined ? null : { selected }),
+        ...(checked === undefined ? null : { checked }),
       }}
       hitSlop={hitSlop}
       onLayout={onLayout}

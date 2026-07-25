@@ -12,6 +12,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Touchable, slopFor } from "@/components/ui/press";
 import Animated, {
   FadeInDown,
   useAnimatedScrollHandler,
@@ -138,9 +139,9 @@ export default function Messages() {
                 clearButtonMode="while-editing"
               />
               {query.length > 0 ? (
-                <Pressable onPress={() => setQuery("")} hitSlop={8} style={s.clearBtn}>
+                <Touchable onPress={() => setQuery("")} hitSlop={8} style={s.clearBtn}>
                   <CloseCircle size={16} color={colors.muted3 as string} weight="Filled" />
-                </Pressable>
+                </Touchable>
               ) : null}
             </View>
 
@@ -153,11 +154,16 @@ export default function Messages() {
               ).map((f) => {
                 const on = filter === f.id;
                 return (
-                  <Pressable
+                  <Touchable
                     key={f.id}
+                    haptics={on ? null : "segment"}
+                    selected={on}
+                    scaleTo={0.94}
+                    dimTo={on ? 1 : 0.65}
+                    accessibilityRole="tab"
+                    accessibilityLabel={f.label}
                     onPress={() => {
                       if (filter === f.id) return;
-                      haptic("segment");
                       setFilter(f.id);
                     }}
                     style={[s.filterChip, on && s.filterChipOn]}
@@ -166,7 +172,7 @@ export default function Messages() {
                       {f.label}
                       {f.id === "unread" && unreadTotal > 0 ? ` ${unreadTotal}` : ""}
                     </Text>
-                  </Pressable>
+                  </Touchable>
                 );
               })}
             </View>
@@ -176,7 +182,7 @@ export default function Messages() {
           <ConvRow
             conv={item}
             index={index}
-            onPress={() => { haptic("selection"); router.push(`/chat/${item.id}` as never); }}
+            onPress={() => router.push(`/chat/${item.id}` as never)}
             onAvatarPress={() => {
               if (!item.peer.id) return;
               router.push(
@@ -221,12 +227,12 @@ export default function Messages() {
                     : "Message contacts from profiles to share quotes, products and meeting invites."}
               </Text>
               {!query && filter === "all" ? (
-                <Pressable
+                <Touchable
                   style={s.emptyCta}
                   onPress={() => router.push("/directory" as never)}
                 >
                   <Text style={s.emptyCtaText}>Find people</Text>
-                </Pressable>
+                </Touchable>
               ) : null}
             </View>
           )
@@ -276,14 +282,24 @@ function ConvRow({
 
   return (
     <Animated.View entering={FadeInDown.delay(Math.min(index * 20, 160)).duration(180)}>
-      <Pressable
+      <Touchable
         onPress={onPress}
-        android_ripple={{ color: colors.card2 }}
-        style={({ pressed }) => [s.row, pressed && s.rowPressed]}
+        // Full-width list row: dim rather than scale so it stays flush with its
+        // neighbours. Touchable supplies the press feedback, so the Android
+        // ripple that used to be here is redundant.
+        scaleTo={1}
+        dimTo={0.6}
+        accessibilityLabel={`Conversation with ${conv.peer.name}`}
+        style={s.row}
       >
-        <Pressable onPress={onAvatarPress} hitSlop={4}>
+        <Touchable
+          onPress={onAvatarPress}
+          hitSlop={slopFor(56)}
+          scaleTo={0.92}
+          accessibilityLabel={`${conv.peer.name} profile`}
+        >
           <Avatar name={conv.peer.name} uri={conv.peer.avatarUrl} size={56} />
-        </Pressable>
+        </Touchable>
 
         <View style={s.rowBody}>
           <View style={s.rowTop}>
@@ -313,7 +329,7 @@ function ConvRow({
             ) : null}
           </View>
         </View>
-      </Pressable>
+      </Touchable>
     </Animated.View>
   );
 }

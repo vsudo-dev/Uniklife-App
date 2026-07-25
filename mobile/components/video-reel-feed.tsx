@@ -14,6 +14,7 @@ import {
   View,
   type ViewToken,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import { LinearGradient } from "expo-linear-gradient";
@@ -325,7 +326,7 @@ function ReelCard({
         </View>
       ) : null}
 
-      <Pressable
+      <Touchable
         style={[styles.mute, { top: 12 + topInset }]}
         onPress={() => {
           player.muted = !player.muted;
@@ -334,11 +335,11 @@ function ReelCard({
         accessibilityLabel={muted ? "Unmute video" : "Mute video"}
       >
         <Ionicons name={muted ? "volume-mute" : "volume-high"} size={18} color="#fff" />
-      </Pressable>
+      </Touchable>
 
       <View style={styles.reelBottom} pointerEvents="box-none">
         <View style={styles.reelCopy}>
-          <Pressable style={styles.authorRow} onPress={openProfile}>
+          <Touchable style={styles.authorRow} onPress={openProfile}>
             <Avatar name={author.name} uri={author.avatar_url} size={42} />
             <View style={styles.authorMeta}>
               <View style={styles.authorNameRow}>
@@ -354,7 +355,7 @@ function ReelCard({
             <View style={styles.profileButton}>
               <Text style={styles.profileButtonText}>View profile</Text>
             </View>
-          </Pressable>
+          </Touchable>
 
           {reel.post.text?.trim() ? (
             <Text style={styles.caption} numberOfLines={3}>{reel.post.text.trim()}</Text>
@@ -407,12 +408,12 @@ function ReelAction({
   onPress: () => void;
 }) {
   return (
-    <Pressable style={styles.action} onPress={onPress} hitSlop={6}>
+    <Touchable style={styles.action} onPress={onPress} hitSlop={6}>
       <View style={styles.actionIcon}>
         <Ionicons name={icon} size={27} color={color} />
       </View>
       <Text style={styles.actionLabel}>{label}</Text>
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -515,9 +516,9 @@ function CommentsSheet({
           <View style={sheet.sheetHandle} />
           <View style={sheet.sheetHeader}>
             <Text style={sheet.sheetTitle}>Comments</Text>
-            <Pressable onPress={onClose} style={sheet.sheetClose}>
+            <Touchable onPress={onClose} style={sheet.sheetClose}>
               <Ionicons name="close" size={20} color={colors.text} />
-            </Pressable>
+            </Touchable>
           </View>
           {loading ? (
             <ActivityIndicator style={{ flex: 1 }} />
@@ -549,9 +550,9 @@ function CommentsSheet({
               style={sheet.commentInput}
               multiline
             />
-            <Pressable disabled={!draft.trim() || sending} onPress={() => void send()} style={[sheet.commentSend, (!draft.trim() || sending) && { opacity: 0.4 }]}>
+            <Touchable disabled={!draft.trim() || sending} onPress={() => void send()} style={[sheet.commentSend, (!draft.trim() || sending) && { opacity: 0.4 }]}>
               {sending ? <ActivityIndicator size="small" color={onColor(colors.blue)} /> : <Ionicons name="arrow-up" size={18} color={onColor(colors.blue)} />}
-            </Pressable>
+            </Touchable>
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -662,7 +663,7 @@ function ShareSheet({
           <View style={sheet.sheetHandle} />
           <Text style={sheet.shareTitle}>Share video</Text>
           <Text style={sheet.shareHint}>Choose where you want to share this post.</Text>
-          <Pressable style={sheet.sharePrimary} onPress={() => void shareInside()} disabled={busy}>
+          <Touchable style={sheet.sharePrimary} onPress={() => void shareInside()} disabled={busy}>
             <View style={[styles.shareIcon, sheet.shareIconInternal]}>
               {busy ? <ActivityIndicator color={onColor(colors.blue)} /> : <Ionicons name="people" size={21} color={onColor(colors.blue)} />}
             </View>
@@ -671,8 +672,8 @@ function ShareSheet({
               <Text style={sheet.shareOptionText}>Post it to your network feed</Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.muted3} />
-          </Pressable>
-          <Pressable style={sheet.sharePrimary} onPress={() => void shareExternal()}>
+          </Touchable>
+          <Touchable style={sheet.sharePrimary} onPress={() => void shareExternal()}>
             <View style={[styles.shareIcon, sheet.shareIconExternal]}>
               <Ionicons name="share-outline" size={21} color={onColor(colors.text)} />
             </View>
@@ -681,11 +682,11 @@ function ShareSheet({
               <Text style={sheet.shareOptionText}>WhatsApp, Messages, email and more</Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.muted3} />
-          </Pressable>
-          <Pressable style={sheet.copyButton} onPress={() => void copyLink()}>
+          </Touchable>
+          <Touchable style={sheet.copyButton} onPress={() => void copyLink()}>
             <Ionicons name="link-outline" size={19} color={colors.text} />
             <Text style={sheet.copyText}>Copy link</Text>
-          </Pressable>
+          </Touchable>
         </View>
       </View>
     </Modal>

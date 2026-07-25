@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import Animated, {
   FadeIn,
   useAnimatedScrollHandler,
@@ -214,7 +215,8 @@ export default function LearningScreen() {
 
   async function enroll(courseId: string) {
     if (!userId) return;
-    haptic("selection");
+    // Press tick is owned by the Touchable that invoked this; the success tick
+    // below is the completion confirm.
     setEnrolling(courseId);
     const ok = await enrollInCourse(userId, courseId);
     setEnrolling(null);
@@ -226,7 +228,7 @@ export default function LearningScreen() {
 
   async function onToggleWishlist(courseId: string) {
     if (!userId) return;
-    haptic("selection");
+    // Press tick is owned by the Touchable that invoked this.
     // Optimistic — flip immediately, reconcile with the server result.
     const wasSaved = wishlistSet.has(courseId);
     setWishlistIds((prev) =>
@@ -284,9 +286,9 @@ export default function LearningScreen() {
                   returnKeyType="search"
                 />
                 {query.length > 0 && (
-                  <Pressable onPress={() => setQuery("")} hitSlop={8}>
+                  <Touchable onPress={() => setQuery("")} hitSlop={8}>
                     <Ionicons name="close-circle" size={18} color={colors.muted} />
-                  </Pressable>
+                  </Touchable>
                 )}
               </View>
               <ScrollView
@@ -297,17 +299,21 @@ export default function LearningScreen() {
                 {categories.map((cat) => {
                   const on = category === cat;
                   return (
-                    <Pressable
+                    <Touchable
                       key={cat}
                       onPress={() => {
-                        haptic("selection");
                         setCategory(cat);
                         if (tab === "home") setTab("catalog");
                       }}
+                      haptics={on ? null : "selection"}
+                      selected={on}
+                      scaleTo={0.94}
+                      dimTo={on ? 1 : 0.65}
+                      accessibilityLabel={cat}
                       style={[s.cat, on && s.catOn]}
                     >
                       <Text style={[s.catText, on && s.catTextOn]}>{cat}</Text>
-                    </Pressable>
+                    </Touchable>
                   );
                 })}
               </ScrollView>
@@ -628,9 +634,9 @@ function Section({
           {sub ? <Text style={s.sectionSub}>{sub}</Text> : null}
         </View>
         {actionLabel && onAction ? (
-          <Pressable onPress={onAction} hitSlop={8}>
+          <Touchable onPress={onAction} hitSlop={8}>
             <Text style={s.sectionAction}>{actionLabel}</Text>
-          </Pressable>
+          </Touchable>
         ) : null}
       </View>
       {children}
@@ -654,7 +660,7 @@ function ProgressCard({
   ];
   return (
     <Animated.View entering={FadeIn.duration(240)}>
-      <Pressable onPress={onPress} style={s.progressCard}>
+      <Touchable onPress={onPress} style={s.progressCard}>
         <View style={s.progressHead}>
           <Text style={s.progressLabel}>YOUR PROGRESS</Text>
           <View style={s.progressLink}>
@@ -676,7 +682,7 @@ function ProgressCard({
             </View>
           ))}
         </View>
-      </Pressable>
+      </Touchable>
     </Animated.View>
   );
 }
@@ -696,7 +702,7 @@ function FeaturedHero({
 }) {
   const s = useStyles();
   return (
-    <Pressable onPress={onOpen} style={s.hero}>
+    <Touchable onPress={onOpen} style={s.hero}>
       {course.coverUrl ? (
         <Image source={{ uri: course.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
       ) : null}
@@ -730,22 +736,22 @@ function FeaturedHero({
           <Text style={s.heroMetaText}> · {formatPrice(course)}</Text>
         </View>
         <View style={s.heroActions}>
-          <Pressable onPress={onOpen} style={s.heroPrimary}>
+          <Touchable onPress={onOpen} style={s.heroPrimary}>
             <Ionicons name="play" size={16} color={LEARN.solid} />
             <Text style={s.heroPrimaryText}>
               {enrolled ? "Continue course" : "Start learning"}
             </Text>
-          </Pressable>
+          </Touchable>
           {!enrolled && (
-            <Pressable onPress={onEnroll} style={s.heroSecondary} disabled={enrolling}>
+            <Touchable onPress={onEnroll} style={s.heroSecondary} disabled={enrolling}>
               <Text style={s.heroSecondaryText}>
                 {enrolling ? "Enrolling…" : "Enroll free access"}
               </Text>
-            </Pressable>
+            </Touchable>
           )}
         </View>
       </View>
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -777,7 +783,7 @@ function ContinueCard({
         : "Not started";
 
   return (
-    <Pressable onPress={onPress} style={s.continueCard}>
+    <Touchable onPress={onPress} style={s.continueCard}>
       <View>
         {course.coverUrl ? (
           <Image source={{ uri: course.coverUrl }} style={s.continueCover} contentFit="cover" />
@@ -805,7 +811,7 @@ function ContinueCard({
         <ProgressBar pct={pct} />
       </View>
       <Text style={s.continueLabel}>{label}</Text>
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -838,7 +844,7 @@ function CourseCard({
   const showProgress = (continueMode || enrolled) && pct > 0;
 
   return (
-    <Pressable onPress={onOpen} style={s.card}>
+    <Touchable onPress={onOpen} style={s.card}>
       <View>
         {course.coverUrl ? (
           <Image source={{ uri: course.coverUrl }} style={s.cardCover} contentFit="cover" />
@@ -854,7 +860,7 @@ function CourseCard({
           </View>
         )}
         {canWishlist && (
-          <Pressable
+          <Touchable
             onPress={onToggleWishlist}
             hitSlop={8}
             style={[s.heart, wishlisted && s.heartOn]}
@@ -865,7 +871,7 @@ function CourseCard({
               size={16}
               color={wishlisted ? "#fff" : "#fff"}
             />
-          </Pressable>
+          </Touchable>
         )}
         <LinearGradient
           colors={["transparent", "rgba(0,0,0,0.55)"]}
@@ -921,7 +927,7 @@ function CourseCard({
               <Text style={s.cardBtnText}>{pct >= 100 ? "Review" : "Continue"}</Text>
             </View>
           ) : (
-            <Pressable
+            <Touchable
               onPress={onEnroll}
               style={[s.cardBtn, s.cardBtnOutline]}
               disabled={enrolling}
@@ -929,11 +935,11 @@ function CourseCard({
               <Text style={[s.cardBtnText, { color: LEARN.solid }]}>
                 {enrolling ? "…" : "Enroll"}
               </Text>
-            </Pressable>
+            </Touchable>
           )}
         </View>
       </View>
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -959,7 +965,7 @@ function CertificateCard({
   }
 
   return (
-    <Pressable onPress={onOpen} style={s.cert}>
+    <Touchable onPress={onOpen} style={s.cert}>
       <View style={s.certCoverWrap}>
         {cert.coverUrl ? (
           <Image source={{ uri: cert.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
@@ -981,17 +987,17 @@ function CertificateCard({
         </Text>
         <Text style={s.certIssued}>Issued {issued}</Text>
         <View style={s.certFooter}>
-          <Pressable onPress={copyCode} style={s.certCode} hitSlop={6}>
+          <Touchable onPress={copyCode} style={s.certCode} hitSlop={6}>
             <Ionicons name="copy-outline" size={12} color={LEARN.text} />
             <Text style={s.certCodeText}>{cert.verifyCode}</Text>
-          </Pressable>
+          </Touchable>
           <View style={s.certOpen}>
             <Text style={s.certOpenText}>Open course</Text>
             <Ionicons name="chevron-forward" size={13} color={LEARN.solid} />
           </View>
         </View>
       </View>
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -1014,9 +1020,9 @@ function Empty({
       <Text style={s.emptyTitle}>{title}</Text>
       <Text style={s.emptyCopy}>{copy}</Text>
       {cta && onCta ? (
-        <Pressable onPress={onCta} style={s.emptyBtn}>
+        <Touchable onPress={onCta} style={s.emptyBtn}>
           <Text style={s.emptyBtnText}>{cta}</Text>
-        </Pressable>
+        </Touchable>
       ) : null}
     </View>
   );

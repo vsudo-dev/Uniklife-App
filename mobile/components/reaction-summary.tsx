@@ -12,6 +12,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
 import { ReactionChip } from "@/components/reaction-icons";
@@ -61,7 +62,7 @@ export function ReactionSummary({
 
   return (
     <>
-      <Pressable
+      <Touchable
         onPress={() => setOpen(true)}
         hitSlop={8}
         style={styles.summaryBtn}
@@ -80,7 +81,7 @@ export function ReactionSummary({
           ))}
         </View>
         <Text style={styles.summaryCount}>{formatReactionCount(total)}</Text>
-      </Pressable>
+      </Touchable>
 
       <ReactionDetailsSheet
         open={open}
@@ -193,7 +194,7 @@ function ReactionDetailsSheet({
             {tabs.map((t) => {
               const on = tab === t.id;
               return (
-                <Pressable
+                <Touchable
                   key={t.id}
                   onPress={() => setTab(t.id)}
                   style={[
@@ -220,7 +221,7 @@ function ReactionDetailsSheet({
                   >
                     {t.label} {t.count}
                   </Text>
-                </Pressable>
+                </Touchable>
               );
             })}
           </View>
@@ -240,7 +241,7 @@ function ReactionDetailsSheet({
               renderItem={({ item }) => {
                 const m = META[item.reaction];
                 return (
-                  <Pressable style={styles.person} onPress={() => openProfile(item.userId)}>
+                  <Touchable style={styles.person} onPress={() => openProfile(item.userId)}>
                     <Avatar name={item.name} uri={item.avatarUrl} size={40} />
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={styles.personName} numberOfLines={1}>
@@ -255,7 +256,7 @@ function ReactionDetailsSheet({
                     <View style={[styles.personReact, { backgroundColor: `${m.color}18` }]}>
                       <Text style={styles.personReactEmoji}>{m.emoji}</Text>
                     </View>
-                  </Pressable>
+                  </Touchable>
                 );
               }}
             />

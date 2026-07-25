@@ -19,6 +19,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { WebView } from "react-native-webview";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
@@ -208,7 +209,7 @@ function LockerGate({
                 disabled={!!cooldown}
                 onPress={enter}
               />
-              <Pressable
+              <Touchable
                 onPress={() => {
                   setMode("reset");
                   setPin("");
@@ -217,7 +218,7 @@ function LockerGate({
                 }}
               >
                 <Text style={s.gateLink}>Forgot PIN?</Text>
-              </Pressable>
+              </Touchable>
             </>
           ) : (
             <>
@@ -241,7 +242,7 @@ function LockerGate({
                   <PrimaryBtn label="Reset PIN & open" icon="shield-checkmark" busy={busy} onPress={doReset} />
                 </>
               )}
-              <Pressable
+              <Touchable
                 onPress={() => {
                   setMode("enter");
                   setSent(false);
@@ -249,7 +250,7 @@ function LockerGate({
                 }}
               >
                 <Text style={s.gateBack}>Back</Text>
-              </Pressable>
+              </Touchable>
             </>
           )}
 
@@ -309,7 +310,7 @@ function PrimaryBtn({
 }) {
   const s = useStyles();
   return (
-    <Pressable
+    <Touchable
       style={[s.primaryBtn, (busy || disabled) && { opacity: 0.6 }]}
       onPress={onPress}
       disabled={busy || disabled}
@@ -322,7 +323,7 @@ function PrimaryBtn({
           <Text style={s.primaryBtnText}>{label}</Text>
         </>
       )}
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -453,15 +454,15 @@ function LockerFiles({ businessId, onLock }: { businessId: string; onLock: () =>
             {files.length} file{files.length === 1 ? "" : "s"} · {formatBytes(totalSize)} · private
           </Text>
         </View>
-        <Pressable style={s.lockBtn} onPress={() => void lock()}>
+        <Touchable style={s.lockBtn} onPress={() => void lock()}>
           <Ionicons name="lock-closed" size={14} color={colors.text} />
           <Text style={s.lockBtnText}>Lock</Text>
-        </Pressable>
+        </Touchable>
       </View>
 
       {/* Actions */}
       <View style={s.actionRow}>
-        <Pressable style={[s.uploadBtn, uploading > 0 && { opacity: 0.7 }]} onPress={() => void pickAndUpload()} disabled={uploading > 0}>
+        <Touchable style={[s.uploadBtn, uploading > 0 && { opacity: 0.7 }]} onPress={() => void pickAndUpload()} disabled={uploading > 0}>
           {uploading > 0 ? (
             <ActivityIndicator color="#fff" size="small" />
           ) : (
@@ -470,11 +471,11 @@ function LockerFiles({ businessId, onLock }: { businessId: string; onLock: () =>
           <Text style={s.uploadBtnText}>
             {uploading > 0 ? `Uploading ${uploading}…` : "Upload"}
           </Text>
-        </Pressable>
-        <Pressable style={s.folderBtn} onPress={() => setPrompt({ kind: "folder" })}>
+        </Touchable>
+        <Touchable style={s.folderBtn} onPress={() => setPrompt({ kind: "folder" })}>
           <Ionicons name="folder-open-outline" size={16} color={colors.blue} />
           <Text style={s.folderBtnText}>New folder</Text>
-        </Pressable>
+        </Touchable>
       </View>
 
       {/* Folder chips */}
@@ -483,13 +484,13 @@ function LockerFiles({ businessId, onLock }: { businessId: string; onLock: () =>
           {["", ...folders].map((f) => {
             const on = folder === f;
             return (
-              <Pressable
+              <Touchable
                 key={f || "__root"}
                 onPress={() => setFolder(f)}
                 style={[s.folderChip, on && { backgroundColor: colors.text, borderColor: colors.text }]}
               >
                 <Text style={[s.folderChipText, on && { color: colors.bg }]}>{f || "All files"}</Text>
-              </Pressable>
+              </Touchable>
             );
           })}
         </View>
@@ -520,7 +521,7 @@ function LockerFiles({ businessId, onLock }: { businessId: string; onLock: () =>
                 <View style={s.fileIcon}>
                   <Ionicons name={FAMILY_ICON[fam]} size={18} color={colors.blue} />
                 </View>
-                <Pressable style={{ flex: 1, minWidth: 0 }} onPress={() => void openFile(f)}>
+                <Touchable style={{ flex: 1, minWidth: 0 }} onPress={() => void openFile(f)}>
                   <Text style={s.fileName} numberOfLines={1}>
                     {f.name}
                   </Text>
@@ -529,13 +530,13 @@ function LockerFiles({ businessId, onLock }: { businessId: string; onLock: () =>
                     {f.folder ? ` · ${f.folder}` : ""}
                     {f.createdAt ? ` · ${new Date(f.createdAt).toLocaleDateString()}` : ""}
                   </Text>
-                </Pressable>
-                <Pressable style={s.fileAct} hitSlop={6} onPress={() => setPrompt({ kind: "rename", file: f })}>
+                </Touchable>
+                <Touchable style={s.fileAct} hitSlop={6} onPress={() => setPrompt({ kind: "rename", file: f })}>
                   <Ionicons name="pencil" size={15} color={colors.muted} />
-                </Pressable>
-                <Pressable style={s.fileAct} hitSlop={6} onPress={() => void remove(f)}>
+                </Touchable>
+                <Touchable style={s.fileAct} hitSlop={6} onPress={() => void remove(f)}>
                   <Ionicons name="trash-outline" size={15} color={colors.danger} />
-                </Pressable>
+                </Touchable>
               </View>
             );
           })}
@@ -582,12 +583,12 @@ function PreviewModal({
           <Text style={s.previewName} numberOfLines={1}>
             {file.name}
           </Text>
-          <Pressable style={s.previewBtn} onPress={() => void Linking.openURL(url)} hitSlop={8}>
+          <Touchable style={s.previewBtn} onPress={() => void Linking.openURL(url)} hitSlop={8}>
             <Ionicons name="open-outline" size={20} color="#fff" />
-          </Pressable>
-          <Pressable style={s.previewBtn} onPress={onClose} hitSlop={8}>
+          </Touchable>
+          <Touchable style={s.previewBtn} onPress={onClose} hitSlop={8}>
             <Ionicons name="close" size={24} color="#fff" />
-          </Pressable>
+          </Touchable>
         </View>
         <View style={s.previewBody}>
           <WebView
@@ -635,12 +636,12 @@ function PromptModal({
             style={s.promptInput}
           />
           <View style={s.promptActions}>
-            <Pressable style={s.promptCancel} onPress={onCancel}>
+            <Touchable style={s.promptCancel} onPress={onCancel}>
               <Text style={s.promptCancelText}>Cancel</Text>
-            </Pressable>
-            <Pressable style={s.promptConfirm} onPress={() => onSubmit(value)}>
+            </Touchable>
+            <Touchable style={s.promptConfirm} onPress={() => onSubmit(value)}>
               <Text style={s.promptConfirmText}>{confirmLabel}</Text>
-            </Pressable>
+            </Touchable>
           </View>
         </View>
       </View>

@@ -7,6 +7,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
@@ -230,9 +231,9 @@ export default function CourseDetailScreen() {
         <View style={[s.centered, { flex: 1, paddingTop: H }]}>
           <Ionicons name="school-outline" size={40} color={colors.muted} />
           <Text style={s.emptyTitle}>Course not found</Text>
-          <Pressable onPress={() => router.back()} style={s.primaryBtn}>
+          <Touchable onPress={() => router.back()} style={s.primaryBtn}>
             <Text style={s.primaryBtnText}>Go back</Text>
-          </Pressable>
+          </Touchable>
         </View>
         <GlassHeader title="Course" icon={GraduationCap} tint="orange" />
       </View>
@@ -296,11 +297,11 @@ export default function CourseDetailScreen() {
                     : "Select a lesson"}
               </Text>
               {!enrolled && (
-                <Pressable style={s.posterEnroll} onPress={() => void onEnroll()} disabled={enrolling}>
+                <Touchable style={s.posterEnroll} onPress={() => void onEnroll()} disabled={enrolling}>
                   <Text style={s.posterEnrollText}>
                     {enrolling ? "Enrolling…" : `Enroll · ${formatPrice(tree)}`}
                   </Text>
-                </Pressable>
+                </Touchable>
               )}
             </View>
           )}
@@ -350,17 +351,17 @@ export default function CourseDetailScreen() {
           ) : null}
 
           <View style={s.lessonActions}>
-            <Pressable
+            <Touchable
               style={[s.navBtn, !prevLesson && s.navBtnDisabled]}
               disabled={!prevLesson}
               onPress={() => prevLesson && selectLesson(prevLesson)}
             >
               <Ionicons name="chevron-back" size={18} color={colors.text} />
               <Text style={s.navBtnText}>Prev</Text>
-            </Pressable>
+            </Touchable>
 
             {canWatch ? (
-              <Pressable
+              <Touchable
                 style={[s.completeBtn, done.has(active!.id) && s.completeBtnDone]}
                 onPress={() => void onCompleteLesson()}
                 disabled={completing || done.has(active!.id)}
@@ -377,9 +378,9 @@ export default function CourseDetailScreen() {
                       ? "Completed"
                       : "Mark complete"}
                 </Text>
-              </Pressable>
+              </Touchable>
             ) : (
-              <Pressable
+              <Touchable
                 style={s.completeBtn}
                 onPress={() => void onEnroll()}
                 disabled={enrolling}
@@ -387,22 +388,22 @@ export default function CourseDetailScreen() {
                 <Text style={s.completeBtnText}>
                   {enrolling ? "Enrolling…" : "Enroll to learn"}
                 </Text>
-              </Pressable>
+              </Touchable>
             )}
 
-            <Pressable
+            <Touchable
               style={[s.navBtn, !nextLesson && s.navBtnDisabled]}
               disabled={!nextLesson}
               onPress={() => nextLesson && selectLesson(nextLesson)}
             >
               <Text style={s.navBtnText}>Next</Text>
               <Ionicons name="chevron-forward" size={18} color={colors.text} />
-            </Pressable>
+            </Touchable>
           </View>
 
           {/* Up next strip */}
           {nextLesson ? (
-            <Pressable style={s.upNext} onPress={() => selectLesson(nextLesson)}>
+            <Touchable style={s.upNext} onPress={() => selectLesson(nextLesson)}>
               <View style={s.upNextIcon}>
                 <Ionicons name="play" size={14} color={LEARN.solid} />
               </View>
@@ -413,7 +414,7 @@ export default function CourseDetailScreen() {
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-            </Pressable>
+            </Touchable>
           ) : null}
         </View>
 
@@ -426,13 +427,13 @@ export default function CourseDetailScreen() {
               { id: "resources" as const, label: "Resources" },
             ] as const
           ).map((t) => (
-            <Pressable
+            <Touchable
               key={t.id}
               onPress={() => setTab(t.id)}
               style={[s.tab, tab === t.id && s.tabOn]}
             >
               <Text style={[s.tabText, tab === t.id && s.tabTextOn]}>{t.label}</Text>
-            </Pressable>
+            </Touchable>
           ))}
         </View>
 
@@ -459,7 +460,7 @@ export default function CourseDetailScreen() {
               />
             </View>
             {!enrolled && (
-              <Pressable
+              <Touchable
                 style={s.enrollWide}
                 onPress={() => void onEnroll()}
                 disabled={enrolling}
@@ -467,7 +468,7 @@ export default function CourseDetailScreen() {
                 <Text style={s.enrollWideText}>
                   {enrolling ? "Enrolling…" : `Enroll · ${formatPrice(tree)}`}
                 </Text>
-              </Pressable>
+              </Touchable>
             )}
           </View>
         )}
@@ -503,7 +504,7 @@ export default function CourseDetailScreen() {
               <Text style={s.panelBody}>No downloads yet for this course.</Text>
             ) : (
               [...tree.resources, ...(active?.resources ?? [])].map((r) => (
-                <Pressable
+                <Touchable
                   key={r.id}
                   style={s.resourceRow}
                   onPress={() => r.url && void Linking.openURL(r.url)}
@@ -516,7 +517,7 @@ export default function CourseDetailScreen() {
                     <Text style={s.resourceMeta}>{r.kind}</Text>
                   </View>
                   <Ionicons name="open-outline" size={18} color={colors.muted} />
-                </Pressable>
+                </Touchable>
               ))
             )}
           </View>
@@ -583,7 +584,7 @@ function ModuleBlock({
 
   return (
     <View style={s.mod}>
-      <Pressable onPress={onToggle} style={s.modHead}>
+      <Touchable onPress={onToggle} style={s.modHead}>
         <View style={s.modBadge}>
           <Text style={s.modBadgeText}>{index + 1}</Text>
         </View>
@@ -600,14 +601,14 @@ function ModuleBlock({
           size={18}
           color={colors.muted}
         />
-      </Pressable>
+      </Touchable>
       {open &&
         module.lessons.map((l) => {
           const locked = !enrolled && !l.isPreview;
           const isActive = l.id === activeId;
           const isDone = done.has(l.id);
           return (
-            <Pressable
+            <Touchable
               key={l.id}
               onPress={() => onSelect(l)}
               style={[s.lessonRow, isActive && s.lessonRowActive]}
@@ -641,7 +642,7 @@ function ModuleBlock({
               {!locked && (
                 <Ionicons name="play" size={16} color={isActive ? LEARN.solid : colors.muted} />
               )}
-            </Pressable>
+            </Touchable>
           );
         })}
     </View>

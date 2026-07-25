@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { editPostRemote } from "@/lib/feed";
@@ -113,9 +114,9 @@ export function EditPostSheet({
                 Your edit will show an “Edited” label
               </Text>
             </View>
-            <Pressable onPress={onClose} hitSlop={10} style={styles.close}>
+            <Touchable onPress={onClose} hitSlop={10} style={styles.close}>
               <Ionicons name="close" size={20} color={colors.muted} />
-            </Pressable>
+            </Touchable>
           </View>
 
           <TextInput
@@ -138,7 +139,7 @@ export function EditPostSheet({
             </Text>
           </View>
 
-          <Pressable
+          <Touchable
             onPress={() => void save()}
             disabled={!canSave}
             style={[styles.submit, !canSave && styles.submitOff]}
@@ -148,7 +149,7 @@ export function EditPostSheet({
             ) : (
               <Text style={styles.submitText}>Save changes</Text>
             )}
-          </Pressable>
+          </Touchable>
         </View>
       </View>
     </Modal>

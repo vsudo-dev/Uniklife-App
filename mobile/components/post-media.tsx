@@ -14,6 +14,7 @@ import {
   View,
   type ViewToken,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -377,13 +378,13 @@ function FeedVideo({
       {/* Top-right: mute + fullscreen (reel/shorts controls). */}
       <View style={styles.videoActions}>
         {active ? (
-          <Pressable onPress={toggleMute} style={styles.videoAction} accessibilityLabel={muted ? "Unmute video" : "Mute video"}>
+          <Touchable onPress={toggleMute} style={styles.videoAction} accessibilityLabel={muted ? "Unmute video" : "Mute video"}>
             <Ionicons name={muted ? "volume-mute" : "volume-high"} size={18} color="#fff" />
-          </Pressable>
+          </Touchable>
         ) : null}
-        <Pressable onPress={onOpen} style={styles.videoAction} accessibilityLabel="Open video fullscreen">
+        <Touchable onPress={onOpen} style={styles.videoAction} accessibilityLabel="Open video fullscreen">
           <Ionicons name="expand" size={17} color="#fff" />
-        </Pressable>
+        </Touchable>
       </View>
 
       {/* Scrubbable timeline — tap anywhere to seek (like Reels/Shorts). */}
@@ -529,7 +530,7 @@ function MediaViewer({
 
   async function download() {
     if (saving || !item?.url) return;
-    haptic("selection");
+    // Press tick is owned by the Touchable that invoked this.
     setSaving(true);
     const res = await saveMediaToLibrary(item.url, item.kind === "video" ? "video" : "image");
     setSaving(false);
@@ -581,13 +582,13 @@ function MediaViewer({
         />
 
         <View style={[styles.viewerTop, { paddingTop: Math.max(insets.top, 12) }]} pointerEvents="box-none">
-          <Pressable style={styles.viewerClose} onPress={onClose} accessibilityLabel="Close media viewer">
+          <Touchable style={styles.viewerClose} onPress={onClose} accessibilityLabel="Close media viewer">
             <Ionicons name="close" size={24} color="#fff" />
-          </Pressable>
+          </Touchable>
           <Text style={styles.viewerCount}>{current + 1} / {items.length}</Text>
           {/* Top-right controls: download + report */}
           <View style={styles.viewerActionsTop}>
-            <Pressable
+            <Touchable
               style={styles.viewerClose}
               onPress={() => void download()}
               disabled={saving}
@@ -598,18 +599,17 @@ function MediaViewer({
               ) : (
                 <Ionicons name="download-outline" size={21} color="#fff" />
               )}
-            </Pressable>
+            </Touchable>
             {onReport ? (
-              <Pressable
+              <Touchable
                 style={styles.viewerClose}
-                onPress={() => {
-                  haptic("selection");
-                  onReport();
-                }}
+                onPress={onReport}
+                haptics="warning"
+                scaleTo={0.88}
                 accessibilityLabel="Report post"
               >
                 <Ionicons name="flag-outline" size={19} color="#fff" />
-              </Pressable>
+              </Touchable>
             ) : null}
           </View>
         </View>

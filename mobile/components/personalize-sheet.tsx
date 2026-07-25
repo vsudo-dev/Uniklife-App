@@ -9,6 +9,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import Animated, {
   Easing,
   FadeIn,
@@ -274,9 +275,9 @@ export function PersonalizeSheet({
                     : "Continue where you left off"}
                 </Text>
               </View>
-              <Pressable onPress={pauseAndClose} hitSlop={12} style={styles.closeBtn}>
+              <Touchable onPress={pauseAndClose} hitSlop={12} style={styles.closeBtn}>
                 <Ionicons name="close" size={18} color="#fff" />
-              </Pressable>
+              </Touchable>
             </View>
 
             <View style={styles.phaseRail}>
@@ -370,18 +371,18 @@ export function PersonalizeSheet({
           <View style={styles.footer}>
             <View style={styles.footerLeft}>
               {step > 0 ? (
-                <Pressable onPress={() => goTo(step - 1)} style={styles.backBtn}>
+                <Touchable onPress={() => goTo(step - 1)} style={styles.backBtn}>
                   <Ionicons name="chevron-back" size={18} color={colors.text} />
                   <Text style={styles.backText}>Back</Text>
-                </Pressable>
+                </Touchable>
               ) : null}
-              <Pressable onPress={skipThisStep} style={styles.skipStepBtn} hitSlop={8}>
+              <Touchable onPress={skipThisStep} style={styles.skipStepBtn} hitSlop={8}>
                 <Text style={styles.skipStepText}>
                   {step < STEPS.length - 1 ? "Skip this step" : "Skip & finish"}
                 </Text>
-              </Pressable>
+              </Touchable>
             </View>
-            <Pressable
+            <Touchable
               disabled={!canNext || saving || !ready}
               onPress={() => (step < STEPS.length - 1 ? goTo(step + 1) : void finish())}
               style={[styles.nextBtn, (!canNext || saving || !ready) && styles.nextBtnOff]}
@@ -396,7 +397,7 @@ export function PersonalizeSheet({
                   <Ionicons name="arrow-forward" size={18} color="#fff" />
                 </>
               )}
-            </Pressable>
+            </Touchable>
           </View>
         </Animated.View>
       </View>
@@ -420,7 +421,7 @@ function Chip({
   const anim = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
   return (
-    <Pressable
+    <Touchable
       onPress={() => {
         scale.value = withSequence(
           withTiming(0.96, { duration: 60 }),
@@ -438,7 +439,7 @@ function Chip({
         )}
         <Text style={[styles.chipText, selected && styles.chipTextOn]}>{label}</Text>
       </Animated.View>
-    </Pressable>
+    </Touchable>
   );
 }
 

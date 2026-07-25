@@ -14,6 +14,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
@@ -364,12 +365,12 @@ export default function SettingsScreen() {
           <Text style={s.gateCopy}>
             Preferences sync live to your Unikbiz account across devices.
           </Text>
-          <Pressable
+          <Touchable
             style={s.cta}
             onPress={() => router.push("/(auth)/login" as never)}
           >
             <Text style={s.ctaText}>Sign in</Text>
-          </Pressable>
+          </Touchable>
         </View>
         <GlassHeader title={t("Settings")} icon={Settings2} tint="blue" />
       </View>
@@ -723,8 +724,8 @@ function GeneralPanel({
         />
       </SettingsGroup>
 
-      <Pressable
-        style={({ pressed }) => [s.signOut, pressed && { opacity: 0.85 }]}
+      <Touchable
+        style={s.signOut}
         onPress={() => void doSignOut()}
       >
         <View style={s.signOutIcon}>
@@ -734,7 +735,7 @@ function GeneralPanel({
           <Text style={s.signOutLabel}>{t("Sign out")}</Text>
           <Text style={s.signOutSub}>Ends this session on this device</Text>
         </View>
-      </Pressable>
+      </Touchable>
 
       {settings.updatedAt ? (
         <Text style={s.footerMeta}>
@@ -764,7 +765,7 @@ function ThemeCard({
   const s = useStyles();
   const dark = mode === "dark";
   return (
-    <Pressable
+    <Touchable
       onPress={onPress}
       style={[
         s.themeCard,
@@ -822,7 +823,7 @@ function ThemeCard({
           <View style={[s.themeRadio, { borderColor: dark ? "#3A3A42" : "#D2D2D7" }]} />
         )}
       </View>
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -916,14 +917,14 @@ function BillingPanel() {
           </Text>
         ) : null}
         <View style={s.planActions}>
-          <Pressable
+          <Touchable
             style={s.btnPrimary}
             onPress={() => void Linking.openURL("https://unikbiz.com/pricing")}
           >
             <Ionicons name="arrow-up-outline" size={15} color="#fff" />
             <Text style={s.btnPrimaryText}>Change plan</Text>
-          </Pressable>
-          <Pressable
+          </Touchable>
+          <Touchable
             style={s.btnSoft}
             onPress={() =>
               setCycle((c) => (c === "yearly" ? "monthly" : "yearly"))
@@ -932,7 +933,7 @@ function BillingPanel() {
             <Text style={s.btnSoftText}>
               Prefer {cycle === "yearly" ? "monthly" : "yearly"}
             </Text>
-          </Pressable>
+          </Touchable>
         </View>
       </LinearGradient>
 
@@ -1312,7 +1313,7 @@ function SecurityPanel({
             secureTextEntry
             style={s.input}
           />
-          <Pressable
+          <Touchable
             style={[s.btnPrimary, (!pw || pwBusy) && { opacity: 0.45 }]}
             disabled={!pw || pwBusy}
             onPress={() => void savePassword()}
@@ -1322,7 +1323,7 @@ function SecurityPanel({
             ) : (
               <Text style={s.btnPrimaryText}>Update password</Text>
             )}
-          </Pressable>
+          </Touchable>
         </View>
       </SettingsGroup>
 
@@ -1456,13 +1457,16 @@ function SecurityPanel({
               {sess.current ? (
                 <StatusChip label="This device" tone="green" />
               ) : (
-                <Pressable
+                <Touchable
                   hitSlop={8}
                   disabled={sessionBusy === sess.id}
-                  onPress={() => void endOneDevice(sess.id)}
-                  style={({ pressed }) => [
+                  onPress={() => endOneDevice(sess.id)}
+                  haptics="warning"
+                  scaleTo={0.94}
+                  accessibilityLabel={`Sign out ${sess.deviceName ?? "this device"}`}
+                  style={[
                     s.sessRevoke,
-                    (pressed || sessionBusy === sess.id) && { opacity: 0.6 },
+                    sessionBusy === sess.id && { opacity: 0.6 },
                   ]}
                 >
                   {sessionBusy === sess.id ? (
@@ -1470,18 +1474,21 @@ function SecurityPanel({
                   ) : (
                     <Text style={s.sessRevokeText}>Sign out</Text>
                   )}
-                </Pressable>
+                </Touchable>
               )}
             </View>
           );
         })}
         {sessions.some((x) => !x.current) ? (
-          <Pressable
+          <Touchable
             disabled={sessionBusy === "others"}
-            onPress={() => void endOtherDevices()}
-            style={({ pressed }) => [
+            onPress={endOtherDevices}
+            haptics="warning"
+            scaleTo={0.96}
+            accessibilityLabel="Log out all other devices"
+            style={[
               s.sessAllBtn,
-              (pressed || sessionBusy === "others") && { opacity: 0.7 },
+              sessionBusy === "others" && { opacity: 0.7 },
             ]}
           >
             {sessionBusy === "others" ? (
@@ -1490,7 +1497,7 @@ function SecurityPanel({
               <Ionicons name="log-out-outline" size={16} color={colors.danger} />
             )}
             <Text style={s.sessAllText}>Log out all other devices</Text>
-          </Pressable>
+          </Touchable>
         ) : null}
         <Text style={s.sessHint}>
           You stay signed in until 30 days of inactivity. Signing out a device
@@ -1505,13 +1512,13 @@ function SecurityPanel({
             within 30 days, as described in our Privacy Policy. This cannot be
             undone.
           </Text>
-          <Pressable
-            style={({ pressed }) => [
-              s.deleteBtn,
-              (pressed || delBusy) && { opacity: 0.7 },
-            ]}
+          <Touchable
+            style={[s.deleteBtn, delBusy && { opacity: 0.7 }]}
             disabled={delBusy}
-            onPress={() => void doDeleteAccount()}
+            onPress={doDeleteAccount}
+            haptics="warning"
+            scaleTo={0.96}
+            accessibilityLabel="Delete my account"
           >
             {delBusy ? (
               <ActivityIndicator color={colors.danger} size="small" />
@@ -1519,7 +1526,7 @@ function SecurityPanel({
               <Ionicons name="trash-outline" size={16} color={colors.danger} />
             )}
             <Text style={s.deleteBtnText}>Delete my account</Text>
-          </Pressable>
+          </Touchable>
         </View>
       </SettingsGroup>
     </View>
@@ -1804,7 +1811,7 @@ function SyncPanel({
               : "—"}
           </Text>
         </View>
-        <Pressable
+        <Touchable
           style={[
             s.btnPrimary,
             s.btnCompact,
@@ -1821,7 +1828,7 @@ function SyncPanel({
               <Text style={s.btnPrimaryText}>Sync</Text>
             </>
           )}
-        </Pressable>
+        </Touchable>
       </View>
 
       <SettingsGroup title="Preferences" accent="events">

@@ -15,6 +15,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
@@ -273,9 +274,9 @@ export default function PublicProfileScreen() {
           <Text style={s.emptySub}>
             This member may have changed their username, or the link is outdated.
           </Text>
-          <Pressable onPress={() => router.back()} style={s.primaryBtn}>
+          <Touchable onPress={() => router.back()} style={s.primaryBtn}>
             <Text style={s.primaryBtnText}>Go back</Text>
-          </Pressable>
+          </Touchable>
         </View>
         <GlassHeader title="Profile" icon={User} tint="indigo" />
       </View>
@@ -350,7 +351,7 @@ export default function PublicProfileScreen() {
               <Avatar name={profile.name} uri={profile.avatarUrl} size={92} />
             </View>
             <View style={s.ctaCompact}>
-              <Pressable
+              <Touchable
                 onPress={() => void onConnect()}
                 disabled={connBusy}
                 style={[
@@ -382,9 +383,9 @@ export default function PublicProfileScreen() {
                     </Text>
                   </>
                 )}
-              </Pressable>
+              </Touchable>
               {conn === "incoming" ? (
-                <Pressable
+                <Touchable
                   onPress={() => {
                     if (!myId) return;
                     void revokeConnectionRemote(myId, profile.id).then(() => setConn("none"));
@@ -392,7 +393,7 @@ export default function PublicProfileScreen() {
                   style={s.declineBtn}
                 >
                   <Ionicons name="close" size={16} color={colors.muted} />
-                </Pressable>
+                </Touchable>
               ) : null}
             </View>
           </View>
@@ -447,7 +448,7 @@ export default function PublicProfileScreen() {
           {profile.headline ? <Text style={s.headline}>{profile.headline}</Text> : null}
 
           {primary ? (
-            <Pressable
+            <Touchable
               style={s.primaryBiz}
               onPress={() =>
                 router.push(
@@ -463,7 +464,7 @@ export default function PublicProfileScreen() {
                 <Text style={s.primaryChipText}>Primary</Text>
               </View>
               <Ionicons name="chevron-forward" size={14} color={colors.muted} />
-            </Pressable>
+            </Touchable>
           ) : null}
 
           <View style={s.metaRow}>
@@ -485,7 +486,7 @@ export default function PublicProfileScreen() {
 
           {/* Actions */}
           <View style={s.actionRow}>
-            <Pressable
+            <Touchable
               style={s.msgBtn}
               onPress={() => void onMessage()}
               disabled={msgBusy}
@@ -498,13 +499,13 @@ export default function PublicProfileScreen() {
                   <Text style={s.msgBtnText}>Message</Text>
                 </>
               )}
-            </Pressable>
-            <Pressable style={s.shareBtn} onPress={() => void shareProfile()}>
+            </Touchable>
+            <Touchable style={s.shareBtn} onPress={() => void shareProfile()}>
               <Ionicons name="share-social-outline" size={16} color={colors.blue} />
               <Text style={s.shareBtnText}>Share</Text>
-            </Pressable>
+            </Touchable>
             {profile.website ? (
-              <Pressable
+              <Touchable
                 style={s.iconAction}
                 onPress={() => {
                   const href = websiteHref(profile.website!);
@@ -512,7 +513,7 @@ export default function PublicProfileScreen() {
                 }}
               >
                 <Ionicons name="globe-outline" size={18} color={colors.blue} />
-              </Pressable>
+              </Touchable>
             ) : null}
           </View>
         </View>
@@ -557,13 +558,13 @@ export default function PublicProfileScreen() {
           {TABS.map((t) => {
             const on = tab === t.id;
             return (
-              <Pressable
+              <Touchable
                 key={t.id}
                 onPress={() => setTab(t.id)}
                 style={[s.tab, on && s.tabOn]}
               >
                 <Text style={[s.tabText, on && s.tabTextOn]}>{t.label}</Text>
-              </Pressable>
+              </Touchable>
             );
           })}
         </ScrollView>
@@ -692,9 +693,9 @@ export default function PublicProfileScreen() {
                     Phone, email and website are visible after you connect with{" "}
                     {profile.name}.
                   </Text>
-                  <Pressable onPress={() => void onConnect()} style={s.miniConnect}>
+                  <Touchable onPress={() => void onConnect()} style={s.miniConnect}>
                     <Text style={s.miniConnectText}>Connect</Text>
-                  </Pressable>
+                  </Touchable>
                 </View>
               )}
             </Section>
@@ -715,7 +716,7 @@ export default function PublicProfileScreen() {
               />
             ) : (
               businesses.map((b) => (
-                <Pressable
+                <Touchable
                   key={b.id}
                   style={s.bizCard}
                   onPress={() =>
@@ -776,7 +777,7 @@ export default function PublicProfileScreen() {
                     </View>
                     <Ionicons name="chevron-forward" size={18} color={colors.muted} />
                   </View>
-                </Pressable>
+                </Touchable>
               ))
             )}
           </View>
@@ -855,7 +856,7 @@ export default function PublicProfileScreen() {
               />
             ) : (
               peers.map((peer) => (
-                <Pressable
+                <Touchable
                   key={peer.id}
                   style={s.peerRow}
                   onPress={() =>
@@ -884,7 +885,7 @@ export default function PublicProfileScreen() {
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={colors.muted3} />
-                </Pressable>
+                </Touchable>
               ))
             )}
           </View>
@@ -981,7 +982,7 @@ function ContactRow({
   const { colors } = useTheme();
   const s = useStyles();
   return (
-    <Pressable style={s.contactRow} onPress={onPress} disabled={!onPress}>
+    <Touchable style={s.contactRow} onPress={onPress} disabled={!onPress}>
       <View style={s.contactIcon}>
         <Ionicons name={icon} size={16} color={colors.blue} />
       </View>
@@ -991,7 +992,7 @@ function ContactRow({
       {onPress ? (
         <Ionicons name="open-outline" size={14} color={colors.muted3} />
       ) : null}
-    </Pressable>
+    </Touchable>
   );
 }
 

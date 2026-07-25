@@ -13,6 +13,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
@@ -93,7 +94,7 @@ export function ShareChoiceSheet({
         ) : (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row}>
             {convs.slice(0, 24).map((c) => (
-              <Pressable
+              <Touchable
                 key={c.id}
                 style={s.person}
                 onPress={() => void sendTo(c)}
@@ -110,18 +111,18 @@ export function ShareChoiceSheet({
                 <Text style={s.personName} numberOfLines={1}>
                   {c.peer.name}
                 </Text>
-              </Pressable>
+              </Touchable>
             ))}
           </ScrollView>
         )}
 
-        <Pressable style={s.externalRow} onPress={() => void external()}>
+        <Touchable style={s.externalRow} onPress={() => void external()}>
           <View style={s.externalIcon}>
             <Ionicons name="share-outline" size={18} color={colors.text} />
           </View>
           <Text style={s.externalText}>Share externally…</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.muted} />
-        </Pressable>
+        </Touchable>
       </View>
     </Modal>
   );

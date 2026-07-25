@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { REPORT_REASONS, submitReport } from "@/lib/feed";
@@ -86,9 +87,9 @@ export function ReportSheet({
                 {subjectLabel ? `About ${subjectLabel}` : "Help us keep the network safe"}
               </Text>
             </View>
-            <Pressable onPress={resetAndClose} hitSlop={10} style={styles.close}>
+            <Touchable onPress={resetAndClose} hitSlop={10} style={styles.close}>
               <Ionicons name="close" size={20} color={colors.muted} />
-            </Pressable>
+            </Touchable>
           </View>
 
           <ScrollView contentInsetAdjustmentBehavior="automatic" showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
@@ -96,7 +97,7 @@ export function ReportSheet({
             {REPORT_REASONS.map((r) => {
               const on = reason === r.id;
               return (
-                <Pressable
+                <Touchable
                   key={r.id}
                   onPress={() => setReason(r.id)}
                   style={[styles.reason, on && styles.reasonOn]}
@@ -108,7 +109,7 @@ export function ReportSheet({
                     <Text style={[styles.reasonLabel, on && { color: colors.blue }]}>{r.label}</Text>
                     <Text style={styles.reasonHint}>{r.hint}</Text>
                   </View>
-                </Pressable>
+                </Touchable>
               );
             })}
 
@@ -124,7 +125,7 @@ export function ReportSheet({
             {error ? <Text style={styles.error}>{error}</Text> : null}
           </ScrollView>
 
-          <Pressable
+          <Touchable
             onPress={() => void submit()}
             disabled={saving || !reason}
             style={[styles.submit, (!reason || saving) && styles.submitOff]}
@@ -134,7 +135,7 @@ export function ReportSheet({
             ) : (
               <Text style={styles.submitText}>Submit report</Text>
             )}
-          </Pressable>
+          </Touchable>
         </View>
       </View>
     </Modal>

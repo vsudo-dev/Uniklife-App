@@ -11,6 +11,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import * as ImageManipulator from "expo-image-manipulator";
@@ -256,11 +257,11 @@ export function MediaEditor({ visible, uri, onClose, onDone }: Props) {
 
         {/* Header */}
         <View style={styles.header}>
-          <Pressable onPress={onClose} style={styles.headerBtn} hitSlop={10}>
+          <Touchable onPress={onClose} style={styles.headerBtn} hitSlop={10}>
             <Ionicons name="close" size={22} color="#F8FAFC" />
-          </Pressable>
+          </Touchable>
           <Text style={styles.headerTitle}>Edit photo</Text>
-          <Pressable
+          <Touchable
             onPress={() => void handleDone()}
             disabled={busy}
             style={[styles.doneBtn, busy && { opacity: 0.6 }]}
@@ -270,7 +271,7 @@ export function MediaEditor({ visible, uri, onClose, onDone }: Props) {
             ) : (
               <Text style={styles.doneText}>Done</Text>
             )}
-          </Pressable>
+          </Touchable>
         </View>
 
         {/* Stage */}
@@ -324,10 +325,10 @@ export function MediaEditor({ visible, uri, onClose, onDone }: Props) {
           {tabs.map((t) => {
             const on = tab === t.id;
             return (
-              <Pressable key={t.id} onPress={() => setTab(t.id)} style={[styles.tab, on && styles.tabOn]}>
+              <Touchable key={t.id} onPress={() => setTab(t.id)} style={[styles.tab, on && styles.tabOn]}>
                 <Ionicons name={t.icon} size={18} color={on ? "#fff" : "#94A3B8"} />
                 <Text style={[styles.tabText, on && styles.tabTextOn]}>{t.label}</Text>
-              </Pressable>
+              </Touchable>
             );
           })}
         </View>
@@ -339,7 +340,7 @@ export function MediaEditor({ visible, uri, onClose, onDone }: Props) {
               {CROP_ASPECTS.map((a) => {
                 const on = aspect === a.id;
                 return (
-                  <Pressable
+                  <Touchable
                     key={a.id}
                     onPress={() => {
                       setAspect(a.id);
@@ -348,7 +349,7 @@ export function MediaEditor({ visible, uri, onClose, onDone }: Props) {
                     style={[styles.chip, on && styles.chipOn]}
                   >
                     <Text style={[styles.chipText, on && styles.chipTextOn]}>{a.label}</Text>
-                  </Pressable>
+                  </Touchable>
                 );
               })}
             </ScrollView>
@@ -361,21 +362,21 @@ export function MediaEditor({ visible, uri, onClose, onDone }: Props) {
                 <Ionicons name="remove" size={18} color="#94A3B8" />
                 <View style={styles.sliderTrack}>
                   {[1, 1.5, 2, 2.5, 3].map((v) => (
-                    <Pressable
+                    <Touchable
                       key={v}
                       onPress={() => setZoom(v)}
                       style={[styles.zoomDot, zoomLevel === v && styles.zoomDotOn]}
                     >
                       <Text style={styles.zoomDotText}>{v}×</Text>
-                    </Pressable>
+                    </Touchable>
                   ))}
                 </View>
                 <Ionicons name="add" size={18} color="#94A3B8" />
               </View>
-              <Pressable onPress={resetTransform} style={styles.resetBtn}>
+              <Touchable onPress={resetTransform} style={styles.resetBtn}>
                 <Ionicons name="refresh-outline" size={16} color="#E2E8F0" />
                 <Text style={styles.resetText}>Reset</Text>
-              </Pressable>
+              </Touchable>
             </View>
           )}
 
@@ -384,13 +385,13 @@ export function MediaEditor({ visible, uri, onClose, onDone }: Props) {
               {MEDIA_FILTERS.map((f) => {
                 const on = filter === f.id;
                 return (
-                  <Pressable key={f.id} onPress={() => setFilter(f.id)} style={styles.filterItem}>
+                  <Touchable key={f.id} onPress={() => setFilter(f.id)} style={styles.filterItem}>
                     <View style={[styles.filterThumb, on && styles.filterThumbOn]}>
                       <Image source={{ uri }} style={styles.filterImg} contentFit="cover" />
                       <FilterOverlay filterId={f.id} />
                     </View>
                     <Text style={[styles.filterLabel, on && styles.filterLabelOn]}>{f.label}</Text>
-                  </Pressable>
+                  </Touchable>
                 );
               })}
             </ScrollView>
@@ -401,7 +402,7 @@ export function MediaEditor({ visible, uri, onClose, onDone }: Props) {
               {FRAME_STYLES.map((f) => {
                 const on = frame === f.id;
                 return (
-                  <Pressable key={f.id} onPress={() => setFrame(f.id)} style={styles.filterItem}>
+                  <Touchable key={f.id} onPress={() => setFrame(f.id)} style={styles.filterItem}>
                     <View
                       style={[
                         styles.styleThumb,
@@ -425,7 +426,7 @@ export function MediaEditor({ visible, uri, onClose, onDone }: Props) {
                       />
                     </View>
                     <Text style={[styles.filterLabel, on && styles.filterLabelOn]}>{f.label}</Text>
-                  </Pressable>
+                  </Touchable>
                 );
               })}
             </ScrollView>

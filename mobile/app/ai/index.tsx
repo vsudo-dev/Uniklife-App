@@ -15,6 +15,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import Animated, {
   Easing,
   FadeIn,
@@ -261,7 +262,7 @@ export default function UnikAiScreen() {
                   onSubmitEditing={() => void send(input)}
                   returnKeyType="send"
                 />
-                <Pressable
+                <Touchable
                   onPress={() => void send(input)}
                   disabled={!input.trim() || thinking}
                   style={[
@@ -270,7 +271,7 @@ export default function UnikAiScreen() {
                   ]}
                 >
                   <Ionicons name="send" size={16} color="#fff" />
-                </Pressable>
+                </Touchable>
               </View>
 
               <ScrollView
@@ -279,7 +280,7 @@ export default function UnikAiScreen() {
                 contentContainerStyle={s.starterRow}
               >
                 {AI_STARTERS.map((p) => (
-                  <Pressable
+                  <Touchable
                     key={p}
                     onPress={() => void send(p)}
                     style={s.starterChip}
@@ -287,7 +288,7 @@ export default function UnikAiScreen() {
                     <Text style={s.starterText} numberOfLines={1}>
                       {p}
                     </Text>
-                  </Pressable>
+                  </Touchable>
                 ))}
               </ScrollView>
             </LinearGradient>
@@ -306,12 +307,11 @@ export default function UnikAiScreen() {
                         .damping(16)}
                       style={s.moduleHalf}
                     >
-                      <Pressable
+                      <Touchable
                         onPress={() => onModule(m)}
-                        style={({ pressed }) => [
-                          s.moduleCard,
-                          pressed && { opacity: 0.9 },
-                        ]}
+                        scaleTo={0.97}
+                        accessibilityLabel={m.title}
+                        style={s.moduleCard}
                       >
                         <View
                           style={[s.moduleIcon, { backgroundColor: ac.bg }]}
@@ -338,7 +338,7 @@ export default function UnikAiScreen() {
                             color={ac.fg}
                           />
                         </View>
-                      </Pressable>
+                      </Touchable>
                     </Animated.View>
                   );
                 })}
@@ -356,7 +356,7 @@ export default function UnikAiScreen() {
                 {AI_AGENTS.map((a) => {
                   const ac = accentOf(a.accent);
                   return (
-                    <Pressable
+                    <Touchable
                       key={a.id}
                       onPress={() => onAgent(a)}
                       style={s.agentCard}
@@ -381,7 +381,7 @@ export default function UnikAiScreen() {
                       <Text style={[s.agentRun, { color: colors.ai }]}>
                         Run agent →
                       </Text>
-                    </Pressable>
+                    </Touchable>
                   );
                 })}
               </ScrollView>
@@ -463,15 +463,15 @@ export default function UnikAiScreen() {
                       )}
                     </View>
                     <View style={s.aiActions}>
-                      <Pressable onPress={() => void copyMessage(item)} style={s.aiActionBtn} hitSlop={6}>
+                      <Touchable onPress={() => void copyMessage(item)} style={s.aiActionBtn} hitSlop={6}>
                         <Ionicons name="copy-outline" size={13} color={colors.muted} />
                         <Text style={s.aiActionText}>Copy</Text>
-                      </Pressable>
+                      </Touchable>
                       {index === messages.length - 1 && !thinking ? (
-                        <Pressable onPress={() => void regenerate()} style={s.aiActionBtn} hitSlop={6}>
+                        <Touchable onPress={() => void regenerate()} style={s.aiActionBtn} hitSlop={6}>
                           <Ionicons name="refresh" size={13} color={colors.muted} />
                           <Text style={s.aiActionText}>Regenerate</Text>
-                        </Pressable>
+                        </Touchable>
                       ) : null}
                     </View>
                   </Animated.View>
@@ -497,7 +497,7 @@ export default function UnikAiScreen() {
                   maxLength={2000}
                   onSubmitEditing={() => void send(input)}
                 />
-                <Pressable
+                <Touchable
                   onPress={() => void send(input)}
                   disabled={!input.trim() || thinking}
                   style={[
@@ -510,10 +510,10 @@ export default function UnikAiScreen() {
                   ) : (
                     <Ionicons name="send" size={16} color="#fff" />
                   )}
-                </Pressable>
+                </Touchable>
               </View>
               {!myId ? (
-                <Pressable
+                <Touchable
                   onPress={() => {
                     toastInfo("Sign in", "Sign in for personalised AI answers.");
                     router.push("/(auth)/login" as never);
@@ -523,7 +523,7 @@ export default function UnikAiScreen() {
                   <Text style={s.signInHintText}>
                     Sign in for personalised answers →
                   </Text>
-                </Pressable>
+                </Touchable>
               ) : null}
             </View>
           </>

@@ -21,6 +21,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import { Link, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -301,14 +302,14 @@ export default function Signup() {
       {/* ── Header: back · progress · skip all ── */}
       {step < FINISH ? (
         <View style={s.header}>
-          <Pressable onPress={back} hitSlop={12} style={s.iconBtn} accessibilityLabel="Back">
+          <Touchable onPress={back} hitSlop={12} style={s.iconBtn} accessibilityLabel="Back">
             <Ionicons name="chevron-back" size={22} color={colors.text} />
-          </Pressable>
+          </Touchable>
           <Progress value={step / (FINISH - 1)} />
           {isPersonalize ? (
-            <Pressable onPress={skipAll} hitSlop={12} style={s.skipAll}>
+            <Touchable onPress={skipAll} hitSlop={12} style={s.skipAll}>
               <Text style={s.skipAllText}>Skip all</Text>
-            </Pressable>
+            </Touchable>
           ) : (
             <View style={s.iconBtn} />
           )}
@@ -341,9 +342,9 @@ export default function Signup() {
             disabled={!footer.canGo}
             onPress={() => footer.go()}
           />
-          <Pressable onPress={next} hitSlop={8} style={s.skipStep}>
+          <Touchable onPress={next} hitSlop={8} style={s.skipStep}>
             <Text style={s.skipStepText}>Skip this step</Text>
-          </Pressable>
+          </Touchable>
         </Animated.View>
       ) : null}
     </View>
@@ -506,14 +507,14 @@ export default function Signup() {
               />
             )}
             <View style={s.verifyActions}>
-              <Pressable onPress={() => void resend()} disabled={resendIn > 0}>
+              <Touchable onPress={() => void resend()} disabled={resendIn > 0}>
                 <Text style={[s.verifyLink, resendIn > 0 && { color: colors.muted3 }]}>
                   {resendIn > 0 ? `Resend code in ${resendIn}s` : "Resend code"}
                 </Text>
-              </Pressable>
-              <Pressable onPress={back}>
+              </Touchable>
+              <Touchable onPress={back}>
                 <Text style={s.verifyLink}>Change email</Text>
-              </Pressable>
+              </Touchable>
             </View>
           </View>
         );
@@ -749,7 +750,7 @@ function OtpRow({ value, onChange }: { value: string; onChange: (v: string) => v
   const s = useStyles();
   const ref = useRef<TextInput>(null);
   return (
-    <Pressable style={s.otpRow} onPress={() => ref.current?.focus()}>
+    <Touchable style={s.otpRow} onPress={() => ref.current?.focus()}>
       {[0, 1, 2, 3, 4, 5].map((i) => {
         const char = value[i] ?? "";
         const active = i === value.length;
@@ -770,7 +771,7 @@ function OtpRow({ value, onChange }: { value: string; onChange: (v: string) => v
         autoFocus
         style={s.otpHidden}
       />
-    </Pressable>
+    </Touchable>
   );
 }
 

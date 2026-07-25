@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import { Link, router } from "expo-router";
 import { AuthActionButton } from "@/components/auth-action-button";
@@ -107,11 +108,14 @@ export default function Login() {
         onSubmitEditing={() => void login()}
       />
       <View style={styles.row}>
-        <Pressable
+        <Touchable
           onPress={() => setRemember((value) => !value)}
           style={styles.remember}
           accessibilityRole="checkbox"
-          accessibilityState={{ checked: remember }}
+          checked={remember}
+          haptics="selection"
+          scaleTo={0.97}
+          accessibilityLabel="Remember me"
         >
           <Ionicons
             name={remember ? "checkmark-circle" : "ellipse-outline"}
@@ -119,7 +123,7 @@ export default function Login() {
             color={remember ? colors.blue : colors.muted}
           />
           <Text style={[styles.rememberText, { color: colors.muted }]}>Remember email</Text>
-        </Pressable>
+        </Touchable>
         <Link href="/(auth)/forgot" style={[styles.forgot, { color: colors.blue }]}>
           Forgot password?
         </Link>

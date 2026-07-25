@@ -16,6 +16,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
@@ -169,9 +170,9 @@ export default function ProductDetailScreen() {
         <View style={[s.centered, { paddingTop: H }]}>
           <Ionicons name="cube-outline" size={40} color={colors.muted} />
           <Text style={s.emptyTitle}>Product not found</Text>
-          <Pressable onPress={() => router.back()} style={[s.primaryBtn, { backgroundColor: market }]}>
+          <Touchable onPress={() => router.back()} style={[s.primaryBtn, { backgroundColor: market }]}>
             <Text style={s.primaryBtnText}>Go back</Text>
-          </Pressable>
+          </Touchable>
         </View>
         <GlassHeader title="Product" icon={Shop} tint="amber" />
       </View>
@@ -191,7 +192,7 @@ export default function ProductDetailScreen() {
         contentContainerStyle={{ paddingTop: H, paddingBottom: 120 + insets.bottom }}
       >
         {/* Gallery */}
-        <Pressable
+        <Touchable
           style={s.stage}
           onPress={() => imageUrls.length > 0 && setViewerOpen(true)}
           disabled={imageUrls.length === 0}
@@ -220,7 +221,7 @@ export default function ProductDetailScreen() {
               </Text>
             </View>
           ) : null}
-        </Pressable>
+        </Touchable>
 
         {imageUrls.length > 1 ? (
           <FlatList
@@ -230,12 +231,12 @@ export default function ProductDetailScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={s.thumbRow}
             renderItem={({ item, index }) => (
-              <Pressable
+              <Touchable
                 onPress={() => setActiveMedia(index)}
                 style={[s.thumb, index === activeMedia && { borderColor: market, borderWidth: 2 }]}
               >
                 <Image source={{ uri: item }} style={StyleSheet.absoluteFill} contentFit="cover" />
-              </Pressable>
+              </Touchable>
             )}
           />
         ) : null}
@@ -290,30 +291,30 @@ export default function ProductDetailScreen() {
 
           <View style={s.ctaCol}>
             {isOwn ? (
-              <Pressable style={[s.primaryCta, { backgroundColor: market }]} onPress={visitBusiness}>
+              <Touchable style={[s.primaryCta, { backgroundColor: market }]} onPress={visitBusiness}>
                 <Ionicons name="briefcase-outline" size={17} color="#fff" />
                 <Text style={s.primaryCtaText}>Manage in business</Text>
-              </Pressable>
+              </Touchable>
             ) : (
-              <Pressable style={[s.primaryCta, { backgroundColor: market }]} onPress={() => setEnquiryOpen(true)}>
+              <Touchable style={[s.primaryCta, { backgroundColor: market }]} onPress={() => setEnquiryOpen(true)}>
                 <Ionicons name="document-text-outline" size={17} color="#fff" />
                 <Text style={s.primaryCtaText}>Request quote</Text>
-              </Pressable>
+              </Touchable>
             )}
             <View style={s.ctaSplit}>
-              <Pressable style={s.softCta} onPress={() => void messageSeller()} disabled={chatBusy}>
+              <Touchable style={s.softCta} onPress={() => void messageSeller()} disabled={chatBusy}>
                 <Ionicons name="chatbubble-outline" size={16} color={colors.text} />
                 <Text style={s.softCtaText}>{chatBusy ? "Opening…" : "Chat"}</Text>
-              </Pressable>
-              <Pressable style={s.softCta} onPress={visitBusiness}>
+              </Touchable>
+              <Touchable style={s.softCta} onPress={visitBusiness}>
                 <Ionicons name="storefront-outline" size={16} color={colors.text} />
                 <Text style={s.softCtaText}>Business</Text>
-              </Pressable>
+              </Touchable>
             </View>
           </View>
 
           {/* Seller strip */}
-          <Pressable style={s.sellerStrip} onPress={visitBusiness}>
+          <Touchable style={s.sellerStrip} onPress={visitBusiness}>
             <Avatar name={product.seller} uri={product.sellerLogoUrl} size={40} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <View style={s.sellerNameRow}>
@@ -329,7 +330,7 @@ export default function ProductDetailScreen() {
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-          </Pressable>
+          </Touchable>
         </View>
 
         {/* Specifications */}
@@ -375,16 +376,16 @@ export default function ProductDetailScreen() {
             </View>
           </View>
           <View style={s.sellerActions}>
-            <Pressable style={s.outlineBtn} onPress={visitBusiness}>
+            <Touchable style={s.outlineBtn} onPress={visitBusiness}>
               <Text style={s.outlineBtnText}>Visit business</Text>
-            </Pressable>
-            <Pressable
+            </Touchable>
+            <Touchable
               style={[s.filledBtn, { backgroundColor: colors.blue }]}
               onPress={() => void messageSeller()}
               disabled={chatBusy}
             >
               <Text style={s.filledBtnText}>Message seller</Text>
-            </Pressable>
+            </Touchable>
           </View>
         </View>
 
@@ -413,9 +414,9 @@ export default function ProductDetailScreen() {
                 <Text style={s.panelTitle}>Related products</Text>
                 <Text style={s.relatedSub}>More from similar suppliers</Text>
               </View>
-              <Pressable onPress={() => router.push("/marketplace" as never)} hitSlop={8}>
+              <Touchable onPress={() => router.push("/marketplace" as never)} hitSlop={8}>
                 <Text style={[s.browseAll, { color: market }]}>Browse all</Text>
-              </Pressable>
+              </Touchable>
             </View>
             <FlatList
               data={related}
@@ -456,9 +457,9 @@ export default function ProductDetailScreen() {
               {metaLine || `by ${product.seller}`}
             </Text>
           </View>
-          <Pressable style={[s.stickyCta, { backgroundColor: market }]} onPress={() => setEnquiryOpen(true)}>
+          <Touchable style={[s.stickyCta, { backgroundColor: market }]} onPress={() => setEnquiryOpen(true)}>
             <Text style={s.stickyCtaText}>Request quote</Text>
-          </Pressable>
+          </Touchable>
         </View>
       ) : null}
 
@@ -495,7 +496,7 @@ function RelatedCard({
   const { colors } = useTheme();
   const s = useStyles();
   return (
-    <Pressable style={s.relCard} onPress={onPress}>
+    <Touchable style={s.relCard} onPress={onPress}>
       <View style={s.relHero}>
         {product.imageUrl ? (
           <Image source={{ uri: product.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
@@ -517,7 +518,7 @@ function RelatedCard({
           {product.seller}
         </Text>
       </View>
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -561,13 +562,13 @@ function GalleryViewer({
             </View>
           )}
         />
-        <Pressable
+        <Touchable
           onPress={onClose}
           style={[viewerStyles.close, { top: insets.top + 8 }]}
           hitSlop={10}
         >
           <Ionicons name="close" size={26} color="#fff" />
-        </Pressable>
+        </Touchable>
         <View style={[viewerStyles.counter, { bottom: insets.bottom + 16 }]}>
           <Text style={viewerStyles.counterText}>
             {Math.min(index + 1, images.length)} / {images.length}

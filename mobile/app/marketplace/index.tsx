@@ -15,6 +15,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
@@ -211,7 +212,7 @@ export default function MarketplaceScreen() {
           {TABS.map((t) => {
             const on = tab === t.id;
             return (
-              <Pressable
+              <Touchable
                 key={t.id}
                 onPress={() => setTab(t.id)}
                 style={[s.tab, on && { backgroundColor: market }]}
@@ -222,7 +223,7 @@ export default function MarketplaceScreen() {
                   color={on ? "#fff" : colors.muted}
                 />
                 <Text style={[s.tabText, on && s.tabTextOn]}>{t.label}</Text>
-              </Pressable>
+              </Touchable>
             );
           })}
         </View>
@@ -246,9 +247,9 @@ export default function MarketplaceScreen() {
               returnKeyType="search"
             />
             {query ? (
-              <Pressable onPress={() => setQuery("")} hitSlop={8}>
+              <Touchable onPress={() => setQuery("")} hitSlop={8}>
                 <Ionicons name="close-circle" size={16} color={colors.muted3} />
-              </Pressable>
+              </Touchable>
             ) : null}
           </View>
 
@@ -262,7 +263,7 @@ export default function MarketplaceScreen() {
                 const active =
                   tab === "products" ? productFilter === f : supplierFilter === f;
                 return (
-                  <Pressable
+                  <Touchable
                     key={f}
                     onPress={() =>
                       tab === "products"
@@ -275,14 +276,14 @@ export default function MarketplaceScreen() {
                     ]}
                   >
                     <Text style={[s.filterText, active && s.filterTextOn]}>{f}</Text>
-                  </Pressable>
+                  </Touchable>
                 );
               })}
               {hasFilters ? (
-                <Pressable onPress={clearFilters} style={s.clearBtn}>
+                <Touchable onPress={clearFilters} style={s.clearBtn}>
                   <Ionicons name="close" size={12} color={colors.muted} />
                   <Text style={s.clearText}>Clear</Text>
-                </Pressable>
+                </Touchable>
               ) : null}
             </ScrollView>
           )}
@@ -381,7 +382,7 @@ export default function MarketplaceScreen() {
                   Post one requirement — verified suppliers respond with quotes.
                 </Text>
               </View>
-              <Pressable
+              <Touchable
                 style={[s.rfqBannerCta, { backgroundColor: market }]}
                 onPress={() =>
                   router.navigate({
@@ -391,7 +392,7 @@ export default function MarketplaceScreen() {
                 }
               >
                 <Text style={s.rfqBannerCtaText}>Post RFQ</Text>
-              </Pressable>
+              </Touchable>
             </View>
 
             {shownRfqs.length === 0 ? (
@@ -515,7 +516,7 @@ function ProductCard({
   const hasRating = product.rating > 0;
 
   return (
-    <Pressable style={s.productCard} onPress={onOpen}>
+    <Touchable style={s.productCard} onPress={onOpen}>
       <View style={s.productHero}>
         {product.imageUrl ? (
           <Image
@@ -575,18 +576,18 @@ function ProductCard({
           {product.city ? ` · ${product.city}` : ""}
         </Text>
         <View style={s.cardActions}>
-          <Pressable
+          <Touchable
             onPress={onQuote}
             style={[s.ctaPrimary, { backgroundColor: colors.market }]}
           >
             <Text style={s.ctaPrimaryText}>Get quote</Text>
-          </Pressable>
-          <Pressable onPress={onChat} style={s.ctaSoft}>
+          </Touchable>
+          <Touchable onPress={onChat} style={s.ctaSoft}>
             <Text style={s.ctaSoftText}>Chat</Text>
-          </Pressable>
+          </Touchable>
         </View>
       </View>
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -604,7 +605,7 @@ function SupplierCard({
   const hasRating = business.rating > 0 || business.reviews > 0;
 
   return (
-    <Pressable style={s.supplierCard} onPress={onOpen}>
+    <Touchable style={s.supplierCard} onPress={onOpen}>
       <View style={s.supplierHead}>
         <Avatar name={business.name} uri={business.logoUrl} size={48} />
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -650,27 +651,27 @@ function SupplierCard({
         {business.blurb || "No description yet."}
       </Text>
       <View style={s.cardActions}>
-        <Pressable
+        <Touchable
           onPress={onEnquire}
           style={[s.ctaPrimary, { backgroundColor: colors.market, flex: 1 }]}
         >
           <Text style={s.ctaPrimaryText}>Request quote</Text>
-        </Pressable>
-        <Pressable onPress={onOpen} style={s.ctaSoft}>
+        </Touchable>
+        <Touchable onPress={onOpen} style={s.ctaSoft}>
           <Text style={s.ctaSoftText}>View</Text>
-        </Pressable>
+        </Touchable>
         {business.phone ? (
-          <Pressable
+          <Touchable
             onPress={() =>
               void Linking.openURL(`tel:${business.phone!.replace(/\s/g, "")}`)
             }
             style={s.ctaIcon}
           >
             <Ionicons name="call-outline" size={16} color={colors.blue} />
-          </Pressable>
+          </Touchable>
         ) : null}
       </View>
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -725,12 +726,12 @@ function RfqCard({
           ? "No quotes yet — be first"
           : `${rfq.quotes} quote${rfq.quotes === 1 ? "" : "s"} received`}
       </Text>
-      <Pressable
+      <Touchable
         onPress={onQuote}
         style={[s.ctaPrimary, { backgroundColor: colors.market, marginTop: 10 }]}
       >
         <Text style={s.ctaPrimaryText}>Send quote</Text>
-      </Pressable>
+      </Touchable>
     </View>
   );
 }
@@ -756,12 +757,12 @@ function Empty({
       <Text style={s.emptyTitle}>{title}</Text>
       <Text style={s.emptyCopy}>{copy}</Text>
       {action ? (
-        <Pressable
+        <Touchable
           onPress={action.onPress}
           style={[s.emptyCta, { backgroundColor: colors.market }]}
         >
           <Text style={s.ctaPrimaryText}>{action.label}</Text>
-        </Pressable>
+        </Touchable>
       ) : null}
     </View>
   );

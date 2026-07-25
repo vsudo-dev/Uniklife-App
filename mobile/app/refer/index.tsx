@@ -13,6 +13,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
@@ -163,12 +164,12 @@ export default function ReferScreen() {
           <Text style={s.emptyCopy}>
             Sign in to get your personal invite link and track referrals.
           </Text>
-          <Pressable
+          <Touchable
             style={s.primaryBtn}
             onPress={() => router.push("/(auth)/login" as never)}
           >
             <Text style={s.primaryBtnText}>Sign in</Text>
-          </Pressable>
+          </Touchable>
         </View>
         <GlassHeader title="Invite & Earn" icon={Gift} tint="pink" />
       </View>
@@ -240,13 +241,13 @@ export default function ReferScreen() {
                 Code · <Text style={{ color: colors.blue }}>{d.code}</Text>
               </Text>
             </View>
-            <Pressable style={s.copyBtn} onPress={() => void copyLink()}>
+            <Touchable style={s.copyBtn} onPress={() => void copyLink()}>
               <Ionicons
                 name={copied ? "checkmark" : "copy-outline"}
                 size={18}
                 color="#fff"
               />
-            </Pressable>
+            </Touchable>
           </View>
 
           <View style={s.shareRow}>
@@ -322,13 +323,13 @@ export default function ReferScreen() {
           ).map((t) => {
             const on = tab === t.id;
             return (
-              <Pressable
+              <Touchable
                 key={t.id}
                 onPress={() => setTab(t.id)}
                 style={[s.tab, on && s.tabOn]}
               >
                 <Text style={[s.tabText, on && s.tabTextOn]}>{t.label}</Text>
-              </Pressable>
+              </Touchable>
             );
           })}
         </ScrollView>
@@ -564,7 +565,7 @@ export default function ReferScreen() {
           </View>
         )}
 
-        <Pressable
+        <Touchable
           style={s.reputationLink}
           onPress={() => router.push("/leaderboard" as never)}
         >
@@ -573,7 +574,7 @@ export default function ReferScreen() {
             View business reputation leaderboard
           </Text>
           <Ionicons name="chevron-forward" size={16} color={colors.muted} />
-        </Pressable>
+        </Touchable>
       </Animated.ScrollView>
 
       <GlassHeader
@@ -646,10 +647,10 @@ function ShareBtn({
   const { colors } = useTheme();
   const s = useStyles();
   return (
-    <Pressable style={s.shareBtn} onPress={onPress}>
+    <Touchable style={s.shareBtn} onPress={onPress}>
       <Ionicons name={icon} size={18} color={colors.events} />
       <Text style={s.shareBtnText}>{label}</Text>
-    </Pressable>
+    </Touchable>
   );
 }
 

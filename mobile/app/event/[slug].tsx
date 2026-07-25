@@ -43,6 +43,7 @@ import {
 import { PhotoField } from "@/components/photo-field";
 import { ensureDmConversation } from "@/lib/chat";
 import { useSession } from "@/providers/session-provider";
+import { Touchable } from "@/components/ui/press";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { confirm, toastError, toastInfo, toastSuccess } from "@/lib/feedback";
@@ -263,9 +264,9 @@ export default function EventDetailScreen() {
         <View style={[s.centered, s.fill, { paddingTop: H }]}>
           <Ionicons name="calendar-outline" size={40} color={colors.muted} />
           <Text style={s.emptyTitle}>Event not found</Text>
-          <Pressable onPress={() => router.back()} style={s.primaryBtn}>
+          <Touchable onPress={() => router.back()} style={s.primaryBtn}>
             <Text style={s.primaryBtnText}>Go back</Text>
-          </Pressable>
+          </Touchable>
         </View>
         <GlassHeader title="Event" icon={CalendarDays} tint="emerald" />
       </View>
@@ -425,7 +426,7 @@ export default function EventDetailScreen() {
         {!suspended ? (
           <View style={s.actionsWrap}>
             <View style={s.rsvpRow}>
-              <Pressable
+              <Touchable
                 style={[s.rsvpPrimary, myRsvp === "going" && s.rsvpPrimaryOn]}
                 onPress={() => void rsvp("going")}
                 disabled={busy}
@@ -438,8 +439,8 @@ export default function EventDetailScreen() {
                 <Text style={s.rsvpPrimaryText}>
                   {busy ? "Saving…" : myRsvp === "going" ? "Going" : free ? "RSVP free" : "I’m going"}
                 </Text>
-              </Pressable>
-              <Pressable
+              </Touchable>
+              <Touchable
                 style={[s.rsvpSecondary, myRsvp === "interested" && s.rsvpSecondaryOn]}
                 onPress={() => void rsvp("interested")}
                 disabled={busy}
@@ -457,7 +458,7 @@ export default function EventDetailScreen() {
                 >
                   Interested
                 </Text>
-              </Pressable>
+              </Touchable>
             </View>
 
             {/* Secondary actions */}
@@ -469,10 +470,10 @@ export default function EventDetailScreen() {
 
             {/* Host tools */}
             {isHost ? (
-              <Pressable style={s.deleteBtn} onPress={() => void onDelete()} disabled={busy}>
+              <Touchable style={s.deleteBtn} onPress={() => void onDelete()} disabled={busy}>
                 <Ionicons name="trash-outline" size={16} color="#DC2626" />
                 <Text style={s.deleteText}>Delete event</Text>
-              </Pressable>
+              </Touchable>
             ) : null}
           </View>
         ) : null}
@@ -480,13 +481,13 @@ export default function EventDetailScreen() {
         {/* Tabs */}
         <View style={s.tabs}>
           {tabs.map((t) => (
-            <Pressable
+            <Touchable
               key={t.id}
               onPress={() => setTab(t.id)}
               style={[s.tab, tab === t.id && s.tabOn]}
             >
               <Text style={[s.tabText, tab === t.id && s.tabTextOn]}>{t.label}</Text>
-            </Pressable>
+            </Touchable>
           ))}
         </View>
 
@@ -585,7 +586,7 @@ export default function EventDetailScreen() {
               {formatEventWhen(event)}
             </Text>
           </View>
-          <Pressable
+          <Touchable
             style={[s.stickyCta, myRsvp === "going" && s.stickyCtaOn]}
             onPress={() => void rsvp("going")}
             disabled={busy}
@@ -593,7 +594,7 @@ export default function EventDetailScreen() {
             <Text style={s.stickyCtaText}>
               {myRsvp === "going" ? "You’re going" : "RSVP"}
             </Text>
-          </Pressable>
+          </Touchable>
         </View>
       ) : null}
     </View>
@@ -781,7 +782,7 @@ function OrgBlock({
       ) : (
         <View style={{ marginTop: 10, gap: 8 }}>
           {rows.map((p, i) => (
-            <Pressable
+            <Touchable
               key={`${p.name}-${i}`}
               style={s.orgRow}
               onPress={() => p.website && void Linking.openURL(p.website)}
@@ -801,7 +802,7 @@ function OrgBlock({
                 </Text>
               </View>
               {p.website ? <Ionicons name="open-outline" size={16} color="#94A3B8" /> : null}
-            </Pressable>
+            </Touchable>
           ))}
         </View>
       )}
@@ -848,9 +849,9 @@ function Organizer({
             <Text style={s.hostMeta}>Event organizer · Unikbiz</Text>
           </View>
           {!isHost ? (
-            <Pressable style={s.messageBtn} onPress={onContact}>
+            <Touchable style={s.messageBtn} onPress={onContact}>
               <Ionicons name="chatbubble-outline" size={16} color={EVENTS.solid} />
-            </Pressable>
+            </Touchable>
           ) : null}
         </View>
       </View>
@@ -904,10 +905,10 @@ function QuickAction({
   const { colors } = useTheme();
   const s = useStyles();
   return (
-    <Pressable style={s.quickAction} onPress={onPress}>
+    <Touchable style={s.quickAction} onPress={onPress}>
       <Ionicons name={icon} size={17} color={colors.text} />
       <Text style={s.quickActionText}>{label}</Text>
-    </Pressable>
+    </Touchable>
   );
 }
 

@@ -15,6 +15,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -158,9 +159,9 @@ export default function BusinessWorkspace() {
           <Text style={s.emptyCopy}>
             You may not be a member of this business, or it was removed.
           </Text>
-          <Pressable style={s.primaryBtn} onPress={() => router.replace("/businesses" as never)}>
+          <Touchable style={s.primaryBtn} onPress={() => router.replace("/businesses" as never)}>
             <Text style={s.primaryBtnText}>All businesses</Text>
-          </Pressable>
+          </Touchable>
         </View>
         <GlassHeader title="Workspace" icon={Grid} tint="indigo" />
       </View>
@@ -274,7 +275,7 @@ export default function BusinessWorkspace() {
           const active = d.id !== "more" && tab === d.id;
           const badge = d.id === "enquiries" && newEnquiries > 0 ? newEnquiries : 0;
           return (
-            <Pressable
+            <Touchable
               key={d.id}
               style={s.dockItem}
               onPress={() => {
@@ -295,7 +296,7 @@ export default function BusinessWorkspace() {
                 ) : null}
               </View>
               <Text style={[s.dockLabel, active && { color: colors.blue }]}>{d.label}</Text>
-            </Pressable>
+            </Touchable>
           );
         })}
       </View>
@@ -364,7 +365,7 @@ export default function BusinessWorkspace() {
               },
             },
           ].map((item) => (
-            <Pressable
+            <Touchable
               key={item.label}
               style={s.moreRow}
               onPress={item.onPress}
@@ -372,7 +373,7 @@ export default function BusinessWorkspace() {
               <Ionicons name={item.icon} size={18} color={colors.blue} />
               <Text style={s.moreRowText}>{item.label}</Text>
               <Ionicons name="chevron-forward" size={16} color={colors.muted3} />
-            </Pressable>
+            </Touchable>
           ))}
         </View>
       </Modal>
@@ -623,8 +624,8 @@ function Stat({
 }) {
   const s = useStyles();
   return (
-    <Pressable
-      style={({ pressed }) => [s.statCard, pressed && s.pressed]}
+    <Touchable
+      style={s.statCard}
       onPress={onPress}
       disabled={!onPress}
     >
@@ -634,7 +635,7 @@ function Stat({
       <Text style={s.statValue}>{value}</Text>
       <Text style={s.statLabel}>{label}</Text>
       {hint ? <Text style={s.statHint}>{hint}</Text> : null}
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -653,8 +654,8 @@ function Action({
 }) {
   const s = useStyles();
   return (
-    <Pressable
-      style={({ pressed }) => [s.actionCard, pressed && s.pressed]}
+    <Touchable
+      style={s.actionCard}
       onPress={onPress}
     >
       <View style={[s.actionIcon, { backgroundColor: accent + "18" }]}>
@@ -665,7 +666,7 @@ function Action({
         <Text style={s.actionSub}>{sub}</Text>
       </View>
       <Ionicons name="arrow-forward" size={14} color={accent} />
-    </Pressable>
+    </Touchable>
   );
 }
 
@@ -692,10 +693,10 @@ function CatalogPanel({
         <Text style={s.emptyCopy}>
           List your first product — buyers find you in Marketplace and request quotes.
         </Text>
-        <Pressable style={s.primaryBtn} onPress={onAdd}>
+        <Touchable style={s.primaryBtn} onPress={onAdd}>
           <Ionicons name="add" size={18} color="#fff" />
           <Text style={s.primaryBtnText}>Add product</Text>
-        </Pressable>
+        </Touchable>
       </Animated.View>
     );
   }
@@ -707,10 +708,10 @@ function CatalogPanel({
           <Text style={s.sectionEyebrow}>CATALOGUE</Text>
           <Text style={s.sectionLabel}>{products.length} listings</Text>
         </View>
-        <Pressable style={s.addChip} onPress={onAdd}>
+        <Touchable style={s.addChip} onPress={onAdd}>
           <Ionicons name="add" size={16} color="#fff" />
           <Text style={s.addChipText}>Add</Text>
-        </Pressable>
+        </Touchable>
       </View>
       {products.map((p, i) => (
         <Animated.View
@@ -837,13 +838,13 @@ function EnquiriesPanel({ enquiries }: { enquiries: BusinessEnquiry[] }) {
             {e.message || "No message"}
           </Text>
           {e.conversationId ? (
-            <Pressable
+            <Touchable
               style={s.replyBtn}
               onPress={() => router.push(`/chat/${e.conversationId}` as never)}
             >
               <Ionicons name="chatbubble" size={14} color="#fff" />
               <Text style={s.replyBtnText}>Open chat</Text>
-            </Pressable>
+            </Touchable>
           ) : null}
         </Animated.View>
       ))}
@@ -957,7 +958,7 @@ function EditPanel({
         <Switch value={gst} onValueChange={setGst} trackColor={{ true: colors.blue }} />
       </View>
 
-      <Pressable
+      <Touchable
         style={[s.primaryBtn, busy && { opacity: 0.6 }]}
         onPress={() => void save()}
         disabled={busy}
@@ -967,7 +968,7 @@ function EditPanel({
         ) : (
           <Text style={s.primaryBtnText}>Save changes</Text>
         )}
-      </Pressable>
+      </Touchable>
     </View>
   );
 }

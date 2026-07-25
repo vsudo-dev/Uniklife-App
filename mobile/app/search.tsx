@@ -13,6 +13,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, {
@@ -112,9 +113,9 @@ export default function SearchScreen() {
             autoCorrect={false}
           />
           {q.length > 0 ? (
-            <Pressable onPress={() => setQ("")} hitSlop={8}>
+            <Touchable onPress={() => setQ("")} hitSlop={8}>
               <Ionicons name="close-circle" size={18} color={colors.muted3} />
-            </Pressable>
+            </Touchable>
           ) : null}
         </View>
 
@@ -163,9 +164,9 @@ function HitRow({ hit, last }: { hit: SearchHit; last?: boolean }) {
   const { colors } = useTheme();
   const s = useStyles();
   return (
-    <Pressable
+    <Touchable
       onPress={() => router.push(hit.href as never)}
-      style={({ pressed }) => [s.row, !last && s.rowBorder, pressed && { opacity: 0.7 }]}
+      style={[s.row, !last && s.rowBorder]}
       accessibilityLabel={hit.title}
     >
       {hit.imageUrl ? (
@@ -190,7 +191,7 @@ function HitRow({ hit, last }: { hit: SearchHit; last?: boolean }) {
         ) : null}
       </View>
       <Ionicons name="chevron-forward" size={16} color={colors.muted3} />
-    </Pressable>
+    </Touchable>
   );
 }
 

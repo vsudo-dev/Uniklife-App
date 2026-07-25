@@ -13,6 +13,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -190,7 +191,7 @@ export default function Notifications() {
       ).map((f) => {
         const on = filter === f.id;
         return (
-          <Pressable
+          <Touchable
             key={f.id}
             onPress={() => setFilter(f.id)}
             style={[s.chip, on && s.chipOn]}
@@ -199,7 +200,7 @@ export default function Notifications() {
               {f.label}
               {f.id === "unread" && unread > 0 ? ` ${unread}` : ""}
             </Text>
-          </Pressable>
+          </Touchable>
         );
       })}
     </View>
@@ -255,7 +256,7 @@ export default function Notifications() {
             const ic = iconFor(n.type in ICON ? n.type : "system");
             const title = n.actor || TYPE_LABEL[n.type] || "Unikbiz";
             return (
-              <Pressable
+              <Touchable
                 style={[s.card, !n.read && s.cardUnread]}
                 onPress={() => void openNotice(n)}
               >
@@ -282,15 +283,15 @@ export default function Notifications() {
 
                 <View style={s.trailing}>
                   <Text style={s.time}>{n.time ? `${n.time} ago` : ""}</Text>
-                  <Pressable
+                  <Touchable
                     onPress={() => void removeNotice(n)}
                     hitSlop={10}
                     style={s.dismiss}
                   >
                     <Ionicons name="close" size={17} color={colors.muted3} />
-                  </Pressable>
+                  </Touchable>
                 </View>
-              </Pressable>
+              </Touchable>
             );
           }}
         />

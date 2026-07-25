@@ -13,6 +13,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sendQuote } from "@/lib/rfq";
@@ -117,9 +118,9 @@ export function QuoteSheet({
                 </Text>
               )}
             </View>
-            <Pressable onPress={handleClose} hitSlop={12} style={styles.close}>
+            <Touchable onPress={handleClose} hitSlop={12} style={styles.close}>
               <Ionicons name="close" size={22} color={colors.muted} />
-            </Pressable>
+            </Touchable>
           </View>
 
           <ScrollView contentInsetAdjustmentBehavior="automatic"
@@ -174,7 +175,7 @@ export function QuoteSheet({
               </Text>
             </View>
 
-            <Pressable
+            <Touchable
               onPress={() => void submit()}
               disabled={busy}
               style={[styles.submit, busy && { opacity: 0.6 }]}
@@ -184,7 +185,7 @@ export function QuoteSheet({
               ) : (
                 <Text style={styles.submitText}>Send quotation</Text>
               )}
-            </Pressable>
+            </Touchable>
           </ScrollView>
         </View>
       </KeyboardAvoidingView>

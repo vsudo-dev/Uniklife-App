@@ -12,6 +12,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -107,9 +108,9 @@ export function EnquirySheet({
                 {[productTitle, sellerName].filter(Boolean).join(" · ") || "Product enquiry"}
               </Text>
             </View>
-            <Pressable onPress={handleClose} hitSlop={12} style={styles.close}>
+            <Touchable onPress={handleClose} hitSlop={12} style={styles.close}>
               <Ionicons name="close" size={22} color={colors.muted} />
-            </Pressable>
+            </Touchable>
           </View>
 
           <View style={styles.form}>
@@ -131,7 +132,7 @@ export function EnquirySheet({
               multiline
               textAlignVertical="top"
             />
-            <Pressable
+            <Touchable
               onPress={() => void submit()}
               disabled={busy}
               style={[styles.submit, busy && { opacity: 0.6 }]}
@@ -141,7 +142,7 @@ export function EnquirySheet({
               ) : (
                 <Text style={styles.submitText}>Send enquiry</Text>
               )}
-            </Pressable>
+            </Touchable>
           </View>
         </View>
       </KeyboardAvoidingView>

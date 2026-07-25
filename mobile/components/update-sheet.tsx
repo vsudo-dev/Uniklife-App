@@ -7,6 +7,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { shadow } from "@/lib/shadow";
@@ -77,9 +78,9 @@ export function UpdateSheet({
             </Text>
           </View>
           {!busy ? (
-            <Pressable onPress={onClose} hitSlop={8}>
+            <Touchable onPress={onClose} hitSlop={8}>
               <Ionicons name="close" size={22} color={colors.muted} />
-            </Pressable>
+            </Touchable>
           ) : null}
         </View>
 
@@ -115,11 +116,11 @@ export function UpdateSheet({
           {!launched ? (
             <>
               {!release.mandatory ? (
-                <Pressable style={s.later} onPress={onClose} disabled={busy}>
+                <Touchable style={s.later} onPress={onClose} disabled={busy}>
                   <Text style={s.laterText}>Later</Text>
-                </Pressable>
+                </Touchable>
               ) : null}
-              <Pressable
+              <Touchable
                 style={[s.update, { backgroundColor: colors.blue }, busy && { opacity: 0.7 }]}
                 onPress={() => void update()}
                 disabled={busy}
@@ -132,12 +133,12 @@ export function UpdateSheet({
                     <Text style={s.updateText}>Update now</Text>
                   </>
                 )}
-              </Pressable>
+              </Touchable>
             </>
           ) : (
-            <Pressable style={[s.update, { backgroundColor: colors.blue }]} onPress={onClose}>
+            <Touchable style={[s.update, { backgroundColor: colors.blue }]} onPress={onClose}>
               <Text style={s.updateText}>Done</Text>
-            </Pressable>
+            </Touchable>
           )}
         </View>
 

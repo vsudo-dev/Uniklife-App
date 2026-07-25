@@ -9,6 +9,7 @@
 
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -56,9 +57,9 @@ function RailShell({
             <Text style={s.sub}>{sub}</Text>
           </View>
         </View>
-        <Pressable hitSlop={8} onPress={onSeeAll}>
+        <Touchable hitSlop={8} onPress={onSeeAll}>
           <Text style={s.seeAll}>See all</Text>
-        </Pressable>
+        </Touchable>
       </View>
       {children}
     </View>
@@ -97,7 +98,7 @@ export function SuppliersRail() {
     >
       <View style={s.grid}>
         {products.map((p) => (
-          <Pressable
+          <Touchable
             key={p.id}
             style={s.productCard}
             onPress={() => router.push(productPath(p) as never)}
@@ -123,7 +124,7 @@ export function SuppliersRail() {
                 {p.seller}
               </Text>
             </View>
-          </Pressable>
+          </Touchable>
         ))}
       </View>
     </RailShell>
@@ -189,7 +190,7 @@ export function PeopleRail() {
           const meta = [p.role, p.company, p.city].filter(Boolean).join(" · ");
           return (
             <View key={p.id} style={s.personRow}>
-              <Pressable
+              <Touchable
                 style={s.personLeft}
                 onPress={() =>
                   router.push(
@@ -213,8 +214,8 @@ export function PeopleRail() {
                     </Text>
                   ) : null}
                 </View>
-              </Pressable>
-              <Pressable
+              </Touchable>
+              <Touchable
                 onPress={() => void connect(p)}
                 disabled={state === "loading" || state === "requested"}
                 style={[
@@ -236,7 +237,7 @@ export function PeopleRail() {
                 >
                   {state === "requested" ? "Sent" : state === "loading" ? "…" : "Connect"}
                 </Text>
-              </Pressable>
+              </Touchable>
             </View>
           );
         })}

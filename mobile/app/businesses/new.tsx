@@ -12,6 +12,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Stack, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
@@ -129,7 +130,7 @@ export default function NewBusiness() {
           <Switch value={published} onValueChange={setPublished} trackColor={{ true: colors.blue }} />
         </View>
 
-        <Pressable
+        <Touchable
           onPress={() => void submit()}
           disabled={busy}
           style={[s.submit, busy && { opacity: 0.6 }]}
@@ -139,7 +140,7 @@ export default function NewBusiness() {
           ) : (
             <Text style={s.submitText}>Create & open workspace</Text>
           )}
-        </Pressable>
+        </Touchable>
       </Animated.ScrollView>
 
       <GlassHeader

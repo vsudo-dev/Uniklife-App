@@ -15,6 +15,7 @@ import {
   type TextStyle,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import {
   detectLang,
@@ -99,9 +100,9 @@ export function PostTranslate({
 
   return (
     <View>
-      <Pressable onLongPress={onLongPress}>
+      <Touchable onLongPress={onLongPress}>
         <Text style={textStyle}>{display}</Text>
-      </Pressable>
+      </Touchable>
 
       {showTranslated && translated ? (
         <View style={styles.byRow}>
@@ -122,7 +123,7 @@ export function PostTranslate({
       ) : null}
 
       {canTranslate ? (
-        <Pressable
+        <Touchable
           onPress={() => {
             if (showTranslated) {
               setShowTranslated(false);
@@ -132,7 +133,7 @@ export function PostTranslate({
           }}
           disabled={loading}
           hitSlop={6}
-          style={({ pressed }) => [styles.btn, pressed && { opacity: 0.6 }]}
+          style={styles.btn}
           accessibilityRole="button"
         >
           {loading ? (
@@ -160,7 +161,7 @@ export function PostTranslate({
               </Text>
             </>
           )}
-        </Pressable>
+        </Touchable>
       ) : null}
     </View>
   );
