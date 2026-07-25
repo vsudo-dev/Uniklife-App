@@ -1016,7 +1016,7 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: "rgba(16,185,129,0.08)",
     borderColor: "rgba(16,185,129,0.3)",
   },
-  cdLiveDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: "#10B981" },
+  cdLiveDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.green },
   cdLiveEyebrow: { fontSize: 10, fontWeight: "800", letterSpacing: 0.6, color: "#059669" },
   cdLiveText: { fontSize: 14, fontWeight: "900", color: colors.text, marginTop: 1 },
   cdMutedEyebrow: { fontSize: 10, fontWeight: "800", letterSpacing: 0.6, color: colors.muted },
@@ -1097,7 +1097,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 13,
     borderRadius: 14,
   },
-  rsvpPrimaryOn: { backgroundColor: "#0E7490" },
+  rsvpPrimaryOn: { backgroundColor: colors.events },
   rsvpPrimaryText: { color: "#fff", fontWeight: "800", fontSize: 14 },
   rsvpSecondary: {
     flex: 1,
@@ -1287,6 +1287,6 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 13,
     borderRadius: 14,
   },
-  stickyCtaOn: { backgroundColor: "#0E7490" },
+  stickyCtaOn: { backgroundColor: colors.events },
   stickyCtaText: { color: "#fff", fontWeight: "900", fontSize: 14 },
 }));

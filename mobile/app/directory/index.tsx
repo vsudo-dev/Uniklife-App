@@ -48,6 +48,7 @@ import {
   type RecType,
 } from "@/lib/directory-recs";
 import { isRealId } from "@/lib/rfq";
+import { alpha } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
@@ -1174,7 +1175,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   ownBadgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },
   cardCover: { height: 88, width: "100%", backgroundColor: colors.softBlue },
-  cardCoverFallback: { backgroundColor: "#DBEAFE" },
+  cardCoverFallback: { backgroundColor: colors.softBlue },
   cardBody: { padding: 12, gap: 8 },
   cardTop: { flexDirection: "row", gap: 10, alignItems: "center" },
   cardName: { color: colors.text, fontWeight: "800", fontSize: 15 },
@@ -1213,7 +1214,7 @@ const useStyles = createThemedStyles((colors) => ({
 
   /* ── Map ── */
   mapWrap: { flex: 1 },
-  map: { flex: 1, backgroundColor: "#E8EEF6" },
+  map: { flex: 1, backgroundColor: colors.card2 },
   mapSearchWrap: {
     marginHorizontal: 14,
     marginTop: 10,
@@ -1361,7 +1362,7 @@ const useStyles = createThemedStyles((colors) => ({
     marginTop: 12,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: "#7C3AED33",
+    borderColor: alpha(colors.ai, 0.2),
     backgroundColor: colors.surface,
     padding: 14,
   },
@@ -1419,7 +1420,7 @@ const useStyles = createThemedStyles((colors) => ({
   recBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   recBadgeText: { fontSize: 10.5, fontWeight: "800" },
   matchBadge: {
-    backgroundColor: "#DCFCE7",
+    backgroundColor: colors.softMint,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
@@ -1432,7 +1433,7 @@ const useStyles = createThemedStyles((colors) => ({
   whyText: { color: colors.muted, fontSize: 11.5, fontWeight: "700" },
   reasons: { marginTop: 8, backgroundColor: colors.bg, borderRadius: 12, padding: 12, gap: 8 },
   reasonRow: { flexDirection: "row", gap: 8, alignItems: "flex-start" },
-  reasonDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#7C3AED", marginTop: 6 },
+  reasonDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.ai, marginTop: 6 },
   reasonText: { flex: 1, color: colors.text, fontSize: 12, lineHeight: 17 },
   recActions: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14 },
   recAction: {

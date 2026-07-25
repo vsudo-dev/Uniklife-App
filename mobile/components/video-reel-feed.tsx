@@ -20,6 +20,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Avatar } from "@/components/avatar";
+import { onColor } from "@/lib/color";
 import { toastError, toastInfo, toastSuccess } from "@/lib/feedback";
 import { haptic } from "@/lib/haptics";
 import { useVideoAspect } from "@/lib/video-aspect";
@@ -28,7 +29,9 @@ import { isRealId } from "@/lib/rfq";
 import { profilePath, toggleSavedPost } from "@/lib/profiles";
 import { supabase } from "@/lib/supabase";
 import type { FeedPost, PostMedia, Profile, ReactionKind } from "@/lib/types";
+import { createThemedStyles } from "@/lib/themed-styles";
 import { useSession } from "@/providers/session-provider";
+import { useTheme } from "@/providers/theme-provider";
 
 /** Optional live reaction state, so a reel opened from a feed card stays in
  *  sync with that card's reaction (and writes back to it). */
@@ -423,6 +426,8 @@ function CommentsSheet({
   onAdded: (postId: string) => void;
 }) {
   const { session } = useSession();
+  const { colors } = useTheme();
+  const sheet = useSheetStyles();
   const [comments, setComments] = useState<CommentRow[]>([]);
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(false);
@@ -506,12 +511,12 @@ function CommentsSheet({
     <Modal visible={!!post} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView style={styles.sheetRoot} behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}>
         <Pressable style={styles.sheetBackdrop} onPress={onClose} />
-        <View style={styles.sheet}>
-          <View style={styles.sheetHandle} />
-          <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>Comments</Text>
-            <Pressable onPress={onClose} style={styles.sheetClose}>
-              <Ionicons name="close" size={20} color="#111" />
+        <View style={sheet.sheet}>
+          <View style={sheet.sheetHandle} />
+          <View style={sheet.sheetHeader}>
+            <Text style={sheet.sheetTitle}>Comments</Text>
+            <Pressable onPress={onClose} style={sheet.sheetClose}>
+              <Ionicons name="close" size={20} color={colors.text} />
             </Pressable>
           </View>
           {loading ? (
@@ -522,30 +527,30 @@ function CommentsSheet({
               keyExtractor={(item) => item.id}
               style={styles.commentList}
               contentContainerStyle={comments.length ? styles.commentListContent : styles.commentEmptyContent}
-              ListEmptyComponent={<Text style={styles.commentEmpty}>No comments yet. Start the conversation.</Text>}
+              ListEmptyComponent={<Text style={sheet.commentEmpty}>No comments yet. Start the conversation.</Text>}
               renderItem={({ item }) => (
                 <View style={styles.commentRow}>
                   <Avatar name={item.author.name} uri={item.author.avatar_url} size={36} />
-                  <View style={styles.commentBubble}>
-                    <Text style={styles.commentAuthor}>{item.author.name}</Text>
-                    <Text style={styles.commentText}>{item.text}</Text>
+                  <View style={sheet.commentBubble}>
+                    <Text style={sheet.commentAuthor}>{item.author.name}</Text>
+                    <Text style={sheet.commentText}>{item.text}</Text>
                   </View>
                 </View>
               )}
             />
           )}
-          <View style={styles.commentComposer}>
+          <View style={sheet.commentComposer}>
             <Avatar name={session?.user?.email || "You"} size={34} />
             <TextInput
               value={draft}
               onChangeText={setDraft}
               placeholder="Add a comment…"
-              placeholderTextColor="#8A8A90"
-              style={styles.commentInput}
+              placeholderTextColor={colors.muted}
+              style={sheet.commentInput}
               multiline
             />
-            <Pressable disabled={!draft.trim() || sending} onPress={() => void send()} style={[styles.commentSend, (!draft.trim() || sending) && { opacity: 0.4 }]}>
-              {sending ? <ActivityIndicator size="small" color="#fff" /> : <Ionicons name="arrow-up" size={18} color="#fff" />}
+            <Pressable disabled={!draft.trim() || sending} onPress={() => void send()} style={[sheet.commentSend, (!draft.trim() || sending) && { opacity: 0.4 }]}>
+              {sending ? <ActivityIndicator size="small" color={onColor(colors.blue)} /> : <Ionicons name="arrow-up" size={18} color={onColor(colors.blue)} />}
             </Pressable>
           </View>
         </View>
@@ -564,6 +569,8 @@ function ShareSheet({
   onShared: (postId: string) => void;
 }) {
   const { session } = useSession();
+  const { colors } = useTheme();
+  const sheet = useSheetStyles();
   const [busy, setBusy] = useState(false);
   if (!post) return null;
   const target = post;
@@ -651,33 +658,33 @@ function ShareSheet({
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.sheetRoot}>
         <Pressable style={styles.sheetBackdrop} onPress={onClose} />
-        <View style={styles.shareSheet}>
-          <View style={styles.sheetHandle} />
-          <Text style={styles.shareTitle}>Share video</Text>
-          <Text style={styles.shareHint}>Choose where you want to share this post.</Text>
-          <Pressable style={styles.sharePrimary} onPress={() => void shareInside()} disabled={busy}>
-            <View style={[styles.shareIcon, styles.shareIconInternal]}>
-              {busy ? <ActivityIndicator color="#fff" /> : <Ionicons name="people" size={21} color="#fff" />}
+        <View style={sheet.shareSheet}>
+          <View style={sheet.sheetHandle} />
+          <Text style={sheet.shareTitle}>Share video</Text>
+          <Text style={sheet.shareHint}>Choose where you want to share this post.</Text>
+          <Pressable style={sheet.sharePrimary} onPress={() => void shareInside()} disabled={busy}>
+            <View style={[styles.shareIcon, sheet.shareIconInternal]}>
+              {busy ? <ActivityIndicator color={onColor(colors.blue)} /> : <Ionicons name="people" size={21} color={onColor(colors.blue)} />}
             </View>
             <View style={styles.shareCopy}>
-              <Text style={styles.shareOptionTitle}>Share inside Unikbiz</Text>
-              <Text style={styles.shareOptionText}>Post it to your network feed</Text>
+              <Text style={sheet.shareOptionTitle}>Share inside Unikbiz</Text>
+              <Text style={sheet.shareOptionText}>Post it to your network feed</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color="#9A9AA1" />
+            <Ionicons name="chevron-forward" size={20} color={colors.muted3} />
           </Pressable>
-          <Pressable style={styles.sharePrimary} onPress={() => void shareExternal()}>
-            <View style={[styles.shareIcon, styles.shareIconExternal]}>
-              <Ionicons name="share-outline" size={21} color="#fff" />
+          <Pressable style={sheet.sharePrimary} onPress={() => void shareExternal()}>
+            <View style={[styles.shareIcon, sheet.shareIconExternal]}>
+              <Ionicons name="share-outline" size={21} color={onColor(colors.text)} />
             </View>
             <View style={styles.shareCopy}>
-              <Text style={styles.shareOptionTitle}>Share outside Unikbiz</Text>
-              <Text style={styles.shareOptionText}>WhatsApp, Messages, email and more</Text>
+              <Text style={sheet.shareOptionTitle}>Share outside Unikbiz</Text>
+              <Text style={sheet.shareOptionText}>WhatsApp, Messages, email and more</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color="#9A9AA1" />
+            <Ionicons name="chevron-forward" size={20} color={colors.muted3} />
           </Pressable>
-          <Pressable style={styles.copyButton} onPress={() => void copyLink()}>
-            <Ionicons name="link-outline" size={19} color="#222" />
-            <Text style={styles.copyText}>Copy link</Text>
+          <Pressable style={sheet.copyButton} onPress={() => void copyLink()}>
+            <Ionicons name="link-outline" size={19} color={colors.text} />
+            <Text style={sheet.copyText}>Copy link</Text>
           </Pressable>
         </View>
       </View>
@@ -715,32 +722,126 @@ const styles = StyleSheet.create({
   timelineFill: { position: "absolute", left: 0, bottom: -2, height: 2, backgroundColor: "#fff" },
   sheetRoot: { flex: 1, justifyContent: "flex-end" },
   sheetBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.58)" },
-  sheet: { height: "72%", backgroundColor: "#fff", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 8, overflow: "hidden" },
-  sheetHandle: { alignSelf: "center", width: 38, height: 4, borderRadius: 2, backgroundColor: "#D4D4D8", marginBottom: 8 },
-  sheetHeader: { height: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#E7E7EA" },
-  sheetTitle: { color: "#111", fontSize: 17, fontWeight: "800" },
-  sheetClose: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "#F1F1F3" },
   commentList: { flex: 1 },
   commentListContent: { padding: 16, gap: 14 },
   commentEmptyContent: { flexGrow: 1, alignItems: "center", justifyContent: "center", padding: 24 },
-  commentEmpty: { color: "#76767D", fontSize: 13.5, textAlign: "center" },
   commentRow: { flexDirection: "row", alignItems: "flex-start", gap: 9 },
-  commentBubble: { flex: 1, backgroundColor: "#F3F3F5", borderRadius: 15, paddingHorizontal: 12, paddingVertical: 9 },
-  commentAuthor: { color: "#171719", fontSize: 12.5, fontWeight: "800", marginBottom: 2 },
-  commentText: { color: "#27272A", fontSize: 13.5, lineHeight: 18 },
-  commentComposer: { flexDirection: "row", alignItems: "flex-end", gap: 8, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 24, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#E7E7EA", backgroundColor: "#fff" },
-  commentInput: { flex: 1, minHeight: 40, maxHeight: 96, borderRadius: 20, backgroundColor: "#F1F1F3", color: "#111", paddingHorizontal: 13, paddingVertical: 9, fontSize: 13.5 },
-  commentSend: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#2563EB", alignItems: "center", justifyContent: "center" },
-  shareSheet: { backgroundColor: "#fff", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 8, paddingHorizontal: 16, paddingBottom: 30 },
-  shareTitle: { color: "#111", fontSize: 19, fontWeight: "900", marginTop: 4 },
-  shareHint: { color: "#77777E", fontSize: 13, marginTop: 3, marginBottom: 16 },
-  sharePrimary: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#ECECEF" },
   shareIcon: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center" },
-  shareIconInternal: { backgroundColor: "#2563EB" },
-  shareIconExternal: { backgroundColor: "#171719" },
   shareCopy: { flex: 1 },
-  shareOptionTitle: { color: "#171719", fontSize: 14.5, fontWeight: "800" },
-  shareOptionText: { color: "#85858C", fontSize: 12, marginTop: 2 },
-  copyButton: { marginTop: 14, height: 46, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#F1F1F3" },
-  copyText: { color: "#222", fontSize: 13.5, fontWeight: "800" },
 });
+
+/**
+ * The reel surfaces above stay literally black — a video player is black in
+ * both themes. The comment and share sheets are different: they slide up as
+ * normal app chrome and were hardcoded light, so in dark mode they flashed a
+ * full-height white panel over the reel. These follow the palette.
+ */
+const useSheetStyles = createThemedStyles((colors) => ({
+  sheet: {
+    height: "72%",
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 8,
+    overflow: "hidden",
+  },
+  sheetHandle: {
+    alignSelf: "center",
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.borderStrong,
+    marginBottom: 8,
+  },
+  sheetHeader: {
+    height: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  sheetTitle: { color: colors.text, fontSize: 17, fontWeight: "800" },
+  sheetClose: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.card2,
+  },
+  commentEmpty: { color: colors.muted, fontSize: 13.5, textAlign: "center" },
+  commentBubble: {
+    flex: 1,
+    backgroundColor: colors.card2,
+    borderRadius: 15,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  commentAuthor: { color: colors.text, fontSize: 12.5, fontWeight: "800", marginBottom: 2 },
+  commentText: { color: colors.text, fontSize: 13.5, lineHeight: 18 },
+  commentComposer: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 24,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  commentInput: {
+    flex: 1,
+    minHeight: 40,
+    maxHeight: 96,
+    borderRadius: 20,
+    backgroundColor: colors.inputBg,
+    color: colors.text,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    fontSize: 13.5,
+  },
+  commentSend: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.blue,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  shareSheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 8,
+    paddingHorizontal: 16,
+    paddingBottom: 30,
+  },
+  shareTitle: { color: colors.text, fontSize: 19, fontWeight: "900", marginTop: 4 },
+  shareHint: { color: colors.muted, fontSize: 13, marginTop: 3, marginBottom: 16 },
+  sharePrimary: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 11,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  shareIconInternal: { backgroundColor: colors.blue },
+  shareIconExternal: { backgroundColor: colors.text },
+  shareOptionTitle: { color: colors.text, fontSize: 14.5, fontWeight: "800" },
+  shareOptionText: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  copyButton: {
+    marginTop: 14,
+    height: 46,
+    borderRadius: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: colors.card2,
+  },
+  copyText: { color: colors.text, fontSize: 13.5, fontWeight: "800" },
+}));

@@ -1147,7 +1147,7 @@ const useStyles = createThemedStyles((colors) => ({
   nameRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
   name: { color: colors.text, fontSize: 22, fontWeight: "800" },
   ownerChip: {
-    backgroundColor: "#FEF3C7",
+    backgroundColor: colors.softGold,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,

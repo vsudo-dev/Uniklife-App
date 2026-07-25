@@ -1774,7 +1774,7 @@ const useStyles = createThemedStyles((colors) => ({
     width: 5,
     height: 5,
     borderRadius: 3,
-    backgroundColor: "#7C3AED",
+    backgroundColor: colors.ai,
     marginTop: 7,
   },
   aiText: { flex: 1, fontSize: 13, lineHeight: 18, color: colors.text, fontWeight: "500" },
