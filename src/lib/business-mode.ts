@@ -18,28 +18,42 @@ export function isBusinessProfilesPath(pathname: string | null | undefined): boo
  * Everything else under (app) requires a signed-in session
  * — home, messages, settings, communities, events, directory, profile, etc.
  */
+/**
+ * Guests may view these paths exactly, and anything beneath them.
+ *
+ * Shareable public deep links (Google / link previews) live here: every entity
+ * the apps can share must be listed, or a recipient without an account is
+ * redirected to /login and a crawler previews the login page instead of the
+ * content.
+ */
 export const GUEST_ALLOWED_PATH_PREFIXES = [
   "/explore",
   "/marketplace",
   "/pricing",
-  /*
-    Shareable public deep links (Google / link previews).
-
-    Every entity the apps can share must be listed here. Community, event,
-    course and profile links were shareable but NOT guest-allowed, so a
-    recipient without an account was redirected to /login — and a crawler
-    fetching the link previewed the login page instead of the content.
-  */
   "/post",
   "/product",
   "/business",
   "/community",
   "/event",
   "/course",
-  "/profile",
   "/content",
   "/i",
 ] as const;
+
+/**
+ * Guests may view CHILDREN of these paths, but not the bare path itself.
+ *
+ * /profile/<handle> is somebody's public page and must be shareable.
+ * /profile with no handle is MY OWN profile — an owner-scoped editing surface.
+ *
+ * These were briefly in the list above, and because matchesPrefix() also accepts
+ * pathname === prefix, that opened the bare /profile route to guests. AuthGate
+ * treats a guest-allowed path as authed, so a signed-out visitor was served the
+ * owner's profile shell complete with Add cover, Edit, Add phone and Save — over
+ * an empty "Your name" placeholder. Writes would still have failed at the RLS
+ * layer, but offering controls that cannot work is its own bug.
+ */
+export const GUEST_ALLOWED_CHILD_PREFIXES = ["/profile"] as const;
 
 /**
  * SEO indexable path prefixes (sitemap / robots helpers).
@@ -54,10 +68,18 @@ function matchesPrefix(
   return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
+/** Children of a prefix, but never the bare prefix itself. */
+function matchesChildOnly(pathname: string, prefixes: readonly string[]): boolean {
+  return prefixes.some((prefix) => pathname.startsWith(`${prefix}/`));
+}
+
 /** True when guests may view this route without signing in. */
 export function isGuestAllowedPath(pathname: string | null | undefined): boolean {
   if (!pathname) return false;
-  return matchesPrefix(pathname, GUEST_ALLOWED_PATH_PREFIXES);
+  return (
+    matchesPrefix(pathname, GUEST_ALLOWED_PATH_PREFIXES) ||
+    matchesChildOnly(pathname, GUEST_ALLOWED_CHILD_PREFIXES)
+  );
 }
 
 /** @deprecated Prefer isGuestAllowedPath — alias for SEO helpers. */

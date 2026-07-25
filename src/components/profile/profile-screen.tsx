@@ -123,12 +123,15 @@ function Overview({
   metrics,
   otherBusinesses,
   onEditProfile,
+  canEdit,
 }: {
   profile: UserProfile;
   business: UserBusiness;
   metrics: BusinessMetrics;
   otherBusinesses: MyBusiness[];
   onEditProfile: () => void;
+  /** Owner-only controls. False for a signed-out or non-owner viewer. */
+  canEdit: boolean;
 }) {
   const contactRows = (
     [
@@ -144,9 +147,11 @@ function Overview({
       <section className="card overflow-hidden">
         <div className="flex items-center justify-between gap-2 border-b border-line/70 px-4 py-3">
           <h3 className="text-[13px] font-bold tracking-tight">About</h3>
-          <button type="button" onClick={onEditProfile} className={btn("ghost", "sm")}>
-            <PenLine className="size-3.5" /> Edit
-          </button>
+          {canEdit && (
+            <button type="button" onClick={onEditProfile} className={btn("ghost", "sm")}>
+              <PenLine className="size-3.5" /> Edit
+            </button>
+          )}
         </div>
         <div className="px-4 py-3.5">
           {profile.about?.trim() ? (
@@ -155,7 +160,9 @@ function Overview({
             </p>
           ) : (
             <p className="text-[13px] text-ink-3">
-              Tell partners who you are and what you do — a clear about builds trust.
+              {canEdit
+                ? "Tell partners who you are and what you do — a clear about builds trust."
+                : "No about yet."}
             </p>
           )}
           {profile.skills.length > 0 && (
@@ -175,9 +182,16 @@ function Overview({
         <div className="flex items-center justify-between gap-2 border-b border-line/70 px-4 py-3">
           <h3 className="text-[13px] font-bold tracking-tight">Contact</h3>
           <div className="flex gap-1">
-            <button type="button" onClick={onEditProfile} className={btn("ghost", "sm")}>
-              <PenLine className="size-3.5" />
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={onEditProfile}
+                className={btn("ghost", "sm")}
+                aria-label="Edit contact details"
+              >
+                <PenLine className="size-3.5" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => toast("Contact saved to your address book", "success")}
@@ -974,6 +988,23 @@ export function ProfileScreen() {
   const [otherBusinesses, setOtherBusinesses] = useState<MyBusiness[]>([]);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
 
+  /**
+   * /profile is my own profile, so every control here is owner-only.
+   *
+   * This screen previously had NO auth check at all: it renders s.userProfile,
+   * which for a signed-out visitor is the empty default shell, and drew Add cover,
+   * Edit, Add username, Add phone and Save over it. The route reached a guest
+   * because /profile was in GUEST_ALLOWED_PATH_PREFIXES for share links —
+   * /profile/<handle> needs to be public, but matchesPrefix also accepted the bare
+   * path, and AuthGate treats a guest-allowed path as authed.
+   *
+   * The routing fix (GUEST_ALLOWED_CHILD_PREFIXES) means a guest no longer gets
+   * here at all. This gate stays as well, because the screenshot proved this class
+   * of mistake is easy to reintroduce, and an editing control that cannot possibly
+   * work should never render.
+   */
+  const canEdit = !!authUser?.id;
+
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -1056,12 +1087,14 @@ export function ProfileScreen() {
             <div className="absolute inset-0 bg-gradient-to-br from-brand/35 via-ai/20 to-events/30" />
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-card via-card/20 to-transparent" />
-          <PhotoSlot
-            slot="profile_cover"
-            url={profile.coverUrl}
-            mode="overlay"
-            onChange={(url) => updateUserProfile({ coverUrl: url ?? "" }, { silent: true })}
-          />
+          {canEdit && (
+            <PhotoSlot
+              slot="profile_cover"
+              url={profile.coverUrl}
+              mode="overlay"
+              onChange={(url) => updateUserProfile({ coverUrl: url ?? "" }, { silent: true })}
+            />
+          )}
         </div>
 
         <div className="relative px-4 pb-4 sm:px-5 sm:pb-5">
@@ -1074,12 +1107,14 @@ export function ProfileScreen() {
                 size={88}
                 className="ring-[3px] ring-card shadow-lift"
               />
-              <PhotoSlot
-                slot="profile_avatar"
-                url={profile.avatarUrl}
-                mode="overlay"
-                onChange={(url) => updateUserProfile({ avatarUrl: url ?? "" }, { silent: true })}
-              />
+              {canEdit && (
+                <PhotoSlot
+                  slot="profile_avatar"
+                  url={profile.avatarUrl}
+                  mode="overlay"
+                  onChange={(url) => updateUserProfile({ avatarUrl: url ?? "" }, { silent: true })}
+                />
+              )}
             </div>
             <div className="mb-0.5 flex shrink-0 flex-wrap justify-end gap-1.5 pt-2">
               <button
@@ -1091,17 +1126,21 @@ export function ProfileScreen() {
                 <Share2 className="size-3.5" />
                 <span className="hidden sm:inline">Share</span>
               </button>
-              <Link href={businessEditHref(business)} className={btn("outline", "sm")}>
-                <Building2 className="size-3.5" />
-                <span className="hidden sm:inline">Businesses</span>
-              </Link>
-              <button
-                type="button"
-                onClick={() => setEditProfileOpen(true)}
-                className={btn("primary", "sm")}
-              >
-                <PenLine className="size-3.5" /> Edit
-              </button>
+              {canEdit && (
+                <>
+                  <Link href={businessEditHref(business)} className={btn("outline", "sm")}>
+                    <Building2 className="size-3.5" />
+                    <span className="hidden sm:inline">Businesses</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setEditProfileOpen(true)}
+                    className={btn("primary", "sm")}
+                  >
+                    <PenLine className="size-3.5" /> Edit
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
@@ -1115,7 +1154,7 @@ export function ProfileScreen() {
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
               {profile.handle ? (
                 <span className="text-[13px] font-semibold text-brand">@{profile.handle}</span>
-              ) : (
+              ) : canEdit ? (
                 <button
                   type="button"
                   onClick={() => setEditProfileOpen(true)}
@@ -1123,7 +1162,7 @@ export function ProfileScreen() {
                 >
                   Add username
                 </button>
-              )}
+              ) : null}
               <TrustScore score={trustScore} />
               <TrustBadge level={trustLevel} />
               {profile.available && (
@@ -1135,7 +1174,7 @@ export function ProfileScreen() {
 
             <p className="mt-1.5 text-[13px] leading-snug text-ink-2 sm:text-sm">
               {[profile.role, profile.headline].filter(Boolean).join(" · ") ||
-                "Add your role and headline"}
+                (canEdit ? "Add your role and headline" : "")}
             </p>
 
             {business.name ? (
@@ -1228,7 +1267,7 @@ export function ProfileScreen() {
             <p className="text-[13px] font-bold">Profile strength</p>
             {completionClamped >= 100 ? (
               <Chip className="bg-success/10 font-semibold text-success">Complete</Chip>
-            ) : (
+            ) : canEdit ? (
               <button
                 type="button"
                 onClick={() => setEditProfileOpen(true)}
@@ -1236,7 +1275,7 @@ export function ProfileScreen() {
               >
                 Improve
               </button>
-            )}
+            ) : null}
           </div>
           <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-card-2">
             <div
@@ -1279,6 +1318,7 @@ export function ProfileScreen() {
                 metrics={metrics}
                 otherBusinesses={otherBusinesses}
                 onEditProfile={() => setEditProfileOpen(true)}
+                canEdit={canEdit}
               />
             ),
           },
