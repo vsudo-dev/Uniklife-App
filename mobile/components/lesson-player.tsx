@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { dialog, toastError, toastInfo } from "@/lib/feedback";
 import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
-  Alert,
   LayoutChangeEvent,
   Linking,
   Modal,
@@ -399,23 +399,27 @@ function NativeCinema({
 
   async function togglePictureInPicture() {
     if (!pipSupported) {
-      Alert.alert(
-        "Picture in Picture unavailable",
-        "PiP needs Android 8 or newer, or a supported iPhone/iPad, and must be tested in the newly rebuilt app rather than Expo Go.",
-      );
+      await dialog({
+        title: "Picture in Picture unavailable",
+        message:
+          "PiP needs Android 8 or newer, or a supported iPhone/iPad, and must be tested in the newly rebuilt app rather than Expo Go.",
+        tone: "info",
+      });
       return;
     }
     if (!videoRef.current) {
-      Alert.alert("Player not ready", "Start the video, then try Picture in Picture again.");
+      toastInfo("Player not ready", "Start the video, then try PiP again.");
       return;
     }
     try {
       if (pipActive) await videoRef.current.stopPictureInPicture();
       else await videoRef.current.startPictureInPicture();
     } catch (error) {
-      Alert.alert(
+      toastError(
         "Couldn’t start Picture in Picture",
-        error instanceof Error ? error.message : "Check that PiP is allowed for Unikbiz in system settings.",
+        error instanceof Error
+          ? error.message
+          : "Check that PiP is allowed for Unikbiz in system settings.",
       );
     }
     showChrome();

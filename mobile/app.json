@@ -3,7 +3,7 @@
     "name": "Unikbiz",
     "slug": "unikbiz",
     "scheme": "unikbiz",
-    "version": "1.1.2",
+    "version": "1.1.15",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "splash": {
@@ -12,6 +12,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.unikbiz.app",
+      "associatedDomains": ["applinks:unikbiz.com", "applinks:www.unikbiz.com"],
       "config": {
         "usesNonExemptEncryption": false
       },
@@ -21,12 +22,23 @@
     },
     "android": {
       "package": "com.unikbiz.app",
-      "versionCode": 4,
+      "versionCode": 17,
       "adaptiveIcon": {
         "backgroundColor": "#07111f"
       },
       "softwareKeyboardLayoutMode": "pan",
-      "permissions": ["android.permission.REQUEST_INSTALL_PACKAGES"]
+      "permissions": ["android.permission.REQUEST_INSTALL_PACKAGES"],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "category": ["BROWSABLE", "DEFAULT"],
+          "data": [
+            { "scheme": "https", "host": "unikbiz.com" },
+            { "scheme": "https", "host": "www.unikbiz.com" }
+          ]
+        }
+      ]
     },
     "plugins": [
       "expo-router",

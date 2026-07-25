@@ -13,6 +13,7 @@ import {
   KeyboardAvoidingView,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -29,6 +30,7 @@ import {
   useAudioRecorderState,
 } from "expo-audio";
 import * as Clipboard from "expo-clipboard";
+import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -46,6 +48,25 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import Check from "reicon-react-native/icons/Check";
+import CheckRead from "reicon-react-native/icons/CheckRead";
+import ClockCircle from "reicon-react-native/icons/ClockCircle";
+import AlertCircle from "reicon-react-native/icons/AlertCircle";
+import Play from "reicon-react-native/icons/Play";
+import Pause from "reicon-react-native/icons/Pause";
+import Mic from "reicon-react-native/icons/Microphone";
+import Send from "reicon-react-native/icons/Send";
+import Plus from "reicon-react-native/icons/Plus";
+import Trash from "reicon-react-native/icons/Trash";
+import Copy from "reicon-react-native/icons/Copy";
+import X from "reicon-react-native/icons/X";
+import ChevronLeft from "reicon-react-native/icons/ChevronLeft";
+import InfoCircle from "reicon-react-native/icons/InfoCircle";
+import FaceSmile from "reicon-react-native/icons/FaceSmile";
+import Ban from "reicon-react-native/icons/Ban";
+import CheckCircle from "reicon-react-native/icons/CheckCircle";
+import ChatRoundDots from "reicon-react-native/icons/ChatRoundDots";
+import Sparkles from "reicon-react-native/icons/Sparkles";
 import { Avatar } from "@/components/avatar";
 import { GlassSurface } from "@/components/glass-surface";
 import {
@@ -77,12 +98,76 @@ import { useTheme } from "@/providers/theme-provider";
 import { supabase } from "@/lib/supabase";
 import { confirm, toastError, toastInfo, toastSuccess, toastWarn } from "@/lib/feedback";
 
-const EMOJIS = [
-  "😀", "😁", "😂", "🤣", "😊", "😍", "🥰", "😎", "🤝", "👍",
-  "🙏", "👏", "💪", "🔥", "✨", "💯", "🎉", "❤️", "💙", "🚀",
-  "✅", "❌", "📦", "💼", "📈", "💰", "🧾", "🏭", "🚚", "⏰",
-  "📞", "📍", "🤔", "😅", "🙌", "🫡", "🤞", "😄", "☕", "🌟",
+/** Quick reactions row (tap to send alone or append). */
+const QUICK_EMOJIS = ["👍", "❤️", "😂", "🔥", "👏", "🙏", "💯", "🎉"];
+
+const EMOJI_CATS: { id: string; label: string; emojis: string[] }[] = [
+  {
+    id: "smile",
+    label: "Smileys",
+    emojis: [
+      "😀", "😁", "😂", "🤣", "😊", "😍", "🥰", "😘", "😎", "🤩",
+      "🤔", "😅", "🥲", "😇", "🙃", "😉", "😋", "🤗", "🫡", "😴",
+    ],
+  },
+  {
+    id: "hands",
+    label: "Gestures",
+    emojis: [
+      "👍", "👎", "👏", "🙌", "🤝", "💪", "✌️", "🤞", "🤟", "👋",
+      "🙏", "👌", "🤙", "👊", "✊", "🖐️", "✋", "💅", "🧠", "👀",
+    ],
+  },
+  {
+    id: "biz",
+    label: "Biz",
+    emojis: [
+      "💼", "📈", "💰", "🧾", "📦", "🏭", "🚚", "🏢", "💡", "📊",
+      "🗓️", "⏰", "📞", "📍", "✉️", "🔗", "📝", "🛒", "💳", "🚀",
+    ],
+  },
+  {
+    id: "react",
+    label: "React",
+    emojis: [
+      "❤️", "💙", "💚", "💜", "🧡", "✨", "🔥", "💯", "⭐", "🌟",
+      "🎉", "🎊", "✅", "❌", "⚡", "🎯", "🏆", "☕", "🌈", "💎",
+    ],
+  },
 ];
+
+/**
+ * WhatsApp-style delivery ticks for outbound messages.
+ * single ✓ = sent · double ✓✓ = delivered · double blue = read
+ * `onBubble` = light ticks for blue bubbles; false for emoji-only / light bg.
+ */
+function MessageTicks({
+  status,
+  mine,
+  onBubble = true,
+}: {
+  status?: ChatMsg["status"];
+  mine: boolean;
+  onBubble?: boolean;
+}) {
+  if (!mine) return null;
+  const dim = onBubble ? "rgba(255,255,255,0.72)" : "#94A3B8";
+  const read = onBubble ? "#7DD3FC" : "#1D9BF0";
+  if (status === "sending") {
+    return <ClockCircle size={13} color={dim} weight="Outline" />;
+  }
+  if (status === "failed") {
+    return <AlertCircle size={13} color={onBubble ? "#FECACA" : "#EF4444"} weight="Filled" />;
+  }
+  if (status === "read") {
+    return <CheckRead size={15} color={read} weight="Filled" />;
+  }
+  if (status === "delivered") {
+    return <CheckRead size={15} color={dim} weight="Outline" />;
+  }
+  // sent — single tick
+  return <Check size={13} color={dim} weight="Outline" />;
+}
 
 /** Two messages join a visual group when same sender within 5 minutes. */
 function sameGroup(a?: ChatMsg, b?: ChatMsg): boolean {
@@ -479,7 +564,7 @@ export default function Chat() {
             hitSlop={8}
             accessibilityLabel="Clear selection"
           >
-            <Ionicons name="close" size={24} color={colors.text} />
+            <X size={22} color={colors.text as string} weight="Outline" />
           </Pressable>
           <Text style={s.selCount}>1 selected</Text>
           <View style={s.selActions}>
@@ -490,17 +575,17 @@ export default function Chat() {
                 hitSlop={8}
                 accessibilityLabel="Copy message"
               >
-                <Ionicons name="copy-outline" size={21} color={colors.text} />
+                <Copy size={20} color={colors.text as string} weight="Outline" />
               </Pressable>
             ) : null}
             {selected.from === "me" && !selected.deleted ? (
               <Pressable
                 onPress={() => void deleteForEveryone(selected)}
-                style={s.headerBtn}
+                style={[s.headerBtn, s.headerDangerBtn]}
                 hitSlop={8}
                 accessibilityLabel="Delete for everyone"
               >
-                <Ionicons name="trash-outline" size={21} color={colors.danger} />
+                <Trash size={20} color={colors.danger as string} weight="Outline" />
               </Pressable>
             ) : null}
           </View>
@@ -508,7 +593,7 @@ export default function Chat() {
       ) : (
       <View style={[s.header, { paddingTop: Math.max(insets.top, 8) }]}>
         <Pressable onPress={() => router.back()} style={s.headerBtn} hitSlop={8}>
-          <Ionicons name="chevron-back" size={24} color={colors.text} />
+          <ChevronLeft size={24} color={colors.text as string} weight="Outline" />
         </Pressable>
 
         <Pressable
@@ -524,14 +609,14 @@ export default function Chat() {
             );
           }}
         >
-          <Avatar name={title} uri={peer?.avatarUrl} size={38} />
+          <Avatar name={title} uri={peer?.avatarUrl} size={40} />
           <View style={s.identityMeta}>
             <View style={s.nameRow}>
               <Text style={s.headerName} numberOfLines={1}>
                 {title}
               </Text>
               {peer?.verified ? (
-                <Ionicons name="checkmark-circle" size={14} color={colors.blue} />
+                <CheckCircle size={14} color={colors.blue as string} weight="Filled" />
               ) : null}
             </View>
             <Text style={s.headerSub} numberOfLines={1}>
@@ -555,7 +640,7 @@ export default function Chat() {
           }}
           hitSlop={8}
         >
-          <Ionicons name="information-circle-outline" size={22} color={colors.muted} />
+          <InfoCircle size={22} color={colors.muted as string} weight="Outline" />
         </Pressable>
       </View>
       )}
@@ -585,12 +670,23 @@ export default function Chat() {
           ListEmptyComponent={
             <View style={s.emptyThread}>
               <View style={s.emptyOrb}>
-                <Ionicons name="chatbubble-ellipses-outline" size={28} color={colors.blue} />
+                <ChatRoundDots size={30} color={colors.blue as string} weight="Filled" />
               </View>
               <Text style={s.emptyTitle}>Say hello</Text>
               <Text style={s.emptySub}>
                 Share a quote, product note, or meeting invite to get started.
               </Text>
+              <View style={s.quickReactRow}>
+                {QUICK_EMOJIS.slice(0, 6).map((em) => (
+                  <Pressable
+                    key={em}
+                    onPress={() => void send(em)}
+                    style={s.quickReactChip}
+                  >
+                    <Text style={s.quickReactText}>{em}</Text>
+                  </Pressable>
+                ))}
+              </View>
             </View>
           }
           renderItem={({ item, index }) => {
@@ -659,20 +755,17 @@ export default function Chat() {
         ]}
       >
         {emojiOpen ? (
-          <Animated.View entering={FadeInUp.duration(180)} exiting={FadeOut.duration(120)} style={s.emojiPanel}>
-            {EMOJIS.map((em) => (
-              <Pressable
-                key={em}
-                onPress={() => {
-                  haptic("selection");
-                  setText((t) => t + em);
-                }}
-                style={({ pressed }) => [s.emojiBtn, pressed && s.emojiBtnPressed]}
-              >
-                <Text style={s.emojiText}>{em}</Text>
-              </Pressable>
-            ))}
-          </Animated.View>
+          <EmojiPanel
+            onPick={(em) => {
+              haptic("selection");
+              setText((t) => t + em);
+            }}
+            onSendSolo={(em) => {
+              haptic("selection");
+              setEmojiOpen(false);
+              void send(em);
+            }}
+          />
         ) : null}
         {recording ? (
           <Animated.View entering={FadeInUp.duration(160)} style={s.recBar}>
@@ -682,17 +775,17 @@ export default function Chat() {
               hitSlop={6}
               accessibilityLabel="Delete recording"
             >
-              <Ionicons name="trash-outline" size={18} color={colors.danger} />
+              <Trash size={18} color={colors.danger as string} weight="Outline" />
             </Pressable>
             <PulsingDot />
             <View style={s.recWave}>
-              {Array.from({ length: 14 }).map((_, i) => (
+              {Array.from({ length: 22 }).map((_, i) => (
                 <View
                   key={i}
                   style={[
                     s.recWaveBar,
                     {
-                      height: 6 + ((i * 5 + recSecs) % 7) * 2,
+                      height: 5 + ((i * 7 + recSecs * 3) % 9) * 2.2,
                     },
                   ]}
                 />
@@ -703,7 +796,14 @@ export default function Chat() {
               {String(recSecs % 60).padStart(2, "0")}
             </Text>
             <Pressable onPress={() => void toggleRecord()} style={s.recSend}>
-              <Ionicons name="send" size={16} color="#fff" />
+              <LinearGradient
+                colors={["#38BDF8", "#1D9BF0", "#1D4ED8"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={s.recSendGrad}
+              >
+                <Send size={16} color="#fff" weight="Filled" />
+              </LinearGradient>
             </Pressable>
           </Animated.View>
         ) : (
@@ -718,27 +818,27 @@ export default function Chat() {
               }}
               accessibilityLabel="Share business content"
             >
-              <Ionicons name="add-circle-outline" size={24} color={colors.muted} />
+              <Plus size={22} color={colors.muted as string} weight="Outline" />
             </Pressable>
             <Pressable
-              style={s.attachBtn}
+              style={[s.attachBtn, emojiOpen && s.attachBtnOn]}
               hitSlop={6}
               onPress={() => {
                 haptic("selection");
                 setEmojiOpen((v) => !v);
               }}
             >
-              <Ionicons
-                name={emojiOpen ? "close" : "happy-outline"}
-                size={22}
-                color={emojiOpen ? colors.blue : colors.muted}
-              />
+              {emojiOpen ? (
+                <X size={20} color={colors.blue as string} weight="Outline" />
+              ) : (
+                <FaceSmile size={22} color={colors.muted as string} weight="Outline" />
+              )}
             </Pressable>
             <View style={s.inputWrap}>
               <TextInput
                 value={text}
                 onChangeText={setText}
-                placeholder="Message"
+                placeholder="Message…"
                 placeholderTextColor={colors.muted3}
                 style={s.input}
                 multiline
@@ -753,7 +853,7 @@ export default function Chat() {
                 hitSlop={4}
                 accessibilityLabel="Record voice note"
               >
-                <Ionicons name="mic" size={22} color={colors.blue} />
+                <Mic size={20} color={colors.blue as string} weight="Filled" />
               </Pressable>
             ) : (
               <Animated.View entering={FadeIn.duration(120)}>
@@ -765,7 +865,14 @@ export default function Chat() {
                   {sending ? (
                     <ActivityIndicator color="#fff" size="small" />
                   ) : (
-                    <Ionicons name="send" color="#fff" size={18} />
+                    <LinearGradient
+                      colors={["#38BDF8", "#1D9BF0", "#1D4ED8"]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={s.sendGrad}
+                    >
+                      <Send size={17} color="#fff" weight="Filled" />
+                    </LinearGradient>
                   )}
                 </Pressable>
               </Animated.View>
@@ -1013,6 +1120,66 @@ function fmtSec(sec: number, mode: "floor" | "round" = "floor") {
 
 const SPEEDS = [1, 1.5, 2] as const;
 
+/** Categorized emoji tray — quick reactions + scrollable packs. */
+function EmojiPanel({
+  onPick,
+  onSendSolo,
+}: {
+  onPick: (em: string) => void;
+  onSendSolo: (em: string) => void;
+}) {
+  const s = useStyles();
+  const [cat, setCat] = useState(EMOJI_CATS[0].id);
+  const active = EMOJI_CATS.find((c) => c.id === cat) ?? EMOJI_CATS[0];
+
+  return (
+    <Animated.View entering={FadeInUp.duration(180)} exiting={FadeOut.duration(120)} style={s.emojiPanel}>
+      <View style={s.quickReactRow}>
+        {QUICK_EMOJIS.map((em) => (
+          <Pressable
+            key={`q-${em}`}
+            onPress={() => onSendSolo(em)}
+            onLongPress={() => onPick(em)}
+            style={({ pressed }) => [s.quickReactChip, pressed && s.emojiBtnPressed]}
+            accessibilityLabel={`Send ${em}`}
+          >
+            <Text style={s.quickReactText}>{em}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={s.emojiHint}>Tap to send · hold to insert</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.emojiCats}>
+        {EMOJI_CATS.map((c) => {
+          const on = c.id === cat;
+          return (
+            <Pressable
+              key={c.id}
+              onPress={() => {
+                haptic("selection");
+                setCat(c.id);
+              }}
+              style={[s.emojiCat, on && s.emojiCatOn]}
+            >
+              <Text style={[s.emojiCatText, on && s.emojiCatTextOn]}>{c.label}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      <View style={s.emojiGrid}>
+        {active.emojis.map((em) => (
+          <Pressable
+            key={`${cat}-${em}`}
+            onPress={() => onPick(em)}
+            style={({ pressed }) => [s.emojiBtn, pressed && s.emojiBtnPressed]}
+          >
+            <Text style={s.emojiText}>{em}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </Animated.View>
+  );
+}
+
 /**
  * Only one voice note should play at a time (WhatsApp / iMessage behaviour).
  * Each player registers a pause handle while mounted.
@@ -1189,28 +1356,47 @@ function VoiceNote({
     <View style={s.voiceRow}>
       <Pressable
         onPress={() => void toggle()}
-        style={[
-          s.voicePlay,
-          mine ? s.voicePlayMine : s.voicePlayThem,
-          !mine && {
-            boxShadow: isDark
-              ? "0 2px 8px rgba(59,130,246,0.35)"
-              : "0 2px 10px rgba(29,78,216,0.28)",
-          },
-        ]}
         hitSlop={6}
         accessibilityRole="button"
         accessibilityLabel={playing ? "Pause voice note" : "Play voice note"}
       >
-        {buffering && !playing ? (
-          <ActivityIndicator size="small" color="#fff" />
+        {mine ? (
+          <View style={[s.voicePlay, s.voicePlayMine]}>
+            {buffering && !playing ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : playing ? (
+              <Pause size={16} color="#fff" weight="Filled" />
+            ) : (
+              <View style={{ marginLeft: 2 }}>
+                <Play size={16} color="#fff" weight="Filled" />
+              </View>
+            )}
+          </View>
         ) : (
-          <Ionicons
-            name={playing ? "pause" : "play"}
-            size={17}
-            color="#fff"
-            style={!playing ? { marginLeft: 2 } : undefined}
-          />
+          <LinearGradient
+            colors={isDark ? ["#3B82F6", "#1D4ED8"] : ["#60A5FA", "#1D9BF0", "#1D4ED8"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[
+              s.voicePlay,
+              s.voicePlayThem,
+              {
+                boxShadow: isDark
+                  ? "0 3px 12px rgba(59,130,246,0.4)"
+                  : "0 3px 12px rgba(29,78,216,0.32)",
+              },
+            ]}
+          >
+            {buffering && !playing ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : playing ? (
+              <Pause size={16} color="#fff" weight="Filled" />
+            ) : (
+              <View style={{ marginLeft: 2 }}>
+                <Play size={16} color="#fff" weight="Filled" />
+              </View>
+            )}
+          </LinearGradient>
         )}
       </Pressable>
 
@@ -1243,19 +1429,19 @@ function VoiceNote({
                   atHead && s.voiceBarHead,
                   {
                     height: Math.max(
-                      3,
-                      Math.round(h * 26 * (atHead ? 1.22 : 1)),
+                      4,
+                      Math.round(h * 28 * (atHead ? 1.28 : 1)),
                     ),
                     backgroundColor: mine
                       ? filled
                         ? "rgba(255,255,255,0.98)"
-                        : "rgba(255,255,255,0.28)"
+                        : "rgba(255,255,255,0.26)"
                       : filled
                         ? colors.blue
                         : isDark
-                          ? "rgba(255,255,255,0.18)"
-                          : colors.borderStrong,
-                    opacity: atHead ? 1 : filled ? 1 : 0.88,
+                          ? "rgba(255,255,255,0.16)"
+                          : "rgba(15,23,42,0.12)",
+                    opacity: atHead ? 1 : filled ? 1 : 0.9,
                   },
                 ]}
               />
@@ -1277,7 +1463,14 @@ function VoiceNote({
               </Text>
             </Pressable>
           ) : (
-            <Text style={[s.voiceHint, mine && s.voiceHintMine]}>Voice</Text>
+            <View style={s.voiceMicHint}>
+              <Mic
+                size={10}
+                color={mine ? "rgba(255,255,255,0.55)" : (colors.muted3 as string)}
+                weight="Filled"
+              />
+              <Text style={[s.voiceHint, mine && s.voiceHintMine]}>Voice</Text>
+            </View>
           )}
         </View>
       </View>
@@ -1338,18 +1531,19 @@ function Bubble({
             mine ? s.bubbleMine : s.bubbleThem,
             s.tombstoneBubble,
             {
-              borderTopLeftRadius: 18,
-              borderTopRightRadius: 18,
-              borderBottomLeftRadius: mine ? 18 : 5,
-              borderBottomRightRadius: mine ? 5 : 18,
+              borderTopLeftRadius: 20,
+              borderTopRightRadius: 20,
+              borderBottomLeftRadius: mine ? 20 : 6,
+              borderBottomRightRadius: mine ? 6 : 20,
+              borderCurve: "continuous",
             },
           ]}
         >
           <View style={s.tombstoneRow}>
-            <Ionicons
-              name="ban-outline"
+            <Ban
               size={14}
-              color={mine ? "rgba(255,255,255,0.75)" : colors.muted3}
+              color={mine ? "rgba(255,255,255,0.7)" : (colors.muted3 as string)}
+              weight="Outline"
             />
             <Text style={[s.tombstoneText, mine && s.tombstoneTextMine]}>
               This message was deleted
@@ -1365,7 +1559,7 @@ function Bubble({
     return (
       <View style={s.aiCard}>
         <View style={s.aiHead}>
-          <Ionicons name="sparkles" size={12} color={colors.ai} />
+          <Sparkles size={13} color={colors.ai as string} weight="Filled" />
           <Text style={s.aiLabel}>Unik AI</Text>
         </View>
         <Text selectable style={s.aiText}>{m.text}</Text>
@@ -1459,31 +1653,23 @@ function Bubble({
     );
   }
 
-  const tickColor =
-    m.status === "failed"
-      ? colors.danger
-      : m.status === "read"
-        ? "#7DD3FC"
-        : "rgba(255,255,255,0.75)";
-  const tickName =
-    m.status === "sending"
-      ? "time-outline"
-      : m.status === "failed"
-        ? "alert-circle"
-        : m.status === "sent" || m.status === "delivered" || m.status === "read"
-          ? "checkmark-done"
-          : "checkmark";
-
   const corner = {
-    borderTopLeftRadius: !mine && groupTop ? 6 : 18,
-    borderBottomLeftRadius: mine ? 18 : groupBottom ? 6 : 5,
-    borderTopRightRadius: mine && groupTop ? 6 : 18,
-    borderBottomRightRadius: !mine ? 18 : groupBottom ? 6 : 5,
+    borderTopLeftRadius: !mine && groupTop ? 8 : 20,
+    borderBottomLeftRadius: mine ? 20 : groupBottom ? 8 : 6,
+    borderTopRightRadius: mine && groupTop ? 8 : 20,
+    borderBottomRightRadius: !mine ? 20 : groupBottom ? 8 : 6,
+    borderCurve: "continuous" as const,
   };
   const isVoice = !!m.audioUrl;
   // Voice notes always show the meta row so duration + clock stay legible.
   const showMeta = isVoice || !groupBottom || m.status === "failed";
   const isFailed = m.status === "failed";
+  // Emoji-only bubbles get a larger glyph size (iMessage style).
+  const emojiOnly =
+    !isVoice &&
+    !!m.text &&
+    m.text.length <= 8 &&
+    /^[\p{Emoji}\p{Emoji_Presentation}\s]+$/u.test(m.text);
 
   const content = (
     <Animated.View style={pressAnim}>
@@ -1503,6 +1689,7 @@ function Bubble({
           mine ? s.bubbleMine : s.bubbleThem,
           mine ? s.bubbleMineElev : s.bubbleThemElev,
           isVoice && s.bubbleVoice,
+          emojiOnly && s.bubbleEmojiOnly,
           corner,
           m.status === "failed" && s.bubbleFailed,
         ]}
@@ -1516,7 +1703,11 @@ function Bubble({
         ) : (
           <Text
             selectable
-            style={[s.bubbleText, mine && s.bubbleTextMine]}
+            style={[
+              s.bubbleText,
+              mine && s.bubbleTextMine,
+              emojiOnly && s.bubbleTextEmoji,
+            ]}
           >
             {m.text || "Message"}
           </Text>
@@ -1530,12 +1721,20 @@ function Bubble({
               </Pressable>
             ) : (
               <>
-                <Text style={[s.bubbleTime, mine && s.bubbleTimeMine]}>
+                <Text
+                  style={[
+                    s.bubbleTime,
+                    mine && !emojiOnly && s.bubbleTimeMine,
+                    emojiOnly && s.bubbleTimeEmoji,
+                  ]}
+                >
                   {m.time}
                 </Text>
-                {mine ? (
-                  <Ionicons name={tickName} size={13} color={tickColor} />
-                ) : null}
+                <MessageTicks
+                  status={m.status}
+                  mine={mine}
+                  onBubble={mine && !emojiOnly}
+                />
               </>
             )}
           </View>
@@ -1566,7 +1765,7 @@ function Bubble({
 
   if (!canSwipeDelete) return row;
 
-  // Simple swipe (original style): slide bubble → red Delete chip
+  // Swipe → modern trash action (delete for everyone)
   return (
     <Swipeable
       ref={swipeRef}
@@ -1582,8 +1781,15 @@ function Bubble({
           style={s.swipeDelete}
           accessibilityLabel="Delete message"
         >
-          <Ionicons name="trash" size={18} color="#fff" />
-          <Text style={s.swipeDeleteText}>Delete</Text>
+          <LinearGradient
+            colors={["#FB7185", "#E11D48", "#BE123C"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={s.swipeDeleteInner}
+          >
+            <Trash size={18} color="#fff" weight="Filled" />
+            <Text style={s.swipeDeleteText}>Delete</Text>
+          </LinearGradient>
         </Pressable>
       )}
     >
@@ -1598,22 +1804,25 @@ const useStyles = createThemedStyles((c) => ({
   header: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 4,
-    paddingHorizontal: 6,
+    gap: 6,
+    paddingHorizontal: 8,
     paddingBottom: 10,
   },
   headerBtn: {
     width: 40,
     height: 40,
-    borderRadius: 12,
+    borderRadius: 20,
     alignItems: "center" as const,
     justifyContent: "center" as const,
+  },
+  headerDangerBtn: {
+    backgroundColor: c.softRed,
   },
   identity: {
     flex: 1,
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 10,
+    gap: 11,
     minWidth: 0,
   },
   identityMeta: { flex: 1, minWidth: 0 },
@@ -1652,12 +1861,12 @@ const useStyles = createThemedStyles((c) => ({
   emptyThread: {
     alignItems: "center" as const,
     paddingVertical: 48,
-    gap: 8,
+    gap: 10,
   },
   emptyOrb: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
+    width: 68,
+    height: 68,
+    borderRadius: 22,
     borderCurve: "continuous" as const,
     backgroundColor: c.blueSoft,
     alignItems: "center" as const,
@@ -1665,39 +1874,59 @@ const useStyles = createThemedStyles((c) => ({
     marginBottom: 4,
   },
   emptyTitle: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: "800" as const,
     color: c.text,
+    letterSpacing: -0.3,
   },
   emptySub: {
     fontSize: 13,
     fontWeight: "500" as const,
     color: c.muted,
     textAlign: "center" as const,
-    maxWidth: 240,
+    maxWidth: 260,
     lineHeight: 18,
   },
+  quickReactRow: {
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    justifyContent: "center" as const,
+    gap: 8,
+    marginTop: 6,
+  },
+  quickReactChip: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    boxShadow: "0 2px 8px rgba(15,23,42,0.06)",
+  },
+  quickReactText: { fontSize: 20 },
 
   dayPillWrap: {
     alignItems: "center" as const,
-    marginVertical: 10,
+    marginVertical: 12,
   },
   dayPill: {
     fontSize: 11,
     fontWeight: "700" as const,
     color: c.muted,
     backgroundColor: c.card2,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
     borderRadius: 999,
     overflow: "hidden" as const,
-    letterSpacing: 0.1,
+    letterSpacing: 0.15,
   },
 
   bubbleRow: {
     flexDirection: "row" as const,
     justifyContent: "flex-start" as const,
-    marginBottom: 4,
+    marginBottom: 5,
   },
   bubbleRowMine: {
     justifyContent: "flex-end" as const,
@@ -1708,9 +1937,9 @@ const useStyles = createThemedStyles((c) => ({
   },
   bubble: {
     maxWidth: "82%",
-    paddingHorizontal: 13,
-    paddingTop: 9,
-    paddingBottom: 7,
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 8,
     borderCurve: "continuous" as const,
   },
   /** Soft fill only — no hairline border chrome */
@@ -1722,20 +1951,27 @@ const useStyles = createThemedStyles((c) => ({
   },
   /** Soft lift — modern messenger depth without heavy chrome */
   bubbleMineElev: {
-    boxShadow: "0 2px 10px rgba(29,78,216,0.22)",
+    boxShadow: "0 4px 14px rgba(29,78,216,0.28)",
   },
   bubbleThemElev: {
-    boxShadow: "0 1px 3px rgba(10,10,11,0.05)",
+    boxShadow: "0 1px 4px rgba(15,23,42,0.07)",
   },
   /** Voice notes need horizontal room for play + waveform + duration */
   bubbleVoice: {
-    minWidth: 210,
-    paddingHorizontal: 11,
-    paddingTop: 10,
-    paddingBottom: 8,
+    minWidth: 228,
+    paddingHorizontal: 12,
+    paddingTop: 11,
+    paddingBottom: 9,
+  },
+  bubbleEmojiOnly: {
+    backgroundColor: "transparent",
+    boxShadow: "none",
+    paddingHorizontal: 6,
+    paddingTop: 4,
+    paddingBottom: 2,
   },
   bubbleFailed: {
-    opacity: 0.75,
+    opacity: 0.78,
   },
   bubbleText: {
     fontSize: 15.5,
@@ -1747,15 +1983,20 @@ const useStyles = createThemedStyles((c) => ({
   bubbleTextMine: {
     color: "#fff",
   },
+  bubbleTextEmoji: {
+    fontSize: 40,
+    lineHeight: 48,
+    letterSpacing: 2,
+  },
   bubbleMeta: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
     justifyContent: "flex-end" as const,
-    gap: 4,
-    marginTop: 3,
+    gap: 5,
+    marginTop: 4,
   },
   bubbleMetaVoice: {
-    marginTop: 5,
+    marginTop: 6,
   },
   bubbleTime: {
     fontSize: 10.5,
@@ -1764,7 +2005,10 @@ const useStyles = createThemedStyles((c) => ({
     fontVariant: ["tabular-nums"] as const,
   },
   bubbleTimeMine: {
-    color: "rgba(255,255,255,0.65)",
+    color: "rgba(255,255,255,0.68)",
+  },
+  bubbleTimeEmoji: {
+    color: "#94A3B8",
   },
   retryRow: {
     flexDirection: "row" as const,
@@ -1863,34 +2107,38 @@ const useStyles = createThemedStyles((c) => ({
 
   composer: {
     paddingHorizontal: 10,
-    paddingTop: 8,
+    paddingTop: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: c.border + "66",
-    gap: 6,
+    gap: 8,
   },
   composerRow: {
     flexDirection: "row" as const,
     alignItems: "flex-end" as const,
-    gap: 6,
+    gap: 8,
   },
   attachBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    marginBottom: 3,
+    marginBottom: 2,
+    backgroundColor: c.card2,
+  },
+  attachBtnOn: {
+    backgroundColor: c.blueSoft,
   },
   /** Borderless soft pill — no double-ring field */
   inputWrap: {
     flex: 1,
-    minHeight: 40,
+    minHeight: 42,
     maxHeight: 120,
     borderRadius: 22,
     borderCurve: "continuous" as const,
     backgroundColor: c.inputBg,
-    paddingHorizontal: 14,
-    paddingVertical: process.env.EXPO_OS === "ios" ? 9 : 6,
+    paddingHorizontal: 16,
+    paddingVertical: process.env.EXPO_OS === "ios" ? 10 : 7,
     justifyContent: "center" as const,
   },
   input: {
@@ -1902,138 +2150,180 @@ const useStyles = createThemedStyles((c) => ({
     padding: 0,
   },
   send: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: c.blue,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    overflow: "hidden" as const,
+    marginBottom: 1,
+    boxShadow: "0 4px 12px rgba(29,78,216,0.36)",
+  },
+  sendGrad: {
+    width: 42,
+    height: 42,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    marginBottom: 1,
-    boxShadow: "0 3px 10px rgba(29,78,216,0.32)",
   },
   sendOff: { opacity: 0.35 },
   micBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: "center" as const,
     justifyContent: "center" as const,
     marginBottom: 1,
     backgroundColor: c.blueSoft,
   },
   emojiPanel: {
+    gap: 8,
+    padding: 10,
+    borderRadius: 20,
+    borderCurve: "continuous" as const,
+    backgroundColor: c.card2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+  },
+  emojiHint: {
+    fontSize: 10.5,
+    fontWeight: "600" as const,
+    color: c.muted3,
+    textAlign: "center" as const,
+  },
+  emojiCats: {
+    flexDirection: "row" as const,
+    gap: 6,
+    paddingBottom: 2,
+  },
+  emojiCat: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: c.card,
+  },
+  emojiCatOn: {
+    backgroundColor: c.blue,
+  },
+  emojiCatText: {
+    fontSize: 11.5,
+    fontWeight: "700" as const,
+    color: c.muted,
+  },
+  emojiCatTextOn: {
+    color: "#fff",
+  },
+  emojiGrid: {
     flexDirection: "row" as const,
     flexWrap: "wrap" as const,
     gap: 2,
-    padding: 8,
-    borderRadius: 18,
-    borderCurve: "continuous" as const,
-    backgroundColor: c.card2,
   },
   emojiBtn: {
-    width: 33,
-    height: 33,
-    borderRadius: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
   emojiBtnPressed: {
     backgroundColor: c.blueSoft,
   },
-  emojiText: { fontSize: 20 },
+  emojiText: { fontSize: 24 },
   recBar: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 8,
+    gap: 10,
     paddingVertical: 6,
     paddingHorizontal: 8,
-    borderRadius: 22,
+    borderRadius: 24,
     borderCurve: "continuous" as const,
     backgroundColor: c.softRed,
-    minHeight: 48,
+    minHeight: 52,
   },
   recCancel: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: "center" as const,
     justifyContent: "center" as const,
+    backgroundColor: c.card,
   },
   recDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
     backgroundColor: c.danger,
   },
   recWave: {
     flex: 1,
     flexDirection: "row" as const,
     alignItems: "flex-end" as const,
-    gap: 2.5,
-    height: 22,
+    gap: 2,
+    height: 26,
   },
   recWaveBar: {
-    width: 3,
+    width: 2.5,
     borderRadius: 2,
     backgroundColor: c.danger + "CC",
   },
   recLabel: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: "800" as const,
     color: c.danger,
     fontVariant: ["tabular-nums"] as const,
-    minWidth: 36,
+    minWidth: 40,
     textAlign: "right" as const,
   },
   recSend: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: c.blue,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    overflow: "hidden" as const,
+    boxShadow: "0 4px 12px rgba(29,78,216,0.36)",
+  },
+  recSendGrad: {
+    width: 42,
+    height: 42,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    boxShadow: "0 3px 10px rgba(29,78,216,0.32)",
   },
   voiceRow: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 11,
-    minWidth: 188,
-    maxWidth: 268,
+    gap: 12,
+    minWidth: 200,
+    maxWidth: 280,
   },
   voicePlay: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
   voicePlayMine: {
-    backgroundColor: "rgba(255,255,255,0.24)",
+    backgroundColor: "rgba(255,255,255,0.28)",
   },
   voicePlayThem: {
-    backgroundColor: c.blue,
+    // gradient applied inline
   },
   voiceWaveCol: {
     flex: 1,
     minWidth: 0,
-    gap: 4,
+    gap: 5,
   },
   voiceWave: {
     flexDirection: "row" as const,
     alignItems: "flex-end" as const,
     gap: 1.5,
-    height: 28,
+    height: 30,
     paddingVertical: 1,
   },
   voiceBar: {
     flex: 1,
     minWidth: 2,
     maxWidth: 3.5,
-    borderRadius: 2,
+    borderRadius: 999,
   },
   voiceBarHead: {
-    maxWidth: 4,
+    maxWidth: 4.5,
   },
   voiceFoot: {
     flexDirection: "row" as const,
@@ -2043,32 +2333,37 @@ const useStyles = createThemedStyles((c) => ({
     minHeight: 16,
   },
   voiceDur: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: "700" as const,
     color: c.muted3,
     fontVariant: ["tabular-nums"] as const,
     letterSpacing: 0.2,
   },
   voiceDurMine: {
-    color: "rgba(255,255,255,0.72)",
+    color: "rgba(255,255,255,0.75)",
+  },
+  voiceMicHint: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 3,
   },
   voiceHint: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: "600" as const,
     color: c.muted3,
     letterSpacing: 0.1,
   },
   voiceHintMine: {
-    color: "rgba(255,255,255,0.5)",
+    color: "rgba(255,255,255,0.55)",
   },
   speedChip: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
     borderRadius: 999,
     borderCurve: "continuous" as const,
   },
   speedChipMine: {
-    backgroundColor: "rgba(255,255,255,0.24)",
+    backgroundColor: "rgba(255,255,255,0.26)",
   },
   speedChipThem: {
     backgroundColor: c.blueSoft,
@@ -2083,21 +2378,25 @@ const useStyles = createThemedStyles((c) => ({
     color: "#fff",
   },
   bubbleRowSelected: {
-    backgroundColor: c.blue + "1F",
+    backgroundColor: c.blue + "22",
     marginHorizontal: -12,
     paddingHorizontal: 12,
     borderRadius: 0,
   },
   swipeDelete: {
-    width: 76,
+    width: 80,
     marginVertical: 2,
     marginLeft: 8,
-    borderRadius: 14,
+    borderRadius: 16,
     borderCurve: "continuous" as const,
-    backgroundColor: c.danger,
+    overflow: "hidden" as const,
+  },
+  swipeDeleteInner: {
+    flex: 1,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    gap: 2,
+    gap: 3,
+    paddingHorizontal: 8,
   },
   swipeDeleteText: {
     color: "#fff",
@@ -2105,13 +2404,13 @@ const useStyles = createThemedStyles((c) => ({
     fontWeight: "800" as const,
   },
   tombstoneBubble: {
-    opacity: 0.92,
-    minWidth: 168,
+    opacity: 0.9,
+    minWidth: 176,
   },
   tombstoneRow: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 6,
+    gap: 7,
   },
   tombstoneText: {
     fontSize: 13,
@@ -2120,7 +2419,7 @@ const useStyles = createThemedStyles((c) => ({
     fontWeight: "500" as const,
   },
   tombstoneTextMine: {
-    color: "rgba(255,255,255,0.8)",
+    color: "rgba(255,255,255,0.82)",
   },
   selCount: {
     flex: 1,
@@ -2132,7 +2431,7 @@ const useStyles = createThemedStyles((c) => ({
   selActions: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 2,
+    gap: 4,
   },
 
   attachScrim: {

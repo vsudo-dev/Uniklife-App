@@ -3,14 +3,18 @@
  * Imperative API; host is FeedbackProvider at app root.
  */
 
-export type ToastTone = "success" | "danger" | "info" | "warning" | "neutral";
+export type ToastTone = "success" | "danger" | "info" | "warning" | "neutral" | "ai";
+
+/** Inline secondary action inside a toast (e.g. a one-tap "Retry"). */
+export type ToastAction = { label: string; onPress: () => void };
 
 export type ToastInput = {
   title: string;
   message?: string;
   tone?: ToastTone;
-  /** ms — default 2800 */
+  /** ms — default 2800 (longer when an action is present) */
   duration?: number;
+  action?: ToastAction;
 };
 
 export type ConfirmInput = {
@@ -68,6 +72,7 @@ export function toast(
   tone: ToastTone = "neutral",
   message?: string,
   duration?: number,
+  action?: ToastAction,
 ) {
   ensureHost().showToast({
     id: uid(),
@@ -75,6 +80,7 @@ export function toast(
     message,
     tone,
     duration,
+    action,
   });
 }
 
@@ -86,6 +92,22 @@ export const toastInfo = (title: string, message?: string) =>
   toast(title, "info", message);
 export const toastWarn = (title: string, message?: string) =>
   toast(title, "warning", message);
+/** AI-generated insight / result (brand AI purple). */
+export const toastAi = (title: string, message?: string) =>
+  toast(title, "ai", message);
+
+/**
+ * Recoverable error — never a dead end. Explains gently and shows a one-tap
+ * Retry inside the toast. Stays a little longer so the action is reachable.
+ */
+export function toastRetry(
+  title: string,
+  message: string,
+  onRetry: () => void,
+  tone: ToastTone = "danger",
+) {
+  toast(title, tone, message, 7000, { label: "Retry", onPress: onRetry });
+}
 
 /**
  * Modern confirm sheet. Resolves true if user confirms.

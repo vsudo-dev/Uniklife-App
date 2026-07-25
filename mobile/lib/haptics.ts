@@ -1,10 +1,14 @@
 /**
  * Haptic feedback for delightful micro-interactions.
  *
- * Android: uses `performAndroidHapticsAsync` (system HapticFeedback) — preferred
- * over the legacy Vibrator path that `impactAsync` / `selectionAsync` use, which
- * is often silent or buzzy and needs VIBRATE. iOS keeps the standard generators.
- * Web is a no-op.
+ * Both platforms use the standard expo-haptics generators
+ * (impact / notification / selection). On Android these drive the Vibrator
+ * with predefined VibrationEffects, which fire reliably on API 26+ regardless
+ * of the system "touch feedback" toggle. We deliberately do NOT use
+ * `performAndroidHapticsAsync` — several of its HapticFeedbackConstants
+ * (Segment_Tick, Confirm, Reject…) need Android 14+ and honour the touch-
+ * feedback system setting, so they silently do nothing on many devices.
+ * Requires the VIBRATE permission (added by expo-haptics). Web is a no-op.
  */
 import { Platform } from "react-native";
 import * as Haptics from "expo-haptics";
@@ -53,65 +57,33 @@ function shouldSkip(kind: HapticKind, minGapMs: number): boolean {
   return false;
 }
 
-async function fireAndroid(kind: HapticKind): Promise<void> {
-  const A = Haptics.AndroidHaptics;
+/**
+ * One generator map for BOTH platforms — the standard expo-haptics calls that
+ * are reliable on real Android hardware (Vibrator-backed) and iOS alike.
+ */
+async function fire(kind: HapticKind): Promise<void> {
+  const S = Haptics.ImpactFeedbackStyle;
   switch (kind) {
-    case "selection":
-      await Haptics.performAndroidHapticsAsync(A.Clock_Tick);
+    case "light":
+    case "soft":
+      await Haptics.impactAsync(Platform.OS === "ios" && kind === "soft" ? S.Soft : S.Light);
       return;
-    case "segment":
-      await Haptics.performAndroidHapticsAsync(A.Segment_Tick);
-      return;
+    case "medium":
     case "page":
-      await Haptics.performAndroidHapticsAsync(A.Confirm);
-      return;
-    case "light":
-    case "soft":
-      await Haptics.performAndroidHapticsAsync(A.Virtual_Key);
-      return;
-    case "medium":
-      await Haptics.performAndroidHapticsAsync(A.Context_Click);
+      await Haptics.impactAsync(S.Medium);
       return;
     case "heavy":
-    case "rigid":
-      await Haptics.performAndroidHapticsAsync(A.Long_Press);
-      return;
-    case "success":
-      await Haptics.performAndroidHapticsAsync(A.Confirm);
-      return;
-    case "warning":
-    case "error":
-      await Haptics.performAndroidHapticsAsync(A.Reject);
-      return;
-  }
-}
-
-async function fireIos(kind: HapticKind): Promise<void> {
-  switch (kind) {
-    case "light":
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      return;
-    case "medium":
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      return;
-    case "heavy":
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-      return;
-    case "soft":
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft);
+      await Haptics.impactAsync(S.Heavy);
       return;
     case "rigid":
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid);
+      await Haptics.impactAsync(Platform.OS === "ios" ? S.Rigid : S.Heavy);
       return;
     case "selection":
       await Haptics.selectionAsync();
       return;
     case "segment":
-      // Soft impact reads more clearly than selection on many iPhones.
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft);
-      return;
-    case "page":
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      // A light impact reads more clearly than a bare selection tick on Android.
+      await Haptics.impactAsync(S.Light);
       return;
     case "success":
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -138,11 +110,7 @@ export function haptic(kind: HapticKind = "light") {
 
   void (async () => {
     try {
-      if (Platform.OS === "android") {
-        await fireAndroid(kind);
-        return;
-      }
-      await fireIos(kind);
+      await fire(kind);
     } catch {
       // Simulator / restricted devices / missing native module — ignore.
     }

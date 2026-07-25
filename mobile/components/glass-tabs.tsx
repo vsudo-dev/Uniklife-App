@@ -124,11 +124,12 @@ export function GlassTabs<Id extends string>({
 
 const styles = StyleSheet.create({
   row: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
     alignItems: "center",
+    gap: 2,
   },
   tab: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     height: GLASS_TABS_HEIGHT,
     alignItems: "center",
     justifyContent: "center",
@@ -136,7 +137,7 @@ const styles = StyleSheet.create({
   tabInner: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: 6,
   },
   text: {
     fontSize: 14.5,

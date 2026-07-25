@@ -460,7 +460,12 @@ function Dashboard({
                 {business.name}
               </Text>
               {business.verified || business.gst ? (
-                <Ionicons name="checkmark-circle" size={18} color={colors.blue} />
+                <Ionicons
+                  name="checkmark-circle"
+                  size={18}
+                  color={colors.blue}
+                  style={s.heroVerified}
+                />
               ) : null}
             </View>
             <Text style={s.heroMeta} numberOfLines={1}>
@@ -1054,30 +1059,37 @@ const useStyles = createThemedStyles((c) => ({
     flexDirection: "row" as const,
     gap: 12,
     paddingHorizontal: 14,
-    paddingTop: 0,
-    marginTop: -32,
-    alignItems: "flex-end" as const,
+    // Text sits BELOW the cover so long, wrapping names are never painted over
+    // the cover art (where dark name text is unreadable). Only the avatar floats
+    // up into the cover via its own negative margin below.
+    paddingTop: 12,
+    alignItems: "flex-start" as const,
   },
   heroAvatar: {
+    marginTop: -40,
     borderRadius: 20,
     borderWidth: 3,
     borderColor: c.card,
     backgroundColor: c.card,
     boxShadow: shadow(0, 3, 8, "#000", 0.15),
   },
-  heroText: { flex: 1, minWidth: 0, paddingBottom: 2 },
+  heroText: { flex: 1, minWidth: 0, paddingTop: 2 },
   nameRow: {
     flexDirection: "row" as const,
-    alignItems: "center" as const,
+    alignItems: "flex-start" as const,
     gap: 5,
   },
   heroName: {
     fontSize: 20,
+    lineHeight: 24,
     fontWeight: "900" as const,
     color: c.text,
     letterSpacing: -0.5,
     flexShrink: 1,
   },
+  // Nudge the verify badge to sit on the name's first line (not centred across
+  // a wrapped two-line name).
+  heroVerified: { marginTop: 3 },
   heroMeta: {
     marginTop: 3,
     fontSize: 12.5,

@@ -18,6 +18,7 @@ import Animated, {
   useSharedValue,
   withSpring,
 } from "react-native-reanimated";
+import { gradientFor, onColor } from "@/lib/color";
 import { haptic } from "@/lib/haptics";
 import { useTheme } from "@/providers/theme-provider";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
@@ -35,15 +36,15 @@ const ICONS: Record<
 > = {
   home: { icon: Home, labelKey: "Home" },
   explore: { icon: Compass, labelKey: "Explore" },
-  create: { icon: Home, labelKey: "Create" },
+  create: { icon: Plus, labelKey: "Create" },
   messages: { icon: ChatRoundDots, labelKey: "Messages" },
   profile: { icon: User, labelKey: "Profile" },
 };
 
 const SPRING = { damping: 18, stiffness: 320, mass: 0.5 };
 
-/** Content height of the bar row (row minHeight 52 + paddingTop 6 + paddingBottom 4). */
-const BAR_CONTENT_H = 62;
+/** Content height of the bar row (row minHeight 54 + paddingTop 8 + paddingBottom 5). */
+const BAR_CONTENT_H = 67;
 
 /**
  * Total height the floating bottom bar occupies, safe area included.
@@ -67,8 +68,11 @@ export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
     return null;
   }
 
-  const activeColor = isDark ? "#E7E9EA" : colors.blue;
-  const idleColor = isDark ? "#71767B" : "#536471";
+  // Active tab tracks the brand in BOTH themes. It used to go near-white in
+  // dark and brand-blue in light, so the selected tab changed identity with the
+  // theme and ignored any published brand color.
+  const activeColor = colors.blue;
+  const idleColor = colors.muted;
   return (
     <View pointerEvents="box-none" style={styles.wrap}>
       <View
@@ -117,7 +121,12 @@ export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
               // (the create screen stays reachable from the composer entry).
               if (!createFab) return null;
               return (
-                <CreateTab key={route.key} onPress={onPress} isDark={isDark} />
+                <CreateTab
+                  key={route.key}
+                  onPress={onPress}
+                  isDark={isDark}
+                  brand={colors.blue}
+                />
               );
             }
 
@@ -205,18 +214,24 @@ function TabItem({
 function CreateTab({
   onPress,
   isDark,
+  brand,
 }: {
   onPress: () => void;
   isDark: boolean;
+  brand: string;
 }) {
   const scale = useSharedValue(1);
   const anim = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
   }));
 
+  // Gradient + shadow are derived from the live brand color. They were pinned
+  // to Twitter blue, so the compose FAB stayed blue no matter what brand an
+  // admin published — the loudest element on screen contradicting the theme.
   const shadowStyle = {
-    boxShadow: shadow(0, 4, 12, "#1D9BF0", isDark ? 0.45 : 0.35),
+    boxShadow: shadow(0, 4, 12, brand, isDark ? 0.45 : 0.35),
   };
+  const ink = onColor(brand);
 
   return (
     <Pressable
@@ -233,16 +248,12 @@ function CreateTab({
     >
       <Animated.View style={[styles.createShadow, shadowStyle, anim]}>
         <LinearGradient
-          colors={
-            isDark
-              ? (["#1D9BF0", "#1A8CD8", "#1D4ED8"] as const)
-              : (["#1D9BF0", "#1D4ED8", "#2563EB"] as const)
-          }
+          colors={gradientFor(brand)}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.createBtn}
         >
-          <Plus size={28} color="#fff" strokeWidth={2.4} />
+          <Plus size={28} color={ink} strokeWidth={2.4} />
         </LinearGradient>
       </Animated.View>
     </Pressable>
@@ -273,26 +284,26 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 2,
-    paddingTop: 6,
-    paddingBottom: 4,
-    minHeight: 52,
+    paddingHorizontal: 4,
+    paddingTop: 8,
+    paddingBottom: 5,
+    minHeight: 54,
     zIndex: 1,
   },
   item: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    minHeight: 50,
+    minHeight: 52,
   },
   itemInner: {
     alignItems: "center",
     justifyContent: "center",
-    gap: 1,
-    minWidth: 54,
+    gap: 3,
+    minWidth: 56,
   },
   iconFrame: {
-    width: 34,
+    width: 36,
     height: 30,
     alignItems: "center",
     justifyContent: "center",
@@ -300,30 +311,30 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 10,
     fontWeight: "600",
-    letterSpacing: -0.2,
+    letterSpacing: -0.15,
   },
   labelOn: {
     fontWeight: "700",
   },
   activeIndicator: {
-    width: 12,
-    height: 2,
-    borderRadius: 1,
-    marginTop: 1,
+    width: 14,
+    height: 2.5,
+    borderRadius: 2,
+    marginTop: 2,
   },
   createSlot: {
-    width: 62,
+    width: 64,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: -12,
+    marginTop: -14,
   },
   createShadow: {
-    borderRadius: 26,
+    borderRadius: 28,
   },
   createBtn: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 2,

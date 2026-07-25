@@ -17,10 +17,14 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
-import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ChatRoundDots from "reicon-react-native/icons/ChatRoundDots";
+import Search from "reicon-react-native/icons/Search";
+import CloseCircle from "reicon-react-native/icons/CloseCircle";
+import CheckCircle from "reicon-react-native/icons/CheckCircle";
+import Plus from "reicon-react-native/icons/Plus";
+import Sparkles from "reicon-react-native/icons/Sparkles";
 import { Avatar } from "@/components/avatar";
 import { SwipeTabPager } from "@/components/swipe-tab-pager";
 import {
@@ -123,7 +127,7 @@ export default function Messages() {
         ListHeaderComponent={
           <View style={s.listHeader}>
             <View style={s.searchWrap}>
-              <Ionicons name="search" size={16} color={colors.muted3} style={s.searchIcon} />
+              <Search size={16} color={colors.muted3 as string} weight="Outline" />
               <TextInput
                 value={query}
                 onChangeText={setQuery}
@@ -135,7 +139,7 @@ export default function Messages() {
               />
               {query.length > 0 ? (
                 <Pressable onPress={() => setQuery("")} hitSlop={8} style={s.clearBtn}>
-                  <Ionicons name="close-circle" size={16} color={colors.muted3} />
+                  <CloseCircle size={16} color={colors.muted3 as string} weight="Filled" />
                 </Pressable>
               ) : null}
             </View>
@@ -201,9 +205,9 @@ export default function Messages() {
                   },
                 ]}
               >
-                <Ionicons name="chatbubbles-outline" size={28} color={colors.blue} />
+                <ChatRoundDots size={30} color={colors.blue as string} weight="Filled" />
                 <View style={s.emptySpark}>
-                  <Ionicons name="sparkles" size={12} color="#fff" />
+                  <Sparkles size={11} color="#fff" weight="Filled" />
                 </View>
               </View>
               <Text style={s.emptyTitle}>
@@ -245,7 +249,7 @@ export default function Messages() {
         scrollY={scrollY}
         actions={
           <GlassHeaderAction
-            name="create-outline"
+            icon={Plus}
             onPress={() => router.push("/directory" as never)}
             label="New message"
           />
@@ -288,7 +292,7 @@ function ConvRow({
                 {conv.peer.name}
               </Text>
               {conv.peer.verified ? (
-                <Ionicons name="checkmark-circle" size={14} color={colors.blue} />
+                <CheckCircle size={14} color={colors.blue as string} weight="Filled" />
               ) : null}
             </View>
             <Text style={[s.time, unread && s.timeUnread]}>{conv.time}</Text>
@@ -326,31 +330,33 @@ const useStyles = createThemedStyles((c) => ({
   searchWrap: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    backgroundColor: c.card,
-    borderRadius: 14,
+    gap: 10,
+    backgroundColor: c.card2,
+    borderRadius: 16,
+    borderCurve: "continuous" as const,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
-    paddingHorizontal: 12,
-    minHeight: 44,
+    paddingHorizontal: 14,
+    minHeight: 46,
   },
-  searchIcon: { marginRight: 8 },
   searchInput: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "500" as const,
     color: c.text,
-    paddingVertical: 10,
+    paddingVertical: 11,
+    letterSpacing: -0.15,
   },
   clearBtn: { padding: 4 },
 
   filters: {
     flexDirection: "row" as const,
     gap: 8,
-    marginTop: 12,
+    marginTop: 14,
   },
   filterChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
     borderRadius: 999,
     backgroundColor: c.card,
     borderWidth: StyleSheet.hairlineWidth,
@@ -361,7 +367,7 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.blue,
   },
   filterText: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: "700" as const,
     color: c.muted,
   },
@@ -391,14 +397,14 @@ const useStyles = createThemedStyles((c) => ({
   },
 
   // Inset hairline like Messenger/IG — starts after the avatar column.
-  sep: { height: StyleSheet.hairlineWidth, backgroundColor: c.border, marginLeft: 85 },
+  sep: { height: StyleSheet.hairlineWidth, backgroundColor: c.border, marginLeft: 88 },
 
   row: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 13,
+    gap: 14,
     paddingHorizontal: 16,
-    paddingVertical: 11,
+    paddingVertical: 12,
     backgroundColor: c.bg,
   },
   rowPressed: {
@@ -407,32 +413,32 @@ const useStyles = createThemedStyles((c) => ({
   avatarWrap: {
     position: "relative" as const,
   },
-  rowBody: { flex: 1, minWidth: 0 },
+  rowBody: { flex: 1, minWidth: 0, gap: 2 },
   rowTop: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
     justifyContent: "space-between" as const,
-    gap: 8,
+    gap: 10,
   },
   nameWrap: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 4,
+    gap: 5,
     flex: 1,
     minWidth: 0,
   },
   name: {
-    fontSize: 15.5,
+    fontSize: 16,
     fontWeight: "700" as const,
     color: c.text,
-    letterSpacing: -0.2,
+    letterSpacing: -0.25,
     flexShrink: 1,
   },
   nameUnread: {
     fontWeight: "900" as const,
   },
   time: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "600" as const,
     color: c.muted3,
     fontVariant: ["tabular-nums"] as ("tabular-nums")[],
@@ -450,37 +456,38 @@ const useStyles = createThemedStyles((c) => ({
   rowBottom: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 8,
+    gap: 10,
     marginTop: 3,
   },
   preview: {
     flex: 1,
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.muted,
-    lineHeight: 18,
+    lineHeight: 19,
   },
   previewUnread: {
     color: c.text,
     fontWeight: "600" as const,
   },
   unreadBadge: {
-    minWidth: 20,
-    height: 20,
-    borderRadius: 10,
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
     backgroundColor: c.blue,
     alignItems: "center" as const,
     justifyContent: "center" as const,
     paddingHorizontal: 6,
+    boxShadow: "0 2px 6px rgba(29,78,216,0.35)",
   },
   unreadBadgeText: {
     color: "#fff",
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "800" as const,
   },
   unreadDot: {
-    width: 9,
-    height: 9,
+    width: 10,
+    height: 10,
     borderRadius: 5,
     backgroundColor: c.blue,
   },

@@ -6,7 +6,9 @@
  * locked locker returns no rows and cannot mint a signed URL — the gate below
  * is UX convenience only.
  */
+import * as FileSystem from "expo-file-system/legacy";
 import { supabase } from "@/lib/supabase";
+import { uploadFileViaGateway } from "@/lib/storage-upload";
 
 export const LOCKER_BUCKET = "locker";
 
@@ -29,10 +31,6 @@ export type LockerFile = {
 
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
-
-function uid() {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
 
 function safeName(name: string): string {
   return name.replace(/[^\w.\-() ]+/g, "_").slice(0, 120) || "file";
@@ -177,9 +175,10 @@ export type LockerUploadInput = {
 };
 
 /**
- * Upload a picked image/video into the private `locker` bucket, then record the
- * metadata row. Path is prefixed with the business id — the storage policies
- * key off it and require an active unlock session (so this only works unlocked).
+ * Upload a picked image/video/doc into private Cloudflare R2 (via the storage
+ * gateway), then record the metadata row. The stored path is `r2:<key>` and is
+ * business-scoped; reads/deletes mint an authorized signed URL through the
+ * gateway, which requires an active unlock session (so this only works unlocked).
  */
 export async function uploadLockerAsset(
   input: LockerUploadInput,
@@ -189,32 +188,47 @@ export async function uploadLockerAsset(
   const owner = auth.user?.id;
   if (!owner) return { ok: false, error: "Sign in first" };
 
-  let blob: Blob;
+  // File size for the metadata row — read without loading the bytes into memory.
+  let sizeBytes = 0;
   try {
-    const res = await fetch(input.uri);
-    blob = await res.blob();
+    const info = await FileSystem.getInfoAsync(input.uri);
+    if (info.exists) sizeBytes = (info as { size?: number }).size ?? 0;
   } catch {
-    return { ok: false, error: "Could not read the file" };
+    /* size is best-effort metadata */
   }
 
-  const key = `${input.businessId}/${uid()}-${safeName(input.name)}`;
-  const up = await supabase.storage.from(LOCKER_BUCKET).upload(key, blob, {
-    contentType: input.mime || "application/octet-stream",
-    upsert: false,
+  // R2-only: upload to the private R2 bucket through the gateway. It returns a
+  // raw object key which we store prefixed with `r2:` so reads/deletes route
+  // through the gateway's authorized sign-get. No Supabase `locker` bucket
+  // fallback — if private R2 isn't configured or the upload fails, we error out.
+  const family = lockerFileFamily(input.mime, input.name);
+  const kind = family === "image" ? "image" : family === "video" ? "video" : "doc";
+  // Native multipart upload (business-scoped, private) — a JS FormData file part
+  // throws "Unsupported FormDataPart implementation" on current RN.
+  const up = await uploadFileViaGateway({
+    uri: input.uri,
+    type: input.mime || "application/octet-stream",
+    kind,
+    category: "files",
+    visibility: "private",
+    scope: input.businessId,
   });
-  if (up.error) return { ok: false, error: up.error.message };
+  if (!up.key) return { ok: false, error: up.error || "Private storage is not configured" };
+  const storedPath = `r2:${up.key}`;
 
   const { error } = await supabase.from("locker_files").insert({
     business_id: input.businessId,
     name: input.name,
-    path: key,
+    path: storedPath,
     folder: input.folder || "",
     mime: input.mime || "",
-    size_bytes: (blob as { size?: number }).size ?? 0,
+    size_bytes: sizeBytes,
     created_by: owner,
   });
   if (error) {
-    await supabase.storage.from(LOCKER_BUCKET).remove([key]);
+    await supabase.functions.invoke("storage", {
+      body: { action: "delete-private", path: storedPath },
+    });
     return { ok: false, error: error.message };
   }
   return { ok: true };

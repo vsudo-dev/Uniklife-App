@@ -23,7 +23,13 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import Animated, { FadeIn, FadeInDown, Layout } from "react-native-reanimated";
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  FadeOut,
+  Layout,
+  SlideInDown,
+} from "react-native-reanimated";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
@@ -53,8 +59,9 @@ import { useSession } from "@/providers/session-provider";
 import { supabase } from "@/lib/supabase";
 import { compressImageAsync } from "@/lib/image-compress";
 import { recomposePost } from "@/lib/ai-recompose";
-import { uploadViaGateway } from "@/lib/storage-upload";
+import { uploadFileViaGateway } from "@/lib/storage-upload";
 import { haptic } from "@/lib/haptics";
+import { storage } from "@/lib/storage";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastError, toastInfo, toastWarn } from "@/lib/feedback";
@@ -71,6 +78,42 @@ const QUICK_TYPES: CreateKind[] = [
 ];
 
 const VALID_KINDS = new Set<string>(QUICK_TYPES);
+
+/** Auto-saved draft (text + structured fields; media isn't persisted — local
+ *  file URIs go stale). Restored on open so a closed composer never loses work. */
+const DRAFT_KEY = "ub-composer-draft-v1";
+type ComposerDraft = {
+  kind: CreateKind;
+  text: string;
+  visibility: Visibility;
+  achievementLabel: string;
+  title: string;
+  qty: string;
+  budget: string;
+  city: string;
+  category: string;
+  deadline: string;
+  date: string;
+  time: string;
+  mode: "Online" | "In-person";
+  venue: string;
+  price: string;
+  unit: string;
+  moq: string;
+  pollOptions: string[];
+  pollAllowMultiple: boolean;
+};
+
+/** True when the draft carries anything worth keeping. */
+function draftHasContent(d: ComposerDraft): boolean {
+  return !!(
+    d.text.trim() ||
+    d.achievementLabel.trim() ||
+    d.title.trim() ||
+    d.price.trim() ||
+    d.pollOptions.some((o) => o.trim())
+  );
+}
 
 function parseKind(raw: string | string[] | undefined): CreateKind | null {
   const v = Array.isArray(raw) ? raw[0] : raw;
@@ -103,12 +146,14 @@ export default function Create() {
   // GlassSurface is an ABSOLUTE floating header, so composer content must start
   // below it — otherwise the avatar/name/tools render underneath it and vanish
   // (which is exactly what looked broken). Offset = safe-area top + bar height.
-  const headerH = insets.top + 52;
+  const headerH = insets.top + 66;
   // For a plain text post the writing surface fills the screen so it never looks
   // like an empty void. When there's media / a poll / structured fields below,
   // it stays compact so that content sits right under the text (not pushed off
   // the bottom). The content-aware value is derived in the render (needs state).
-  const fullBodyHeight = Math.max(160, winH - headerH - insets.bottom - 210);
+  // Body height for the empty state — clamped so the writing area fills the card
+  // without ballooning it to full-screen height.
+  const fullBodyHeight = Math.max(180, Math.min(300, winH - headerH - insets.bottom - 360));
   const { session, me } = useSession();
   const params = useLocalSearchParams<{ kind?: string; media?: string }>();
   const displayName =
@@ -121,9 +166,16 @@ export default function Create() {
   const [visibility, setVisibility] = useState<Visibility>("public");
   const [media, setMedia] = useState<ComposerMedia[]>([]);
   const [saving, setSaving] = useState(false);
+  // Publish progress (0..1) — drives the reference-style "Post Uploading" bar.
+  const [progress, setProgress] = useState(0);
   const [showGif, setShowGif] = useState(false);
   const [showVis, setShowVis] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
+  /** Gentle, non-blaming inline error with a Retry — draft is kept intact. */
+  const [publishError, setPublishError] = useState<string | null>(null);
+  /** Flips true briefly after an auto-save so we can show a quiet "Draft saved". */
+  const [draftSaved, setDraftSaved] = useState(false);
+  const hydratedRef = useRef(false);
   /** Prevent double media picker when focus re-fires with same params */
   const handledIntentKey = useRef<string>("");
 
@@ -146,6 +198,61 @@ export default function Create() {
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const editing = media.find((m) => m.id === editingId) ?? null;
+
+  // ── Auto-save drafts ─────────────────────────────────────────────────────
+  // Restore any saved draft on first open (a deep-link kind/media intent wins).
+  useEffect(() => {
+    if (hydratedRef.current) return;
+    hydratedRef.current = true;
+    if (params.kind || params.media) return;
+    const d = storage.get<ComposerDraft | null>(DRAFT_KEY, null);
+    if (!d || !draftHasContent(d)) return;
+    setKind(d.kind ?? "update");
+    setText(d.text ?? "");
+    setVisibility(d.visibility ?? "public");
+    setAchievementLabel(d.achievementLabel ?? "");
+    setTitle(d.title ?? "");
+    setQty(d.qty ?? "");
+    setBudget(d.budget ?? "");
+    setCity(d.city ?? "");
+    setCategory(d.category ?? "");
+    setDeadline(d.deadline ?? "");
+    setDate(d.date ?? "");
+    setTime(d.time ?? "");
+    setMode(d.mode ?? "In-person");
+    setVenue(d.venue ?? "");
+    setPrice(d.price ?? "");
+    setUnit(d.unit ?? "");
+    setMoq(d.moq ?? "");
+    setPollOptions(Array.isArray(d.pollOptions) && d.pollOptions.length >= 2 ? d.pollOptions : ["", ""]);
+    setPollAllowMultiple(!!d.pollAllowMultiple);
+    setDraftSaved(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Persist the draft (debounced) so closing the composer never loses work.
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    const draft: ComposerDraft = {
+      kind, text, visibility, achievementLabel, title, qty, budget, city,
+      category, deadline, date, time, mode, venue, price, unit, moq,
+      pollOptions, pollAllowMultiple,
+    };
+    const t = setTimeout(() => {
+      if (draftHasContent(draft)) {
+        storage.set(DRAFT_KEY, draft);
+        setDraftSaved(true);
+      } else {
+        storage.remove(DRAFT_KEY);
+        setDraftSaved(false);
+      }
+    }, 600);
+    return () => clearTimeout(t);
+  }, [
+    kind, text, visibility, achievementLabel, title, qty, budget, city,
+    category, deadline, date, time, mode, venue, price, unit, moq,
+    pollOptions, pollAllowMultiple,
+  ]);
 
   const meta = typeMeta(kind);
   const supportsMedia =
@@ -343,6 +450,7 @@ export default function Create() {
 
   async function uploadOne(userId: string, postId: string, item: ComposerMedia, position: number) {
     if (!supabase) throw new Error("Cloud is offline");
+    void userId; // the gateway keys objects by the authenticated JWT, not this arg
     // External GIF (Giphy etc.) — already a URL, no upload needed.
     if (item.kind === "gif" && item.uri.startsWith("http")) {
       const { error } = await supabase.from("post_media").insert({
@@ -376,37 +484,18 @@ export default function Create() {
         ext = c.ext;
       }
     }
-    const baseName = item.fileName?.replace(/\.[^.]+$/, "") || `${postId}-${Date.now()}-${position}`;
-    const fileName = `${baseName}.${ext}`;
+    void ext; // extension is derived server-side from mime + file uri now
 
-    // Gateway first — routes to R2/Bunny/Supabase per admin config, keys files
-    // under {category}/{userId}/. React Native FormData takes a {uri,name,type}
-    // part directly (no need to read the bytes into memory).
-    let publicUrl: string | null = null;
-    try {
-      const fd = new FormData();
-      // RN's FormData file part; cast because the DOM typings expect a Blob.
-      fd.append("file", { uri: uploadUri, name: fileName, type: contentType } as unknown as Blob);
-      fd.append("kind", dbKind);
-      // Direct fetch (not functions.invoke) so RN's multipart body reaches the
-      // gateway and the file is routed to R2 — invoke drops the file in RN.
-      const { url } = await uploadViaGateway(fd);
-      if (url) publicUrl = url;
-    } catch {
-      /* fall through to direct bucket upload */
-    }
-
-    // Fallback: direct to the public post-media bucket.
-    if (!publicUrl) {
-      const response = await fetch(uploadUri);
-      const bytes = await response.arrayBuffer();
-      const path = `${userId}/${postId}-${Date.now()}-${position}.${ext}`;
-      const { error: uploadError } = await supabase.storage
-        .from("post-media")
-        .upload(path, bytes, { contentType, upsert: false });
-      if (uploadError) throw uploadError;
-      publicUrl = supabase.storage.from("post-media").getPublicUrl(path).data.publicUrl;
-    }
+    // R2-only: upload through the gateway (→ Cloudflare R2). Uses expo-file-
+    // system's NATIVE multipart uploader — a JS `FormData` `{uri,name,type}`
+    // part throws "Unsupported FormDataPart implementation" on current RN.
+    const { url, error: gatewayError } = await uploadFileViaGateway({
+      uri: uploadUri,
+      type: contentType,
+      kind: dbKind,
+    });
+    if (!url) throw new Error(gatewayError || "Upload failed");
+    const publicUrl = url;
 
     const { error: mediaError } = await supabase.from("post_media").insert({
       post_id: postId,
@@ -420,10 +509,14 @@ export default function Create() {
 
   async function publish() {
     if (!canPublish) return;
+    haptic("medium"); // immediate tactile response to the tap
     const client = supabase;
     if (!client) {
-      return toastError("Configuration needed", "Cloud is not connected. Check your app configuration before publishing.");
+      setPublishError("You're offline right now — we couldn't reach the network. Check your connection and tap Retry.");
+      return;
     }
+    setPublishError(null);
+    setProgress(0.08);
     setSaving(true);
     try {
       const {
@@ -518,6 +611,7 @@ export default function Create() {
         .select("id")
         .single();
       if (error || !post) throw error || new Error("Post was not created");
+      setProgress(0.28);
 
       if (kind === "poll") {
         const saved = await savePostPoll({
@@ -532,8 +626,10 @@ export default function Create() {
       if (supportsMedia && media.length) {
         for (let i = 0; i < media.length; i++) {
           await uploadOne(user.id, post.id, media[i], i);
+          setProgress(0.28 + ((i + 1) / media.length) * 0.68);
         }
       }
+      setProgress(1);
 
       // Soft-link product id into media label for enquiry (optional; productId on row is enough via text parse)
       if (kind === "product" && productId) {
@@ -554,12 +650,16 @@ export default function Create() {
       router.replace("/(tabs)/home");
     } catch (error) {
       haptic("error");
-      toastError(
-        "Could not publish",
-        error instanceof Error ? error.message : "Try again in a moment.",
+      // Never blame the user: explain gently, keep their draft, offer Retry.
+      const reason = error instanceof Error ? error.message : "";
+      setPublishError(
+        reason
+          ? `We couldn't post this just now — ${reason.replace(/\.$/, "")}. Your draft is safe. Tap Retry to try again.`
+          : "We couldn't post this just now, but your draft is safe. Tap Retry to try again.",
       );
     } finally {
       setSaving(false);
+      setProgress(0);
     }
   }
 
@@ -568,18 +668,33 @@ export default function Create() {
     setText("");
     setMedia([]);
     setShowGif(false);
+    setVisibility("public");
     setPollOptions(["", ""]);
     setPollAllowMultiple(false);
+    setAchievementLabel("");
     setQty("");
     setBudget("");
     setCity("");
     setCategory("");
     setDeadline("");
     setTitle("");
+    setDate("");
+    setTime("");
+    setMode("In-person");
+    setVenue("");
     setPrice("");
     setUnit("");
     setMoq("");
     setEditingId(null);
+    setPublishError(null);
+    setDraftSaved(false);
+    storage.remove(DRAFT_KEY);
+  }
+
+  function discardDraft() {
+    haptic("light");
+    resetDraft();
+    toastInfo("Draft cleared", "Start fresh whenever you're ready.");
   }
 
   const vis = VIS_OPTIONS.find((v) => v.id === visibility) ?? VIS_OPTIONS[0];
@@ -587,35 +702,47 @@ export default function Create() {
   // Keep the writing area compact once there's media/GIF/structured content so
   // it renders right under the text instead of being pushed to the bottom.
   const hasBelowContent = media.length > 0 || showGif || kind !== "update";
-  const bodyMinHeight = hasBelowContent ? 132 : fullBodyHeight;
+  const bodyMinHeight = hasBelowContent ? 110 : fullBodyHeight;
+  const pct = Math.max(6, Math.round(progress * 100));
 
   return (
-    <View style={styles.page}>
-      {/* ── Top chrome (X / IG) ── */}
+    <Animated.View
+      style={styles.page}
+      entering={SlideInDown.springify().damping(22).mass(0.55)}
+    >
+      {/* ── Top chrome (bottom-sheet feel: grabber + single primary CTA) ── */}
       <GlassSurface>
-      <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 8) }]}>
-        <Pressable
-          onPress={() => router.navigate("/(tabs)/home")}
-          hitSlop={14}
-          style={styles.closeHit}
-          accessibilityLabel="Close"
-        >
-          <Ionicons name="close" size={26} color={colors.text} />
-        </Pressable>
+      <View style={[styles.headerWrap, { paddingTop: Math.max(insets.top, 8) }]}>
+        <View style={styles.grabberWrap}>
+          <View style={styles.grabber} />
+        </View>
+        <View style={styles.topBar}>
+          {/* Close is a ghost action — draft is auto-saved, so leaving is safe. */}
+          <Pressable
+            onPress={() => router.navigate("/(tabs)/home")}
+            hitSlop={14}
+            style={styles.closeHit}
+            accessibilityLabel="Close"
+          >
+            <Ionicons name="close" size={26} color={colors.text} />
+          </Pressable>
 
-        <Text style={styles.topTitle}>New post</Text>
+          <Text style={styles.topTitle}>Create Post</Text>
 
-        <Pressable
-          disabled={saving || !canPublish}
-          onPress={() => void publish()}
-          style={[styles.postBtn, (!canPublish || saving) && styles.postBtnOff]}
-        >
-          {saving ? (
-            <ActivityIndicator color="#fff" size="small" />
-          ) : (
-            <Text style={styles.postBtnText}>{ctaLabel(kind)}</Text>
-          )}
-        </Pressable>
+          {/* The ONE primary action. */}
+          <Pressable
+            disabled={saving || !canPublish}
+            onPress={() => void publish()}
+            style={[styles.postBtn, (!canPublish || saving) && styles.postBtnOff]}
+            accessibilityLabel={ctaLabel(kind)}
+          >
+            {saving ? (
+              <ActivityIndicator color="#fff" size="small" />
+            ) : (
+              <Text style={styles.postBtnText}>{ctaLabel(kind)}</Text>
+            )}
+          </Pressable>
+        </View>
       </View>
       </GlassSurface>
 
@@ -623,81 +750,55 @@ export default function Create() {
           author/DP render UNDER the floating header and disappear. */}
       <View style={{ height: headerH }} />
 
-      {/* Attachment tools — kept at the top, now correctly below the header. */}
-      <Animated.View
-        entering={FadeInDown.duration(180)}
-        style={[styles.dock, { borderBottomColor: colors.border }]}
-      >
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.dockTools}
-          keyboardShouldPersistTaps="handled"
-          style={styles.dockScroll}
-        >
-          <Tool
-            icon="image-outline"
-            onPress={() => void pickMedia("image")}
-            disabled={!supportsMedia}
-            label="Photo"
-          />
-          <Tool
-            icon="camera-outline"
-            onPress={() => void takePhoto()}
-            disabled={!supportsMedia}
-            label="Camera"
-          />
-          <Tool
-            icon="videocam-outline"
-            onPress={() => void pickMedia("video")}
-            disabled={!supportsMedia}
-            label="Video"
-          />
-          <Tool
-            icon="happy-outline"
-            onPress={() => {
-              haptic("light");
-              setShowGif((v) => !v);
-            }}
-            active={showGif}
-            disabled={!supportsMedia}
-            label="GIF"
-          />
-          {/* Poll / Requirement are post TYPES — selected via the chips under the
-              name, so they're intentionally not duplicated here as tools. */}
-        </ScrollView>
+      {/* Upload progress — reference "Post Uploading" bar, in our brand blue. */}
+      {saving ? (
+        <Animated.View entering={FadeIn.duration(160)} style={styles.uploadBar}>
+          <View style={styles.uploadRow}>
+            <Text style={styles.uploadLabel}>Post uploading</Text>
+            <View style={styles.uploadRight}>
+              <Text style={styles.uploadPct}>{pct}%</Text>
+              <Ionicons name="arrow-up" size={13} color={colors.blue} />
+            </View>
+          </View>
+          <View style={styles.uploadTrack}>
+            <Animated.View
+              layout={Layout.springify().damping(20)}
+              style={[styles.uploadFill, { width: `${pct}%` }]}
+            />
+          </View>
+        </Animated.View>
+      ) : null}
 
-        <View style={styles.aiWrap}>
-          {charLen > 0 && charLimit - charLen < 60 ? (
-            <Text
-              style={[
-                styles.aiCount,
-                charWarn && { color: colors.orange },
-                charLen >= charLimit && { color: colors.danger },
-              ]}
-            >
-              {charLimit - charLen}
-            </Text>
-          ) : null}
+      {/* Forgiving error — never blames, always offers a one-tap Retry. */}
+      {publishError ? (
+        <Animated.View
+          entering={FadeInDown.duration(160)}
+          exiting={FadeOut.duration(140)}
+          style={styles.errorBanner}
+        >
+          <Ionicons name="cloud-offline-outline" size={18} color={colors.orange} />
+          <Text style={styles.errorText}>{publishError}</Text>
           <Pressable
-            onPress={() => void recompose()}
-            disabled={aiBusy}
-            accessibilityLabel="Enhance post with AI"
+            onPress={() => void publish()}
+            disabled={saving}
+            style={styles.retryBtn}
             hitSlop={8}
-            style={[styles.aiBtn, text.trim().length > 0 && styles.aiBtnOn]}
+            accessibilityLabel="Retry publishing"
           >
-            {aiBusy ? (
-              <ActivityIndicator size="small" color={colors.blue} />
+            {saving ? (
+              <ActivityIndicator size="small" color="#fff" />
             ) : (
-              <Ionicons
-                name="sparkles"
-                size={18}
-                color={text.trim().length > 0 ? colors.blue : colors.muted3}
-              />
+              <>
+                <Ionicons name="refresh" size={13} color="#fff" />
+                <Text style={styles.retryText}>Retry</Text>
+              </>
             )}
           </Pressable>
-        </View>
-      </Animated.View>
+          <Pressable onPress={() => setPublishError(null)} hitSlop={10} accessibilityLabel="Dismiss">
+            <Ionicons name="close" size={16} color={colors.muted} />
+          </Pressable>
+        </Animated.View>
+      ) : null}
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
@@ -708,21 +809,17 @@ export default function Create() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scroll}
+          style={{ flex: 1 }}
           bounces
         >
-          {/* Thread row — avatar | content (X) */}
-          <View style={styles.thread}>
-            <View style={styles.threadRail}>
-              <Avatar name={displayName} uri={me?.avatarUrl} size={42} />
-              <View style={styles.threadLine} />
-            </View>
-
-            <View style={styles.threadBody}>
+          {/* Post card — reference layout: avatar + name left, privacy pill right */}
+          <View style={styles.card}>
+            <View style={styles.cardHead}>
+              <Avatar name={displayName} uri={me?.avatarUrl} size={44} />
               <Text style={styles.authorName} numberOfLines={1}>
                 {displayName}
               </Text>
-
-              {/* Audience pill */}
+              {/* Audience pill (right-aligned like the reference) */}
               <Pressable
                 onPress={() => {
                   haptic("selection");
@@ -731,11 +828,13 @@ export default function Create() {
                 style={styles.audience}
                 hitSlop={6}
               >
-                <Ionicons name={vis.icon} size={12} color={colors.blue} />
+                <Ionicons name={vis.icon} size={13} color={colors.muted} />
                 <Text style={styles.audienceText}>{vis.label}</Text>
-                <Ionicons name="chevron-down" size={11} color={colors.blue} />
+                <Ionicons name="chevron-down" size={12} color={colors.muted} />
               </Pressable>
+            </View>
 
+            <View style={styles.cardBody}>
               {showVis ? (
                 <Animated.View entering={FadeIn.duration(120)} style={styles.visMenu}>
                   {VIS_OPTIONS.map((o) => {
@@ -824,7 +923,7 @@ export default function Create() {
                 />
               )}
 
-              {/* Main body — fills the composer so it never looks empty. */}
+              {/* Main body — fills the card so it never looks empty. */}
               <TextInput
                 multiline
                 value={text}
@@ -836,82 +935,76 @@ export default function Create() {
                 maxLength={charLimit}
                 autoFocus
               />
-            </View>
-          </View>
 
-          {/* Media — IG large cards */}
-          {media.length > 0 && (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.mediaStrip}
-              decelerationRate="fast"
-              snapToInterval={singleMedia ? undefined : 236}
-            >
-              {media.map((m) => {
-                const frame = FRAME_STYLES.find((f) => f.id === m.style) ?? FRAME_STYLES[0];
-                return (
-                  <Animated.View
-                    key={m.id}
-                    entering={FadeIn.duration(160)}
-                    layout={Layout.springify()}
-                  >
-                    <View
-                      style={[
-                        styles.mediaCard,
-                        singleMedia && styles.mediaCardSolo,
-                        { borderRadius: Math.min(16, frame.radius || 16) },
-                      ]}
-                    >
-                      <Image
-                        source={{ uri: m.uri }}
-                        style={styles.mediaImg}
-                        contentFit="cover"
-                      />
-                      {m.kind === "video" && (
-                        <View style={styles.mediaBadge}>
-                          <Ionicons name="play" size={12} color="#fff" />
-                          <Text style={styles.mediaBadgeText}>Video</Text>
-                        </View>
-                      )}
-                      {m.kind === "gif" && (
-                        <View style={[styles.mediaBadge, styles.gifTag]}>
-                          <Text style={styles.mediaBadgeText}>GIF</Text>
-                        </View>
-                      )}
-                      {m.kind === "image" && (
-                        <Pressable
-                          onPress={() => setEditingId(m.id)}
-                          style={styles.mediaEdit}
-                          hitSlop={4}
-                        >
-                          <Ionicons name="options-outline" size={14} color="#fff" />
-                        </Pressable>
-                      )}
-                      <Pressable
-                        onPress={() => removeMedia(m.id)}
-                        style={styles.mediaRemove}
-                        hitSlop={4}
+              {/* Media — reference-style 2-up grid inside the card */}
+              {media.length > 0 && (
+                <View style={styles.mediaGrid}>
+                  {media.map((m) => {
+                    const frame = FRAME_STYLES.find((f) => f.id === m.style) ?? FRAME_STYLES[0];
+                    return (
+                      <Animated.View
+                        key={m.id}
+                        entering={FadeIn.duration(160)}
+                        layout={Layout.springify()}
+                        style={[
+                          styles.mediaCell,
+                          singleMedia && styles.mediaCellSolo,
+                          { borderRadius: Math.min(16, frame.radius || 16) },
+                        ]}
                       >
-                        <Ionicons name="close" size={14} color="#fff" />
-                      </Pressable>
-                    </View>
-                  </Animated.View>
-                );
-              })}
-              {supportsMedia && media.length < 10 && (
-                <Pressable
-                  onPress={() => void pickMedia("mixed")}
-                  style={[styles.mediaAdd, singleMedia && styles.mediaAddTall]}
-                >
-                  <View style={styles.mediaAddInner}>
-                    <Ionicons name="add" size={26} color={colors.muted} />
-                    <Text style={styles.mediaAddLabel}>Add</Text>
-                  </View>
+                        <Image
+                          source={{ uri: m.uri }}
+                          style={styles.mediaImg}
+                          contentFit="cover"
+                        />
+                        {m.kind === "video" && (
+                          <View style={styles.mediaBadge}>
+                            <Ionicons name="play" size={12} color="#fff" />
+                            <Text style={styles.mediaBadgeText}>Video</Text>
+                          </View>
+                        )}
+                        {m.kind === "gif" && (
+                          <View style={[styles.mediaBadge, styles.gifTag]}>
+                            <Text style={styles.mediaBadgeText}>GIF</Text>
+                          </View>
+                        )}
+                        {m.kind === "image" && (
+                          <Pressable
+                            onPress={() => {
+                              haptic("light");
+                              setEditingId(m.id);
+                            }}
+                            style={styles.mediaEdit}
+                            hitSlop={8}
+                            accessibilityLabel="Edit photo"
+                          >
+                            <Ionicons name="options-outline" size={17} color="#fff" />
+                            <Text style={styles.mediaEditText}>Edit</Text>
+                          </Pressable>
+                        )}
+                        <Pressable
+                          onPress={() => removeMedia(m.id)}
+                          style={styles.mediaRemove}
+                          hitSlop={10}
+                          accessibilityLabel="Remove media"
+                        >
+                          <Ionicons name="close" size={16} color="#fff" />
+                        </Pressable>
+                      </Animated.View>
+                    );
+                  })}
+                </View>
+              )}
+
+              {/* "Add more image/video" outline pill (reference) */}
+              {supportsMedia && media.length > 0 && media.length < 10 && (
+                <Pressable onPress={() => void pickMedia("mixed")} style={styles.addMoreBtn}>
+                  <Text style={styles.addMoreText}>Add more image/video</Text>
+                  <Ionicons name="add" size={17} color={colors.blue} />
                 </Pressable>
               )}
-            </ScrollView>
-          )}
+            </View>
+          </View>
 
           {/* Poll — Reddit option list */}
           {kind === "poll" && (
@@ -1155,6 +1248,103 @@ export default function Create() {
           <View style={{ height: 20 }} />
         </ScrollView>
 
+        {/* Bottom tool dock — reference's rounded rail (image · camera · video ·
+            GIF · poll · AI). Media tools show only for types that take media. */}
+        <View style={styles.dockWrap}>
+          <View style={styles.dock}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.dockTools}
+              keyboardShouldPersistTaps="handled"
+              style={styles.dockScroll}
+            >
+              {supportsMedia ? (
+                <>
+                  <Tool icon="image-outline" onPress={() => void pickMedia("image")} label="Photo" />
+                  <Tool icon="camera-outline" onPress={() => void takePhoto()} label="Camera" />
+                  <Tool icon="videocam-outline" onPress={() => void pickMedia("video")} label="Video" />
+                  <Tool
+                    icon="happy-outline"
+                    onPress={() => {
+                      haptic("light");
+                      setShowGif((v) => !v);
+                    }}
+                    active={showGif}
+                    label="GIF"
+                  />
+                  <Tool icon="stats-chart-outline" onPress={() => selectKind("poll")} label="Poll" />
+                </>
+              ) : (
+                <View style={styles.dockHint}>
+                  <Ionicons name="information-circle-outline" size={15} color={colors.muted3} />
+                  <Text style={styles.dockHintText}>
+                    {kind === "poll" ? "Polls are text — add options above." : "Fill the details above."}
+                  </Text>
+                </View>
+              )}
+            </ScrollView>
+
+            <View style={styles.aiWrap}>
+              {charLen > 0 && charLimit - charLen < 60 ? (
+                <Text
+                  style={[
+                    styles.aiCount,
+                    charWarn && { color: colors.orange },
+                    charLen >= charLimit && { color: colors.danger },
+                  ]}
+                >
+                  {charLimit - charLen}
+                </Text>
+              ) : null}
+              {/* Invisible AI: one tap quietly polishes the draft — no chatbot. */}
+              <Pressable
+                onPress={() => void recompose()}
+                disabled={aiBusy}
+                accessibilityLabel="Enhance post with AI"
+                hitSlop={8}
+                style={[styles.aiBtn, text.trim().length > 0 && styles.aiBtnOn]}
+              >
+                {aiBusy ? (
+                  <ActivityIndicator size="small" color={colors.ai} />
+                ) : (
+                  <>
+                    <Ionicons
+                      name="sparkles"
+                      size={20}
+                      color={text.trim().length > 0 ? colors.ai : colors.muted3}
+                    />
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.aiBtnLabel, text.trim().length > 0 && { color: colors.ai }]}
+                    >
+                      Enhance
+                    </Text>
+                  </>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+
+        {/* Footer — secondary actions only (the primary CTA lives up top). A
+            quiet auto-save badge reassures; Discard is a deprioritised ghost. */}
+        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+          {draftSaved ? (
+            <Animated.View entering={FadeIn.duration(160)} style={styles.savedPill}>
+              <Ionicons name="checkmark-circle" size={13} color={colors.green} />
+              <Text style={styles.savedText}>Draft saved</Text>
+            </Animated.View>
+          ) : (
+            <View />
+          )}
+          {draftSaved || media.length > 0 ? (
+            <Pressable onPress={discardDraft} hitSlop={8} style={styles.discardBtn}>
+              <Ionicons name="trash-outline" size={15} color={colors.muted} />
+              <Text style={styles.discardText}>Discard</Text>
+            </Pressable>
+          ) : null}
+        </View>
       </KeyboardAvoidingView>
 
       {editing && editing.kind === "image" ? (
@@ -1182,7 +1372,7 @@ export default function Create() {
           }}
         />
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -1312,54 +1502,51 @@ const useStyles = createThemedStyles((c) => ({
     flexGrow: 1,
   },
 
-  /* Thread (X) */
-  thread: {
+  /* Post card (reference layout) */
+  card: {
+    marginHorizontal: 14,
+    marginTop: 12,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    backgroundColor: c.card,
+    boxShadow: shadow(0, 4, 14, "#0F172A", 0.05),
+  },
+  cardHead: {
     flexDirection: "row" as const,
-    paddingHorizontal: 14,
-    paddingTop: 12,
-    gap: 12,
-    alignItems: "flex-start" as const,
-  },
-  threadRail: {
-    width: 42,
     alignItems: "center" as const,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingTop: 14,
   },
-  threadLine: {
-    height: 30,
-    width: 2,
-    marginTop: 8,
-    borderRadius: 1,
-    backgroundColor: c.border,
-    opacity: 0.7,
-  },
-  threadBody: {
-    flex: 1,
-    minWidth: 0,
-    paddingBottom: 4,
+  cardBody: {
+    paddingHorizontal: 14,
+    paddingBottom: 14,
   },
   authorName: {
-    fontSize: 15,
+    flex: 1,
+    minWidth: 0,
+    fontSize: 16,
     fontWeight: "800" as const,
     color: c.text,
     letterSpacing: -0.25,
-    marginBottom: 6,
   },
+  /* Neutral outlined pill, right-aligned — like the reference's "Public ⌄" */
   audience: {
-    alignSelf: "flex-start" as const,
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 4,
+    gap: 5,
     borderWidth: 1,
-    borderColor: c.blue,
+    borderColor: c.border,
     borderRadius: 999,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    marginBottom: 10,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    backgroundColor: c.card,
   },
   audienceText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: "700" as const,
-    color: c.blue,
+    color: c.muted,
   },
 
   visMenu: {
@@ -1436,23 +1623,24 @@ const useStyles = createThemedStyles((c) => ({
     paddingRight: 4,
   },
 
-  /* Media */
-  mediaStrip: {
-    paddingHorizontal: 14,
-    paddingTop: 12,
-    gap: 10,
+  /* Media — 2-up grid inside the card (reference) */
+  mediaGrid: {
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    gap: 8,
+    marginTop: 10,
   },
-  mediaCard: {
-    width: 220,
-    height: 280,
+  mediaCell: {
+    width: "48.5%",
+    flexGrow: 1,
+    aspectRatio: 1,
     borderRadius: 16,
     overflow: "hidden" as const,
     backgroundColor: c.card2,
-    boxShadow: shadow(0, 4, 12, "#000", 0.12),
   },
-  mediaCardSolo: {
-    width: 300,
-    height: 360,
+  mediaCellSolo: {
+    width: "100%",
+    aspectRatio: 4 / 3,
   },
   mediaImg: {
     width: "100%",
@@ -1476,50 +1664,53 @@ const useStyles = createThemedStyles((c) => ({
     fontSize: 11,
     fontWeight: "800" as const,
   },
+  // 48dp-class pill so the per-image editor is an easy, obvious one-hand tap.
   mediaEdit: {
     position: "absolute" as const,
     right: 10,
     bottom: 10,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: "rgba(0,0,0,0.5)",
+    flexDirection: "row" as const,
     alignItems: "center" as const,
     justifyContent: "center" as const,
+    gap: 5,
+    height: 40,
+    paddingHorizontal: 13,
+    borderRadius: 20,
+    backgroundColor: "rgba(0,0,0,0.64)",
+  },
+  mediaEditText: {
+    color: "#fff",
+    fontSize: 12.5,
+    fontWeight: "800" as const,
   },
   mediaRemove: {
     position: "absolute" as const,
     top: 10,
     right: 10,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: "rgba(0,0,0,0.55)",
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "rgba(0,0,0,0.6)",
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
-  mediaAdd: {
-    width: 100,
-    height: 280,
-    borderRadius: 16,
+  /* "Add more image/video" outline pill (reference) */
+  addMoreBtn: {
+    marginTop: 12,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 7,
     borderWidth: 1.5,
-    borderColor: c.border,
-    borderStyle: "dashed" as const,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: c.card2,
+    borderColor: c.blue,
+    borderRadius: 999,
+    paddingVertical: 13,
   },
-  mediaAddTall: {
-    height: 360,
-  },
-  mediaAddInner: {
-    alignItems: "center" as const,
-    gap: 4,
-  },
-  mediaAddLabel: {
-    fontSize: 12,
+  addMoreText: {
+    fontSize: 14,
     fontWeight: "700" as const,
-    color: c.muted,
+    color: c.blue,
+    letterSpacing: -0.2,
   },
 
   /* Blocks */
@@ -1710,16 +1901,176 @@ const useStyles = createThemedStyles((c) => ({
     textAlign: "center" as const,
   },
 
-  /* Top composer action rail */
-  dock: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
+  /* Bottom-sheet chrome */
+  headerWrap: {
+    paddingBottom: 8,
+  },
+  grabberWrap: {
+    alignItems: "center" as const,
+    paddingTop: 6,
+    paddingBottom: 6,
+  },
+  grabber: {
+    width: 38,
+    height: 5,
+    borderRadius: 999,
+    backgroundColor: c.border,
+  },
+
+  /* Dock hint (shown when a type takes no media) */
+  dockHint: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 6,
+    paddingHorizontal: 8,
+    height: 48,
+  },
+  dockHintText: {
+    fontSize: 12.5,
+    fontWeight: "600" as const,
+    color: c.muted3,
+  },
+  aiBtnLabel: {
+    fontSize: 9.5,
+    lineHeight: 11,
+    fontWeight: "800" as const,
+    color: c.muted3,
+    marginTop: 1,
+  },
+
+  /* Upload progress bar (reference "Post Uploading") */
+  uploadBar: {
+    marginHorizontal: 14,
+    marginTop: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 14,
+    backgroundColor: c.blueSoft,
+    gap: 8,
+  },
+  uploadRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+  },
+  uploadLabel: {
+    fontSize: 13,
+    fontWeight: "700" as const,
+    color: c.blue,
+  },
+  uploadRight: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 4,
+  },
+  uploadPct: {
+    fontSize: 13,
+    fontWeight: "800" as const,
+    color: c.blue,
+    fontVariant: ["tabular-nums"] as ("tabular-nums")[],
+  },
+  uploadTrack: {
+    height: 4,
+    borderRadius: 999,
+    backgroundColor: c.card,
+    overflow: "hidden" as const,
+  },
+  uploadFill: {
+    height: "100%",
+    borderRadius: 999,
+    backgroundColor: c.blue,
+  },
+
+  /* Forgiving error banner */
+  errorBanner: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    marginHorizontal: 12,
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.orange + "55",
+    backgroundColor: c.softOrange,
+  },
+  errorText: {
+    flex: 1,
+    fontSize: 12.5,
+    lineHeight: 17,
+    fontWeight: "600" as const,
+    color: c.text,
+  },
+  retryBtn: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 5,
+    minWidth: 74,
+    minHeight: 34,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    backgroundColor: c.orange,
+  },
+  retryText: {
+    color: "#fff",
+    fontSize: 12.5,
+    fontWeight: "800" as const,
+  },
+
+  /* Footer — secondary actions + auto-save badge */
+  footer: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    minHeight: 44,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: c.border,
     backgroundColor: c.surface,
-    paddingVertical: 6,
+  },
+  savedPill: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 5,
+  },
+  savedText: {
+    fontSize: 11.5,
+    fontWeight: "700" as const,
+    color: c.muted,
+  },
+  discardBtn: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 5,
+    minHeight: 40,
+    paddingHorizontal: 10,
+  },
+  discardText: {
+    fontSize: 12.5,
+    fontWeight: "700" as const,
+    color: c.muted,
+  },
+
+  /* Bottom tool rail — rounded floating dock (reference) */
+  dockWrap: {
+    paddingHorizontal: 14,
+    paddingTop: 6,
+    paddingBottom: 6,
+    backgroundColor: c.surface,
+  },
+  dock: {
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    backgroundColor: c.card,
+    paddingVertical: 4,
     paddingHorizontal: 8,
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    boxShadow: shadow(0, 3, 10, "#000", 0.04),
-    zIndex: 3,
+    boxShadow: shadow(0, 3, 10, "#000", 0.06),
   },
   dockScroll: { flex: 1 },
   dockTools: {
@@ -1769,18 +2120,18 @@ const useStyles = createThemedStyles((c) => ({
     color: c.muted3,
     fontVariant: ["tabular-nums"] as ("tabular-nums")[],
   },
+  // Stacked like the other tools (icon over label) so "Enhance" never wraps.
   aiBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    minWidth: 58,
+    height: 48,
+    paddingHorizontal: 6,
+    borderRadius: 14,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "transparent",
+    gap: 2,
   },
   aiBtnOn: {
-    backgroundColor: c.blueSoft,
-    borderColor: c.blue,
+    backgroundColor: c.softPurple,
   },
   charRing: {
     width: 22,

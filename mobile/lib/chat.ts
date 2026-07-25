@@ -2,7 +2,7 @@
  * Messaging — web `src/lib/chat.ts` parity for React Native.
  */
 import { supabase } from "@/lib/supabase";
-import { uploadViaGateway } from "@/lib/storage-upload";
+import { uploadFileViaGateway } from "@/lib/storage-upload";
 
 type Row = Record<string, unknown>;
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
@@ -340,16 +340,18 @@ export function applyReadReceipts(
   messages: ChatMsg[],
   peerLastReadAt: string | null,
 ): ChatMsg[] {
-  if (!peerLastReadAt) return messages;
-  const readMs = new Date(peerLastReadAt).getTime();
-  if (!Number.isFinite(readMs)) return messages;
+  const readMs = peerLastReadAt ? new Date(peerLastReadAt).getTime() : NaN;
   return messages.map((m) => {
     if (m.from !== "me" || m.status === "failed" || m.status === "sending") {
       return m;
     }
     if (!m.createdAt) return m;
     const t = new Date(m.createdAt).getTime();
-    if (t <= readMs) return { ...m, status: "read" as const };
+    // Peer opened the thread past this message → double blue ticks
+    if (Number.isFinite(readMs) && t <= readMs) {
+      return { ...m, status: "read" as const };
+    }
+    // Server accepted, not yet read → single tick
     return { ...m, status: "sent" as const };
   });
 }
@@ -492,37 +494,23 @@ export async function uploadChatAudioUri(
   mimeType = "audio/m4a",
 ): Promise<{ url?: string; error?: string }> {
   if (!supabase) return { error: "Offline" };
+  void userId; // the gateway keys objects by the authenticated JWT, not this arg
   const ext = mimeType.includes("webm") ? "webm" : "m4a";
 
-  // Gateway first — routes to R2/Bunny/Supabase per admin config (category messages).
+  // R2-only: upload through the gateway (category messages, → Cloudflare R2).
+  // No direct Supabase-bucket fallback — a gateway failure surfaces an error.
+  void ext;
   try {
-    const fd = new FormData();
-    fd.append("file", {
+    // Native multipart upload — a JS FormData file part throws "Unsupported
+    // FormDataPart implementation" on current RN.
+    const { url, error } = await uploadFileViaGateway({
       uri: localUri,
-      name: `voice-${Date.now()}.${ext}`,
       type: mimeType,
-    } as unknown as Blob);
-    fd.append("kind", "video");
-    fd.append("category", "messages");
-    fd.append("service", "chat-audio");
-    // Direct fetch — functions.invoke drops the RN FormData file part.
-    const { url } = await uploadViaGateway(fd);
+      kind: "video",
+      category: "messages",
+    });
     if (url) return { url };
-  } catch {
-    /* fall through to direct bucket upload */
-  }
-
-  // Fallback: direct to the public post-media bucket.
-  try {
-    const res = await fetch(localUri);
-    const blob = await res.blob();
-    const path = `chat-audio/${userId}/${Date.now()}.${ext}`;
-    const { error } = await supabase.storage
-      .from("post-media")
-      .upload(path, blob, { contentType: mimeType, upsert: false });
-    if (error) return { error: error.message };
-    const { data } = supabase.storage.from("post-media").getPublicUrl(path);
-    return { url: data.publicUrl };
+    return { error: error || "Upload failed" };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Upload failed" };
   }

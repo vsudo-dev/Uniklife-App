@@ -1,3 +1,4 @@
+import * as FileSystem from "expo-file-system/legacy";
 import { supabase } from "@/lib/supabase";
 
 /**
@@ -18,7 +19,7 @@ const SUPABASE_KEY =
 
 export async function uploadViaGateway(
   fd: FormData,
-): Promise<{ url?: string; provider?: string; error?: string }> {
+): Promise<{ url?: string; key?: string; provider?: string; error?: string }> {
   if (!supabase || !SUPABASE_URL || !SUPABASE_KEY) return { error: "Cloud is offline" };
 
   const {
@@ -39,13 +40,75 @@ export async function uploadViaGateway(
     });
     const json = (await res.json().catch(() => ({}))) as {
       url?: string;
+      key?: string;
       provider?: string;
       error?: string;
     };
-    if (!res.ok || !json?.url) {
+    // Public uploads return `url`; private (Locker) uploads return only `key`.
+    if (!res.ok || (!json?.url && !json?.key)) {
       return { error: json?.error || `Upload failed (${res.status})` };
     }
-    return { url: json.url, provider: json.provider };
+    return { url: json.url, key: json.key, provider: json.provider };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Upload failed" };
+  }
+}
+
+/**
+ * Upload a LOCAL FILE to the storage gateway using expo-file-system's native
+ * multipart uploader instead of a JS `FormData` file part.
+ *
+ * Why: on newer React Native, appending `{ uri, name, type }` to `FormData`
+ * throws "Unsupported FormDataPart implementation", so every media post failed.
+ * `FileSystem.uploadAsync` builds the multipart body on the native side (streams
+ * the file, sets the boundary + content-type itself), which is reliable across
+ * SDKs. Extra form fields (kind/category/visibility) ride along as `parameters`.
+ */
+export async function uploadFileViaGateway(input: {
+  uri: string;
+  type: string;
+  /** image | gif | video | doc */
+  kind: string;
+  /** images | videos | files | messages | lms (optional; derived from kind) */
+  category?: string;
+  /** "private" routes to the Locker bucket (returns a key, not a url). */
+  visibility?: string;
+  scope?: string;
+}): Promise<{ url?: string; key?: string; provider?: string; error?: string; fallback?: boolean }> {
+  if (!supabase || !SUPABASE_URL || !SUPABASE_KEY) return { error: "Cloud is offline" };
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.access_token) return { error: "Sign in to upload" };
+
+  const parameters: Record<string, string> = { kind: input.kind };
+  if (input.category) parameters.category = input.category;
+  if (input.visibility) parameters.visibility = input.visibility;
+  if (input.scope) parameters.scope = input.scope;
+
+  try {
+    const res = await FileSystem.uploadAsync(`${SUPABASE_URL}/functions/v1/storage`, input.uri, {
+      httpMethod: "POST",
+      uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+      fieldName: "file",
+      mimeType: input.type,
+      parameters,
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+        apikey: SUPABASE_KEY,
+      },
+    });
+    let json: { url?: string; key?: string; provider?: string; error?: string; fallback?: boolean } = {};
+    try {
+      json = JSON.parse(res.body || "{}");
+    } catch {
+      /* non-JSON body */
+    }
+    if (res.status < 200 || res.status >= 300 || (!json.url && !json.key)) {
+      return { error: json.error || `Upload failed (${res.status})`, fallback: json.fallback };
+    }
+    return { url: json.url, key: json.key, provider: json.provider };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Upload failed" };
   }

@@ -16,6 +16,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import ChevronLeft from "reicon-react-native/icons/ChevronLeft";
 import Animated, {
   Extrapolation,
   interpolate,
@@ -110,12 +111,12 @@ export function GlassHeader<Id extends string>({
             style={styles.backBtn}
             accessibilityLabel="Go back"
           >
-            <Ionicons name="chevron-back" size={25} color={colors.text} />
+            <ChevronLeft size={24} color={colors.text as string} weight="Outline" />
           </Pressable>
         ) : null}
 
         {icon ? (
-          <IconChip icon={icon} tint={tint} size={34} isDark={isDark} glow={false} />
+          <IconChip icon={icon} tint={tint} size={36} isDark={isDark} glow={false} />
         ) : null}
 
         <View style={styles.titleCol}>
@@ -142,19 +143,25 @@ export function GlassHeader<Id extends string>({
   );
 }
 
-/** Circular glass action button for the header's `actions` slot. */
+/**
+ * Circular glass action button for the header's `actions` slot.
+ * Prefer `icon` (reicon) for trendy chrome; `name` (Ionicons) kept for legacy call sites.
+ */
 export function GlassHeaderAction({
   name,
+  icon: Icon,
   onPress,
   label,
   color,
 }: {
-  name: keyof typeof Ionicons.glyphMap;
+  name?: keyof typeof Ionicons.glyphMap;
+  icon?: ComponentType<ReiconProps>;
   onPress: () => void;
   label: string;
   color?: string;
 }) {
   const { colors } = useTheme();
+  const tint = (color ?? colors.text) as string;
   return (
     <Pressable
       onPress={() => {
@@ -165,7 +172,11 @@ export function GlassHeaderAction({
       style={styles.actionBtn}
       accessibilityLabel={label}
     >
-      <Ionicons name={name} size={21} color={color ?? colors.text} />
+      {Icon ? (
+        <Icon size={22} color={tint} weight="Outline" />
+      ) : (
+        <Ionicons name={name ?? "ellipsis-horizontal"} size={21} color={tint} />
+      )}
     </Pressable>
   );
 }
@@ -176,13 +187,13 @@ const styles = StyleSheet.create({
     minHeight: GLASS_HEADER_ROW,
     flexDirection: "row",
     alignItems: "center",
-    gap: 9,
-    paddingHorizontal: 8,
-    paddingBottom: 6,
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingBottom: 8,
   },
   backBtn: {
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 36,
     alignItems: "center",
     justifyContent: "center",
     marginRight: -2,
@@ -191,6 +202,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     justifyContent: "center",
+    gap: 1,
   },
   title: {
     fontSize: 18,
@@ -206,12 +218,12 @@ const styles = StyleSheet.create({
   actions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 2,
+    gap: 4,
   },
   actionBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: "center",
     justifyContent: "center",
   },

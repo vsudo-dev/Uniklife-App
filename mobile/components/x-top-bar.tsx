@@ -9,8 +9,8 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
 import VerifiedCheck from "reicon-react-native/icons/CheckCircle";
+import Bell from "reicon-react-native/icons/Bell";
 import Animated, {
   useAnimatedStyle,
   withTiming,
@@ -92,7 +92,7 @@ export function XTopBar<Id extends string>({
             style={styles.iconBtn}
             accessibilityLabel="Notifications"
           >
-            <Ionicons name="notifications-outline" size={21} color={colors.text} />
+            <Bell size={22} weight="Outline" color={colors.text as string} />
           </Pressable>
           <Pressable
             onPress={() => {
@@ -105,7 +105,7 @@ export function XTopBar<Id extends string>({
             ]}
             accessibilityLabel="Upgrade"
           >
-            <VerifiedCheck size={15} weight="Filled" color={colors.blue} />
+            <VerifiedCheck size={15} weight="Filled" color={colors.blue as string} />
             <Text style={[styles.upgradeText, { color: colors.text }]}>Upgrade</Text>
           </Pressable>
         </View>
@@ -141,19 +141,19 @@ const styles = StyleSheet.create({
   actions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 6,
   },
   iconBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
   },
   upgrade: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: 6,
     paddingHorizontal: 12,
     height: 32,
     borderRadius: 16,

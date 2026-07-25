@@ -19,7 +19,8 @@ import Animated, {
 } from "react-native-reanimated";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
+import { getActiveBusinessId } from "@/lib/business-profiles";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
@@ -31,6 +32,7 @@ import {
   glassHeaderHeight,
 } from "@/components/glass-header";
 import User from "reicon-react-native/icons/User";
+import Settings2 from "reicon-react-native/icons/Settings2";
 import { useSession } from "@/providers/session-provider";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
 import {
@@ -88,6 +90,9 @@ export default function Profile() {
 
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [businesses, setBusinesses] = useState<ProfileBusiness[]>([]);
+  // Primary business = profiles.active_business_id (same as web) — not just the
+  // first in the list, so setting a Primary elsewhere reflects here too.
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [products, setProducts] = useState<ProfileProduct[]>([]);
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [connections, setConnections] = useState(0);
@@ -102,8 +107,12 @@ export default function Profile() {
     }
     const p = await fetchMyProfile(userId);
     setProfile(p);
-    const biz = await fetchProfileBusinesses(userId);
+    const [biz, aId] = await Promise.all([
+      fetchProfileBusinesses(userId),
+      getActiveBusinessId(userId),
+    ]);
     setBusinesses(biz);
+    setActiveId(aId);
     const names = biz.map((b) => b.name).concat(p?.company || "").filter(Boolean);
     const [prods, myPosts, conn] = await Promise.all([
       fetchMyProducts(userId, names),
@@ -120,14 +129,23 @@ export default function Profile() {
     void load();
   }, [load]);
 
+  // Cheaply re-read the Primary on focus so a change made in the Businesses
+  // screen shows the moment you return here (no full reload needed).
+  useFocusEffect(
+    useCallback(() => {
+      if (userId) void getActiveBusinessId(userId).then(setActiveId);
+    }, [userId]),
+  );
+
   const onScroll = useAnimatedScrollHandler({
     onScroll: (e) => {
       scrollY.value = e.contentOffset.y;
     },
   });
 
-  const primary = businesses[0] ?? null;
-  const others = businesses.slice(1);
+  const primary =
+    (activeId ? businesses.find((b) => b.id === activeId) : null) ?? businesses[0] ?? null;
+  const others = businesses.filter((b) => b.id !== primary?.id);
   const metrics = useMemo(
     () => computeProfileMetrics({ products, business: primary }),
     [products, primary],
@@ -515,7 +533,7 @@ export default function Profile() {
         scrollY={scrollY}
         actions={
           <GlassHeaderAction
-            name="settings-outline"
+            icon={Settings2}
             onPress={() => router.push("/settings")}
             label="Settings"
           />

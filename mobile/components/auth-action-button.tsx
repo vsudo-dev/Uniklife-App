@@ -11,7 +11,8 @@ import Animated, {
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
-import { SpringPress } from "@/components/ui/tint-icon";
+import { Touchable } from "@/components/ui/press";
+import { gradientFor, onColor } from "@/lib/color";
 import { shadow } from "@/lib/shadow";
 import { useTheme } from "@/providers/theme-provider";
 
@@ -36,6 +37,9 @@ export function AuthActionButton({
   icon?: keyof typeof Ionicons.glyphMap;
 }) {
   const { colors } = useTheme();
+  // A published brand color may be light enough that white label text fails
+  // contrast, so derive readable ink instead of assuming white.
+  const ink = onColor(colors.blue);
   const width = useSharedValue(0);
   const sweep = useSharedValue(0);
   const nudge = useSharedValue(0);
@@ -94,16 +98,21 @@ export function AuthActionButton({
   }));
 
   return (
-    <SpringPress
+    <Touchable
       onPress={onPress}
       disabled={disabled}
       scaleTo={0.975}
-      hapticKind="light"
-      style={[styles.press, disabled && styles.disabled]}
+      dimTo={0.96}
+      haptics="medium"
+      style={[
+        styles.press,
+        { boxShadow: shadow(0, 8, 18, colors.blue, 0.28) },
+        disabled && styles.disabled,
+      ]}
       accessibilityLabel={label}
     >
       <LinearGradient
-        colors={[colors.blue, "#1D4ED8"]}
+        colors={gradientFor(colors.blue)}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.button}
@@ -124,21 +133,21 @@ export function AuthActionButton({
           </Animated.View>
         ) : null}
 
-        <Text style={styles.label}>{label}</Text>
+        <Text style={[styles.label, { color: ink }]}>{label}</Text>
 
         <View style={styles.iconWell}>
           <Animated.View
             pointerEvents="none"
             style={[styles.iconCenter, trailStyle]}
           >
-            <Ionicons name="chevron-forward" color="#FFFFFF" size={15} />
+            <Ionicons name="chevron-forward" color={ink} size={15} />
           </Animated.View>
           <Animated.View style={arrowStyle}>
-            <Ionicons name={icon} color="#FFFFFF" size={17} />
+            <Ionicons name={icon} color={ink} size={17} />
           </Animated.View>
         </View>
       </LinearGradient>
-    </SpringPress>
+    </Touchable>
   );
 }
 
@@ -146,7 +155,6 @@ const styles = StyleSheet.create({
   press: {
     width: "100%",
     borderRadius: 17,
-    boxShadow: shadow(0, 8, 18, "#1D4ED8", 0.28),
   },
   disabled: { opacity: 0.7 },
   button: {
@@ -167,7 +175,6 @@ const styles = StyleSheet.create({
     width: SHEEN_W,
   },
   label: {
-    color: "#FFFFFF",
     fontSize: 15.5,
     fontWeight: "900",
     letterSpacing: -0.2,

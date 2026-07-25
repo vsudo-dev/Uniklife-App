@@ -42,6 +42,7 @@ export type LiveNotice = {
   actor?: string;
   actorId?: string;
   actorHandle?: string;
+  actorAvatar?: string;
   actions?: NoticeAction[];
   priority?: "critical" | "important";
   entityType?: string;
@@ -86,6 +87,7 @@ function mapRow(r: Row): LiveNotice {
     actor: actor ? s(actor.name) || undefined : undefined,
     actorId: actorId || undefined,
     actorHandle: actor ? s(actor.handle) || undefined : undefined,
+    actorAvatar: actor ? s(actor.avatar_url) || undefined : undefined,
     actions: actions.length ? actions : undefined,
     priority: (s(r.priority) || undefined) as LiveNotice["priority"],
     entityType: s(r.entity_type) || undefined,
@@ -121,7 +123,7 @@ export async function loadMyNotifications(userId: string): Promise<{
 
   const { data, error } = await sb
     .from("notifications")
-    .select("*, actor:profiles!notifications_actor_id_fkey(id, name, handle)")
+    .select("*, actor:profiles!notifications_actor_id_fkey(id, name, handle, avatar_url)")
     .eq("user_id", userId)
     .gte("created_at", noticeCutoffIso())
     .order("created_at", { ascending: false })

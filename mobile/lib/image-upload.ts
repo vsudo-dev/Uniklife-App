@@ -11,8 +11,7 @@
  */
 import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
-import { uploadViaGateway } from "@/lib/storage-upload";
-import { supabase } from "@/lib/supabase";
+import { uploadFileViaGateway } from "@/lib/storage-upload";
 
 export type ImageSlot =
   | "profile_avatar"
@@ -99,35 +98,13 @@ export async function pickCropUpload(slot: ImageSlot): Promise<PickUploadResult>
     outUri = asset.uri; // fall back to the picked image untouched
   }
 
-  const fd = new FormData();
-  fd.append("file", {
+  // R2-only via the gateway, using the NATIVE multipart uploader (a JS FormData
+  // `{uri,name,type}` part throws "Unsupported FormDataPart implementation").
+  const up = await uploadFileViaGateway({
     uri: outUri,
-    name: `${slot}-${Date.now()}.jpg`,
     type: "image/jpeg",
-  } as unknown as Blob);
-  fd.append("kind", "image");
-  fd.append("service", preset.service);
-
-  const up = await uploadViaGateway(fd);
+    kind: "image",
+  });
   if (up.url) return { url: up.url };
-
-  // Fallback: direct to the public post-media bucket (mirrors web + chat audio).
-  if (supabase) {
-    try {
-      const res = await fetch(outUri);
-      const blob = await res.blob();
-      const path = `${preset.service}/${Date.now()}-${slot}.jpg`;
-      const { error } = await supabase.storage
-        .from("post-media")
-        .upload(path, blob, { contentType: "image/jpeg", upsert: true, cacheControl: "3600" });
-      if (!error) {
-        const { data } = supabase.storage.from("post-media").getPublicUrl(path);
-        if (data?.publicUrl) return { url: data.publicUrl };
-      }
-    } catch {
-      /* fall through to the gateway error */
-    }
-  }
-
   return { error: up.error || "Upload failed" };
 }

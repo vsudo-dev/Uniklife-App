@@ -14,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import Settings2 from "reicon-react-native/icons/Settings2";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
@@ -205,7 +206,7 @@ export function BusinessSwitcher({
                 router.push("/businesses" as never);
               }}
             >
-              <Ionicons name="settings-outline" size={16} color={colors.blue} />
+              <Settings2 size={16} color={colors.blue as string} weight="Outline" />
               <Text style={s.manageBtnText}>Manage businesses</Text>
             </Pressable>
             <Pressable
@@ -368,9 +369,9 @@ const useStyles = createThemedStyles((c) => ({
   },
   sheetActions: {
     flexDirection: "row" as const,
-    gap: 8,
+    gap: 10,
     paddingHorizontal: 14,
-    paddingTop: 10,
+    paddingTop: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: c.border,
   },
@@ -379,7 +380,7 @@ const useStyles = createThemedStyles((c) => ({
     flexDirection: "row" as const,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    gap: 6,
+    gap: 8,
     paddingVertical: 12,
     borderRadius: 14,
     backgroundColor: c.blueSoft,

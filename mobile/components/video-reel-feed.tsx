@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -21,6 +20,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Avatar } from "@/components/avatar";
+import { toastError, toastInfo, toastSuccess } from "@/lib/feedback";
 import { haptic } from "@/lib/haptics";
 import { useVideoAspect } from "@/lib/video-aspect";
 import { setPostReaction } from "@/lib/feed";
@@ -481,7 +481,7 @@ function CommentsSheet({
       .single();
     setSending(false);
     if (error) {
-      Alert.alert("Couldn’t add comment", error.message);
+      toastError("Couldn’t add comment", error.message);
       return;
     }
     const name =
@@ -579,7 +579,7 @@ function ShareSheet({
   async function shareInside() {
     const userId = session?.user?.id;
     if (!supabase || !userId || !isRealId(target.id)) {
-      Alert.alert("Sign in required", "Sign in to share posts inside Unikbiz.");
+      toastInfo("Sign in required", "Sign in to share posts inside Unikbiz.");
       return;
     }
     setBusy(true);
@@ -614,13 +614,13 @@ function ShareSheet({
     if (!shareError) await recordShare("unikbiz_feed");
     setBusy(false);
     if (shareError) {
-      Alert.alert("Couldn’t share to Unikbiz", shareError.message);
+      toastError("Couldn’t share to Unikbiz", shareError.message);
       return;
     }
     onShared(target.id);
     onClose();
     haptic("success");
-    Alert.alert("Shared to Unikbiz", "The video post was shared with your network.");
+    toastSuccess("Shared to Unikbiz", "The video post was shared with your network.");
   }
 
   async function shareExternal() {

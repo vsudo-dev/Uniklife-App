@@ -1,12 +1,12 @@
 /**
  * Settings design system — iOS density · Linear precision · Unikbiz brand.
  * Shared primitives for the settings control surface.
+ * Icons: modern Reicon set via SettingsGlyph (see icon-map).
  */
 import type { ReactNode } from "react";
 import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
-  Platform,
   Pressable,
   StyleSheet,
   Switch,
@@ -15,8 +15,14 @@ import {
 } from "react-native";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
 import { glassChrome } from "@/components/glass-chrome";
+import {
+  ChevronLeft,
+  ChevronRight,
+  CheckCircle,
+  SettingsGlyph,
+  type SettingsIconSource,
+} from "@/components/settings/icon-map";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { useT } from "@/providers/locale-provider";
@@ -111,7 +117,7 @@ export function SettingsChrome({
           style={({ pressed }) => [s.chromeBtn, pressed && s.pressed]}
           hitSlop={10}
         >
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
+          <ChevronLeft size={22} color={colors.text as string} weight="Outline" />
         </Pressable>
         <View style={s.chromeTitles}>
           <Text style={s.chromeTitle}>{title}</Text>
@@ -128,7 +134,7 @@ export function SettingsChrome({
 export type SegmentItem<T extends string> = {
   id: T;
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: SettingsIconSource;
   accent: SettingsAccent;
 };
 
@@ -160,10 +166,11 @@ export function SegmentRail<T extends string>({
                 pressed && !on && s.pressed,
               ]}
             >
-              <Ionicons
-                name={item.icon}
-                size={15}
-                color={on ? "#fff" : colors.muted}
+              <SettingsGlyph
+                icon={item.icon}
+                size={16}
+                color={on ? "#fff" : (colors.muted as string)}
+                weight={on ? "Filled" : "Outline"}
               />
               <Text style={[s.segText, on && s.segTextOn]} numberOfLines={1}>
                 {item.label}
@@ -229,7 +236,7 @@ export function IdentityHero({
             </Text>
             <View style={s.heroPills}>
               <View style={[s.pill, { backgroundColor: colors.blueSoft }]}>
-                <Ionicons name="diamond-outline" size={11} color={colors.blue} />
+                <SettingsGlyph icon="diamond-outline" size={12} color={colors.blue as string} weight="Filled" />
                 <Text style={[s.pillText, { color: colors.blue }]}>{planLabel}</Text>
               </View>
               <View style={[s.pill, { backgroundColor: band + "18" }]}>
@@ -240,7 +247,7 @@ export function IdentityHero({
               </View>
             </View>
           </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.muted3} />
+          <ChevronRight size={18} color={colors.muted3 as string} weight="Outline" />
         </View>
       </LinearGradient>
     </Pressable>
@@ -289,7 +296,7 @@ export function SettingsNavRow({
   onPress,
   last,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: SettingsIconSource;
   label: string;
   value?: string;
   description?: string;
@@ -313,7 +320,7 @@ export function SettingsNavRow({
       ]}
     >
       <View style={[s.rowIcon, { backgroundColor: soft }]}>
-        <Ionicons name={icon} size={17} color={ac} />
+        <SettingsGlyph icon={icon} size={18} color={ac as string} weight="Filled" />
       </View>
       <View style={s.rowBody}>
         <Text style={s.rowLabel}>{label}</Text>
@@ -325,7 +332,7 @@ export function SettingsNavRow({
         </Text>
       ) : null}
       {onPress ? (
-        <Ionicons name="chevron-forward" size={15} color={colors.muted3} />
+        <ChevronRight size={16} color={colors.muted3 as string} weight="Outline" />
       ) : null}
     </Pressable>
   );
@@ -341,7 +348,7 @@ export function SettingsToggleRow({
   onToggle,
   last,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: SettingsIconSource;
   label: string;
   description?: string;
   on: boolean;
@@ -358,7 +365,7 @@ export function SettingsToggleRow({
   return (
     <View style={[s.row, !last && s.rowBorder]}>
       <View style={[s.rowIcon, { backgroundColor: soft }]}>
-        <Ionicons name={icon} size={17} color={ac} />
+        <SettingsGlyph icon={icon} size={18} color={ac as string} weight="Filled" />
       </View>
       <View style={s.rowBody}>
         <Text style={s.rowLabel}>{label}</Text>
@@ -387,7 +394,7 @@ export function SettingsInfoRow({
   accent = "brand",
   last,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: SettingsIconSource;
   label: string;
   value: string;
   hint?: string;
@@ -402,7 +409,7 @@ export function SettingsInfoRow({
   return (
     <View style={[s.row, !last && s.rowBorder]}>
       <View style={[s.rowIcon, { backgroundColor: soft }]}>
-        <Ionicons name={icon} size={17} color={ac} />
+        <SettingsGlyph icon={icon} size={18} color={ac as string} weight="Filled" />
       </View>
       <View style={s.rowBody}>
         <Text style={s.rowLabel}>{label}</Text>
@@ -458,7 +465,9 @@ export function ChoiceChip({
         </Text>
       ) : null}
       {selected ? (
-        <Ionicons name="checkmark-circle" size={14} color={ac} style={{ marginTop: 4 }} />
+        <View style={{ marginTop: 4 }}>
+          <CheckCircle size={14} color={ac as string} weight="Filled" />
+        </View>
       ) : null}
     </Pressable>
   );
@@ -513,7 +522,7 @@ export function EmptyInset({
   title,
   body,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: SettingsIconSource;
   title: string;
   body: string;
 }) {
@@ -522,7 +531,7 @@ export function EmptyInset({
   return (
     <View style={s.empty}>
       <View style={s.emptyIcon}>
-        <Ionicons name={icon} size={22} color={colors.muted3} />
+        <SettingsGlyph icon={icon} size={22} color={colors.muted3 as string} weight="Outline" />
       </View>
       <Text style={s.emptyTitle}>{title}</Text>
       <Text style={s.emptyBody}>{body}</Text>
@@ -577,15 +586,15 @@ const usePrim = createThemedStyles((c) => ({
 
   railWrap: {
     paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 4,
+    paddingTop: 12,
+    paddingBottom: 6,
   },
   rail: {
     flexDirection: "row" as const,
     backgroundColor: c.card2,
-    borderRadius: 16,
-    padding: 4,
-    gap: 3,
+    borderRadius: 18,
+    padding: 5,
+    gap: 4,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
   },
@@ -593,15 +602,16 @@ const usePrim = createThemedStyles((c) => ({
     flex: 1,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    gap: 3,
-    paddingVertical: 9,
-    borderRadius: 12,
+    gap: 5,
+    paddingVertical: 10,
+    borderRadius: 13,
     minWidth: 0,
   },
   segText: {
     fontSize: 10,
     fontWeight: "700" as const,
     color: c.muted,
+    letterSpacing: -0.1,
   },
   segTextOn: {
     color: "#fff",
@@ -725,10 +735,10 @@ const usePrim = createThemedStyles((c) => ({
   row: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 12,
+    gap: 14,
     paddingHorizontal: 14,
-    paddingVertical: 13,
-    minHeight: 56,
+    paddingVertical: 14,
+    minHeight: 58,
   },
   rowBorder: {
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -736,13 +746,14 @@ const usePrim = createThemedStyles((c) => ({
   },
   rowPressed: { backgroundColor: c.card2 },
   rowIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    borderCurve: "continuous" as const,
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
-  rowBody: { flex: 1, minWidth: 0 },
+  rowBody: { flex: 1, minWidth: 0, gap: 2 },
   rowLabel: {
     fontSize: 14.5,
     fontWeight: "700" as const,
@@ -750,7 +761,7 @@ const usePrim = createThemedStyles((c) => ({
     letterSpacing: -0.15,
   },
   rowDesc: {
-    marginTop: 2,
+    marginTop: 1,
     fontSize: 11.5,
     fontWeight: "500" as const,
     color: c.muted,
@@ -832,12 +843,13 @@ const usePrim = createThemedStyles((c) => ({
     alignItems: "center" as const,
     paddingVertical: 28,
     paddingHorizontal: 20,
-    gap: 6,
+    gap: 8,
   },
   emptyIcon: {
-    width: 48,
-    height: 48,
+    width: 52,
+    height: 52,
     borderRadius: 16,
+    borderCurve: "continuous" as const,
     backgroundColor: c.card2,
     alignItems: "center" as const,
     justifyContent: "center" as const,

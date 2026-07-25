@@ -35,6 +35,8 @@ import { ReactGlyph, reactionColor } from "@/components/reaction-icons";
 import { ReactionSummary } from "@/components/reaction-summary";
 import { ReportSheet } from "@/components/report-sheet";
 import { ShareChoiceSheet } from "@/components/share-choice-sheet";
+import { Touchable, slopFor } from "@/components/ui/press";
+import { onColor } from "@/lib/color";
 import { deletePostRemote, relTime, setPostReaction } from "@/lib/feed";
 import { supabase } from "@/lib/supabase";
 import { isRealId } from "@/lib/rfq";
@@ -250,6 +252,8 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
     setReactors(nextReactors);
     setLikes(totalFromCounts(nextCounts) || (newReaction ? Math.max(1, prevLikes) : Math.max(0, prevLikes - (prev ? 1 : 0))));
 
+    // Haptic is owned by the Touchable that invoked this, so a press fires
+    // exactly one tick no matter which entry point (strip, picker, reel) ran.
     scale.value = withSequence(withSpring(1.22, { damping: 12 }), withSpring(1));
     setPicker(false);
 
@@ -292,6 +296,7 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
     : `Post by ${author.name} on Unikbiz`;
 
   async function onSave() {
+    // Haptic fires on press in the Touchable; this only owns the state flip.
     const next = await toggleSavedPost(post.id);
     setSaved(next);
   }
@@ -331,10 +336,21 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
     >
       {/* Header — tappable author → profile */}
       <View style={styles.header}>
-        <Pressable onPress={openAuthorProfile} hitSlop={4} accessibilityRole="button" accessibilityLabel={`${author.name} profile`}>
+        <Touchable
+          onPress={openAuthorProfile}
+          hitSlop={slopFor(36)}
+          scaleTo={0.92}
+          accessibilityLabel={`${author.name} profile`}
+        >
           <Avatar name={author.name} uri={author.avatar_url} size={36} />
-        </Pressable>
-        <Pressable style={styles.author} onPress={openAuthorProfile}>
+        </Touchable>
+        <Touchable
+          style={styles.author}
+          onPress={openAuthorProfile}
+          scaleTo={1}
+          dimTo={0.6}
+          accessibilityLabel={`${author.name} profile`}
+        >
           <View style={styles.nameRow}>
             <Text style={styles.name} numberOfLines={1}>
               {author.name}
@@ -362,10 +378,12 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
               {kindMeta ? ` · ${kindMeta.label}` : ""}
             </Text>
           )}
-        </Pressable>
-        <Pressable
+        </Touchable>
+        <Touchable
           onPress={() => setMenuOpen(true)}
           hitSlop={12}
+          scaleTo={0.88}
+          disabled={deleting}
           style={styles.moreBtn}
           accessibilityLabel="More options"
         >
@@ -374,7 +392,7 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
           ) : (
             <Ionicons name="ellipsis-horizontal" size={20} color={colors.muted} />
           )}
-        </Pressable>
+        </Touchable>
       </View>
 
       {body ? (
@@ -446,7 +464,7 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
                 : `${rfqResponses} supplier${rfqResponses === 1 ? "" : "s"} responded`}
             </Text>
             {!isOwner ? (
-              <Pressable
+              <Touchable
                 onPress={() => {
                   if (!canQuote) {
                     toastWarn(
@@ -457,10 +475,13 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
                   }
                   setQuoteOpen(true);
                 }}
+                haptics={canQuote ? "medium" : "warning"}
+                scaleTo={0.98}
                 style={styles.rfqCta}
+                accessibilityLabel="Respond with quote"
               >
                 <Text style={styles.rfqCtaText}>Respond with quote</Text>
-              </Pressable>
+              </Touchable>
             ) : (
               <Text style={styles.rfqOwnerHint}>Your RFQ</Text>
             )}
@@ -501,7 +522,7 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
               )}
             </View>
             {!isOwner ? (
-              <Pressable
+              <Touchable
                 onPress={() => {
                   if (!canEnquire) {
                     void (async () => {
@@ -519,10 +540,13 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
                   }
                   setEnquiryOpen(true);
                 }}
+                haptics={canEnquire ? "medium" : "warning"}
+                scaleTo={0.98}
                 style={styles.productCta}
+                accessibilityLabel="Get quote"
               >
                 <Text style={styles.productCtaText}>Get quote</Text>
-              </Pressable>
+              </Touchable>
             ) : (
               <Text style={styles.rfqOwnerHint}>Your listing</Text>
             )}
@@ -606,12 +630,15 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
       */}
       <View style={styles.actions}>
         <View style={styles.reactWrap}>
-          <Pressable
+          <Touchable
             onPress={() => applyReaction(reaction ? null : "like")}
             onLongPress={() => setPicker((v) => !v)}
-            delayLongPress={220}
             hitSlop={6}
+            scaleTo={1}
+            dimTo={0.55}
+            haptics={reaction ? "light" : "medium"}
             style={styles.action}
+            selected={!!reaction}
             accessibilityLabel="React"
             accessibilityHint="Long press for more reactions"
           >
@@ -630,7 +657,7 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
                 </Text>
               ) : null}
             </Animated.View>
-          </Pressable>
+          </Touchable>
 
           {picker ? (
             <Animated.View entering={FadeInDown.duration(140).springify()} style={styles.picker}>
@@ -646,14 +673,17 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
                 {REACTION_UI.map((r) => {
                   const on = reaction === r.id;
                   return (
-                    <Pressable
+                    <Touchable
                       key={r.id}
                       onPress={() => applyReaction(r.id)}
+                      haptics="selection"
+                      scaleTo={0.86}
                       style={[styles.pickerItem, on && { backgroundColor: `${r.color}22` }]}
+                      selected={on}
                       accessibilityLabel={r.label}
                     >
                       <Text style={styles.pickerEmoji}>{r.emoji}</Text>
-                    </Pressable>
+                    </Touchable>
                   );
                 })}
               </View>
@@ -661,10 +691,12 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
           ) : null}
         </View>
 
-        <Pressable
+        <Touchable
           style={styles.action}
           onPress={() => setCommentOpen(true)}
           hitSlop={6}
+          scaleTo={1}
+          dimTo={0.55}
           accessibilityLabel="Comment"
         >
           <View style={styles.actionHit}>
@@ -673,12 +705,14 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
               <Text style={styles.count}>{comments}</Text>
             ) : null}
           </View>
-        </Pressable>
+        </Touchable>
 
-        <Pressable
+        <Touchable
           style={styles.action}
           onPress={() => setShareOpen(true)}
           hitSlop={6}
+          scaleTo={1}
+          dimTo={0.55}
           accessibilityLabel="Share"
         >
           <View style={styles.actionHit}>
@@ -687,12 +721,17 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
               <Text style={styles.count}>{post.share_count}</Text>
             ) : null}
           </View>
-        </Pressable>
+        </Touchable>
 
-        <Pressable
+        <Touchable
           style={styles.action}
-          onPress={() => void onSave()}
+          onPress={onSave}
           hitSlop={6}
+          scaleTo={1}
+          dimTo={0.55}
+          // Saving is a state change the user should feel land, like reacting.
+          haptics={saved ? "light" : "success"}
+          selected={saved}
           accessibilityLabel={saved ? "Unsave" : "Save"}
         >
           <View style={styles.actionHit}>
@@ -702,7 +741,7 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
               color={saved ? colors.blue : colors.muted}
             />
           </View>
-        </Pressable>
+        </Touchable>
       </View>
 
       {/* Comment sheet */}
@@ -735,65 +774,96 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
                 style={styles.commentInput}
                 multiline
               />
-              <Pressable
+              <Touchable
                 onPress={submitComment}
+                haptics="success"
+                scaleTo={0.9}
                 style={[styles.commentSend, !commentDraft.trim() && { opacity: 0.4 }]}
                 disabled={!commentDraft.trim()}
+                accessibilityLabel="Send comment"
               >
-                <Ionicons name="send" size={18} color="#fff" />
-              </Pressable>
+                <Ionicons name="send" size={18} color={onColor(colors.blue)} />
+              </Touchable>
             </View>
           </View>
         </KeyboardAvoidingView>
       </Modal>
 
       <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
-        <Pressable style={styles.menuBackdrop} onPress={() => setMenuOpen(false)}>
+        <View style={styles.menuBackdrop}>
+          {/*
+            Backdrop is a sibling, not a parent, of the card. When it wrapped
+            the card, taps on the card's padding and the gaps between rows
+            bubbled up and dismissed the menu.
+          */}
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setMenuOpen(false)}
+            accessibilityLabel="Dismiss menu"
+          />
           <View style={styles.menuCard}>
-            <Pressable
+            <Touchable
               onPress={() => {
                 setMenuOpen(false);
                 openAuthorProfile();
               }}
+              scaleTo={1}
               style={styles.menuItem}
+              accessibilityLabel="View profile"
             >
               <Ionicons name="person-outline" size={18} color={colors.text} />
               <Text style={styles.menuText}>View profile</Text>
-            </Pressable>
+            </Touchable>
             {isOwner ? (
               <>
-                <Pressable
+                <Touchable
                   onPress={() => {
                     setMenuOpen(false);
                     setEditOpen(true);
                   }}
+                  scaleTo={1}
                   style={styles.menuItem}
+                  accessibilityLabel="Edit post"
                 >
                   <Ionicons name="create-outline" size={18} color={colors.text} />
                   <Text style={styles.menuText}>Edit post</Text>
-                </Pressable>
-                <Pressable onPress={confirmDelete} style={styles.menuItem}>
+                </Touchable>
+                <Touchable
+                  onPress={confirmDelete}
+                  scaleTo={1}
+                  haptics="warning"
+                  style={styles.menuItem}
+                  accessibilityLabel="Delete post"
+                >
                   <Ionicons name="trash-outline" size={18} color={colors.danger} />
                   <Text style={[styles.menuText, { color: colors.danger }]}>Delete post</Text>
-                </Pressable>
+                </Touchable>
               </>
             ) : (
-              <Pressable
+              <Touchable
                 onPress={() => {
                   setMenuOpen(false);
                   setReportOpen(true);
                 }}
+                scaleTo={1}
+                haptics="warning"
                 style={styles.menuItem}
+                accessibilityLabel="Report post"
               >
                 <Ionicons name="flag-outline" size={18} color={colors.danger} />
                 <Text style={styles.menuText}>Report post</Text>
-              </Pressable>
+              </Touchable>
             )}
-            <Pressable onPress={() => setMenuOpen(false)} style={[styles.menuItem, styles.menuCancel]}>
+            <Touchable
+              onPress={() => setMenuOpen(false)}
+              scaleTo={1}
+              style={[styles.menuItem, styles.menuCancel]}
+              accessibilityLabel="Cancel"
+            >
               <Text style={[styles.menuText, { color: colors.muted }]}>Cancel</Text>
-            </Pressable>
+            </Touchable>
           </View>
-        </Pressable>
+        </View>
       </Modal>
 
       <EditPostSheet
@@ -842,14 +912,15 @@ export function PostCard({ post, index, onDeleted, variant = "feed", mediaActive
               onReactPost={(_id, next) => void applyReaction(next)}
             />
           ) : null}
-          <Pressable
+          <Touchable
             onPress={() => setReelOpen(false)}
             style={[styles.reelClose, { top: Math.max(insets.top, 12) + 4 }]}
             hitSlop={10}
+            scaleTo={0.88}
             accessibilityLabel="Close video"
           >
             <Ionicons name="close" size={24} color="#fff" />
-          </Pressable>
+          </Touchable>
         </View>
       </Modal>
 
@@ -912,6 +983,7 @@ function ViewerActionBar({
   onShare: () => void;
   onSave: () => void;
 }) {
+  const { colors } = useTheme();
   const [picker, setPicker] = useState(false);
   return (
     <View style={vb.wrap}>
@@ -938,27 +1010,33 @@ function ViewerActionBar({
           {picker ? (
             <View style={vb.tray}>
               {REACTION_UI.map((r) => (
-                <Pressable
+                <Touchable
                   key={r.id}
                   onPress={() => {
                     setPicker(false);
                     onReact(r.id);
                   }}
+                  haptics="selection"
+                  scaleTo={0.86}
                   style={vb.trayItem}
+                  selected={reaction === r.id}
                   accessibilityLabel={r.label}
                 >
                   <Text style={vb.trayEmoji}>{r.emoji}</Text>
-                </Pressable>
+                </Touchable>
               ))}
             </View>
           ) : null}
-          <Pressable
+          <Touchable
             onPress={() => onReact(reaction ? null : "like")}
             onLongPress={() => setPicker((v) => !v)}
-            delayLongPress={220}
             hitSlop={8}
+            scaleTo={0.9}
+            haptics={reaction ? "light" : "medium"}
             style={vb.btn}
+            selected={!!reaction}
             accessibilityLabel="React"
+            accessibilityHint="Long press for more reactions"
           >
             <ReactGlyph kind={reaction} size={23} mutedColor="#fff" />
             {reactionTotal > 0 ? (
@@ -968,31 +1046,47 @@ function ViewerActionBar({
                 {reactionTotal}
               </Text>
             ) : null}
-          </Pressable>
+          </Touchable>
         </View>
 
-        <Pressable onPress={onComment} hitSlop={8} style={vb.btn} accessibilityLabel="Comment">
+        <Touchable
+          onPress={onComment}
+          hitSlop={8}
+          scaleTo={0.9}
+          style={vb.btn}
+          accessibilityLabel="Comment"
+        >
           <Ionicons name="chatbubble-outline" size={21} color="#fff" />
           {comments > 0 ? <Text style={vb.count}>{comments}</Text> : null}
-        </Pressable>
+        </Touchable>
 
-        <Pressable onPress={onShare} hitSlop={8} style={vb.btn} accessibilityLabel="Share">
+        <Touchable
+          onPress={onShare}
+          hitSlop={8}
+          scaleTo={0.9}
+          style={vb.btn}
+          accessibilityLabel="Share"
+        >
           <Ionicons name="arrow-redo-outline" size={22} color="#fff" />
           {shareCount > 0 ? <Text style={vb.count}>{shareCount}</Text> : null}
-        </Pressable>
+        </Touchable>
 
-        <Pressable
+        <Touchable
           onPress={onSave}
           hitSlop={8}
+          scaleTo={0.9}
+          haptics={saved ? "light" : "success"}
           style={vb.btn}
+          selected={saved}
           accessibilityLabel={saved ? "Unsave" : "Save"}
         >
           <Ionicons
             name={saved ? "bookmark" : "bookmark-outline"}
             size={21}
-            color={saved ? "#4da3ff" : "#fff"}
+            // Was a hardcoded #4da3ff, which ignored the published brand color.
+            color={saved ? colors.blue : "#fff"}
           />
-        </Pressable>
+        </Touchable>
       </View>
     </View>
   );

@@ -10,7 +10,7 @@
    devices without a restart.
 --------------------------------------------------------------------------- */
 
-import { useCallback, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Linking,
@@ -21,7 +21,13 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { getCurrentVersion } from "@/lib/app-update";
+import {
+  checkForUpdate,
+  getCurrentVersion,
+  type AndroidRelease,
+  type CurrentVersion,
+} from "@/lib/app-update";
+import { UpdateSheet } from "@/components/update-sheet";
 import { isBelowMinVersion } from "@/lib/mobile-config";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
 import { useTheme } from "@/providers/theme-provider";
@@ -33,6 +39,31 @@ export function AppGate({ children }: { children: ReactNode }) {
   const needsUpdate =
     config.forceUpdate &&
     isBelowMinVersion(getCurrentVersion().versionName, config.minAppVersion);
+
+  // ── Auto update prompt (Android sideload channel) ─────────────────────────
+  // Historically the R2 APK check only ran manually from Settings, so a newly
+  // published build never surfaced on its own. Check once per launch and, if a
+  // newer APK is live, show the update sheet — but never over a blocking gate
+  // (maintenance / force-update take the whole screen instead).
+  const [pendingUpdate, setPendingUpdate] = useState<{
+    release: AndroidRelease;
+    current: CurrentVersion;
+  } | null>(null);
+  const [updateOpen, setUpdateOpen] = useState(false);
+  const checkedRef = useRef(false);
+
+  useEffect(() => {
+    if (checkedRef.current) return;
+    if (Platform.OS !== "android") return;
+    if (!ready || config.maintenanceMode || needsUpdate) return;
+    checkedRef.current = true;
+    void checkForUpdate().then((res) => {
+      if (res.status === "available") {
+        setPendingUpdate({ release: res.release, current: res.current });
+        setUpdateOpen(true);
+      }
+    });
+  }, [ready, config.maintenanceMode, needsUpdate]);
 
   if (config.maintenanceMode) {
     return (
@@ -69,7 +100,19 @@ export function AppGate({ children }: { children: ReactNode }) {
     );
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      {pendingUpdate ? (
+        <UpdateSheet
+          visible={updateOpen}
+          release={pendingUpdate.release}
+          current={pendingUpdate.current}
+          onClose={() => setUpdateOpen(false)}
+        />
+      ) : null}
+    </>
+  );
 }
 
 function GateScreen({

@@ -48,6 +48,7 @@ const TOAST_ICONS: Record<ToastTone, keyof typeof Ionicons.glyphMap> = {
   warning: "warning",
   info: "information-circle",
   neutral: "ellipse",
+  ai: "sparkles",
 };
 
 export function FeedbackProvider({ children }: { children: ReactNode }) {
@@ -81,7 +82,8 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
         const next = [...prev.filter((x) => x.id !== t.id), t].slice(-3);
         return next;
       });
-      const ms = t.duration ?? (t.tone === "danger" ? 3600 : 2800);
+      // Actionable toasts (Retry) linger so the button is reachable.
+      const ms = t.duration ?? (t.action ? 6000 : t.tone === "danger" ? 3600 : 2800);
       const existing = timers.current.get(t.id);
       if (existing) clearTimeout(existing);
       timers.current.set(
@@ -135,6 +137,8 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
         case "info":
         case "brand":
           return colors.blue;
+        case "ai":
+          return colors.ai;
         default:
           return colors.muted;
       }
@@ -154,6 +158,8 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
         case "info":
         case "brand":
           return colors.blueSoft;
+        case "ai":
+          return colors.softPurple;
         default:
           return colors.card2;
       }
@@ -190,7 +196,9 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                     borderColor: ac + "33",
                     opacity: pressed ? 0.92 : 1,
                   },
-                  process.env.EXPO_OS === "ios" && s.toastShadow,
+                  // Floating panels need real depth in BOTH modes (soft ambient
+                  // shadow in light; the lighter glass card lifts it in dark).
+                  s.toastShadow,
                 ]}
               >
                 {process.env.EXPO_OS === "ios" ? (
@@ -229,7 +237,27 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                     </Text>
                   ) : null}
                 </View>
-                <Ionicons name="close" size={14} color={colors.muted3} />
+                {t.action ? (
+                  // Recover in one tap — the toast is never a dead end.
+                  <Pressable
+                    onPress={() => {
+                      const run = t.action!.onPress;
+                      dismissToast(t.id);
+                      run();
+                    }}
+                    hitSlop={6}
+                    style={({ pressed }) => [
+                      s.toastAction,
+                      { backgroundColor: ac },
+                      pressed && { opacity: 0.85 },
+                    ]}
+                  >
+                    <Ionicons name="refresh" size={13} color="#fff" />
+                    <Text style={s.toastActionText}>{t.action.label}</Text>
+                  </Pressable>
+                ) : (
+                  <Ionicons name="close" size={14} color={colors.muted3} />
+                )}
               </Pressable>
             </Animated.View>
           );
@@ -404,7 +432,23 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: process.env.EXPO_OS === "android" ? c.card : "transparent",
   },
   toastShadow: {
-    boxShadow: shadow(0, 6, 16, "#000", 0.12), },
+    // Stronger + softer ambient depth so the floating toast reads above the feed.
+    boxShadow: shadow(0, 10, 26, "#000", 0.18),
+  },
+  toastAction: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 5,
+    minHeight: 34,
+    paddingHorizontal: 13,
+    borderRadius: 999,
+  },
+  toastActionText: {
+    color: "#fff",
+    fontSize: 12.5,
+    fontWeight: "800" as const,
+  },
   toastAccent: {
     position: "absolute" as const,
     left: 0,

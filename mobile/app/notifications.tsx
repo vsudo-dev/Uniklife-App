@@ -4,6 +4,7 @@
  * Rows older than 15 days are purged automatically.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
   Pressable,
@@ -25,6 +26,7 @@ import {
   GlassHeaderAction,
   glassHeaderHeight,
 } from "@/components/glass-header";
+import { Avatar } from "@/components/avatar";
 import {
   deleteNotice,
   loadMyNotifications,
@@ -52,6 +54,20 @@ const ICON: Record<
   payment: { name: "card-outline", colorKey: "blue" },
   learning: { name: "school-outline", colorKey: "ai" },
   ai: { name: "sparkles-outline", colorKey: "ai" },
+};
+
+/** Bold first line when the notice has no human actor (reference shows a name). */
+const TYPE_LABEL: Record<NoticeType, string> = {
+  connection: "New connection",
+  marketplace: "Marketplace",
+  business: "Business",
+  event: "Events",
+  community: "Community",
+  system: "Unikbiz",
+  security: "Security alert",
+  payment: "Payments",
+  learning: "Learning",
+  ai: "AI assistant",
 };
 
 type Filter = "all" | "unread";
@@ -237,30 +253,41 @@ export default function Notifications() {
           }
           renderItem={({ item: n }) => {
             const ic = iconFor(n.type in ICON ? n.type : "system");
+            const title = n.actor || TYPE_LABEL[n.type] || "Unikbiz";
             return (
               <Pressable
-                style={[s.row, !n.read && s.rowUnread]}
+                style={[s.card, !n.read && s.cardUnread]}
                 onPress={() => void openNotice(n)}
               >
-                <View style={[s.iconWrap, { backgroundColor: ic.bg }]}>
-                  <Ionicons name={ic.name} size={18} color={ic.color} />
+                {/* Avatar (actor) or tinted type icon, with unread status dot */}
+                <View style={s.avatarWrap}>
+                  {n.actor ? (
+                    <Avatar name={n.actor} uri={n.actorAvatar} size={46} />
+                  ) : (
+                    <View style={[s.iconCircle, { backgroundColor: ic.bg }]}>
+                      <Ionicons name={ic.name} size={19} color={ic.color} />
+                    </View>
+                  )}
+                  {!n.read ? <View style={s.statusDot} /> : null}
                 </View>
+
                 <View style={s.body}>
-                  <Text style={[s.text, !n.read && s.textUnread]} numberOfLines={3}>
+                  <Text style={s.name} numberOfLines={1}>
+                    {title}
+                  </Text>
+                  <Text style={[s.text, !n.read && s.textUnread]} numberOfLines={2}>
                     {n.text || "Notification"}
                   </Text>
-                  <Text style={s.time}>
-                    {n.time ? `${n.time} ago` : ""}
-                  </Text>
                 </View>
+
                 <View style={s.trailing}>
-                  {!n.read ? <View style={s.dot} /> : null}
+                  <Text style={s.time}>{n.time ? `${n.time} ago` : ""}</Text>
                   <Pressable
                     onPress={() => void removeNotice(n)}
                     hitSlop={10}
                     style={s.dismiss}
                   >
-                    <Ionicons name="close" size={18} color={colors.muted3} />
+                    <Ionicons name="close" size={17} color={colors.muted3} />
                   </Pressable>
                 </View>
               </Pressable>
@@ -350,57 +377,81 @@ const useStyles = createThemedStyles((c) => ({
     lineHeight: 19,
     maxWidth: 280,
   },
-  row: {
+  /* Floating rounded card per notice (reference style) */
+  card: {
     flexDirection: "row" as const,
-    alignItems: "flex-start" as const,
+    alignItems: "center" as const,
     gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: c.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c.border + "66",
+    marginHorizontal: 14,
+    marginBottom: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    borderRadius: 20,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    boxShadow: shadow(0, 3, 10, "#0F172A", 0.05),
   },
-  rowUnread: {
-    backgroundColor: c.blueSoft + "55",
+  cardUnread: {
+    borderColor: c.blue + "44",
+    backgroundColor: c.card,
   },
-  iconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+  avatarWrap: {
+    position: "relative" as const,
+  },
+  iconCircle: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
+  /* Green presence-style dot on the avatar for unread (reference) */
+  statusDot: {
+    position: "absolute" as const,
+    top: 0,
+    left: 0,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: c.green,
+    borderWidth: 2,
+    borderColor: c.card,
+  },
   body: { flex: 1, minWidth: 0 },
-  text: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: "400" as const,
+  name: {
+    fontSize: 15,
+    fontWeight: "800" as const,
     color: c.text,
+    letterSpacing: -0.25,
+  },
+  text: {
+    marginTop: 2,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "500" as const,
+    color: c.muted,
     letterSpacing: -0.1,
   },
   textUnread: {
+    color: c.text,
     fontWeight: "600" as const,
   },
   time: {
-    marginTop: 4,
     fontSize: 11,
     fontWeight: "600" as const,
     color: c.muted3,
   },
   trailing: {
-    alignItems: "center" as const,
-    gap: 8,
-    paddingTop: 2,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: c.blue,
+    alignItems: "flex-end" as const,
+    justifyContent: "space-between" as const,
+    alignSelf: "stretch" as const,
+    paddingVertical: 2,
+    gap: 6,
   },
   dismiss: {
-    width: 28,
-    height: 28,
+    width: 26,
+    height: 26,
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },

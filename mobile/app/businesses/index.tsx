@@ -153,7 +153,8 @@ export default function BusinessesManage() {
                         </Text>
                         {active ? (
                           <View style={s.activePill}>
-                            <Text style={s.activePillText}>Active</Text>
+                            <Ionicons name="star" size={9} color="#fff" />
+                            <Text style={s.activePillText}>Primary</Text>
                           </View>
                         ) : null}
                       </View>
@@ -195,7 +196,8 @@ export default function BusinessesManage() {
                           void setActiveBusinessId(b.id, myId).then(() => setActiveId(b.id));
                         }}
                       >
-                        <Text style={s.secondaryText}>Set active</Text>
+                        <Ionicons name="star-outline" size={13} color={colors.blue} />
+                        <Text style={s.secondaryText}>Make primary</Text>
                       </Pressable>
                     ) : null}
                     <Pressable
@@ -299,6 +301,9 @@ const useStyles = createThemedStyles((c) => ({
     flexShrink: 1,
   },
   activePill: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 3,
     backgroundColor: c.blue,
     paddingHorizontal: 7,
     paddingVertical: 2,
@@ -354,7 +359,10 @@ const useStyles = createThemedStyles((c) => ({
   },
   secondary: {
     flex: 1,
+    flexDirection: "row" as const,
     alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 5,
     paddingVertical: 10,
     borderRadius: 12,
     backgroundColor: c.card2,

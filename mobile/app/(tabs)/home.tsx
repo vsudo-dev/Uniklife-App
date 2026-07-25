@@ -28,10 +28,11 @@ import ChartBarTrendUp from "reicon-react-native/icons/ChartBarTrendUp";
 import Clock from "reicon-react-native/icons/Clock";
 import Bookmark from "reicon-react-native/icons/Bookmark";
 import { IconChip, SpringPress, TINTS, type ReiconProps, type TintName } from "@/components/ui/tint-icon";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PostCard } from "@/components/post-card";
 import { FeedFlipRail } from "@/components/feed-flip-rail";
+import { PeopleRail, SuppliersRail } from "@/components/feed-rails";
 import { Avatar } from "@/components/avatar";
 import { SwipeTabPager } from "@/components/swipe-tab-pager";
 import { XTopBar, xTopBarHeight } from "@/components/x-top-bar";
@@ -44,6 +45,7 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { fetchFeedPosts, fetchUpcomingEvents } from "@/lib/feed";
 import { rankForYou, rankTrending } from "@/lib/feed-rank";
+import { haptic } from "@/lib/haptics";
 import { fetchConnectionIds, loadSavedPostIds } from "@/lib/profiles";
 import type { FeedEvent, FeedPost } from "@/lib/types";
 
@@ -110,6 +112,9 @@ export default function Home() {
   const [filter, setFilter] = useState<FeedFilter>("foryou");
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [connectionIds, setConnectionIds] = useState<Set<string>>(new Set());
+  // Re-rolled on refresh + on re-entering Home so For You / Trending re-shuffle
+  // gently (same ranking formula, new arrangement) — never feels frozen.
+  const [shuffleSeed, setShuffleSeed] = useState(() => Math.floor(Math.random() * 1e9));
 
   useEffect(() => {
     if (!userId || !supabase) return;
@@ -148,6 +153,13 @@ export default function Home() {
     void load();
   }, [load]);
 
+  // New shuffle each time Home regains focus (tab re-enter / navigation back).
+  useFocusEffect(
+    useCallback(() => {
+      setShuffleSeed(Math.floor(Math.random() * 1e9));
+    }, []),
+  );
+
   const filtered = useMemo(() => {
     const byTime = (a: FeedPost, b: FeedPost) =>
       new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
@@ -158,18 +170,28 @@ export default function Home() {
           .filter((p) => p.author_id && connectionIds.has(p.author_id))
           .sort(byTime);
       case "trending":
-        // Engagement heat — what's hot for everyone.
-        return rankTrending(posts);
+        // Engagement heat — what's hot for everyone (gently re-shuffled).
+        return rankTrending(posts, shuffleSeed);
       case "latest":
         return [...posts].sort(byTime);
       case "saved":
         return posts.filter((p) => savedIds.has(p.id));
       case "foryou":
       default:
-        // Personalized blend — distinct from both Trending and Latest.
-        return rankForYou(posts, { connectionIds });
+        // Personalized blend — distinct from Trending/Latest, gently re-shuffled.
+        return rankForYou(posts, { connectionIds, seed: shuffleSeed });
     }
-  }, [posts, filter, connectionIds, savedIds]);
+  }, [posts, filter, connectionIds, savedIds, shuffleSeed]);
+
+  // Interleave the suggestion rails MID-feed (not pinned on top). Positions are
+  // picked once per feed load and spaced apart, so they read as organic — like
+  // top-tier apps drop "who to follow" a few posts in, then again further down.
+  const railSlots = useMemo(() => {
+    const rnd = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
+    const suppliers = rnd(3, 5); // after the 4th–6th post
+    return { suppliers, people: suppliers + rnd(4, 6) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [posts.length, posts[0]?.id]);
 
   const tabs = useMemo(
     () =>
@@ -231,13 +253,21 @@ export default function Home() {
         extraData={`${filter}:${activePostId ?? "none"}`}
         keyExtractor={(p) => p.id}
         renderItem={({ item, index }) => (
-          <PostCard
-            post={item}
-            index={index}
-            variant="feed"
-            mediaActive={activePostId === item.id}
-            onDeleted={(id) => setPosts((prev) => prev.filter((p) => p.id !== id))}
-          />
+          <>
+            <PostCard
+              post={item}
+              index={index}
+              variant="feed"
+              mediaActive={activePostId === item.id}
+              onDeleted={(id) => setPosts((prev) => prev.filter((p) => p.id !== id))}
+            />
+            {filter === "foryou" && features.suppliersRail && index === railSlots.suppliers ? (
+              <SuppliersRail />
+            ) : null}
+            {filter === "foryou" && features.peopleRail && index === railSlots.people ? (
+              <PeopleRail />
+            ) : null}
+          </>
         )}
         onScroll={onScroll}
         onViewableItemsChanged={onFeedViewableItemsChanged}
@@ -338,7 +368,9 @@ export default function Home() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={async () => {
+                haptic("light");
                 setRefreshing(true);
+                setShuffleSeed(Math.floor(Math.random() * 1e9));
                 await load();
                 setRefreshing(false);
               }}

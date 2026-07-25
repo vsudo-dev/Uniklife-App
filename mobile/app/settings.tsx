@@ -22,7 +22,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Settings from "reicon-react-native/icons/Settings";
+import { Settings2, Logout, SettingsGlyph } from "@/components/settings/icon-map";
 import { Avatar } from "@/components/avatar";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import {
@@ -358,7 +358,7 @@ export default function SettingsScreen() {
       <View style={s.page}>
         <View style={[s.centered, s.gate, { paddingTop: headerH + 40 }]}>
           <View style={s.gateIcon}>
-            <Ionicons name="lock-closed" size={28} color={colors.blue} />
+            <SettingsGlyph icon="lock-closed" size={28} color={colors.blue as string} weight="Filled" />
           </View>
           <Text style={s.gateTitle}>Sign in to manage settings</Text>
           <Text style={s.gateCopy}>
@@ -371,7 +371,7 @@ export default function SettingsScreen() {
             <Text style={s.ctaText}>Sign in</Text>
           </Pressable>
         </View>
-        <GlassHeader title={t("Settings")} icon={Settings} tint="blue" />
+        <GlassHeader title={t("Settings")} icon={Settings2} tint="blue" />
       </View>
     );
   }
@@ -467,7 +467,7 @@ export default function SettingsScreen() {
       <GlassHeader
         title={t("Settings")}
         subtitle={t("Account control")}
-        icon={Settings}
+        icon={Settings2}
         tint="blue"
         scrollY={scrollY}
         actions={
@@ -728,7 +728,7 @@ function GeneralPanel({
         onPress={() => void doSignOut()}
       >
         <View style={s.signOutIcon}>
-          <Ionicons name="log-out-outline" size={18} color={colors.danger} />
+          <Logout size={18} color={colors.danger as string} weight="Outline" />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={s.signOutLabel}>{t("Sign out")}</Text>
@@ -1908,10 +1908,10 @@ const useStyles = createThemedStyles((c) => ({
   gate: { flex: 1 },
   content: {
     paddingHorizontal: 14,
-    paddingTop: 16,
-    gap: 16,
+    paddingTop: 18,
+    gap: 18,
   },
-  stack: { gap: 16 },
+  stack: { gap: 18 },
   loadingBlock: {
     alignItems: "center" as const,
     paddingVertical: 48,
@@ -2002,7 +2002,7 @@ const useStyles = createThemedStyles((c) => ({
   signOut: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 12,
+    gap: 14,
     padding: 14,
     borderRadius: 18,
     backgroundColor: c.card,
@@ -2010,9 +2010,10 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.softRed,
   },
   signOutIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    borderCurve: "continuous" as const,
     backgroundColor: c.softRed,
     alignItems: "center" as const,
     justifyContent: "center" as const,

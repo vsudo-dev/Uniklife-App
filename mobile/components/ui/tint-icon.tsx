@@ -87,23 +87,23 @@ export function IconChip({
   return (
     <LinearGradient
       colors={isDark ? [dFrom, dTo] : [from, to]}
-      start={{ x: 0.15, y: 0 }}
-      end={{ x: 0.85, y: 1 }}
+      start={{ x: 0.12, y: 0 }}
+      end={{ x: 0.9, y: 1 }}
       style={[
         {
           width: size,
           height: size,
-          borderRadius: size * 0.34,
+          borderRadius: size * 0.32,
           borderCurve: "continuous",
           alignItems: "center",
           justifyContent: "center",
-          boxShadow: glow ? `0 4px 10px ${isDark ? "rgba(0,0,0,0.35)" : shadow}` : undefined,
+          boxShadow: glow ? `0 5px 12px ${isDark ? "rgba(0,0,0,0.38)" : shadow}` : undefined,
         },
         style,
       ]}
     >
       <Icon
-        size={iconSize ?? Math.round(size * 0.52)}
+        size={iconSize ?? Math.round(size * 0.5)}
         color={isDark ? DARK_GLYPH[tint] : glyph}
         weight={weight}
       />

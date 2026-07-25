@@ -788,6 +788,61 @@ export async function fetchConnectionIds(userId: string): Promise<Set<string>> {
   return out;
 }
 
+/* ── People to know ───────────────────────────────────────────────── */
+
+export type SuggestedPerson = {
+  id: string;
+  name: string;
+  handle?: string;
+  role?: string;
+  company?: string;
+  city?: string;
+  avatarUrl?: string;
+  verified: boolean;
+  trust?: number;
+};
+
+/**
+ * "People to know" — suggested profiles (verified / high-trust first),
+ * excluding yourself and anyone you're already connected to.
+ */
+export async function fetchSuggestedPeople(limit = 6): Promise<SuggestedPerson[]> {
+  if (!supabase) return [];
+  const { data: sess } = await supabase.auth.getUser();
+  const myId = sess.user?.id ?? null;
+
+  let q = supabase
+    .from("profiles")
+    .select("id, name, handle, role, company, city, avatar_url, verified, trust_score")
+    .order("trust_score", { ascending: false, nullsFirst: false })
+    .limit(limit + 12);
+  if (myId) q = q.neq("id", myId);
+
+  const { data, error } = await q;
+  if (error || !data) return [];
+
+  const connected = myId ? await fetchConnectionIds(myId) : new Set<string>();
+  const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
+
+  return (data as Row[])
+    .filter((r) => {
+      const id = s(r.id);
+      return id && !connected.has(id) && s(r.name).trim().length > 0;
+    })
+    .slice(0, limit)
+    .map((r) => ({
+      id: s(r.id),
+      name: s(r.name, "Member"),
+      handle: s(r.handle) || undefined,
+      role: s(r.role) || undefined,
+      company: s(r.company) || undefined,
+      city: s(r.city) || undefined,
+      avatarUrl: s(r.avatar_url) || undefined,
+      verified: r.verified === true,
+      trust: n(r.trust_score) || undefined,
+    }));
+}
+
 /* ── Local post bookmarks ─────────────────────────────────────────── */
 
 const SAVE_KEY = "ub-saved-posts-v1";
