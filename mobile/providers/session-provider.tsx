@@ -4,7 +4,13 @@ import { supabase } from "@/lib/supabase";
 import { registerThisDevice } from "@/lib/device-register";
 
 /** The signed-in user's live profile chrome — name + DP shown app-wide. */
-export type MeProfile = { id: string; name: string; avatarUrl?: string };
+export type MeProfile = {
+  id: string;
+  name: string;
+  avatarUrl?: string;
+  /** @handle, shown in the home account menu. */
+  handle?: string;
+};
 
 type SessionCtx = {
   session: Session | null;
@@ -43,10 +49,15 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     try {
       const { data } = await supabase
         .from("profiles")
-        .select("id, name, avatar_url")
+        .select("id, name, avatar_url, handle")
         .eq("id", uid)
         .maybeSingle();
-      const row = data as { id?: string; name?: string; avatar_url?: string } | null;
+      const row = data as {
+        id?: string;
+        name?: string;
+        avatar_url?: string;
+        handle?: string;
+      } | null;
       setMe({
         id: uid,
         name: (row?.name && String(row.name)) || metaName,
@@ -54,6 +65,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           (row?.avatar_url && String(row.avatar_url)) ||
           (sess.user.user_metadata?.avatar_url as string | undefined) ||
           undefined,
+        handle: (row?.handle && String(row.handle)) || undefined,
       });
     } catch {
       setMe({ id: uid, name: metaName });

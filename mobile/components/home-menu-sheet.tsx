@@ -1,0 +1,391 @@
+/**
+ * Home account menu — opened from the hamburger on the left of the X top bar.
+ *
+ * Replaces the bare avatar that used to sit there, which only deep-linked to the
+ * profile tab. The settings surfaces (General, Plan, Security, Sync) were
+ * otherwise reachable only by going to Settings first and then picking a
+ * segment, so this collapses that into one tap from the feed.
+ *
+ * Destinations are the real settings segments — `/settings?tab=<id>` — so there
+ * is one implementation of each panel rather than a mobile-menu copy.
+ */
+import { useEffect, useState } from "react";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import { Avatar } from "@/components/avatar";
+import { Touchable } from "@/components/ui/press";
+import { alpha, gradientFor, onColor } from "@/lib/color";
+import { confirm } from "@/lib/feedback";
+import {
+  getActiveBusinessId,
+  listMyBusinesses,
+  workspacePath,
+} from "@/lib/business-profiles";
+import { getPlan, normalizePlanId, type PlanId } from "@/lib/plans";
+import { loadUserSubscription } from "@/lib/user-settings";
+import { clearUserScopedData } from "@/lib/session-teardown";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { supabase } from "@/lib/supabase";
+import { useTheme } from "@/providers/theme-provider";
+
+type Row = {
+  key: string;
+  label: string;
+  sub: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  tint: "brand" | "gold" | "green" | "events";
+  to: string;
+};
+
+/** Mirrors the settings segment ids so each row lands on the real panel. */
+const ROWS: Row[] = [
+  {
+    key: "general",
+    label: "General settings",
+    sub: "Appearance, language, notifications",
+    icon: "options-outline",
+    tint: "brand",
+    to: "/settings?tab=general",
+  },
+  {
+    key: "billing",
+    label: "Plan",
+    sub: "Your subscription and invoices",
+    icon: "diamond-outline",
+    tint: "gold",
+    to: "/settings?tab=billing",
+  },
+  {
+    key: "security",
+    label: "Security",
+    sub: "Sessions, devices, account access",
+    icon: "shield-checkmark-outline",
+    tint: "green",
+    to: "/settings?tab=security",
+  },
+  {
+    key: "sync",
+    label: "Location & sync",
+    sub: "Connection health and offline data",
+    icon: "cloud-outline",
+    tint: "events",
+    to: "/settings?tab=sync",
+  },
+];
+
+export function HomeMenuSheet({
+  visible,
+  onClose,
+  meName,
+  meHandle,
+  meAvatarUrl,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  meName: string;
+  meHandle?: string;
+  meAvatarUrl?: string;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const insets = useSafeAreaInsets();
+  const [plan, setPlan] = useState<PlanId>("free");
+  const [workspace, setWorkspace] = useState<{ slug: string; name: string } | null>(null);
+  const [bizCount, setBizCount] = useState<number | null>(null);
+
+  // Read plan + businesses only while open — the sheet is mounted alongside the
+  // feed, so an unconditional fetch would run on every home render.
+  useEffect(() => {
+    if (!visible) return;
+    let alive = true;
+    void loadUserSubscription().then((sub) => {
+      if (alive && sub) setPlan(normalizePlanId(sub.planKey));
+    });
+    void (async () => {
+      const [list, activeId] = await Promise.all([
+        listMyBusinesses(),
+        getActiveBusinessId(),
+      ]);
+      if (!alive) return;
+      setBizCount(list.length);
+      // Prefer the business the user last switched to; fall back to the first.
+      const pick = list.find((b) => b.id === activeId) ?? list[0] ?? null;
+      setWorkspace(pick ? { slug: pick.slug || pick.id, name: pick.name } : null);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [visible]);
+
+  const planName = getPlan(plan).name;
+  const canUpgrade = plan !== "max";
+
+  /** Close first, then navigate — pushing under an open modal strands it. */
+  function go(to: string) {
+    onClose();
+    requestAnimationFrame(() => router.push(to as never));
+  }
+
+  async function signOut() {
+    onClose();
+    const ok = await confirm({
+      title: "Sign out?",
+      message: "You can sign back in anytime with the same account.",
+      confirmLabel: "Sign out",
+      cancelLabel: "Stay",
+      tone: "danger",
+      icon: "log-out-outline",
+    });
+    if (!ok) return;
+    // local scope → this device only, other devices stay signed in.
+    await supabase?.auth.signOut({ scope: "local" });
+    // Leave none of this account's device state behind for the next person.
+    clearUserScopedData();
+    router.replace("/(auth)/login" as never);
+  }
+
+  const tintFor = (t: Row["tint"]) =>
+    t === "gold" ? colors.gold : t === "green" ? colors.green : t === "events" ? colors.events : colors.blue;
+  const softFor = (t: Row["tint"]) =>
+    t === "gold" ? colors.softGold : t === "green" ? colors.softMint : t === "events" ? colors.softTeal : colors.blueSoft;
+
+  return (
+    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
+      <View style={s.root}>
+        {/* Backdrop is a sibling of the panel, so taps on the panel's padding
+            never bubble up and dismiss it. */}
+        <Animated.View entering={FadeIn.duration(140)} style={StyleSheet.absoluteFill}>
+          <Pressable
+            style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]}
+            onPress={onClose}
+            accessibilityLabel="Dismiss menu"
+          />
+        </Animated.View>
+
+        <Animated.View
+          entering={FadeInDown.duration(200).springify().damping(22)}
+          style={[s.panel, { paddingBottom: Math.max(insets.bottom, 14) + 4 }]}
+        >
+          <View style={s.handle} />
+
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={s.scroll}
+            bounces={false}
+          >
+            {/* Identity — same destination as the Profile details row in Settings */}
+            <Touchable
+              onPress={() => go("/(tabs)/profile")}
+              style={s.identity}
+              scaleTo={0.98}
+              accessibilityLabel="Your profile"
+            >
+              <Avatar name={meName} uri={meAvatarUrl} size={52} />
+              <View style={s.identityText}>
+                <Text style={s.identityName} numberOfLines={1}>
+                  {meName}
+                </Text>
+                <Text style={s.identitySub} numberOfLines={1}>
+                  {meHandle ? `@${meHandle} · ${planName}` : planName}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.muted3} />
+            </Touchable>
+
+            <View style={s.divider} />
+
+            {/*
+              Business workspace. Goes straight to the active business's
+              workspace when there is one; otherwise to the businesses list so
+              the user can create or pick one, rather than a dead route.
+            */}
+            <Touchable
+              onPress={() =>
+                go(workspace ? workspacePath(workspace.slug) : "/businesses")
+              }
+              style={s.row}
+              scaleTo={1}
+              dimTo={0.6}
+              accessibilityLabel={
+                workspace
+                  ? `Business workspace for ${workspace.name}`
+                  : "Set up a business workspace"
+              }
+            >
+              <View style={[s.rowIcon, { backgroundColor: colors.blueSoft }]}>
+                <Ionicons name="grid-outline" size={18} color={colors.blue} />
+              </View>
+              <View style={s.rowText}>
+                <Text style={s.rowLabel}>Business workspace</Text>
+                <Text style={s.rowSub} numberOfLines={1}>
+                  {workspace
+                    ? workspace.name
+                    : bizCount === 0
+                      ? "Create your business profile"
+                      : "Catalogue, enquiries and locker"}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={colors.muted3} />
+            </Touchable>
+
+            {ROWS.map((r) => (
+              <Touchable
+                key={r.key}
+                onPress={() => go(r.to)}
+                style={s.row}
+                // Full-width rows dim rather than scale so they stay flush.
+                scaleTo={1}
+                dimTo={0.6}
+                accessibilityLabel={`${r.label}. ${r.sub}`}
+              >
+                <View style={[s.rowIcon, { backgroundColor: softFor(r.tint) }]}>
+                  <Ionicons name={r.icon} size={18} color={tintFor(r.tint)} />
+                </View>
+                <View style={s.rowText}>
+                  <Text style={s.rowLabel}>{r.label}</Text>
+                  <Text style={s.rowSub} numberOfLines={1}>
+                    {r.sub}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={colors.muted3} />
+              </Touchable>
+            ))}
+
+            {/* Upgrade — the web sidebar's gradient card, brand-derived so it
+                follows a published brand colour rather than a fixed blue. */}
+            {canUpgrade ? (
+              <Touchable
+                onPress={() => go("/settings?tab=billing")}
+                style={s.upgradeWrap}
+                scaleTo={0.98}
+                haptics="medium"
+                accessibilityLabel="Upgrade to Pro — AI matching and priority RFQs"
+              >
+                <LinearGradient
+                  colors={[alpha(colors.blue, 0.14), alpha(colors.ai, 0.12)]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={s.upgrade}
+                >
+                  <LinearGradient
+                    colors={gradientFor(colors.blue)}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={s.upgradeIcon}
+                  >
+                    <Ionicons name="sparkles" size={15} color={onColor(colors.blue)} />
+                  </LinearGradient>
+                  <View style={s.rowText}>
+                    <Text style={s.upgradeTitle}>
+                      {plan === "free" ? "Upgrade to Pro" : "Upgrade to Max"}
+                    </Text>
+                    <Text style={s.upgradeSub}>AI matching &amp; priority RFQs</Text>
+                  </View>
+                </LinearGradient>
+              </Touchable>
+            ) : null}
+
+            <View style={s.divider} />
+
+            <Touchable
+              onPress={signOut}
+              style={s.row}
+              scaleTo={1}
+              dimTo={0.6}
+              haptics="warning"
+              accessibilityLabel="Sign out"
+            >
+              <View style={[s.rowIcon, { backgroundColor: colors.softRed }]}>
+                <Ionicons name="log-out-outline" size={18} color={colors.danger} />
+              </View>
+              <View style={s.rowText}>
+                <Text style={[s.rowLabel, { color: colors.danger }]}>Sign out</Text>
+                <Text style={s.rowSub}>Ends this session on this device</Text>
+              </View>
+            </Touchable>
+          </ScrollView>
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+}
+
+const useStyles = createThemedStyles((c) => ({
+  root: { flex: 1, justifyContent: "flex-end" },
+  panel: {
+    backgroundColor: c.surface,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    borderCurve: "continuous",
+    paddingTop: 8,
+    maxHeight: "88%",
+  },
+  handle: {
+    alignSelf: "center",
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: c.borderStrong,
+    marginBottom: 6,
+  },
+  scroll: { paddingHorizontal: 14, paddingTop: 4, gap: 2 },
+  identity: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 4,
+  },
+  identityText: { flex: 1, gap: 2 },
+  identityName: { color: c.text, fontSize: 16.5, fontWeight: "800", letterSpacing: -0.3 },
+  identitySub: { color: c.muted, fontSize: 12.5, fontWeight: "600" },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: c.border,
+    marginVertical: 6,
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 4,
+    minHeight: 56,
+  },
+  rowIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rowText: { flex: 1, gap: 1 },
+  rowLabel: { color: c.text, fontSize: 14.5, fontWeight: "700" },
+  rowSub: { color: c.muted3, fontSize: 11.5, fontWeight: "600" },
+  upgradeWrap: { marginTop: 6 },
+  upgrade: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 12,
+    borderRadius: 16,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+  },
+  upgradeIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  upgradeTitle: { color: c.text, fontSize: 14, fontWeight: "800", letterSpacing: -0.2 },
+  upgradeSub: { color: c.muted, fontSize: 11.5, fontWeight: "600" },
+}));

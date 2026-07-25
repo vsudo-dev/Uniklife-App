@@ -1,26 +1,26 @@
 /**
  * X-style collapsing home header.
  *
- * Row 1 — avatar (profile) · centered wordmark · bell · Upgrade pill.
+ * Row 1 — account menu · centered wordmark · notifications.
  * Row 2 — feed tabs with the shared sliding underline.
  * The whole header slides away on scroll-down and returns on scroll-up, over
  * the shared GlassSurface — content stays visible, blurred, behind the safe area.
  */
+import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import VerifiedCheck from "reicon-react-native/icons/CheckCircle";
+import { Ionicons } from "@expo/vector-icons";
 import Bell from "reicon-react-native/icons/Bell";
-import Animated, {
+import {
   useAnimatedStyle,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
-import { Avatar } from "@/components/avatar";
 import { GlassSurface } from "@/components/glass-surface";
 import { GlassTabs, GLASS_TABS_HEIGHT, type GlassTab } from "@/components/glass-tabs";
-import { Touchable, slopFor } from "@/components/ui/press";
-import { alpha } from "@/lib/color";
+import { HomeMenuSheet } from "@/components/home-menu-sheet";
+import { Touchable } from "@/components/ui/press";
 import { useTheme } from "@/providers/theme-provider";
 
 export const X_BAR_ROW1 = 52;
@@ -31,6 +31,7 @@ export function xTopBarHeight(topInset: number) {
 
 export function XTopBar<Id extends string>({
   meName,
+  meHandle,
   meAvatarUrl,
   tabs,
   active,
@@ -39,6 +40,8 @@ export function XTopBar<Id extends string>({
   scrollY,
 }: {
   meName: string;
+  /** Shown under the name in the account menu. */
+  meHandle?: string;
   meAvatarUrl?: string;
   tabs: readonly GlassTab<Id>[];
   active: Id;
@@ -48,8 +51,9 @@ export function XTopBar<Id extends string>({
   scrollY?: SharedValue<number>;
 }) {
   const insets = useSafeAreaInsets();
-  const { isDark, colors } = useTheme();
+  const { colors } = useTheme();
   const topPad = Math.max(insets.top, 0);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const slideStyle = useAnimatedStyle(() => ({
     transform: [
@@ -64,16 +68,19 @@ export function XTopBar<Id extends string>({
 
   return (
     <GlassSurface scrollY={scrollY} style={slideStyle}>
-      {/* Row 1 — avatar · wordmark · actions */}
+      {/* Row 1 — menu · wordmark · notifications */}
       <View style={[styles.row1, { marginTop: topPad }]}>
         <Touchable
-          onPress={() => router.navigate("/(tabs)/profile" as never)}
+          onPress={() => setMenuOpen(true)}
           haptics="selection"
-          hitSlop={slopFor(32)}
-          scaleTo={0.9}
-          accessibilityLabel="Your profile"
+          hitSlop={10}
+          scaleTo={0.88}
+          style={styles.iconBtn}
+          accessibilityLabel="Account and settings menu"
         >
-          <Avatar name={meName} uri={meAvatarUrl} size={32} />
+          {/* Three-line hamburger. Ionicons rather than reicon — the reicon set has no
+              hamburger glyph, only list/align variants that read as content. */}
+          <Ionicons name="menu" size={26} color={colors.text} />
         </Touchable>
 
         <View pointerEvents="none" style={styles.logoWrap}>
@@ -82,6 +89,8 @@ export function XTopBar<Id extends string>({
           </Text>
         </View>
 
+        {/* Notifications only. The Upgrade pill that used to sit here now lives
+            in the menu, alongside the other account destinations. */}
         <View style={styles.actions}>
           <Touchable
             onPress={() => router.push("/notifications" as never)}
@@ -93,23 +102,18 @@ export function XTopBar<Id extends string>({
           >
             <Bell size={22} weight="Outline" color={colors.text as string} />
           </Touchable>
-          <Touchable
-            onPress={() => router.push("/settings?tab=billing" as never)}
-            haptics="selection"
-            scaleTo={0.94}
-            style={[
-              styles.upgrade,
-              { backgroundColor: isDark ? alpha(colors.text, 0.12) : colors.card2 },
-            ]}
-            accessibilityLabel="Upgrade"
-          >
-            <VerifiedCheck size={15} weight="Filled" color={colors.blue as string} />
-            <Text style={[styles.upgradeText, { color: colors.text }]}>Upgrade</Text>
-          </Touchable>
         </View>
       </View>
 
       <GlassTabs tabs={tabs} active={active} onChange={onChange} />
+
+      <HomeMenuSheet
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        meName={meName}
+        meHandle={meHandle}
+        meAvatarUrl={meAvatarUrl}
+      />
     </GlassSurface>
   );
 }
@@ -147,20 +151,5 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-  },
-  upgrade: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    height: 32,
-    borderRadius: 16,
-    borderCurve: "continuous",
-    marginLeft: 2,
-  },
-  upgradeText: {
-    fontSize: 13,
-    fontWeight: "800",
-    letterSpacing: -0.2,
   },
 });

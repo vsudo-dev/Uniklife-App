@@ -431,6 +431,7 @@ export default function Home() {
       {/* X-style collapsing top bar — avatar · wordmark · Upgrade · tabs */}
       <XTopBar
         meName={meName}
+        meHandle={me?.handle}
         meAvatarUrl={meAvatarUrl}
         tabs={tabs}
         active={filter}
