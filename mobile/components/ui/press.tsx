@@ -32,6 +32,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type LayoutChangeEvent,
   type StyleProp,
   type TextStyle,
   type ViewStyle,
@@ -87,6 +88,8 @@ export type TouchableProps = BaseProps & {
   /** Uniform hitSlop — pass a number for small icon-ish targets. */
   hitSlop?: number;
   accessibilityRole?: "button" | "link" | "tab" | "checkbox" | "radio" | "switch" | "none";
+  /** Measure the control — e.g. to position a segmented underline. */
+  onLayout?: (e: LayoutChangeEvent) => void;
 };
 
 export function Touchable({
@@ -97,6 +100,7 @@ export function Touchable({
   hitSlop,
   onPress,
   onLongPress,
+  onLayout,
   disabled = false,
   haptics = "light",
   accessibilityLabel,
@@ -163,6 +167,7 @@ export function Touchable({
         ...(selected === undefined ? null : { selected }),
       }}
       hitSlop={hitSlop}
+      onLayout={onLayout}
       onPress={press}
       onLongPress={
         onLongPress

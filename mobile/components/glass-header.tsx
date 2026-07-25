@@ -12,7 +12,7 @@
  *   <GlassHeader title="Events" back icon={CalendarDays} tint="emerald" scrollY={scrollY} … />
  */
 import type { ComponentType, ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -29,7 +29,7 @@ import Animated, {
 import { GlassSurface } from "@/components/glass-surface";
 import { GlassTabs, GLASS_TABS_HEIGHT } from "@/components/glass-tabs";
 import { IconChip, type ReiconProps, type TintName } from "@/components/ui/tint-icon";
-import { haptic } from "@/lib/haptics";
+import { Touchable } from "@/components/ui/press";
 import { useTheme } from "@/providers/theme-provider";
 
 export const GLASS_HEADER_ROW = 54;
@@ -101,18 +101,19 @@ export function GlassHeader<Id extends string>({
     <GlassSurface scrollY={scrollY} style={slideStyle}>
       <View style={[styles.row, { paddingTop: topPad }]}>
         {back ? (
-          <Pressable
+          <Touchable
             onPress={() => {
-              haptic("selection");
               if (onBack) onBack();
               else if (router.canGoBack()) router.back();
             }}
+            haptics="selection"
             hitSlop={10}
+            scaleTo={0.86}
             style={styles.backBtn}
             accessibilityLabel="Go back"
           >
             <ChevronLeft size={24} color={colors.text as string} weight="Outline" />
-          </Pressable>
+          </Touchable>
         ) : null}
 
         {icon ? (
@@ -163,12 +164,11 @@ export function GlassHeaderAction({
   const { colors } = useTheme();
   const tint = (color ?? colors.text) as string;
   return (
-    <Pressable
-      onPress={() => {
-        haptic("selection");
-        onPress();
-      }}
-      hitSlop={8}
+    <Touchable
+      onPress={onPress}
+      haptics="selection"
+      hitSlop={10}
+      scaleTo={0.86}
       style={styles.actionBtn}
       accessibilityLabel={label}
     >
@@ -177,7 +177,7 @@ export function GlassHeaderAction({
       ) : (
         <Ionicons name={name ?? "ellipsis-horizontal"} size={21} color={tint} />
       )}
-    </Pressable>
+    </Touchable>
   );
 }
 

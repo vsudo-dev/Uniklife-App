@@ -6,7 +6,7 @@
  * The whole header slides away on scroll-down and returns on scroll-up, over
  * the shared GlassSurface — content stays visible, blurred, behind the safe area.
  */
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import VerifiedCheck from "reicon-react-native/icons/CheckCircle";
@@ -19,7 +19,8 @@ import Animated, {
 import { Avatar } from "@/components/avatar";
 import { GlassSurface } from "@/components/glass-surface";
 import { GlassTabs, GLASS_TABS_HEIGHT, type GlassTab } from "@/components/glass-tabs";
-import { haptic } from "@/lib/haptics";
+import { Touchable, slopFor } from "@/components/ui/press";
+import { alpha } from "@/lib/color";
 import { useTheme } from "@/providers/theme-provider";
 
 export const X_BAR_ROW1 = 52;
@@ -65,16 +66,15 @@ export function XTopBar<Id extends string>({
     <GlassSurface scrollY={scrollY} style={slideStyle}>
       {/* Row 1 — avatar · wordmark · actions */}
       <View style={[styles.row1, { marginTop: topPad }]}>
-        <Pressable
-          onPress={() => {
-            haptic("selection");
-            router.navigate("/(tabs)/profile" as never);
-          }}
-          hitSlop={8}
+        <Touchable
+          onPress={() => router.navigate("/(tabs)/profile" as never)}
+          haptics="selection"
+          hitSlop={slopFor(32)}
+          scaleTo={0.9}
           accessibilityLabel="Your profile"
         >
           <Avatar name={meName} uri={meAvatarUrl} size={32} />
-        </Pressable>
+        </Touchable>
 
         <View pointerEvents="none" style={styles.logoWrap}>
           <Text style={[styles.logo, { color: colors.text }]}>
@@ -83,31 +83,29 @@ export function XTopBar<Id extends string>({
         </View>
 
         <View style={styles.actions}>
-          <Pressable
-            onPress={() => {
-              haptic("selection");
-              router.push("/notifications" as never);
-            }}
-            hitSlop={8}
+          <Touchable
+            onPress={() => router.push("/notifications" as never)}
+            haptics="selection"
+            hitSlop={10}
+            scaleTo={0.88}
             style={styles.iconBtn}
             accessibilityLabel="Notifications"
           >
             <Bell size={22} weight="Outline" color={colors.text as string} />
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              haptic("selection");
-              router.push("/settings?tab=billing" as never);
-            }}
+          </Touchable>
+          <Touchable
+            onPress={() => router.push("/settings?tab=billing" as never)}
+            haptics="selection"
+            scaleTo={0.94}
             style={[
               styles.upgrade,
-              { backgroundColor: isDark ? "rgba(239,243,244,0.12)" : "#EFF3F4" },
+              { backgroundColor: isDark ? alpha(colors.text, 0.12) : colors.card2 },
             ]}
             accessibilityLabel="Upgrade"
           >
             <VerifiedCheck size={15} weight="Filled" color={colors.blue as string} />
             <Text style={[styles.upgradeText, { color: colors.text }]}>Upgrade</Text>
-          </Pressable>
+          </Touchable>
         </View>
       </View>
 

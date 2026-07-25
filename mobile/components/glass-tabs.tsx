@@ -6,13 +6,13 @@
  */
 import type { ComponentType } from "react";
 import { useEffect, useRef } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withSpring,
 } from "react-native-reanimated";
-import { haptic } from "@/lib/haptics";
+import { Touchable } from "@/components/ui/press";
 import type { ReiconProps } from "@/components/ui/tint-icon";
 import { useTheme } from "@/providers/theme-provider";
 
@@ -83,14 +83,17 @@ export function GlassTabs<Id extends string>({
         const Icon = t.icon;
         const tint = on ? colors.text : colors.muted;
         return (
-          <Pressable
+          <Touchable
             key={t.id}
             onPress={() => {
               if (t.id === active) return;
-              haptic("segment");
               onChange(t.id);
               place(t.id, true);
             }}
+            // Re-tapping the active tab is a no-op, so it must not tick.
+            haptics={on ? null : "segment"}
+            scaleTo={1}
+            dimTo={on ? 1 : 0.6}
             onLayout={(e) => {
               layouts.current[t.id] = {
                 x: e.nativeEvent.layout.x,
@@ -101,7 +104,8 @@ export function GlassTabs<Id extends string>({
             }}
             style={styles.tab}
             accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
+            accessibilityLabel={t.label}
+            selected={on}
           >
             <View style={styles.tabInner}>
               {Icon ? (
@@ -114,7 +118,7 @@ export function GlassTabs<Id extends string>({
                 {t.label}
               </Text>
             </View>
-          </Pressable>
+          </Touchable>
         );
       })}
       <Animated.View style={[styles.underline, { backgroundColor: colors.blue }, lineStyle]} />
