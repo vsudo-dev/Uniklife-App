@@ -376,3 +376,164 @@ export function parseProductFromText(text: string): PostProduct | null {
     moq: moqMatch?.[1]?.trim(),
   };
 }
+
+/* ----------------------- my requirements and quotations ---------------------- */
+
+/**
+ * Quote loaders for the workspace.
+ *
+ * Mobile had none of these — there was no RFQ/quotes page at all, so a supplier
+ * could send a quote from the feed and then had nowhere to see what happened to it.
+ * Mirrors web src/lib/rfq.ts so both platforms read the same shapes.
+ */
+export type QuoteStatus = "sent" | "accepted" | "countered" | "declined";
+
+export type MyQuote = {
+  id: string;
+  rfqId: string | null;
+  ref: string;
+  item: string;
+  terms: string;
+  total: number;
+  leadTime: string;
+  status: QuoteStatus;
+  createdAt: string;
+  acceptedAt: string | null;
+  /** Why the buyer declined — the point of the feature for a supplier. */
+  declineReason: string | null;
+  declinedAt: string | null;
+  /** The requirement it answers, so the row is readable on its own. */
+  rfq: {
+    id: string;
+    title: string;
+    status: string;
+    quoteCount: number;
+    closesAt: string | null;
+    buyer?: NonNullable<PostRfq["buyer"]>;
+    /** Stage timestamps, for the deal roadmap. */
+    createdAt: string | null;
+    awardedAt: string | null;
+    startedAt: string | null;
+    completedAt: string | null;
+  } | null;
+};
+
+export type MyRfq = {
+  id: string;
+  title: string;
+  category: string;
+  city: string;
+  budget: string;
+  quantity: string;
+  status: RfqStatus;
+  quoteCount: number;
+  closesAt: string | null;
+  createdAt: string;
+  /** Stage timestamps, for the deal roadmap. */
+  awardedAt: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+};
+
+function mapMyQuote(r: Record<string, unknown>): MyQuote {
+  const rfqRaw = (Array.isArray(r.rfq) ? r.rfq[0] : r.rfq) as Record<string, unknown> | null;
+  return {
+    id: s(r.id),
+    rfqId: r.rfq_id ? s(r.rfq_id) : null,
+    ref: s(r.ref),
+    item: s(r.item),
+    terms: s(r.terms),
+    total: n(r.total),
+    leadTime: s(r.lead_time),
+    status: (s(r.status, "sent") as QuoteStatus) || "sent",
+    createdAt: s(r.created_at),
+    acceptedAt: r.accepted_at ? s(r.accepted_at) : null,
+    declineReason: r.decline_reason ? s(r.decline_reason) : null,
+    declinedAt: r.declined_at ? s(r.declined_at) : null,
+    rfq: rfqRaw
+      ? {
+          id: s(rfqRaw.id),
+          title: s(rfqRaw.title, "Requirement"),
+          status: s(rfqRaw.status, "open"),
+          quoteCount: n(rfqRaw.quote_count),
+          closesAt: s(rfqRaw.closes_at) || null,
+          buyer: mapRfqBuyer(rfqRaw.buyer, s(rfqRaw.buyer_id)),
+          createdAt: s(rfqRaw.created_at) || null,
+          awardedAt: s(rfqRaw.awarded_at) || null,
+          startedAt: s(rfqRaw.started_at) || null,
+          completedAt: s(rfqRaw.completed_at) || null,
+        }
+      : null,
+  };
+}
+
+/** Quotations I sent, newest first, with the requirement they answer. */
+export async function loadMyQuotes(userId: string): Promise<MyQuote[]> {
+  if (!supabase || !userId) return [];
+  const { data, error } = await supabase
+    .from("quotes")
+    .select(
+      "*, rfq:rfqs(id, title, status, quote_count, closes_at, created_at, awarded_at, started_at, completed_at, buyer_id, buyer:profiles!rfqs_buyer_id_fkey(id, name, handle, company, avatar_url))",
+    )
+    .eq("from_user_id", userId)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    // Retry without the join so a FK-alias quirk does not empty the page.
+    const { data: plain } = await supabase
+      .from("quotes")
+      .select("*")
+      .eq("from_user_id", userId)
+      .order("created_at", { ascending: false });
+    return (plain ?? []).map((r) => mapMyQuote(r as Record<string, unknown>));
+  }
+  return (data ?? []).map((r) => mapMyQuote(r as Record<string, unknown>));
+}
+
+/** Requirements I posted, newest first. */
+export async function loadMyRfqs(userId: string): Promise<MyRfq[]> {
+  if (!supabase || !userId) return [];
+  const { data } = await supabase
+    .from("rfqs")
+    .select(
+      "id, title, category, city, budget, quantity, status, quote_count, closes_at, created_at, awarded_at, started_at, completed_at",
+    )
+    .eq("buyer_id", userId)
+    .order("created_at", { ascending: false });
+  return (data ?? []).map((row) => {
+    const r = row as Record<string, unknown>;
+    return {
+      id: s(r.id),
+      title: s(r.title, "Requirement"),
+      category: s(r.category) || "General",
+      city: s(r.city),
+      budget: s(r.budget) || "—",
+      quantity: s(r.quantity) || "—",
+      status: (s(r.status, "open") as RfqStatus) || "open",
+      quoteCount: n(r.quote_count),
+      closesAt: s(r.closes_at) || null,
+      createdAt: s(r.created_at),
+      awardedAt: s(r.awarded_at) || null,
+      startedAt: s(r.started_at) || null,
+      completedAt: s(r.completed_at) || null,
+    };
+  });
+}
+
+/**
+ * Decline a quotation with a reason (buyer only).
+ *
+ * Through the definer RPC: only the RFQ's buyer may decline, and that fact lives on
+ * the rfqs row, so it cannot be a policy on quotes alone.
+ */
+export async function declineQuote(
+  quoteId: string,
+  reason?: string,
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Cloud is offline" };
+  const { error } = await supabase.rpc("decline_quote", {
+    p_quote_id: quoteId,
+    p_reason: reason?.trim() || null,
+  });
+  return error ? { error: error.message.replace(/^.*?:\s*/, "") } : {};
+}

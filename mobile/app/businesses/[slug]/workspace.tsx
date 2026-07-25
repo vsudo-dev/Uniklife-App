@@ -3,6 +3,7 @@
  * Tabs: Dashboard · Catalogue · Enquiries · Edit · More
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { WorkspaceQuotesPanel } from "@/components/workspace-quotes-panel";
 import { fetchBusinessFollowers } from "@/lib/business-social";
 import { key, update } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
@@ -68,13 +69,13 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastError, toastSuccess, toastWarn } from "@/lib/feedback";
 
-type Tab = "dashboard" | "catalog" | "enquiries" | "audience" | "edit" | "locker";
+type Tab = "dashboard" | "catalog" | "enquiries" | "quotes" | "audience" | "edit" | "locker";
 
 /**
  * "audience" is new: followers were counted on the business record and shown
  * nowhere, so an owner could see the number go up and never who was behind it.
  */
-const TABS: Tab[] = ["dashboard", "catalog", "enquiries", "audience", "edit", "locker"];
+const TABS: Tab[] = ["dashboard", "catalog", "enquiries", "quotes", "audience", "edit", "locker"];
 
 const DOCK: { id: Tab | "more"; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: "dashboard", label: "Home", icon: "grid-outline" },
@@ -88,6 +89,7 @@ const TAB_TITLE: Record<Tab, string> = {
   dashboard: "Dashboard",
   catalog: "Catalogue",
   enquiries: "Enquiries",
+  quotes: "RFQ & quotes",
   audience: "Followers",
   edit: "Edit business",
   locker: "Locker",
@@ -257,6 +259,7 @@ export default function BusinessWorkspace() {
           />
         )}
         {tab === "enquiries" && <EnquiriesPanel enquiries={enquiries} />}
+        {tab === "quotes" && <WorkspaceQuotesPanel userId={myId} />}
         {tab === "audience" && <AudiencePanel businessId={business.id} />}
         {tab === "edit" &&
           (canEditBusiness(business.role) ? (
