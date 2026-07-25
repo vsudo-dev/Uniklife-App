@@ -213,6 +213,8 @@ export function stagesForRfq(r: {
   startedAt?: string | null;
   completedAt?: string | null;
   closesAt?: string | null;
+  /** When the first quotation arrived — a real date, not the RFQ's own. */
+  firstQuoteAt?: string | null;
 }): RoadmapStage[] {
   return [
     { key: "posted", label: "You posted it", at: r.createdAt, icon: "megaphone" },
@@ -222,9 +224,10 @@ export function stagesForRfq(r: {
         r.quoteCount > 0
           ? `${r.quoteCount} quotation${r.quoteCount === 1 ? "" : "s"} received`
           : "Awaiting quotations",
-      // No per-quote timestamp is meaningful here, so this stage is marked done by
-      // the fact that quotes exist rather than by a date it does not have.
-      at: r.quoteCount > 0 ? r.createdAt : null,
+      // The date the FIRST quotation arrived. This previously used the RFQ's own
+      // created_at, which put the posted date on this stage and produced two
+      // identical timestamps with a "within the hour" gap between them.
+      at: r.firstQuoteAt ?? null,
       icon: "mail",
     },
     { key: "awarded", label: "Awarded", at: r.awardedAt ?? null, icon: "checkmark" },

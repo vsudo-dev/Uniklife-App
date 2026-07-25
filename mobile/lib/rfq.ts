@@ -433,6 +433,15 @@ export type MyRfq = {
   awardedAt: string | null;
   startedAt: string | null;
   completedAt: string | null;
+  /**
+   * When the FIRST quotation arrived.
+   *
+   * The roadmap needs a real date for the "quotations received" stage. Using the
+   * RFQ's own created_at there put the posted date on it, which rendered two
+   * stages with the same timestamp and a nonsense "within the hour" gap between
+   * them — precisely the invented date the roadmap is supposed to avoid.
+   */
+  firstQuoteAt: string | null;
 };
 
 function mapMyQuote(r: Record<string, unknown>): MyQuote {
@@ -490,13 +499,30 @@ export async function loadMyQuotes(userId: string): Promise<MyQuote[]> {
   return (data ?? []).map((r) => mapMyQuote(r as Record<string, unknown>));
 }
 
+/**
+ * Earliest created_at among a requirement's quotations.
+ *
+ * Null when there are none, or when the rows are not readable — in which case the
+ * roadmap shows the stage as pending rather than guessing.
+ */
+function earliestQuoteAt(raw: unknown): string | null {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const times = raw
+    .map((q) => s((q as Record<string, unknown>).created_at))
+    .filter(Boolean)
+    .map((iso) => Date.parse(iso))
+    .filter((t) => !Number.isNaN(t));
+  if (!times.length) return null;
+  return new Date(Math.min(...times)).toISOString();
+}
+
 /** Requirements I posted, newest first. */
 export async function loadMyRfqs(userId: string): Promise<MyRfq[]> {
   if (!supabase || !userId) return [];
   const { data } = await supabase
     .from("rfqs")
     .select(
-      "id, title, category, city, budget, quantity, status, quote_count, closes_at, created_at, awarded_at, started_at, completed_at",
+      "id, title, category, city, budget, quantity, status, quote_count, closes_at, created_at, awarded_at, started_at, completed_at, quotes(created_at)",
     )
     .eq("buyer_id", userId)
     .order("created_at", { ascending: false });
@@ -516,6 +542,7 @@ export async function loadMyRfqs(userId: string): Promise<MyRfq[]> {
       awardedAt: s(r.awarded_at) || null,
       startedAt: s(r.started_at) || null,
       completedAt: s(r.completed_at) || null,
+      firstQuoteAt: earliestQuoteAt(r.quotes),
     };
   });
 }
