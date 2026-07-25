@@ -114,6 +114,63 @@ export async function fetchFeedPosts(limit = 40): Promise<FeedPost[]> {
   return posts;
 }
 
+/**
+ * One post by id — what a shared /post/<id> link needs.
+ *
+ * There was no single-post fetch and no /post/[id] route, so a shared post link
+ * fell through to the app/[feature]/[id] catch-all and rendered a placeholder
+ * with the raw uuid as its title. Same select + the same attach* enrichment as
+ * the feed, so a linked post looks identical to the same post in the feed.
+ *
+ * `null` distinguishes "no such post / not visible to me" from a load failure,
+ * which the screen reports differently.
+ */
+export async function fetchPostById(id: string): Promise<FeedPost | null> {
+  if (!supabase) return null;
+  const postId = String(id ?? "").trim();
+  // The route is dynamic, so anything can arrive here. A non-uuid would make
+  // Postgres error on the uuid comparison rather than simply miss.
+  if (!/^[0-9a-f-]{36}$/i.test(postId)) return null;
+
+  const { data, error } = await supabase
+    .from("posts")
+    .select(
+      `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id,
+       author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score),
+       media:post_media(id, kind, url, label, position)`,
+    )
+    .eq("id", postId)
+    .maybeSingle();
+
+  let row = data as Record<string, unknown> | null;
+  if (error || !row) {
+    // Mirror fetchFeedPosts: retry without the media join in case the FK alias
+    // is unavailable, so a join quirk doesn't read as a missing post.
+    const { data: plain } = await supabase
+      .from("posts")
+      .select(
+        `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id,
+         author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score)`,
+      )
+      .eq("id", postId)
+      .maybeSingle();
+    if (!plain) return null;
+    row = plain as Record<string, unknown>;
+    const posts = [mapPostRow(row)];
+    await attachMedia(posts);
+    await attachRfqs(posts, [row]);
+    await attachReactions(posts);
+    await attachPolls(posts);
+    return posts[0] ?? null;
+  }
+
+  const posts = [mapPostRow(row)];
+  await attachRfqs(posts, [row]);
+  await attachReactions(posts);
+  await attachPolls(posts);
+  return posts[0] ?? null;
+}
+
 function mapPostRow(r: Record<string, unknown>): FeedPost {
   const text = s(r.text).trim();
   const kind = s(r.kind, "update");

@@ -1,6 +1,7 @@
 /**
  * Invite & earn — web `src/lib/referrals.ts` for React Native.
  */
+import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase";
 
 export const REFERRAL_SETTINGS_KEY = "referral_program";
@@ -462,4 +463,91 @@ export async function loadMyReferralDashboard(
     },
     leaderboard,
   };
+}
+
+/* ------------------------- invite-code landing ------------------------- */
+
+/**
+ * Where a pending invite code is parked between tapping an invite link and
+ * finishing signup. Mirrors the web REF_CODE_STORAGE localStorage key, but this
+ * app stores it through lib/storage (expo-sqlite localStorage polyfill).
+ */
+export const REF_CODE_STORAGE = "ub-ref-code";
+
+/** Remember the code so signup can attribute the referral after the OTP round-trip. */
+export function rememberRefCode(code: string): void {
+  const value = String(code ?? "").trim().toUpperCase();
+  if (!value) return;
+  try {
+    storage.setString(REF_CODE_STORAGE, value);
+  } catch {
+    /* storage unavailable — attribution is best-effort, never block the flow */
+  }
+}
+
+export function peekRefCode(): string | null {
+  try {
+    const value = storage.getString(REF_CODE_STORAGE);
+    return value && value.trim() ? value.trim().toUpperCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearRefCode(): void {
+  try {
+    storage.remove(REF_CODE_STORAGE);
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * Look up who an invite code belongs to — the mobile twin of the web
+ * resolveInviteCode.
+ *
+ * Deliberately soft-ok on an unknown code, matching web: an invite landing that
+ * says "invalid code" to someone a friend just invited is worse than a generic
+ * welcome, and the code is still recorded for attribution in case the row is
+ * simply not readable under the visitor's RLS context.
+ */
+export async function resolveInviteCode(code: string): Promise<{
+  ok: boolean;
+  code: string;
+  referrerName: string;
+  referrerId?: string;
+  settings: ReferralProgramSettings;
+  error?: string;
+}> {
+  const settings = await getReferralSettings();
+  const normalized = String(code ?? "").trim().toUpperCase();
+  const generic = {
+    ok: true,
+    code: normalized,
+    referrerName: "A Unikbiz member",
+    settings,
+  };
+  if (!normalized) {
+    return { ok: false, code: "", referrerName: "", settings, error: "Missing invite code" };
+  }
+  if (!supabase) return generic;
+  try {
+    const { data, error } = await supabase
+      .from("referral_codes")
+      .select("code, user_id, profile:profiles!referral_codes_user_id_fkey(name)")
+      .eq("code", normalized)
+      .maybeSingle();
+    if (error || !data) return generic;
+    const row = data as Row;
+    const profile = (Array.isArray(row.profile) ? row.profile[0] : row.profile) as Row | null;
+    return {
+      ok: true,
+      code: s(row.code, normalized),
+      referrerId: s(row.user_id) || undefined,
+      referrerName: s(profile?.name, "A Unikbiz member"),
+      settings,
+    };
+  } catch {
+    return generic;
+  }
 }

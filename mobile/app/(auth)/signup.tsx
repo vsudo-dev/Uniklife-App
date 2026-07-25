@@ -23,7 +23,7 @@ import {
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
-import { Link, router } from "expo-router";
+import { Link, router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   FadeIn,
@@ -62,6 +62,7 @@ import {
   type OnboardingDraft,
 } from "@/lib/onboarding";
 import { sendEmailOtp, verifyEmailOtp } from "@/lib/auth-otp";
+import { peekRefCode, rememberRefCode } from "@/lib/referrals";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/providers/session-provider";
 import { haptic } from "@/lib/haptics";
@@ -85,6 +86,19 @@ export default function Signup() {
   const s = useStyles();
   const insets = useSafeAreaInsets();
   const { patchMe } = useSession();
+
+  // An invite deep link lands on /i/<code>, which parks the code before sending
+  // the visitor here; arriving with ?ref= directly (or ?invite=) is also honoured.
+  // Web reads the same two params.
+  const { ref: refParam, invite: inviteParam } = useLocalSearchParams<{
+    ref?: string;
+    invite?: string;
+  }>();
+  useEffect(() => {
+    const incoming = String(refParam ?? inviteParam ?? "").trim();
+    if (incoming) rememberRefCode(incoming);
+  }, [refParam, inviteParam]);
+  const refCode = String(refParam ?? inviteParam ?? "").toUpperCase() || peekRefCode() || "";
 
   const [step, setStep] = useState(0);
   const dirRef = useRef(1);
@@ -362,6 +376,15 @@ export default function Signup() {
               title="Let's set up your profile"
               sub="A few details to build your business identity."
             />
+            {/* Confirms the invite carried through the deep link. Says "joining
+                with" rather than claiming a reward was applied — nothing writes
+                referral_invites at signup yet, on web or here. */}
+            {refCode ? (
+              <View style={s.refNote}>
+                <Ionicons name="gift-outline" size={16} color={colors.blue} />
+                <Text style={s.refNoteText}>Joining with invite {refCode}</Text>
+              </View>
+            ) : null}
             <AuthField
               icon="person-outline"
               label="Full name"
@@ -811,6 +834,8 @@ const useStyles = createThemedStyles((c) => ({
 
   scroll: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 28, flexGrow: 1 },
   body: { gap: 16 },
+  refNote: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: -4 },
+  refNoteText: { color: c.muted, fontSize: 13, fontWeight: "600" },
 
   head2: { gap: 6, marginBottom: 2 },
   eyebrow: { fontSize: 11.5, fontWeight: "900", letterSpacing: 1, color: c.blue },

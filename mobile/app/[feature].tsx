@@ -10,6 +10,7 @@ import Animated, {
 } from "react-native-reanimated";
 import Grid from "reicon-react-native/icons/Grid";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
+import { RouteUnavailable } from "@/components/route-unavailable";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { supabase } from "@/lib/supabase";
@@ -77,11 +78,16 @@ export default function Feature() {
   const { feature } = useLocalSearchParams<{ feature: string }>();
   const isLearning = feature === "learning";
   const isEvents = feature === "events";
+  // Unknown single-segment paths used to fall back to a title of "Unikbiz" and
+  // the invented line "This feature is ready for its native flow." — so a web
+  // route with no mobile screen (reached via the catch-all App Link filter)
+  // looked implemented. `known` gates that; see the RouteUnavailable branch.
+  const known = config[feature || ""];
   const c =
-    config[feature || ""] ||
+    known ||
     ({
       title: "Unikbiz",
-      description: "This feature is ready for its native flow.",
+      description: "",
       icon: "apps-outline",
     } as Config);
 
@@ -173,6 +179,11 @@ export default function Feature() {
         <ActivityIndicator color={colors.blue} style={{ marginTop: insets.top + 48 }} />
       </View>
     );
+  }
+
+  // No config and no dedicated hub — this segment simply isn't a mobile screen.
+  if (!known) {
+    return <RouteUnavailable path={`/${String(feature ?? "")}`} />;
   }
 
   const isAiHub = feature === "ai";

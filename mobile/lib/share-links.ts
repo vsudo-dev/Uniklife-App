@@ -48,6 +48,18 @@ export const shareUrls = {
   invite: (code: string) => url(`/i/${seg(code)}`),
 };
 
+/**
+ * The web URL for an arbitrary in-app path.
+ *
+ * Used by the route-unavailable fallback: the Android intent filter claims every
+ * unikbiz.com path, so the app can be opened for a route it doesn't implement,
+ * and the honest recovery is to hand that same page back to the browser. Path
+ * segments are already encoded here, so this must not re-encode them.
+ */
+export function webUrlForPath(path: string): string {
+  return url(String(path ?? "/"));
+}
+
 /* -------------------------------- payload -------------------------------- */
 
 export type SharePayload = {
