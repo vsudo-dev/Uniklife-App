@@ -38,6 +38,12 @@ import {
   type DirectoryProduct,
 } from "@/lib/businesses";
 import { key, update } from "@/lib/query-cache";
+import { ReviewComposer } from "@/components/review-composer";
+import {
+  computeBreakdown,
+  fetchBusinessReviews,
+  formatReviewDate,
+} from "@/lib/business-reviews";
 import { useCached } from "@/lib/use-cached";
 import { productPath } from "@/lib/marketplace";
 import { fetchPublicProfile, profilePath, type PublicProfile } from "@/lib/profiles";
@@ -64,26 +70,40 @@ const TODAY_KEY: DayKey = (
   ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as DayKey[]
 )[new Date().getDay()];
 
-type TabId =
-  | "overview"
-  | "products"
-  | "services"
-  | "gallery"
-  | "reviews"
-  | "team"
-  | "certificates"
-  | "contact";
+/**
+ * Four tabs, down from eight.
+ *
+ * The header tab row is a horizontal ScrollView, so at eight tabs Team,
+ * Certificates and Contact sat off-screen — a visitor could not see they existed.
+ * Three of the eight also had no business being tabs at all:
+ *
+ *   Services      never had a data source. It rendered "No services listed"
+ *                 unconditionally, so it was a guaranteed dead end.
+ *   Certificates  rendered the same derived badge list already shown in the hero
+ *                 above the fold, and those are trust flags ("GST Verified",
+ *                 "Mapped"), not certificates.
+ *   Gallery       is product images plus the cover, i.e. a re-cut of Products
+ *                 with no source of its own.
+ *
+ * Regrouped by what a visitor is actually trying to answer:
+ *   About      who are they, can I trust them, who works there
+ *   Catalogue  what do they sell (Products / Photos segmented)
+ *   Reviews    what do others say
+ *   Contact    how do I reach them, when are they open, where are they
+ *
+ * Four labels fit a 360dp screen without the row scrolling.
+ */
+type TabId = "about" | "catalogue" | "reviews" | "contact";
 
 const TABS: { id: TabId; label: string }[] = [
-  { id: "overview", label: "Overview" },
-  { id: "products", label: "Products" },
-  { id: "services", label: "Services" },
-  { id: "gallery", label: "Gallery" },
+  { id: "about", label: "About" },
+  { id: "catalogue", label: "Catalogue" },
   { id: "reviews", label: "Reviews" },
-  { id: "team", label: "Team" },
-  { id: "certificates", label: "Certificates" },
   { id: "contact", label: "Contact" },
 ];
+
+/** Sub-segments inside Catalogue — Gallery became a segment, not a tab. */
+type CatalogueSeg = "products" | "photos";
 
 export default function BusinessProfileScreen() {
   const { colors } = useTheme();
@@ -115,7 +135,8 @@ export default function BusinessProfileScreen() {
   );
   const business = detail?.business ?? null;
   const products = detail?.products ?? [];
-  const [tab, setTab] = useState<TabId>("overview");
+  const [tab, setTab] = useState<TabId>("about");
+  const [catSeg, setCatSeg] = useState<CatalogueSeg>("products");
   const [following, setFollowing] = useState(false);
   const [saved, setSaved] = useState(false);
   const [enquiryProduct, setEnquiryProduct] = useState<DirectoryProduct | null>(null);
@@ -132,10 +153,11 @@ export default function BusinessProfileScreen() {
   });
   const H = glassHeaderHeight(insets.top, { tabs: true });
 
+  // The count rides on Catalogue now that Products is a segment inside it.
   const headerTabs = useMemo(
     () =>
       TABS.map((t) =>
-        t.id === "products" && products.length
+        t.id === "catalogue" && products.length
           ? { id: t.id, label: `${t.label} ${products.length}` }
           : t,
       ),
@@ -396,31 +418,28 @@ export default function BusinessProfileScreen() {
         </View>
 
         <View style={s.tabBody}>
-          {tab === "overview" && (
-            <Overview
+          {tab === "about" && (
+            <AboutTab
               business={business}
               products={products}
               trust={trust}
+              badges={badges}
               onOpenProduct={openProduct}
+              onSeeCatalogue={() => setTab("catalogue")}
+              onSeeReviews={() => setTab("reviews")}
             />
           )}
-          {tab === "products" && (
-            <ProductsTab
+          {tab === "catalogue" && (
+            <CatalogueTab
+              business={business}
               products={products}
-              name={business.name}
+              seg={catSeg}
+              onSeg={setCatSeg}
               onOpen={openProduct}
               onEnquire={setEnquiryProduct}
             />
           )}
-          {tab === "services" && (
-            <ServicesTab products={products} onOpenProducts={() => setTab("products")} />
-          )}
-          {tab === "gallery" && (
-            <GalleryTab business={business} products={products} onOpenProduct={openProduct} />
-          )}
           {tab === "reviews" && <ReviewsTab business={business} />}
-          {tab === "team" && <TeamTab businessId={business.id} />}
-          {tab === "certificates" && <CertificatesTab badges={badges} />}
           {tab === "contact" && (
             <ContactTab business={business} myId={myId ?? null} onOpen={(u) => void openUrl(u)} />
           )}
@@ -511,16 +530,30 @@ function Quick({
   );
 }
 
-function Overview({
+/**
+ * About — identity and credibility.
+ *
+ * Absorbs the old Overview, the Certificates tab (as "Credentials", which is what
+ * those derived trust flags actually are) and the Team tab. Product and review
+ * blocks stay as short previews with an explicit "See all" that switches tabs:
+ * that is wayfinding, not the duplication the old Gallery/Certificates tabs were.
+ */
+function AboutTab({
   business,
   products,
   trust,
+  badges,
   onOpenProduct,
+  onSeeCatalogue,
+  onSeeReviews,
 }: {
   business: DirectoryBusiness;
   products: DirectoryProduct[];
   trust: number;
+  badges: string[];
   onOpenProduct: (p: DirectoryProduct) => void;
+  onSeeCatalogue: () => void;
+  onSeeReviews: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
@@ -569,6 +602,8 @@ function Overview({
 
       {products.length > 0 ? (
         <Card title="Featured products" icon="cube-outline">
+          {/* Explicit route to the full catalogue so the preview is a signpost
+              rather than a dead end. */}
           {products.slice(0, 3).map((p) => (
             <Touchable key={p.id} style={s.featRow} onPress={() => onOpenProduct(p)}>
               <View style={s.featThumb}>
@@ -593,12 +628,41 @@ function Overview({
         </Card>
       ) : null}
 
-      <Card title="What customers say" icon="chatbubble-ellipses-outline">
-        <Text style={s.quote}>
-          “Reliable quality, quick to respond, and paperwork always in order.”
-        </Text>
-        <Text style={s.quoteBy}>Verified customer · {business.city}</Text>
-      </Card>
+      {products.length > 3 ? (
+        <Touchable
+          onPress={onSeeCatalogue}
+          style={s.seeAllRow}
+          scaleTo={0.97}
+          haptics="selection"
+          accessibilityLabel={"See all " + products.length + " products"}
+        >
+          <Text style={s.seeAllText}>See all {products.length} products</Text>
+          <Ionicons name="arrow-forward" size={15} color={colors.blue} />
+        </Touchable>
+      ) : null}
+
+      {/* Credentials — was its own tab rendering this exact array, which the hero
+          already shows. Here it reads as supporting detail instead of a
+          destination that repeats what you just saw. */}
+      {badges.length > 0 ? (
+        <Card title="Credentials" icon="ribbon-outline">
+          <View style={s.credWrap}>
+            {badges.map((b) => (
+              <View key={b} style={s.credChip}>
+                <Ionicons name="checkmark-circle" size={15} color={colors.green} />
+                <Text style={s.credChipText}>{b}</Text>
+              </View>
+            ))}
+          </View>
+        </Card>
+      ) : null}
+
+      {/* Team — was a tab that refetched on every switch. */}
+      <TeamCard businessId={business.id} />
+
+      {/* Real reviews, not the invented "Verified customer" quote that used to sit
+          here on every business page. */}
+      <ReviewPreview businessId={business.id} onSeeAll={onSeeReviews} />
     </View>
   );
 }
@@ -679,38 +743,71 @@ function ProductsTab({
  * offering on every business, with a Request-quote button that only toasted.
  * Until businesses can publish services, point buyers at the real catalogue.
  */
-function ServicesTab({
+/**
+ * Catalogue — everything the business sells, with Photos as a segment.
+ *
+ * Replaces three tabs: Products, Gallery (product images + cover, no source of its
+ * own) and Services. Services had NO data source — it rendered "No services
+ * listed" for every business forever and offered a button back to Products, so it
+ * was a tab whose only function was to send you somewhere else. It is gone rather
+ * than preserved as an empty segment; when a services table exists it belongs
+ * here as a third segment.
+ *
+ * The segmented control only appears when there are photos to segment into,
+ * so a business with products but no imagery sees a plain list, not an empty
+ * second option.
+ */
+function CatalogueTab({
+  business,
   products,
-  onOpenProducts,
+  seg,
+  onSeg,
+  onOpen,
+  onEnquire,
 }: {
+  business: DirectoryBusiness;
   products: DirectoryProduct[];
-  onOpenProducts: () => void;
+  seg: CatalogueSeg;
+  onSeg: (s: CatalogueSeg) => void;
+  onOpen: (p: DirectoryProduct) => void;
+  onEnquire: (p: DirectoryProduct) => void;
 }) {
-  const { colors } = useTheme();
   const s = useStyles();
+  const hasPhotos = !!business.coverUrl || products.some((p) => !!p.imageUrl);
+  const active = hasPhotos ? seg : "products";
 
   return (
-    <View style={s.panel}>
-      <View style={s.emptyPanel}>
-        <Ionicons name="briefcase-outline" size={30} color={colors.muted3} />
-        <Text style={s.emptyPanelTitle}>No services listed</Text>
-        <Text style={s.emptyPanelBody}>
-          {products.length > 0
-            ? "This business hasn’t published services yet. Its catalogue is on the Products tab."
-            : "This business hasn’t published services or products yet."}
-        </Text>
-        {products.length > 0 ? (
-          <Touchable
-            onPress={onOpenProducts}
-            style={[s.btn, s.btnPrimary, { marginTop: 12 }]}
-            scaleTo={0.96}
-            haptics="medium"
-            accessibilityLabel="View products"
-          >
-            <Text style={s.btnPrimaryText}>View {products.length} products</Text>
-          </Touchable>
-        ) : null}
-      </View>
+    <View>
+      {hasPhotos ? (
+        <View style={s.segWrap}>
+          {(["products", "photos"] as CatalogueSeg[]).map((id) => (
+            <Touchable
+              key={id}
+              onPress={() => onSeg(id)}
+              style={[s.segBtn, active === id && s.segBtnOn]}
+              scaleTo={0.97}
+              haptics="selection"
+              accessibilityLabel={id === "products" ? "Show products" : "Show photos"}
+              selected={active === id}
+            >
+              <Text style={[s.segText, active === id && s.segTextOn]}>
+                {id === "products" ? "Products" : "Photos"}
+              </Text>
+            </Touchable>
+          ))}
+        </View>
+      ) : null}
+
+      {active === "products" ? (
+        <ProductsTab
+          products={products}
+          name={business.name}
+          onOpen={onOpen}
+          onEnquire={onEnquire}
+        />
+      ) : (
+        <GalleryTab business={business} products={products} onOpenProduct={onOpen} />
+      )}
     </View>
   );
 }
@@ -779,47 +876,120 @@ function GalleryTab({
   );
 }
 
+/**
+ * Reviews — the real reviews table.
+ *
+ * EVERYTHING on this tab used to be invented:
+ *   - a fixed [70, 20, 6, 3, 1] star distribution, so a business with zero
+ *     reviews still displayed "70%" against five stars
+ *   - "AI: Most mentioned — quality, response time, packaging, on-time delivery",
+ *     which analysed nothing
+ *   - two named reviewers, "Priya S." and "Amit K.", with invented quotes, shown
+ *     identically on every business profile in the app
+ *
+ * Now the bars are computed from the rows actually on screen, so the summary and
+ * the list can never disagree, and a business with no reviews says so.
+ */
 function ReviewsTab({ business }: { business: DirectoryBusiness }) {
   const { colors } = useTheme();
   const s = useStyles();
+  const [composerOpen, setComposerOpen] = useState(false);
 
-  const dist = [70, 20, 6, 3, 1];
+  const REVIEWS_KEY = key("business-reviews", business.id);
+  const { data, loading, refresh } = useCached(
+    REVIEWS_KEY,
+    () => fetchBusinessReviews(business.id, 50),
+    { ttl: 60_000 },
+  );
+  const reviews = data?.reviews ?? [];
+  const breakdown = useMemo(() => computeBreakdown(reviews), [reviews]);
+
+  if (loading && reviews.length === 0) {
+    return (
+      <View style={[s.panel, s.center, { paddingVertical: 28 }]}>
+        <ActivityIndicator color={colors.blue} />
+      </View>
+    );
+  }
+
   return (
     <View style={s.panel}>
-      <View style={s.reviewHead}>
-        <Text style={s.bigRating}>{business.rating > 0 ? business.rating.toFixed(1) : "—"}</Text>
-        <View>
-          <Text style={s.stars}>★★★★★</Text>
-          <Text style={s.cardMeta}>{business.reviews || 0} reviews</Text>
-        </View>
-      </View>
-      {dist.map((pct, i) => (
-        <View key={i} style={s.barRow}>
-          <Text style={s.barLab}>{5 - i}★</Text>
-          <View style={s.barTrack}>
-            <View style={[s.barFill, { width: `${pct}%` }]} />
+      {breakdown.count > 0 ? (
+        <>
+          <View style={s.reviewHead}>
+            <Text style={s.bigRating}>{breakdown.average.toFixed(1)}</Text>
+            <View>
+              <Text style={s.stars}>{"★".repeat(Math.round(breakdown.average))}</Text>
+              <Text style={s.cardMeta}>
+                {breakdown.count} review{breakdown.count === 1 ? "" : "s"}
+              </Text>
+            </View>
           </View>
-          <Text style={s.barPct}>{pct}%</Text>
+          {breakdown.dist.map((count, i) => {
+            const pct = Math.round((count / breakdown.count) * 100);
+            return (
+              <View key={i} style={s.barRow}>
+                <Text style={s.barLab}>{5 - i}★</Text>
+                <View style={s.barTrack}>
+                  <View style={[s.barFill, { width: `${pct}%` }]} />
+                </View>
+                <Text style={s.barPct}>{pct}%</Text>
+              </View>
+            );
+          })}
+        </>
+      ) : (
+        <View style={s.emptyPanel}>
+          <Ionicons name="chatbubble-ellipses-outline" size={30} color={colors.muted3} />
+          <Text style={s.emptyPanelTitle}>No reviews yet</Text>
+          <Text style={s.emptyPanelBody}>
+            Be the first to rate {business.name} — your review helps other buyers
+            decide.
+          </Text>
+        </View>
+      )}
+
+      <Touchable
+        onPress={() => setComposerOpen(true)}
+        style={[s.btn, s.btnPrimary, { marginTop: 14 }]}
+        scaleTo={0.97}
+        haptics="medium"
+        accessibilityLabel={"Write a review for " + business.name}
+      >
+        <Ionicons name="create-outline" size={16} color={onColor(colors.blue)} />
+        <Text style={s.btnPrimaryText}>Write a review</Text>
+      </Touchable>
+
+      {reviews.map((r) => (
+        <View key={r.id} style={s.reviewCard}>
+          <View style={s.reviewTop}>
+            <Avatar name={r.authorName} uri={r.authorAvatar} size={34} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={s.prodTitle} numberOfLines={1}>
+                {r.authorName}
+              </Text>
+              <Text style={s.cardMeta}>
+                {[r.authorCompany, r.authorCity].filter(Boolean).join(" · ")}
+                {r.authorCompany || r.authorCity ? " · " : ""}
+                {formatReviewDate(r.createdAt)}
+              </Text>
+            </View>
+            <Text style={s.reviewStars}>{"★".repeat(r.rating)}</Text>
+          </View>
+          {r.body ? <Text style={s.body}>{r.body}</Text> : null}
         </View>
       ))}
-      <Text style={[s.aiSub, { marginTop: 12 }]}>
-        AI: Most mentioned — quality, response time, packaging, on-time delivery.
-      </Text>
-      {[
-        {
-          name: "Priya S.",
-          text: "Reliable quality and paperwork always in order. Will reorder.",
-        },
-        {
-          name: "Amit K.",
-          text: "Fast response on RFQs. Packaging was excellent for export.",
-        },
-      ].map((r) => (
-        <View key={r.name} style={s.reviewCard}>
-          <Text style={s.prodTitle}>{r.name}</Text>
-          <Text style={s.body}>{r.text}</Text>
-        </View>
-      ))}
+
+      <ReviewComposer
+        visible={composerOpen}
+        business={business}
+        onClose={() => setComposerOpen(false)}
+        onSaved={() => {
+          setComposerOpen(false);
+          // Re-read so the bars, average and list all reflect the new row.
+          void refresh();
+        }}
+      />
     </View>
   );
 }
@@ -831,68 +1001,98 @@ function ReviewsTab({ business }: { business: DirectoryBusiness }) {
  * Sales" and so on) on EVERY business profile, so real companies appeared to
  * name staff who do not exist.
  */
-function TeamTab({ businessId }: { businessId: string }) {
-  const { colors } = useTheme();
+/**
+ * Team as a section inside About rather than its own tab.
+ *
+ * Also cached: as a tab it owned a useEffect that set team back to null on every
+ * mount, so switching to Team always showed a spinner even when the rows had not
+ * changed. Renders nothing at all when the business lists no team — an empty
+ * section is quieter than an empty destination.
+ */
+function TeamCard({ businessId }: { businessId: string }) {
   const s = useStyles();
-  const [team, setTeam] = useState<BusinessTeamMember[] | null>(null);
+  const { data: team } = useCached(
+    key("business-team", businessId),
+    () => fetchBusinessTeam(businessId),
+    { ttl: 120_000 },
+  );
 
-  useEffect(() => {
-    let live = true;
-    setTeam(null);
-    void fetchBusinessTeam(businessId).then((rows) => {
-      if (live) setTeam(rows);
-    });
-    return () => {
-      live = false;
-    };
-  }, [businessId]);
-
-  if (team === null) {
-    return (
-      <View style={[s.panel, s.center, { paddingVertical: 28 }]}>
-        <ActivityIndicator color={colors.blue} />
-      </View>
-    );
-  }
-
-  if (team.length === 0) {
-    return <Empty title="No team listed" copy="Team members appear here once the business adds them." />;
-  }
+  if (!team || team.length === 0) return null;
 
   return (
-    <View style={s.panel}>
+    <Card title="Team" icon="people-outline">
       {team.map((m) => (
         <View key={m.id} style={s.teamRow}>
           <Avatar name={m.name} uri={m.avatarUrl} size={44} />
-          <View>
-            <Text style={s.prodTitle}>{m.name}</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={s.prodTitle} numberOfLines={1}>
+              {m.name}
+            </Text>
             {m.role ? <Text style={s.cardMeta}>{m.role}</Text> : null}
           </View>
         </View>
       ))}
-    </View>
+    </Card>
   );
 }
 
-function CertificatesTab({ badges }: { badges: string[] }) {
+/**
+ * Two most recent real reviews, with a route to the full list.
+ *
+ * Replaces the hardcoded quote ("Reliable quality, quick to respond, and paperwork
+ * always in order." — attributed to a "Verified customer") that appeared on every
+ * business page regardless of whether anyone had reviewed it.
+ */
+function ReviewPreview({
+  businessId,
+  onSeeAll,
+}: {
+  businessId: string;
+  onSeeAll: () => void;
+}) {
   const { colors } = useTheme();
   const s = useStyles();
+  const { data } = useCached(
+    key("business-reviews", businessId),
+    () => fetchBusinessReviews(businessId, 50),
+    { ttl: 60_000 },
+  );
+  const reviews = data?.reviews ?? [];
+  if (reviews.length === 0) return null;
 
-  if (!badges.length) {
-    return <Empty title="No certificates listed" copy="Verified badges will appear here." />;
-  }
   return (
-    <View style={s.panel}>
-      {badges.map((b) => (
-        <View key={b} style={s.certCard}>
-          <Ionicons name="ribbon" size={22} color={colors.green} />
-          <View>
-            <Text style={s.prodTitle}>{b}</Text>
-            <Text style={s.cardMeta}>Verified</Text>
+    <Card title="What customers say" icon="chatbubble-ellipses-outline">
+      {reviews.slice(0, 2).map((r) => (
+        <View key={r.id} style={s.reviewCard}>
+          <View style={s.reviewTop}>
+            <Avatar name={r.authorName} uri={r.authorAvatar} size={30} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={s.prodTitle} numberOfLines={1}>
+                {r.authorName}
+              </Text>
+              <Text style={s.cardMeta}>
+                {[r.authorCompany, r.authorCity].filter(Boolean).join(" · ") ||
+                  formatReviewDate(r.createdAt)}
+              </Text>
+            </View>
+            <Text style={s.reviewStars}>{"★".repeat(r.rating)}</Text>
           </View>
+          {r.body ? <Text style={s.body}>{r.body}</Text> : null}
         </View>
       ))}
-    </View>
+      {reviews.length > 2 ? (
+        <Touchable
+          onPress={onSeeAll}
+          style={s.seeAllRow}
+          scaleTo={0.97}
+          haptics="selection"
+          accessibilityLabel={"See all " + reviews.length + " reviews"}
+        >
+          <Text style={s.seeAllText}>See all {reviews.length} reviews</Text>
+          <Ionicons name="arrow-forward" size={15} color={colors.blue} />
+        </Touchable>
+      ) : null}
+    </Card>
   );
 }
 
@@ -1151,6 +1351,59 @@ function Empty({ title, copy }: { title: string; copy: string }) {
 }
 
 const useStyles = createThemedStyles((colors) => ({
+  /* Catalogue segmented control — Products / Photos */
+  segWrap: {
+    flexDirection: "row",
+    gap: 6,
+    backgroundColor: colors.bg,
+    borderRadius: 14,
+    borderCurve: "continuous",
+    padding: 4,
+    marginHorizontal: 14,
+    marginBottom: 10,
+  },
+  segBtn: {
+    flex: 1,
+    height: 38,
+    borderRadius: 11,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  segBtnOn: { backgroundColor: colors.surface },
+  segText: { color: colors.muted, fontSize: 14, fontWeight: "700" },
+  segTextOn: { color: colors.text },
+
+  /* Credentials chips (was the Certificates tab) */
+  credWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  credChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: colors.bg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  credChipText: { color: colors.text, fontSize: 13, fontWeight: "600" },
+
+  /* "See all" signpost rows */
+  seeAllRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    minHeight: 44,
+    marginTop: 4,
+  },
+  seeAllText: { color: colors.blue, fontSize: 14, fontWeight: "700" },
+
+  /* Real review rows */
+  reviewTop: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 6 },
+  reviewStars: { color: colors.gold, fontSize: 13, letterSpacing: 1 },
+
   page: { flex: 1, backgroundColor: colors.bg },
   center: { alignItems: "center", justifyContent: "center" },
 
@@ -1423,8 +1676,6 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  quote: { color: colors.text, fontStyle: "italic", lineHeight: 20, fontSize: 14 },
-  quoteBy: { color: colors.muted, fontSize: 12, marginTop: 8, fontWeight: "600" },
   svcCard: {
     backgroundColor: colors.surface,
     borderRadius: 14,
@@ -1476,16 +1727,6 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
-  },
-  certCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 14,
   },
   contactRow: {
     flexDirection: "row",
