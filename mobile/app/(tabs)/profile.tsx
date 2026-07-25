@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
 import { PostCard } from "@/components/post-card";
 import { Touchable } from "@/components/ui/press";
+import { clearUserScopedData } from "@/lib/session-teardown";
 import { onColor } from "@/lib/color";
 import { SwipeTabPager } from "@/components/swipe-tab-pager";
 import {
@@ -164,6 +165,10 @@ export default function Profile() {
   async function logout() {
     // local scope → sign out ONLY this device, leaving other devices active.
     await supabase?.auth.signOut({ scope: "local" });
+    // Drop this account's device state (saved posts, streak, active business,
+    // composer draft…) so the next person to sign in on this phone does not
+    // inherit it.
+    clearUserScopedData();
     router.replace("/(auth)/login");
   }
 

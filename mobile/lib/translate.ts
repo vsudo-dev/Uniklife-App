@@ -66,10 +66,39 @@ export const SOURCE_LANG_NATIVE: Partial<Record<DetectedLang, string>> = {
   or: "ଓଡ଼ିଆ",
 };
 
+/**
+ * Translation memo.
+ *
+ * Bounded: the key embeds the FULL source text, so an unbounded map grew by
+ * roughly twice the length of every post and message the user ever translated
+ * and never shrank. 300 entries covers repeat views of a feed session.
+ */
+const MAX_TRANSLATIONS = 300;
 const cache = new Map<string, string>();
 
 function cacheKey(text: string, target: string, source: string) {
   return `${source}|${target}|${text}`;
+}
+
+/** Insert with LRU eviction (Map keeps insertion order; first key is coldest). */
+function remember(key: string, value: string): void {
+  cache.delete(key);
+  cache.set(key, value);
+  while (cache.size > MAX_TRANSLATIONS) {
+    const oldest = cache.keys().next();
+    if (oldest.done) break;
+    cache.delete(oldest.value);
+  }
+}
+
+/**
+ * Drop all memoised translations.
+ *
+ * Called on sign-out — these are translations of the previous account's posts
+ * and messages.
+ */
+export function clearTranslationCache(): void {
+  cache.clear();
 }
 
 /** Heuristic language detection from Unicode scripts. */
@@ -132,14 +161,14 @@ export async function translatePost(
   if (hit) return { text: hit, source, target, provider: "cache" };
 
   if (source === target) {
-    cache.set(key, text);
+    remember(key, text);
     return { text, source, target, provider: "cache" };
   }
 
   try {
     const viaGoogle = await translateViaGoogle(text, target, source, opts?.signal);
     if (viaGoogle) {
-      cache.set(key, viaGoogle);
+      remember(key, viaGoogle);
       return { text: viaGoogle, source, target, provider: "google" };
     }
   } catch {
@@ -147,7 +176,7 @@ export async function translatePost(
   }
 
   const viaMm = await translateViaMyMemory(text, target, source, opts?.signal);
-  cache.set(key, viaMm);
+  remember(key, viaMm);
   return { text: viaMm, source, target, provider: "mymemory" };
 }
 

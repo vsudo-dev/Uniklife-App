@@ -131,14 +131,21 @@ export default function Feature() {
       setLoading(false);
       return;
     }
+    // Guarded: c.table is a dependency, so switching feature mid-flight could
+    // otherwise land one table's rows in another feature's list.
+    let alive = true;
     supabase
       ?.from(c.table)
       .select("*")
       .limit(40)
       .then(({ data }) => {
+        if (!alive) return;
         setRows((data || []) as Record<string, unknown>[]);
         setLoading(false);
       });
+    return () => {
+      alive = false;
+    };
   }, [
     c.table,
     isLearning,

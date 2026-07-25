@@ -202,6 +202,13 @@ export default function Chat() {
   const [attachOpen, setAttachOpen] = useState(false);
   const [recording, setRecording] = useState(false);
   const [peerLastRead, setPeerLastRead] = useState<string | null>(null);
+  // Mirrored into a ref so the realtime handler can read the latest value
+  // without peerLastRead being an effect dependency — it was, so every read
+  // receipt tore the channel down and resubscribed under a new topic.
+  const peerLastReadRef = useRef<string | null>(null);
+  useEffect(() => {
+    peerLastReadRef.current = peerLastRead;
+  }, [peerLastRead]);
   /** WhatsApp-style selection: long-press highlights, actions go to the top bar. */
   const [selected, setSelected] = useState<ChatMsg | null>(null);
   /**
@@ -272,7 +279,7 @@ export default function Chat() {
               }
               return true;
             });
-            return applyReadReceipts([...cleaned, mapped], peerLastRead);
+            return applyReadReceipts([...cleaned, mapped], peerLastReadRef.current);
           });
           requestAnimationFrame(() =>
             listRef.current?.scrollToEnd({ animated: true }),
@@ -337,7 +344,11 @@ export default function Chat() {
     return () => {
       void client.removeChannel(channel);
     };
-  }, [id, myId, peerLastRead]);
+    // peerLastRead is deliberately NOT a dependency — the handler reads it via
+    // peerLastReadRef. With it here, each read receipt removed the channel and
+    // resubscribed under a fresh `chat-<id>-<Date.now()>` topic, churning a
+    // realtime subscription per receipt for the whole conversation.
+  }, [id, myId]);
 
   async function send(
     draftText?: string,

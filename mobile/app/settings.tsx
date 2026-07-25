@@ -15,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
+import { clearUserScopedData } from "@/lib/session-teardown";
 import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
@@ -584,6 +585,7 @@ function GeneralPanel({
     if (!ok) return;
     // local scope → sign out ONLY this device; other devices stay signed in.
     await supabase?.auth.signOut({ scope: "local" });
+    clearUserScopedData();
     router.replace("/(auth)/login" as never);
   }
 
@@ -842,12 +844,14 @@ function BillingPanel() {
   const [payments, setPayments] = useState<PaymentRow[]>([]);
 
   useEffect(() => {
+    let alive = true;
     void (async () => {
       setLoading(true);
       const [sub, pays] = await Promise.all([
         loadUserSubscription(),
         listMyPayments(30),
       ]);
+      if (!alive) return;
       if (sub) {
         setPlanId(normalizePlanId(sub.planKey));
         setCycle(sub.cycle === "yearly" ? "yearly" : "monthly");
@@ -857,6 +861,9 @@ function BillingPanel() {
       setPayments(pays);
       setLoading(false);
     })();
+    return () => {
+      alive = false;
+    };
   }, []);
 
   const plan = getPlan(planId);
@@ -1101,22 +1108,32 @@ function SecurityPanel({
       "Deletion requested",
       "Your account will be removed within 30 days.",
     );
-    // Account is being deleted → sign out every device.
+    // Account is being deleted → sign out every device, and leave nothing of
+    // it behind on this one.
     await supabase?.auth.signOut({ scope: "global" });
+    clearUserScopedData();
     router.replace("/(auth)/login" as never);
   }
 
   useEffect(() => {
+    // Guarded because this keys on userId: without it, a request in flight for
+    // the previous account could resolve after the new one and render that
+    // account's email and device sessions.
+    let alive = true;
     void (async () => {
       setLoading(true);
       const [a, sess] = await Promise.all([
         loadAuthSessionInfo(),
         listAuthSessions(),
       ]);
+      if (!alive) return;
       setAuthInfo(a);
       setSessions(sess);
       setLoading(false);
     })();
+    return () => {
+      alive = false;
+    };
   }, [userId]);
 
   async function endOneDevice(sessionId: string) {
@@ -1744,14 +1761,18 @@ function SyncPanel({
   );
 
   useEffect(() => {
+    let alive = true;
     void (async () => {
       try {
         await supabase?.auth.getSession();
-        setOnline(true);
+        if (alive) setOnline(true);
       } catch {
-        setOnline(false);
+        if (alive) setOnline(false);
       }
     })();
+    return () => {
+      alive = false;
+    };
   }, []);
 
   async function syncNow() {
