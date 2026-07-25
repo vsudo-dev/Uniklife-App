@@ -15,6 +15,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
@@ -53,6 +54,24 @@ import { toastWarn } from "@/lib/feedback";
 
 type Tab = "products" | "suppliers" | "rfqs";
 
+/**
+ * Product layout.
+ *
+ * The container style was already called "grid" but had no flexDirection and no
+ * flexWrap — just paddingHorizontal and gap — so every product rendered as a
+ * full-width card, one per row. It was a list wearing a grid's name.
+ *
+ * Grid is the default: for browsing a catalogue, twice the products per screen
+ * matters more than the extra metadata a wide row can hold. List stays available
+ * because it is genuinely better for comparing price, MOQ and response side by
+ * side, which is a real B2B task.
+ */
+type ProductView = "grid" | "list";
+
+/** 2-up grid geometry. Kept here so the card and its image agree exactly. */
+const GRID_EDGE = 14;
+const GRID_GUTTER = 12;
+
 const TABS: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: "products", label: "Products", icon: "cube-outline" },
   { id: "suppliers", label: "Suppliers", icon: "car-outline" },
@@ -89,6 +108,12 @@ export default function MarketplaceScreen() {
   const suppliers = bundle?.suppliers ?? [];
   const rfqs = bundle?.rfqs ?? [];
   const [refreshing, setRefreshing] = useState(false);
+  const [productView, setProductView] = useState<ProductView>("grid");
+
+  // Measured rather than a percentage: the hero is a square derived from this, and
+  // "48%" leaves a sub-pixel rounding gap that shows as a hairline seam mid-row.
+  const { width: winW } = useWindowDimensions();
+  const gridCardW = Math.floor((winW - GRID_EDGE * 2 - GRID_GUTTER) / 2);
 
   const [enquiryProduct, setEnquiryProduct] = useState<MarketProduct | null>(null);
   const [enquiryBiz, setEnquiryBiz] = useState<DirectoryBusiness | null>(null);
@@ -292,9 +317,33 @@ export default function MarketplaceScreen() {
               {" · "}
               {resultLabel}
             </Text>
-            <View style={s.liveDot}>
-              <View style={s.livePulse} />
-              <Text style={s.liveText}>Live</Text>
+            <View style={s.metaRight}>
+              {tab === "products" ? (
+                <View style={s.viewToggle}>
+                  {(["grid", "list"] as ProductView[]).map((v) => (
+                    <Touchable
+                      key={v}
+                      onPress={() => setProductView(v)}
+                      style={[s.viewBtn, productView === v && s.viewBtnOn]}
+                      scaleTo={0.92}
+                      haptics="selection"
+                      hitSlop={4}
+                      accessibilityLabel={v === "grid" ? "Grid view" : "List view"}
+                      selected={productView === v}
+                    >
+                      <Ionicons
+                        name={v === "grid" ? "grid" : "list"}
+                        size={15}
+                        color={productView === v ? colors.text : colors.muted}
+                      />
+                    </Touchable>
+                  ))}
+                </View>
+              ) : null}
+              <View style={s.liveDot}>
+                <View style={s.livePulse} />
+                <Text style={s.liveText}>Live</Text>
+              </View>
             </View>
           </View>
         </View>
@@ -325,11 +374,13 @@ export default function MarketplaceScreen() {
               }
             />
           ) : (
-            <View style={s.grid}>
+            <View style={productView === "grid" ? s.gridWrap : s.list}>
               {shownProducts.map((p) => (
                 <ProductCard
                   key={p.id}
                   product={p}
+                  variant={productView}
+                  width={productView === "grid" ? gridCardW : undefined}
                   onOpen={() => router.push(productPath(p) as never)}
                   onQuote={() => setEnquiryProduct(p)}
                   onChat={() => router.push("/(tabs)/messages" as never)}
@@ -503,13 +554,34 @@ export default function MarketplaceScreen() {
   );
 }
 
+/**
+ * Product card, two densities.
+ *
+ * Grid is not the list card at half width — that breaks in three specific ways,
+ * each handled here:
+ *
+ *  1. The hero was a fixed 128px tall. Full-width that is a letterbox; at half
+ *     width it becomes an awkward near-square. Grid uses aspectRatio 1, so every
+ *     tile is square and rows align even with mixed source images.
+ *  2. "Get quote" and "Chat" side by side get ~60px each in a half-width card and
+ *     both labels truncate. Grid gives the full width to the primary action and
+ *     demotes Chat to an icon button, so neither is lost.
+ *  3. Two metadata tags wrap to a second line at half width, making card heights
+ *     uneven and the grid ragged. Grid shows the rating only; the response time
+ *     stays in list mode, where there is room for it.
+ */
 function ProductCard({
   product,
+  variant = "list",
+  width,
   onOpen,
   onQuote,
   onChat,
 }: {
   product: MarketProduct;
+  variant?: ProductView;
+  /** Measured width in grid mode; undefined means full-width list mode. */
+  width?: number;
   onOpen: () => void;
   onQuote: () => void;
   onChat: () => void;
@@ -517,10 +589,19 @@ function ProductCard({
   const { colors } = useTheme();
   const s = useStyles();
   const hasRating = product.rating > 0;
+  const grid = variant === "grid";
 
   return (
-    <Touchable style={s.productCard} onPress={onOpen}>
-      <View style={s.productHero}>
+    <Touchable
+      style={[s.productCard, grid && s.productCardGrid, grid && width ? { width } : null]}
+      onPress={onOpen}
+      accessibilityLabel={product.title + " · " + product.price}
+    >
+      {/* Square hero in grid, sized from the measured card width rather than
+          aspectRatio: React Native ignores aspectRatio once both width and height
+          resolve, and relying on `height: undefined` to unset the base 128px is
+          fragile. width is known here, so the square is exact. */}
+      <View style={[s.productHero, grid && width ? { height: width } : null]}>
         {product.imageUrl ? (
           <Image
             source={{ uri: product.imageUrl }}
@@ -544,12 +625,12 @@ function ProductCard({
         </View>
       </View>
 
-      <View style={s.productBody}>
-        <Text style={s.productTitle} numberOfLines={2}>
+      <View style={[s.productBody, grid && s.productBodyGrid]}>
+        <Text style={[s.productTitle, grid && s.productTitleGrid]} numberOfLines={2}>
           {product.title}
         </Text>
         <View style={s.priceRow}>
-          <Text style={s.price}>{product.price}</Text>
+          <Text style={[s.price, grid && s.priceGrid]}>{product.price}</Text>
           {(product.unit || product.moq) && (
             <Text style={s.unit}>
               {[product.unit, product.moq].filter(Boolean).join(" · ")}
@@ -567,7 +648,9 @@ function ProductCard({
               <Text style={s.tagMuted}>New</Text>
             </View>
           )}
-          {product.response ? (
+          {/* Omitted in grid: a second tag wraps at half width and makes card
+              heights uneven, which reads as a broken grid. */}
+          {!grid && product.response ? (
             <View style={s.tag}>
               <Ionicons name="time-outline" size={10} color={colors.muted} />
               <Text style={s.tagMuted}>{product.response}</Text>
@@ -582,12 +665,33 @@ function ProductCard({
           <Touchable
             onPress={onQuote}
             style={[s.ctaPrimary, { backgroundColor: colors.market }]}
+            scaleTo={0.97}
+            haptics="medium"
+            accessibilityLabel={"Get a quote for " + product.title}
           >
             <Text style={s.ctaPrimaryText}>Get quote</Text>
           </Touchable>
-          <Touchable onPress={onChat} style={s.ctaSoft}>
-            <Text style={s.ctaSoftText}>Chat</Text>
-          </Touchable>
+          {grid ? (
+            <Touchable
+              onPress={onChat}
+              style={s.ctaIcon}
+              scaleTo={0.92}
+              haptics="selection"
+              accessibilityLabel={"Message " + product.seller}
+            >
+              <Ionicons name="chatbubble-outline" size={16} color={colors.text} />
+            </Touchable>
+          ) : (
+            <Touchable
+              onPress={onChat}
+              style={s.ctaSoft}
+              scaleTo={0.97}
+              haptics="selection"
+              accessibilityLabel={"Message " + product.seller}
+            >
+              <Text style={s.ctaSoftText}>Chat</Text>
+            </Touchable>
+          )}
         </View>
       </View>
     </Touchable>
@@ -867,6 +971,23 @@ const useStyles = createThemedStyles((c) => ({
     borderTopColor: c.border,
     paddingTop: 10,
   },
+  metaRight: { flexDirection: "row" as const, alignItems: "center" as const, gap: 10 },
+  /** Segmented grid/list switch, sized to the 44pt minimum via hitSlop. */
+  viewToggle: {
+    flexDirection: "row" as const,
+    backgroundColor: c.card2,
+    borderRadius: 10,
+    padding: 2,
+    gap: 2,
+  },
+  viewBtn: {
+    width: 32,
+    height: 28,
+    borderRadius: 8,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  viewBtnOn: { backgroundColor: c.card },
   metaCount: {
     fontSize: 12,
     fontWeight: "600" as const,
@@ -894,10 +1015,17 @@ const useStyles = createThemedStyles((c) => ({
     color: c.green,
   },
 
-  grid: {
-    paddingHorizontal: 14,
+  /**
+   * The real 2-up grid. The old style of this name had no flexDirection or
+   * flexWrap, so it stacked. Cards carry a measured width, so this only needs to
+   * wrap them and space the rows.
+   */
+  gridWrap: {
+    flexDirection: "row" as const,
+    flexWrap: "wrap" as const,
+    paddingHorizontal: GRID_EDGE,
     paddingTop: 14,
-    gap: 12,
+    gap: GRID_GUTTER,
   },
   list: {
     paddingHorizontal: 14,
@@ -913,6 +1041,13 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.border,
     boxShadow: shadow(0, 4, 12, "#000", 0.06),
   },
+  productCardGrid: {
+    // Width is applied inline from the measured value.
+    boxShadow: shadow(0, 2, 8, "#000", 0.05),
+  },
+  productBodyGrid: { padding: 11, gap: 5 },
+  productTitleGrid: { fontSize: 14, letterSpacing: -0.1 },
+  priceGrid: { fontSize: 15 },
   productHero: {
     height: 128,
     backgroundColor: c.softGold,
