@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Touchable } from "@/components/ui/press";
 import { dialog, toastError, toastInfo } from "@/lib/feedback";
+import { haptic } from "@/lib/haptics";
 import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
@@ -391,6 +393,10 @@ function NativeCinema({
   }
 
   function skip(dir: -1 | 1) {
+    // The player carried no haptics at all, so double-tap-to-seek gave no
+    // feedback whatsoever. The tap zones stay bare Pressables (invisible
+    // flex overlays), so the tick belongs here.
+    haptic("light");
     player.seekBy(dir * SKIP);
     setSeekFlash(dir < 0 ? "left" : "right");
     setTimeout(() => setSeekFlash(null), 600);
@@ -568,7 +574,7 @@ function NativeCinema({
             {title || "Great work"}
           </Text>
           <View style={styles.endActions}>
-            <Pressable
+            <Touchable
               style={styles.endSecondary}
               onPress={() => {
                 player.currentTime = 0;
@@ -578,14 +584,14 @@ function NativeCinema({
             >
               <Ionicons name="refresh" size={18} color="#fff" />
               <Text style={styles.endSecondaryText}>Replay</Text>
-            </Pressable>
+            </Touchable>
             {onNext && nextTitle ? (
-              <Pressable style={styles.endPrimary} onPress={onNext}>
+              <Touchable style={styles.endPrimary} onPress={onNext} scaleTo={0.96} haptics="medium" accessibilityLabel="Play next lesson">
                 <Ionicons name="play" size={16} color="#0F172A" />
                 <Text style={styles.endPrimaryText} numberOfLines={1}>
                   Next · {nextTitle}
                 </Text>
-              </Pressable>
+              </Touchable>
             ) : null}
           </View>
         </Animated.View>
@@ -602,9 +608,9 @@ function NativeCinema({
           {/* Top bar */}
           <View style={styles.topChrome} pointerEvents="box-none">
             {fullscreen ? (
-              <Pressable onPress={onToggleFullscreen} style={styles.brandMark} hitSlop={10}>
+              <Touchable onPress={onToggleFullscreen} style={styles.brandMark} hitSlop={12} scaleTo={0.86} accessibilityLabel="Toggle full screen">
                 <Ionicons name="chevron-back" size={23} color="#fff" />
-              </Pressable>
+              </Touchable>
             ) : (
               <View style={styles.brandMark}>
                 <Text style={styles.brandMarkText}>U</Text>
@@ -630,7 +636,7 @@ function NativeCinema({
 
           {/* Center transport */}
           <View style={styles.centerRow} pointerEvents="box-none">
-            <Pressable onPress={togglePlay}>
+            <Touchable onPress={togglePlay} scaleTo={0.9} haptics="medium" accessibilityLabel="Play or pause">
               <Animated.View style={[styles.playOrb, playStyle]}>
                 <LinearGradient
                   colors={["#D4B45E", "#9E7B2D"]}
@@ -640,7 +646,7 @@ function NativeCinema({
                 />
                 <Ionicons name={playing ? "pause" : "play"} size={31} color="#fff" style={playing ? undefined : { marginLeft: 3 }} />
               </Animated.View>
-            </Pressable>
+            </Touchable>
           </View>
 
           {/* Bottom: scrubber + tools */}
@@ -682,10 +688,10 @@ function NativeCinema({
 
             <View style={styles.controlDock}>
               <View style={styles.transportDock}>
-                <Pressable onPress={togglePlay} style={styles.dockButton} hitSlop={8}>
+                <Touchable onPress={togglePlay} style={styles.dockButton} hitSlop={12} scaleTo={0.86} haptics="medium" accessibilityLabel="Play or pause">
                   <Ionicons name={playing ? "pause" : "play"} size={22} color="#fff" />
-                </Pressable>
-                <Pressable
+                </Touchable>
+                <Touchable
                   onPress={() => {
                     player.muted = !player.muted;
                     setMuted(player.muted);
@@ -695,18 +701,18 @@ function NativeCinema({
                   hitSlop={8}
                 >
                   <Ionicons name={muted ? "volume-mute" : "volume-high"} size={21} color="#fff" />
-                </Pressable>
+                </Touchable>
                 <View style={styles.remainingPill}>
                   <Text style={styles.remainingText}>-{fmt(Math.max(0, duration - displayT))}</Text>
                 </View>
               </View>
 
               <View style={styles.toolRow}>
-                <Pressable onPress={shareLesson} style={styles.toolBtn} accessibilityLabel="Share lesson">
+                <Touchable onPress={shareLesson} style={styles.toolBtn} hitSlop={10} scaleTo={0.86} accessibilityLabel="Share lesson">
                   <Ionicons name="share-outline" size={21} color="#fff" />
-                </Pressable>
+                </Touchable>
 
-                <Pressable
+                <Touchable
                   onPress={() => {
                     setSpeedOpen((v) => !v);
                     showChrome();
@@ -715,44 +721,47 @@ function NativeCinema({
                   accessibilityLabel={`Playback speed ${rate}x`}
                 >
                   <Ionicons name="settings-outline" size={21} color="#fff" />
-                </Pressable>
+                </Touchable>
 
               {player.availableSubtitleTracks.length > 0 ? (
-                <Pressable
+                <Touchable
                   onPress={toggleCaptions}
                   style={[styles.toolBtn, captionsOn && styles.toolBtnOn]}
+              haptics="selection"
+              selected={captionsOn}
+              scaleTo={0.86}
                   accessibilityRole="button"
                   accessibilityLabel={captionsOn ? "Turn captions off" : "Turn captions on"}
                 >
                   <Ionicons name="logo-closed-captioning" size={20} color="#fff" />
-                </Pressable>
+                </Touchable>
               ) : null}
 
               {Platform.OS !== "web" ? (
-                <Pressable
+                <Touchable
                   onPress={() => void togglePictureInPicture()}
                   style={[styles.toolBtn, pipActive && styles.toolBtnOn, !pipSupported && styles.toolBtnDisabled]}
                   accessibilityRole="button"
                   accessibilityLabel="Picture in Picture"
                 >
                   <Ionicons name="albums-outline" size={20} color="#fff" />
-                </Pressable>
+                </Touchable>
               ) : null}
 
-              <Pressable onPress={onToggleFullscreen} style={styles.toolBtn}>
+              <Touchable onPress={onToggleFullscreen} style={styles.toolBtn} hitSlop={10} scaleTo={0.86} accessibilityLabel="Toggle full screen">
                 <Ionicons
                   name={fullscreen ? "contract-outline" : "expand-outline"}
                   size={20}
                   color="#fff"
                 />
-              </Pressable>
+              </Touchable>
               </View>
             </View>
 
             {speedOpen && (
               <View style={styles.speedSheet}>
                 {SPEEDS.map((sp) => (
-                  <Pressable
+                  <Touchable
                     key={sp}
                     onPress={() => {
                       player.playbackRate = sp;
@@ -765,7 +774,7 @@ function NativeCinema({
                     <Text style={[styles.speedChipText, rate === sp && styles.speedChipTextOn]}>
                       {sp}x
                     </Text>
-                  </Pressable>
+                  </Touchable>
                 ))}
               </View>
             )}
@@ -885,9 +894,9 @@ function EmbedCinema({
           />
           <View style={styles.topChrome}>
             {fullscreen ? (
-              <Pressable onPress={onToggleFullscreen} style={styles.chromeIcon} hitSlop={10}>
+              <Touchable onPress={onToggleFullscreen} style={styles.chromeIcon} hitSlop={12} scaleTo={0.86} accessibilityLabel="Toggle full screen">
                 <Ionicons name="chevron-down" size={26} color="#fff" />
-              </Pressable>
+              </Touchable>
             ) : (
               <View style={styles.livePill}>
                 <View style={styles.liveDot} />
@@ -906,13 +915,13 @@ function EmbedCinema({
                 </Text>
               ) : null}
             </View>
-            <Pressable onPress={onToggleFullscreen} style={styles.chromeIcon} hitSlop={10}>
+            <Touchable onPress={onToggleFullscreen} style={styles.chromeIcon} hitSlop={12} scaleTo={0.86} accessibilityLabel="Toggle full screen">
               <Ionicons
                 name={fullscreen ? "contract-outline" : "expand-outline"}
                 size={22}
                 color="#fff"
               />
-            </Pressable>
+            </Touchable>
           </View>
         </Animated.View>
       )}
@@ -932,7 +941,7 @@ function EmbedCinema({
           />
           <View style={styles.embedBottomRow}>
             <Text style={styles.embedHint}>Use player controls · double-tap FS</Text>
-            <Pressable
+            <Touchable
               style={styles.fsPill}
               onPress={onToggleFullscreen}
             >
@@ -942,7 +951,7 @@ function EmbedCinema({
                 color="#0F172A"
               />
               <Text style={styles.fsPillText}>{fullscreen ? "Exit full" : "Full view"}</Text>
-            </Pressable>
+            </Touchable>
           </View>
         </Animated.View>
       )}
@@ -951,17 +960,17 @@ function EmbedCinema({
         <View style={styles.endCard}>
           <Text style={styles.endKicker}>Up next</Text>
           <Text style={styles.endTitle}>{nextTitle}</Text>
-          <Pressable style={styles.endPrimary} onPress={onNext}>
+          <Touchable style={styles.endPrimary} onPress={onNext} scaleTo={0.96} haptics="medium" accessibilityLabel="Play next lesson">
             <Ionicons name="play" size={16} color="#0F172A" />
             <Text style={styles.endPrimaryText}>Play next</Text>
-          </Pressable>
+          </Touchable>
         </View>
       ) : null}
 
       {/* Mark complete affordance for embeds (native uses playToEnd) */}
       {fullscreen && onEnded && (
         <View style={[styles.markDoneFsWrap, { bottom: padBottom + 52 }]} pointerEvents="box-none">
-          <Pressable
+          <Touchable
             style={styles.markDoneFs}
             onPress={() => {
               setEnded(true);
@@ -970,7 +979,7 @@ function EmbedCinema({
           >
             <Ionicons name="checkmark-circle" size={18} color="#fff" />
             <Text style={styles.markDoneFsText}>Mark complete</Text>
-          </Pressable>
+          </Touchable>
         </View>
       )}
     </View>
@@ -995,9 +1004,9 @@ function EmptyStage({
       </View>
       <Text style={styles.emptyText}>{message}</Text>
       {actionLabel && onAction ? (
-        <Pressable style={styles.openBtn} onPress={onAction}>
+        <Touchable style={styles.openBtn} onPress={onAction} scaleTo={0.95} haptics="medium" accessibilityLabel={actionLabel}>
           <Text style={styles.openBtnText}>{actionLabel}</Text>
-        </Pressable>
+        </Touchable>
       ) : null}
     </View>
   );
