@@ -18,6 +18,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { shareIconFor, ShareIcon } from "@/components/ui/share-icon";
 import { Touchable } from "@/components/ui/press";
 import { sharePayload, shareUrls } from "@/lib/share-links";
 import Animated, {
@@ -547,7 +548,7 @@ export default function PublicProfileScreen() {
               )}
             </Touchable>
             <Touchable style={s.shareBtn} onPress={() => void shareProfile()}>
-              <Ionicons name="share-social-outline" size={16} color={colors.blue} />
+              <ShareIcon kind="entity" size={16} color={colors.blue as string} />
               <Text style={s.shareBtnText}>Share</Text>
             </Touchable>
             {profile.website ? (
@@ -946,7 +947,7 @@ export default function PublicProfileScreen() {
         scrollY={scrollY}
         actions={
           <GlassHeaderAction
-            name="share-outline"
+            icon={shareIconFor("entity")}
             onPress={() => void shareProfile()}
             label="Share profile"
           />

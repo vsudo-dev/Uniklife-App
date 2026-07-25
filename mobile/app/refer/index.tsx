@@ -1,3 +1,4 @@
+import type { ComponentType } from "react";
 /**
  * Invite members — web Growth /refer screen for React Native.
  */
@@ -13,6 +14,8 @@ import {
   Text,
   View,
 } from "react-native";
+import type { ReiconProps } from "@/components/ui/tint-icon";
+import { shareIconFor } from "@/components/ui/share-icon";
 import { Touchable } from "@/components/ui/press";
 import Animated, {
   useAnimatedScrollHandler,
@@ -255,7 +258,7 @@ export default function ReferScreen() {
             <ShareBtn icon="mail-outline" label="Email" onPress={shareEmail} />
             <ShareBtn icon="logo-linkedin" label="LinkedIn" onPress={shareLinkedIn} />
             <ShareBtn
-              icon="share-social-outline"
+              glyph={shareIconFor("people")}
               label="More"
               onPress={() => void shareNative()}
             />
@@ -585,7 +588,7 @@ export default function ReferScreen() {
         scrollY={scrollY}
         actions={
           <GlassHeaderAction
-            name="share-outline"
+            icon={shareIconFor("people")}
             onPress={() => void shareNative()}
             label="Share invite link"
           />
@@ -635,20 +638,36 @@ function RewardChip({
   );
 }
 
+/**
+ * Brand rows (WhatsApp / Email / LinkedIn) keep their Ionicons brand marks —
+ * reicon carries no brand logos and substituting a generic glyph would make the
+ * channel unrecognisable. Only the generic "More" action becomes a reicon share.
+ */
 function ShareBtn({
   icon,
+  glyph: Glyph,
   label,
   onPress,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon?: keyof typeof Ionicons.glyphMap;
+  glyph?: ComponentType<ReiconProps>;
   label: string;
   onPress: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
   return (
-    <Touchable style={s.shareBtn} onPress={onPress}>
-      <Ionicons name={icon} size={18} color={colors.events} />
+    <Touchable
+      style={s.shareBtn}
+      onPress={onPress}
+      haptics="selection"
+      accessibilityLabel={label}
+    >
+      {Glyph ? (
+        <Glyph size={18} color={colors.events as string} weight="Outline" />
+      ) : icon ? (
+        <Ionicons name={icon} size={18} color={colors.events} />
+      ) : null}
       <Text style={s.shareBtnText}>{label}</Text>
     </Touchable>
   );

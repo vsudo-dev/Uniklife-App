@@ -10,6 +10,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { shareIconFor } from "@/components/ui/share-icon";
 import { Touchable } from "@/components/ui/press";
 import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
 import { Image } from "expo-image";
@@ -38,6 +39,7 @@ import {
   type DirectoryProduct,
 } from "@/lib/businesses";
 import { key, update } from "@/lib/query-cache";
+import { BusinessInsightsSheet } from "@/components/business-insights-sheet";
 import { ReviewComposer } from "@/components/review-composer";
 import {
   computeBreakdown,
@@ -137,6 +139,7 @@ export default function BusinessProfileScreen() {
   const products = detail?.products ?? [];
   const [tab, setTab] = useState<TabId>("about");
   const [catSeg, setCatSeg] = useState<CatalogueSeg>("products");
+  const [insightsOpen, setInsightsOpen] = useState(false);
   const [following, setFollowing] = useState(false);
   const [saved, setSaved] = useState(false);
   const [enquiryProduct, setEnquiryProduct] = useState<DirectoryProduct | null>(null);
@@ -427,6 +430,7 @@ export default function BusinessProfileScreen() {
               onOpenProduct={openProduct}
               onSeeCatalogue={() => setTab("catalogue")}
               onSeeReviews={() => setTab("reviews")}
+              onOpenInsights={() => setInsightsOpen(true)}
             />
           )}
           {tab === "catalogue" && (
@@ -458,7 +462,7 @@ export default function BusinessProfileScreen() {
         onTabChange={setTab}
         actions={
           <GlassHeaderAction
-            name="share-outline"
+            icon={shareIconFor("entity")}
             label="Share business"
             onPress={() =>
               void Share.share(
@@ -486,6 +490,13 @@ export default function BusinessProfileScreen() {
           onSent={() => setEnquiryProduct(null)}
         />
       ) : null}
+
+      <BusinessInsightsSheet
+        visible={insightsOpen}
+        business={business}
+        products={products}
+        onClose={() => setInsightsOpen(false)}
+      />
     </View>
   );
 }
@@ -546,6 +557,7 @@ function AboutTab({
   onOpenProduct,
   onSeeCatalogue,
   onSeeReviews,
+  onOpenInsights,
 }: {
   business: DirectoryBusiness;
   products: DirectoryProduct[];
@@ -554,6 +566,7 @@ function AboutTab({
   onOpenProduct: (p: DirectoryProduct) => void;
   onSeeCatalogue: () => void;
   onSeeReviews: () => void;
+  onOpenInsights: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
@@ -570,9 +583,15 @@ function AboutTab({
           </Text>
           <Text style={s.aiSub}>Business health, SWOT and growth opportunities.</Text>
         </View>
+        {/* Opens the real insights panel. This used to fire
+            toastInfo("Unik AI", "Analysing this business…") and do nothing —
+            a button that claimed to analyse and did not. */}
         <Touchable
-          onPress={() => toastInfo("Unik AI", "Analysing this business…")}
+          onPress={onOpenInsights}
           style={s.aiBtn}
+          scaleTo={0.96}
+          haptics="medium"
+          accessibilityLabel={"Business insights for " + business.name}
         >
           <Text style={s.aiBtnText}>Insights</Text>
         </Touchable>

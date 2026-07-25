@@ -13,10 +13,13 @@ import {
   Text,
   View,
 } from "react-native";
+import { ShareIcon } from "@/components/ui/share-icon";
 import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
+import { key, update } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { loadMyConversations, sendTextMessage, type LiveConv } from "@/lib/chat";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
@@ -133,7 +136,7 @@ ${shareUrl}` : shareText;
 
         <Touchable style={s.externalRow} onPress={() => void external()}>
           <View style={s.externalIcon}>
-            <Ionicons name="share-outline" size={18} color={colors.text} />
+            <ShareIcon kind="entity" size={18} color={colors.text as string} />
           </View>
           <Text style={s.externalText}>Share externally…</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.muted} />

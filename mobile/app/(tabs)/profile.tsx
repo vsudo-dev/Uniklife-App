@@ -24,6 +24,7 @@ import { useCached } from "@/lib/use-cached";
 import { getActiveBusinessId } from "@/lib/business-profiles";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ShareIcon } from "@/components/ui/share-icon";
 import { Avatar } from "@/components/avatar";
 import { PostCard } from "@/components/post-card";
 import { Touchable } from "@/components/ui/press";
@@ -291,7 +292,7 @@ export default function Profile() {
                       scaleTo={0.95}
                       accessibilityLabel="Share profile"
                     >
-                      <Ionicons name="share-outline" size={16} color={colors.text} />
+                      <ShareIcon kind="entity" size={16} color={colors.text as string} />
                       <Text style={s.softBtnText}>Share</Text>
                     </Touchable>
                     <Touchable

@@ -14,6 +14,7 @@ import {
   View,
   type ViewToken,
 } from "react-native";
+import { ShareIcon } from "@/components/ui/share-icon";
 import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
@@ -21,6 +22,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Avatar } from "@/components/avatar";
+import { key, update } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { onColor } from "@/lib/color";
 import { toastError, toastInfo, toastSuccess } from "@/lib/feedback";
 import { haptic } from "@/lib/haptics";
@@ -732,7 +735,7 @@ function ShareSheet({
           </Touchable>
           <Touchable style={sheet.sharePrimary} onPress={() => void shareExternal()}>
             <View style={[styles.shareIcon, sheet.shareIconExternal]}>
-              <Ionicons name="share-outline" size={21} color={onColor(colors.text)} />
+              <ShareIcon kind="media" size={21} color={onColor(colors.text)} />
             </View>
             <View style={styles.shareCopy}>
               <Text style={sheet.shareOptionTitle}>Share outside Unikbiz</Text>

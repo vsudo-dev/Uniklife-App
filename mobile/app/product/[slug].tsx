@@ -18,6 +18,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { shareIconFor } from "@/components/ui/share-icon";
 import { Touchable } from "@/components/ui/press";
 import { sharePayload, shareUrls } from "@/lib/share-links";
 import { Image } from "expo-image";
@@ -454,7 +455,7 @@ export default function ProductDetailScreen() {
         tint="amber"
         scrollY={scrollY}
         actions={
-          <GlassHeaderAction name="share-outline" label="Share product" onPress={() => void shareProduct()} />
+          <GlassHeaderAction icon={shareIconFor("entity")} label="Share product" onPress={() => void shareProduct()} />
         }
       />
 

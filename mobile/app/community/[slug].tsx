@@ -1,3 +1,4 @@
+import type { ComponentType } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -12,6 +13,8 @@ import {
   TextInput,
   View,
 } from "react-native";
+import type { ReiconProps } from "@/components/ui/tint-icon";
+import { shareIconFor } from "@/components/ui/share-icon";
 import { Touchable } from "@/components/ui/press";
 import { key, update } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
@@ -434,7 +437,7 @@ export default function CommunityDetail() {
               }}
             />
             <MenuItem
-              icon="share-outline"
+              glyph={shareIconFor("entity")}
               label="Share"
               onPress={() => {
                 setMenuOpen(false);
@@ -509,14 +512,17 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** Accepts an Ionicons name or a reicon component (see components/ui/share-icon). */
 function MenuItem({
   icon,
+  glyph: Glyph,
   label,
   onPress,
   danger,
   muted,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon?: keyof typeof Ionicons.glyphMap;
+  glyph?: ComponentType<ReiconProps>;
   label: string;
   onPress: () => void;
   danger?: boolean;
@@ -524,10 +530,15 @@ function MenuItem({
 }) {
   const { colors } = useTheme();
   const s = useStyles();
+  const tint = danger ? colors.danger : muted ? colors.muted : colors.text;
 
   return (
-    <Touchable onPress={onPress} style={s.menuItem}>
-      <Ionicons name={icon} size={18} color={danger ? colors.danger : muted ? colors.muted : colors.text} />
+    <Touchable onPress={onPress} style={s.menuItem} accessibilityLabel={label}>
+      {Glyph ? (
+        <Glyph size={18} color={tint as string} weight="Outline" />
+      ) : icon ? (
+        <Ionicons name={icon} size={18} color={tint} />
+      ) : null}
       <Text style={[s.menuItemText, danger && { color: colors.danger }, muted && { color: colors.muted }]}>
         {label}
       </Text>

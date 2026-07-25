@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ShareIcon } from "@/components/ui/share-icon";
 import { Touchable } from "@/components/ui/press";
+import { key, update } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { dialog, toastError, toastInfo } from "@/lib/feedback";
 import { sharePayload } from "@/lib/share-links";
 import { haptic } from "@/lib/haptics";
@@ -722,7 +725,7 @@ function NativeCinema({
 
               <View style={styles.toolRow}>
                 <Touchable onPress={shareLesson} style={styles.toolBtn} hitSlop={10} scaleTo={0.86} accessibilityLabel="Share lesson">
-                  <Ionicons name="share-outline" size={21} color="#fff" />
+                  <ShareIcon kind="media" size={21} color="#fff" />
                 </Touchable>
 
                 <Touchable

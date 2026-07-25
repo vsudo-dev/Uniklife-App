@@ -1,3 +1,4 @@
+import type { ComponentType } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { key, update } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
@@ -26,6 +27,8 @@ import {
   GlassHeaderAction,
   glassHeaderHeight,
 } from "@/components/glass-header";
+import type { ReiconProps } from "@/components/ui/tint-icon";
+import { shareIconFor } from "@/components/ui/share-icon";
 import { Avatar } from "@/components/avatar";
 import {
   EVENTS,
@@ -504,7 +507,7 @@ export default function EventDetailScreen() {
             <View style={s.quickRow}>
               <QuickAction icon="calendar" label="Calendar" onPress={() => void addToCalendar()} />
               <QuickAction icon="chatbubble-outline" label="Contact" onPress={() => void contactOrganizer()} />
-              <QuickAction icon="share-outline" label="Share" onPress={() => void shareEvent()} />
+              <QuickAction glyph={shareIconFor("entity")} label="Share" onPress={() => void shareEvent()} />
             </View>
 
             {/* Host tools */}
@@ -608,7 +611,7 @@ export default function EventDetailScreen() {
         scrollY={scrollY}
         actions={
           <GlassHeaderAction
-            name="share-outline"
+            icon={shareIconFor("entity")}
             onPress={() => void shareEvent()}
             label="Share event"
           />
@@ -932,20 +935,32 @@ function Fact({
   );
 }
 
+/** Accepts an Ionicons name or a reicon component (see components/ui/share-icon). */
 function QuickAction({
   icon,
+  glyph: Glyph,
   label,
   onPress,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon?: keyof typeof Ionicons.glyphMap;
+  glyph?: ComponentType<ReiconProps>;
   label: string;
   onPress: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
   return (
-    <Touchable style={s.quickAction} onPress={onPress}>
-      <Ionicons name={icon} size={17} color={colors.text} />
+    <Touchable
+      style={s.quickAction}
+      onPress={onPress}
+      haptics="selection"
+      accessibilityLabel={label}
+    >
+      {Glyph ? (
+        <Glyph size={17} color={colors.text} weight="Outline" />
+      ) : icon ? (
+        <Ionicons name={icon} size={17} color={colors.text} />
+      ) : null}
       <Text style={s.quickActionText}>{label}</Text>
     </Touchable>
   );
