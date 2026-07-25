@@ -2,6 +2,7 @@
  * Multi-business layer — web `src/lib/business-profiles.ts` parity for RN.
  * Same `businesses` + `business_members` + `profiles.active_business_id`.
  */
+import { parseBusinessHours, type BusinessHours } from "@/lib/businesses";
 import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase";
 
@@ -57,6 +58,13 @@ export type MyBusiness = {
   years?: number;
   exporter?: boolean;
   address?: string;
+  /** GST identification number (shown when `gst` is on). */
+  gstin?: string;
+  /** Map pin. Null when the business has never been located. */
+  lat?: number | null;
+  lng?: number | null;
+  /** Weekly opening hours (jsonb) — drives Open-now in the directory. */
+  hours?: BusinessHours;
 };
 
 export type CreateBusinessInput = {
@@ -108,6 +116,18 @@ const PLAN_LABEL: Record<string, string> = {
   business: "Business Plan",
   enterprise: "Enterprise Plan",
 };
+
+/**
+ * Whether this role may edit the business record.
+ *
+ * Mirrors the DB's `is_business_manager()` (migration 0035), which the
+ * businesses UPDATE policy uses. Roles outside this set — sales, finance,
+ * support, warehouse and so on — are members but cannot write the profile, so
+ * the UI must not offer them an edit form that Postgres will reject.
+ */
+export function canEditBusiness(role: BusinessMemberRole | string): boolean {
+  return role === "owner" || role === "co_owner" || role === "admin" || role === "manager";
+}
 
 export function roleLabel(role: BusinessMemberRole | string): string {
   return ROLE_LABEL[role as BusinessMemberRole] || role;
@@ -161,6 +181,12 @@ function mapRow(row: Record<string, unknown>, role: BusinessMemberRole): MyBusin
     years: n(row.years) || undefined,
     exporter: row.exporter === true,
     address: s(row.address) || undefined,
+    gstin: s(row.gstin) || undefined,
+    // Coordinates are nullable in the DB and 0/0 is never a real pin, so keep
+    // "unset" distinct from "at the origin".
+    lat: typeof row.lat === "number" && Number.isFinite(row.lat) ? row.lat : null,
+    lng: typeof row.lng === "number" && Number.isFinite(row.lng) ? row.lng : null,
+    hours: parseBusinessHours(row.hours),
   };
 }
 
@@ -377,6 +403,7 @@ export async function updateMyBusiness(
     name: string;
     category: string;
     industry: string;
+    businessType: string;
     city: string;
     blurb: string;
     website: string;
@@ -385,8 +412,16 @@ export async function updateMyBusiness(
     address: string;
     published: boolean;
     gst: boolean;
+    gstin: string;
+    msme: boolean;
+    exporter: boolean;
+    years: number;
     logoUrl: string;
     coverUrl: string;
+    /** Map pin — pass null to clear it. */
+    lat: number | null;
+    lng: number | null;
+    hours: BusinessHours;
   }>,
 ): Promise<{ error?: string }> {
   if (!supabase) return { error: "Cloud is offline" };
@@ -402,10 +437,23 @@ export async function updateMyBusiness(
   if (patch.phone != null) body.phone = patch.phone.trim() || null;
   if (patch.email != null) body.email = patch.email.trim() || null;
   if (patch.address != null) body.address = patch.address.trim() || null;
+  if (patch.businessType != null) body.business_type = patch.businessType.trim() || null;
   if (patch.published != null) body.published = patch.published;
   if (patch.gst != null) body.gst = patch.gst;
+  if (patch.gstin != null) body.gstin = patch.gstin.trim().toUpperCase() || null;
+  if (patch.msme != null) body.msme = patch.msme;
+  if (patch.exporter != null) body.exporter = patch.exporter;
+  // `years` is NOT NULL in the DB, so coerce rather than writing null.
+  if (patch.years != null) {
+    body.years = Number.isFinite(patch.years) ? Math.max(0, Math.round(patch.years)) : 0;
+  }
   if (patch.logoUrl != null) body.logo_url = patch.logoUrl || null;
   if (patch.coverUrl != null) body.cover_url = patch.coverUrl || null;
+  // Coordinates are explicitly nullable: `null` clears the pin, so the check is
+  // `!== undefined` rather than the `!= null` used above.
+  if (patch.lat !== undefined) body.lat = patch.lat;
+  if (patch.lng !== undefined) body.lng = patch.lng;
+  if (patch.hours != null) body.hours = patch.hours;
 
   const { error } = await supabase.from("businesses").update(body).eq("id", businessId);
   return error ? { error: error.message } : {};

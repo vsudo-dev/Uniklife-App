@@ -567,3 +567,89 @@ export function buildMapHtml(
 </body>
 </html>`;
 }
+
+/**
+ * Single-pin picker map for the business location editor.
+ *
+ * Distinct from `buildMapHtml`, which renders many read-only directory pins.
+ * Here there is exactly one draggable marker: tapping the map moves it, and
+ * dragging it fine-tunes the position. Both post `{ type:'pin', lat, lng }` so
+ * the RN side can reverse-geocode the new spot.
+ *
+ * `window.__setPin(lat, lng)` lets the RN side push a pin set by GPS or address
+ * search back into the map without a reload.
+ */
+export function buildPinPickerHtml(
+  pin: { lat: number; lng: number } | null,
+  mode: "standard" | "dark",
+): string {
+  // No pin yet → frame the whole country so the first tap is easy to aim.
+  const start = pin ?? { lat: 20.5937, lng: 78.9629 };
+  const zoom = pin ? 15 : 4;
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  html,body,#map{margin:0;height:100%;width:100%}
+  body{background:${mode === "dark" ? "#0C0C0E" : "#E8EEF6"}}
+  .leaflet-container{background:${mode === "dark" ? "#0C0C0E" : "#E8EEF6"}}
+  .pin{width:34px;height:34px;position:relative}
+  .pin .dot{position:absolute;inset:0;border-radius:50% 50% 50% 0;transform:rotate(-45deg);
+    background:#EF4444;border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+  .pin .hole{position:absolute;left:11px;top:11px;width:12px;height:12px;border-radius:50%;background:#fff}
+  .hint{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;z-index:500;
+    font:600 12px -apple-system,system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.62);
+    padding:7px 12px;border-radius:999px;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="hint" id="hint">Tap the map to place the pin</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  var TILES = {
+    standard: { url:'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png' },
+    dark: { url:'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png' }
+  };
+  var map = L.map('map', { zoomControl: false, attributionControl: false })
+    .setView([${start.lat}, ${start.lng}], ${zoom});
+  var tile = L.tileLayer(TILES['${mode}'].url, { maxZoom: 19 }).addTo(map);
+  var post = function(o){ if(window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(o)); };
+  var icon = L.divIcon({ className:'', iconSize:[34,34], iconAnchor:[17,34],
+    html:'<div class="pin"><div class="dot"></div><div class="hole"></div></div>' });
+  var marker = ${pin ? "L.marker([" + pin.lat + "," + pin.lng + "], { icon: icon, draggable: true }).addTo(map)" : "null"};
+  var hint = document.getElementById('hint');
+
+  function hideHint(){ if (hint) hint.style.display = 'none'; }
+  if (marker) hideHint();
+
+  function bind(m){
+    m.on('dragend', function(){
+      var ll = m.getLatLng();
+      post({ type:'pin', lat: ll.lat, lng: ll.lng });
+    });
+  }
+  if (marker) bind(marker);
+
+  function place(lat, lng, silent){
+    if (marker) { marker.setLatLng([lat, lng]); }
+    else { marker = L.marker([lat, lng], { icon: icon, draggable: true }).addTo(map); bind(marker); }
+    hideHint();
+    if (!silent) post({ type:'pin', lat: lat, lng: lng });
+  }
+
+  map.on('click', function(e){ place(e.latlng.lat, e.latlng.lng, false); });
+
+  // Pushed in from RN after a GPS fix or an address search.
+  window.__setPin = function(lat, lng, zoomTo){
+    place(lat, lng, true);
+    map.flyTo([lat, lng], zoomTo || Math.max(map.getZoom(), 15), { duration:.5 });
+  };
+  window.__setMode = function(m){ tile.setUrl(TILES[m].url); };
+  post({ type:'ready' });
+</script>
+</body>
+</html>`;
+}

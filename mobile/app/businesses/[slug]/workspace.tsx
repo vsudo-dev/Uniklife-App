@@ -13,9 +13,19 @@ import {
   Switch,
   Text,
   TextInput,
+  type TextInputProps,
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
+import {
+  BusinessLocationPicker,
+  type LocationValue,
+} from "@/components/business/location-picker";
+import {
+  BusinessHoursEditor,
+  DEFAULT_HOURS,
+} from "@/components/business/hours-editor";
+import type { BusinessHours } from "@/lib/businesses";
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -41,6 +51,7 @@ import {
   loadBusinessProducts,
   planLabel,
   resolveMyBusiness,
+  canEditBusiness,
   roleLabel,
   setActiveBusinessId,
   updateMyBusiness,
@@ -222,12 +233,28 @@ export default function BusinessWorkspace() {
           />
         )}
         {tab === "enquiries" && <EnquiriesPanel enquiries={enquiries} />}
-        {tab === "edit" && (
-          <EditPanel
-            business={business}
-            onSaved={(next) => setBusiness(next)}
-          />
-        )}
+        {tab === "edit" &&
+          (canEditBusiness(business.role) ? (
+            <EditPanel
+              business={business}
+              onSaved={(next) => setBusiness(next)}
+            />
+          ) : (
+            /*
+              Roles outside owner/co_owner/admin/manager are members but cannot
+              write the business row (see is_business_manager in the UPDATE
+              policy). Showing them the form meant filling it in and then getting
+              a raw Postgres RLS error on save.
+            */
+            <View style={s.readOnlyCard}>
+              <Ionicons name="lock-closed-outline" size={22} color={colors.muted} />
+              <Text style={s.readOnlyTitle}>You have view-only access</Text>
+              <Text style={s.readOnlyBody}>
+                Your role on this business is {roleLabel(business.role)}. Ask an owner, admin or
+                manager to change the business profile, location or opening hours.
+              </Text>
+            </View>
+          ))}
       </Animated.ScrollView>
 
       <GlassHeader
@@ -863,48 +890,95 @@ function EditPanel({
   const s = useStyles();
   const [name, setName] = useState(business.name);
   const [category, setCategory] = useState(business.category);
+  const [industry, setIndustry] = useState(business.industry);
+  const [businessType, setBusinessType] = useState(business.businessType);
   const [city, setCity] = useState(business.city);
   const [blurb, setBlurb] = useState(business.blurb);
   const [phone, setPhone] = useState(business.phone);
   const [website, setWebsite] = useState(business.website);
   const [email, setEmail] = useState(business.email);
+  const [years, setYears] = useState(
+    business.years != null ? String(business.years) : "",
+  );
+  const [gstin, setGstin] = useState(business.gstin ?? "");
   const [published, setPublished] = useState(business.published);
   const [gst, setGst] = useState(business.gst);
+  const [msme, setMsme] = useState(business.msme);
+  const [exporter, setExporter] = useState(business.exporter === true);
+  const [location, setLocation] = useState<LocationValue>({
+    lat: business.lat ?? null,
+    lng: business.lng ?? null,
+    address: business.address ?? "",
+    city: business.city ?? "",
+  });
+  const [hours, setHours] = useState<BusinessHours>(business.hours ?? DEFAULT_HOURS);
   const [busy, setBusy] = useState(false);
 
   async function save() {
     if (!name.trim()) {
       return toastWarn("Name required", "Business name cannot be empty.");
     }
+    // The picker also resolves a city from the pin, which can disagree with the
+    // City field. What the owner typed wins — reverse geocoding often returns a
+    // suburb or district, and silently replacing a deliberate entry with that is
+    // worse than leaving it. The geocoded value only fills a blank field.
+    const resolvedCity = (city.trim() || location.city || "").trim();
+    const yearsNum = years.trim() === "" ? undefined : Number(years);
+    if (yearsNum !== undefined && (!Number.isFinite(yearsNum) || yearsNum < 0)) {
+      return toastWarn("Years looks wrong", "Enter how many years you have traded, e.g. 7.");
+    }
+
     setBusy(true);
-    const res = await updateMyBusiness(business.id, {
+    const patch = {
       name: name.trim(),
       category: category.trim(),
-      city: city.trim(),
+      industry: industry.trim(),
+      businessType: businessType.trim(),
+      city: resolvedCity,
       blurb: blurb.trim(),
       phone: phone.trim(),
       website: website.trim(),
       email: email.trim(),
+      address: location.address.trim(),
       published,
       gst,
-    });
+      gstin: gstin.trim(),
+      msme,
+      exporter,
+      lat: location.lat,
+      lng: location.lng,
+      hours,
+      ...(yearsNum !== undefined ? { years: yearsNum } : null),
+    };
+    const res = await updateMyBusiness(business.id, patch);
     setBusy(false);
     if (res.error) {
       return toastError("Could not save", res.error);
     }
     onSaved({
       ...business,
-      name: name.trim(),
-      category: category.trim(),
-      city: city.trim(),
-      blurb: blurb.trim(),
-      phone: phone.trim(),
-      website: website.trim(),
-      email: email.trim(),
+      name: patch.name,
+      category: patch.category,
+      industry: patch.industry,
+      businessType: patch.businessType,
+      city: resolvedCity,
+      blurb: patch.blurb,
+      phone: patch.phone,
+      website: patch.website,
+      email: patch.email,
+      address: patch.address,
       published,
       gst,
+      gstin: patch.gstin,
+      msme,
+      exporter,
+      lat: location.lat,
+      lng: location.lng,
+      hours,
+      ...(yearsNum !== undefined ? { years: yearsNum } : null),
       verified: gst || business.verified,
     });
+    setCity(resolvedCity);
     toastSuccess("Saved", "Business profile updated.");
   }
 
@@ -937,11 +1011,37 @@ function EditPanel({
 
       <EditField label="Name" value={name} onChangeText={setName} />
       <EditField label="Category" value={category} onChangeText={setCategory} />
+      <EditField label="Industry" value={industry} onChangeText={setIndustry} />
+      <EditField
+        label="Business type"
+        value={businessType}
+        onChangeText={setBusinessType}
+        placeholder="Manufacturer, Supplier, Distributor…"
+      />
       <EditField label="City" value={city} onChangeText={setCity} />
       <EditField label="About" value={blurb} onChangeText={setBlurb} multiline />
-      <EditField label="Phone" value={phone} onChangeText={setPhone} />
-      <EditField label="Email" value={email} onChangeText={setEmail} />
-      <EditField label="Website" value={website} onChangeText={setWebsite} />
+      <EditField label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+      <EditField
+        label="Email"
+        value={email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+      />
+      <EditField label="Website" value={website} onChangeText={setWebsite} keyboardType="url" />
+      <EditField
+        label="Years in business"
+        value={years}
+        onChangeText={setYears}
+        placeholder="e.g. 7"
+        keyboardType="number-pad"
+      />
+
+      {/* Map pin — was missing entirely on mobile, so a business created here
+          never appeared on the directory map or in "near me" results. */}
+      <BusinessLocationPicker value={location} onChange={setLocation} />
+
+      {/* Opening hours — drives Open-now in the directory, same jsonb as web. */}
+      <BusinessHoursEditor value={hours} onChange={setHours} />
 
       <View style={s.switchRow}>
         <View style={{ flex: 1 }}>
@@ -956,6 +1056,29 @@ function EditPanel({
           <Text style={s.switchHint}>Shows verified badge</Text>
         </View>
         <Switch value={gst} onValueChange={setGst} trackColor={{ true: colors.blue }} />
+      </View>
+      {gst ? (
+        <EditField
+          label="GSTIN"
+          value={gstin}
+          onChangeText={setGstin}
+          placeholder="22AAAAA0000A1Z5"
+          autoCapitalize="characters"
+        />
+      ) : null}
+      <View style={s.switchRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.switchLabel}>MSME registered</Text>
+          <Text style={s.switchHint}>Shown on your public profile</Text>
+        </View>
+        <Switch value={msme} onValueChange={setMsme} trackColor={{ true: colors.blue }} />
+      </View>
+      <View style={s.switchRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.switchLabel}>Exporter</Text>
+          <Text style={s.switchHint}>Appears in the Exporters directory filter</Text>
+        </View>
+        <Switch value={exporter} onValueChange={setExporter} trackColor={{ true: colors.blue }} />
       </View>
 
       <Touchable
@@ -978,11 +1101,17 @@ function EditField({
   value,
   onChangeText,
   multiline,
+  placeholder,
+  keyboardType,
+  autoCapitalize,
 }: {
   label: string;
   value: string;
   onChangeText: (v: string) => void;
   multiline?: boolean;
+  placeholder?: string;
+  keyboardType?: TextInputProps["keyboardType"];
+  autoCapitalize?: TextInputProps["autoCapitalize"];
 }) {
   const { colors } = useTheme();
   const s = useStyles();
@@ -994,6 +1123,15 @@ function EditField({
         onChangeText={onChangeText}
         style={[s.fieldInput, multiline && { minHeight: 80, textAlignVertical: "top" }]}
         multiline={multiline}
+        placeholder={placeholder}
+        keyboardType={keyboardType}
+        // Emails, URLs and GSTINs are all mis-capitalised by the default
+        // sentence-case behaviour.
+        autoCapitalize={
+          autoCapitalize ??
+          (keyboardType === "email-address" || keyboardType === "url" ? "none" : undefined)
+        }
+        autoCorrect={keyboardType === "email-address" || keyboardType === "url" ? false : undefined}
         placeholderTextColor={colors.muted3}
       />
     </View>
@@ -1002,6 +1140,23 @@ function EditField({
 
 const useStyles = createThemedStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
+  readOnlyCard: {
+    alignItems: "center" as const,
+    gap: 8,
+    padding: 22,
+    borderRadius: 16,
+    borderCurve: "continuous" as const,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    backgroundColor: c.card,
+  },
+  readOnlyTitle: { color: c.text, fontSize: 15, fontWeight: "800" as const },
+  readOnlyBody: {
+    color: c.muted,
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: "center" as const,
+  },
   centered: {
     alignItems: "center" as const,
     justifyContent: "center" as const,

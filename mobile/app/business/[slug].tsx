@@ -27,7 +27,10 @@ import {
   fetchBusinessByKey,
   fetchProductsForBusiness,
   hasCoords,
+  isOpenNow,
   relativeUpdated,
+  todayHoursLabel,
+  type DayKey,
   type DirectoryBusiness,
   type DirectoryProduct,
 } from "@/lib/businesses";
@@ -39,6 +42,21 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastError, toastInfo, toastSuccess } from "@/lib/feedback";
 import { alpha, onColor } from "@/lib/color";
+
+const WEEK: { key: DayKey; label: string }[] = [
+  { key: "mon", label: "Monday" },
+  { key: "tue", label: "Tuesday" },
+  { key: "wed", label: "Wednesday" },
+  { key: "thu", label: "Thursday" },
+  { key: "fri", label: "Friday" },
+  { key: "sat", label: "Saturday" },
+  { key: "sun", label: "Sunday" },
+];
+
+/** Highlight today's row. Sunday is index 0 in JS. */
+const TODAY_KEY: DayKey = (
+  ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as DayKey[]
+)[new Date().getDay()];
 
 type TabId =
   | "overview"
@@ -805,6 +823,7 @@ function ContactTab({
   const s = useStyles();
   const [owner, setOwner] = useState<PublicProfile | null>(null);
   const [saving, setSaving] = useState(false);
+  const openNow = useMemo(() => isOpenNow(business.hours), [business.hours]);
 
   useEffect(() => {
     let live = true;
@@ -931,6 +950,64 @@ function ContactTab({
           <Text style={s.btnPrimaryText}>{saving ? "Opening…" : "Save contact"}</Text>
         </Touchable>
       </Card>
+      {/*
+        Opening hours. The workspace can set these but nothing rendered them on
+        the public profile, so hours an owner entered were invisible to buyers.
+      */}
+      {business.hours ? (
+        <Card title="Opening hours" icon="time-outline">
+          <View style={s.hoursHead}>
+            <View
+              style={[
+                s.openPill,
+                {
+                  backgroundColor:
+                    openNow === true
+                      ? colors.softMint
+                      : openNow === false
+                        ? colors.card2
+                        : colors.softOrange,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  s.openPillText,
+                  {
+                    color:
+                      openNow === true
+                        ? colors.green
+                        : openNow === false
+                          ? colors.muted
+                          : colors.orange,
+                  },
+                ]}
+              >
+                {openNow === true ? "Open now" : openNow === false ? "Closed now" : "Hours vary"}
+              </Text>
+            </View>
+            <Text style={s.hoursToday}>{todayHoursLabel(business.hours)}</Text>
+          </View>
+          {WEEK.map(({ key, label }) => {
+            const d = business.hours?.[key];
+            const isToday = key === TODAY_KEY;
+            return (
+              <View key={key} style={s.hoursRow}>
+                <Text style={[s.hoursDay, isToday && { color: colors.text, fontWeight: "800" }]}>
+                  {label}
+                </Text>
+                <Text style={[s.hoursVal, isToday && { color: colors.text, fontWeight: "800" }]}>
+                  {!d || d.closed ? "Closed" : `${d.open} – ${d.close}`}
+                </Text>
+              </View>
+            );
+          })}
+          {business.hours.note ? (
+            <Text style={s.hoursNote}>{business.hours.note}</Text>
+          ) : null}
+        </Card>
+      ) : null}
+
       <Card title={`Map · ${business.city}`} icon="map-outline">
         {hasCoords(business) ? (
           <Touchable
@@ -990,6 +1067,44 @@ function Empty({ title, copy }: { title: string; copy: string }) {
 const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   center: { alignItems: "center", justifyContent: "center" },
+
+  /* Opening hours */
+  hoursHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 10,
+  },
+  openPill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999 },
+  openPillText: { fontSize: 11, fontWeight: "800" },
+  hoursToday: {
+    flex: 1,
+    color: colors.muted,
+    fontSize: 12.5,
+    fontWeight: "600",
+    textAlign: "right",
+    fontVariant: ["tabular-nums"] as ("tabular-nums")[],
+  },
+  hoursRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 6,
+  },
+  hoursDay: { color: colors.muted, fontSize: 13, fontWeight: "600" },
+  hoursVal: {
+    color: colors.muted,
+    fontSize: 13,
+    fontWeight: "600",
+    fontVariant: ["tabular-nums"] as ("tabular-nums")[],
+  },
+  hoursNote: {
+    marginTop: 8,
+    color: colors.muted3,
+    fontSize: 12,
+    lineHeight: 17,
+    fontStyle: "italic",
+  },
   missing: { color: colors.text, fontWeight: "800", fontSize: 17, marginBottom: 14 },
   hero: {
     marginHorizontal: 12,
