@@ -48,7 +48,6 @@ import {
 } from "@/lib/lms-gamify";
 import { haptic } from "@/lib/haptics";
 import { useSession } from "@/providers/session-provider";
-import { colors } from "@/lib/theme";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
@@ -1292,7 +1291,9 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: 12,
     fontWeight: "900",
     color: colors.text,
-    backgroundColor: "#fff",
+    // Was hardcoded #fff, so in dark mode this put near-white ink on a white
+    // pill. The other whites on this card sit on scrims and stay literal.
+    backgroundColor: colors.card,
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 999,
@@ -1305,7 +1306,7 @@ const useStyles = createThemedStyles((colors) => ({
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
-    backgroundColor: "#10B981",
+    backgroundColor: colors.green,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
@@ -1385,7 +1386,7 @@ const useStyles = createThemedStyles((colors) => ({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "#F59E0B",
+    backgroundColor: colors.gold,
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 999,

@@ -41,7 +41,6 @@ import { PersonalizeSheet } from "@/components/personalize-sheet";
 import { useSession } from "@/providers/session-provider";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
 import { supabase } from "@/lib/supabase";
-import { colors } from "@/lib/theme";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { fetchFeedPosts, fetchUpcomingEvents } from "@/lib/feed";

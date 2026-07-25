@@ -53,7 +53,6 @@ import type { FeedPost } from "@/lib/types";
 import { PhotoField } from "@/components/photo-field";
 import { pickCropUpload } from "@/lib/image-upload";
 import { haptic } from "@/lib/haptics";
-import { colors } from "@/lib/theme";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { supabase } from "@/lib/supabase";

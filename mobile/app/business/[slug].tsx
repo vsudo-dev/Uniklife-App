@@ -37,6 +37,7 @@ import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastError, toastInfo, toastSuccess } from "@/lib/feedback";
+import { alpha, onColor } from "@/lib/color";
 
 type TabId =
   | "overview"
@@ -245,7 +246,7 @@ export default function BusinessProfileScreen() {
                         onPress={() => void openUrl(`tel:${business.phone!.replace(/\s/g, "")}`)}
                         style={[s.btn, s.btnPrimary]}
                       >
-                        <Ionicons name="call" size={14} color="#fff" />
+                        <Ionicons name="call" size={14} color={onColor(colors.blue)} />
                         <Text style={s.btnPrimaryText}>Call</Text>
                       </Pressable>
                     ) : null}
@@ -467,8 +468,8 @@ function Meta({
 
   return (
     <View style={s.metaItem}>
-      <Ionicons name={icon} size={13} color={gold ? "#D97706" : colors.muted} />
-      <Text style={[s.metaText, gold && { color: "#D97706", fontWeight: "800" }]}>{text}</Text>
+      <Ionicons name={icon} size={13} color={gold ? colors.gold : colors.muted} />
+      <Text style={[s.metaText, gold && { color: colors.gold, fontWeight: "800" }]}>{text}</Text>
     </View>
   );
 }
@@ -515,7 +516,7 @@ function Overview({
         </View>
         <View style={{ flex: 1 }}>
           <Text style={s.aiTitle}>
-            <Ionicons name="sparkles" size={14} color="#7C3AED" /> AI Business Center
+            <Ionicons name="sparkles" size={14} color={colors.ai} /> AI Business Center
           </Text>
           <Text style={s.aiSub}>Business health, SWOT and growth opportunities.</Text>
         </View>
@@ -919,7 +920,7 @@ function ContactTab({
           disabled={saving}
           style={[s.btn, s.btnPrimary, { marginTop: 12, alignSelf: "flex-start" }]}
         >
-          <Ionicons name="person-add-outline" size={15} color="#fff" />
+          <Ionicons name="person-add-outline" size={15} color={onColor(colors.blue)} />
           <Text style={s.btnPrimaryText}>{saving ? "Opening…" : "Save contact"}</Text>
         </Pressable>
       </Card>
@@ -933,7 +934,7 @@ function ContactTab({
             }
             style={[s.btn, s.btnPrimary]}
           >
-            <Ionicons name="navigate" size={16} color="#fff" />
+            <Ionicons name="navigate" size={16} color={onColor(colors.blue)} />
             <Text style={s.btnPrimaryText}>Directions</Text>
           </Pressable>
         ) : (
@@ -992,7 +993,7 @@ const useStyles = createThemedStyles((colors) => ({
     overflow: "hidden",
   },
   cover: { height: 110, width: "100%" },
-  coverFallback: { backgroundColor: "#BFDBFE" },
+  coverFallback: { backgroundColor: colors.softBlue },
   heroBody: { padding: 14 },
   avatarRow: {
     flexDirection: "row",
@@ -1017,11 +1018,15 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 999,
   },
   btnPrimary: { backgroundColor: colors.blue },
-  btnPrimaryText: { color: "#fff", fontWeight: "800", fontSize: 12 },
+  btnPrimaryText: { color: onColor(colors.blue), fontWeight: "800", fontSize: 12 },
   btnSoft: { backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border },
   btnSoftText: { color: colors.text, fontWeight: "800", fontSize: 12 },
-  btnMarket: { backgroundColor: "#FFF4EB", borderWidth: 1, borderColor: "#FDBA74" },
-  btnMarketText: { color: "#C2410C", fontWeight: "800", fontSize: 12 },
+  btnMarket: {
+    backgroundColor: colors.softOrange,
+    borderWidth: 1,
+    borderColor: alpha(colors.market, 0.45),
+  },
+  btnMarketText: { color: colors.market, fontWeight: "800", fontSize: 12 },
   nameRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
   name: { color: colors.text, fontSize: 22, fontWeight: "800" },
   ownChip: {
@@ -1090,10 +1095,10 @@ const useStyles = createThemedStyles((colors) => ({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: "#F5F3FF",
+    backgroundColor: colors.softPurple,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#DDD6FE",
+    borderColor: alpha(colors.ai, 0.35),
     padding: 14,
   },
   ring: {
@@ -1101,20 +1106,20 @@ const useStyles = createThemedStyles((colors) => ({
     height: 48,
     borderRadius: 24,
     borderWidth: 3,
-    borderColor: "#7C3AED",
+    borderColor: colors.ai,
     alignItems: "center",
     justifyContent: "center",
   },
-  ringVal: { color: "#7C3AED", fontWeight: "900", fontSize: 13 },
+  ringVal: { color: colors.ai, fontWeight: "900", fontSize: 13 },
   aiTitle: { color: colors.text, fontWeight: "800", fontSize: 13 },
   aiSub: { color: colors.muted, fontSize: 11, marginTop: 2 },
   aiBtn: {
-    backgroundColor: "#7C3AED",
+    backgroundColor: colors.ai,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 999,
   },
-  aiBtnText: { color: "#fff", fontWeight: "800", fontSize: 12 },
+  aiBtnText: { color: onColor(colors.ai), fontWeight: "800", fontSize: 12 },
   trustGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   trustCell: {
     width: "30%",
@@ -1168,7 +1173,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   catNew: { color: colors.muted, fontSize: 11, fontWeight: "700" },
   catQuote: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
-  catQuoteText: { color: "#fff", fontSize: 11.5, fontWeight: "800" },
+  catQuoteText: { color: onColor(colors.blue), fontSize: 11.5, fontWeight: "800" },
   featRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1210,7 +1215,7 @@ const useStyles = createThemedStyles((colors) => ({
   galleryLabel: { color: colors.text, fontWeight: "700", fontSize: 12 },
   reviewHead: { flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 8 },
   bigRating: { color: colors.text, fontSize: 40, fontWeight: "900" },
-  stars: { color: "#D97706", fontSize: 16, letterSpacing: 2 },
+  stars: { color: colors.gold, fontSize: 16, letterSpacing: 2 },
   cardMeta: { color: colors.muted, fontSize: 12, fontWeight: "600" },
   barRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 },
   barLab: { width: 24, color: colors.muted, fontSize: 11, fontWeight: "700" },
@@ -1221,7 +1226,7 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.border,
     overflow: "hidden",
   },
-  barFill: { height: "100%", backgroundColor: "#D97706", borderRadius: 4 },
+  barFill: { height: "100%", backgroundColor: colors.market, borderRadius: 4 },
   barPct: { width: 32, color: colors.muted, fontSize: 11, fontWeight: "700" },
   reviewCard: {
     backgroundColor: colors.surface,
@@ -1274,5 +1279,5 @@ const useStyles = createThemedStyles((colors) => ({
   },
   emptyTitle: { color: colors.text, fontWeight: "800" },
   emptyCopy: { color: colors.muted, textAlign: "center", marginTop: 6, lineHeight: 18 },
-  rating: { color: "#D97706", fontWeight: "800", fontSize: 12, marginTop: 4 },
+  rating: { color: colors.gold, fontWeight: "800", fontSize: 12, marginTop: 4 },
 }));

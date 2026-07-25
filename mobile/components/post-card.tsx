@@ -37,6 +37,7 @@ import { ReportSheet } from "@/components/report-sheet";
 import { ShareChoiceSheet } from "@/components/share-choice-sheet";
 import { Touchable, slopFor } from "@/components/ui/press";
 import { onColor } from "@/lib/color";
+import type { AppColors } from "@/lib/theme";
 import { deletePostRemote, relTime, setPostReaction } from "@/lib/feed";
 import { supabase } from "@/lib/supabase";
 import { isRealId } from "@/lib/rfq";
@@ -48,7 +49,6 @@ import {
 import { loadSavedPostIds, profilePath, toggleSavedPost } from "@/lib/profiles";
 import type { FeedPost, Poll, ReactionCounts, ReactionKind, Reactor } from "@/lib/types";
 import { useSession } from "@/providers/session-provider";
-import { colors } from "@/lib/theme";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
@@ -57,7 +57,7 @@ import { confirm, toastError, toastSuccess, toastWarn } from "@/lib/feedback";
 /** Kind chips — soft badge density (resolved per theme) */
 function kindMetaFor(
   kind: string,
-  c: typeof colors,
+  c: AppColors,
 ): { label: string; icon: keyof typeof Ionicons.glyphMap; bg: string; fg: string } | null {
   const map: Record<
     string,

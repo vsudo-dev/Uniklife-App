@@ -38,7 +38,6 @@ import {
   type LearningStats,
 } from "@/lib/lms-gamify";
 import { useSession } from "@/providers/session-provider";
-import { colors } from "@/lib/theme";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { confirm, toastError, toastInfo, toastSuccess, toastWarn } from "@/lib/feedback";

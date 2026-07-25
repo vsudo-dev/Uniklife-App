@@ -31,7 +31,6 @@ import {
   toggleJoinCommunity,
   type Community,
 } from "@/lib/communities";
-import { colors } from "@/lib/theme";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastError } from "@/lib/feedback";

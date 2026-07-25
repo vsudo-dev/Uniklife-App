@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
@@ -8,12 +8,17 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import Grid from "reicon-react-native/icons/Grid";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
-import { colors } from "@/lib/theme";
+import { Btn, IconBtn } from "@/components/ui/press";
+import { gradientFor, onColor } from "@/lib/color";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
 
 export default function Detail() {
   const { feature, id } = useLocalSearchParams<{ feature: string; id: string }>();
   const title = String(id).replaceAll("-", " ");
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const s = useStyles();
 
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler({
@@ -23,6 +28,8 @@ export default function Detail() {
   });
   const H = glassHeaderHeight(insets.top);
 
+  const [orbTint, coverTint] = gradientFor(colors.blue);
+
   return (
     <View style={s.page}>
       <Animated.ScrollView
@@ -31,9 +38,13 @@ export default function Detail() {
         contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{ paddingTop: H, paddingBottom: 40 + insets.bottom }}
       >
-        <View style={s.cover}>
-          <View style={s.orb} />
-          <Ionicons name={feature === "event" ? "calendar" : "business"} size={34} color="white" />
+        <View style={[s.cover, { backgroundColor: coverTint }]}>
+          <View style={[s.orb, { backgroundColor: orbTint }]} />
+          <Ionicons
+            name={feature === "event" ? "calendar" : "business"}
+            size={34}
+            color={onColor(colors.blue)}
+          />
         </View>
         <View style={s.content}>
           <Text style={s.kicker}>{feature?.toUpperCase()}</Text>
@@ -43,15 +54,23 @@ export default function Detail() {
             community data.
           </Text>
           <View style={s.actions}>
-            <Pressable style={s.primary} onPress={() => router.push("/(tabs)/messages")}>
-              <Text style={s.primaryText}>Message</Text>
-            </Pressable>
-            <Pressable style={s.secondary}>
-              <Ionicons name="bookmark-outline" color={colors.blue} size={20} />
-            </Pressable>
-            <Pressable style={s.secondary}>
-              <Ionicons name="share-outline" color={colors.blue} size={20} />
-            </Pressable>
+            <Btn label="Message" size="lg" onPress={() => router.push("/(tabs)/messages")} />
+            <IconBtn
+              size={47}
+              variant="tonal"
+              color={colors.blue}
+              glyphSize={20}
+              accessibilityLabel="Save"
+              icon={(c, sz) => <Ionicons name="bookmark-outline" color={c} size={sz} />}
+            />
+            <IconBtn
+              size={47}
+              variant="tonal"
+              color={colors.blue}
+              glyphSize={20}
+              accessibilityLabel="Share"
+              icon={(c, sz) => <Ionicons name="share-outline" color={c} size={sz} />}
+            />
           </View>
           <View style={s.section}>
             <Text style={s.sectionTitle}>About</Text>
@@ -68,11 +87,17 @@ export default function Detail() {
   );
 }
 
-const s = StyleSheet.create({
+/**
+ * Themed factory rather than a module-level StyleSheet.create. The previous
+ * version built every style once at import time from the mutable `colors`
+ * export, so this screen stayed light in dark mode and never picked up an admin
+ * brand color. The cover and orb tints are derived from the brand for the same
+ * reason — they were pinned to #1E63D8 / #4D91FF.
+ */
+const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   cover: {
     height: 180,
-    backgroundColor: "#1E63D8",
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
@@ -83,9 +108,9 @@ const s = StyleSheet.create({
     width: 250,
     borderRadius: 125,
     borderCurve: "continuous",
-    backgroundColor: "#4D91FF",
     right: -70,
     top: -100,
+    opacity: 0.6,
   },
   content: { padding: 20 },
   kicker: { color: colors.blue, fontSize: 12, fontWeight: "800", letterSpacing: 1 },
@@ -97,24 +122,12 @@ const s = StyleSheet.create({
     marginTop: 6,
   },
   copy: { color: colors.muted, lineHeight: 22, marginTop: 10 },
-  actions: { flexDirection: "row", gap: 9, marginTop: 22 },
-  primary: {
-    backgroundColor: colors.blue,
-    paddingHorizontal: 26,
-    paddingVertical: 13,
-    borderRadius: 13,
-    borderCurve: "continuous",
+  actions: { flexDirection: "row", alignItems: "center", gap: 9, marginTop: 22 },
+  section: {
+    marginTop: 29,
+    paddingTop: 21,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
   },
-  primaryText: { color: "white", fontWeight: "800" },
-  secondary: {
-    height: 47,
-    width: 47,
-    borderRadius: 13,
-    borderCurve: "continuous",
-    backgroundColor: colors.softBlue,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  section: { marginTop: 29, paddingTop: 21, borderTopWidth: 1, borderColor: colors.border },
   sectionTitle: { color: colors.text, fontSize: 19, fontWeight: "800" },
-});
+}));

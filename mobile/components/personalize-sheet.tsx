@@ -26,7 +26,6 @@ import Animated, {
 } from "react-native-reanimated";
 import { storage } from "@/lib/storage";
 import { Ionicons } from "@expo/vector-icons";
-import { colors } from "@/lib/theme";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { supabase } from "@/lib/supabase";
@@ -131,6 +130,9 @@ export function PersonalizeSheet({
   userId: string | null;
   onDone: () => void;
 }) {
+  // Was reading the module-level `colors` export, which never receives the
+  // admin brand override — the provider builds a fresh palette for that.
+  const { colors } = useTheme();
   const styles = useStyles();
 
   const [ready, setReady] = useState(false);
