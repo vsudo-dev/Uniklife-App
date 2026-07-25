@@ -38,6 +38,11 @@ import {
   uploadPostMediaDrafts,
   type LocalMediaDraft,
 } from "@/lib/media-upload";
+import {
+  canEditBusiness,
+  listMyBusinesses,
+  type MyBusiness,
+} from "@/lib/business-profiles";
 import { uploadProfileMedia } from "@/lib/profile-media";
 import {
   closeComposer,
@@ -104,6 +109,27 @@ export function ComposerModal() {
   const [current, setCurrent] = useState<CreateType>(type);
   const [text, setText] = useState("");
   const [visibility, setVisibility] = useState<Visibility>("public");
+
+  /**
+   * "Post as" — you, or one of your businesses.
+   *
+   * Only businesses you manage are offered (listMyBusinesses is already
+   * role-filtered, and RLS enforces it server-side regardless). Defaults to you:
+   * accidentally publishing a personal thought as a company is worse than the
+   * reverse.
+   */
+  const [postAsBusinessId, setPostAsBusinessId] = useState<string | null>(null);
+  const [postableBusinesses, setPostableBusinesses] = useState<MyBusiness[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void listMyBusinesses().then((rows) => {
+      if (alive) setPostableBusinesses(rows.filter((b) => canEditBusiness(b.role)));
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const postingAs = postableBusinesses.find((b) => b.id === postAsBusinessId) ?? null;
 
   const [qty, setQty] = useState("");
   const [budget, setBudget] = useState("");
@@ -384,6 +410,7 @@ export function ComposerModal() {
           current === "community" && communityMode === "post" ? communityScope : "none",
         achievementLabel: current === "achievement" ? achievementLabel : undefined,
         visibility,
+        postAsBusinessId,
         media: allMedia.length ? allMedia : undefined,
       });
 
@@ -985,14 +1012,64 @@ export function ComposerModal() {
       </div>
 
       <div className="mb-3 flex items-center gap-2.5">
-        <Avatar name={displayName} src={profile.avatarUrl || undefined} size={40} />
+        {/* Identity follows the Post-as choice, so the composer shows what the feed
+            will show. Rounded-rect for a business, circle for a person. */}
+        <Avatar
+          name={postingAs ? postingAs.name : displayName}
+          src={postingAs ? postingAs.logoUrl || undefined : profile.avatarUrl || undefined}
+          size={40}
+          className={postingAs ? "rounded-xl" : undefined}
+        />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-bold">{displayName}</p>
+          <p className="truncate text-[13px] font-bold">
+            {postingAs ? postingAs.name : displayName}
+          </p>
           <p className="truncate text-[11px] text-ink-3">
-            {profile.company || profile.role} · Posting to your network
+            {postingAs
+              ? "Posting as this business · followers will see it"
+              : `${profile.company || profile.role} · Posting to your network`}
           </p>
         </div>
       </div>
+
+      {/* Post as — only rendered when there is a real choice to make. */}
+      {postableBusinesses.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-1.5">
+          <span className="text-[10px] font-extrabold tracking-wide text-ink-3 uppercase">
+            Post as
+          </span>
+          <button
+            type="button"
+            onClick={() => setPostAsBusinessId(null)}
+            aria-pressed={!postAsBusinessId}
+            className={cn(
+              "rounded-full border px-2.5 py-1 text-[12px] font-bold transition",
+              !postAsBusinessId
+                ? "border-brand bg-brand/10 text-brand"
+                : "border-line text-ink-2 hover:text-ink",
+            )}
+          >
+            You
+          </button>
+          {postableBusinesses.map((b) => (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => setPostAsBusinessId(b.id)}
+              aria-pressed={postAsBusinessId === b.id}
+              className={cn(
+                "inline-flex max-w-[180px] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-bold transition",
+                postAsBusinessId === b.id
+                  ? "border-brand bg-brand/10 text-brand"
+                  : "border-line text-ink-2 hover:text-ink",
+              )}
+            >
+              <Avatar name={b.name} src={b.logoUrl || undefined} size={16} className="rounded-md" />
+              <span className="truncate">{b.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {renderBody()}
 

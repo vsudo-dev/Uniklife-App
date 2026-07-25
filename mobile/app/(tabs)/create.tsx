@@ -38,6 +38,9 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { GlassSurface } from "@/components/glass-surface";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
+import { canEditBusiness, listMyBusinesses } from "@/lib/business-profiles";
+import { key } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
 import { MediaEditor } from "@/components/composer/media-editor";
 import {
   CREATE_TYPES,
@@ -156,6 +159,7 @@ export default function Create() {
   // without ballooning it to full-screen height.
   const fullBodyHeight = Math.max(180, Math.min(300, winH - headerH - insets.bottom - 360));
   const { session, me } = useSession();
+  const userId = session?.user?.id ?? null;
   const params = useLocalSearchParams<{ kind?: string; media?: string }>();
   const displayName =
     (session?.user?.user_metadata?.name as string | undefined) ||
@@ -174,6 +178,26 @@ export default function Create() {
   const [aiBusy, setAiBusy] = useState(false);
   /** Gentle, non-blaming inline error with a Retry — draft is kept intact. */
   const [publishError, setPublishError] = useState<string | null>(null);
+
+  /**
+   * "Post as" — you, or one of your businesses.
+   *
+   * Only businesses you actually manage are offered; the list comes from
+   * listMyBusinesses, which is already role-filtered. Defaults to you, because
+   * accidentally publishing a personal thought as a company is worse than the
+   * reverse.
+   */
+  const { data: myBusinesses } = useCached(
+    userId ? key("post-as-businesses", userId) : null,
+    () => listMyBusinesses(userId),
+    { ttl: 120_000, persist: true },
+  );
+  const postableBusinesses = useMemo(
+    () => (myBusinesses ?? []).filter((b) => canEditBusiness(b.role)),
+    [myBusinesses],
+  );
+  const [postAsBusinessId, setPostAsBusinessId] = useState<string | null>(null);
+  const postingAs = postableBusinesses.find((b) => b.id === postAsBusinessId) ?? null;
   /** Flips true briefly after an auto-save so we can show a quiet "Draft saved". */
   const [draftSaved, setDraftSaved] = useState(false);
   const hydratedRef = useRef(false);
@@ -608,6 +632,16 @@ export default function Create() {
           text: body || " ",
           visibility,
           rfq_id: realRfqId,
+          /**
+           * Publish as a business when one is selected.
+           *
+           * author_id stays the real person, so deletion and moderation still have
+           * someone accountable; business_id only changes the byline and puts the
+           * post into that business's followers' feeds. RLS independently requires
+           * the author to manage the business, so this switch is a convenience and
+           * not the control.
+           */
+          business_id: postAsBusinessId,
         })
         .select("id")
         .single();
@@ -936,9 +970,17 @@ export default function Create() {
           {/* Post card — reference layout: avatar + name left, privacy pill right */}
           <View style={styles.card}>
             <View style={styles.cardHead}>
-              <Avatar name={displayName} uri={me?.avatarUrl} size={44} />
+              {/* Identity follows the Post-as choice, so what you see in the
+                  composer is what the feed will show. Squircle for a business,
+                  circle for a person. */}
+              <Avatar
+                name={postingAs ? postingAs.name : displayName}
+                uri={postingAs ? postingAs.logoUrl || undefined : me?.avatarUrl}
+                size={44}
+                rounded={!!postingAs}
+              />
               <Text style={styles.authorName} numberOfLines={1}>
-                {displayName}
+                {postingAs ? postingAs.name : displayName}
               </Text>
               {/* Audience pill (right-aligned like the reference) */}
               <Touchable
@@ -954,6 +996,61 @@ export default function Create() {
                 <Ionicons name="chevron-down" size={12} color={colors.muted} />
               </Touchable>
             </View>
+
+            {/* Post as — only when there is a real choice to make. */}
+            {postableBusinesses.length > 0 ? (
+              <View style={styles.postAsRow}>
+                <Text style={styles.postAsLabel}>Post as</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.postAsChips}
+                >
+                  <Touchable
+                    onPress={() => setPostAsBusinessId(null)}
+                    style={[styles.postAsChip, !postAsBusinessId && styles.postAsChipOn]}
+                    scaleTo={0.96}
+                    haptics="selection"
+                    selected={!postAsBusinessId}
+                    accessibilityLabel="Post as yourself"
+                  >
+                    <Text
+                      style={[
+                        styles.postAsChipText,
+                        !postAsBusinessId && styles.postAsChipTextOn,
+                      ]}
+                    >
+                      You
+                    </Text>
+                  </Touchable>
+                  {postableBusinesses.map((b) => (
+                    <Touchable
+                      key={b.id}
+                      onPress={() => setPostAsBusinessId(b.id)}
+                      style={[
+                        styles.postAsChip,
+                        postAsBusinessId === b.id && styles.postAsChipOn,
+                      ]}
+                      scaleTo={0.96}
+                      haptics="selection"
+                      selected={postAsBusinessId === b.id}
+                      accessibilityLabel={`Post as ${b.name}`}
+                    >
+                      <Avatar name={b.name} uri={b.logoUrl || undefined} size={16} rounded />
+                      <Text
+                        style={[
+                          styles.postAsChipText,
+                          postAsBusinessId === b.id && styles.postAsChipTextOn,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {b.name}
+                      </Text>
+                    </Touchable>
+                  ))}
+                </ScrollView>
+              </View>
+            ) : null}
 
             <View style={styles.cardBody}>
               {showVis ? (
@@ -1545,6 +1642,37 @@ const useStyles = createThemedStyles((c) => ({
     paddingHorizontal: 14,
     paddingTop: 14,
   },
+  /* Post as — you or one of your businesses */
+  postAsRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingBottom: 10,
+  },
+  postAsLabel: {
+    fontSize: 11,
+    fontWeight: "800" as const,
+    letterSpacing: 0.4,
+    textTransform: "uppercase" as const,
+    color: c.muted,
+  },
+  postAsChips: { gap: 6, alignItems: "center" as const },
+  postAsChip: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 6,
+    maxWidth: 170,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: c.border,
+    backgroundColor: c.bg,
+  },
+  postAsChipOn: { borderColor: c.blue, backgroundColor: c.blueSoft },
+  postAsChipText: { fontSize: 13, fontWeight: "700" as const, color: c.muted, flexShrink: 1 },
+  postAsChipTextOn: { color: c.blue },
   cardBody: {
     paddingHorizontal: 14,
     paddingBottom: 14,

@@ -33,6 +33,27 @@ function asAuthor(raw: unknown): Profile | null {
   };
 }
 
+/**
+ * The business a post was published as, for the byline.
+ *
+ * Null for the overwhelming majority of posts (personal ones), so the card falls
+ * back to the author profile exactly as before.
+ */
+function asBusinessByline(raw: unknown): FeedPost["business"] {
+  if (!raw) return null;
+  const row = (Array.isArray(raw) ? raw[0] : raw) as Record<string, unknown> | null;
+  if (!row || typeof row !== "object") return null;
+  const id = s(row.id);
+  if (!id) return null;
+  return {
+    id,
+    name: s(row.name, "Business"),
+    slug: s(row.slug) || undefined,
+    logoUrl: s(row.logo_url) || undefined,
+    verified: row.verified === true,
+  };
+}
+
 function mapMedia(raw: unknown): PostMedia[] {
   if (!Array.isArray(raw)) return [];
   return [...raw]
@@ -80,8 +101,9 @@ export async function fetchFeedPosts(limit = 40): Promise<FeedPost[]> {
   const { data, error } = await supabase
     .from("posts")
     .select(
-      `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id,
+      `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id, business_id,
        author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score),
+       business:businesses!posts_business_id_fkey(id, name, slug, logo_url, verified),
        media:post_media(id, kind, url, label, position)`,
     )
     .eq("visibility", "public")
@@ -93,8 +115,9 @@ export async function fetchFeedPosts(limit = 40): Promise<FeedPost[]> {
     const { data: plain } = await supabase
       .from("posts")
       .select(
-        `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id,
-         author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score)`,
+        `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id, business_id,
+         author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score),
+         business:businesses!posts_business_id_fkey(id, name, slug, logo_url, verified)`,
       )
       .eq("visibility", "public")
       .order("created_at", { ascending: false })
@@ -156,8 +179,9 @@ export async function fetchPostById(id: string): Promise<FeedPost | null> {
   const { data, error } = await supabase
     .from("posts")
     .select(
-      `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id,
+      `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id, business_id,
        author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score),
+       business:businesses!posts_business_id_fkey(id, name, slug, logo_url, verified),
        media:post_media(id, kind, url, label, position)`,
     )
     .eq("id", postId)
@@ -170,8 +194,9 @@ export async function fetchPostById(id: string): Promise<FeedPost | null> {
     const { data: plain } = await supabase
       .from("posts")
       .select(
-        `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id,
-         author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score)`,
+        `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id, business_id,
+         author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score),
+         business:businesses!posts_business_id_fkey(id, name, slug, logo_url, verified)`,
       )
       .eq("id", postId)
       .maybeSingle();
@@ -202,6 +227,8 @@ function mapPostRow(r: Record<string, unknown>): FeedPost {
     share_count: n(r.share_count),
     author_id: s(r.author_id) || undefined,
     author: asAuthor(r.author),
+    business_id: s(r.business_id) || null,
+    business: asBusinessByline(r.business),
     media: mapMedia(r.media),
     my_reaction: null,
     reaction_counts: emptyReactionCounts(),

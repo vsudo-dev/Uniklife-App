@@ -29,6 +29,16 @@ export type LiveConv = {
   lastMessageAt: string | null;
   isGroup?: boolean;
   title?: string;
+  /**
+   * Set when this thread belongs to a business (conversations.business_id).
+   *
+   * Drives the Personal / Business split in the messages list, and the byline:
+   * a customer sees the company, not whichever manager happened to reply.
+   */
+  businessId?: string | null;
+  business?: { id: string; name: string; slug?: string; logoUrl?: string } | null;
+  /** True when I am on the business side of this thread — I manage it. */
+  iAmBusiness?: boolean;
 };
 
 export type ChatMsgKind =
@@ -211,13 +221,31 @@ export async function loadMyConversations(): Promise<{
   const { data: parts, error } = await supabase
     .from("conversation_participants")
     .select(
-      "conversation_id, unread_count, conversation:conversations(id, last_message, last_message_at, is_group, title)",
+      "conversation_id, unread_count, conversation:conversations(id, last_message, last_message_at, is_group, title, business_id, business:businesses(id, name, slug, logo_url, owner_id))",
     )
     .eq("user_id", uid);
   if (error) return { convs: [], error: error.message };
 
   const convIds = (parts ?? []).map((p) => s((p as Row).conversation_id)).filter(Boolean);
   if (!convIds.length) return { convs: [] };
+
+  /**
+   * Businesses I manage — needed to tell which side of a business thread I am on.
+   * Owner rows and manager-grade membership rows, in one pair of reads.
+   */
+  const [{ data: owned }, { data: member }] = await Promise.all([
+    supabase.from("businesses").select("id").eq("owner_id", uid),
+    supabase
+      .from("business_members")
+      .select("business_id")
+      .eq("user_id", uid)
+      .eq("status", "active")
+      .in("role", ["owner", "co_owner", "admin", "manager"]),
+  ]);
+  const myBizIds = new Set<string>([
+    ...(owned ?? []).map((r) => s((r as Row).id)),
+    ...(member ?? []).map((r) => s((r as Row).business_id)),
+  ].filter(Boolean));
 
   const { data: allParts } = await supabase
     .from("conversation_participants")
@@ -251,21 +279,46 @@ export async function loadMyConversations(): Promise<{
     const peerId = peerIdByConv.get(id) || "";
     const pr = peerId ? profileMap.get(peerId) : undefined;
     const peerAvatar = s(pr?.avatar_url).trim();
+
+    /**
+     * Business threads have two sides, and each side wants to see the OTHER one.
+     *
+     * A customer should see the company; the company's staff should see the
+     * customer. myBizIds is the set of businesses I manage, so if this thread
+     * belongs to one of them I am the business side and keep the human peer.
+     */
+    const bizRaw = (c.business ?? null) as Row | null;
+    const bizId = s(c.business_id) || null;
+    const iAmBusiness = !!bizId && myBizIds.has(bizId);
+    const biz =
+      bizId && bizRaw
+        ? {
+            id: bizId,
+            name: s(bizRaw.name, "Business"),
+            slug: s(bizRaw.slug) || undefined,
+            logoUrl: s(bizRaw.logo_url) || undefined,
+          }
+        : null;
     const lastBody =
       typeof c.last_message === "string"
         ? c.last_message
         : bodyPreview("text", {});
     convs.push({
       id,
+      businessId: bizId,
+      business: biz,
+      iAmBusiness,
       peer: {
         id: peerId,
-        name: s(pr?.name, s(c.title, "Chat")),
+        // Customer side of a business thread: the company is the counterparty.
+        name: biz && !iAmBusiness ? biz.name : s(pr?.name, s(c.title, "Chat")),
         role: s(pr?.role) || undefined,
         company: s(pr?.company) || undefined,
         city: s(pr?.city) || undefined,
         verified: pr?.verified === true,
         trust: n(pr?.trust_score) || undefined,
-        avatarUrl: peerAvatar || undefined,
+        avatarUrl:
+          biz && !iAmBusiness ? biz.logoUrl || undefined : peerAvatar || undefined,
       },
       last: lastBody || "Start the conversation",
       time: clockFromIso(s(c.last_message_at)) || "",

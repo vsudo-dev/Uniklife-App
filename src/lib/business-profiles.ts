@@ -194,6 +194,18 @@ const ROLE_LABEL: Record<BusinessMemberRole, string> = {
   custom: "Member",
 };
 
+/**
+ * Whether this role may edit the business — and therefore publish as it.
+ *
+ * Mirrors mobile/lib/business-profiles.ts and the DB's is_business_manager()
+ * (migration 0035), which the businesses UPDATE policy and the posts business_id
+ * check both use. Sales, finance, support and warehouse are members but cannot
+ * speak for the company.
+ */
+export function canEditBusiness(role: BusinessMemberRole | string): boolean {
+  return role === "owner" || role === "co_owner" || role === "admin" || role === "manager";
+}
+
 export function roleLabel(role: BusinessMemberRole | string): string {
   return ROLE_LABEL[role as BusinessMemberRole] || role;
 }

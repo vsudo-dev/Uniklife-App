@@ -61,6 +61,16 @@ export type FeedPost = {
   share_count: number;
   author: Profile | null;
   author_id?: string;
+  /**
+   * Set when the post was published AS a business rather than as a person.
+   *
+   * author_id stays the real human who wrote it — that is what moderation and
+   * deletion act on — while this drives the byline and the Following feed. Only a
+   * manager of the business can set it (enforced by RLS, not by the client).
+   */
+  business_id?: string | null;
+  /** Denormalised for the byline so the card needs no second query. */
+  business?: { id: string; name: string; slug?: string; logoUrl?: string; verified?: boolean } | null;
   media: PostMedia[];
   my_reaction?: ReactionKind | null;
   /** Per-kind counts (web reactionCounts) */

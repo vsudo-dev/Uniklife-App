@@ -44,6 +44,17 @@ import { useTheme } from "@/providers/theme-provider";
 
 type Filter = "all" | "unread";
 
+/**
+ * Which inbox you are looking at.
+ *
+ * Business threads (conversations.business_id) used to be impossible, so one flat
+ * list was enough. Now a manager has two distinct inboxes — their own DMs and
+ * enquiries addressed to their company — and mixing them means customer enquiries
+ * get buried among personal chats. The tab only appears when the user actually has
+ * a business side, so a normal member sees no change.
+ */
+type Scope = "personal" | "business";
+
 export default function Messages() {
   const { colors, isDark } = useTheme();
   const s = useStyles();
@@ -56,6 +67,7 @@ export default function Messages() {
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [scope, setScope] = useState<Scope>("personal");
 
   /**
    * Conversations from the cache first.
@@ -82,14 +94,28 @@ export default function Messages() {
   const convs = payload?.convs ?? [];
   const error = payload?.error ?? null;
 
+  /** Threads where I am answering ON BEHALF of a business I manage. */
+  const businessConvs = useMemo(() => convs.filter((c) => c.iAmBusiness), [convs]);
+  const personalConvs = useMemo(() => convs.filter((c) => !c.iAmBusiness), [convs]);
+  const hasBusinessInbox = businessConvs.length > 0;
+  const scoped = scope === "business" && hasBusinessInbox ? businessConvs : personalConvs;
+
   const unreadTotal = useMemo(
-    () => convs.reduce((n, c) => n + (c.unread || 0), 0),
-    [convs],
+    () => scoped.reduce((n, c) => n + (c.unread || 0), 0),
+    [scoped],
+  );
+  const businessUnread = useMemo(
+    () => businessConvs.reduce((n, c) => n + (c.unread || 0), 0),
+    [businessConvs],
+  );
+  const personalUnread = useMemo(
+    () => personalConvs.reduce((n, c) => n + (c.unread || 0), 0),
+    [personalConvs],
   );
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return convs.filter((c) => {
+    return scoped.filter((c) => {
       if (filter === "unread" && !c.unread) return false;
       if (!q) return true;
       return (
@@ -151,6 +177,44 @@ export default function Messages() {
                 </Touchable>
               ) : null}
             </View>
+
+            {/* Personal | Business — only when there is a business inbox to show. */}
+            {hasBusinessInbox ? (
+              <View style={s.scopeRow}>
+                {(
+                  [
+                    { id: "personal" as const, label: "Personal", n: personalUnread },
+                    { id: "business" as const, label: "Business", n: businessUnread },
+                  ] as const
+                ).map((sc) => {
+                  const on = scope === sc.id;
+                  return (
+                    <Touchable
+                      key={sc.id}
+                      onPress={() => {
+                        if (scope === sc.id) return;
+                        setScope(sc.id);
+                      }}
+                      style={[s.scopeBtn, on && s.scopeBtnOn]}
+                      scaleTo={0.97}
+                      haptics={on ? null : "segment"}
+                      selected={on}
+                      accessibilityRole="tab"
+                      accessibilityLabel={
+                        sc.n > 0 ? `${sc.label}, ${sc.n} unread` : sc.label
+                      }
+                    >
+                      <Text style={[s.scopeText, on && s.scopeTextOn]}>{sc.label}</Text>
+                      {sc.n > 0 ? (
+                        <View style={s.scopeDot}>
+                          <Text style={s.scopeDotText}>{sc.n > 99 ? "99+" : sc.n}</Text>
+                        </View>
+                      ) : null}
+                    </Touchable>
+                  );
+                })}
+              </View>
+            ) : null}
 
             <View style={s.filters}>
               {(
@@ -305,7 +369,12 @@ function ConvRow({
           scaleTo={0.92}
           accessibilityLabel={`${conv.peer.name} profile`}
         >
-          <Avatar name={conv.peer.name} uri={conv.peer.avatarUrl} size={56} />
+          <Avatar
+            name={conv.peer.name}
+            uri={conv.peer.avatarUrl}
+            size={56}
+            rounded={!!conv.businessId && !conv.iAmBusiness}
+          />
         </Touchable>
 
         <View style={s.rowBody}>
@@ -316,6 +385,16 @@ function ConvRow({
               </Text>
               {conv.peer.verified ? (
                 <CheckCircle size={14} color={colors.blue as string} weight="Filled" />
+              ) : null}
+              {/* On the business side the counterparty is a customer, so the thread
+                  is labelled with the company it came in through — otherwise a
+                  manager cannot tell a work enquiry from a personal chat. */}
+              {conv.iAmBusiness && conv.business ? (
+                <View style={s.viaChip}>
+                  <Text style={s.viaChipText} numberOfLines={1}>
+                    {conv.business.name}
+                  </Text>
+                </View>
               ) : null}
             </View>
             <Text style={[s.time, unread && s.timeUnread]}>{conv.time}</Text>
@@ -372,6 +451,47 @@ const useStyles = createThemedStyles((c) => ({
   },
   clearBtn: { padding: 4 },
 
+  /* Personal | Business inbox switch */
+  /* "via <business>" marker on the business side of a thread */
+  viaChip: {
+    maxWidth: 110,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: c.blueSoft,
+  },
+  viaChipText: { fontSize: 10, fontWeight: "800" as const, color: c.blue },
+  scopeRow: {
+    flexDirection: "row" as const,
+    gap: 6,
+    backgroundColor: c.card2,
+    borderRadius: 12,
+    padding: 3,
+    marginBottom: 10,
+  },
+  scopeBtn: {
+    flex: 1,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 6,
+    minHeight: 36,
+    borderRadius: 9,
+    borderCurve: "continuous" as const,
+  },
+  scopeBtnOn: { backgroundColor: c.surface },
+  scopeText: { fontSize: 14, fontWeight: "700" as const, color: c.muted },
+  scopeTextOn: { color: c.text },
+  scopeDot: {
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 5,
+    borderRadius: 9,
+    backgroundColor: c.blue,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  scopeDotText: { color: "#fff", fontSize: 10, fontWeight: "900" as const },
   filters: {
     flexDirection: "row" as const,
     gap: 8,

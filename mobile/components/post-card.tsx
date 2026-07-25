@@ -205,6 +205,18 @@ export function PostCard({
   }, [post.id]);
 
   const author = post.author ?? { id: post.author_id || "", name: "Unikbiz member" };
+  /**
+   * A post published AS a business shows the business in the byline.
+   *
+   * author_id is still the human who wrote it — that is what deletion and
+   * moderation act on — but the identity the reader sees, and taps, is the company.
+   * Anything else would be misleading: the post is in their feed because they
+   * follow the business, not because they know this person.
+   */
+  const biz = post.business ?? null;
+  const bylineName = biz ? biz.name : author.name;
+  const bylineAvatar = biz ? biz.logoUrl : author.avatar_url;
+  const bylineVerified = biz ? !!biz.verified : !!author.verified;
   const rfq = post.rfq;
   const product = post.product;
   const kind = poll ? "poll" : product && post.kind === "update" ? "product" : post.kind;
@@ -228,6 +240,11 @@ export function PostCard({
     "You";
 
   function openAuthorProfile() {
+    // A business byline routes to the business, matching what was tapped.
+    if (biz) {
+      router.push(`/business/${encodeURIComponent(biz.slug || biz.id)}` as never);
+      return;
+    }
     if (!authorId || authorId === "u") return;
     const path = profilePath({
       id: authorId,
@@ -357,23 +374,29 @@ export function PostCard({
           onPress={openAuthorProfile}
           hitSlop={slopFor(36)}
           scaleTo={0.92}
-          accessibilityLabel={`${author.name} profile`}
+          accessibilityLabel={biz ? `${bylineName} business page` : `${bylineName} profile`}
         >
-          <Avatar name={author.name} uri={author.avatar_url} size={36} />
+          <Avatar name={bylineName} uri={bylineAvatar} size={36} rounded={!!biz} />
         </Touchable>
         <Touchable
           style={styles.author}
           onPress={openAuthorProfile}
           scaleTo={1}
           dimTo={0.6}
-          accessibilityLabel={`${author.name} profile`}
+          accessibilityLabel={biz ? `${bylineName} business page` : `${bylineName} profile`}
         >
           <View style={styles.nameRow}>
             <Text style={styles.name} numberOfLines={1}>
-              {author.name}
+              {bylineName}
             </Text>
-            {showTrust && author.verified ? (
+            {showTrust && bylineVerified ? (
               <Ionicons name="checkmark-circle" size={15} color={colors.blue} style={{ marginLeft: 3 }} />
+            ) : null}
+            {biz ? (
+              <>
+                <Text style={styles.dot}>·</Text>
+                <Text style={styles.time}>Business</Text>
+              </>
             ) : null}
             <Text style={styles.dot}>·</Text>
             <Text style={styles.time}>{relTime(post.created_at)}</Text>

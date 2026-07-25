@@ -103,6 +103,25 @@ export function PostCard({
   const userProfile = useStore((s) => s.userProfile);
   // Owner only by stable user id — never match on display name (security).
   const isOwner = !!authUser?.id && !!post.authorId && post.authorId === authUser.id;
+  /**
+   * A post published AS a business shows the business in the byline.
+   *
+   * post.authorId stays the human who wrote it — deletion and moderation act on
+   * that — but the identity a reader sees, and clicks, is the company. Anything
+   * else misleads: the post is in their feed because they follow the business, not
+   * because they know this person.
+   */
+  const biz = post.business ?? null;
+  const bylineName = biz
+    ? biz.name
+    : (isOwner ? userProfile.name : null) || post.author.name || "Member";
+  const bylineAvatar = biz
+    ? biz.logoUrl || undefined
+    : (isOwner ? userProfile.avatarUrl : undefined) || post.author.avatarUrl || undefined;
+  const bylineVerified = biz
+    ? !!biz.verified
+    : !!(isOwner ? userProfile.verified : post.author.verified);
+
   const authorHref = profilePath({
     id: post.authorId || post.author.id,
     handle: isOwner ? userProfile.handle || post.author.handle : post.author.handle,
@@ -110,6 +129,8 @@ export function PostCard({
     selfId: authUser?.id,
     selfName: userProfile.name || authUser?.name,
   });
+  // Clicking a business byline goes to the business, matching what was clicked.
+  const bylineHref = biz ? `/business/${biz.slug || biz.id}` : authorHref;
   const meLabel =
     (userProfile.name || authUser?.name || "").trim() || (authUser ? "You" : "Guest");
 
@@ -212,32 +233,35 @@ export function PostCard({
     <article className={cn("card overflow-visible p-4 sm:p-[1.125rem]", className)} style={style}>
       <header className="flex items-start gap-2.5 sm:gap-3">
         <Link
-          href={authorHref}
+          href={bylineHref}
           className="mt-0.5 shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
         >
           <Avatar
-            name={isOwner ? userProfile.name || post.author.name : post.author.name}
-            src={
-              (isOwner ? userProfile.avatarUrl : undefined) ||
-              post.author.avatarUrl ||
-              undefined
-            }
+            name={bylineName}
+            src={bylineAvatar}
             size={42}
+            className={biz ? "rounded-xl" : undefined}
           />
         </Link>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <Link
-              href={authorHref}
+              href={bylineHref}
               className="inline-flex max-w-full min-w-0 items-center gap-1 text-[14px] font-bold tracking-tight text-ink transition hover:text-brand"
             >
-              <span className="truncate">
-                {(isOwner ? userProfile.name : null) || post.author.name || "Member"}
-              </span>
-              {(isOwner ? userProfile.verified : post.author.verified) && (
-                <Verified className="size-3.5 shrink-0" />
-              )}
+              <span className="truncate">{bylineName}</span>
+              {bylineVerified && <Verified className="size-3.5 shrink-0" />}
             </Link>
+            {biz && (
+              <>
+                <span className="text-[12px] text-ink-3" aria-hidden>
+                  ·
+                </span>
+                <span className="shrink-0 text-[12px] font-medium text-ink-3">
+                  Business
+                </span>
+              </>
+            )}
             <span className="text-[12px] text-ink-3" aria-hidden>
               ·
             </span>

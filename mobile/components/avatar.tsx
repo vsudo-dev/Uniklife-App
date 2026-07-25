@@ -5,12 +5,23 @@ export function Avatar({
   name = "U",
   size = 42,
   uri,
+  rounded = false,
 }: {
   name?: string;
   size?: number;
   uri?: string | null;
+  /**
+   * Squircle instead of a circle — for a business logo rather than a person.
+   *
+   * A circle reads as a person everywhere in this app, so a company byline drawn
+   * as a circle is ambiguous at a glance. The rounded-rect is the same convention
+   * LinkedIn uses to separate a company page from a member, and it also stops
+   * logos with square artwork being cropped into a disc.
+   */
+  rounded?: boolean;
 }) {
   const { colors, isDark } = useTheme();
+  const radius = rounded ? Math.round(size * 0.28) : size / 2;
 
   if (uri) {
     return (
@@ -19,7 +30,7 @@ export function Avatar({
         style={{
           width: size,
           height: size,
-          borderRadius: size / 2,
+          borderRadius: radius,
           backgroundColor: colors.border,
         }}
       />
@@ -31,7 +42,8 @@ export function Avatar({
       style={{
         width: size,
         height: size,
-        borderRadius: size / 2,
+        borderRadius: radius,
+        borderCurve: "continuous",
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: isDark ? "#1E3A5F" : "#1e4c86",

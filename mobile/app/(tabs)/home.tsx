@@ -46,6 +46,7 @@ import { useTheme } from "@/providers/theme-provider";
 import { fetchFeedPosts, fetchUpcomingEvents } from "@/lib/feed";
 import { rankForYou, rankTrending } from "@/lib/feed-rank";
 import { haptic } from "@/lib/haptics";
+import { fetchFollowedBusinessIds } from "@/lib/business-social";
 import { fetchConnectionIds, loadSavedPostIds } from "@/lib/profiles";
 import { key, peek, put } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
@@ -152,17 +153,19 @@ export default function Home() {
   } = useCached(
     feedKey,
     async () => {
-      const [feed, upcoming, saved, conns] = await Promise.all([
+      const [feed, upcoming, saved, conns, followedBiz] = await Promise.all([
         fetchFeedPosts(40),
         fetchUpcomingEvents(8),
         loadSavedPostIds(),
         userId ? fetchConnectionIds(userId) : Promise.resolve(new Set<string>()),
+        fetchFollowedBusinessIds(),
       ]);
       return {
         posts: feed,
         events: upcoming,
         savedIds: [...saved],
         connectionIds: [...conns],
+        followedBusinessIds: followedBiz,
       };
     },
     { ttl: 45_000, persist: true },
@@ -177,6 +180,11 @@ export default function Home() {
   const connectionIds = useMemo(
     () => new Set(bundle?.connectionIds ?? []),
     [bundle?.connectionIds],
+  );
+  /** Businesses I follow — drives the business half of the Following feed. */
+  const followedBusinessIds = useMemo(
+    () => new Set(bundle?.followedBusinessIds ?? []),
+    [bundle?.followedBusinessIds],
   );
 
   /**
@@ -212,9 +220,22 @@ export default function Home() {
       new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     switch (filter) {
       case "following":
-        // People you follow, newest first (their posts, chronological).
+        /**
+         * Everything you chose to follow, newest first — people you are connected
+         * to AND businesses you follow.
+         *
+         * Business posts were impossible before: posts had no business column, so
+         * following a business changed nothing about this feed. A post published as
+         * a business is matched on business_id rather than its author, so it appears
+         * because you follow the company, not because you happen to know whoever
+         * on the team pressed publish.
+         */
         return posts
-          .filter((p) => p.author_id && connectionIds.has(p.author_id))
+          .filter(
+            (p) =>
+              (p.business_id && followedBusinessIds.has(p.business_id)) ||
+              (!p.business_id && p.author_id && connectionIds.has(p.author_id)),
+          )
           .sort(byTime);
       case "trending":
         // Engagement heat — what's hot for everyone (gently re-shuffled).
@@ -228,7 +249,7 @@ export default function Home() {
         // Personalized blend — distinct from Trending/Latest, gently re-shuffled.
         return rankForYou(posts, { connectionIds, seed: shuffleSeed });
     }
-  }, [posts, filter, connectionIds, savedIds, shuffleSeed]);
+  }, [posts, filter, connectionIds, followedBusinessIds, savedIds, shuffleSeed]);
 
   /**
    * The feed's video posts, in the order they appear.

@@ -46,6 +46,13 @@ import {
   fetchBusinessReviews,
   formatReviewDate,
 } from "@/lib/business-reviews";
+import {
+  fetchFollowState,
+  openBusinessConversation,
+  toggleFollowBusiness,
+} from "@/lib/business-social";
+import { haptic } from "@/lib/haptics";
+import { invalidate } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { productPath } from "@/lib/marketplace";
 import { fetchPublicProfile, profilePath, type PublicProfile } from "@/lib/profiles";
@@ -140,7 +147,56 @@ export default function BusinessProfileScreen() {
   const [tab, setTab] = useState<TabId>("about");
   const [catSeg, setCatSeg] = useState<CatalogueSeg>("products");
   const [insightsOpen, setInsightsOpen] = useState(false);
-  const [following, setFollowing] = useState(false);
+  /**
+   * Real follow state.
+   *
+   * This was useState(false) plus a toast — it wrote nothing, so a refresh forgot
+   * you had followed and the Following feed could never know. business_followers
+   * has existed since migration 0032 and no code had ever touched it.
+   */
+  const { data: followState, refresh: refreshFollow } = useCached(
+    business?.id ? key("business-follow", business.id) : null,
+    () => fetchFollowState(business!.id),
+    { ttl: 30_000 },
+  );
+  const [followBusy, setFollowBusy] = useState(false);
+  const following = followState?.following ?? false;
+  const followerCount = followState?.followerCount ?? 0;
+
+  const onToggleFollow = useCallback(async () => {
+    if (!business?.id || followBusy) return;
+    setFollowBusy(true);
+    const res = await toggleFollowBusiness(business.id);
+    setFollowBusy(false);
+    if (res.error) {
+      toastError("Couldn't update follow", res.error);
+      return;
+    }
+    haptic("success");
+    // Trust the server's state over an optimistic guess, then re-read so the
+    // count and the button can never disagree.
+    if (res.state) {
+      toastInfo(
+        res.state.following ? `Following ${business.name}` : "Unfollowed",
+        res.state.following
+          ? "Their posts will appear in your Following feed."
+          : undefined,
+      );
+    }
+    await refreshFollow();
+    // The Following feed's cached bundle now holds a stale follow list.
+    invalidate("home-feed");
+  }, [business?.id, business?.name, followBusy, refreshFollow]);
+
+  const onChatBusiness = useCallback(async () => {
+    if (!business?.id) return;
+    const res = await openBusinessConversation(business.id);
+    if (res.error || !res.conversationId) {
+      toastError("Couldn't open chat", res.error);
+      return;
+    }
+    router.push(`/chat/${res.conversationId}` as never);
+  }, [business?.id]);
   const [saved, setSaved] = useState(false);
   const [enquiryProduct, setEnquiryProduct] = useState<DirectoryProduct | null>(null);
 
@@ -282,9 +338,16 @@ export default function BusinessProfileScreen() {
                         <Text style={s.btnPrimaryText}>Call</Text>
                       </Touchable>
                     ) : null}
+                    {/* Opens (or reopens) a conversation owned by the business, so
+                        any of its managers can answer — not a DM to whoever happens
+                        to be the owner today. This used to navigate to the messages
+                        tab without creating anything. */}
                     <Touchable
-                      onPress={() => router.push("/(tabs)/messages")}
+                      onPress={() => void onChatBusiness()}
                       style={[s.btn, s.btnSoft]}
+                      scaleTo={0.97}
+                      haptics="medium"
+                      accessibilityLabel={`Message ${business.name}`}
                     >
                       <Ionicons name="chatbubble-outline" size={14} color={colors.text} />
                       <Text style={s.btnSoftText}>Chat</Text>
@@ -298,13 +361,22 @@ export default function BusinessProfileScreen() {
                       <Text style={s.btnMarketText}>Get quote</Text>
                     </Touchable>
                     <Touchable
-                      onPress={() => {
-                        setFollowing((v) => !v);
-                        toastInfo(following ? "Unfollowed" : `Following ${business.name}`);
-                      }}
-                      style={[s.btn, s.btnSoft]}
+                      onPress={() => void onToggleFollow()}
+                      disabled={followBusy}
+                      style={[s.btn, s.btnSoft, followBusy && { opacity: 0.6 }]}
+                      scaleTo={0.97}
+                      haptics="selection"
+                      selected={following}
+                      accessibilityLabel={
+                        following
+                          ? `Following ${business.name}. Tap to unfollow.`
+                          : `Follow ${business.name}`
+                      }
                     >
-                      <Text style={s.btnSoftText}>{following ? "Following" : "Follow"}</Text>
+                      <Text style={s.btnSoftText}>
+                        {following ? "Following" : "Follow"}
+                        {followerCount > 0 ? ` · ${followerCount}` : ""}
+                      </Text>
                     </Touchable>
                   </>
                 )}
@@ -445,7 +517,12 @@ export default function BusinessProfileScreen() {
           )}
           {tab === "reviews" && <ReviewsTab business={business} />}
           {tab === "contact" && (
-            <ContactTab business={business} myId={myId ?? null} onOpen={(u) => void openUrl(u)} />
+            <ContactTab
+              business={business}
+              myId={myId ?? null}
+              onOpen={(u) => void openUrl(u)}
+              onChat={() => void onChatBusiness()}
+            />
           )}
         </View>
       </Animated.ScrollView>
@@ -1119,10 +1196,13 @@ function ContactTab({
   business,
   myId,
   onOpen,
+  onChat,
 }: {
   business: DirectoryBusiness;
   myId: string | null;
   onOpen: (url: string) => void;
+  /** Opens the business-owned conversation; owned by the screen, not this tab. */
+  onChat: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
@@ -1220,10 +1300,13 @@ function ContactTab({
           </Touchable>
           <Touchable
             style={[s.btn, s.btnSoft, { marginTop: 12, alignSelf: "flex-start" }]}
-            onPress={() => router.push("/(tabs)/messages")}
+            onPress={() => void onChat()}
+            scaleTo={0.97}
+            haptics="medium"
+            accessibilityLabel={`Message ${business.name}`}
           >
             <Ionicons name="chatbubble-outline" size={14} color={colors.text} />
-            <Text style={s.btnSoftText}>Message owner</Text>
+            <Text style={s.btnSoftText}>Message business</Text>
           </Touchable>
         </Card>
       ) : null}

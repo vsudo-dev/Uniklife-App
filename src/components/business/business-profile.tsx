@@ -33,6 +33,11 @@ import { ProgressRing } from "@/components/ui/progress-ring";
 import { StatTile } from "@/components/ui/stat-tile";
 import { Tabs } from "@/components/ui/tabs";
 import { OpenInMapsMenu } from "@/components/maps/open-in-maps-menu";
+import {
+  fetchFollowState,
+  openBusinessConversation,
+  toggleFollowBusiness,
+} from "@/lib/business-social";
 import { hasMapsDestination, type MapsDestination } from "@/lib/maps";
 import { KIND_META, type MapPin as GeoPin, type PinKind } from "@/lib/geo";
 import { ProductCard } from "@/components/market/market-cards";
@@ -124,7 +129,51 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
   const storeProducts = useStore((s) => s.products);
   const authUser = useStore((s) => s.authUser);
   const [business, setBusiness] = useState(initial);
+  /**
+   * Real follow state.
+   *
+   * This was useState(false) plus a toast — it wrote nothing, so a refresh forgot
+   * you had followed and the Following feed could never know. business_followers
+   * has existed since migration 0032 and no code had ever touched it.
+   */
   const [following, setFollowing] = useState(false);
+  const [followerCount, setFollowerCount] = useState(0);
+  const [followBusy, setFollowBusy] = useState(false);
+
+  useEffect(() => {
+    if (!business.id) return;
+    let alive = true;
+    void fetchFollowState(business.id).then((st) => {
+      if (!alive) return;
+      setFollowing(st.following);
+      setFollowerCount(st.followerCount);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [business.id]);
+
+  async function onToggleFollow() {
+    if (followBusy || !business.id) return;
+    setFollowBusy(true);
+    const res = await toggleFollowBusiness(business.id);
+    setFollowBusy(false);
+    if (res.error) {
+      toast(res.error, "danger");
+      return;
+    }
+    if (res.state) {
+      // Trust the server's answer rather than an optimistic flip.
+      setFollowing(res.state.following);
+      setFollowerCount(res.state.followerCount);
+      toast(
+        res.state.following
+          ? `Following ${business.name} — their posts appear in your Following feed`
+          : "Unfollowed",
+        "info",
+      );
+    }
+  }
   const [share, setShare] = useState(false);
   const [quote, setQuote] = useState(false);
 
@@ -187,9 +236,19 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
     { label: "City", value: business.city || "—" },
   ];
 
-  function chat() {
-    startChatWith(business.name);
-    router.push("/messages");
+  /**
+   * Open (or reopen) a conversation owned by the business, so any of its managers
+   * can answer. This used to call startChatWith(business.name) — a local store
+   * helper keyed on a NAME — and navigate to /messages, which created nothing on
+   * the server and could not be answered by the business at all.
+   */
+  async function chat() {
+    const res = await openBusinessConversation(business.id);
+    if (res.error || !res.conversationId) {
+      toast(res.error || "Couldn’t open the conversation", "danger");
+      return;
+    }
+    router.push(`/messages?c=${res.conversationId}`);
   }
 
   function onRatingChange(avg: number, count: number) {
@@ -237,7 +296,7 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
                       <Phone className="size-3.5" /> Call
                     </a>
                   ) : null}
-                  <button type="button" onClick={chat} className={btn("soft", "sm")}>
+                  <button type="button" onClick={() => void chat()} className={btn("soft", "sm")}>
                     <MessageSquare className="size-3.5" /> Chat
                   </button>
                   <button type="button" onClick={() => setQuote(true)} className={btn("market", "sm")}>
@@ -245,13 +304,13 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setFollowing((v) => !v);
-                      toast(following ? "Unfollowed" : `Following ${business.name}`, "info");
-                    }}
+                    onClick={() => void onToggleFollow()}
+                    disabled={followBusy}
+                    aria-pressed={following}
                     className={btn(following ? "soft" : "outline", "sm")}
                   >
                     {following ? "Following" : "Follow"}
+                    {followerCount > 0 ? ` · ${followerCount}` : ""}
                   </button>
                 </>
               )}

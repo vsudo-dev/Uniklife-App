@@ -15,6 +15,17 @@ import { NewMessageDialog } from "@/components/messages/new-message-dialog";
 
 export type ConvFilter = "all" | "unread" | "online";
 
+/**
+ * Which inbox you are looking at.
+ *
+ * Business threads (conversations.business_id) used to be impossible, so one flat
+ * rail was enough. A manager now has two distinct inboxes — their own DMs and
+ * enquiries addressed to their company — and mixing them buries customer
+ * enquiries among personal chats. The switch only appears when the user actually
+ * has a business side, so a normal member sees no change.
+ */
+export type ConvScope = "personal" | "business";
+
 type Props = {
   activeId: string;
   onSelect: (id: string) => void;
@@ -35,7 +46,18 @@ export function ConversationList({
   const conv = useStore((s) => s.conv);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ConvFilter>("all");
+  const [scope, setScope] = useState<ConvScope>("personal");
   const [newMsgOpen, setNewMsgOpen] = useState(false);
+
+  const businessIds = useMemo(
+    () => convOrder.filter((id) => conv[id]?.iAmBusiness),
+    [convOrder, conv],
+  );
+  const hasBusinessInbox = businessIds.length > 0;
+  const businessUnread = businessIds.reduce((n, id) => n + (conv[id]?.unread || 0), 0);
+  const personalUnread = convOrder
+    .filter((id) => !conv[id]?.iAmBusiness)
+    .reduce((n, id) => n + (conv[id]?.unread || 0), 0);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -43,6 +65,9 @@ export function ConversationList({
       const p = convPerson[id];
       const c = conv[id];
       if (!p || !c) return false;
+      // Business threads live in their own inbox and vice versa.
+      const isBiz = !!c.iAmBusiness;
+      if (hasBusinessInbox && (scope === "business") !== isBiz) return false;
       if (filter === "unread" && !c.unread) return false;
       if (filter === "online" && !c.online) return false;
       if (!q) return true;
@@ -52,7 +77,7 @@ export function ConversationList({
         (c.last || "").toLowerCase().includes(q)
       );
     });
-  }, [convOrder, conv, query, filter]);
+  }, [convOrder, conv, query, filter, scope, hasBusinessInbox]);
 
   const unreadTotal = Object.values(conv).reduce((n, c) => n + (c.unread || 0), 0);
 
@@ -115,6 +140,39 @@ export function ConversationList({
             aria-label="Search messages"
           />
         </div>
+
+        {/* Personal | Business — only when there is a business inbox to show. */}
+        {hasBusinessInbox && (
+          <div className={cn("mt-2.5 flex gap-1 rounded-xl bg-card-2/70 p-1", compact && "mt-2")}>
+            {(
+              [
+                { id: "personal", label: "Personal", n: personalUnread },
+                { id: "business", label: "Business", n: businessUnread },
+              ] as const
+            ).map((sc) => {
+              const on = scope === sc.id;
+              return (
+                <button
+                  key={sc.id}
+                  type="button"
+                  onClick={() => setScope(sc.id)}
+                  aria-pressed={on}
+                  className={cn(
+                    "flex-1 rounded-lg px-2 py-1.5 text-[12px] font-bold transition",
+                    on ? "bg-card text-ink shadow-soft" : "text-ink-3 hover:text-ink",
+                  )}
+                >
+                  {sc.label}
+                  {sc.n > 0 ? (
+                    <span className={cn("ml-1 tabular-nums", on ? "text-msg" : "text-ink-3")}>
+                      {sc.n}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         <div className={cn("mt-2.5 flex gap-1", compact && "mt-2")}>
           {(

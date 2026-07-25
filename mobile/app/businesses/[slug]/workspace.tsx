@@ -3,6 +3,7 @@
  * Tabs: Dashboard · Catalogue · Enquiries · Edit · More
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { fetchBusinessFollowers } from "@/lib/business-social";
 import { key, update } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { shadow } from "@/lib/shadow";
@@ -67,9 +68,13 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastError, toastSuccess, toastWarn } from "@/lib/feedback";
 
-type Tab = "dashboard" | "catalog" | "enquiries" | "edit" | "locker";
+type Tab = "dashboard" | "catalog" | "enquiries" | "audience" | "edit" | "locker";
 
-const TABS: Tab[] = ["dashboard", "catalog", "enquiries", "edit", "locker"];
+/**
+ * "audience" is new: followers were counted on the business record and shown
+ * nowhere, so an owner could see the number go up and never who was behind it.
+ */
+const TABS: Tab[] = ["dashboard", "catalog", "enquiries", "audience", "edit", "locker"];
 
 const DOCK: { id: Tab | "more"; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: "dashboard", label: "Home", icon: "grid-outline" },
@@ -83,6 +88,7 @@ const TAB_TITLE: Record<Tab, string> = {
   dashboard: "Dashboard",
   catalog: "Catalogue",
   enquiries: "Enquiries",
+  audience: "Followers",
   edit: "Edit business",
   locker: "Locker",
 };
@@ -251,6 +257,7 @@ export default function BusinessWorkspace() {
           />
         )}
         {tab === "enquiries" && <EnquiriesPanel enquiries={enquiries} />}
+        {tab === "audience" && <AudiencePanel businessId={business.id} />}
         {tab === "edit" &&
           (canEditBusiness(business.role) ? (
             <EditPanel
@@ -792,6 +799,76 @@ function CatalogPanel({
           </View>
         </Animated.View>
       ))}
+    </View>
+  );
+}
+
+/**
+ * Who follows this business.
+ *
+ * business_followers has existed since migration 0032 and nothing read it, so a
+ * follower was invisible to the business they followed, and follower_count had no
+ * trigger keeping it honest. Names are public-facing by design (the same as the
+ * count), so this needs no privileged path.
+ */
+function AudiencePanel({ businessId }: { businessId: string }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const { data: followers, loading } = useCached(
+    key("business-followers", businessId),
+    () => fetchBusinessFollowers(businessId, 100),
+    { ttl: 60_000 },
+  );
+
+  if (loading && !followers) {
+    return (
+      <View style={{ alignItems: "center", paddingVertical: 28 }}>
+        <ActivityIndicator color={colors.blue} />
+      </View>
+    );
+  }
+
+  const rows = followers ?? [];
+  if (rows.length === 0) {
+    return (
+      <Animated.View entering={FadeIn.duration(240)} style={s.emptyBlock}>
+        <LinearGradient colors={[colors.softBlue, colors.softPurple]} style={s.emptyOrb}>
+          <Ionicons name="people" size={28} color={colors.blue} />
+        </LinearGradient>
+        <Text style={s.emptyTitle}>No followers yet</Text>
+        <Text style={s.emptyCopy}>
+          Share your business page. Followers see everything you post as this
+          business in their Following feed.
+        </Text>
+      </Animated.View>
+    );
+  }
+
+  return (
+    <View style={{ gap: 12 }}>
+      <Text style={s.sectionEyebrow}>FOLLOWERS</Text>
+      <Text style={s.sectionLabel}>
+        {rows.length} {rows.length === 1 ? "person follows" : "people follow"} this business
+      </Text>
+      <View style={{ gap: 2 }}>
+        {rows.map((f) => (
+          <Touchable
+            key={f.userId + f.kind}
+            style={s.followerRow}
+            onPress={() => router.push(("/profile/" + (f.handle || f.userId)) as never)}
+            accessibilityLabel={f.name + " profile"}
+          >
+            <Avatar name={f.name} uri={f.avatarUrl} size={40} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={s.followerName} numberOfLines={1}>{f.name}</Text>
+              <Text style={s.followerMeta} numberOfLines={1}>
+                {[f.company, f.city].filter(Boolean).join(" · ") || "Follower"}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+          </Touchable>
+        ))}
+      </View>
     </View>
   );
 }
@@ -1378,6 +1455,18 @@ const useStyles = createThemedStyles((c) => ({
     color: c.blue,
   },
 
+  /* Follower rows (Audience tab) */
+  followerRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 11,
+    paddingVertical: 10,
+    paddingHorizontal: 2,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: c.border,
+  },
+  followerName: { color: c.text, fontSize: 14.5, fontWeight: "700" as const },
+  followerMeta: { color: c.muted, fontSize: 12, marginTop: 2 },
   sectionEyebrow: {
     fontSize: 10,
     fontWeight: "800" as const,

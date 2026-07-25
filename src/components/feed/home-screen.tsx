@@ -16,6 +16,7 @@ import { SegmentTabs } from "@/components/ui/tabs";
 import { btn } from "@/components/ui/button";
 import { ProductCard } from "@/components/market/market-cards";
 import { PersonCard } from "@/components/people/person-card";
+import { fetchFollowedBusinessIds } from "@/lib/business-social";
 import type { Product } from "@/lib/mock";
 import { needsPersonalization } from "@/lib/onboarding";
 import { rankForYou, rankTrending } from "@/lib/feed-rank";
@@ -80,6 +81,25 @@ export function HomeScreen() {
     }
   }
 
+  /**
+   * Businesses I follow — the other half of the Following feed.
+   *
+   * Loaded once here rather than per post card: it is a single small id list, and
+   * the filter below needs it synchronously.
+   */
+  const [followedBusinessIds, setFollowedBusinessIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  useEffect(() => {
+    let alive = true;
+    void fetchFollowedBusinessIds().then((ids) => {
+      if (alive) setFollowedBusinessIds(new Set(ids));
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const connected = useMemo(
     () =>
       new Set(
@@ -103,7 +123,22 @@ export function HomeScreen() {
   }, [posts, connected, shuffleSeed, profile.company, profile.role, profile.city, profile.headline]);
 
   let shown = tab === "foryou" ? forYou : posts;
-  if (tab === "following") shown = posts.filter((p) => connected.has(p.author.name));
+  if (tab === "following") {
+    /**
+     * Everything you chose to follow — people you are connected to AND businesses
+     * you follow.
+     *
+     * Business posts were impossible before: posts had no business column, so
+     * following a business changed nothing here. A post published as a business is
+     * matched on businessId rather than its author, so it appears because you
+     * follow the company, not because you happen to know whoever pressed publish.
+     */
+    shown = posts.filter((p) =>
+      p.businessId
+        ? followedBusinessIds.has(p.businessId)
+        : connected.has(p.author.name),
+    );
+  }
   else if (tab === "trending") shown = rankTrending(posts, shuffleSeed);
   else if (tab === "saved") shown = posts.filter((p) => p.saved);
 

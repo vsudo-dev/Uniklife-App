@@ -304,6 +304,22 @@ export type FeedPost = Post & {
   /** Supabase profiles.id of the author — used for owner actions (delete / edit). */
   authorId?: string;
   /**
+   * Set when the post was published AS a business rather than as a person.
+   *
+   * authorId stays the real human — that is what deletion and moderation act on —
+   * while this drives the byline and the Following feed. Only a manager of the
+   * business can set it, enforced by RLS rather than by the client.
+   */
+  businessId?: string | null;
+  /** Denormalised for the byline so the card needs no second query. */
+  business?: {
+    id: string;
+    name: string;
+    slug?: string;
+    logoUrl?: string;
+    verified?: boolean;
+  } | null;
+  /**
    * ISO timestamp when the author last edited the post (Facebook / LinkedIn / X).
    * When set, UI shows an “Edited” tag next to the post time.
    */
@@ -329,6 +345,17 @@ export type ConvState = {
   online?: boolean;
   /** Peer's last_read_at ISO — drives blue double-ticks on my messages */
   peerLastReadAt?: string | null;
+  /**
+   * Set when this thread belongs to a business (conversations.business_id).
+   *
+   * Splits the rail into Personal and Business: a manager has two distinct inboxes
+   * — their own DMs and enquiries addressed to their company — and mixing them
+   * buries customer enquiries among personal chats.
+   */
+  businessId?: string | null;
+  businessName?: string | null;
+  /** True when I am on the business side of this thread — I manage it. */
+  iAmBusiness?: boolean;
 };
 
 /** Facebook Messenger–style floating chat window. */
@@ -1444,6 +1471,15 @@ export function viewerGo(index: number) {
 export type CreatePayload = {
   type: CreateType;
   text?: string;
+  /**
+   * Publish as this business instead of as yourself.
+   *
+   * author_id stays the real person so deletion and moderation still have someone
+   * accountable; this only changes the byline and puts the post into that
+   * business's followers' feeds. RLS independently requires the author to manage
+   * the business, so the UI switch is a convenience and not the control.
+   */
+  postAsBusinessId?: string | null;
   // requirement (RFQ)
   qty?: string;
   budget?: string;
@@ -2025,6 +2061,7 @@ async function persistPostToSupabase(
         text: localPost.text || (payload.media?.length ? " " : ""),
         visibility: payload.visibility ?? "public",
         rfq_id: realRfqId,
+        business_id: payload.postAsBusinessId ?? null,
       })
       .select("id")
       .single();
@@ -4500,6 +4537,9 @@ async function refreshConversationListOnly() {
       last: c.last,
       time: c.time || "now",
       online: false,
+      businessId: c.businessId ?? null,
+      businessName: c.business?.name ?? null,
+      iAmBusiness: !!c.iAmBusiness,
     };
     convPerson[c.id] = {
       name: c.peer.name,

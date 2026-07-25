@@ -159,6 +159,8 @@ function mapPostRow(r: Row, comments: FeedPost["commentList"] = [], rfq?: Row | 
     id,
     author,
     authorId: s(r.author_id) || undefined,
+    businessId: s(r.business_id) || null,
+    business: businessByline(r.business),
     time: relTime(s(r.created_at)),
     kind: kind as FeedPost["kind"],
     text: s(r.text),
@@ -171,6 +173,27 @@ function mapPostRow(r: Row, comments: FeedPost["commentList"] = [], rfq?: Row | 
     commentList: comments,
     attachment,
     editedAt: s(r.edited_at) || null,
+  };
+}
+
+/**
+ * The business a post was published as, for the byline.
+ *
+ * Null for personal posts, so the card falls back to the author profile exactly as
+ * before.
+ */
+function businessByline(raw: unknown): FeedPost["business"] {
+  if (!raw) return null;
+  const row = (Array.isArray(raw) ? raw[0] : raw) as Row | null;
+  if (!row || typeof row !== "object") return null;
+  const id = s(row.id);
+  if (!id) return null;
+  return {
+    id,
+    name: s(row.name, "Business"),
+    slug: s(row.slug) || undefined,
+    logoUrl: s(row.logo_url) || undefined,
+    verified: row.verified === true,
   };
 }
 
@@ -201,7 +224,7 @@ export async function fetchPostById(id: string): Promise<{ post: FeedPost | null
   const { data, error } = await sb
     .from("posts")
     .select(
-      "*, author:profiles!posts_author_id_fkey(id, handle, name, role, company, city, verified, trust_score, avatar_url), media:post_media(id, kind, url, label, position)",
+      "*, author:profiles!posts_author_id_fkey(id, handle, name, role, company, city, verified, trust_score, avatar_url), business:businesses!posts_business_id_fkey(id, name, slug, logo_url, verified), media:post_media(id, kind, url, label, position)",
     )
     .eq("id", id)
     .maybeSingle();
