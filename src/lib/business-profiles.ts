@@ -10,6 +10,7 @@ import { slugify } from "@/lib/entities";
 import type { Business } from "@/lib/mock";
 import { supabase } from "@/lib/supabase/client";
 import type { PlanId } from "@/lib/plans";
+import { markReferralActivated } from "@/lib/referrals";
 import { getPlan } from "@/lib/plans";
 import {
   applySessionBusiness,
@@ -588,6 +589,10 @@ export async function createBusiness(
   await ensureOwnerMemberships([id], uid);
   invalidateMyBusinessesCache();
   await activateBusinessInApp(mapRow(row as Record<string, unknown>, "owner"), uid);
+  // Creating a business profile is what the referral program means by "activated"
+  // — it's the second, larger half of the referrer's reward (perActivatedInr).
+  // No-ops when this user was never referred, or was already credited.
+  void markReferralActivated();
 
   return { ok: true, business: mapRow(row as Record<string, unknown>, "owner") };
 }

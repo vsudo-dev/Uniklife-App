@@ -21,6 +21,7 @@ import {
 import { btn } from "@/components/ui/button";
 import {
   attachReferralOnSignup,
+  type ReferralClaimReason,
   peekRefCode,
   rememberRefCode,
 } from "@/lib/referrals";
@@ -471,10 +472,14 @@ export function SignupCard({
           otpCode.trim(),
         );
     }
+    // Reflects what attribution actually did, rather than assuming it worked —
+    // the previous toast claimed "invite applied" unconditionally while the
+    // underlying insert was being rejected by RLS on every signup.
+    let claim: ReferralClaimReason = "missing_code";
     try {
       const { data } = (await supabase?.auth.getUser()) ?? { data: { user: null } };
       if (data.user?.id) {
-        await attachReferralOnSignup(data.user.id);
+        claim = await attachReferralOnSignup(data.user.id);
         const handle = normalizeUsername(draft.handle);
         if (handle) {
           await supabase
@@ -492,7 +497,7 @@ export function SignupCard({
     }
     setLoading(false);
     toast(
-      refCode
+      claim === "attributed" || claim === "already_attributed"
         ? `Account created · invite ${refCode} applied`
         : "Account created — personalize now or skip all steps",
       "success",

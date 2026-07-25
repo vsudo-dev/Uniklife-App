@@ -3,6 +3,7 @@
  * Same `businesses` + `business_members` + `profiles.active_business_id`.
  */
 import { parseBusinessHours, type BusinessHours } from "@/lib/businesses";
+import { markReferralActivated } from "@/lib/referrals";
 import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase";
 
@@ -394,6 +395,10 @@ export async function createBusiness(
     /* optional */
   }
   await setActiveBusinessId(biz.id, uid);
+  // Creating a business profile is the referral program's "activated" event — the
+  // second, larger half of the referrer's reward. No-ops when this user was never
+  // referred or was already credited.
+  void markReferralActivated();
   return { ok: true, business: biz };
 }
 

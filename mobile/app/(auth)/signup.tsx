@@ -62,7 +62,7 @@ import {
   type OnboardingDraft,
 } from "@/lib/onboarding";
 import { sendEmailOtp, verifyEmailOtp } from "@/lib/auth-otp";
-import { peekRefCode, rememberRefCode } from "@/lib/referrals";
+import { claimReferral, peekRefCode, rememberRefCode } from "@/lib/referrals";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/providers/session-provider";
 import { haptic } from "@/lib/haptics";
@@ -172,6 +172,9 @@ export default function Signup() {
       let uid = userId;
       if (!uid && supabase) uid = (await supabase.auth.getUser()).data.user?.id ?? null;
       if (uid) await persistOnboarding(uid, { name: name.trim(), handle: slugifyHandle(handle), phone: phone.trim() }, draft);
+      // Retry in case the claim right after OTP verification lost the network;
+      // already_attributed makes a second successful call a no-op.
+      if (uid) await claimReferral();
       // Let the animation breathe, then enter the app.
       setTimeout(() => {
         if (!alive) return;
@@ -261,6 +264,10 @@ export default function Signup() {
     } catch {
       /* non-fatal — profile writes retry at finish */
     }
+    // Credit the referrer here rather than at the finish step: verifying the OTP
+    // is the moment the session exists, and personalization can be abandoned or
+    // skipped entirely. Idempotent, so the retry below costs nothing.
+    if (uid) void claimReferral();
     setBusy(false);
     haptic("success");
     go(idx("role"), 1);

@@ -613,50 +613,68 @@ export async function loadReferralLeaderboard(
   }
 }
 
-/** Record signup against stored invite code (call after successful auth). */
-export async function attachReferralOnSignup(userId: string): Promise<void> {
-  if (!supabase || !userId) return;
+export type ReferralClaimReason =
+  | "attributed"
+  | "already_attributed"
+  | "self_referral"
+  | "unknown_code"
+  | "missing_code"
+  | "not_authenticated"
+  | "no_change"
+  | "activated"
+  | "forbidden"
+  | "unavailable";
+
+/**
+ * Record signup against the stored invite code (call after successful auth).
+ *
+ * This used to insert into referral_invites directly with
+ * referrer_id = <the code owner>, which RLS rejects every single time: the
+ * insert policy is `with check (referrer_id = auth.uid())` and at signup
+ * auth.uid() is the INVITEE, not the referrer. The error was swallowed by the
+ * catch below, so the call looked like it worked — production had 0 rows in
+ * referral_invites and referral_earnings despite this shipping long ago.
+ *
+ * Attribution is inherently a cross-user write, which row-ownership policies
+ * can't express, so it now goes through the claim_referral SECURITY DEFINER
+ * function (migration 0079). That function owns validation, self-referral
+ * rejection, the pending-invite match, the payout amounts and idempotency.
+ */
+export async function attachReferralOnSignup(
+  userId: string,
+): Promise<ReferralClaimReason> {
+  if (!supabase || !userId) return "unavailable";
   const code = peekRefCode();
-  if (!code) return;
+  if (!code) return "missing_code";
 
   try {
-    const { data: ref } = await supabase
-      .from("referral_codes")
-      .select("user_id, code")
-      .eq("code", code)
-      .maybeSingle();
-    if (!ref) return;
-    const referrerId = s((ref as Row).user_id);
-    if (!referrerId || referrerId === userId) return;
-
-    const settings = await getReferralSettings();
-    const { data: invite, error } = await supabase
-      .from("referral_invites")
-      .insert({
-        referrer_id: referrerId,
-        code,
-        invitee_id: userId,
-        status: "signed_up",
-        signed_up_at: new Date().toISOString(),
-        reward_inr: settings.perSignupInr,
-        gift_label: settings.defaultGiftLabel,
-      })
-      .select("id")
-      .maybeSingle();
-    if (error || !invite) return;
-
-    await supabase.from("referral_earnings").insert({
-      user_id: referrerId,
-      invite_id: s((invite as Row).id),
-      kind: "signup",
-      amount_inr: settings.perSignupInr,
-      gift_label: settings.inviteeBonusLabel,
-      description: `Signup reward for invite ${code}`,
-      status: "pending",
-    });
-    clearRefCode();
+    const { data, error } = await supabase.rpc("claim_referral", { p_code: code });
+    if (error) return "unavailable";
+    const reason = s((data as Row | null)?.reason) as ReferralClaimReason;
+    // Clear only once it is recorded (or was already), so a transient failure
+    // leaves the code in place for the next attempt.
+    if (reason === "attributed" || reason === "already_attributed") clearRefCode();
+    // A code that will never resolve should not be retried forever either.
+    if (reason === "unknown_code" || reason === "self_referral") clearRefCode();
+    return reason || "unavailable";
   } catch {
-    /* offline / schema */
+    return "unavailable";
+  }
+}
+
+/**
+ * Second half of the reward — the invitee did something real (activated a
+ * business profile). Safe to call unconditionally: it no-ops when the caller was
+ * never referred, or was already credited.
+ */
+export async function markReferralActivated(): Promise<ReferralClaimReason> {
+  if (!supabase) return "unavailable";
+  try {
+    const { data, error } = await supabase.rpc("mark_referral_activated");
+    if (error) return "unavailable";
+    return (s((data as Row | null)?.reason) as ReferralClaimReason) || "unavailable";
+  } catch {
+    return "unavailable";
   }
 }
 

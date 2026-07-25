@@ -551,3 +551,69 @@ export async function resolveInviteCode(code: string): Promise<{
     return generic;
   }
 }
+
+/* --------------------------- attribution --------------------------- */
+
+export type ReferralClaimReason =
+  | "attributed"
+  | "already_attributed"
+  | "self_referral"
+  | "unknown_code"
+  | "missing_code"
+  | "not_authenticated"
+  | "no_change"
+  | "activated"
+  | "forbidden"
+  | "unavailable";
+
+/**
+ * Credit the referrer for this signup, using the code parked by the /i/<code>
+ * landing (or a ?ref= on the signup route).
+ *
+ * Goes through the claim_referral SECURITY DEFINER function rather than writing
+ * referral_invites directly: attribution is a cross-user write (the new user
+ * credits somebody else), and the table's insert policy is
+ * `with check (referrer_id = auth.uid())`, so a direct client insert is rejected
+ * every time. Web had been attempting exactly that and silently failing — see
+ * migration 0079.
+ *
+ * Safe to call on every completed signup; the function is idempotent.
+ */
+export async function claimReferral(): Promise<ReferralClaimReason> {
+  if (!supabase) return "unavailable";
+  const code = peekRefCode();
+  if (!code) return "missing_code";
+  try {
+    const { data, error } = await supabase.rpc("claim_referral", { p_code: code });
+    if (error) return "unavailable";
+    const reason = s((data as Row | null)?.reason) as ReferralClaimReason;
+    // Keep the code only while a retry could still succeed.
+    if (
+      reason === "attributed" ||
+      reason === "already_attributed" ||
+      reason === "unknown_code" ||
+      reason === "self_referral"
+    ) {
+      clearRefCode();
+    }
+    return reason || "unavailable";
+  } catch {
+    return "unavailable";
+  }
+}
+
+/**
+ * The activation half of the reward (perActivatedInr), triggered when the invitee
+ * does something real — creating a business profile. No-ops when this user was
+ * never referred or was already credited.
+ */
+export async function markReferralActivated(): Promise<ReferralClaimReason> {
+  if (!supabase) return "unavailable";
+  try {
+    const { data, error } = await supabase.rpc("mark_referral_activated");
+    if (error) return "unavailable";
+    return (s((data as Row | null)?.reason) as ReferralClaimReason) || "unavailable";
+  } catch {
+    return "unavailable";
+  }
+}
