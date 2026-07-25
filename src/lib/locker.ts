@@ -168,9 +168,6 @@ export async function listLockerFolders(businessId: string): Promise<string[]> {
   return [...set].sort((a, b) => a.localeCompare(b));
 }
 
-function safeName(name: string): string {
-  return name.replace(/[^\w.\-() ]+/g, "_").slice(0, 120) || "file";
-}
 
 export async function uploadLockerFile(
   businessId: string,
@@ -183,12 +180,11 @@ export async function uploadLockerFile(
   const uid = auth.user?.id;
   if (!uid) return { ok: false, error: "Sign in first" };
 
-  // Try the private R2 gateway first. It returns a raw object key which we
-  // store prefixed with `r2:` so reads/deletes know to route through the
-  // gateway's authorized sign-get. If private R2 isn't configured (or errors),
-  // the gateway responds with `fallback` and we use the Supabase locker bucket.
+  // R2-only: upload to the private R2 bucket through the gateway. It returns a
+  // raw object key which we store prefixed with `r2:` so reads/deletes route
+  // through the gateway's authorized sign-get. No Supabase `locker` bucket
+  // fallback — if private R2 isn't configured or the upload fails, we error out.
   let storedPath: string | null = null;
-  let r2Key: string | null = null;
   try {
     const fd = new FormData();
     fd.append("file", file);
@@ -197,24 +193,11 @@ export async function uploadLockerFile(
     fd.append("visibility", "private");
     fd.append("scope", businessId); // business-scoped, not per-user
     const { data, error } = await sb.functions.invoke<{ key?: string; error?: string }>("storage", { body: fd });
-    if (!error && data?.key) {
-      r2Key = data.key;
-      storedPath = `r2:${data.key}`;
-    }
-  } catch {
-    /* fall through to the Supabase locker bucket */
-  }
-
-  // Fallback: direct to the private Supabase `locker` bucket.
-  // Path must start with the business id — the storage policies key off it.
-  if (!storedPath) {
-    const key = `${businessId}/${crypto.randomUUID()}-${safeName(file.name)}`;
-    const up = await sb.storage.from(LOCKER_BUCKET).upload(key, file, {
-      contentType: file.type || "application/octet-stream",
-      upsert: false,
-    });
-    if (up.error) return { ok: false, error: up.error.message };
-    storedPath = key;
+    if (error) return { ok: false, error: error.message || "Upload failed" };
+    if (data?.key) storedPath = `r2:${data.key}`;
+    else return { ok: false, error: data?.error || "Private storage is not configured" };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Upload failed" };
   }
 
   const { error } = await sb.from("locker_files").insert({
@@ -228,11 +211,7 @@ export async function uploadLockerFile(
   });
   if (error) {
     // Don't leave an orphaned object behind if the metadata row is rejected.
-    if (r2Key) {
-      await sb.functions.invoke("storage", { body: { action: "delete-private", path: storedPath } });
-    } else {
-      await sb.storage.from(LOCKER_BUCKET).remove([storedPath]);
-    }
+    await sb.functions.invoke("storage", { body: { action: "delete-private", path: storedPath } });
     return { ok: false, error: error.message };
   }
   return { ok: true };

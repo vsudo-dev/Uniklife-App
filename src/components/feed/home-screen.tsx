@@ -10,7 +10,6 @@ import { Composer } from "@/components/feed/composer";
 import { FeedFlipRail } from "@/components/feed/feed-flip-rail";
 import { PersonalizedRails } from "@/components/feed/personalized-rails";
 import { PostCard } from "@/components/feed/post-card";
-import { Stories } from "@/components/feed/stories";
 import { SiteBanner } from "@/components/cms/site-banner";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentTabs } from "@/components/ui/tabs";
@@ -49,6 +48,12 @@ export function HomeScreen() {
   const [tab, setTab] = useState<TabId>("foryou");
   const [showPersonalize, setShowPersonalize] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Re-rolled on mount (page re-enter / reload) and on tab change so For You /
+  // Trending gently re-shuffle — same formula, fresh arrangement each visit.
+  const [shuffleSeed, setShuffleSeed] = useState(() => Math.floor(Math.random() * 1e9));
+  useEffect(() => {
+    setShuffleSeed(Math.floor(Math.random() * 1e9));
+  }, [tab]);
 
   useEffect(() => {
     if (!authUser?.id) {
@@ -94,12 +99,12 @@ export function HomeScreen() {
       .toLowerCase()
       .split(/[^a-z0-9]+/)
       .filter((w) => w.length > 3);
-    return rankForYou(posts, { connectedNames: connected, keywords });
-  }, [posts, connected, profile.company, profile.role, profile.city, profile.headline]);
+    return rankForYou(posts, { connectedNames: connected, keywords, seed: shuffleSeed });
+  }, [posts, connected, shuffleSeed, profile.company, profile.role, profile.city, profile.headline]);
 
   let shown = tab === "foryou" ? forYou : posts;
   if (tab === "following") shown = posts.filter((p) => connected.has(p.author.name));
-  else if (tab === "trending") shown = rankTrending(posts);
+  else if (tab === "trending") shown = rankTrending(posts, shuffleSeed);
   else if (tab === "saved") shown = posts.filter((p) => p.saved);
 
   const savedCount = posts.filter((p) => p.saved).length;
@@ -193,7 +198,6 @@ export function HomeScreen() {
           </div>
         </div>
       ) : null}
-      <Stories />
       <PersonalizedRails forceShow={justOnboarded} />
       <SiteBanner />
       <FeedFlipRail />

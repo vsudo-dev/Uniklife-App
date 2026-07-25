@@ -192,7 +192,7 @@ export async function deleteCmsDocument(id: string): Promise<{ error: string | n
   return { error: error?.message ?? null };
 }
 
-/** Upload a CMS/cover image via storage gateway or Supabase Storage. */
+/** Upload a CMS/cover image via the storage gateway (Cloudflare R2 only). */
 export async function uploadCmsImage(file: File): Promise<{ url: string | null; error: string | null }> {
   if (!supabase) return { url: null, error: "Supabase is not configured" };
   if (!file.type.startsWith("image/")) return { url: null, error: "Choose an image file" };
@@ -200,27 +200,20 @@ export async function uploadCmsImage(file: File): Promise<{ url: string | null; 
   const out = await maybeCompressImage(file);
   if (out.size > 4 * 1024 * 1024) return { url: null, error: "Keep images under 4 MB" };
 
+  // R2-only: upload through the storage gateway (→ Cloudflare R2). No direct
+  // Supabase Storage fallback — surface the error so the caller can retry.
   try {
     const fd = new FormData();
     fd.append("file", out);
     fd.append("kind", "image");
     fd.append("service", "cms");
     const { data, error } = await supabase.functions.invoke("storage", { body: fd });
-    if (!error && data?.url) return { url: String(data.url), error: null };
-  } catch {
-    /* fall through */
+    if (error) return { url: null, error: error.message || "Upload failed" };
+    if (data?.url) return { url: String(data.url), error: null };
+    return { url: null, error: (data as { error?: string })?.error || "Upload failed" };
+  } catch (e) {
+    return { url: null, error: e instanceof Error ? e.message : "Upload failed" };
   }
-
-  const ext = out.type === "image/webp" ? "webp" : (file.name.split(".").pop() || "jpg").toLowerCase().slice(0, 5);
-  const path = `cms/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await supabase.storage.from("post-media").upload(path, out, {
-    cacheControl: "3600",
-    upsert: false,
-    contentType: out.type || "image/jpeg",
-  });
-  if (error) return { url: null, error: error.message };
-  const { data } = supabase.storage.from("post-media").getPublicUrl(path);
-  return { url: data.publicUrl, error: null };
 }
 
 /**

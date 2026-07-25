@@ -67,7 +67,6 @@ import {
   revokeComp,
   toast,
   toggleCoupon,
-  setDemoData,
   updatePlanPrice,
   useStore,
 } from "@/lib/store";
@@ -1177,15 +1176,8 @@ function Notifications() {
 
 function Flags() {
   const [flags, setFlags] = useState(FEATURE_FLAGS);
-  const demoData = useStore((s) => s.demoData);
-
-  useEffect(() => {
-    // Platform is real-only — never leave demo mode on.
-    if (demoData) {
-      setDemoData(false);
-      void refetchNow();
-    }
-  }, [demoData]);
+  // The demo-data toggle and its force-reset effect are gone — there is no mock
+  // content left to merge, so there is nothing to guard against.
 
   function toggle(key: string) {
     setFlags((list) => list.map((f) => (f.key === key ? { ...f, enabled: !f.enabled } : f)));

@@ -22,7 +22,31 @@ export type ForYouContext = {
   connectedNames?: Set<string>;
   /** Lowercased interest keywords (industry, city…) for soft relevance. */
   keywords?: string[];
+  /**
+   * Changes each refresh / re-enter. Applies a small, deterministic-per-seed
+   * jitter so the SAME formula produces a slightly different order every time —
+   * posts shuffle up/down a little so the feed never feels frozen. Same seed →
+   * same order (stable while scrolling); new seed → gentle reshuffle.
+   */
+  seed?: number;
 };
+
+/** How far a post may drift from its formula rank (For You additive score). */
+const FORYOU_JITTER = 1.8;
+
+function hashStr(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+/** Deterministic 0..1 from (seed, id) — a post keeps its jitter for a given seed. */
+function seededRand(seed: number, id: string): number {
+  let x = (hashStr(id) ^ Math.imul(seed >>> 0 || 1, 2654435761)) >>> 0;
+  x = Math.imul(x ^ (x >>> 15), x | 1);
+  x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+  return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+}
 
 /** Comments and shares signal more intent than a like — weight them higher. */
 function commentsCount(p: FeedPost): number {
@@ -46,13 +70,15 @@ function relevance(p: FeedPost, keys: string[]): number {
 export function rankForYou(posts: FeedPost[], ctx: ForYouContext = {}): FeedPost[] {
   const conns = ctx.connectedNames;
   const keys = ctx.keywords ?? [];
+  const seed = ctx.seed ?? 0;
   const scored = posts.map((p, i) => {
     const engagement = Math.log2(1 + engagementWeight(p)) * 1.4;
     const recency = Math.exp(-i / 14) * 5;
     const affinity = conns && p.author?.name && conns.has(p.author.name) ? 4 : 0;
     const rel = relevance(p, keys) * 1.2;
     const trust = (p.author?.verified ? 1 : 0) + Math.min(2, (p.author?.trust || 0) / 50);
-    return { p, i, score: engagement + recency + affinity + rel + trust };
+    const jitter = (seededRand(seed, p.id || String(i)) - 0.5) * FORYOU_JITTER;
+    return { p, i, score: engagement + recency + affinity + rel + trust + jitter };
   });
   scored.sort((a, b) => b.score - a.score || a.i - b.i);
   return diversifyByAuthor(scored.map((x) => x.p));
@@ -63,10 +89,16 @@ export function rankForYou(posts: FeedPost[], ctx: ForYouContext = {}): FeedPost
  * posts rise regardless of who you follow, but stale ones fade. No affinity or
  * relevance, so it never matches For You.
  */
-export function rankTrending(posts: FeedPost[]): FeedPost[] {
+export function rankTrending(posts: FeedPost[], seed = 0): FeedPost[] {
   return posts
-    .map((p, i) => ({ p, i, heat: engagementWeight(p) * Math.exp(-i / 40) }))
-    .sort((a, b) => b.heat - a.heat || a.i - b.i)
+    .map((p, i) => {
+      const heat = engagementWeight(p) * Math.exp(-i / 40);
+      const r = seededRand(seed, p.id || String(i));
+      // ±20% wobble keeps hot posts on top but swaps near-neighbours; the tiny
+      // additive term randomises otherwise-tied (zero-engagement) posts.
+      return { p, i, key: heat * (0.8 + r * 0.4) + r * 0.01 };
+    })
+    .sort((a, b) => b.key - a.key || a.i - b.i)
     .map((x) => x.p);
 }
 

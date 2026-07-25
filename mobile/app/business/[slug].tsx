@@ -27,11 +27,13 @@ import {
   fetchBusinessByKey,
   fetchProductsForBusiness,
   hasCoords,
+  fetchBusinessTeam,
   isOpenNow,
   relativeUpdated,
   todayHoursLabel,
   type DayKey,
   type DirectoryBusiness,
+  type BusinessTeamMember,
   type DirectoryProduct,
 } from "@/lib/businesses";
 import { productPath } from "@/lib/marketplace";
@@ -77,28 +79,6 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "team", label: "Team" },
   { id: "certificates", label: "Certificates" },
   { id: "contact", label: "Contact" },
-];
-
-const SERVICES = [
-  { name: "Standard supply", price: "From ₹—", desc: "Catalogue orders with GST invoicing and tracked dispatch." },
-  { name: "Bulk & wholesale", price: "Volume pricing", desc: "Tiered pricing for large quantities and repeat contracts." },
-  { name: "Custom / OEM", price: "On quote", desc: "Made-to-spec production with samples and lab reports." },
-];
-
-const TEAM = [
-  { name: "Rahul Nair", role: "Founder & CEO" },
-  { name: "Anita Rao", role: "Head of Sales" },
-  { name: "Imran Shaikh", role: "Operations Lead" },
-  { name: "Deepa Menon", role: "Quality Manager" },
-];
-
-const GALLERY = [
-  { id: "g1", label: "Factory floor", kind: "image" as const },
-  { id: "g2", label: "Product line", kind: "image" as const },
-  { id: "g3", label: "Quality lab", kind: "image" as const },
-  { id: "g4", label: "Packaging", kind: "image" as const },
-  { id: "g5", label: "Walkthrough", kind: "video" as const },
-  { id: "g6", label: "Catalogue PDF", kind: "doc" as const },
 ];
 
 export default function BusinessProfileScreen() {
@@ -424,10 +404,14 @@ export default function BusinessProfileScreen() {
               onEnquire={setEnquiryProduct}
             />
           )}
-          {tab === "services" && <ServicesTab />}
-          {tab === "gallery" && <GalleryTab />}
+          {tab === "services" && (
+            <ServicesTab products={products} onOpenProducts={() => setTab("products")} />
+          )}
+          {tab === "gallery" && (
+            <GalleryTab business={business} products={products} onOpenProduct={openProduct} />
+          )}
           {tab === "reviews" && <ReviewsTab business={business} />}
-          {tab === "team" && <TeamTab />}
+          {tab === "team" && <TeamTab businessId={business.id} />}
           {tab === "certificates" && <CertificatesTab badges={badges} />}
           {tab === "contact" && (
             <ContactTab business={business} myId={myId ?? null} onOpen={(u) => void openUrl(u)} />
@@ -675,49 +659,106 @@ function ProductsTab({
   );
 }
 
-function ServicesTab() {
+/**
+ * Services. There is no services table — the three entries here previously
+ * ("Standard supply", "Bulk & wholesale", "Custom / OEM") were the same invented
+ * offering on every business, with a Request-quote button that only toasted.
+ * Until businesses can publish services, point buyers at the real catalogue.
+ */
+function ServicesTab({
+  products,
+  onOpenProducts,
+}: {
+  products: DirectoryProduct[];
+  onOpenProducts: () => void;
+}) {
   const { colors } = useTheme();
   const s = useStyles();
 
   return (
     <View style={s.panel}>
-      {SERVICES.map((svc) => (
-        <View key={svc.name} style={s.svcCard}>
-          <Text style={s.prodTitle}>{svc.name}</Text>
-          <Text style={s.prodPrice}>{svc.price}</Text>
-          <Text style={s.body}>{svc.desc}</Text>
+      <View style={s.emptyPanel}>
+        <Ionicons name="briefcase-outline" size={30} color={colors.muted3} />
+        <Text style={s.emptyPanelTitle}>No services listed</Text>
+        <Text style={s.emptyPanelBody}>
+          {products.length > 0
+            ? "This business hasn’t published services yet. Its catalogue is on the Products tab."
+            : "This business hasn’t published services or products yet."}
+        </Text>
+        {products.length > 0 ? (
           <Touchable
-            onPress={() => toastSuccess("Quote", "Request sent")}
-            style={[s.btn, s.btnMarket, { alignSelf: "flex-start", marginTop: 10 }]}
+            onPress={onOpenProducts}
+            style={[s.btn, s.btnPrimary, { marginTop: 12 }]}
+            scaleTo={0.96}
+            haptics="medium"
+            accessibilityLabel="View products"
           >
-            <Text style={s.btnMarketText}>Request quote</Text>
+            <Text style={s.btnPrimaryText}>View {products.length} products</Text>
           </Touchable>
-        </View>
-      ))}
+        ) : null}
+      </View>
     </View>
   );
 }
 
-function GalleryTab() {
+/**
+ * Gallery — real product photography for this business.
+ *
+ * The previous version listed six invented placeholders ("Factory floor",
+ * "Quality lab", "Walkthrough") that opened a toast rather than any media. There
+ * is no business-gallery table, so this shows the actual product images the
+ * business has uploaded and links each one to its product.
+ */
+function GalleryTab({
+  business,
+  products,
+  onOpenProduct,
+}: {
+  business: DirectoryBusiness;
+  products: DirectoryProduct[];
+  onOpenProduct: (p: DirectoryProduct) => void;
+}) {
   const { colors } = useTheme();
   const s = useStyles();
 
+  const shots = products.filter((p) => !!p.imageUrl);
+  const cover = business.coverUrl;
+
+  if (!cover && shots.length === 0) {
+    return (
+      <View style={s.panel}>
+        <View style={s.emptyPanel}>
+          <Ionicons name="images-outline" size={30} color={colors.muted3} />
+          <Text style={s.emptyPanelTitle}>No photos yet</Text>
+          <Text style={s.emptyPanelBody}>
+            Product photos and the business cover appear here once uploaded.
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={[s.panel, s.galleryGrid]}>
-      {GALLERY.map((g) => (
+      {cover ? (
+        <View style={s.galleryItem}>
+          <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} contentFit="cover" />
+        </View>
+      ) : null}
+      {shots.map((p) => (
         <Touchable
-          key={g.id}
+          key={p.id}
           style={s.galleryItem}
-          onPress={() => toastInfo(g.label, "Media viewer")}
+          onPress={() => onOpenProduct(p)}
+          scaleTo={0.96}
+          accessibilityLabel={p.title}
         >
-          <Ionicons
-            name={
-              g.kind === "video" ? "play-circle" : g.kind === "doc" ? "document-text" : "image"
-            }
-            size={28}
-            color={colors.blue}
-          />
-          <Text style={s.galleryLabel}>{g.label}</Text>
+          <Image source={{ uri: p.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+          <View style={s.galleryCaption}>
+            <Text style={s.galleryLabel} numberOfLines={1}>
+              {p.title}
+            </Text>
+          </View>
         </Touchable>
       ))}
     </View>
@@ -769,18 +810,49 @@ function ReviewsTab({ business }: { business: DirectoryBusiness }) {
   );
 }
 
-function TeamTab() {
+/**
+ * Team — real rows from `business_team`.
+ *
+ * This previously rendered four invented employees (a "Founder & CEO", "Head of
+ * Sales" and so on) on EVERY business profile, so real companies appeared to
+ * name staff who do not exist.
+ */
+function TeamTab({ businessId }: { businessId: string }) {
   const { colors } = useTheme();
   const s = useStyles();
+  const [team, setTeam] = useState<BusinessTeamMember[] | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    setTeam(null);
+    void fetchBusinessTeam(businessId).then((rows) => {
+      if (live) setTeam(rows);
+    });
+    return () => {
+      live = false;
+    };
+  }, [businessId]);
+
+  if (team === null) {
+    return (
+      <View style={[s.panel, s.center, { paddingVertical: 28 }]}>
+        <ActivityIndicator color={colors.blue} />
+      </View>
+    );
+  }
+
+  if (team.length === 0) {
+    return <Empty title="No team listed" copy="Team members appear here once the business adds them." />;
+  }
 
   return (
     <View style={s.panel}>
-      {TEAM.map((m) => (
-        <View key={m.name} style={s.teamRow}>
-          <Avatar name={m.name} size={44} />
+      {team.map((m) => (
+        <View key={m.id} style={s.teamRow}>
+          <Avatar name={m.name} uri={m.avatarUrl} size={44} />
           <View>
             <Text style={s.prodTitle}>{m.name}</Text>
-            <Text style={s.cardMeta}>{m.role}</Text>
+            {m.role ? <Text style={s.cardMeta}>{m.role}</Text> : null}
           </View>
         </View>
       ))}
@@ -1067,6 +1139,30 @@ function Empty({ title, copy }: { title: string; copy: string }) {
 const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   center: { alignItems: "center", justifyContent: "center" },
+
+  /* Empty states for tabs with no published content */
+  emptyPanel: {
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 26,
+    paddingHorizontal: 20,
+  },
+  emptyPanelTitle: { color: colors.text, fontSize: 14.5, fontWeight: "800" },
+  emptyPanelBody: {
+    color: colors.muted,
+    fontSize: 12.5,
+    lineHeight: 18,
+    textAlign: "center",
+  },
+  galleryCaption: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    backgroundColor: "rgba(0,0,0,0.45)",
+  },
 
   /* Opening hours */
   hoursHead: {

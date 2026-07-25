@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   Archive,
@@ -24,43 +24,59 @@ import {
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/tabs";
-import { me, people, type Community } from "@/lib/mock";
+import type { Community } from "@/lib/mock";
+import { listCommunityMembers, type CommunityMemberRow } from "@/lib/community-ops";
+import { listEnrichedAudit, type EnrichedAudit } from "@/lib/platform-staff-ops";
+import {
+  fetchModerationReports,
+  updateReportStatus,
+  type ModerationReport,
+  type ReportStatus,
+} from "@/lib/moderation";
 import { toast } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { Donut, Kpi, Panel, Pill, Table, type Tone } from "./widgets";
 import type { CommunityStatus, CommunityType } from "./data";
 
-function seed(s: string): number {
-  let n = 0;
-  for (const c of s) n = (n * 31 + c.charCodeAt(0)) >>> 0;
-  return n;
-}
-
 const TYPE_TONE: Record<CommunityType, Tone> = { Official: "brand", "City Group": "info", User: "muted", Company: "ai", Event: "warning" };
 
 export function communityMeta(c: Community): { type: CommunityType; status: CommunityStatus; health: number } {
   const type: CommunityType = c.type === "Location" ? "City Group" : c.type === "Association" || c.type === "Mentorship" ? "Official" : "User";
-  const health = c.trust ?? 75 + (seed(c.name) % 22);
+  // Health was derived from a hash of the community NAME when no trust score
+  // existed — a stable-looking number with no relationship to the community.
+  // 0 now means "not scored" and the UI reads it as such.
+  const health = c.trust ?? 0;
   return { type, status: "Approved", health };
 }
 
-const ROSTER: { p: (typeof people)[keyof typeof people] | typeof me; role: string }[] = [
-  { p: people.priya, role: "Owner" },
-  { p: people.arjun, role: "Moderator" },
-  { p: people.ananya, role: "Mentor" },
-  { p: people.sandeep, role: "Expert" },
-  { p: me, role: "Member" },
-  { p: people.neha, role: "Member" },
-];
+const LEAD_ROLES = new Set(["owner", "admin", "moderator", "mentor", "expert"]);
+
+function roleTitle(role: string): string {
+  if (!role) return "Member";
+  return role.charAt(0).toUpperCase() + role.slice(1).replace(/_/g, " ");
+}
+
+/** Real roster for this community, loaded once per community id. */
+function useCommunityRoster(communityId: string) {
+  const [rows, setRows] = useState<CommunityMemberRow[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    setRows(null);
+    void listCommunityMembers(communityId).then((r) => {
+      if (live) setRows(r);
+    });
+    return () => {
+      live = false;
+    };
+  }, [communityId]);
+  return rows;
+}
 
 export function CommunityDetail({ community, onBack }: { community: Community; onBack: () => void }) {
   const { type, health } = communityMeta(community);
+  const roster = useCommunityRoster(community.id);
+  const leaders = (roster ?? []).filter((m) => LEAD_ROLES.has(m.role.toLowerCase()));
   const [status, setStatus] = useState<CommunityStatus>(communityMeta(community).status);
-  const [reports, setReports] = useState([
-    { id: "r1", kind: "Post", subject: "“Guaranteed 3× returns in 30 days…”", reason: "Spam / scam", by: "AI filter" },
-    { id: "r2", kind: "Member", subject: "Deepak Rao", reason: "Harassment in comments", by: "3 members" },
-    { id: "r3", kind: "Product", subject: "Counterfeit branded goods", reason: "Counterfeit", by: "AI filter" },
-  ]);
   const healthTone: Tone = health >= 85 ? "success" : health >= 70 ? "info" : "warning";
 
   const ACTIONS: { label: string; icon: LucideIcon; on: () => void }[] = [
@@ -123,14 +139,21 @@ export function CommunityDetail({ community, onBack }: { community: Community; o
                   <Panel title="Community health" sub="AI-weighted score">
                     <div className="flex flex-col items-center gap-2 py-1">
                       <Donut value={health} tone={healthTone} label="/ 100" />
-                      <p className="text-[12px] font-semibold text-ink-2">{health >= 85 ? "Excellent community" : health >= 70 ? "Healthy" : "Needs attention"}</p>
+                      <p className="text-[12px] font-semibold text-ink-2">{health === 0 ? "Not scored yet" : health >= 85 ? "Excellent community" : health >= 70 ? "Healthy" : "Needs attention"}</p>
                     </div>
                   </Panel>
+                  {/*
+                    Active(7d), GMV and open-report counts were hardcoded
+                    ("1.2k", "₹42L"). There is no aggregate behind them, and an
+                    invented number in an admin console is worse than a blank —
+                    staff read these as measurements. Shown as em dashes until a
+                    real aggregate exists.
+                  */}
                   <div className="grid grid-cols-2 gap-3 lg:col-span-2">
                     <Kpi label="Members" value={community.members} icon={Users} tone="brand" />
-                    <Kpi label="Active (7d)" value="1.2k" icon={TrendingUp} tone="success" />
-                    <Kpi label="Marketplace GMV" value="₹42L" icon={Store} tone="warning" />
-                    <Kpi label="Open reports" value={`${reports.length}`} icon={Flag} tone="danger" />
+                    <Kpi label="Active (7d)" value="—" icon={TrendingUp} tone="success" />
+                    <Kpi label="Marketplace GMV" value="—" icon={Store} tone="warning" />
+                    <Kpi label="Open reports" value="—" icon={Flag} tone="danger" />
                   </div>
                 </div>
                 <Panel title="AI summary">
@@ -141,22 +164,37 @@ export function CommunityDetail({ community, onBack }: { community: Community; o
                   </p>
                 </Panel>
                 <Panel title="Leadership">
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {ROSTER.filter((m) => m.role !== "Member").map((m) => (
-                      <div key={m.p.name} className="flex items-center gap-2.5 rounded-xl bg-card-2 p-2.5">
-                        <Avatar name={m.p.name} size={34} />
-                        <div className="min-w-0 flex-1"><p className="truncate text-[13px] font-bold">{m.p.name}</p><p className="truncate text-[11px] text-ink-3">{m.p.company}</p></div>
-                        {m.role === "Owner" ? <span className="pill bg-gold/10 font-semibold text-gold">Owner</span> : <Pill tone="muted">{m.role}</Pill>}
-                      </div>
-                    ))}
-                  </div>
+                  {roster === null ? (
+                    <p className="text-[12px] text-ink-3">Loading roster…</p>
+                  ) : leaders.length === 0 ? (
+                    <p className="text-[12px] text-ink-3">
+                      No owners or moderators recorded for this community yet.
+                    </p>
+                  ) : (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {leaders.map((m) => (
+                        <div key={m.userId} className="flex items-center gap-2.5 rounded-xl bg-card-2 p-2.5">
+                          <Avatar name={m.name} src={m.avatarUrl} size={34} />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-[13px] font-bold">{m.name}</p>
+                            <p className="truncate text-[11px] text-ink-3">{m.company || m.city || "—"}</p>
+                          </div>
+                          {m.role === "owner" ? (
+                            <span className="pill bg-gold/10 font-semibold text-gold">Owner</span>
+                          ) : (
+                            <Pill tone="muted">{roleTitle(m.role)}</Pill>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </Panel>
               </div>
             ),
           },
-          { id: "members", label: "Members", content: <MembersTab /> },
-          { id: "reports", label: "Reports", content: <ReportsTab reports={reports} setReports={setReports} /> },
-          { id: "audit", label: "Audit", content: <AuditTab name={community.name} /> },
+          { id: "members", label: "Members", content: <MembersTab roster={roster} /> },
+          { id: "reports", label: "Reports", content: <ReportsTab communityName={community.name} /> },
+          { id: "audit", label: "Audit", content: <AuditTab communityId={community.id} /> },
           { id: "settings", label: "Settings", content: <SettingsTab /> },
         ]}
       />
@@ -164,24 +202,41 @@ export function CommunityDetail({ community, onBack }: { community: Community; o
   );
 }
 
-function MembersTab() {
+function MembersTab({ roster }: { roster: CommunityMemberRow[] | null }) {
+  if (roster === null) {
+    return <div className="card p-6 text-center text-sm text-ink-3">Loading members…</div>;
+  }
+  if (roster.length === 0) {
+    return (
+      <div className="card p-6 text-center text-sm text-ink-3">
+        No members in this community yet.
+      </div>
+    );
+  }
+  // "Trust" was previously read off the mock Person objects; community_members
+  // carries no trust score, so the column is now the member's badge.
   return (
-    <Table head={["Member", "Role", "Trust", "Actions"]}>
-      {ROSTER.map((m) => (
-        <tr key={m.p.name}>
+    <Table head={["Member", "Role", "Badge", "Actions"]}>
+      {roster.map((m) => (
+        <tr key={m.userId}>
           <td className="px-4 py-2.5">
             <div className="flex items-center gap-2.5">
-              <Avatar name={m.p.name} size={30} />
-              <div className="min-w-0"><p className="truncate font-semibold">{m.p.name}</p><p className="truncate text-[11px] text-ink-3">{m.p.company}</p></div>
+              <Avatar name={m.name} src={m.avatarUrl} size={30} />
+              <div className="min-w-0">
+                <p className="truncate font-semibold">{m.name}</p>
+                <p className="truncate text-[11px] text-ink-3">
+                  {[m.roleLabel, m.company, m.city].filter(Boolean).join(" · ") || "—"}
+                </p>
+              </div>
             </div>
           </td>
-          <td className="px-4 py-2.5"><Pill tone="muted">{m.role}</Pill></td>
-          <td className="px-4 py-2.5 font-semibold">{m.p.trust ?? "—"}</td>
+          <td className="px-4 py-2.5"><Pill tone="muted">{roleTitle(m.role)}</Pill></td>
+          <td className="px-4 py-2.5 font-semibold">{m.badge || "—"}</td>
           <td className="px-4 py-2.5">
             <div className="flex justify-end gap-1.5">
               <button onClick={() => toast("Message opened", "info")} className={btn("soft", "sm")}>Message</button>
-              <button onClick={() => toast(`${m.p.name} promoted to moderator`, "success")} className={btn("soft", "sm")}>Promote</button>
-              <button onClick={() => toast(`${m.p.name} removed`, "danger")} aria-label="Remove" className={btn("soft", "sm")}><Ban className="size-3.5 text-danger" /></button>
+              <button onClick={() => toast(`${m.name} promoted to moderator`, "success")} className={btn("soft", "sm")}>Promote</button>
+              <button onClick={() => toast(`${m.name} removed`, "danger")} aria-label="Remove" className={btn("soft", "sm")}><Ban className="size-3.5 text-danger" /></button>
             </div>
           </td>
         </tr>
@@ -190,50 +245,134 @@ function MembersTab() {
   );
 }
 
-function ReportsTab({ reports, setReports }: { reports: { id: string; kind: string; subject: string; reason: string; by: string }[]; setReports: (fn: (r: { id: string; kind: string; subject: string; reason: string; by: string }[]) => { id: string; kind: string; subject: string; reason: string; by: string }[]) => void }) {
-  function act(id: string, msg: string, tone: "success" | "danger" | "info") {
-    setReports((r) => r.filter((x) => x.id !== id));
+/**
+ * Real open reports from the `reports` table.
+ *
+ * This tab previously rendered three invented reports — including a named
+ * individual accused of harassment — with Dismiss/Remove buttons that only
+ * spliced local state. Moderators could act on fabricated cases and believe the
+ * action had landed, so it now reads real rows and writes real status changes.
+ */
+function ReportsTab({ communityName }: { communityName: string }) {
+  const [reports, setReports] = useState<ModerationReport[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    setReports(null);
+    void fetchModerationReports(100).then((res) => setReports(res.rows));
+  }, []);
+
+  useEffect(load, [load]);
+
+  async function act(id: string, status: ReportStatus, msg: string, tone: "success" | "danger" | "info") {
+    setBusy(id);
+    const res = await updateReportStatus(id, status);
+    setBusy(null);
+    if (res.error) {
+      toast(res.error, "danger");
+      return;
+    }
+    setReports((r) => (r ?? []).filter((x) => x.id !== id));
     toast(msg, tone);
   }
-  if (reports.length === 0) return <div className="card p-6 text-center text-sm text-ink-3">No open reports — this community is clean 🎉</div>;
+
+  if (reports === null) {
+    return <div className="card p-6 text-center text-sm text-ink-3">Loading reports…</div>;
+  }
+  if (reports.length === 0) {
+    return (
+      <div className="card p-6 text-center text-sm text-ink-3">
+        No open reports for {communityName}.
+      </div>
+    );
+  }
   return (
     <div className="space-y-2">
       {reports.map((r) => (
         <div key={r.id} className="card flex flex-wrap items-center gap-3 p-3.5">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-danger/10 text-danger"><Flag className="size-4" /></span>
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-danger/10 text-danger">
+            <Flag className="size-4" />
+          </span>
           <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-2 text-[13px] font-bold">{r.subject} {r.by === "AI filter" && <Pill tone="ai"><Sparkles className="size-3" /> AI</Pill>}</p>
-            <p className="text-[11px] text-ink-3">{r.kind} · {r.reason} · by {r.by}</p>
+            <p className="text-[13px] font-bold">{r.subjectLabel || r.subjectId}</p>
+            <p className="text-[11px] text-ink-3">
+              {r.subjectType} · {r.reason}
+              {r.reporterName ? ` · by ${r.reporterName}` : ""}
+            </p>
           </div>
-          <button onClick={() => act(r.id, "Report dismissed", "info")} className={btn("soft", "sm")}>Dismiss</button>
-          <button onClick={() => act(r.id, "Content removed", "danger")} className={btn("primary", "sm")}>Remove</button>
+          <button
+            disabled={busy === r.id}
+            onClick={() => void act(r.id, "dismissed", "Report dismissed", "info")}
+            className={btn("soft", "sm")}
+          >
+            Dismiss
+          </button>
+          <button
+            disabled={busy === r.id}
+            onClick={() => void act(r.id, "actioned", "Report actioned", "danger")}
+            className={btn("primary", "sm")}
+          >
+            Action
+          </button>
         </div>
       ))}
     </div>
   );
 }
 
-function AuditTab({ name }: { name: string }) {
-  const events = [
-    { t: "Mar 2024", e: `${name} created` },
-    { t: "Mar 2024", e: "Submitted for review" },
-    { t: "Mar 2024", e: "Approved by admin@unikbiz" },
-    { t: "Apr 2024", e: "Moderator added: Arjun Mehta" },
-    { t: "May 2024", e: "Marketplace enabled" },
-    { t: "Jul 2024", e: "Event created: Sourcing meetup" },
-    { t: "2 days ago", e: "Rules updated" },
-    { t: "Today", e: "Announcement posted" },
-  ];
+/**
+ * Real audit trail from `audit_logs`.
+ *
+ * The previous timeline was eight invented events with invented dates —
+ * "Approved by admin@unikbiz", "Moderator added: Arjun Mehta" — under a caption
+ * reading "Every action is logged". An audit view that fabricates history is
+ * worse than one that shows nothing, because it is the record staff trust.
+ */
+function AuditTab({ communityId }: { communityId: string }) {
+  const [events, setEvents] = useState<EnrichedAudit[] | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    setEvents(null);
+    void listEnrichedAudit(100).then((rows) => {
+      if (!live) return;
+      // audit_logs is platform-wide; keep only entries about this community.
+      setEvents(rows.filter((r) => r.subjectId === communityId));
+    });
+    return () => {
+      live = false;
+    };
+  }, [communityId]);
+
+  if (events === null) {
+    return <div className="card p-6 text-center text-sm text-ink-3">Loading audit trail…</div>;
+  }
+  if (events.length === 0) {
+    return (
+      <div className="card p-6 text-center text-sm text-ink-3">
+        No audit entries recorded for this community yet.
+      </div>
+    );
+  }
   return (
-    <Panel title="Audit timeline" sub="Every action is logged">
+    <Panel title="Audit timeline" sub="From audit_logs">
       <div className="space-y-0">
         {events.map((ev, i) => (
-          <div key={i} className="flex gap-3">
+          <div key={ev.id} className="flex gap-3">
             <div className="flex flex-col items-center">
               <span className="size-2.5 shrink-0 rounded-full bg-brand" />
               {i < events.length - 1 && <span className="w-px flex-1 bg-line" />}
             </div>
-            <div className="pb-4"><p className="text-[13px] font-semibold">{ev.e}</p><p className="text-[11px] text-ink-3">{ev.t}</p></div>
+            <div className="pb-4">
+              <p className="text-[13px] font-semibold">
+                {ev.action}
+                {ev.actorName ? ` · ${ev.actorName}` : ""}
+              </p>
+              <p className="text-[11px] text-ink-3">
+                {new Date(ev.createdAt).toLocaleString()}
+                {ev.reason ? ` · ${ev.reason}` : ""}
+              </p>
+            </div>
           </div>
         ))}
       </div>

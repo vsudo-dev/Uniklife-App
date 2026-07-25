@@ -56,6 +56,10 @@ export type MobileFeatures = {
   composer: boolean;
   profileTrustRing: boolean;
   pullToRefresh: boolean;
+  /** Feed "Suppliers for you" recommended-products rail (For You tab). */
+  suppliersRail: boolean;
+  /** Feed "People to know" suggested-people rail (For You tab). */
+  peopleRail: boolean;
 };
 
 export type MobileScreens = Record<MobileTab, boolean>;
@@ -107,6 +111,8 @@ export function defaultMobileConfig(): MobileConfig {
       composer: true,
       profileTrustRing: true,
       pullToRefresh: true,
+      suppliersRail: true,
+      peopleRail: true,
     },
     screens: {
       home: true,

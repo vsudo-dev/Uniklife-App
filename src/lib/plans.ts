@@ -274,7 +274,11 @@ export function recommendPlan(sig: PlanSignals): PlanRecommendation {
 
 export type CompMember = { name: string; email: string; plan: PlanId; months: number; reason: string };
 
-export const SEED_COMPS: CompMember[] = [
-  { name: "Ananya Iyer", email: "ananya@scaleup.studio", plan: "pro", months: 12, reason: "Mentor partner" },
-  { name: "Surat Textile Exporters", email: "admin@surattex.in", plan: "max", months: 6, reason: "Community partner" },
-];
+/**
+ * Complimentary memberships start empty.
+ *
+ * This previously seeded two invented grants (a named "mentor partner" and a
+ * "community partner") straight into the admin console's comps list, where they
+ * read as real awarded memberships.
+ */
+export const SEED_COMPS: CompMember[] = [];

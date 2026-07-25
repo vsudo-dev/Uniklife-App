@@ -2,15 +2,6 @@
 
 import { useCallback, useRef, useSyncExternalStore } from "react";
 import {
-  communities as seedCommunities,
-  conversations as seedConversations,
-  courses as seedCourses,
-  events as seedEvents,
-  people,
-  posts as seedPosts,
-  products as seedProducts,
-  rfqs as seedRfqs,
-  thread as seedThread,
   type Business,
   type ChatMessage,
   type Community,
@@ -228,72 +219,6 @@ export function defaultUserBusiness(): UserBusiness {
   };
 }
 
-function seedDealReviews(): DealReview[] {
-  const now = Date.now();
-  return [
-    {
-      id: "dr1",
-      productId: "pr-own-1",
-      productTitle: "Verified supplier shortlist pack",
-      from: "Sandeep Verma",
-      rating: 5,
-      text: "Fast quotes, GST docs ready, samples arrived on time.",
-      createdAt: now - 86400000 * 12,
-    },
-    {
-      id: "dr2",
-      productId: "pr-own-1",
-      productTitle: "Verified supplier shortlist pack",
-      from: "Priya Sharma",
-      rating: 5,
-      text: "Excellent shortlist quality — saved us a week of vendor hunting.",
-      createdAt: now - 86400000 * 28,
-    },
-    {
-      id: "dr3",
-      productId: "pr-own-2",
-      productTitle: "Packaging vendor match",
-      from: "Kavya Reddy",
-      rating: 4,
-      text: "Good match overall; one option was slightly over budget.",
-      createdAt: now - 86400000 * 40,
-    },
-  ];
-}
-
-/** Seed catalogue items owned by the user so product-count metrics work. */
-function seedOwnProducts(): Product[] {
-  const biz = defaultUserBusiness();
-  return [
-    {
-      id: "pr-own-1",
-      title: "Verified supplier shortlist pack",
-      price: "₹4,999",
-      unit: "/pack",
-      moq: "MOQ 1",
-      seller: biz.name,
-      city: biz.city,
-      rating: 5,
-      response: "—",
-      grad: "from-sky-500/25 to-indigo-500/25",
-      icon: "box",
-    },
-    {
-      id: "pr-own-2",
-      title: "Packaging vendor match",
-      price: "₹2,499",
-      unit: "/match",
-      moq: "MOQ 1",
-      seller: biz.name,
-      city: biz.city,
-      rating: 4,
-      response: "—",
-      grad: "from-amber-500/25 to-orange-600/25",
-      icon: "box",
-    },
-  ];
-}
-
 export function formatResponseLabel(minutes: number | null): string {
   if (minutes == null || !Number.isFinite(minutes)) return "No data yet";
   if (minutes < 1) return "< 1 min";
@@ -478,7 +403,6 @@ export type AppState = {
   autoTranslate: boolean;
   currency: string;
   sidebarCollapsed: boolean;
-  demoData: boolean;
   mobileConfig: MobileConfig;
   /** Home feed flip-card showcase (admin-editable). */
   feedPromo: FeedPromoConfig;
@@ -506,9 +430,8 @@ export type AppState = {
    People lookup (static) — connections are keyed by person name.
 --------------------------------------------------------------------------- */
 
-export const convPerson: Record<string, Person> = Object.fromEntries(
-  seedConversations.map((c) => [c.id, c.person]),
-);
+// Filled at runtime by hydrateMessaging from real conversation rows.
+export const convPerson: Record<string, Person> = {};
 
 /* ---------------------------------------------------------------------------
    Seed
@@ -574,7 +497,6 @@ function buildInitial(): AppState {
     autoTranslate: false,
     currency: "INR",
     sidebarCollapsed: false,
-    demoData: false,
     mobileConfig: defaultMobileConfig(),
     feedPromo: defaultFeedPromo(),
     online: true,
@@ -587,24 +509,6 @@ function buildInitial(): AppState {
     responseSamples: [],
     replyStats: { replied: 0, missed: 0, pending: {} },
     toasts: [],
-  };
-}
-
-function seedMessaging(): Pick<AppState, "conv" | "convOrder" | "threads" | "activeConvId"> {
-  const conv: Record<string, ConvState> = {};
-  const threads: Record<string, ChatMessage[]> = {};
-  seedConversations.forEach((c) => {
-    conv[c.id] = { unread: c.unread ?? 0, last: c.last, time: c.time, online: c.online };
-    threads[c.id] =
-      c.id === "c1"
-        ? seedThread.map((m) => ({ ...m }))
-        : [{ id: uid("m"), from: "them", kind: "text", text: c.last, time: c.time }];
-  });
-  return {
-    conv,
-    convOrder: seedConversations.map((c) => c.id),
-    threads,
-    activeConvId: seedConversations[0]?.id ?? "",
   };
 }
 
@@ -794,7 +698,6 @@ export function hydrate() {
         typeof data.sidebarCollapsed === "boolean" ? data.sidebarCollapsed : base.sidebarCollapsed,
       locale: data.locale ?? base.locale,
       currency: data.currency ?? base.currency,
-      demoData: false,
       planPrices: data.planPrices ?? base.planPrices,
       nativeLang:
         typeof data.nativeLang === "string" &&
@@ -2919,7 +2822,10 @@ export function applyRemote(
     >
   >,
 ) {
-  const merged = withDemo(data); // demo toggle ON → demo content joins real data
+  // Remote snapshot is the only source. The old withDemo() merged mock content
+  // underneath it behind an admin toggle that was hardcoded off and force-reset
+  // by the admin panel; both the toggle and the mock slices are gone.
+  const merged = data;
   set((s) => ({
     ...s,
     // Content slices: remote snapshot replaces local (no stale leftovers)
@@ -3743,62 +3649,6 @@ async function persistProductDeleteRemote(
 }
 
 /* ---------------------------------------------------------------------------
-   Demo data (admin toggle) — OFF: real Supabase data only (default).
-   ON: demo/mock content is shown ALONGSIDE real data (deduped by content key).
---------------------------------------------------------------------------- */
-
-function demoSlices() {
-  const conv: Record<string, ConvState> = {};
-  const threads: Record<string, ChatMessage[]> = {};
-  seedConversations.forEach((c) => {
-    conv[c.id] = { unread: c.unread ?? 0, last: c.last, time: c.time, online: c.online };
-    threads[c.id] =
-      c.id === "c1"
-        ? seedThread.map((m) => ({ ...m }))
-        : [{ id: uid("m"), from: "them", kind: "text", text: c.last, time: c.time }];
-  });
-  return {
-    posts: seedPosts.map(seedFeedPost),
-    products: [...seedProducts],
-    events: [...seedEvents],
-    communities: [...seedCommunities],
-    courses: [...seedCourses],
-    rfqs: [...seedRfqs],
-    suggestions: [people.vikram, people.neha, people.rohan],
-    // Notifications never use mock data — only Supabase rows
-    notifications: [] as AppState["notifications"],
-    conv,
-    convOrder: seedConversations.map((c) => c.id),
-    threads,
-    activeConvId: seedConversations[0].id,
-  };
-}
-
-function unionBy<T>(remote: T[], demo: T[], key: (x: T) => string): T[] {
-  return [...remote, ...demo.filter((d) => !remote.some((r) => key(r) === key(d)))];
-}
-
-/* Merge demo content under real content when the admin toggle is on. */
-function withDemo(
-  data: Parameters<typeof applyRemote>[0],
-): Parameters<typeof applyRemote>[0] {
-  if (!state.demoData) return data;
-  const d = demoSlices();
-  return {
-    ...data,
-    ...(data.posts ? { posts: unionBy(data.posts, d.posts, (p) => p.text.slice(0, 40)) } : {}),
-    ...(data.products ? { products: unionBy(data.products, d.products, (p) => p.title) } : {}),
-    ...(data.events ? { events: unionBy(data.events, d.events, (e) => e.title) } : {}),
-    ...(data.communities ? { communities: unionBy(data.communities, d.communities, (c) => c.name) } : {}),
-    ...(data.courses ? { courses: unionBy(data.courses, d.courses, (c) => c.title) } : {}),
-    ...(data.rfqs ? { rfqs: unionBy(data.rfqs, d.rfqs, (r) => r.title) } : {}),
-    ...(data.suggestions ? { suggestions: unionBy(data.suggestions, d.suggestions, (p) => p.name) } : {}),
-    // Never merge mock notifications — cloud is the only source
-    ...(data.notifications !== undefined ? { notifications: data.notifications } : {}),
-  };
-}
-
-/* ---------------------------------------------------------------------------
    Admin · Mobile app remote config (hybrid CMS)
 --------------------------------------------------------------------------- */
 
@@ -3920,33 +3770,6 @@ export async function publishMobileConfig(): Promise<boolean> {
   return true;
 }
 
-export function setDemoData(on: boolean) {
-  if (on) {
-    // Demo content is intentionally disabled — product must stay real-time only.
-    toast("Demo data is disabled — cloud data only", "info");
-    return;
-  }
-  // Real only: clear any leftover local content; live layer re-fills from Supabase.
-  set((s) => ({
-    ...s,
-    demoData: false,
-    posts: [],
-    products: [],
-    events: [],
-    communities: [],
-    courses: [],
-    rfqs: [],
-    suggestions: [],
-    notifications: [],
-    // Do NOT re-seed mock DMs — hydrateMessaging fills from cloud.
-    conv: {},
-    convOrder: [],
-    threads: {},
-    activeConvId: "",
-  }));
-  void hydrateMessaging();
-  toast("Demo data OFF — real data only", "success");
-}
 export function revokeComp(email: string) {
   set((s) => ({ ...s, comps: s.comps.filter((c) => c.email !== email) }));
   toast("Complimentary access revoked", "info");

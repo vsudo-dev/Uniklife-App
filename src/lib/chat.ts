@@ -344,17 +344,16 @@ export function subscribePeerReadReceipts(
 }
 
 /** Upload a voice blob to storage; returns public URL.
-    Routes through the `storage` gateway (category `messages`) so it lands in
-    R2 when configured; falls back to the post-media bucket if the gateway
-    call fails. */
+    R2-only: routes through the `storage` gateway (category `messages`, → R2).
+    No Supabase-bucket fallback — a gateway failure surfaces an error. */
 export async function uploadChatAudio(
   blob: Blob,
   userId: string,
 ): Promise<{ url?: string; error?: string }> {
   if (!supabase) return { error: "Offline" };
+  void userId;
   const ext = blob.type.includes("mp4") || blob.type.includes("m4a") ? "m4a" : "webm";
 
-  // Gateway first — routes to R2/Bunny/Supabase per admin config.
   try {
     const fd = new FormData();
     fd.append("file", new File([blob], `voice-${Date.now()}.${ext}`, { type: blob.type || "audio/webm" }));
@@ -365,24 +364,9 @@ export async function uploadChatAudio(
       "storage",
       { body: fd },
     );
-    if (!error && data?.url) return { url: data.url };
-  } catch {
-    /* fall through to direct bucket upload */
-  }
-
-  // Fallback: direct to the public post-media bucket.
-  const path = `chat-audio/${userId}/${Date.now()}.${ext}`;
-  try {
-    const bucket = "post-media";
-    const { error } = await supabase.storage
-      .from(bucket)
-      .upload(path, blob, {
-        contentType: blob.type || "audio/webm",
-        upsert: false,
-      });
-    if (error) return { error: error.message };
-    const { data } = supabase.storage.from(bucket).getPublicUrl(path);
-    return { url: data.publicUrl };
+    if (error) return { error: error.message || "Upload failed" };
+    if (data?.url) return { url: data.url };
+    return { error: data?.error || "Upload failed" };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Upload failed" };
   }

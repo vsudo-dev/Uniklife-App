@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  ArrowUpRight,
-  CalendarDays,
-  FileText,
-  Sparkles,
-  Users,
-} from "lucide-react";
+import { ArrowUpRight, Sparkles } from "lucide-react";
 import { PersonCard } from "@/components/people/person-card";
 import { EventCard } from "@/components/events/event-card";
 import { useStore } from "@/lib/store";
@@ -98,31 +92,23 @@ export function RightRail() {
 
         {/* Open RFQs */}
         <RailCard>
-          <RailHeader
-            title="Open RFQs"
-            href="/marketplace"
-            icon={FileText}
-            iconClass="bg-market/10 text-market"
-          />
+          <RailHeader title="Open RFQs" href="/marketplace" />
           {rfqs.length > 0 ? (
-            <ul className="mt-1 divide-y divide-line/70">
+            <ul className="-mx-2 flex flex-col">
               {rfqs.slice(0, 3).map((r) => (
                 <li key={r.id}>
                   <FastLink
                     href="/marketplace"
-                    className="group flex items-start gap-2.5 rounded-xl py-2.5 transition hover:bg-card-2/80 -mx-1.5 px-1.5"
+                    className="group block rounded-xl px-2 py-2 transition hover:bg-card-2/70"
                   >
-                    <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-market/10 text-market">
-                      <FileText className="size-3.5" />
+                    {/* line-clamp needs display:-webkit-box — do NOT add `block`,
+                        which overrides it and lets the full text render. */}
+                    <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-ink group-hover:text-brand">
+                      {r.title}
                     </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-semibold leading-snug group-hover:text-brand">
-                        {r.title}
-                      </span>
-                      <span className="mt-0.5 block text-[11px] text-ink-3">
-                        {r.budget ? `${r.budget} · ` : ""}
-                        {r.quotes} quote{r.quotes === 1 ? "" : "s"} · {r.closes}
-                      </span>
+                    <span className="mt-1 block text-[11.5px] text-ink-3">
+                      {r.budget ? `${r.budget} · ` : ""}
+                      {r.quotes} quote{r.quotes === 1 ? "" : "s"} · {r.closes}
                     </span>
                   </FastLink>
                 </li>
@@ -135,12 +121,7 @@ export function RightRail() {
 
         {/* Events */}
         <RailCard>
-          <RailHeader
-            title="Upcoming events"
-            href="/events"
-            icon={CalendarDays}
-            iconClass="bg-events/10 text-events"
-          />
+          <RailHeader title="Upcoming events" href="/events" />
           {events.length > 0 ? (
             <div className="mt-1 space-y-1">
               {events.slice(0, 2).map((e) => (
@@ -159,12 +140,7 @@ export function RightRail() {
 
         {/* Network */}
         <RailCard>
-          <RailHeader
-            title="People to know"
-            href="/explore"
-            icon={Users}
-            iconClass="bg-brand/10 text-brand"
-          />
+          <RailHeader title="People to know" href="/explore" />
           {suggestions.length > 0 ? (
             <div className="mt-1 space-y-3">
               {suggestions.slice(0, 3).map((p) => (
@@ -215,7 +191,8 @@ function RailCard({
   return (
     <section
       className={cn(
-        "rounded-2xl border border-line/80 bg-card p-3.5 shadow-soft",
+        /* X/Twitter card: generous radius, single hairline border, roomy pad */
+        "rounded-2xl border border-line bg-card p-4 shadow-soft",
         className,
       )}
     >
@@ -224,33 +201,16 @@ function RailCard({
   );
 }
 
-function RailHeader({
-  title,
-  href,
-  icon: Icon,
-  iconClass,
-}: {
-  title: string;
-  href: string;
-  icon: typeof FileText;
-  iconClass: string;
-}) {
+function RailHeader({ title, href }: { title: string; href: string }) {
   return (
-    <div className="mb-1 flex items-center justify-between gap-2">
-      <div className="flex min-w-0 items-center gap-2">
-        <span
-          className={cn(
-            "flex size-7 shrink-0 items-center justify-center rounded-lg",
-            iconClass,
-          )}
-        >
-          <Icon className="size-3.5" />
-        </span>
-        <h2 className="truncate text-[13px] font-bold tracking-tight">{title}</h2>
-      </div>
+    <div className="mb-1.5 flex items-center justify-between gap-2">
+      {/* Big, bold section title — no colored icon chip (X style) */}
+      <h2 className="truncate text-[17px] font-extrabold tracking-tight text-ink">
+        {title}
+      </h2>
       <FastLink
         href={href}
-        className="shrink-0 rounded-lg px-1.5 py-0.5 text-[11px] font-semibold text-brand transition hover:bg-brand/10"
+        className="shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold text-brand transition hover:bg-brand/10"
       >
         See all
       </FastLink>

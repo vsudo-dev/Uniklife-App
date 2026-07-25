@@ -113,15 +113,6 @@ function storageKind(kind: PostMediaItem["kind"]): "image" | "video" | "doc" {
   return "image"; // image + gif
 }
 
-function extOf(file: File, kind: PostMediaItem["kind"]): string {
-  const fromName = file.name.split(".").pop()?.toLowerCase();
-  if (fromName && fromName.length <= 5) return fromName;
-  if (kind === "gif") return "gif";
-  if (kind === "video") return "mp4";
-  if (kind === "doc") return "pdf";
-  return "jpg";
-}
-
 /**
  * Upload drafts to Supabase Storage (`post-media` bucket).
  * Falls back to local blob URLs when Supabase is unavailable (demo / offline).
@@ -149,7 +140,10 @@ export async function uploadPostMediaDrafts(
     // pass through untouched; a failure returns the original file.
     const file = d.kind === "image" ? await maybeCompressImage(d.file) : d.file;
 
-    // 1) Route through the `storage` gateway → R2 / Bunny / Supabase per admin config.
+    // R2-only: route through the `storage` gateway (→ Cloudflare R2). There is NO
+    // direct Supabase Storage fallback — if the gateway fails we keep the local
+    // preview (session-only) so the composer still shows the media, and write
+    // nothing to Supabase.
     try {
       const fd = new FormData();
       fd.append("file", file);
@@ -157,33 +151,15 @@ export async function uploadPostMediaDrafts(
       fd.append("service", "posts");
       const { data, error } = await sb.functions.invoke("storage", { body: fd });
       if (!error && data?.url) {
-        uploaded.push({ id: d.id, kind: d.kind, url: data.url, label: d.name });
+        uploaded.push({ id: d.id, kind: d.kind, url: String(data.url), label: d.name });
         continue;
       }
     } catch {
-      /* gateway not deployed / unreachable — fall back to direct Supabase Storage */
+      /* gateway unreachable — fall through to the local preview below */
     }
 
-    // 2) Fallback: direct Supabase Storage upload.
-    const ext = file === d.file ? extOf(d.file, d.kind) : "webp";
-    const path = `${userId}/${Date.now()}-${d.id}.${ext}`;
-    const { error } = await sb.storage.from("post-media").upload(path, file, {
-      cacheControl: "3600",
-      upsert: false,
-      contentType: file.type || undefined,
-    });
-    if (error) {
-      // Keep local preview so the post still shows something.
-      uploaded.push({ id: d.id, kind: d.kind, url: d.previewUrl, label: d.name });
-      continue;
-    }
-    const { data } = sb.storage.from("post-media").getPublicUrl(path);
-    uploaded.push({
-      id: d.id,
-      kind: d.kind,
-      url: data.publicUrl,
-      label: d.name,
-    });
+    // Keep the local preview so the post still shows something this session.
+    uploaded.push({ id: d.id, kind: d.kind, url: d.previewUrl, label: d.name });
   }
   return uploaded;
 }

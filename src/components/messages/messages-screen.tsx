@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MessageCircle, Sparkles } from "lucide-react";
 import { ConversationList } from "@/components/messages/conversation-list";
 import { ChatThread } from "@/components/messages/chat-thread";
@@ -36,6 +36,22 @@ export function MessagesScreen() {
   const messages = activeId ? (threads[activeId] ?? []) : [];
   const activeMeta = activeId ? conv[activeId] : null;
 
+  // Conversations we've already kicked off a history load for, so the hydration
+  // effect below never double-fetches a chat the user opened via a click.
+  const hydratedRef = useRef<Set<string>>(new Set());
+
+  // Hydrate the active conversation's messages whenever it is set WITHOUT a
+  // click — a persisted activeConvId on reload, a deep-link, or openChat. Those
+  // paths set activeConvId but historically never loaded the thread, so
+  // threads[activeId] stayed empty and the pane showed "Start the conversation"
+  // even when the chat had history. selectConversation() fetches + marks read.
+  useEffect(() => {
+    if (!activeId) return;
+    if (hydratedRef.current.has(activeId)) return;
+    hydratedRef.current.add(activeId);
+    selectConversation(activeId);
+  }, [activeId]);
+
   // Opening a chat from a profile / elsewhere always surfaces the thread
   // (including phones, where the list is full-screen by default).
   useEffect(() => {
@@ -48,6 +64,7 @@ export function MessagesScreen() {
   }, [activeId]);
 
   function open(id: string) {
+    hydratedRef.current.add(id); // the effect must not re-fetch this click-load
     selectConversation(id);
     setMobileChat(true);
   }

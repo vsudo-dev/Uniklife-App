@@ -372,6 +372,56 @@ export async function searchProfiles(q: string, limit = 12): Promise<ProfileHit[
   });
 }
 
+export type CommunityMemberRow = {
+  userId: string;
+  role: string;
+  badge?: string;
+  name: string;
+  roleLabel?: string;
+  company?: string;
+  city?: string;
+  avatarUrl?: string;
+};
+
+/**
+ * Real community roster, joined onto profiles.
+ *
+ * Mirrors mobile's fetchCommunityMembers. Added because the admin community
+ * detail was rendering a hardcoded roster of invented people.
+ */
+export async function listCommunityMembers(
+  communityId: string,
+): Promise<CommunityMemberRow[]> {
+  if (!supabase || !/^[0-9a-f-]{36}$/i.test(communityId)) return [];
+  const { data: rows } = await supabase
+    .from("community_members")
+    .select("user_id, role, badge")
+    .eq("community_id", communityId);
+  if (!rows?.length) return [];
+  const ids = rows.map((r) => s((r as { user_id: string }).user_id)).filter(Boolean);
+  const { data: profiles } = await supabase
+    .from("profiles")
+    .select("id, name, role, company, city, avatar_url")
+    .in("id", ids);
+  const byId = new Map(
+    (profiles ?? []).map((p) => [s((p as { id: string }).id), p as Record<string, unknown>]),
+  );
+  return rows.map((r) => {
+    const row = r as { user_id: string; role: string; badge?: string };
+    const p = byId.get(row.user_id) ?? {};
+    return {
+      userId: row.user_id,
+      role: s(row.role, "member"),
+      badge: row.badge ? s(row.badge) : undefined,
+      name: s(p.name, "Member"),
+      roleLabel: p.role ? s(p.role) : undefined,
+      company: p.company ? s(p.company) : undefined,
+      city: p.city ? s(p.city) : undefined,
+      avatarUrl: p.avatar_url ? s(p.avatar_url) : undefined,
+    };
+  });
+}
+
 export async function addCommunityMember(
   communityId: string,
   userId: string,

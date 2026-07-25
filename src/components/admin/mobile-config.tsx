@@ -23,6 +23,7 @@ import {
   Store,
   ToggleLeft,
   Trash2,
+  Users,
   Upload,
   Wrench,
 } from "lucide-react";
@@ -45,18 +46,23 @@ import {
   type MobileScreens,
   uidMobile,
 } from "@/lib/mobile-config";
+import { uploadCmsImage } from "@/lib/cms";
 import { cn } from "@/lib/utils";
 import { Kpi, Panel, Pill, SectionHead, type Tone } from "./widgets";
 
 /* ----------------------------- helpers ---------------------------------- */
 
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result ?? ""));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
+/** Upload a branding/gallery asset to Cloudflare R2 (via the storage gateway)
+    and return its public URL. R2-only: no base64/data-URL persistence — those
+    bloated the config row and never reached object storage. Returns "" and
+    toasts on failure so the caller leaves the field unchanged. */
+async function uploadBrandingAsset(file: File): Promise<string> {
+  const { url, error } = await uploadCmsImage(file);
+  if (error || !url) {
+    toast(error || "Upload failed — try again", "danger");
+    return "";
+  }
+  return url;
 }
 
 function Field({
@@ -153,10 +159,6 @@ function AssetTile({
         onChange={async (e) => {
           const f = e.target.files?.[0];
           if (!f) return;
-          if (f.size > 1_500_000) {
-            toast("Keep assets under ~1.5MB for hybrid publish", "danger");
-            return;
-          }
           onFile(f);
           e.target.value = "";
         }}
@@ -173,7 +175,7 @@ function AssetTile({
       </div>
       <input
         className="input h-9 w-full font-mono text-[11px]"
-        placeholder="https://… or data URL"
+        placeholder="https://… (R2 URL)"
         value={url}
         onChange={(e) => onUrl(e.target.value)}
       />
@@ -380,7 +382,10 @@ export function MobileConfigSection() {
                       url={cfg.branding.iconUrl}
                       color={cfg.branding.primaryColor}
                       onUrl={(v) => patchBranding({ iconUrl: v })}
-                      onFile={async (f) => patchBranding({ iconUrl: await readFileAsDataUrl(f) })}
+                      onFile={async (f) => {
+                        const url = await uploadBrandingAsset(f);
+                        if (url) patchBranding({ iconUrl: url });
+                      }}
                       onClear={() => patchBranding({ iconUrl: "" })}
                     />
                     <AssetTile
@@ -389,7 +394,10 @@ export function MobileConfigSection() {
                       url={cfg.branding.splashUrl}
                       color={cfg.branding.secondaryColor}
                       onUrl={(v) => patchBranding({ splashUrl: v })}
-                      onFile={async (f) => patchBranding({ splashUrl: await readFileAsDataUrl(f) })}
+                      onFile={async (f) => {
+                        const url = await uploadBrandingAsset(f);
+                        if (url) patchBranding({ splashUrl: url });
+                      }}
                       onClear={() => patchBranding({ splashUrl: "" })}
                     />
                   </div>
@@ -561,11 +569,9 @@ export function MobileConfigSection() {
                                 onChange={async (e) => {
                                   const f = e.target.files?.[0];
                                   if (!f) return;
-                                  if (f.size > 1_500_000) {
-                                    toast("Keep slide images under ~1.5MB", "danger");
-                                    return;
-                                  }
-                                  updateSlide(slide.id, { imageUrl: await readFileAsDataUrl(f) });
+                                  const url = await uploadBrandingAsset(f);
+                                  if (url) updateSlide(slide.id, { imageUrl: url });
+                                  e.target.value = "";
                                 }}
                               />
                             </label>
@@ -654,11 +660,9 @@ export function MobileConfigSection() {
                           onChange={async (e) => {
                             const f = e.target.files?.[0];
                             if (!f) return;
-                            if (f.size > 1_500_000) {
-                              toast("Keep gallery assets under ~1.5MB", "danger");
-                              return;
-                            }
-                            updateGallery(item.id, { url: await readFileAsDataUrl(f) });
+                            const url = await uploadBrandingAsset(f);
+                            if (url) updateGallery(item.id, { url });
+                            e.target.value = "";
                           }}
                         />
                       </label>
@@ -683,6 +687,8 @@ export function MobileConfigSection() {
                         { k: "galleryStrip" as const, label: "Gallery strip", desc: "Published media strip in-app", icon: Images },
                         { k: "marketSearch" as const, label: "Market search", desc: "Search + filter chips", icon: Store },
                         { k: "composer" as const, label: "Composer bar", desc: "Share an update prompt", icon: Eye },
+                        { k: "suppliersRail" as const, label: "Suppliers for you", desc: "Recommended products rail on Feed", icon: Store },
+                        { k: "peopleRail" as const, label: "People to know", desc: "Suggested people rail on Feed", icon: Users },
                         { k: "trustScores" as const, label: "Trust scores", desc: "Show trust chips on posts", icon: Check },
                         { k: "profileTrustRing" as const, label: "Profile trust ring", desc: "SVG ring on profile", icon: Settings2 },
                         { k: "liveBadge" as const, label: "LIVE badge", desc: "Realtime pill in header", icon: Layers },

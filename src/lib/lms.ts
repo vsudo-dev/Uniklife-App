@@ -1356,8 +1356,8 @@ export async function fetchAdminLmsAnalytics(): Promise<AdminLmsAnalytics> {
 }
 
 /** Upload an LMS file (course cover, lesson video, resource); returns public URL.
-    Routes through the `storage` gateway (category `lms`) so it lands in R2 when
-    configured; falls back to the public course-content bucket otherwise. */
+    R2-only: routes through the `storage` gateway (category `lms`, → Cloudflare
+    R2). Returns null if the gateway upload fails (no Supabase fallback). */
 export async function uploadCourseFile(
   userId: string,
   file: File,
@@ -1374,7 +1374,9 @@ export async function uploadCourseFile(
   // Compress image covers/thumbnails to WebP; videos/docs pass through.
   const out = kind === "image" ? await maybeCompressImage(file) : file;
 
-  // Gateway first — routes to R2/Bunny/Supabase per admin config.
+  // R2-only: upload through the storage gateway (category `lms`, → Cloudflare
+  // R2). No direct Supabase Storage fallback — a gateway failure returns null.
+  void userId;
   try {
     const fd = new FormData();
     fd.append("file", out);
@@ -1387,19 +1389,9 @@ export async function uploadCourseFile(
     );
     if (!error && data?.url) return data.url;
   } catch {
-    /* fall through to direct bucket upload */
+    /* gateway unreachable */
   }
-
-  // Fallback: direct to the public course-content bucket.
-  const ext = out.type === "image/webp" ? "webp" : file.name.split(".").pop() || "bin";
-  const path = `${folder}/${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await supabase.storage.from("course-content").upload(path, out, {
-    cacheControl: "3600",
-    upsert: false,
-  });
-  if (error) return null;
-  const { data } = supabase.storage.from("course-content").getPublicUrl(path);
-  return data.publicUrl;
+  return null;
 }
 
 /** Map LMS course shell → store Course shape for existing cards. */
