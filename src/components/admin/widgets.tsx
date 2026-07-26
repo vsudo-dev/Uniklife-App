@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -111,6 +114,134 @@ export function MiniBars({ data, tone = "brand", className }: { data: number[]; 
       {data.map((d, i) => (
         <span key={i} className={cn("flex-1 rounded-t", fill)} style={{ height: `${Math.max(6, (d / max) * 100)}%`, opacity: 0.45 + (i / data.length) * 0.55 }} />
       ))}
+    </div>
+  );
+}
+
+/* ------------------------------ trend chart ------------------------------- */
+
+/**
+ * Area + line trend with a hover readout.
+ *
+ * Hand-rolled SVG rather than a chart library: this is the only chart in the
+ * console and the whole thing is ~70 lines, where recharts is ~90KB of JS for the
+ * same two paths.
+ *
+ * The svg uses preserveAspectRatio="none" so the path stretches to any container
+ * width without measuring it, and vector-effect="non-scaling-stroke" so that
+ * stretch does not also scale the stroke into a wedge. Hover maps pointer x
+ * through the element's own rect, which stays correct under that distortion.
+ */
+export function TrendChart({
+  data,
+  tone = "brand",
+  height = 160,
+  format,
+  className,
+}: {
+  data: { label: string; value: number }[];
+  tone?: Tone;
+  height?: number;
+  format?: (n: number) => string;
+  className?: string;
+}) {
+  const [hover, setHover] = useState<number | null>(null);
+  const hex = RING_HEX[tone];
+  const n = data.length;
+
+  if (n === 0) {
+    return (
+      <div className={cn("grid place-items-center text-[12px] text-ink-3", className)} style={{ height }}>
+        No data in this range.
+      </div>
+    );
+  }
+
+  // A flat series must not collapse to a zero-height area, so the domain always
+  // spans at least 1. Baseline is pinned to 0 — starting the y-axis at the
+  // minimum would make small absolute changes look like cliffs.
+  const max = Math.max(...data.map((d) => d.value), 1);
+  const W = 100;
+  const H = 40;
+  const x = (i: number) => (n === 1 ? W / 2 : (i / (n - 1)) * W);
+  const y = (v: number) => H - (v / max) * H;
+
+  const line = data.map((d, i) => `${i === 0 ? "M" : "L"}${x(i)},${y(d.value)}`).join(" ");
+  const area = `${line} L${x(n - 1)},${H} L${x(0)},${H} Z`;
+  const active = hover != null ? data[hover] : null;
+  const id = `grad-${tone}`;
+
+  return (
+    <div className={cn("relative", className)}>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        preserveAspectRatio="none"
+        className="w-full touch-none"
+        style={{ height }}
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          if (r.width <= 0) return;
+          const t = (e.clientX - r.left) / r.width;
+          setHover(Math.min(n - 1, Math.max(0, Math.round(t * (n - 1)))));
+        }}
+        onPointerLeave={() => setHover(null)}
+      >
+        <defs>
+          <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={hex} stopOpacity="0.35" />
+            <stop offset="100%" stopColor={hex} stopOpacity="0.02" />
+          </linearGradient>
+        </defs>
+        <path d={area} fill={`url(#${id})`} />
+        <path
+          d={line}
+          fill="none"
+          stroke={hex}
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+        />
+        {hover != null && (
+          <>
+            <line
+              x1={x(hover)}
+              y1="0"
+              x2={x(hover)}
+              y2={H}
+              stroke={hex}
+              strokeWidth="1"
+              strokeOpacity="0.4"
+              vectorEffect="non-scaling-stroke"
+            />
+            {/* r is in viewBox units on a distorted axis, so a circle would render
+                as an ellipse — a tiny non-scaling-stroke cross-hair reads cleanly
+                at any width instead. */}
+            <line
+              x1={x(hover)}
+              y1={y(data[hover].value)}
+              x2={x(hover)}
+              y2={y(data[hover].value)}
+              stroke={hex}
+              strokeWidth="6"
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          </>
+        )}
+      </svg>
+
+      {active ? (
+        <div className="pointer-events-none absolute top-0 right-0 rounded-lg bg-card-2 px-2 py-1 text-right">
+          <p className="text-[11px] font-extrabold">{format ? format(active.value) : active.value}</p>
+          <p className="text-[10px] text-ink-3">{active.label}</p>
+        </div>
+      ) : (
+        <div className="mt-1 flex justify-between text-[10px] text-ink-3">
+          <span>{data[0].label}</span>
+          <span>{data[n - 1].label}</span>
+        </div>
+      )}
     </div>
   );
 }

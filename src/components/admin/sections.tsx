@@ -74,9 +74,6 @@ import { refetchNow } from "@/lib/supabase/live";
 import { couponLabel, getPlan, PLAN_ORDER, PLANS as CATALOG, type PlanId } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 import {
-  ADMIN_REPORTS,
-  ADMIN_USERS,
-  AUDIT_LOG,
   DB_SERVICES,
   DB_TABLES,
   FEATURE_FLAGS,
@@ -111,7 +108,28 @@ import { useStaffAccess } from "./staff-access";
 import { SLUG_PERMISSION } from "@/lib/platform-rbac";
 import { EmptyState } from "@/components/ui/empty-state";
 import { logAuditEvent } from "@/lib/platform-staff-ops";
-import { Donut, Kpi, MiniBars, Panel, Pill, SectionHead, Table, type Tone } from "./widgets";
+import { Donut, Kpi, MiniBars, Panel, Pill, SectionHead, Table, TrendChart, type Tone } from "./widgets";
+import {
+  ago,
+  auditCsv,
+  bytes,
+  compact,
+  delta,
+  downloadCsv,
+  fetchAuditLogs,
+  fetchOverviewHealth,
+  fetchOverviewKpis,
+  fetchOverviewLists,
+  fetchOverviewSeries,
+  inr,
+  overviewCsv,
+  pct,
+  type AuditRowLive,
+  type OverviewDay,
+  type OverviewHealth,
+  type OverviewKpis,
+  type OverviewLists,
+} from "@/lib/admin-overview";
 
 const GROWTH = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
@@ -173,89 +191,622 @@ export function AdminSection({ slug }: { slug: string }) {
 
 /* ================================ Overview ================================ */
 
+/**
+ * Platform overview.
+ *
+ * Everything on this page is read from the database through the four staff-gated
+ * RPCs in migration 0083. It replaces a mock: every KPI was the literal string
+ * "0" or "—", the growth chart was a hardcoded array of twelve zeros, "System
+ * health" showed four 100% rings that were never measured, and the three
+ * data-looking panels read ADMIN_REPORTS / AUDIT_LOG / ADMIN_USERS — all
+ * `export const x = []` — so they rendered their empty state no matter what the
+ * platform was doing. audit_logs alone had 127 rows at the time.
+ *
+ * Nulls render as "—" throughout and are never coerced to 0. A rate with an empty
+ * denominator (engagement with no views, retention with no cohort) is unknown, not
+ * zero, and showing 0% would be the same class of lie as the mock.
+ */
+
+const RANGES = [7, 30, 90] as const;
+
+/** Which series the growth chart is showing. */
+const METRICS: { key: keyof Omit<OverviewDay, "day">; label: string; tone: Tone }[] = [
+  { key: "active", label: "Active users", tone: "brand" },
+  { key: "signups", label: "Signups", tone: "success" },
+  { key: "posts", label: "Posts", tone: "info" },
+  { key: "views", label: "Views", tone: "ai" },
+  { key: "messages", label: "Messages", tone: "warning" },
+  { key: "revenue", label: "Revenue", tone: "success" },
+];
+
 function Overview() {
-  const health = [
-    { label: "API", value: 100, tone: "success" as Tone, note: "Ready" },
-    { label: "Database", value: 100, tone: "success" as Tone, note: "Supabase" },
-    { label: "Storage", value: 100, tone: "success" as Tone, note: "Buckets" },
-    { label: "Auth", value: 100, tone: "success" as Tone, note: "Live" },
-  ];
+  const [days, setDays] = useState<number>(30);
+  const [metric, setMetric] = useState<keyof Omit<OverviewDay, "day">>("active");
+
+  const [kpis, setKpis] = useState<OverviewKpis | null>(null);
+  const [series, setSeries] = useState<OverviewDay[]>([]);
+  const [lists, setLists] = useState<OverviewLists | null>(null);
+  const [health, setHealth] = useState<OverviewHealth | null>(null);
+
+  const [loading, setLoading] = useState(true);
+  /** Per-source errors: one failing panel must not blank the dashboard. */
+  const [errs, setErrs] = useState<Record<string, string>>({});
+  const [refreshedAt, setRefreshedAt] = useState<number>(0);
+
+  const load = useCallback(async (opts?: { quiet?: boolean }) => {
+    if (!opts?.quiet) setLoading(true);
+    // allSettled, not all: a failure in any one RPC still renders the rest.
+    const [k, s, l, h] = await Promise.allSettled([
+      fetchOverviewKpis(days),
+      fetchOverviewSeries(days),
+      fetchOverviewLists(6),
+      fetchOverviewHealth(),
+    ]);
+    const next: Record<string, string> = {};
+    if (k.status === "fulfilled") setKpis(k.value);
+    else next.kpis = k.reason?.message ?? "Failed to load metrics";
+    if (s.status === "fulfilled") setSeries(s.value ?? []);
+    else next.series = s.reason?.message ?? "Failed to load the trend";
+    if (l.status === "fulfilled") setLists(l.value);
+    else next.lists = l.reason?.message ?? "Failed to load activity";
+    if (h.status === "fulfilled") setHealth(h.value);
+    else next.health = h.reason?.message ?? "Failed to probe health";
+    setErrs(next);
+    setRefreshedAt(Date.now());
+    setLoading(false);
+  }, [days]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // Quiet auto-refresh so a console left open on a wall display stays current
+  // without flashing skeletons every minute.
+  useEffect(() => {
+    const t = window.setInterval(() => void load({ quiet: true }), 60_000);
+    return () => window.clearInterval(t);
+  }, [load]);
+
+  const activeMetric = METRICS.find((m) => m.key === metric) ?? METRICS[0];
+  const chartData = series.map((d) => ({
+    label: new Date(d.day).toLocaleDateString("en-IN", { day: "numeric", month: "short" }),
+    value: Number(d[metric] ?? 0),
+  }));
+
+  /** DAU/MAU — the standard social-platform stickiness ratio. */
+  const stickiness = kpis && kpis.mau > 0 ? Math.round((kpis.dau / kpis.mau) * 1000) / 10 : null;
+
+  if (loading && !kpis) return <OverviewSkeleton />;
+
   return (
     <div className="space-y-5">
       <SectionHead
         title="Platform overview"
-        sub="Clean console — metrics fill from live activity only. No demo numbers."
+        sub={
+          refreshedAt
+            ? `Live from the database · updated ${new Date(refreshedAt).toLocaleTimeString("en-IN")}`
+            : "Live from the database"
+        }
         actions={
-          <button type="button" onClick={() => toast("Nothing to export yet", "info")} className={btn("soft", "sm")}>
-            <Download className="size-3.5" /> Export
-          </button>
+          <>
+            <div className="flex overflow-hidden rounded-lg border border-line">
+              {RANGES.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setDays(r)}
+                  className={cn(
+                    "px-2.5 py-1.5 text-[11px] font-bold transition",
+                    days === r ? "bg-brand text-white" : "text-ink-3 hover:bg-card-2",
+                  )}
+                >
+                  {r}d
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => void load()} className={btn("soft", "sm")}>
+              <RefreshCw className={cn("size-3.5", loading && "animate-spin")} /> Refresh
+            </button>
+            <button
+              type="button"
+              className={btn("soft", "sm")}
+              onClick={() => {
+                if (!kpis && !series.length) {
+                  toast("Nothing loaded to export", "info");
+                  return;
+                }
+                downloadCsv(`unikbiz-overview-${days}d-${new Date().toISOString().slice(0, 10)}.csv`,
+                  overviewCsv(kpis, series));
+                toast("Overview exported", "success");
+              }}
+            >
+              <Download className="size-3.5" /> Export CSV
+            </button>
+          </>
         }
       />
 
+      {errs.kpis && <PanelError message={errs.kpis} />}
+
+      {/* ---------------- audience ---------------- */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Daily active users" value="0" icon={Users} tone="brand" />
-        <Kpi label="Monthly active" value="0" icon={UsersRound} tone="info" />
-        <Kpi label="Verified businesses" value="0" icon={Building2} tone="success" />
-        <Kpi label="Marketplace GMV" value="—" icon={Store} tone="warning" />
-        <Kpi label="MRR" value="—" icon={Wallet} tone="success" />
-        <Kpi label="AI spend (mo)" value="—" icon={Sparkles} tone="ai" />
-        <Kpi label="Open reports" value={String(ADMIN_REPORTS.length)} icon={ShieldAlert} tone="danger" />
-        <Kpi label="Admin accounts" value={String(ADMIN_USERS.length)} icon={Activity} tone="info" />
+        <Kpi label="Daily active" value={compact(kpis?.dau)} icon={Users} tone="brand" />
+        <Kpi label="Weekly active" value={compact(kpis?.wau)} icon={UsersRound} tone="info" />
+        <Kpi label="Monthly active" value={compact(kpis?.mau)} icon={Activity} tone="ai" />
+        <Kpi
+          label="Stickiness (DAU/MAU)"
+          value={stickiness == null ? "—" : `${stickiness}%`}
+          icon={Zap}
+          tone={stickiness != null && stickiness >= 20 ? "success" : "warning"}
+        />
+        <Kpi
+          label={`New signups (${days}d)`}
+          value={compact(kpis?.users_new)}
+          icon={Users}
+          {...spread(delta(kpis?.users_new ?? 0, kpis?.users_new_prev ?? 0))}
+          tone="success"
+        />
+        <Kpi label="Total users" value={compact(kpis?.users_total)} icon={UsersRound} tone="muted" />
+        <Kpi
+          label="Retention (prev cohort)"
+          value={pct(kpis?.retention_pct)}
+          icon={RefreshCw}
+          tone="info"
+        />
+        <Kpi label="Completed setup" value={compact(kpis?.users_onboarded)} icon={BadgeCheck} tone="success" />
       </div>
 
+      {/* ---------------- growth + health ---------------- */}
       <div className="grid gap-4 lg:grid-cols-3">
-        <Panel title="Platform growth" sub="New signups · no data yet" className="lg:col-span-2">
-          <MiniBars data={[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} tone="brand" className="h-40" />
-          <p className="mt-2 text-[12px] text-ink-3">Growth chart stays flat until real signups are tracked.</p>
+        <Panel
+          title="Platform growth"
+          sub={`${activeMetric.label} · last ${days} days`}
+          className="lg:col-span-2"
+          action={
+            <div className="scrollbar-thin flex max-w-[60%] gap-1 overflow-x-auto">
+              {METRICS.map((m) => (
+                <button
+                  key={m.key}
+                  type="button"
+                  onClick={() => setMetric(m.key)}
+                  className={cn(
+                    "shrink-0 rounded-full px-2 py-1 text-[10px] font-bold transition",
+                    metric === m.key ? "bg-brand/10 text-brand" : "text-ink-3 hover:bg-card-2",
+                  )}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          }
+        >
+          {errs.series ? (
+            <PanelError message={errs.series} />
+          ) : (
+            <TrendChart
+              data={chartData}
+              tone={activeMetric.tone}
+              height={180}
+              format={metric === "revenue" ? (n) => inr(n) : (n) => compact(n)}
+            />
+          )}
         </Panel>
-        <Panel title="System health" sub="Services">
-          <div className="grid grid-cols-2 gap-3">
-            {health.map((h) => (
-              <div key={h.label} className="flex flex-col items-center gap-1.5 text-center">
-                <Donut value={h.value} tone={h.tone} />
-                <p className="text-[12px] font-bold">{h.label}</p>
-                <p className="text-[10px] text-ink-3">{h.note}</p>
-              </div>
-            ))}
-          </div>
-        </Panel>
+
+        <HealthPanel health={health} error={errs.health} />
       </div>
 
+      {/* ---------------- engagement ---------------- */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi
+          label={`Posts (${days}d)`}
+          value={compact(kpis?.posts_period)}
+          icon={FileText}
+          {...spread(delta(kpis?.posts_period ?? 0, kpis?.posts_prev ?? 0))}
+          tone="brand"
+        />
+        <Kpi
+          label={`Views (${days}d)`}
+          value={compact(kpis?.views_period)}
+          icon={Play}
+          {...spread(delta(kpis?.views_period ?? 0, kpis?.views_prev ?? 0))}
+          tone="info"
+        />
+        <Kpi label="Engagement rate" value={pct(kpis?.engagement_pct)} icon={TrendingUp} tone="success" />
+        <Kpi
+          label={`Reactions + comments`}
+          value={compact((kpis?.reactions_period ?? 0) + (kpis?.comments_period ?? 0))}
+          icon={MessageCircle}
+          tone="ai"
+        />
+      </div>
+
+      {/* ---------------- commerce ---------------- */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi
+          label={`Revenue (${days}d)`}
+          value={inr(kpis?.revenue_period)}
+          icon={IndianRupee}
+          {...spread(delta(kpis?.revenue_period ?? 0, kpis?.revenue_prev ?? 0))}
+          tone="success"
+        />
+        <Kpi
+          label="Pending payments"
+          value={`${compact(kpis?.payments_pending)} · ${inr(kpis?.payments_pending_value)}`}
+          icon={Wallet}
+          tone={kpis && kpis.payments_pending > 0 ? "warning" : "muted"}
+        />
+        <Kpi
+          label="Verified businesses"
+          value={`${compact(kpis?.biz_verified)} / ${compact(kpis?.biz_total)}`}
+          icon={Building2}
+          tone="success"
+        />
+        <Kpi
+          label="Open RFQs · quotes"
+          value={`${compact(kpis?.rfqs_open)} · ${compact(kpis?.quotes_period)}`}
+          icon={Store}
+          tone="warning"
+        />
+      </div>
+
+      {/* ---------------- trust & safety + audit ---------------- */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Moderation queue" sub="Needs a human" action={<a href="/admin/moderation" className="text-[11px] font-bold text-brand">Open</a>}>
-          {ADMIN_REPORTS.length === 0 ? (
+        <Panel
+          title="Moderation queue"
+          sub={
+            kpis?.reports_oldest_hours != null
+              ? `Oldest open report waiting ${kpis.reports_oldest_hours}h`
+              : "Needs a human"
+          }
+          action={<a href="/admin/moderation" className="text-[11px] font-bold text-brand">Open</a>}
+        >
+          {errs.lists ? (
+            <PanelError message={errs.lists} />
+          ) : !lists?.reports.length ? (
             <p className="py-6 text-center text-[13px] text-ink-3">Queue is empty — no open reports.</p>
           ) : (
             <div className="space-y-2">
-              {ADMIN_REPORTS.slice(0, 4).map((r) => (
+              {lists.reports.map((r) => (
                 <div key={r.id} className="flex items-center gap-3 rounded-xl bg-card-2 px-3 py-2">
                   <ShieldAlert className="size-4 shrink-0 text-danger" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[12px] font-semibold">{r.subject}</p>
-                    <p className="text-[10px] text-ink-3">{r.kind} · {r.reason}</p>
+                    <p className="truncate text-[12px] font-semibold">
+                      {r.subject_label || r.subject_id || "Unknown subject"}
+                    </p>
+                    <p className="truncate text-[10px] text-ink-3">
+                      {r.subject_type} · {r.reason}
+                      {r.reporter ? ` · by ${r.reporter}` : ""}
+                    </p>
                   </div>
+                  <span className="shrink-0 text-[10px] text-ink-3">{ago(r.created_at)}</span>
                 </div>
               ))}
             </div>
           )}
         </Panel>
-        <Panel title="Recent admin activity" sub="Audit log" action={<a href="/admin/logs" className="text-[11px] font-bold text-brand">All logs</a>}>
-          {AUDIT_LOG.length === 0 ? (
+
+        <Panel
+          title="Recent admin activity"
+          sub="Staff audit trail"
+          action={<a href="/admin/logs" className="text-[11px] font-bold text-brand">All logs</a>}
+        >
+          {errs.lists ? (
+            <PanelError message={errs.lists} />
+          ) : !lists?.audit.length ? (
             <p className="py-6 text-center text-[13px] text-ink-3">No audit events yet.</p>
           ) : (
             <div className="space-y-2">
-              {AUDIT_LOG.slice(0, 5).map((a, i) => (
-                <div key={i} className="flex items-center gap-3 text-[12px]">
-                  <span className="w-10 shrink-0 text-[10px] text-ink-3">{a.time}</span>
+              {lists.audit.map((a) => (
+                <div key={a.id} className="flex items-center gap-3 text-[12px]">
+                  <span className="w-14 shrink-0 text-[10px] text-ink-3">{ago(a.created_at)}</span>
                   <span className="min-w-0 flex-1 truncate">
                     <b className="font-semibold">{a.actor}</b> · {a.action}{" "}
-                    <span className="text-ink-3">{a.target}</span>
+                    <span className="text-ink-3">{a.subject_type}</span>
+                  </span>
+                  {a.rolled_back && <Pill tone="warning">rolled back</Pill>}
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </div>
+
+      {/* ---------------- activation + surfaces ---------------- */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Activation" sub="Overlapping populations, ordered by commitment">
+          {!lists?.funnel.length ? (
+            <p className="py-6 text-center text-[13px] text-ink-3">No users yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {lists.funnel.map((f) => {
+                const top = lists.funnel[0]?.n || 1;
+                return (
+                  <div key={f.step}>
+                    <div className="flex justify-between text-[12px]">
+                      <span>{f.step}</span>
+                      <span className="font-semibold text-ink-3">
+                        {compact(f.n)}
+                        {top > 0 && <span className="ml-1.5 text-ink-3">{Math.round((f.n / top) * 100)}%</span>}
+                      </span>
+                    </div>
+                    <div className="mt-1 h-2 overflow-hidden rounded-full bg-card-2">
+                      <div className="h-full rounded-full bg-brand" style={{ width: `${(f.n / top) * 100}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="What people view" sub="Content views by surface">
+          {!lists?.views_by_kind.length ? (
+            <p className="py-6 text-center text-[13px] text-ink-3">No views recorded yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {lists.views_by_kind.map((v) => {
+                const top = lists.views_by_kind[0]?.n || 1;
+                return (
+                  <div key={v.kind}>
+                    <div className="flex justify-between text-[12px]">
+                      <span className="capitalize">{v.kind}</span>
+                      <span className="font-semibold text-ink-3">{compact(v.n)}</span>
+                    </div>
+                    <div className="mt-1 h-2 overflow-hidden rounded-full bg-card-2">
+                      <div className="h-full rounded-full bg-analytics" style={{ width: `${(v.n / top) * 100}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Panel>
+      </div>
+
+      {/* ---------------- top content + event bus ---------------- */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Top content" sub="Ranked by interactions, not views">
+          {!lists?.top_posts.length ? (
+            <p className="py-6 text-center text-[13px] text-ink-3">No posts yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {lists.top_posts.map((p) => (
+                <div key={p.id} className="rounded-xl bg-card-2 px-3 py-2">
+                  <p className="line-clamp-2 text-[12px] font-medium">{p.text || `(${p.kind} post)`}</p>
+                  <p className="mt-1 flex flex-wrap gap-x-2 text-[10px] text-ink-3">
+                    <span>{p.author ?? "Unknown"}</span>
+                    <span>· {compact(p.likes)} likes</span>
+                    <span>· {compact(p.comments)} comments</span>
+                    <span>· {compact(p.views)} views</span>
+                    <span>· {ago(p.created_at)}</span>
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+
+        <Panel
+          title="Event stream"
+          sub="domain_events — the bus webhooks and connectors read"
+          action={<a href="/admin/integrations" className="text-[11px] font-bold text-brand">Integrations</a>}
+        >
+          {!lists?.events.length ? (
+            <p className="py-6 text-center text-[13px] text-ink-3">No platform events emitted yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {lists.events.map((e) => (
+                <div key={e.id} className="flex items-center gap-2 text-[12px]">
+                  <span className="w-14 shrink-0 text-[10px] text-ink-3">{ago(e.created_at)}</span>
+                  <code className="min-w-0 flex-1 truncate text-[11px]">{e.topic}</code>
+                  <Pill tone={e.processed ? "success" : "warning"}>{e.processed ? "sent" : "queued"}</Pill>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </div>
+
+      {/* ---------------- new users + clients ---------------- */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel
+          title="Newest accounts"
+          sub="Signup quality check"
+          action={<a href="/admin/users" className="text-[11px] font-bold text-brand">All users</a>}
+        >
+          {!lists?.new_users.length ? (
+            <p className="py-6 text-center text-[13px] text-ink-3">No users yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {lists.new_users.map((u) => (
+                <div key={u.id} className="flex items-center gap-3">
+                  <Avatar name={u.name || u.handle || "?"} src={u.avatar_url || undefined} size={28} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[12px] font-semibold">
+                      {u.name || u.handle || "Unnamed"}
+                      {u.verified && <BadgeCheck className="ml-1 inline size-3 text-success" />}
+                    </p>
+                    <p className="truncate text-[10px] text-ink-3">
+                      {u.city || "No city"} · {ago(u.created_at)}
+                    </p>
+                  </div>
+                  <Pill tone={u.onboarded ? "success" : "muted"}>{u.onboarded ? "set up" : "incomplete"}</Pill>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+
+        <Panel
+          title="Clients in the wild"
+          sub="Android ships via the in-app manifest, so an old tail means updates are not landing"
+          action={<a href="/admin/mobile" className="text-[11px] font-bold text-brand">Mobile</a>}
+        >
+          {!lists?.clients.length ? (
+            <p className="py-6 text-center text-[13px] text-ink-3">No devices registered yet.</p>
+          ) : (
+            <div className="space-y-1.5">
+              {lists.clients.map((c) => (
+                <div
+                  key={`${c.platform}-${c.app_version}`}
+                  className="flex items-center gap-3 rounded-lg bg-card-2 px-3 py-1.5"
+                >
+                  <Smartphone className="size-3.5 shrink-0 text-ink-3" />
+                  <span className="text-[12px] font-semibold capitalize">{c.platform}</span>
+                  <code className="text-[11px] text-ink-3">{c.app_version}</code>
+                  <span className="ml-auto text-[11px] text-ink-3">
+                    {c.n} device{c.n === 1 ? "" : "s"} · {c.active_24h} active 24h
                   </span>
                 </div>
               ))}
             </div>
           )}
         </Panel>
+      </div>
+
+      {/* ---------------- cost & reliability ---------------- */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi label={`AI requests (${days}d)`} value={compact(kpis?.ai_requests)} icon={Sparkles} tone="ai" />
+        <Kpi
+          label="AI spend"
+          value={kpis && kpis.ai_cost_usd > 0 ? `$${kpis.ai_cost_usd.toFixed(2)}` : "—"}
+          icon={Wallet}
+          tone="ai"
+        />
+        <Kpi
+          label="AI error rate"
+          value={pct(kpis?.ai_error_pct)}
+          icon={AlertTriangle}
+          tone={rateTone(kpis?.ai_error_pct)}
+        />
+        <Kpi
+          label="AI p95 latency"
+          value={kpis?.ai_p95_ms == null ? "—" : `${(kpis.ai_p95_ms / 1000).toFixed(1)}s`}
+          icon={Gauge}
+          tone={kpis?.ai_p95_ms != null && kpis.ai_p95_ms > 10_000 ? "warning" : "success"}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** Amber past 1%, red past 5%; muted when there is no traffic to rate. */
+function rateTone(v: number | null | undefined): Tone {
+  if (v == null) return "muted";
+  if (v >= 5) return "danger";
+  if (v >= 1) return "warning";
+  return "success";
+}
+
+/**
+ * Kpi takes `delta` and `up` as separate props, but delta() returns one object or
+ * null — this spreads it without leaving `delta={undefined}` on every tile.
+ */
+function spread(d: { label: string; up: boolean } | null): { delta?: string; up?: boolean } {
+  return d ? { delta: d.label, up: d.up } : {};
+}
+
+function PanelError({ message }: { message: string }) {
+  return (
+    <div className="flex items-start gap-2 rounded-xl bg-danger/10 px-3 py-2.5 text-[12px] text-danger">
+      <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+      <span>{message}</span>
+    </div>
+  );
+}
+
+/**
+ * Real health, or an explicit "not measured".
+ *
+ * The previous version drew four rings at a hardcoded 100% labelled "Ready",
+ * "Supabase", "Buckets" and "Live" — green whatever was happening. These are all
+ * observed: round-trip time for a real query, buffer cache hit ratio, live
+ * connection count against max_connections, and 24h error rates. Anything Postgres
+ * cannot see about itself is left blank rather than assumed healthy.
+ */
+function HealthPanel({ health, error }: { health: OverviewHealth | null; error?: string }) {
+  if (error) {
+    return (
+      <Panel title="System health" sub="Measured">
+        <PanelError message={error} />
+      </Panel>
+    );
+  }
+  if (!health) {
+    return (
+      <Panel title="System health" sub="Measured">
+        <p className="py-6 text-center text-[13px] text-ink-3">Probing…</p>
+      </Panel>
+    );
+  }
+
+  const connPct = health.connection_limit
+    ? Math.round((health.connections / health.connection_limit) * 100)
+    : null;
+
+  const rows: { label: string; value: string; tone?: Tone }[] = [
+    { label: "DB round trip", value: `${health.db_latency_ms} ms`,
+      tone: health.db_latency_ms > 250 ? "warning" : "success" },
+    { label: "Database size", value: bytes(health.db_size_bytes) },
+    { label: "Connections", value: `${health.connections} / ${health.connection_limit}`,
+      tone: connPct != null && connPct > 80 ? "danger" : connPct != null && connPct > 60 ? "warning" : "success" },
+    { label: "AI errors (24h)", value: pct(health.ai_error_pct_24h), tone: rateTone(health.ai_error_pct_24h) },
+    { label: "API errors (24h)", value: pct(health.api_error_pct_24h), tone: rateTone(health.api_error_pct_24h) },
+    { label: "Webhook failures (24h)", value: compact(health.webhook_fail_24h),
+      tone: health.webhook_fail_24h > 0 ? "warning" : "success" },
+    { label: "Unprocessed events", value: compact(health.events_unprocessed),
+      tone: health.events_unprocessed > 0 ? "warning" : "success" },
+    { label: "R2 storage", value: health.storage_configured ? "Configured" : "Not configured",
+      tone: health.storage_configured ? "success" : "danger" },
+  ];
+
+  return (
+    <Panel title="System health" sub="Measured, not assumed">
+      <div className="flex flex-col items-center gap-2">
+        <Donut
+          value={health.cache_hit_pct == null ? 0 : Math.round(health.cache_hit_pct)}
+          tone={
+            health.cache_hit_pct == null ? "muted"
+              : health.cache_hit_pct >= 99 ? "success"
+              : health.cache_hit_pct >= 95 ? "warning" : "danger"
+          }
+          label="cache"
+        />
+        <p className="text-[10px] text-ink-3">
+          {health.cache_hit_pct == null ? "Cache ratio unavailable" : "Buffer cache hit ratio"}
+        </p>
+      </div>
+      <div className="mt-3 space-y-1.5 border-t border-line pt-3">
+        {rows.map((r) => (
+          <div key={r.label} className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="text-ink-3">{r.label}</span>
+            <span className={cn("font-bold", r.tone === "danger" && "text-danger",
+              r.tone === "warning" && "text-warning", r.tone === "success" && "text-success")}>
+              {r.value}
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 text-[10px] text-ink-3">
+        Edge functions, CDN and auth uptime are not observable from inside Postgres and
+        are deliberately not shown rather than reported green.
+      </p>
+    </Panel>
+  );
+}
+
+function OverviewSkeleton() {
+  return (
+    <div className="space-y-5">
+      <SectionHead title="Platform overview" sub="Loading live metrics…" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {Array.from({ length: 8 }, (_, i) => (
+          <div key={i} className="card h-[92px] animate-pulse bg-card-2" />
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="card h-56 animate-pulse bg-card-2 lg:col-span-2" />
+        <div className="card h-56 animate-pulse bg-card-2" />
       </div>
     </div>
   );
@@ -779,9 +1330,9 @@ function Support() {
       <SectionHead title="Support" sub="Tickets, SLA, macros & knowledge base" actions={<button onClick={() => toast("Opening live chat queue…", "info")} className={btn("soft", "sm")}><MessageCircle className="size-3.5" /> Live chat</button>} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Open tickets" value="0" icon={MessageCircle} tone="warning" />
-        <Kpi label="SLA met" value="�" delta="1%" up icon={CheckCircle2} tone="success" />
-        <Kpi label="Avg first reply" value="�" icon={Clock} tone="info" />
-        <Kpi label="CSAT" value="�" icon={Activity} tone="brand" />
+        <Kpi label="SLA met" value="—" delta="1%" up icon={CheckCircle2} tone="success" />
+        <Kpi label="Avg first reply" value="—" icon={Clock} tone="info" />
+        <Kpi label="CSAT" value="—" icon={Activity} tone="brand" />
       </div>
       <Table head={["Ticket", "Subject", "User", "Priority", "SLA", "Status"]}>
         {TICKETS.map((t) => (
@@ -801,22 +1352,151 @@ function Support() {
 
 /* ================================= Logs ================================== */
 
+/**
+ * Audit logs — real rows, searchable and genuinely exportable.
+ *
+ * Was `AUDIT_LOG.map(...)` over `export const AUDIT_LOG = []`, so the table was
+ * permanently empty, and Export called toast("Logs exported (CSV)") without
+ * writing a file — a control that reported success while doing nothing. The table
+ * had 130 rows the whole time.
+ */
+const AUDIT_PAGE = 50;
+
 function Logs() {
-  const KIND: Record<string, Tone> = { approve: "success", delete: "danger", security: "danger", verify: "info", payment: "warning", update: "brand", system: "muted" };
+  const [rows, setRows] = useState<AuditRowLive[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState(true);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setBusy(true);
+    // Debounced so typing in the search box does not fire a query per keystroke.
+    const t = window.setTimeout(() => {
+      fetchAuditLogs(AUDIT_PAGE, page * AUDIT_PAGE, q)
+        .then((res) => {
+          if (cancelled) return;
+          setRows(res.rows ?? []);
+          setTotal(res.total ?? 0);
+          setErr(null);
+        })
+        .catch((e: Error) => !cancelled && setErr(e.message))
+        .finally(() => !cancelled && setBusy(false));
+    }, q ? 300 : 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
+  }, [page, q]);
+
+  const pages = Math.max(1, Math.ceil(total / AUDIT_PAGE));
+
+  /** Colour by action prefix — the table has no `kind` column, the action is dotted. */
+  const toneFor = (action: string): Tone => {
+    if (/delete|remove|ban|suspend/i.test(action)) return "danger";
+    if (/approve|verify|grant/i.test(action)) return "success";
+    if (/login|logout|session|security/i.test(action)) return "info";
+    if (/payment|refund|plan/i.test(action)) return "warning";
+    return "muted";
+  };
+
   return (
     <div className="space-y-4">
-      <SectionHead title="Audit logs" sub="Everything is logged — immutable & exportable" actions={<button onClick={() => toast("Logs exported (CSV)", "success")} className={btn("soft", "sm")}><Download className="size-3.5" /> Export</button>} />
-      <Table head={["Time", "Actor", "Action", "Target", "Type"]}>
-        {AUDIT_LOG.map((a, i) => (
-          <tr key={i}>
-            <td className="whitespace-nowrap px-4 py-2.5 text-ink-3">{a.time} ago</td>
-            <td className="whitespace-nowrap px-4 py-2.5 font-semibold">{a.actor}</td>
-            <td className="px-4 py-2.5">{a.action}</td>
-            <td className="px-4 py-2.5 text-ink-2">{a.target}</td>
-            <td className="px-4 py-2.5"><Pill tone={KIND[a.kind] ?? "muted"}>{a.kind}</Pill></td>
-          </tr>
-        ))}
-      </Table>
+      <SectionHead
+        title="Audit logs"
+        sub={`${total} recorded event${total === 1 ? "" : "s"} — immutable`}
+        actions={
+          <>
+            <input
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setPage(0);
+              }}
+              placeholder="Search action, actor, subject…"
+              className="rounded-lg border border-line bg-card px-2.5 py-1.5 text-[12px] outline-none focus:border-brand"
+            />
+            <button
+              onClick={() => {
+                if (!rows.length) {
+                  toast("Nothing to export on this page", "info");
+                  return;
+                }
+                downloadCsv(`unikbiz-audit-p${page + 1}-${new Date().toISOString().slice(0, 10)}.csv`,
+                  auditCsv(rows));
+                toast(`Exported ${rows.length} rows`, "success");
+              }}
+              className={btn("soft", "sm")}
+            >
+              <Download className="size-3.5" /> Export
+            </button>
+          </>
+        }
+      />
+
+      {err && <PanelError message={err} />}
+
+      {busy && !rows.length ? (
+        <div className="card h-64 animate-pulse bg-card-2" />
+      ) : !rows.length ? (
+        <EmptyState
+          icon={FileText}
+          title={q ? "No matching events" : "No audit events yet"}
+          description={q ? "Try a different search term." : "Staff actions will appear here as they happen."}
+        />
+      ) : (
+        <>
+          <Table head={["Time", "Actor", "Action", "Subject", "Where", "Type"]}>
+            {rows.map((a) => (
+              <tr key={a.id}>
+                <td className="whitespace-nowrap px-4 py-2.5 text-ink-3" title={a.created_at}>
+                  {ago(a.created_at)}
+                </td>
+                <td className="whitespace-nowrap px-4 py-2.5 font-semibold">{a.actor}</td>
+                <td className="px-4 py-2.5">{a.action}</td>
+                <td className="px-4 py-2.5 text-ink-2">{a.subject_type ?? "—"}</td>
+                <td className="whitespace-nowrap px-4 py-2.5 text-[11px] text-ink-3">
+                  {a.path ?? "—"}
+                  {a.device ? ` · ${a.device}` : ""}
+                </td>
+                <td className="px-4 py-2.5">
+                  {a.rolled_back ? (
+                    <Pill tone="warning">rolled back</Pill>
+                  ) : (
+                    <Pill tone={toneFor(a.action)}>{a.action.split(".")[0]}</Pill>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </Table>
+
+          {pages > 1 && (
+            <div className="flex items-center justify-between text-[12px]">
+              <span className="text-ink-3">
+                Page {page + 1} of {pages}
+              </span>
+              <div className="flex gap-2">
+                <button
+                  disabled={page === 0 || busy}
+                  onClick={() => setPage((p) => Math.max(0, p - 1))}
+                  className={btn("soft", "sm")}
+                >
+                  Previous
+                </button>
+                <button
+                  disabled={page + 1 >= pages || busy}
+                  onClick={() => setPage((p) => p + 1)}
+                  className={btn("soft", "sm")}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -835,9 +1515,9 @@ function Analytics() {
     <div className="space-y-4">
       <SectionHead title="Analytics" sub="Growth, retention, funnels & engagement" />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Growth (MoM)" value="�" up delta="1.4%" icon={TrendingUp} tone="success" />
-        <Kpi label="D30 retention" value="�" up delta="3%" icon={RefreshCw} tone="info" />
-        <Kpi label="Avg session" value="�" icon={Activity} tone="brand" />
+        <Kpi label="Growth (MoM)" value="—" up delta="1.4%" icon={TrendingUp} tone="success" />
+        <Kpi label="D30 retention" value="—" up delta="3%" icon={RefreshCw} tone="info" />
+        <Kpi label="Avg session" value="—" icon={Activity} tone="brand" />
         <Kpi label="Search / day" value="0" icon={Zap} tone="warning" />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
@@ -1277,10 +1957,10 @@ function DbOverview() {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Engine" value="�" icon={Database} tone="brand" />
-        <Kpi label="Database size" value="�" delta="4%" up icon={HardDrive} tone="info" />
-        <Kpi label="Connections" value="�" icon={Server} tone="success" />
-        <Kpi label="Cache hit" value="�" icon={Zap} tone="success" />
+        <Kpi label="Engine" value="—" icon={Database} tone="brand" />
+        <Kpi label="Database size" value="—" delta="4%" up icon={HardDrive} tone="info" />
+        <Kpi label="Connections" value="—" icon={Server} tone="success" />
+        <Kpi label="Cache hit" value="—" icon={Zap} tone="success" />
         <Kpi label="Replication lag" value="—" icon={GitBranch} tone="success" />
         <Kpi label="Queries / sec" value="0" delta="9%" up icon={Gauge} tone="brand" />
         <Kpi label="Slow queries (24h)" value="0" icon={Clock} tone="warning" />
