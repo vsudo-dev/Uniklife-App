@@ -751,7 +751,20 @@ function PostMediaCarousel({
         aria-label={multi ? `Post media, ${count} items` : undefined}
         style={{ aspectRatio: FEED_ASPECT }}
         className={cn(
-          "flex w-full max-h-[min(34rem,76vh)] snap-x snap-mandatory overflow-x-auto overscroll-x-contain scroll-smooth bg-black",
+          /*
+            No max-height here, deliberately.
+
+            aspect-ratio sets the height from the width, and a max-height then
+            clamps that height WITHOUT narrowing the width — so the element silently
+            renders wider than its declared ratio. With the old
+            max-h-[min(34rem,76vh)] a 635px-wide card wanted 794px of height, got
+            clamped to 544px, and displayed at 1.17:1 instead of 4:5. The frame
+            looked roughly square and the fixed ratio did nothing.
+
+            Height is bounded by the card column width instead, which is what makes
+            4:5 exact rather than aspirational.
+          */
+          "flex w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain scroll-smooth bg-black",
           "[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden",
           multi && "cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
         )}
