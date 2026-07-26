@@ -8,6 +8,8 @@
  */
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { useMyTier } from "@/lib/tier-tag";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -54,6 +56,7 @@ export function XTopBar<Id extends string>({
 }) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const tier = useMyTier();
   const topPad = Math.max(insets.top, 0);
   const [menuOpen, setMenuOpen] = useState(false);
   const { unread } = useNotifications();
@@ -90,6 +93,21 @@ export function XTopBar<Id extends string>({
           <Text style={[styles.logo, { color: colors.text }]}>
             unik<Text style={{ color: colors.blue }}>biz</Text>
           </Text>
+          {/* Subscriber badge, locked to the wordmark like Amazon Prime or
+              Flipkart Plus. A pill rather than coloured text because the wordmark
+              already carries a brand colour, and two coloured words side by side
+              read as one wordmark instead of brand + status. Colours arrive from
+              the plan row, so they cannot be theme tokens. */}
+          {tier?.tag ? (
+            <LinearGradient
+              colors={[tier.from || "#2563EB", tier.to || "#7C3AED"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.tierPill}
+            >
+              <Text style={styles.tierText}>{tier.tag}</Text>
+            </LinearGradient>
+          ) : null}
         </View>
 
         {/* Notifications only. The Upgrade pill that used to sit here now lives
@@ -141,6 +159,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   logoWrap: {
+    // Row + gap so the wordmark and its subscriber badge sit side by side; the
+    // absolute fill below keeps the pair optically centred in the bar.
+    flexDirection: "row",
+    gap: 6,
     position: "absolute",
     left: 0,
     right: 0,
@@ -148,6 +170,18 @@ const styles = StyleSheet.create({
     bottom: 0,
     alignItems: "center",
     justifyContent: "center",
+  },
+  tierPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderCurve: "continuous",
+  },
+  tierText: {
+    fontSize: 9,
+    fontWeight: "900",
+    color: "#fff",
+    letterSpacing: 0.6,
   },
   logo: {
     fontSize: 19,

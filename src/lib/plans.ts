@@ -19,6 +19,15 @@ export type Plan = {
   aiCredits: string;
   storage: string;
   highlights: string[];
+  /**
+   * Which cycles this plan is actually sold on (admin: monthly_enabled /
+   * yearly_enabled). Optional, and treated as true when absent, so the static
+   * PLANS fallback below keeps offering both.
+   *
+   * Distinct from the price being null, which means "contact sales".
+   */
+  monthlyEnabled?: boolean;
+  yearlyEnabled?: boolean;
 };
 
 export const PLANS: Plan[] = [
@@ -97,6 +106,11 @@ export const getPlan = (id: PlanId | string): Plan =>
     storage: "—",
     highlights: [],
   };
+
+/** True when this plan is sold on this cycle. Absent flags mean "yes". */
+export function cycleAvailable(plan: Plan, cycle: BillingCycle): boolean {
+  return cycle === "monthly" ? plan.monthlyEnabled !== false : plan.yearlyEnabled !== false;
+}
 
 export function priceFor(plan: Plan, cycle: BillingCycle): { amount: number | null; per: string; sub?: string } {
   if (plan.monthly === null) return { amount: null, per: "" };

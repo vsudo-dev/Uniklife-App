@@ -20,6 +20,21 @@ export type DbPlan = {
   highlights: string[];
   sort_order: number;
   active: boolean;
+  /* Columns that existed on the table but were editable by nobody until now —
+     set once by a migration and then frozen. */
+  is_public: boolean;
+  badge_text: string | null;
+  trial_days: number;
+  grace_period_days: number;
+  gst_percentage: number;
+  /** Sell this cycle at all. Distinct from the price being null, which means
+      "contact sales" rather than "not offered". */
+  monthly_enabled: boolean;
+  yearly_enabled: boolean;
+  /** Subscriber badge beside the wordmark: "PRO", "MAX", or null for free. */
+  tier_tag: string | null;
+  tier_tag_from: string | null;
+  tier_tag_to: string | null;
 };
 
 export type DbCoupon = {
@@ -196,6 +211,10 @@ export function dbPlanToUi(p: DbPlan): Plan {
     aiCredits: p.ai_credits,
     storage: p.storage,
     highlights: p.highlights ?? [],
+    // Without these the pricing card cannot tell that a cycle was withdrawn and
+    // happily renders a monthly price for a plan sold yearly only.
+    monthlyEnabled: p.monthly_enabled,
+    yearlyEnabled: p.yearly_enabled,
   };
 }
 
@@ -224,6 +243,18 @@ export async function listPlans(includeInactive = true): Promise<{ data: DbPlan[
         highlights: highs,
         sort_order: n(row.sort_order) ?? 0,
         active: b(row.active, true),
+        is_public: b(row.is_public, true),
+        badge_text: s(row.badge_text) || null,
+        trial_days: n(row.trial_days) ?? 0,
+        grace_period_days: n(row.grace_period_days) ?? 0,
+        gst_percentage: n(row.gst_percentage) ?? 0,
+        // Default true so a plan created before these columns existed keeps selling
+        // both cycles rather than silently going off sale.
+        monthly_enabled: b(row.monthly_enabled, true),
+        yearly_enabled: b(row.yearly_enabled, true),
+        tier_tag: s(row.tier_tag) || null,
+        tier_tag_from: s(row.tier_tag_from) || null,
+        tier_tag_to: s(row.tier_tag_to) || null,
       };
     }),
   };
@@ -247,6 +278,18 @@ export async function savePlan(plan: Partial<DbPlan> & { key: string; name: stri
     highlights: plan.highlights ?? [],
     sort_order: plan.sort_order ?? 0,
     active: plan.active !== false,
+    // Everything below was on the table but written by no code path, so an admin
+    // edit silently reverted it to whatever the migration seeded.
+    is_public: plan.is_public !== false,
+    badge_text: plan.badge_text?.trim() || null,
+    trial_days: Math.max(0, Number(plan.trial_days ?? 0) || 0),
+    grace_period_days: Math.max(0, Number(plan.grace_period_days ?? 0) || 0),
+    gst_percentage: Math.max(0, Number(plan.gst_percentage ?? 0) || 0),
+    monthly_enabled: plan.monthly_enabled !== false,
+    yearly_enabled: plan.yearly_enabled !== false,
+    tier_tag: plan.tier_tag?.trim().toUpperCase() || null,
+    tier_tag_from: plan.tier_tag_from?.trim() || null,
+    tier_tag_to: plan.tier_tag_to?.trim() || null,
     updated_at: new Date().toISOString(),
   };
   if (plan.id) {

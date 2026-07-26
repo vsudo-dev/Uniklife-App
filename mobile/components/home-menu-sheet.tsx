@@ -19,13 +19,13 @@ import { Avatar } from "@/components/avatar";
 import { Touchable } from "@/components/ui/press";
 import { alpha, gradientFor, onColor } from "@/lib/color";
 import { haptic } from "@/lib/haptics";
+import { useMyTier } from "@/lib/tier-tag";
 import {
   getActiveBusinessId,
   listMyBusinesses,
   workspacePath,
 } from "@/lib/business-profiles";
 import { getPlan, normalizePlanId, type PlanId } from "@/lib/plans";
-import { loadUserSubscription } from "@/lib/user-settings";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
@@ -90,7 +90,16 @@ export function HomeMenuSheet({
   const { colors, isDark, toggle } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
-  const [plan, setPlan] = useState<PlanId>("free");
+  /**
+   * Plan from the shared my_plan() hook, not a second local lookup.
+   *
+   * This screen used loadUserSubscription() while the web sidebar used nothing at
+   * all and the badge uses my_plan(). Three readings of "what plan is this user
+   * on" is how one surface ends up offering Pro to somebody who already has it.
+   * my_plan() is the single rule and it covers subscriptions AND comps.
+   */
+  const tier = useMyTier();
+  const plan = normalizePlanId(tier?.planKey ?? "free");
   const [workspace, setWorkspace] = useState<{ slug: string; name: string } | null>(null);
   const [bizCount, setBizCount] = useState<number | null>(null);
 
@@ -99,9 +108,7 @@ export function HomeMenuSheet({
   useEffect(() => {
     if (!visible) return;
     let alive = true;
-    void loadUserSubscription().then((sub) => {
-      if (alive && sub) setPlan(normalizePlanId(sub.planKey));
-    });
+    // Plan now arrives via useMyTier above.
     void (async () => {
       const [list, activeId] = await Promise.all([
         listMyBusinesses(),
@@ -246,7 +253,11 @@ export function HomeMenuSheet({
               style={s.upgradeWrap}
               scaleTo={0.98}
               haptics="medium"
-              accessibilityLabel="Upgrade to Pro — AI matching and priority RFQs"
+              accessibilityLabel={
+                plan === "pro"
+                  ? "Upgrade to Max — higher limits and unlimited AI"
+                  : "Upgrade to Pro — AI matching and priority RFQs"
+              }
             >
               <LinearGradient
                 colors={[alpha(colors.blue, 0.14), alpha(colors.ai, 0.12)]}
@@ -266,7 +277,11 @@ export function HomeMenuSheet({
                   <Text style={s.upgradeTitle}>
                     {plan === "free" ? "Upgrade to Pro" : "Upgrade to Max"}
                   </Text>
-                  <Text style={s.upgradeSub}>AI matching &amp; priority RFQs</Text>
+                  <Text style={s.upgradeSub}>
+                    {plan === "pro"
+                      ? "Higher limits & unlimited AI"
+                      : "AI matching & priority RFQs"}
+                  </Text>
                 </View>
               </LinearGradient>
             </Touchable>

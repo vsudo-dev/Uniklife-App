@@ -19,6 +19,7 @@ import { BusinessSwitcher } from "@/components/business-profiles/business-switch
 import { fetchMyStaffAccess, hasPermission } from "@/lib/platform-rbac";
 import { btn } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useMyTier } from "@/lib/tier-tag";
 import { FastLink, useNav } from "./nav-progress";
 import { Logo, Wordmark } from "./logo";
 import { NavScrollArea } from "./nav-scroll-area";
@@ -167,6 +168,7 @@ function Group({
  * Soft elevation + crisp geometry (design system v3.2).
  */
 export function Sidebar() {
+  const tier = useMyTier();
   const t = useT();
   const pathname = usePathname();
   const collapsed = useStore((s) => s.sidebarCollapsed);
@@ -391,7 +393,15 @@ export function Sidebar() {
           collapsed ? "p-2" : "p-2.5",
         )}
       >
-        {!collapsed && (
+        {/* Upgrade card.
+
+            Previously rendered on `!collapsed` alone — no plan check at all — so a
+            Pro subscriber was told to "Upgrade to Pro" and a Max subscriber was
+            told to upgrade to a tier they already had. It now reads the real
+            entitlement (my_plan, which covers subscriptions AND comps) and
+            disappears entirely at the top tier: there is nothing to sell someone
+            on Max, and a dead upsell is worse than empty space. */}
+        {!collapsed && tier && tier.planKey !== "max" && (
           <FastLink
             href="/pricing"
             className={cn(
@@ -405,10 +415,12 @@ export function Sidebar() {
             </span>
             <span className="min-w-0 pt-0.5">
               <span className="block text-[12.5px] font-semibold tracking-tight text-ink">
-                Upgrade to Pro
+                {tier.planKey === "pro" ? "Upgrade to Max" : "Upgrade to Pro"}
               </span>
               <span className="mt-0.5 block text-[11px] leading-snug text-ink-2">
-                AI matching & priority RFQs
+                {tier.planKey === "pro"
+                  ? "Higher limits & unlimited AI"
+                  : "AI matching & priority RFQs"}
               </span>
             </span>
           </FastLink>

@@ -15,6 +15,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { btn } from "@/components/ui/button";
+import { TierBadge } from "@/components/layout/logo";
 import { Field, Modal } from "@/components/ui/modal";
 import { Switch } from "@/components/ui/switch";
 import { Tabs } from "@/components/ui/tabs";
@@ -132,6 +133,16 @@ export function MonetizationAdmin() {
                       highlights: ["Feature one", "Feature two"],
                       sort_order: plans.length,
                       active: true,
+                      is_public: true,
+                      badge_text: null,
+                      trial_days: 0,
+                      grace_period_days: 0,
+                      gst_percentage: 18,
+                      monthly_enabled: true,
+                      yearly_enabled: true,
+                      tier_tag: null,
+                      tier_tag_from: null,
+                      tier_tag_to: null,
                     })
                   }
                   onEdit={setEditPlan}
@@ -358,24 +369,51 @@ function PlanModal({
           <span className="text-[12px] text-ink-3">Enterprise-style “contact sales”</span>
         </div>
         {!custom && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="₹ / month">
-              <input
-                type="number"
-                className="input"
-                value={form.monthly ?? 0}
-                onChange={(e) => setForm((f) => ({ ...f, monthly: Number(e.target.value) }))}
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="₹ / month">
+                <input
+                  type="number"
+                  className="input"
+                  value={form.monthly ?? 0}
+                  disabled={!form.monthly_enabled}
+                  onChange={(e) => setForm((f) => ({ ...f, monthly: Number(e.target.value) }))}
+                />
+              </Field>
+              <Field label="₹ / year (full)">
+                <input
+                  type="number"
+                  className="input"
+                  value={form.yearly ?? 0}
+                  disabled={!form.yearly_enabled}
+                  onChange={(e) => setForm((f) => ({ ...f, yearly: Number(e.target.value) }))}
+                />
+              </Field>
+            </div>
+            {/* Availability, not price. Blanking a price used to be the only way to
+                withdraw a cycle, and the pricing page reads a null price as
+                "contact sales" rather than "not offered". */}
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Toggle
+                label="Sell monthly"
+                desc="Offer the monthly cycle"
+                on={form.monthly_enabled}
+                onToggle={() => setForm((f) => ({ ...f, monthly_enabled: !f.monthly_enabled }))}
               />
-            </Field>
-            <Field label="₹ / year (full)">
-              <input
-                type="number"
-                className="input"
-                value={form.yearly ?? 0}
-                onChange={(e) => setForm((f) => ({ ...f, yearly: Number(e.target.value) }))}
+              <Toggle
+                label="Sell yearly"
+                desc="Offer the annual cycle"
+                on={form.yearly_enabled}
+                onToggle={() => setForm((f) => ({ ...f, yearly_enabled: !f.yearly_enabled }))}
               />
-            </Field>
-          </div>
+            </div>
+            {!form.monthly_enabled && !form.yearly_enabled && (
+              <p className="rounded-lg bg-warning/10 px-3 py-2 text-[12px] text-warning">
+                Both cycles are off, so this plan cannot be bought. Existing subscribers
+                keep access until their period ends.
+              </p>
+            )}
+          </>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="AI credits">
@@ -392,9 +430,59 @@ function PlanModal({
         <Field label="Highlights" hint="One per line">
           <textarea className="input min-h-28 resize-y text-[13px]" value={highlights} onChange={(e) => setHighlights(e.target.value)} />
         </Field>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Trial days" hint="0 = none">
+            <input type="number" min={0} className="input" value={form.trial_days}
+              onChange={(e) => setForm((f) => ({ ...f, trial_days: Math.max(0, Number(e.target.value) || 0) }))} />
+          </Field>
+          <Field label="Grace days" hint="After a failed renewal">
+            <input type="number" min={0} className="input" value={form.grace_period_days}
+              onChange={(e) => setForm((f) => ({ ...f, grace_period_days: Math.max(0, Number(e.target.value) || 0) }))} />
+          </Field>
+          <Field label="GST %">
+            <input type="number" min={0} className="input" value={form.gst_percentage}
+              onChange={(e) => setForm((f) => ({ ...f, gst_percentage: Math.max(0, Number(e.target.value) || 0) }))} />
+          </Field>
+        </div>
+
+        <Field label="Pricing flash" hint="Card ribbon, e.g. MOST POPULAR — blank for none">
+          <input className="input" value={form.badge_text ?? ""}
+            onChange={(e) => setForm((f) => ({ ...f, badge_text: e.target.value }))} />
+        </Field>
+
+        {/* Subscriber badge. Distinct from the pricing flash above: this one follows
+            the user around the product beside the wordmark, the way Amazon Prime and
+            Flipkart Plus do. Held as data rather than a hardcoded key map so renaming
+            a tier or recolouring its badge needs no deploy in either codebase. */}
+        <div className="rounded-xl border border-line p-3">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <p className="text-[12px] font-bold">Subscriber badge</p>
+            {form.tier_tag ? (
+              <TierBadge tag={form.tier_tag} from={form.tier_tag_from} to={form.tier_tag_to} />
+            ) : (
+              <span className="text-[11px] text-ink-3">No badge</span>
+            )}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Label" hint="Blank for free tiers">
+              <input className="input" placeholder="PRO" value={form.tier_tag ?? ""}
+                onChange={(e) => setForm((f) => ({ ...f, tier_tag: e.target.value.toUpperCase() }))} />
+            </Field>
+            <Field label="Gradient from">
+              <input className="input" placeholder="#2563EB" value={form.tier_tag_from ?? ""}
+                onChange={(e) => setForm((f) => ({ ...f, tier_tag_from: e.target.value }))} />
+            </Field>
+            <Field label="Gradient to">
+              <input className="input" placeholder="#7C3AED" value={form.tier_tag_to ?? ""}
+                onChange={(e) => setForm((f) => ({ ...f, tier_tag_to: e.target.value }))} />
+            </Field>
+          </div>
+        </div>
+
         <div className="grid gap-2 sm:grid-cols-2">
           <Toggle label="Popular badge" desc="Highlight on pricing" on={form.popular} onToggle={() => setForm((f) => ({ ...f, popular: !f.popular }))} />
-          <Toggle label="Active" desc="Visible on pricing page" on={form.active} onToggle={() => setForm((f) => ({ ...f, active: !f.active }))} />
+          <Toggle label="Active" desc="Sold and visible" on={form.active} onToggle={() => setForm((f) => ({ ...f, active: !f.active }))} />
+          <Toggle label="Public" desc="Listed on the pricing page" on={form.is_public} onToggle={() => setForm((f) => ({ ...f, is_public: !f.is_public }))} />
         </div>
       </div>
     </Modal>

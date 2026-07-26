@@ -7,12 +7,51 @@ import { btn } from "@/components/ui/button";
 import { CheckoutModal } from "@/components/billing/checkout-modal";
 import { dbPlanToUi, listPlans, persistPlanChange } from "@/lib/monetization";
 import { setBillingCycle, setPlan, toast, updatePlanPrice, useStore } from "@/lib/store";
-import { ADDONS, MATRIX, PLANS, planRank, priceFor, recommendPlan, type Plan, type PlanId } from "@/lib/plans";
+import { cycleAvailable, type BillingCycle, ADDONS, MATRIX, PLANS, planRank, priceFor, recommendPlan, type Plan, type PlanId } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 
 export function PricingScreen() {
   const current = useStore((s) => s.plan);
   const cycle = useStore((s) => s.billingCycle);
+
+  /**
+   * Which cycles any visible plan still sells.
+   *
+   * Read from the live plan rows rather than assumed to be both, because a cycle
+   * can be withdrawn per plan in admin.
+   */
+  const [cycleOptions, setCycleOptions] = useState<BillingCycle[]>(["monthly", "yearly"]);
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const { listPlans } = await import("@/lib/monetization");
+      const { data } = await listPlans(false);
+      if (!alive || data.length === 0) return;
+      const opts: BillingCycle[] = [];
+      if (data.some((d) => d.monthly_enabled)) opts.push("monthly");
+      if (data.some((d) => d.yearly_enabled)) opts.push("yearly");
+      if (opts.length === 0) return;
+      setCycleOptions(opts);
+      /**
+       * Land on yearly.
+       *
+       * Annual is the headline price — it is the cheaper per-month figure and the
+       * one the "Save 20%" flash refers to — so opening on monthly makes the product
+       * look more expensive than it is. Falls back to whatever single cycle survives
+       * when yearly has been withdrawn, so this also covers the "monthly only" case.
+       *
+       * Applied on mount rather than only when the stored cycle is unavailable: the
+       * persisted preference could otherwise pin a returning visitor to monthly
+       * forever. Switching within the visit still works normally.
+       */
+      const preferred: BillingCycle = opts.includes("yearly") ? "yearly" : opts[0];
+      if (cycle !== preferred) setBillingCycle(preferred);
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const authUser = useStore((s) => s.authUser);
   const [catalog, setCatalog] = useState<Plan[]>(PLANS);
   // Admin Monetization → subscription_plans is the live catalogue (no store price overlay).
@@ -96,28 +135,42 @@ export function PricingScreen() {
         <h1 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">Plans that grow your business</h1>
         <p className="mx-auto mt-1.5 max-w-lg text-sm text-ink-3">Transparent pricing, no hidden charges, GST invoices. Upgrade, downgrade or cancel anytime.</p>
 
-        {/* Billing toggle */}
-        <div className="mt-4 inline-flex items-center gap-1 rounded-full border border-line bg-card p-1">
-          {(["monthly", "yearly"] as const).map((c) => (
-            <button
-              key={c}
-              onClick={() => setBillingCycle(c)}
-              className={cn(
-                "rounded-full px-4 py-1.5 text-[13px] font-semibold capitalize transition",
-                cycle === c ? "bg-ink text-bg" : "text-ink-2 hover:text-ink",
-              )}
-            >
-              {c}
-              {c === "yearly" && <span className={cn("ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold", cycle === "yearly" ? "bg-bg/25 text-bg" : "bg-success/10 text-success")}>Save 20%</span>}
-            </button>
-          ))}
-        </div>
+        {/* Billing toggle — only the cycles that are actually on sale.
+
+            Each cycle can be withdrawn per plan in admin (monthly_enabled /
+            yearly_enabled), so a cycle is offered here when ANY visible plan still
+            sells it. Rendering a switch for a cycle nothing sells would let someone
+            pick it and then find every card priced blank. When only one cycle
+            survives, the switch is a label instead of a control — a toggle with a
+            single option is just a confusing button. */}
+        {cycleOptions.length > 1 ? (
+          <div className="mt-4 inline-flex items-center gap-1 rounded-full border border-line bg-card p-1">
+            {cycleOptions.map((c) => (
+              <button
+                key={c}
+                onClick={() => setBillingCycle(c)}
+                className={cn(
+                  "rounded-full px-4 py-1.5 text-[13px] font-semibold capitalize transition",
+                  cycle === c ? "bg-ink text-bg" : "text-ink-2 hover:text-ink",
+                )}
+              >
+                {c}
+                {c === "yearly" && <span className={cn("ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold", cycle === "yearly" ? "bg-bg/25 text-bg" : "bg-success/10 text-success")}>Save 20%</span>}
+              </button>
+            ))}
+          </div>
+        ) : cycleOptions.length === 1 ? (
+          <p className="mt-4 text-[13px] font-semibold text-ink-2">
+            Billed {cycleOptions[0] === "yearly" ? "annually" : "monthly"}
+          </p>
+        ) : null}
       </div>
 
       {/* Plan cards */}
       <div className="grid gap-4 sm:grid-cols-3 mx-auto max-w-4xl">
         {plans.map((plan) => {
           const price = priceFor(plan, cycle);
+          const offered = cycleAvailable(plan, cycle);
           const isCurrent = plan.id === current;
           const label = isCurrent ? "Current plan" : plan.monthly === null ? "Contact sales" : planRank(plan.id) > planRank(current) ? "Upgrade" : "Downgrade";
           return (
@@ -139,7 +192,18 @@ export function PricingScreen() {
               <p className="mt-0.5 min-h-8 text-[11px] leading-snug text-ink-3">{plan.tagline}</p>
 
               <div className="mt-2 min-h-14">
-                {price.amount === null ? (
+                {/* A withdrawn cycle showed its price anyway, because the card only
+                    asked priceFor() for a number and never asked whether this plan is
+                    sold on this cycle at all. Turning monthly off in admin therefore
+                    changed nothing here. */}
+                {!offered ? (
+                  <>
+                    <p className="text-2xl font-extrabold tracking-tight text-ink-3">—</p>
+                    <p className="text-[11px] text-ink-3">
+                      {cycle === "monthly" ? "Annual billing only" : "Monthly billing only"}
+                    </p>
+                  </>
+                ) : price.amount === null ? (
                   <p className="text-2xl font-extrabold tracking-tight">Custom</p>
                 ) : (
                   <>
@@ -154,10 +218,10 @@ export function PricingScreen() {
 
               <button
                 onClick={() => void choose(plan.id)}
-                disabled={isCurrent}
+                disabled={isCurrent || !offered}
                 className={btn(isCurrent ? "soft" : plan.popular ? "primary" : "outline", "sm", "w-full disabled:opacity-70")}
               >
-                {label}
+                {!offered ? (cycle === "monthly" ? "Switch to yearly" : "Switch to monthly") : label}
               </button>
 
               <div className="mt-4 space-y-2 border-t border-line pt-4">
