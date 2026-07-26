@@ -652,11 +652,20 @@ export function PostCard({
   );
 }
 
-// Frame shape clamps — media keeps its natural aspect within these bounds so
-// nothing is squashed into a fixed crop (Facebook / Instagram behaviour).
-const MIN_IMG_ASPECT = 4 / 5; // portrait images bottom out at 4:5
-const MIN_VIDEO_ASPECT = 9 / 16; // vertical video may run reel-tall (9:16)
-const MAX_ASPECT = 1.91; // wide media tops out at 1.91:1
+/**
+ * Every feed media frame is 4:5. Not a clamp — a constant.
+ *
+ * The frame used to adopt each item's own aspect within clamps, which meant a
+ * column of posts stepped between 1.91:1 letterboxes and 4:5 portraits and the
+ * feed never settled into a rhythm. Cards also reflowed as each image measured,
+ * shifting everything below.
+ *
+ * One shape means the scroll cadence is predictable and nothing jumps. Detail is
+ * not lost: tapping opens the full viewer, which renders object-contain at the
+ * item's true aspect, so a 16:9 or 9:16 source is croppped for the feed and whole
+ * in the viewer.
+ */
+const FEED_ASPECT = 4 / 5;
 
 /**
  * Multi-image feed media — Instagram / X / LinkedIn style carousel:
@@ -684,15 +693,8 @@ function PostMediaCarousel({
   const [index, setIndex] = useState(0);
   const [hovering, setHovering] = useState(false);
 
-  const firstIsVideo = items[0]?.kind === "video";
-  const [sourceAspect, setSourceAspect] = useState<number | null>(null);
-  // Reset the measured shape whenever the post's media changes.
-  useEffect(() => {
-    setSourceAspect(null);
-  }, [items]);
-  const frameAspect = firstIsVideo
-    ? Math.min(MAX_ASPECT, Math.max(MIN_VIDEO_ASPECT, sourceAspect ?? 16 / 9))
-    : Math.min(MAX_ASPECT, Math.max(MIN_IMG_ASPECT, sourceAspect ?? 1));
+  // No source measurement any more: the frame is fixed, so there is nothing to
+  // measure and no post-measure reflow to cause.
 
   const syncIndex = useCallback(() => {
     const el = scrollerRef.current;
@@ -747,7 +749,7 @@ function PostMediaCarousel({
         role={multi ? "region" : undefined}
         aria-roledescription={multi ? "carousel" : undefined}
         aria-label={multi ? `Post media, ${count} items` : undefined}
-        style={{ aspectRatio: frameAspect }}
+        style={{ aspectRatio: FEED_ASPECT }}
         className={cn(
           "flex w-full max-h-[min(34rem,76vh)] snap-x snap-mandatory overflow-x-auto overscroll-x-contain scroll-smooth bg-black",
           "[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden",
@@ -770,7 +772,6 @@ function PostMediaCarousel({
                   poster={m.thumb || undefined}
                   label={m.label || fallbackLabel}
                   active={i === index}
-                  onAspect={i === 0 ? setSourceAspect : undefined}
                   onExpand={() => onOpen(i)}
                 />
               </div>
@@ -809,13 +810,6 @@ function PostMediaCarousel({
                     className="size-full object-cover"
                     loading={i === 0 ? "eager" : "lazy"}
                     draggable={false}
-                    onLoad={(e) => {
-                      if (i !== 0) return;
-                      const el = e.currentTarget;
-                      if (el.naturalWidth > 0 && el.naturalHeight > 0) {
-                        setSourceAspect(el.naturalWidth / el.naturalHeight);
-                      }
-                    }}
                   />
                 )
               ) : (
