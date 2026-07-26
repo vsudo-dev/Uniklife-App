@@ -17,6 +17,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
+import { backOr } from "@/lib/navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   useAnimatedScrollHandler,
@@ -338,7 +339,7 @@ export default function EventDetailScreen() {
         <View style={[s.centered, s.fill, { paddingTop: H }]}>
           <Ionicons name="calendar-outline" size={40} color={colors.muted} />
           <Text style={s.emptyTitle}>Event not found</Text>
-          <Touchable onPress={() => router.back()} style={s.primaryBtn}>
+          <Touchable onPress={() => backOr("/events")} style={s.primaryBtn}>
             <Text style={s.primaryBtnText}>Go back</Text>
           </Touchable>
         </View>

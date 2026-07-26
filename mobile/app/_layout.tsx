@@ -12,6 +12,7 @@ import { NotificationsProvider } from "@/providers/notifications-provider";
 import { SessionProvider } from "@/providers/session-provider";
 import { ThemeProvider, useTheme } from "@/providers/theme-provider";
 import { THEME_CHROME } from "@/lib/theme";
+import { BackProvider } from "@/providers/back-provider";
 import { AppGate } from "@/components/app-gate";
 import { GlassStatusCap } from "@/components/glass-status-cap";
 
@@ -27,7 +28,26 @@ function ThemedShell() {
         <Stack
           screenOptions={{
             headerShown: false,
-            animation: "fade",
+            /**
+             * Directional, not "fade".
+             *
+             * A cross-fade gives no sense of direction, so forward and back look
+             * identical and the app reads as a set of unrelated screens. Sliding in
+             * from the right on push and back out to the right on pop is the cue
+             * that makes back feel like back — and it is what makes the edge swipe
+             * below legible, because the gesture now moves the screen the same way
+             * the animation does.
+             */
+            animation: "slide_from_right",
+            /**
+             * Swipe from the left edge to go back, on Android too.
+             *
+             * Cheapest big win here: it is the gesture people already use, and it
+             * means back does not depend on aiming at a 24px chevron or on the
+             * system nav bar being visible.
+             */
+            gestureEnabled: true,
+            gestureDirection: "horizontal",
             contentStyle: { backgroundColor: chrome.background },
             headerStyle: { backgroundColor: colors.surface },
             headerTintColor: colors.text,
@@ -63,7 +83,12 @@ export default function RootLayout() {
                       incoming notification. Needs the session, so it sits under
                       SessionProvider. */}
                   <NotificationsProvider>
-                    <ThemedShell />
+                    {/* Outermost back owner: RN runs hardwareBackPress handlers most-
+                        recent-first, so registering here (before any screen mounts)
+                        makes this the LAST resort rather than the first. */}
+                    <BackProvider>
+                      <ThemedShell />
+                    </BackProvider>
                   </NotificationsProvider>
                 </FeedbackProvider>
               </LocaleProvider>

@@ -33,6 +33,7 @@ import * as Clipboard from "expo-clipboard";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, router, useLocalSearchParams } from "expo-router";
+import { backOr } from "@/lib/navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Swipeable } from "react-native-gesture-handler";
 import Animated, {
@@ -634,7 +635,7 @@ export default function Chat() {
         </Animated.View>
       ) : (
       <View style={[s.header, { paddingTop: Math.max(insets.top, 8) }]}>
-        <Touchable onPress={() => router.back()} style={s.headerBtn} hitSlop={12} scaleTo={0.85} haptics="selection" accessibilityLabel="Back">
+        <Touchable onPress={() => backOr("/(tabs)/messages")} style={s.headerBtn} hitSlop={12} scaleTo={0.85} haptics="selection" accessibilityLabel="Back">
           <ChevronLeft size={24} color={colors.text as string} weight="Outline" />
         </Touchable>
 

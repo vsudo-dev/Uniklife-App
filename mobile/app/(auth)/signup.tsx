@@ -24,6 +24,8 @@ import {
 import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import { Link, router, useLocalSearchParams } from "expo-router";
+import { backOr } from "@/lib/navigation";
+import { useBackIntercept } from "@/providers/back-provider";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   FadeIn,
@@ -199,11 +201,25 @@ export default function Signup() {
   const next = () => go(Math.min(FINISH, step + 1), 1);
   const back = () => {
     if (step === 0) {
-      router.back();
+      // An invite link can open signup directly, so there may be no history to
+      // pop — land on login rather than doing nothing.
+      backOr("/(auth)/login");
       return;
     }
     go(Math.max(0, step - 1), -1);
   };
+
+  /**
+   * Hardware back steps the wizard, it does not abandon it.
+   *
+   * Without this, Android back on step 4 of 6 leaves signup entirely and every
+   * answer is gone. Only step 0 falls through to the normal policy.
+   */
+  useBackIntercept(() => {
+    if (step === 0) return false;
+    go(Math.max(0, step - 1), -1);
+    return true;
+  });
   const skipAll = () => go(FINISH, 1);
 
   /* ---------- account → send OTP ---------- */

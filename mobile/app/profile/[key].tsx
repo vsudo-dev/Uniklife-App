@@ -29,6 +29,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
+import { backOr } from "@/lib/navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import User from "reicon-react-native/icons/User";
 import { Avatar } from "@/components/avatar";
@@ -321,7 +322,7 @@ export default function PublicProfileScreen() {
           <Text style={s.emptySub}>
             This member may have changed their username, or the link is outdated.
           </Text>
-          <Touchable onPress={() => router.back()} style={s.primaryBtn}>
+          <Touchable onPress={() => backOr("/(tabs)/home")} style={s.primaryBtn}>
             <Text style={s.primaryBtnText}>Go back</Text>
           </Touchable>
         </View>

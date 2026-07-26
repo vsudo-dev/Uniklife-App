@@ -23,6 +23,7 @@ import Animated, {
 import { router } from "expo-router";
 import Search from "reicon-react-native/icons/Search";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
+import { useBackIntercept } from "@/providers/back-provider";
 import { useTheme } from "@/providers/theme-provider";
 import { useT } from "@/providers/locale-provider";
 import { useSession } from "@/providers/session-provider";
@@ -45,6 +46,19 @@ export default function SearchScreen() {
   const selfId = session?.user?.id ?? null;
 
   const [q, setQ] = useState("");
+
+  /**
+   * Back clears the query before it leaves the screen.
+   *
+   * Matches how search behaves everywhere else: the first back undoes the search,
+   * the second exits. Leaving straight from a full result set loses the query with
+   * no way to get it back.
+   */
+  useBackIntercept(() => {
+    if (!q) return false;
+    setQ("");
+    return true;
+  }, !!q);
   const [results, setResults] = useState<SearchResults | null>(null);
   const [loading, setLoading] = useState(false);
 

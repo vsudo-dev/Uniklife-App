@@ -13,7 +13,7 @@
  */
 import type { ComponentType, ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { router } from "expo-router";
+import { useGoBack } from "@/providers/back-provider";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import ChevronLeft from "reicon-react-native/icons/ChevronLeft";
@@ -68,6 +68,7 @@ export function GlassHeader<Id extends string>({
 }) {
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
+  const goBack = useGoBack();
   const topPad = Math.max(insets.top, 0);
   // Full sticky height — how far the bar slides up when hidden.
   const fullHeight = topPad + GLASS_HEADER_ROW + (tabs ? GLASS_TABS_HEIGHT : 0);
@@ -103,8 +104,12 @@ export function GlassHeader<Id extends string>({
         {back ? (
           <Touchable
             onPress={() => {
+              // useGoBack never no-ops: with history it pops, without it (every
+              // deep link and cold start) it goes to the route's declared parent.
+              // The old `else if (canGoBack()) back()` left this chevron dead on
+              // exactly those entries.
               if (onBack) onBack();
-              else if (router.canGoBack()) router.back();
+              else goBack();
             }}
             haptics="selection"
             hitSlop={10}

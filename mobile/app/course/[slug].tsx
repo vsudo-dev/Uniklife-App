@@ -13,7 +13,8 @@ import { useCached } from "@/lib/use-cached";
 import { shareUrls } from "@/lib/share-links";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
+import { backOr } from "@/lib/navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   useAnimatedScrollHandler,
@@ -254,7 +255,7 @@ export default function CourseDetailScreen() {
         <View style={[s.centered, { flex: 1, paddingTop: H }]}>
           <Ionicons name="school-outline" size={40} color={colors.muted} />
           <Text style={s.emptyTitle}>Course not found</Text>
-          <Touchable onPress={() => router.back()} style={s.primaryBtn}>
+          <Touchable onPress={() => backOr("/learning")} style={s.primaryBtn}>
             <Text style={s.primaryBtnText}>Go back</Text>
           </Touchable>
         </View>
