@@ -224,13 +224,62 @@ export function MediaViewer() {
   };
 
   /** Mobile double-tap zoom (touch) + single tap toggles chrome */
-  const onStageTap = (e: React.MouseEvent | React.TouchEvent) => {
-    // Don't steal taps from controls
-    if ((e.target as HTMLElement).closest("button, a, input, video")) return;
+  /**
+   * Is this event on the empty space around the media?
+   *
+   * The letterbox black is not a separate element: the transform wrapper is
+   * h-full w-full and fills the stage, so a click beside a portrait image lands on
+   * that wrapper. Testing "target === stage" would never be true.
+   *
+   * So the full-size wrappers are tagged data-viewer-backdrop and this is an EXACT
+   * match, not a closest() search. Deliberately inverted from tagging the media:
+   * there are six media branches (image, video, video placeholder, doc, doc
+   * placeholder, generic placeholder) and tagging each one means a seventh added
+   * later silently becomes click-to-dismiss. Matching only the known wrappers
+   * fails closed — unknown content is never a backdrop.
+   */
+  const isBackdropTarget = (target: EventTarget | null): boolean => {
+    const el = target as HTMLElement | null;
+    if (!el || typeof el.hasAttribute !== "function") return false;
+    return el.hasAttribute("data-viewer-backdrop");
+  };
+
+  /**
+   * Where a backdrop press started, so release can be validated.
+   *
+   * A bare onClick would dismiss on any release over the black — including the end
+   * of a swipe-to-navigate, the end of a zoomed pan, and the end of a text
+   * selection drag that happens to finish outside the image. Requiring press and
+   * release to both be on the backdrop, within a few pixels, makes it a tap.
+   */
+  const backdropPress = useRef<{ x: number; y: number } | null>(null);
+  /** Beyond this, the gesture was a drag or a swipe and must not dismiss. */
+  const TAP_SLOP = 10;
+
+  const onStagePointerDown = (e: React.PointerEvent) => {
+    backdropPress.current = isBackdropTarget(e.target)
+      ? { x: e.clientX, y: e.clientY }
+      : null;
+  };
+
+  const onStagePointerUp = (e: React.PointerEvent) => {
+    const start = backdropPress.current;
+    backdropPress.current = null;
+    if (!start) return;
+    // Zoomed in, the black is pan headroom — releasing there is the end of a pan.
+    if (zoomRef.current > 1) return;
+    if (!isBackdropTarget(e.target)) return;
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > TAP_SLOP) return;
+    // Do not dismiss the moment someone finishes selecting the caption.
+    if (typeof window !== "undefined" && window.getSelection()?.toString()) return;
+    closeViewer();
   };
 
   const handleMediaClick = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest("button, a, input, video")) return;
+    // The transform wrapper fills the stage, so this fires for the letterbox black
+    // too. Only the media itself should toggle chrome or double-tap zoom.
+    if (isBackdropTarget(e.target)) return;
     e.stopPropagation();
 
     // Double-click already handled; single click toggles chrome when not zoomed
@@ -508,9 +557,16 @@ export function MediaViewer() {
           onTouchStart={onTouchStart}
           onTouchMove={onTouchMove}
           onTouchEnd={onTouchEnd}
-          onClick={onStageTap}
+          onPointerDown={onStagePointerDown}
+          onPointerUp={onStagePointerUp}
+          onPointerCancel={() => {
+            backdropPress.current = null;
+          }}
         >
-          <div className="absolute inset-0 flex items-center justify-center">
+          <div
+            data-viewer-backdrop=""
+            className="absolute inset-0 flex items-center justify-center"
+          >
             {/* Desktop prev/next — hidden on touch phones to avoid clutter */}
             {multi && (
               <>
@@ -542,6 +598,7 @@ export function MediaViewer() {
             )}
 
             <div
+              data-viewer-backdrop=""
               className={cn(
                 "relative h-full w-full",
                 zoomable &&
@@ -561,7 +618,10 @@ export function MediaViewer() {
               onClick={handleMediaClick}
             >
               {/* Full viewport fit — no forced padding that shrinks the image */}
-              <div className="flex h-full w-full items-center justify-center">
+              <div
+                data-viewer-backdrop=""
+                className="flex h-full w-full items-center justify-center"
+              >
                 {item.url && isVideo ? (
                   <ViewerVideo
                     key={item.id + (item.url || "")}

@@ -579,7 +579,12 @@ function MediaViewer({
               {m.kind === "video" ? (
                 <ViewerVideo uri={m.url} active={current === itemIndex} />
               ) : (
-                <ZoomableImage uri={m.url} label={m.label} onZoomChange={setZoomed} />
+                <ZoomableImage
+                  uri={m.url}
+                  label={m.label}
+                  onZoomChange={setZoomed}
+                  onDismiss={onClose}
+                />
               )}
             </View>
           )}
@@ -641,10 +646,13 @@ function ZoomableImage({
   uri,
   label,
   onZoomChange,
+  onDismiss,
 }: {
   uri: string;
   label?: string;
   onZoomChange?: (zoomed: boolean) => void;
+  /** Tap on the letterbox beside the image. */
+  onDismiss?: () => void;
 }) {
   const { width, height } = useWindowDimensions();
   const [zoomed, setZoomed] = useState(false);
@@ -654,6 +662,18 @@ function ZoomableImage({
   const ty = useSharedValue(0);
   const stx = useSharedValue(0);
   const sty = useSharedValue(0);
+  /**
+   * Natural pixel size, needed to know where the image actually ends.
+   *
+   * The image node is width:100%/height:100% with resizeMode "contain", so it
+   * covers the whole screen and the letterbox bars are painted INSIDE it. Unlike
+   * the web viewer — where the img box shrinks to the picture and a tap on the
+   * black hits the wrapper instead — hit-testing tells us nothing here, so the
+   * visible rect has to be computed. Shared values rather than a ref because the
+   * tap callback is a worklet on the UI thread.
+   */
+  const natW = useSharedValue(0);
+  const natH = useSharedValue(0);
 
   const reset = useCallback(() => {
     scale.value = 1;
@@ -662,9 +682,11 @@ function ZoomableImage({
     ty.value = 0;
     stx.value = 0;
     sty.value = 0;
+    natW.value = 0;
+    natH.value = 0;
     setZoomed(false);
     onZoomChange?.(false);
-  }, [scale, savedScale, tx, ty, stx, sty, onZoomChange]);
+  }, [scale, savedScale, tx, ty, stx, sty, natW, natH, onZoomChange]);
 
   useEffect(() => {
     reset();
@@ -725,17 +747,59 @@ function ZoomableImage({
       }
     });
 
+  /**
+   * Single tap on the black beside the picture closes the viewer.
+   *
+   * Only outside the picture: a tap ON it must not dismiss, or every attempt to
+   * look closely at a photo shuts the viewer. When zoomed the bars are pan
+   * headroom rather than dead space, so the whole gesture is off.
+   */
+  const singleTap = Gesture.Tap()
+    .numberOfTaps(1)
+    .maxDuration(260)
+    .onEnd((e, success) => {
+      if (!success || !onDismiss) return;
+      if (scale.value > 1.02) return;
+      const iw = natW.value;
+      const ih = natH.value;
+      // Size not known yet — fail closed rather than guess and dismiss wrongly.
+      if (iw <= 0 || ih <= 0) return;
+      const fit = Math.min(width / iw, height / ih);
+      const insetX = (width - iw * fit) / 2;
+      const insetY = (height - ih * fit) / 2;
+      // Give the seam a couple of px to the picture, so a tap aimed at its very
+      // edge reads as "on the photo".
+      const EDGE = 2;
+      const outside =
+        e.x < insetX - EDGE ||
+        e.x > width - insetX + EDGE ||
+        e.y < insetY - EDGE ||
+        e.y > height - insetY + EDGE;
+      if (outside) runOnJS(onDismiss)();
+    });
+
   const imageStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: scale.value }],
   }));
 
   return (
-    <GestureDetector gesture={Gesture.Simultaneous(pinch, pan, doubleTap)}>
+    <GestureDetector
+      // Exclusive so a double-tap zoom does not also fire the single tap and
+      // close the viewer mid-zoom.
+      gesture={Gesture.Simultaneous(pinch, pan, Gesture.Exclusive(doubleTap, singleTap))}
+    >
       <Animated.Image
         source={{ uri }}
         style={[styles.viewerMedia, imageStyle]}
         resizeMode="contain"
         accessibilityLabel={label || "Post image"}
+        onLoad={(e) => {
+          const s = e.nativeEvent.source;
+          if (s?.width && s?.height) {
+            natW.value = s.width;
+            natH.value = s.height;
+          }
+        }}
       />
     </GestureDetector>
   );
