@@ -14,10 +14,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   FadeIn,
   FadeInDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withSequence,
-  withSpring,
 } from "react-native-reanimated";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
@@ -32,6 +28,7 @@ import { PostTranslate } from "@/components/post-translate";
 import { PostPoll } from "@/components/post-poll";
 import { QuoteSheet } from "@/components/quote-sheet";
 import { ReactGlyph, reactionColor } from "@/components/reaction-icons";
+import { useReactionBurst } from "@/components/ui/reaction-burst";
 import { ReactionSummary } from "@/components/reaction-summary";
 import { ReportSheet } from "@/components/report-sheet";
 import { ShareChoiceSheet } from "@/components/share-choice-sheet";
@@ -168,8 +165,17 @@ export function PostCard({
   const [enquiryOpen, setEnquiryOpen] = useState(false);
   const [rfqResponses, setRfqResponses] = useState(post.rfq?.responses ?? 0);
 
-  const scale = useSharedValue(1);
-  const anim = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  /**
+   * Reaction motion — squash-then-spring plus a randomised particle burst.
+   *
+   * Replaces a scale-UP-to-1.22 bounce with the squash-to-0.82-then-settle
+   * formula, which is what the reference uses and reads as a press rather than a
+   * jump. Burst colour follows the selected reaction, so a Like sprays brand blue
+   * and a Love red rather than one fixed pink.
+   */
+  const burstColor = reactionColor(reaction, colors.blue as string);
+  const { fire: fireBurst, iconStyle: anim, overlay: burstOverlay } =
+    useReactionBurst(burstColor);
 
   useEffect(() => {
     setPoll(post.poll);
@@ -288,7 +294,8 @@ export function PostCard({
 
     // Haptic is owned by the Touchable that invoked this, so a press fires
     // exactly one tick no matter which entry point (strip, picker, reel) ran.
-    scale.value = withSequence(withSpring(1.22, { damping: 12 }), withSpring(1));
+    // Only on a positive reaction: clearing one should not throw confetti.
+    if (newReaction) fireBurst();
     setPicker(false);
 
     const ok = await setPostReaction(post.id, newReaction);
@@ -743,6 +750,7 @@ export function PostCard({
             accessibilityHint="Long press for more reactions"
           >
             <Animated.View style={[styles.actionHit, anim]}>
+              {burstOverlay}
               <ReactGlyph kind={reaction} size={19} mutedColor={colors.muted} />
               {reactionTotal > 0 ? (
                 <Text

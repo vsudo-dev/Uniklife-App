@@ -4138,3 +4138,82 @@ html {
   border-radius: 9999px;
   background: transparent;
 }
+
+/* ---------------------------------------------------------------------------
+   Reaction motion — fill, spring pop, and a randomised particle burst.
+
+   Adapted from the Transitions.dev like-button formula. Two deliberate changes
+   for this app:
+
+   1. The colour is NOT fixed to one pink. It comes from --ub-react-color, set
+      inline per reaction, so a Like bursts blue, a Love red, a Celebrate amber —
+      matching the five reaction colours the app already uses.
+   2. Keyframes carry the ub- prefix and reduced motion is honoured in the file's
+      existing block, rather than self-injecting a <style> tag at import time.
+
+   The pop scale lives on .ub-react-icon (an HTML span), never on the <svg>:
+   transforming an inline SVG makes Chromium rasterise it at 1x, which looks
+   pixelated on hi-DPI screens. Wrapping keeps the vector crisp.
+--------------------------------------------------------------------------- */
+.ub-react {
+  --ub-react-color: currentColor;
+  --ub-react-fill: 150ms;
+  --ub-react-pop: 350ms;
+  --ub-react-pop-ease: cubic-bezier(0.34, 1.96, 0.64, 1);
+  --ub-react-particle-dur: 600ms;
+  --ub-react-particle-size: 2.5px;
+  --ub-react-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  position: relative;
+}
+
+.ub-react-icon {
+  display: inline-flex;
+  transition: color var(--ub-react-fill) var(--ub-react-ease);
+}
+.ub-react[data-reacted="true"] .ub-react-icon {
+  color: var(--ub-react-color);
+  animation: ub-react-pop var(--ub-react-pop) var(--ub-react-pop-ease);
+}
+
+@keyframes ub-react-pop {
+  0% { transform: scale(1); }
+  30% { transform: scale(0.82); }
+  100% { transform: scale(1); }
+}
+
+/* Burst — 8 dots flung along per-particle vectors seeded in JS. */
+.ub-react-particles {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  color: var(--ub-react-color);
+}
+.ub-react-particles i {
+  position: absolute;
+  left: calc(var(--ub-react-particle-size) * var(--psize, 1) / -2);
+  top: calc(var(--ub-react-particle-size) * var(--psize, 1) / -2);
+  width: calc(var(--ub-react-particle-size) * var(--psize, 1));
+  height: calc(var(--ub-react-particle-size) * var(--psize, 1));
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0;
+}
+@keyframes ub-react-burst {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.4); }
+  20% { opacity: 1; transform: translate(calc(var(--px) * 0.25), calc(var(--py) * 0.25)) scale(1); }
+  100% { opacity: 0; transform: translate(var(--px), var(--py)) scale(var(--p-end-scale, 0.6)); }
+}
+.ub-react.is-bursting .ub-react-particles i {
+  animation: ub-react-burst var(--pdur, var(--ub-react-particle-dur)) ease-out
+    var(--pdelay, 0ms) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ub-react-icon,
+  .ub-react-particles i {
+    animation: none !important;
+  }
+}

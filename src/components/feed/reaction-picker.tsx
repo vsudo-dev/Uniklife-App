@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { ThumbsUp } from "lucide-react";
 import { REACTION_UI } from "@/components/feed/reaction-summary";
 import { haptic } from "@/lib/haptics";
+import { applyBurstToElement, BURST_COUNT, seedBurst } from "@/lib/reaction-burst";
 import { setReaction, toggleLike, type FeedPost, type Reaction } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -43,6 +44,32 @@ export function ReactionButton({
   const longPressTimer = useRef<number | null>(null);
   const longPressed = useRef(false);
   const ignoreClick = useRef(false);
+
+  /**
+   * Fire the particle burst.
+   *
+   * Colour needs no wiring: the button already carries the reaction's text class
+   * (current.cls), and the particles are painted with currentColor, so a Like
+   * bursts brand-blue and a Love bursts red without a second colour source that
+   * could drift from the first.
+   *
+   * The class is removed and a reflow forced before re-adding, otherwise the
+   * browser coalesces the change and the animation does not replay on a second
+   * press.
+   */
+  const burst = () => {
+    const el = btnRef.current;
+    if (!el) return;
+    el.classList.remove("is-bursting");
+    const dots = el.querySelectorAll<HTMLElement>(".ub-react-particles i");
+    const seeded = seedBurst(dots.length || BURST_COUNT);
+    dots.forEach((dot, i) => {
+      const p = seeded[i];
+      if (p) applyBurstToElement(dot, p);
+    });
+    void el.offsetWidth;
+    el.classList.add("is-bursting");
+  };
 
   const current = post.liked
     ? (REACTION_UI.find((r) => r.id === (post.reaction ?? "like")) ?? REACTION_UI[0])
@@ -177,6 +204,8 @@ export function ReactionButton({
 
   function pick(r: Reaction) {
     setReaction(post.id, r);
+    // Always a positive action from the tray, so always burst.
+    burst();
     closePicker();
     ignoreClick.current = true;
     window.setTimeout(() => {
@@ -195,6 +224,9 @@ export function ReactionButton({
       closePicker();
       return;
     }
+    // post.liked is the state BEFORE the toggle, so !post.liked means this press
+    // is turning it on. Un-reacting must not throw a burst.
+    if (!post.liked) burst();
     toggleLike(post.id);
   }
 
@@ -319,21 +351,27 @@ export function ReactionButton({
         onPointerUp={clearLongPress}
         onPointerCancel={clearLongPress}
         onPointerLeave={clearLongPress}
+        data-reacted={current ? "true" : "false"}
         className={cn(
+          "ub-react",
           "flex w-full min-w-0 items-center justify-center gap-1 rounded-lg font-semibold transition",
           "hover:bg-card-2 active:scale-[0.98]",
           compact ? "gap-0.5 py-1.5 text-[11px]" : "gap-1.5 py-2 text-xs",
           current ? current.cls : "text-ink-2 hover:text-ink",
         )}
       >
-        <CurrentIcon
-          className={cn(
-            "shrink-0",
-            compact ? "size-3.5" : "size-4",
-            post.liked && "animate-pop",
-            current?.fill,
-          )}
-        />
+        {/* Wrapper carries the pop, never the svg — transforming an inline svg
+            makes Chromium rasterise it at 1x and it goes soft on hi-DPI. */}
+        <span className="ub-react-icon">
+          <CurrentIcon
+            className={cn("shrink-0", compact ? "size-3.5" : "size-4", current?.fill)}
+          />
+        </span>
+        <span className="ub-react-particles" aria-hidden="true">
+          {Array.from({ length: BURST_COUNT }, (_, i) => (
+            <i key={i} />
+          ))}
+        </span>
         {showLabel && (
           <span className={cn("hidden truncate sm:inline", labelClassName)}>
             {current ? current.label : "Like"}
