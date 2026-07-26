@@ -10,7 +10,7 @@
  * is one implementation of each panel rather than a mobile-menu copy.
  */
 import { useEffect, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -18,7 +18,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Avatar } from "@/components/avatar";
 import { Touchable } from "@/components/ui/press";
 import { alpha, gradientFor, onColor } from "@/lib/color";
-import { confirm } from "@/lib/feedback";
+import { haptic } from "@/lib/haptics";
 import {
   getActiveBusinessId,
   listMyBusinesses,
@@ -26,9 +26,7 @@ import {
 } from "@/lib/business-profiles";
 import { getPlan, normalizePlanId, type PlanId } from "@/lib/plans";
 import { loadUserSubscription } from "@/lib/user-settings";
-import { clearUserScopedData } from "@/lib/session-teardown";
 import { createThemedStyles } from "@/lib/themed-styles";
-import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/providers/theme-provider";
 
 type Row = {
@@ -89,7 +87,7 @@ export function HomeMenuSheet({
   meHandle?: string;
   meAvatarUrl?: string;
 }) {
-  const { colors } = useTheme();
+  const { colors, isDark, toggle } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
   const [plan, setPlan] = useState<PlanId>("free");
@@ -129,23 +127,6 @@ export function HomeMenuSheet({
     requestAnimationFrame(() => router.push(to as never));
   }
 
-  async function signOut() {
-    onClose();
-    const ok = await confirm({
-      title: "Sign out?",
-      message: "You can sign back in anytime with the same account.",
-      confirmLabel: "Sign out",
-      cancelLabel: "Stay",
-      tone: "danger",
-      icon: "log-out-outline",
-    });
-    if (!ok) return;
-    // local scope → this device only, other devices stay signed in.
-    await supabase?.auth.signOut({ scope: "local" });
-    // Leave none of this account's device state behind for the next person.
-    clearUserScopedData();
-    router.replace("/(auth)/login" as never);
-  }
 
   const tintFor = (t: Row["tint"]) =>
     t === "gold" ? colors.gold : t === "green" ? colors.green : t === "events" ? colors.events : colors.blue;
@@ -291,23 +272,68 @@ export function HomeMenuSheet({
             </Touchable>
           ) : null}
 
-          <View style={s.divider} />
-
+          {/* Saved posts — moved off the home feed, where it was a fifth filter chip
+              competing with the four that are actually about discovery. */}
           <Touchable
-            onPress={signOut}
+            onPress={() => go("/(tabs)/home?filter=saved")}
             style={s.row}
             scaleTo={1}
             dimTo={0.6}
-            haptics="warning"
-            accessibilityLabel="Sign out"
+            accessibilityLabel="Saved posts"
           >
-            <View style={[s.rowIcon, { backgroundColor: colors.softRed }]}>
-              <Ionicons name="log-out-outline" size={18} color={colors.danger} />
+            <View style={[s.rowIcon, { backgroundColor: alpha(colors.blue, 0.12) }]}>
+              <Ionicons name="bookmark-outline" size={18} color={colors.blue} />
             </View>
             <View style={s.rowText}>
-              <Text style={[s.rowLabel, { color: colors.danger }]}>Sign out</Text>
-              <Text style={s.rowSub}>Ends this session on this device</Text>
+              <Text style={s.rowLabel}>Saved posts</Text>
+              <Text style={s.rowSub}>Everything you bookmarked</Text>
             </View>
+            <Ionicons name="chevron-forward" size={16} color={colors.muted3} />
+          </Touchable>
+
+          <View style={s.divider} />
+
+          {/* Appearance, in the slot Sign out used to occupy.
+
+              Sign out is a rare, irreversible-feeling action and it was the single
+              most prominent row in the menu — one mis-tap from a destructive confirm.
+              It still lives in Settings > General, which is where people look for it.
+              Theme is the opposite: frequent, instant and reversible, so it earns the
+              quick-access slot. Toggles in place rather than navigating, so the
+              result is visible behind the sheet as it happens. */}
+          <Touchable
+            onPress={() => {
+              haptic("selection");
+              toggle();
+            }}
+            style={s.row}
+            scaleTo={1}
+            dimTo={0.6}
+            accessibilityRole="switch"
+            accessibilityLabel={isDark ? "Switch to light mode" : "Switch to dark mode"}
+          >
+            <View style={[s.rowIcon, { backgroundColor: alpha(colors.ai, 0.12) }]}>
+              <Ionicons
+                name={isDark ? "sunny-outline" : "moon-outline"}
+                size={18}
+                color={colors.ai}
+              />
+            </View>
+            <View style={s.rowText}>
+              <Text style={s.rowLabel}>{isDark ? "Light mode" : "Dark mode"}</Text>
+              <Text style={s.rowSub}>
+                {isDark ? "Currently dark" : "Currently light"}
+              </Text>
+            </View>
+            <Switch
+              value={isDark}
+              onValueChange={() => {
+                haptic("selection");
+                toggle();
+              }}
+              trackColor={{ false: colors.border, true: alpha(colors.ai, 0.5) }}
+              thumbColor={isDark ? colors.ai : colors.card}
+            />
           </Touchable>
         </ScrollView>
       </View>

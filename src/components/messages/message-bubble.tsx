@@ -22,7 +22,7 @@ import { VoiceNotePlayer } from "@/components/messages/voice-note";
 import { confirmDialog } from "@/lib/confirm";
 import type { ChatMessage } from "@/lib/mock";
 import { profilePath } from "@/lib/profiles";
-import {
+import { openViewer,
   acceptQuote,
   counterQuote,
   deleteChatMessage,
@@ -339,7 +339,27 @@ function MessageBubbleBody({ m, convId }: { m: ChatMessage; convId?: string }) {
           mine ? "ml-auto" : "",
         )}
       >
-        <a href={m.mediaUrl} target="_blank" rel="noopener noreferrer" className="block">
+        {/* Opens the app's own viewer rather than a new tab: leaving the page loses
+            the thread's scroll position, and the viewer already has zoom, pan,
+            keyboard paging, download and click-the-black-to-dismiss. Whatever the
+            browser can decode renders here — the viewer uses a plain <img>, so JPEG,
+            PNG, WebP, AVIF, GIF and SVG all work. */}
+        <button
+          type="button"
+          onClick={() =>
+            openViewer([
+              {
+                id: m.id,
+                kind: "image",
+                label: m.fileName || "Photo",
+                grad: "from-slate-800 to-slate-950",
+                url: m.mediaUrl,
+              },
+            ])
+          }
+          className="block w-full cursor-zoom-in"
+          aria-label={`Open ${m.fileName || "photo"}`}
+        >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={m.mediaUrl}
@@ -348,7 +368,7 @@ function MessageBubbleBody({ m, convId }: { m: ChatMessage; convId?: string }) {
             className="w-full bg-card-2 object-cover"
             loading="lazy"
           />
-        </a>
+        </button>
         {m.text ? (
           <p className="bg-card-2 px-3 py-2 text-[13.5px] leading-snug">{m.text}</p>
         ) : null}
@@ -359,13 +379,25 @@ function MessageBubbleBody({ m, convId }: { m: ChatMessage; convId?: string }) {
 
   if (m.kind === "file" && m.mediaUrl) {
     return (
-      <a
-        href={m.mediaUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        download={m.fileName || undefined}
+      <button
+        type="button"
+        onClick={() =>
+          openViewer([
+            {
+              id: m.id,
+              // The viewer previews documents in-app (pdf natively, office via the
+              // Office viewer, text inline) and offers a download for anything it
+              // cannot render, so "doc" is right for every file type here.
+              kind: "doc",
+              label: m.fileName || "File",
+              grad: "from-slate-800 to-slate-950",
+              url: m.mediaUrl,
+            },
+          ])
+        }
+        aria-label={`Open ${m.fileName || "file"}`}
         className={cn(
-          "flex max-w-[min(100%,20rem)] items-center gap-3 rounded-[16px] bg-card-2 px-3 py-2.5 transition hover:bg-card-3",
+          "flex max-w-[min(100%,20rem)] items-center gap-3 rounded-[16px] bg-card-2 px-3 py-2.5 text-left transition hover:bg-card-3",
           mine ? "ml-auto" : "",
         )}
       >
@@ -379,7 +411,7 @@ function MessageBubbleBody({ m, convId }: { m: ChatMessage; convId?: string }) {
           </span>
         </span>
         <Download className="size-4 shrink-0 text-ink-3" strokeWidth={1.75} />
-      </a>
+      </button>
     );
   }
   const isVoice = m.kind === "text" && !!m.audioUrl;

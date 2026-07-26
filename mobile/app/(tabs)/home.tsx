@@ -29,7 +29,7 @@ import { IconChip, SpringPress, TINTS, type ReiconProps, type TintName } from "@
 import { Btn, Touchable } from "@/components/ui/press";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { onColor } from "@/lib/color";
-import { router, useFocusEffect } from "expo-router";
+import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PostCard } from "@/components/post-card";
 import { FeedFlipRail } from "@/components/feed-flip-rail";
@@ -76,7 +76,10 @@ const FILTERS: { id: FeedFilter; label: string; icon: React.ComponentType<Reicon
   { id: "following", label: "Following", icon: UsersIcon },
   { id: "trending", label: "Trending", icon: ChartBarTrendUp },
   { id: "latest", label: "Latest", icon: Clock },
-  { id: "saved", label: "Saved", icon: Bookmark },
+  /* "Saved" used to sit here as a fifth chip. It is a personal shelf rather than
+     a way of reading the feed, so it competed for attention with the four filters
+     that are about discovery. It now lives in the menu and arrives as ?filter=saved,
+     which keeps all the filtering logic below unchanged. */
 ];
 
 /** Open create tab with post type / media intent pre-selected. */
@@ -109,7 +112,15 @@ export default function Home() {
 
   const [refreshing, setRefreshing] = useState(false);
   const [needsPersonalize, setNeedsPersonalize] = useState(false);
-  const [filter, setFilter] = useState<FeedFilter>("foryou");
+  /**
+   * Saved is reachable only from the menu, so the deep link seeds the filter.
+   * Read once into initial state rather than synced in an effect — an effect would
+   * fight the user the moment they tapped another chip.
+   */
+  const { filter: filterParam } = useLocalSearchParams<{ filter?: string }>();
+  const [filter, setFilter] = useState<FeedFilter>(
+    filterParam === "saved" ? "saved" : "foryou",
+  );
   // Re-rolled on refresh + on re-entering Home so For You / Trending re-shuffle
   // gently (same ranking formula, new arrangement) — never feels frozen.
   const [shuffleSeed, setShuffleSeed] = useState(() => Math.floor(Math.random() * 1e9));
