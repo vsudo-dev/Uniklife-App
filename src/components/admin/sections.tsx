@@ -93,6 +93,7 @@ import { BusinessesAdmin } from "./businesses-admin";
 import { ModerationAdmin } from "./moderation-admin";
 import { MobileConfigSection } from "./mobile-config";
 import { AiAdmin } from "./ai-admin";
+import { AnalyticsAdmin } from "./analytics-admin";
 import { CmsAdmin } from "./cms-admin";
 import { SeoAdmin } from "./seo-admin";
 import { CommunicationsAdmin } from "./communications-admin";
@@ -108,7 +109,7 @@ import { useStaffAccess } from "./staff-access";
 import { SLUG_PERMISSION } from "@/lib/platform-rbac";
 import { EmptyState } from "@/components/ui/empty-state";
 import { logAuditEvent } from "@/lib/platform-staff-ops";
-import { Donut, Kpi, MiniBars, Panel, Pill, SectionHead, Table, TrendChart, type Tone } from "./widgets";
+import { Donut, Kpi, Panel, Pill, SectionHead, Table, TrendChart, type Tone } from "./widgets";
 import {
   ago,
   auditCsv,
@@ -130,8 +131,6 @@ import {
   type OverviewKpis,
   type OverviewLists,
 } from "@/lib/admin-overview";
-
-const GROWTH = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
 function SectionGuard({ slug, children }: { slug: string; children: React.ReactNode }) {
   const { canSlug, can, ready } = useStaffAccess();
@@ -169,7 +168,7 @@ export function AdminSection({ slug }: { slug: string }) {
     case "security": body = <SecurityAdmin />; break;
     case "staff": body = <StaffAdmin />; break;
     case "logs": body = <Logs />; break;
-    case "analytics": body = <Analytics />; break;
+    case "analytics": body = <AnalyticsAdmin />; break;
     case "ai": body = <AiAdmin />; break;
     case "communications": body = <CommunicationsAdmin />; break;
     case "finance": body = <Finance />; break;
@@ -1503,39 +1502,10 @@ function Logs() {
 
 /* =============================== Analytics =============================== */
 
-function Analytics() {
-  const funnel = [
-    { step: "Visited", value: 100, count: "100k" },
-    { step: "Signed up", value: 46, count: "46k" },
-    { step: "Completed profile", value: 34, count: "34k" },
-    { step: "Posted / listed", value: 21, count: "21k" },
-    { step: "First transaction", value: 9, count: "9.1k" },
-  ];
-  return (
-    <div className="space-y-4">
-      <SectionHead title="Analytics" sub="Growth, retention, funnels & engagement" />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Growth (MoM)" value="—" up delta="1.4%" icon={TrendingUp} tone="success" />
-        <Kpi label="D30 retention" value="—" up delta="3%" icon={RefreshCw} tone="info" />
-        <Kpi label="Avg session" value="—" icon={Activity} tone="brand" />
-        <Kpi label="Search / day" value="0" icon={Zap} tone="warning" />
-      </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Signups" sub="Last 12 weeks"><MiniBars data={GROWTH} tone="success" className="h-40" /></Panel>
-        <Panel title="Activation funnel">
-          <div className="space-y-2">
-            {funnel.map((f) => (
-              <div key={f.step}>
-                <div className="flex justify-between text-[12px]"><span>{f.step}</span><span className="font-semibold text-ink-3">{f.count}</span></div>
-                <div className="mt-1 h-2 overflow-hidden rounded-full bg-card-2"><div className="h-full rounded-full bg-brand" style={{ width: `${f.value}%` }} /></div>
-              </div>
-            ))}
-          </div>
-        </Panel>
-      </div>
-    </div>
-  );
-}
+/* Analytics moved to ./analytics-admin — real reach, cohort retention, activity
+   heatmap and content performance. The version that lived here was fabricated: a
+   funnel hardcoded to 100k/46k/34k/21k/9.1k on a 14-user platform, em-dash KPIs
+   wearing invented deltas, and a chart bound to twelve literal zeros. */
 
 /* ================================== AI =================================== */
 
@@ -1958,17 +1928,22 @@ function DbOverview() {
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Engine" value="—" icon={Database} tone="brand" />
-        <Kpi label="Database size" value="—" delta="4%" up icon={HardDrive} tone="info" />
+        <Kpi label="Database size" value="—" icon={HardDrive} tone="info" />
         <Kpi label="Connections" value="—" icon={Server} tone="success" />
         <Kpi label="Cache hit" value="—" icon={Zap} tone="success" />
         <Kpi label="Replication lag" value="—" icon={GitBranch} tone="success" />
-        <Kpi label="Queries / sec" value="0" delta="9%" up icon={Gauge} tone="brand" />
+        <Kpi label="Queries / sec" value="—" icon={Gauge} tone="brand" />
         <Kpi label="Slow queries (24h)" value="0" icon={Clock} tone="warning" />
         <Kpi label="Deadlocks" value="0" icon={ShieldCheck} tone="success" />
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
-        <Panel title="Query latency" sub="p50 · last 12 windows" className="lg:col-span-2">
-          <MiniBars data={[14, 12, 13, 11, 12, 10, 11, 13, 12, 11, 10, 11]} tone="success" className="h-36" />
+        <Panel title="Query latency" sub="Not instrumented" className="lg:col-span-2">
+          {/* Was twelve invented numbers drawn as a p50 series. Postgres does not
+              retain per-window latency without pg_stat_statements sampling, so this
+              says so rather than showing a shape that means nothing. */}
+          <div className="grid h-36 place-items-center text-[12px] text-ink-3">
+            Per-window query latency is not collected yet.
+          </div>
         </Panel>
         <Panel title="Performance goals">
           <div className="space-y-2">
