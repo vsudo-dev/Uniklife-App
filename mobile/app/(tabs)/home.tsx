@@ -112,15 +112,27 @@ export default function Home() {
 
   const [refreshing, setRefreshing] = useState(false);
   const [needsPersonalize, setNeedsPersonalize] = useState(false);
-  /**
-   * Saved is reachable only from the menu, so the deep link seeds the filter.
-   * Read once into initial state rather than synced in an effect — an effect would
-   * fight the user the moment they tapped another chip.
-   */
   const { filter: filterParam } = useLocalSearchParams<{ filter?: string }>();
-  const [filter, setFilter] = useState<FeedFilter>(
-    filterParam === "saved" ? "saved" : "foryou",
-  );
+  const [filter, setFilter] = useState<FeedFilter>("foryou");
+
+  /**
+   * Apply ?filter=saved when it arrives, then clear it.
+   *
+   * My first attempt read the param into useState's initialiser, which never ran
+   * again: the menu opens FROM home, so this screen is already mounted and initial
+   * state is long settled — tapping "Saved posts" did nothing at all.
+   *
+   * The param is cleared straight after applying, for two reasons: it must not
+   * pin the feed to Saved for the rest of the session (the user can still tap any
+   * chip), and a second tap has to be a real change for this effect to see it.
+   * Clearing re-runs the effect once with filterParam undefined, which is a no-op,
+   * so there is no loop.
+   */
+  useEffect(() => {
+    if (filterParam !== "saved") return;
+    setFilter("saved");
+    router.setParams({ filter: undefined });
+  }, [filterParam]);
   // Re-rolled on refresh + on re-entering Home so For You / Trending re-shuffle
   // gently (same ranking formula, new arrangement) — never feels frozen.
   const [shuffleSeed, setShuffleSeed] = useState(() => Math.floor(Math.random() * 1e9));

@@ -275,7 +275,19 @@ export function HomeMenuSheet({
           {/* Saved posts — moved off the home feed, where it was a fifth filter chip
               competing with the four that are actually about discovery. */}
           <Touchable
-            onPress={() => go("/(tabs)/home?filter=saved")}
+            // navigate, not push: home is already mounted (this sheet opens from
+            // it), and push neither updates the params of a live tab screen nor
+            // belongs on a tab route. navigate targets the existing screen and
+            // hands it the new params, which is what the effect there listens for.
+            onPress={() => {
+              onClose();
+              requestAnimationFrame(() =>
+                router.navigate({
+                  pathname: "/(tabs)/home",
+                  params: { filter: "saved" },
+                } as never),
+              );
+            }}
             style={s.row}
             scaleTo={1}
             dimTo={0.6}

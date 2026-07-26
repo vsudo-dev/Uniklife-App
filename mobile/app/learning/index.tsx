@@ -73,7 +73,17 @@ export default function LearningScreen() {
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
 
-  const [courses, setCourses] = useState<LmsCourseShell[]>([]);
+  /**
+   * Derived from the cached bundle, NOT local state.
+   *
+   * This was `useState<LmsCourseShell[]>([])` and setCourses was never called once
+   * — a leftover from moving this screen onto useCached. The fetcher put the list in
+   * `hub.courses` and nothing ever copied it across, so `courses` stayed [] forever
+   * and every list derived from it (mine, wishlist, filtered, popular, categories)
+   * was empty. The whole page rendered its empty states with one published course
+   * sitting in the database. It typechecks perfectly, which is exactly why it
+   * survived: nothing about an unused setter is a type error.
+   */
   /**
    * The whole Learning hub in one cached bundle.
    *
@@ -124,6 +134,7 @@ export default function LearningScreen() {
     },
     { ttl: 60_000, persist: true },
   );
+  const courses = hub?.courses ?? [];
   const enrolledIds = hub?.enrolledIds ?? [];
   const wishlistIds = hub?.wishlistIds ?? [];
   const certificates = hub?.certificates ?? [];
