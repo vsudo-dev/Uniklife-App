@@ -3951,6 +3951,30 @@ async function flushUnsyncedMessages(conversationId: string) {
   }
 }
 
+/**
+ * Remove a conversation from the local store.
+ *
+ * Called after the server RPC succeeds. Drops the thread, its cached messages and
+ * its order entry, and clears the active selection if this was the open thread —
+ * otherwise the right-hand pane keeps rendering a conversation that no longer
+ * exists.
+ */
+export function removeConversationLocal(id: string) {
+  if (!id) return;
+  set((s) => {
+    const conv = { ...s.conv };
+    const threads = { ...s.threads };
+    delete conv[id];
+    delete threads[id];
+    return {
+      ...s,
+      conv,
+      threads,
+      convOrder: s.convOrder.filter((x) => x !== id),
+      activeConvId: s.activeConvId === id ? "" : s.activeConvId,
+    };
+  });
+}
 export function selectConversation(id: string) {
   if (!id) return;
   set((s) => ({

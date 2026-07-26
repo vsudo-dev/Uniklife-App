@@ -33,10 +33,15 @@ import {
   GlassHeaderAction,
   glassHeaderHeight,
 } from "@/components/glass-header";
-import { loadMyConversations, type LiveConv } from "@/lib/chat";
+import {
+  deleteConversationRemote,
+  loadMyConversations,
+  type LiveConv,
+} from "@/lib/chat";
+import { confirm, toastError, toastSuccess } from "@/lib/feedback";
 import { haptic } from "@/lib/haptics";
 import { profilePath } from "@/lib/profiles";
-import { key } from "@/lib/query-cache";
+import { key, update } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
@@ -93,6 +98,58 @@ export default function Messages() {
   );
   const convs = payload?.convs ?? [];
   const error = payload?.error ?? null;
+
+  /**
+   * Delete a whole conversation.
+   *
+   * There was no way to do this at all — deleteMessageRemote() removes a single
+   * message and nothing removed a thread, so a chat stayed in the list forever
+   * and its media stayed on R2 with it.
+   *
+   * Server-side this is per-participant and reference counted: my copy goes now,
+   * the other person keeps theirs, and only when the last participant leaves are
+   * the messages hard-deleted and their media queued off R2. The confirm copy says
+   * exactly that, because "delete" meaning two different things depending on what
+   * the other person has done is the kind of thing users deserve to be told.
+   */
+  const deleteConv = useCallback(
+    async (conv: LiveConv) => {
+      const who = conv.business?.name || conv.peer.name || "this chat";
+      const ok = await confirm({
+        title: `Delete chat with ${who}?`,
+        message:
+          "It disappears from your inbox along with its photos and files. The other person keeps their own copy until they delete it too.",
+        confirmLabel: "Delete",
+        cancelLabel: "Keep",
+        tone: "danger",
+      });
+      if (!ok) return;
+
+      // Drop it from the cached list first: the row is gone from the server the
+      // moment the RPC lands, and waiting for a refetch leaves a dead row that
+      // opens an empty thread if tapped.
+      if (convKey) {
+        update<{ convs: LiveConv[]; error: string | null }>(convKey, (prev) =>
+          prev ? { ...prev, convs: prev.convs.filter((c) => c.id !== conv.id) } : prev,
+        );
+      }
+      haptic("medium");
+
+      const res = await deleteConversationRemote(conv.id);
+      if (res.error) {
+        toastError("Could not delete", res.error);
+        void load();
+        return;
+      }
+      toastSuccess(
+        "Chat deleted",
+        res.purged
+          ? "Messages and media removed."
+          : "Removed for you. The other person still has their copy.",
+      );
+    },
+    [convKey, load],
+  );
 
   /** Threads where I am answering ON BEHALF of a business I manage. */
   const businessConvs = useMemo(() => convs.filter((c) => c.iAmBusiness), [convs]);
@@ -254,6 +311,7 @@ export default function Messages() {
             conv={item}
             index={index}
             onPress={() => router.push(`/chat/${item.id}` as never)}
+            onLongPress={() => void deleteConv(item)}
             onAvatarPress={() => {
               if (!item.peer.id) return;
               router.push(
@@ -341,11 +399,13 @@ function ConvRow({
   index,
   onPress,
   onAvatarPress,
+  onLongPress,
 }: {
   conv: LiveConv;
   index: number;
   onPress: () => void;
   onAvatarPress: () => void;
+  onLongPress?: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
@@ -355,6 +415,7 @@ function ConvRow({
     <Animated.View entering={FadeInDown.delay(Math.min(index * 20, 160)).duration(180)}>
       <Touchable
         onPress={onPress}
+        onLongPress={onLongPress}
         // Full-width list row: dim rather than scale so it stays flush with its
         // neighbours. Touchable supplies the press feedback, so the Android
         // ripple that used to be here is redundant.

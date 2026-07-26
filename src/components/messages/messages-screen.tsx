@@ -8,7 +8,9 @@ import { ChatHeader } from "@/components/messages/chat-header";
 import { ChatProfilePanel } from "@/components/messages/chat-profile-panel";
 import {
   convPerson,
+  removeConversationLocal,
   selectConversation,
+  toast,
   useStore,
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -77,6 +79,43 @@ export function MessagesScreen() {
     }
   }
 
+  /**
+   * Delete a whole conversation.
+   *
+   * There was no way to do this before — deleteMessageRemote() removes one message
+   * and nothing removed a thread, so a chat stayed in the list forever and its
+   * media stayed on R2 with it.
+   *
+   * The confirm copy is explicit that the other person keeps their copy, because
+   * server-side this is reference counted: only when the last participant deletes
+   * are the messages hard-deleted and their media queued off R2. Telling the user
+   * "deleted" when the peer can still read it would be a lie.
+   */
+  const deleteConv = async (id: string) => {
+    const who = convPerson[id]?.name || "this chat";
+    const ok = window.confirm(
+      `Delete chat with ${who}?
+
+` +
+        "It disappears from your inbox along with its photos and files. " +
+        "The other person keeps their own copy until they delete it too.",
+    );
+    if (!ok) return;
+
+    const { deleteConversationRemote } = await import("@/lib/chat");
+    const res = await deleteConversationRemote(id);
+    if (res.error) {
+      toast(res.error, "danger");
+      return;
+    }
+    removeConversationLocal(id);
+    toast(
+      res.purged
+        ? "Chat deleted — messages and media removed."
+        : "Chat removed for you. The other person still has their copy.",
+      "success",
+    );
+  };
   return (
     <div
       className={cn(
@@ -94,7 +133,12 @@ export function MessagesScreen() {
           mobileChat ? "hidden lg:flex" : "flex",
         )}
       >
-        <ConversationList activeId={activeId} onSelect={open} className="min-h-0 flex-1" />
+        <ConversationList
+          activeId={activeId}
+          onSelect={open}
+          onDelete={deleteConv}
+          className="min-h-0 flex-1"
+        />
       </div>
 
       {/* ── Column 2: thread — min-w-0 prevents header identity/icon crush */}

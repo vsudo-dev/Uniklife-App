@@ -277,6 +277,36 @@ export type ChatMessage =
       city: string;
       time: string;
     } & ChatMeta)
+  /**
+   * Real attachments, added in migration 0085.
+   *
+   * Chat previously had no way to carry a photo or a document at all — the
+   * message_kind enum stopped at location/ai, and a voice note rode along inside a
+   * text body as audio_url. Both are hosted on R2 like every other upload.
+   */
+  | ({
+      id: string;
+      from: "them" | "me";
+      kind: "image";
+      mediaUrl: string;
+      /** Intrinsic size, so the bubble reserves its box before the image loads. */
+      mediaWidth?: number;
+      mediaHeight?: number;
+      fileName?: string;
+      text?: string;
+      time: string;
+    } & ChatMeta)
+  | ({
+      id: string;
+      from: "them" | "me";
+      kind: "file";
+      mediaUrl: string;
+      fileName: string;
+      fileSize?: number;
+      mimeType?: string;
+      text?: string;
+      time: string;
+    } & ChatMeta)
   | ({ id: string; from: "them" | "me"; kind: "ai"; text: string; time: string } & ChatMeta);
 
 export const thread: ChatMessage[] = [];

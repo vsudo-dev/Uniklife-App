@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Edit3, MessageSquarePlus, Search } from "lucide-react";
+import { Edit3, MessageSquarePlus, Search, Trash2 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import {
@@ -29,6 +29,8 @@ export type ConvScope = "personal" | "business";
 type Props = {
   activeId: string;
   onSelect: (id: string) => void;
+  /** Delete the whole thread. Omit to hide the control. */
+  onDelete?: (id: string) => void;
   /** Compact list for the Messenger launcher. */
   compact?: boolean;
   className?: string;
@@ -38,6 +40,7 @@ type Props = {
 export function ConversationList({
   activeId,
   onSelect,
+  onDelete,
   compact,
   className,
   headerRight,
@@ -238,6 +241,7 @@ export function ConversationList({
                   active={id === activeId}
                   compact={compact}
                   onSelect={onSelect}
+                  onDelete={onDelete ? () => onDelete(id) : undefined}
                 />
               );
             })}
@@ -260,6 +264,7 @@ function ConvRow({
   active,
   compact,
   onSelect,
+  onDelete,
 }: {
   id: string;
   personName: string;
@@ -270,8 +275,14 @@ function ConvRow({
   active: boolean;
   compact?: boolean;
   onSelect: (id: string) => void;
+  onDelete?: () => void;
 }) {
   return (
+    /* The row is a <button>, so the delete control cannot be nested inside it —
+       nested interactive elements are invalid and the click would be ambiguous.
+       It is a sibling in a relative wrapper, revealed on hover or keyboard focus
+       so it never sits permanently over the message preview. */
+    <div className="group/row relative">
     <button
       type="button"
       onClick={() => onSelect(id)}
@@ -334,5 +345,25 @@ function ConvRow({
         </span>
       </span>
     </button>
+
+      {onDelete ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete();
+          }}
+          aria-label={`Delete chat with ${personName}`}
+          title="Delete chat"
+          className={cn(
+            "absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full p-1.5",
+            "text-ink-3 opacity-0 transition hover:bg-danger/10 hover:text-danger",
+            "group-hover/row:opacity-100 focus-visible:opacity-100",
+          )}
+        >
+          <Trash2 className="size-3.5" strokeWidth={1.75} />
+        </button>
+      ) : null}
+    </div>
   );
 }

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   CalendarClock,
+  Image as ImageIcon,
   Contact,
   FileText,
   Loader2,
@@ -54,6 +55,25 @@ const EMOJI_PACK = [
 export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
   const [draft, setDraft] = useState("");
   const [attach, setAttach] = useState(false);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+
+  /**
+   * Upload a picked file to R2 and post it into the thread.
+   *
+   * Guarded against a second pick while one is in flight: two concurrent uploads
+   * from one composer would race on the toast and could post out of order.
+   */
+  async function sendAttachment(file: File) {
+    if (uploading) return;
+    setUploading(true);
+    toast(file.type.startsWith("image/") ? "Sending photo…" : "Sending file…", "info");
+    const { sendChatAttachment } = await import("@/lib/chat");
+    const res = await sendChatAttachment(convId, file);
+    setUploading(false);
+    if (res.error) toast(res.error, "danger");
+  }
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [recording, setRecording] = useState(false);
   const [recSecs, setRecSecs] = useState(0);
@@ -489,6 +509,41 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
         open={attach}
         convId={convId}
         onClose={() => setAttach(false)}
+        onPickPhoto={() => {
+          setAttach(false);
+          photoInput.current?.click();
+        }}
+        onPickFile={() => {
+          setAttach(false);
+          fileInput.current?.click();
+        }}
+      />
+
+      {/* Two inputs rather than one: the photo picker should offer the camera roll
+          and image types only, while the file picker must accept anything. A single
+          input with a combined accept list gives a worse dialog for both. */}
+      <input
+        ref={photoInput}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          // Reset first: picking the same file twice in a row fires no change event
+          // unless the value is cleared.
+          e.target.value = "";
+          if (f) void sendAttachment(f);
+        }}
+      />
+      <input
+        ref={fileInput}
+        type="file"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) void sendAttachment(f);
+        }}
       />
     </>
   );
@@ -498,10 +553,14 @@ function AttachMenu({
   open,
   convId,
   onClose,
+  onPickPhoto,
+  onPickFile,
 }: {
   open: boolean;
   convId: string;
   onClose: () => void;
+  onPickPhoto: () => void;
+  onPickFile: () => void;
 }) {
   const profile = useStore((s) => s.userProfile);
   const business = useStore((s) => s.userBusiness);
@@ -522,72 +581,45 @@ function AttachMenu({
     run: () => void;
   }[] = [
     {
-      label: "Product",
-      hint: firstProduct
-        ? "Share from your catalogue"
-        : "Add products in marketplace first",
-      icon: Package,
-      cls: "bg-market/10 text-market",
-      run: () => {
-        if (!firstProduct) return;
-        sendProductCard(
-          {
-            title: firstProduct.title,
-            price: firstProduct.price,
-            seller: firstProduct.seller,
-          },
-          convId,
-        );
-      },
+      label: "Photo",
+      hint: "Send an image",
+      icon: ImageIcon,
+      cls: "bg-brand/10 text-brand",
+      run: () => onPickPhoto(),
     },
     {
-      label: "Quotation",
-      hint: "Attach a formal quote",
-      icon: FileText,
-      cls: "bg-market/10 text-market",
-      run: () =>
-        sendQuotation(
-          {
-            ref: `QT-${Date.now().toString().slice(-4)}`,
-            item: firstProduct?.title || "Catalogue item",
-            terms: "As discussed",
-            total: firstProduct?.price || "TBD",
-            lead: "—",
-          },
-          convId,
-        ),
-    },
-    {
-      label: "Invoice",
-      hint: "Request payment",
-      icon: Receipt,
-      cls: "bg-analytics/10 text-analytics",
-      run: () =>
-        sendInvoice(
-          {
-            ref: `INV-${Date.now().toString().slice(-4)}`,
-            item: firstProduct?.title || "Services",
-            total: firstProduct?.price || "TBD",
-            due: "Net 15 days",
-          },
-          convId,
-        ),
-    },
-    {
-      label: "Meeting",
-      hint: "Propose a call",
-      icon: CalendarClock,
+      label: "File",
+      hint: "PDF, doc, sheet, zip…",
+      icon: Paperclip,
       cls: "bg-events/10 text-events",
-      run: () =>
-        sendMeeting(
-          {
-            title: "Intro & pricing call",
-            when: "Tomorrow · 4:00 PM",
-            mode: "Video call",
-          },
-          convId,
-        ),
-    },
+      run: () => onPickFile(),
+    },    // Only listed when the catalogue actually has something. It used to appear
+    // unconditionally and `run` began with `if (!firstProduct) return;` — a menu
+    // row that did nothing at all when tapped.
+    ...(firstProduct
+      ? [{
+          label: "Product",
+          hint: "Share from your catalogue",
+          icon: Package,
+          cls: "bg-market/10 text-market",
+          run: () =>
+            sendProductCard(
+              {
+                title: firstProduct.title,
+                price: firstProduct.price,
+                seller: firstProduct.seller,
+              },
+              convId,
+            ),
+        }]
+      : []),
+    /* Quotation / Invoice / Meeting lived here and each fabricated its own
+       content: a quote whose total was "TBD" and terms "As discussed", an invoice
+       due "Net 15 days", and a meeting already confirmed for "Tomorrow · 4:00 PM"
+       that nobody had arranged. Sending an invented commitment to a customer under
+       the user's own name is worse than not offering the button. The message kinds
+       still render, so existing threads are unchanged, and real quotes come from
+       the RFQ flow where the numbers exist. */
     {
       label: "Business card",
       hint: "Share your details",

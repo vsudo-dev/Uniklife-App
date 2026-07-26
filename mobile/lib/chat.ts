@@ -49,6 +49,8 @@ export type ChatMsgKind =
   | "product"
   | "card"
   | "location"
+  | "image"
+  | "file"
   | "ai";
 
 export type ChatMsg = {
@@ -64,6 +66,14 @@ export type ChatMsg = {
   deleted?: boolean;
   audioUrl?: string;
   durationSec?: number;
+  /** image | file attachment, hosted on R2. */
+  mediaUrl?: string;
+  fileName?: string;
+  fileSize?: number;
+  mimeType?: string;
+  /** Intrinsic pixel size, so a photo bubble reserves the right box before it loads. */
+  mediaWidth?: number;
+  mediaHeight?: number;
   // rich kinds
   ref?: string;
   item?: string;
@@ -117,6 +127,8 @@ function bodyPreview(kind: string, body: Row, deleted?: boolean): string {
   if (kind === "product") return `Product · ${s(body.title)}`;
   if (kind === "card") return "Business card";
   if (kind === "location") return `Location · ${s(body.place)}`;
+  if (kind === "image") return "📷 Photo";
+  if (kind === "file") return `📎 ${s(body.name, "File")}`;
   if (kind === "ai") return "AI note";
   return "Message";
 }
@@ -194,6 +206,18 @@ export function mapDbMessage(row: Row, myUserId: string): ChatMsg {
         ...base,
         place: s(body.place),
         city: s(body.city),
+      };
+    case "image":
+    case "file":
+      return {
+        ...base,
+        mediaUrl: s(body.url) || undefined,
+        fileName: s(body.name) || undefined,
+        fileSize: n(body.size) || undefined,
+        mimeType: s(body.mime) || undefined,
+        mediaWidth: n(body.width) || undefined,
+        mediaHeight: n(body.height) || undefined,
+        text: s(body.text) || undefined,
       };
     case "ai":
       return { ...base, text: s(body.text) };
@@ -358,6 +382,68 @@ export async function loadMessages(
       .reverse()
       .map((r) => mapDbMessage(r as Row, myUserId)),
   };
+}
+
+/**
+ * Chronological order for a thread.
+ *
+ * `items` was never sorted anywhere: its order was whatever order things happened
+ * to be appended in — cached array first, then a full replacement from load(), then
+ * realtime inserts pushed onto the end, then optimistic sends. Any interleaving of
+ * those produced messages out of order, which is the "random messages above"
+ * symptom.
+ *
+ * Ties break on id so the comparator is total and the sort is stable: two messages
+ * can share a created_at to the millisecond, and an unstable comparator would let
+ * them swap places on every re-render — a flicker with no data change behind it.
+ */
+function byCreatedAt(a: ChatMsg, b: ChatMsg): number {
+  const ta = a.createdAt ? Date.parse(a.createdAt) : 0;
+  const tb = b.createdAt ? Date.parse(b.createdAt) : 0;
+  if (ta !== tb) return (ta || 0) - (tb || 0);
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/** Is this server row the confirmation of that still-sending optimistic bubble? */
+function confirmsOptimistic(optimistic: ChatMsg, server: ChatMsg): boolean {
+  if (optimistic.status !== "sending" || optimistic.from !== "me") return false;
+  if (server.from !== "me" || optimistic.kind !== server.kind) return false;
+  if (optimistic.audioUrl || server.audioUrl) return optimistic.audioUrl === server.audioUrl;
+  if (optimistic.mediaUrl || server.mediaUrl) return optimistic.mediaUrl === server.mediaUrl;
+  return (optimistic.text ?? "") === (server.text ?? "");
+}
+
+/**
+ * Fold new messages into the thread already on screen.
+ *
+ * Replaces the previous `setItems(fresh)`, which was a straight overwrite and lost
+ * data: load() and the realtime subscription both start on mount, so a message
+ * arriving while the fetch was in flight was thrown away by the fetch landing
+ * after it — the thread would sit there missing its newest message until something
+ * else triggered a reload. That is the "not showing the latest messages" report.
+ *
+ * Merging also stops the flicker. Overwriting produced a brand-new array of
+ * brand-new objects every time, so `itemLayoutAnimation` treated the entire thread
+ * as changed and re-ran its spring on every row. Keeping identity stable means
+ * only genuinely new rows animate.
+ */
+export function mergeThread(prev: ChatMsg[], incoming: ChatMsg[]): ChatMsg[] {
+  if (incoming.length === 0) return prev;
+  const out = new Map<string, ChatMsg>();
+  for (const m of prev) out.set(m.id, m);
+
+  for (const s of incoming) {
+    // Drop the optimistic bubble this row confirms, or the message shows twice —
+    // once under its local_ id and once under the real one.
+    for (const [k, p] of out) {
+      if (k.startsWith("local_") && confirmsOptimistic(p, s)) out.delete(k);
+    }
+    const existing = out.get(s.id);
+    // Server content wins, but a locally-known delivered/read state is not
+    // downgraded by a reload that has not seen the receipt yet.
+    out.set(s.id, existing ? { ...existing, ...s, status: s.status ?? existing.status } : s);
+  }
+  return [...out.values()].sort(byCreatedAt);
 }
 
 export async function markConversationRead(conversationId: string): Promise<void> {
@@ -535,6 +621,108 @@ export async function sendChatKind(
     .update({ last_message: preview.slice(0, 280), last_message_at: new Date().toISOString() })
     .eq("id", conversationId);
   return {};
+}
+
+/**
+ * Delete this whole conversation for me.
+ *
+ * Per-participant and reference counted server-side (migration 0085): my copy goes
+ * now, the other person keeps theirs, and only when the last participant leaves are
+ * the messages hard-deleted and their R2 media queued for removal. `purged` says
+ * which of those happened, so the caller can tell the user whether storage was
+ * actually reclaimed instead of guessing.
+ */
+export async function deleteConversationRemote(
+  conversationId: string,
+): Promise<{ purged?: boolean; queued?: number; error?: string }> {
+  if (!supabase) return { error: "Offline" };
+  if (!/^[0-9a-f-]{36}$/i.test(conversationId)) return { error: "Invalid conversation" };
+
+  const { data, error } = await supabase.rpc("delete_conversation_for_me", {
+    p_conversation_id: conversationId,
+  });
+  if (error) {
+    if (/not a participant/i.test(error.message)) return { error: "You are not in this chat" };
+    return { error: error.message };
+  }
+  const res = (data ?? {}) as Record<string, unknown>;
+  const purged = res.purged === true;
+  const queued = n(res.queued);
+
+  // Best-effort R2 sweep. Deliberately not awaited for correctness: the URLs are
+  // already durably queued, so a failure here (offline, app killed) costs nothing
+  // and the next sweep picks them up. Never block the UI on object storage.
+  if (purged && queued > 0) void purgeOrphanedMedia();
+
+  return { purged, queued };
+}
+
+/**
+ * Ask the storage gateway to delete media that nothing references any more.
+ *
+ * The work and the authority both live server-side — see the `gc` action in
+ * supabase/functions/storage. This only pokes it.
+ */
+export async function purgeOrphanedMedia(): Promise<{ deleted?: number; error?: string }> {
+  if (!supabase) return { error: "Offline" };
+  try {
+    const { data, error } = await supabase.functions.invoke("storage", {
+      body: { action: "gc", limit: 40 },
+    });
+    if (error) return { error: error.message };
+    const res = (data ?? {}) as Record<string, unknown>;
+    return { deleted: n(res.deleted) };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Sweep failed" };
+  }
+}
+
+/**
+ * Upload a photo or document picked from the device, then post it into the chat.
+ *
+ * R2-only, through the gateway, like every other upload in the app. Returns the
+ * error rather than throwing so the composer can mark the optimistic bubble failed
+ * and keep the thread intact.
+ */
+export async function sendChatAttachment(
+  conversationId: string,
+  file: {
+    uri: string;
+    mime: string;
+    name?: string;
+    size?: number;
+    width?: number;
+    height?: number;
+  },
+  caption?: string,
+): Promise<{ url?: string; error?: string }> {
+  if (!supabase) return { error: "Offline" };
+  if (!/^[0-9a-f-]{36}$/i.test(conversationId)) {
+    return { error: "Chat is still opening — try again in a moment" };
+  }
+  const isImage = file.mime.startsWith("image/");
+
+  const { url, error } = await uploadFileViaGateway({
+    uri: file.uri,
+    type: file.mime,
+    // The gateway routes by kind; "doc" keeps documents out of the image pipeline
+    // (no resize / re-encode of a PDF).
+    kind: isImage ? "image" : "doc",
+    category: "messages",
+  });
+  if (!url) return { error: error || "Upload failed" };
+
+  const res = await sendChatKind(conversationId, isImage ? "image" : "file", {
+    url,
+    name: file.name ?? (isImage ? "Photo" : "File"),
+    size: file.size ?? null,
+    mime: file.mime,
+    width: file.width ?? null,
+    height: file.height ?? null,
+    text: caption?.trim() || null,
+  });
+  if (res.error) return { url, error: res.error };
+  return { url };
 }
 
 export async function uploadChatAudioUri(

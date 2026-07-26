@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Linking,
   KeyboardAvoidingView,
   Modal,
   Pressable,
@@ -31,7 +32,10 @@ import {
 } from "expo-audio";
 import * as Clipboard from "expo-clipboard";
 import { LinearGradient } from "expo-linear-gradient";
+import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
+import * as DocumentPicker from "expo-document-picker";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { backOr } from "@/lib/navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -76,9 +80,11 @@ import {
   getPeerLastReadAt,
   loadConversationPeer,
   loadMessages,
+  mergeThread,
   mapDbMessage,
   markConversationRead,
   refreshConversationPreview,
+  sendChatAttachment,
   sendChatKind,
   sendTextMessage,
   uploadChatAudioUri,
@@ -243,6 +249,11 @@ export default function Chat() {
   const stopping = useRef(false);
   /** Bubbles mounted after initial load animate in; history doesn't. */
   const loadedAt = useRef<number>(Infinity);
+  /** Full-screen photo, opened by tapping an image bubble. */
+  const [viewerUrl, setViewerUrl] = useState<string | null>(null);
+  /** Is the reader at the live end of the thread? Drives auto-scroll. */
+  const atBottomRef = useRef(true);
+  const didInitialScroll = useRef(false);
 
   const recSecs = recording
     ? Math.floor((recState.durationMillis || 0) / 1000)
@@ -261,13 +272,26 @@ export default function Chat() {
       getPeerLastReadAt(id),
     ]);
     setPeerLastRead(peerRead);
-    const withReceipts = applyReadReceipts(msgs.messages, peerRead);
-    setItems(withReceipts);
+    /**
+     * Merge, never replace.
+     *
+     * load() and the realtime subscription both start on mount, so a message
+     * arriving mid-fetch used to be wiped by the fetch resolving after it — the
+     * thread sat there missing its newest message until something forced another
+     * reload. Merging also keeps row identity stable, which stops
+     * itemLayoutAnimation re-running its spring over the whole thread (the
+     * flicker) every time this ran.
+     */
+    let merged: ChatMsg[] = [];
+    setItems((prev) => {
+      merged = applyReadReceipts(mergeThread(prev, msgs.messages), peerRead);
+      return merged;
+    });
     setPeer(p);
     setLoading(false);
     hasContentRef.current = true;
     // Persist so reopening this conversation paints instantly next time.
-    if (CHAT_KEY) put(CHAT_KEY, { messages: withReceipts, peer: p }, { persist: true });
+    if (CHAT_KEY) put(CHAT_KEY, { messages: merged, peer: p }, { persist: true });
     loadedAt.current = Date.now();
     void markConversationRead(id);
   }, [id, myId]);
@@ -306,7 +330,9 @@ export default function Chat() {
               }
               return true;
             });
-            return applyReadReceipts([...cleaned, mapped], peerLastReadRef.current);
+            // mergeThread sorts by created_at — appending assumed arrival order
+            // matches send order, which is what put messages out of sequence.
+            return applyReadReceipts(mergeThread(cleaned, [mapped]), peerLastReadRef.current);
           });
           requestAnimationFrame(() =>
             listRef.current?.scrollToEnd({ animated: true }),
@@ -712,9 +738,28 @@ export default function Chat() {
             items.length === 0 && s.threadEmpty,
           ]}
           showsVerticalScrollIndicator={false}
-          onContentSizeChange={() =>
-            listRef.current?.scrollToEnd({ animated: false })
-          }
+          /**
+           * Pin to the bottom only when the reader is already there.
+           *
+           * This used to scrollToEnd on EVERY content-size change. Content size
+           * changes throughout a spring layout animation, so each frame yanked the
+           * offset — that is the flicker — and it also dragged the view back down
+           * while someone was reading history.
+           */
+          onScroll={(e) => {
+            const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+            const fromBottom = contentSize.height - contentOffset.y - layoutMeasurement.height;
+            atBottomRef.current = fromBottom < 120;
+          }}
+          scrollEventThrottle={64}
+          onContentSizeChange={() => {
+            if (!didInitialScroll.current) {
+              didInitialScroll.current = true;
+              listRef.current?.scrollToEnd({ animated: false });
+              return;
+            }
+            if (atBottomRef.current) listRef.current?.scrollToEnd({ animated: false });
+          }}
           ListEmptyComponent={
             <View style={s.emptyThread}>
               <View style={s.emptyOrb}>
@@ -776,7 +821,9 @@ export default function Chat() {
                   onPress={
                     selected
                       ? () => setSelected(selected.id === item.id ? null : item)
-                      : undefined
+                      : item.kind === "image" && item.mediaUrl
+                        ? () => setViewerUrl(item.mediaUrl as string)
+                        : undefined
                   }
                   onDelete={
                     item.from === "me" && !item.deleted
@@ -944,6 +991,20 @@ export default function Chat() {
         )}
       </View>
 
+      {/* Photo viewer. Deliberately minimal: tap anywhere to dismiss, which is
+          what a chat photo needs — the full pinch/pan viewer lives in the feed. */}
+      {viewerUrl ? (
+        <Modal visible transparent animationType="fade" onRequestClose={() => setViewerUrl(null)}>
+          <Pressable style={s.viewerBack} onPress={() => setViewerUrl(null)}>
+            <Image
+              source={{ uri: viewerUrl }}
+              style={s.viewerImg}
+              contentFit="contain"
+              accessibilityLabel="Photo"
+            />
+          </Pressable>
+        </Modal>
+      ) : null}
       {attachOpen ? (
         <AttachSheet
           conversationId={id ?? ""}
@@ -1017,6 +1078,64 @@ function AttachSheet({
     };
   }, [myId]);
 
+  /**
+   * Pick a photo and post it.
+   *
+   * Closes the sheet before uploading so the thread is visible while it happens —
+   * a modal sitting over a progress state reads as a hang.
+   */
+  async function pickPhoto() {
+    if (busy) return;
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsMultipleSelection: false,
+      quality: 0.85,
+    });
+    if (res.canceled || !res.assets?.length) return;
+    const a = res.assets[0];
+    onClose();
+    setBusy(true);
+    const out = await sendChatAttachment(conversationId, {
+      uri: a.uri,
+      mime: a.mimeType || "image/jpeg",
+      name: a.fileName || "Photo.jpg",
+      size: a.fileSize,
+      width: a.width,
+      height: a.height,
+    });
+    setBusy(false);
+    if (out.error) toastError("Could not send photo", out.error);
+    else onScrollEnd();
+  }
+
+  /** Pick any document. copyToCacheDirectory so the uri survives the picker closing. */
+  async function pickFile() {
+    if (busy) return;
+    const res = await DocumentPicker.getDocumentAsync({
+      type: "*/*",
+      multiple: false,
+      copyToCacheDirectory: true,
+    });
+    if (res.canceled || !res.assets?.length) return;
+    const a = res.assets[0];
+    // 25 MB: R2 costs money and a chat is not a file server. Checked before the
+    // upload starts so the user is told immediately rather than after a long wait.
+    if (a.size && a.size > 25 * 1024 * 1024) {
+      toastError("File too large", "Attachments are capped at 25 MB.");
+      return;
+    }
+    onClose();
+    setBusy(true);
+    const out = await sendChatAttachment(conversationId, {
+      uri: a.uri,
+      mime: a.mimeType || "application/octet-stream",
+      name: a.name || "File",
+      size: a.size ?? undefined,
+    });
+    setBusy(false);
+    if (out.error) toastError("Could not send file", out.error);
+    else onScrollEnd();
+  }
   async function run(kind: ChatKind, body: Record<string, unknown>, needsProduct?: boolean) {
     if (busy) return;
     if (needsProduct && !ctx?.productTitle) {
@@ -1044,56 +1163,43 @@ function AttachSheet({
     onPress: () => void;
   }[] = [
     {
-      label: "Product",
-      hint: c?.productTitle ? "Share from your catalogue" : "Add products first",
-      icon: "cube-outline",
-      tint: colors.market,
-      onPress: () =>
-        run(
-          "product",
-          { title: c?.productTitle, price: c?.productPrice, seller: c?.company },
-          true,
-        ),
-    },
-    {
-      label: "Quotation",
-      hint: "Attach a formal quote",
-      icon: "document-text-outline",
-      tint: colors.market,
-      onPress: () =>
-        run("quote", {
-          ref: `QT-${stamp()}`,
-          item: c?.productTitle || "Catalogue item",
-          terms: "As discussed",
-          total: c?.productPrice || "TBD",
-          lead: "—",
-        }),
-    },
-    {
-      label: "Invoice",
-      hint: "Request payment",
-      icon: "receipt-outline",
+      label: "Photo",
+      hint: "From your gallery",
+      icon: "image-outline",
       tint: colors.blue,
-      onPress: () =>
-        run("invoice", {
-          ref: `INV-${stamp()}`,
-          item: c?.productTitle || "Services",
-          total: c?.productPrice || "TBD",
-          due: "Net 15 days",
-        }),
+      onPress: pickPhoto,
     },
     {
-      label: "Meeting",
-      hint: "Propose a call",
-      icon: "calendar-outline",
+      label: "File",
+      hint: "PDF, doc, sheet, zip…",
+      icon: "document-attach-outline",
       tint: colors.events,
-      onPress: () =>
-        run("meeting", {
-          title: "Intro & pricing call",
-          when: "Tomorrow · 4:00 PM",
-          mode: "Video call",
-        }),
+      onPress: pickFile,
     },
+    // Only offered when the catalogue actually has something. It used to appear
+    // always and silently return when there was no product — a menu row that did
+    // nothing at all when tapped.
+    ...(c?.productTitle
+      ? [{
+          label: "Product",
+          hint: "Share from your catalogue",
+          icon: "cube-outline" as keyof typeof Ionicons.glyphMap,
+          tint: colors.market,
+          onPress: () =>
+            run("product", {
+              title: c.productTitle,
+              price: c.productPrice,
+              seller: c.company,
+            }),
+        }]
+      : []),
+    /* Quotation / Invoice / Meeting used to live here. Each one fabricated its
+       own content — a quote with total "TBD" and terms "As discussed", an invoice
+       due "Net 15 days", and a meeting confirmed for "Tomorrow · 4:00 PM" that
+       nobody had scheduled. Sending an invented commitment to a customer under the
+       user's name is worse than not offering the button. The message kinds still
+       render, so existing threads are unaffected, and real quotes are raised from
+       the RFQ flow where the numbers actually exist. */
     {
       label: "Business card",
       hint: "Share your details",
@@ -1553,6 +1659,15 @@ function VoiceNote({
   );
 }
 
+/** "2.4 MB". Empty string when unknown, so the meta row just omits it. */
+function fileSizeLabel(bytes?: number): string {
+  if (!bytes || !Number.isFinite(bytes)) return "";
+  const u = ["B", "KB", "MB", "GB"];
+  let v = bytes;
+  let i = 0;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i += 1; }
+  return `${v < 10 && i > 0 ? v.toFixed(1) : Math.round(v)} ${u[i]}`;
+}
 function Bubble({
   m,
   groupTop,
@@ -1715,6 +1830,61 @@ function Bubble({
     );
   }
 
+  /**
+   * Photo bubble.
+   *
+   * The box is reserved from the stored intrinsic size before the image loads, so
+   * the thread does not jump as pictures arrive — the same reflow-on-load problem
+   * that made this screen feel unstable. Falls back to 4:5 when the sender was an
+   * older client that did not record dimensions.
+   */
+  if (m.kind === "image" && m.mediaUrl) {
+    const ratio =
+      m.mediaWidth && m.mediaHeight ? m.mediaWidth / m.mediaHeight : 4 / 5;
+    // Clamped so a panorama stays readable and a tall shot cannot fill the screen.
+    const shown = Math.min(Math.max(ratio, 0.6), 1.9);
+    return (
+      <Touchable
+        style={[s.mediaBubble, mine && s.mediaBubbleMine]}
+        scaleTo={0.98}
+        accessibilityLabel="Open photo"
+        onPress={onPress}
+      >
+        <Image
+          source={{ uri: m.mediaUrl }}
+          style={{ width: "100%", aspectRatio: shown }}
+          contentFit="cover"
+          transition={140}
+          accessibilityLabel={m.fileName || "Photo"}
+        />
+        {m.text ? <Text style={s.mediaCaption}>{m.text}</Text> : null}
+      </Touchable>
+    );
+  }
+
+  if (m.kind === "file" && m.mediaUrl) {
+    return (
+      <Touchable
+        style={[s.fileBubble, mine && s.fileBubbleMine]}
+        scaleTo={0.97}
+        accessibilityLabel={`Open ${m.fileName || "file"}`}
+        onPress={() => void Linking.openURL(m.mediaUrl as string)}
+      >
+        <View style={s.fileIcon}>
+          <Ionicons name="document-text-outline" size={20} color={colors.blue} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={s.fileName} numberOfLines={1}>
+            {m.fileName || "File"}
+          </Text>
+          <Text style={s.fileMeta}>
+            {[fileSizeLabel(m.fileSize), m.time].filter(Boolean).join(" · ")}
+          </Text>
+        </View>
+        <Ionicons name="download-outline" size={18} color={colors.muted} />
+      </Touchable>
+    );
+  }
   if (m.kind === "location") {
     return (
       <View style={[s.bizCard, mine && s.bizCardMine]}>
@@ -2128,6 +2298,64 @@ const useStyles = createThemedStyles((c) => ({
     color: c.text,
   },
 
+  /* ---- attachments ---- */
+  mediaBubble: {
+    maxWidth: "78%",
+    alignSelf: "flex-start" as const,
+    marginBottom: 6,
+    borderRadius: 18,
+    borderCurve: "continuous" as const,
+    overflow: "hidden" as const,
+    backgroundColor: c.card2,
+    borderBottomLeftRadius: 6,
+  },
+  mediaBubbleMine: {
+    alignSelf: "flex-end" as const,
+    borderBottomLeftRadius: 18,
+    borderBottomRightRadius: 6,
+  },
+  mediaCaption: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 14,
+    color: c.text,
+  },
+  fileBubble: {
+    maxWidth: "86%",
+    alignSelf: "flex-start" as const,
+    marginBottom: 6,
+    padding: 12,
+    borderRadius: 16,
+    borderCurve: "continuous" as const,
+    backgroundColor: c.card2,
+    borderBottomLeftRadius: 6,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+  },
+  fileBubbleMine: {
+    alignSelf: "flex-end" as const,
+    borderBottomLeftRadius: 16,
+    borderBottomRightRadius: 6,
+  },
+  fileIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    borderCurve: "continuous" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    backgroundColor: c.blue + "1A",
+  },
+  fileName: { fontSize: 14, fontWeight: "700" as const, color: c.text },
+  fileMeta: { fontSize: 11, color: c.muted, marginTop: 1 },
+  viewerBack: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.94)",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  viewerImg: { width: "100%", height: "82%" },
   bizCard: {
     maxWidth: "86%",
     alignSelf: "flex-start" as const,

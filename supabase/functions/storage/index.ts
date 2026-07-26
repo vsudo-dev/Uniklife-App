@@ -551,6 +551,78 @@ Deno.serve(async (req) => {
   }
   const action = String(body.action ?? "");
 
+  /* ---- Drain orphaned media (media_gc_queue) -------------------------------
+   *
+   * Deletes R2 objects that no row references any more — currently the media of
+   * conversations whose last participant deleted them.
+   *
+   * This exists because the per-URL check in authorizeDelete() cannot express it:
+   * that check permits a URL only if it embeds the caller's own uid or belongs to
+   * a row they own, so a user could never purge the media the OTHER person
+   * uploaded to a shared thread. Here the queue row IS the authorisation — it was
+   * written by delete_conversation_for_me() only after the thread became
+   * unreachable — so the service role deletes it without asking who uploaded it.
+   *
+   * Any signed-in user may trigger a drain: it can only remove what the database
+   * has already declared orphaned, and the work is idempotent. Rows are cleared
+   * only after R2 confirms, so a failure is retried on the next drain rather than
+   * leaking the object forever. media_gc_claim() bumps `attempts` as it hands out
+   * the batch, so two concurrent drains cannot fight over the same URL and a URL
+   * that keeps failing stops being retried after 5 tries.
+   */
+  if (action === "gc") {
+    const limit = Math.min(Math.max(Math.floor(Number(body.limit ?? 40)) || 40, 1), 100);
+    const db = svc();
+
+    const { data: claimed, error: claimErr } = await db.rpc("media_gc_claim", { p_limit: limit });
+    if (claimErr) return json({ error: claimErr.message }, 500);
+
+    const urls = ((claimed ?? []) as unknown[])
+      .map((u) => String(u ?? "").trim())
+      .filter((u) => u.startsWith("http://") || u.startsWith("https://"));
+    if (urls.length === 0) return json({ ok: true, deleted: 0, remaining: 0 });
+
+    const loaded = await loadConfig();
+    if (!loaded.ok) return json({ error: loaded.error }, 500);
+    const cfg = loaded.data;
+
+    const done: string[] = [];
+    const failed: { url: string; error: string }[] = [];
+    const BATCH = 10;
+    for (let i = 0; i < urls.length; i += BATCH) {
+      const results = await Promise.all(
+        urls.slice(i, i + BATCH).map(async (url) => {
+          try {
+            const r = await deleteOneUrl(url, cfg);
+            return { url, ok: r.ok, error: r.error };
+          } catch (e) {
+            return { url, ok: false, error: (e as Error).message };
+          }
+        }),
+      );
+      for (const r of results) {
+        if (r.ok) done.push(r.url);
+        else failed.push({ url: r.url, error: r.error || "Delete failed" });
+      }
+    }
+
+    // Clear only what R2 actually removed. Failures keep their row (with the
+    // error recorded) so the next drain picks them up again.
+    if (done.length) await db.rpc("media_gc_done", { p_urls: done, p_error: null });
+    if (failed.length) {
+      await db.rpc("media_gc_done", {
+        p_urls: failed.map((f) => f.url),
+        p_error: failed[0].error,
+      });
+    }
+
+    const { count } = await db
+      .from("media_gc_queue")
+      .select("url", { count: "exact", head: true });
+
+    return json({ ok: true, deleted: done.length, failed: failed.length, remaining: count ?? 0 });
+  }
+
   // ---- Presigned GET for a private Locker object ---------------------------
   if (action === "sign-get") {
     const path = String(body.path ?? "");

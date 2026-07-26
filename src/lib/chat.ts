@@ -61,6 +61,8 @@ function bodyPreview(kind: string, body: Row, deleted?: boolean): string {
   if (kind === "product") return `Product · ${s(body.title)}`;
   if (kind === "card") return "Business card";
   if (kind === "location") return `Location · ${s(body.place)}`;
+  if (kind === "image") return "📷 Photo";
+  if (kind === "file") return `📎 ${s(body.name, "File")}`;
   if (kind === "ai") return "AI note";
   return "Message";
 }
@@ -146,6 +148,26 @@ export function mapDbMessage(row: Row, myUserId: string): ChatMessage {
         place: s(body.place),
         city: s(body.city),
       };
+    case "image":
+      return {
+        ...base,
+        kind: "image",
+        mediaUrl: s(body.url),
+        mediaWidth: n(body.width) || undefined,
+        mediaHeight: n(body.height) || undefined,
+        fileName: s(body.name) || undefined,
+        text: s(body.text) || undefined,
+      };
+    case "file":
+      return {
+        ...base,
+        kind: "file",
+        mediaUrl: s(body.url),
+        fileName: s(body.name, "File"),
+        fileSize: n(body.size) || undefined,
+        mimeType: s(body.mime) || undefined,
+        text: s(body.text) || undefined,
+      };
     case "ai":
       return { ...base, kind: "ai", text: s(body.text) };
     default: {
@@ -187,6 +209,22 @@ function messageBody(msg: ChatMessage): Record<string, unknown> {
       return { name: msg.name, company: msg.company, role: msg.role };
     case "location":
       return { place: msg.place, city: msg.city };
+    case "image":
+      return {
+        url: msg.mediaUrl,
+        width: msg.mediaWidth ?? null,
+        height: msg.mediaHeight ?? null,
+        name: msg.fileName ?? null,
+        text: msg.text ?? null,
+      };
+    case "file":
+      return {
+        url: msg.mediaUrl,
+        name: msg.fileName,
+        size: msg.fileSize ?? null,
+        mime: msg.mimeType ?? null,
+        text: msg.text ?? null,
+      };
     default:
       return {};
   }
@@ -628,6 +666,144 @@ export async function insertMessageRemote(input: {
  * “This message was deleted”. Falls back to hard DELETE if UPDATE is blocked
  * (migration 0066 not applied yet).
  */
+/**
+ * Delete this whole conversation for the signed-in user.
+ *
+ * There was previously no way to remove a thread at all: deleteMessageRemote()
+ * takes a single message, and nothing took a conversation, so a chat stayed in the
+ * list forever and its media stayed on R2 with it.
+ *
+ * Per-participant and reference counted server-side (migration 0085). My copy goes
+ * immediately; the other person keeps theirs. Only when the last participant
+ * leaves are the messages hard-deleted and their R2 objects queued for removal —
+ * one tap must not erase history from someone who never agreed to it. `purged`
+ * reports which of those happened so the UI can tell the truth about it.
+ */
+export async function deleteConversationRemote(
+  conversationId: string,
+): Promise<{ purged?: boolean; queued?: number; error?: string }> {
+  if (!supabase) return { error: "Supabase not configured" };
+  if (!/^[0-9a-f-]{36}$/i.test(conversationId)) return { error: "Invalid conversation" };
+
+  const { data, error } = await supabase.rpc("delete_conversation_for_me", {
+    p_conversation_id: conversationId,
+  });
+  if (error) {
+    if (/not a participant/i.test(error.message)) return { error: "You are not in this chat" };
+    return { error: error.message };
+  }
+  const res = (data ?? {}) as Record<string, unknown>;
+  const purged = res.purged === true;
+  const queued = Number(res.queued ?? 0) || 0;
+
+  // Best-effort sweep. Not awaited for correctness: the URLs are durably queued,
+  // so a failure here costs nothing and the next sweep clears them. Never block
+  // the UI on object storage.
+  if (purged && queued > 0) void purgeOrphanedMedia();
+
+  return { purged, queued };
+}
+
+/** Nudge the storage gateway to delete media nothing references any more. */
+export async function purgeOrphanedMedia(): Promise<{ deleted?: number; error?: string }> {
+  if (!supabase) return { error: "Supabase not configured" };
+  try {
+    const { data, error } = await supabase.functions.invoke("storage", {
+      body: { action: "gc", limit: 40 },
+    });
+    if (error) return { error: error.message };
+    return { deleted: Number((data as Record<string, unknown>)?.deleted ?? 0) || 0 };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Sweep failed" };
+  }
+}
+
+/**
+ * Upload a picked photo or document to R2 and post it into the chat.
+ *
+ * Uses the same multipart gateway call as post media — R2-only, no Supabase
+ * Storage fallback. Returns the error instead of throwing so the composer can
+ * surface it without losing the draft.
+ */
+export async function sendChatAttachment(
+  conversationId: string,
+  file: File,
+  caption?: string,
+): Promise<{ url?: string; error?: string }> {
+  if (!supabase) return { error: "Supabase not configured" };
+  const isImage = file.type.startsWith("image/");
+  // 25 MB: R2 costs money and a chat is not a file server.
+  if (file.size > 25 * 1024 * 1024) return { error: "Attachments are capped at 25 MB." };
+
+  let url = "";
+  try {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("kind", isImage ? "image" : "doc");
+    fd.append("service", "messages");
+    const { data, error } = await supabase.functions.invoke("storage", { body: fd });
+    if (error) return { error: error.message };
+    url = String((data as Record<string, unknown>)?.url ?? "");
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Upload failed" };
+  }
+  if (!url) return { error: "Upload failed" };
+
+  // Intrinsic size for images so the bubble reserves its box and the thread does
+  // not reflow as pictures load.
+  let width: number | null = null;
+  let height: number | null = null;
+  if (isImage) {
+    const dims = await imageDimensions(file).catch(() => null);
+    if (dims) { width = dims.w; height = dims.h; }
+  }
+
+  // insertMessageRemote serialises the body from the message itself (messageBody),
+  // so the shape is declared once in the type rather than twice here.
+  const message: ChatMessage = isImage
+    ? {
+        id: `local_${Date.now()}`,
+        from: "me",
+        kind: "image",
+        mediaUrl: url,
+        mediaWidth: width ?? undefined,
+        mediaHeight: height ?? undefined,
+        fileName: file.name || "Photo",
+        text: caption?.trim() || undefined,
+        time: "now",
+      }
+    : {
+        id: `local_${Date.now()}`,
+        from: "me",
+        kind: "file",
+        mediaUrl: url,
+        fileName: file.name || "File",
+        fileSize: file.size,
+        mimeType: file.type || undefined,
+        text: caption?.trim() || undefined,
+        time: "now",
+      };
+  const res = await insertMessageRemote({ conversationId, message });
+  if (res.error) return { url, error: res.error };
+  return { url };
+}
+
+/** Natural pixel size of an image File, via an object URL that is always revoked. */
+function imageDimensions(file: File): Promise<{ w: number; h: number }> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new window.Image();
+    img.onload = () => {
+      resolve({ w: img.naturalWidth, h: img.naturalHeight });
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Could not read image"));
+    };
+    img.src = url;
+  });
+}
 export async function deleteMessageRemote(
   messageId: string,
 ): Promise<{ ok: boolean; error?: string }> {

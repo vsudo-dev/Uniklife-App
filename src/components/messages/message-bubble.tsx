@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {
   Ban,
+  Download,
   CalendarClock,
   Check,
   CheckCheck,
@@ -319,6 +320,68 @@ function MessageBubbleBody({ m, convId }: { m: ChatMessage; convId?: string }) {
     );
   }
 
+  /**
+   * Photo bubble.
+   *
+   * The aspect ratio comes from the stored intrinsic size, so the bubble occupies
+   * its final height before the image arrives and the thread does not jump as
+   * pictures load. Clamped either side so a panorama stays legible and a very tall
+   * shot cannot take over the column. Falls back to 4:5 for messages sent by an
+   * older client that recorded no dimensions.
+   */
+  if (m.kind === "image" && m.mediaUrl) {
+    const raw = m.mediaWidth && m.mediaHeight ? m.mediaWidth / m.mediaHeight : 4 / 5;
+    const ratio = Math.min(Math.max(raw, 0.6), 1.9);
+    return (
+      <div
+        className={cn(
+          "max-w-[min(100%,18rem)] overflow-hidden rounded-[16px]",
+          mine ? "ml-auto" : "",
+        )}
+      >
+        <a href={m.mediaUrl} target="_blank" rel="noopener noreferrer" className="block">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={m.mediaUrl}
+            alt={m.fileName || "Photo"}
+            style={{ aspectRatio: ratio }}
+            className="w-full bg-card-2 object-cover"
+            loading="lazy"
+          />
+        </a>
+        {m.text ? (
+          <p className="bg-card-2 px-3 py-2 text-[13.5px] leading-snug">{m.text}</p>
+        ) : null}
+        <p className="bg-card-2 px-3 pb-1.5 text-right text-[10px] text-ink-3">{m.time}</p>
+      </div>
+    );
+  }
+
+  if (m.kind === "file" && m.mediaUrl) {
+    return (
+      <a
+        href={m.mediaUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        download={m.fileName || undefined}
+        className={cn(
+          "flex max-w-[min(100%,20rem)] items-center gap-3 rounded-[16px] bg-card-2 px-3 py-2.5 transition hover:bg-card-3",
+          mine ? "ml-auto" : "",
+        )}
+      >
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-[11px] bg-brand/10 text-brand">
+          <FileText className="size-[18px]" strokeWidth={1.75} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13.5px] font-semibold">{m.fileName}</span>
+          <span className="block text-[11px] text-ink-3">
+            {[fileSizeLabel(m.fileSize), m.time].filter(Boolean).join(" · ")}
+          </span>
+        </span>
+        <Download className="size-4 shrink-0 text-ink-3" strokeWidth={1.75} />
+      </a>
+    );
+  }
   const isVoice = m.kind === "text" && !!m.audioUrl;
 
   return (
@@ -373,4 +436,17 @@ function MessageBubbleBody({ m, convId }: { m: ChatMessage; convId?: string }) {
       </span>
     </div>
   );
+}
+
+/** "2.4 MB". Empty when unknown, so the meta line simply omits it. */
+function fileSizeLabel(bytes?: number): string {
+  if (!bytes || !Number.isFinite(bytes)) return "";
+  const u = ["B", "KB", "MB", "GB"];
+  let v = bytes;
+  let i = 0;
+  while (v >= 1024 && i < u.length - 1) {
+    v /= 1024;
+    i += 1;
+  }
+  return `${v < 10 && i > 0 ? v.toFixed(1) : Math.round(v)} ${u[i]}`;
 }
