@@ -1,12 +1,7 @@
-/**
- * Leaderboard — web reputation board for React Native.
- */
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { key, update } from "@/lib/query-cache";
-import { useCached } from "@/lib/use-cached";
-import { shadow } from "@/lib/shadow";
+import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -15,10 +10,11 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Touchable } from "@/components/ui/press";
 import Animated, {
-  FadeInUp,
+  FadeIn,
   FadeInDown,
+  FadeInUp,
+  ZoomIn,
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
@@ -27,36 +23,83 @@ import { Ionicons } from "@expo/vector-icons";
 import { Stack, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Trophy from "reicon-react-native/icons/Trophy";
+
 import { Avatar } from "@/components/avatar";
-import { Counter, Meter } from "@/components/ui/motion";
-import { VerifiedBadge } from "@/components/ui/verified-badge";
 import {
   GlassHeader,
   GlassHeaderAction,
   glassHeaderHeight,
 } from "@/components/glass-header";
+import { Touchable } from "@/components/ui/press";
+import { Counter, Meter } from "@/components/ui/motion";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { alpha, onColor, shade } from "@/lib/color";
 import {
   fanLevel,
   fetchLeaderboard,
   nextMilestone,
-  rankLeaders,
   POINT_GUIDE,
+  rankLeaders,
   type RankedLeader,
 } from "@/lib/leaderboard";
 import { profilePath } from "@/lib/profiles";
-import { useSession } from "@/providers/session-provider";
+import { key } from "@/lib/query-cache";
+import { shadow } from "@/lib/shadow";
 import { createThemedStyles } from "@/lib/themed-styles";
+import { useCached } from "@/lib/use-cached";
+import { useSession } from "@/providers/session-provider";
 import { useTheme } from "@/providers/theme-provider";
 
-type BoardFilter = "all" | "verified" | "marketplace" | "community" | "learning";
+type BoardFilter =
+  | "all"
+  | "verified"
+  | "marketplace"
+  | "community"
+  | "learning";
 
-const FILTERS: { id: BoardFilter; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { id: "all", label: "All", icon: "trophy-outline" },
+const FILTERS: {
+  id: BoardFilter;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+}[] = [
+  { id: "all", label: "Overall", icon: "sparkles-outline" },
   { id: "verified", label: "Verified", icon: "shield-checkmark-outline" },
-  { id: "marketplace", label: "Market", icon: "storefront-outline" },
+  { id: "marketplace", label: "Marketplace", icon: "storefront-outline" },
   { id: "community", label: "Community", icon: "people-outline" },
   { id: "learning", label: "Learning", icon: "school-outline" },
 ];
+
+const STRENGTHS: {
+  key: keyof RankedLeader["breakdown"];
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+}[] = [
+  { key: "growth", label: "Growth", icon: "trending-up-outline" },
+  { key: "business", label: "Business", icon: "briefcase-outline" },
+  { key: "marketplace", label: "Marketplace", icon: "storefront-outline" },
+  { key: "community", label: "Community", icon: "people-outline" },
+  { key: "trust", label: "Trust", icon: "shield-checkmark-outline" },
+  { key: "reviews", label: "Reviews", icon: "star-outline" },
+  { key: "learning", label: "Learning", icon: "school-outline" },
+  { key: "followers", label: "Network", icon: "person-add-outline" },
+  { key: "events", label: "Events", icon: "calendar-outline" },
+  { key: "ai", label: "AI", icon: "hardware-chip-outline" },
+];
+
+function strongestSignal(leader: RankedLeader) {
+  const best = STRENGTHS.reduce((currentBest, current) =>
+    leader.breakdown[current.key] > leader.breakdown[currentBest.key]
+      ? current
+      : currentBest,
+  );
+  return leader.breakdown[best.key] > 0
+    ? best
+    : {
+        key: "growth" as const,
+        label: "Newcomer",
+        icon: "sparkles-outline" as const,
+      };
+}
 
 export default function LeaderboardScreen() {
   const { colors, isDark } = useTheme();
@@ -67,57 +110,78 @@ export default function LeaderboardScreen() {
 
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<BoardFilter>("all");
-  // Cached: the board changes slowly, so a revisit should never spin.
+  const [refreshing, setRefreshing] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+
   const {
     data: board,
     loading,
     refresh: load,
-  } = useCached(key("leaderboard"), fetchLeaderboard, { ttl: 120_000, persist: true });
+  } = useCached(key("leaderboard"), fetchLeaderboard, {
+    ttl: 120_000,
+    persist: true,
+  });
+
   const leaders = board?.leaders ?? [];
   const error = board?.error ?? null;
-  const [refreshing, setRefreshing] = useState(false);
-  const [showGuide, setShowGuide] = useState(false);
-
-  const scrollY = useSharedValue(0);
-  const onScroll = useAnimatedScrollHandler({
-    onScroll: (e) => {
-      scrollY.value = e.contentOffset.y;
-    },
-  });
-  const H = glassHeaderHeight(insets.top);
+  const allRanked = useMemo(() => rankLeaders(leaders, ""), [leaders]);
 
   const filtered = useMemo(() => {
     if (filter === "all") return leaders;
-    return leaders.filter((l) => {
-      if (filter === "verified") return l.verified;
-      if (filter === "marketplace")
-        return l.products > 0 || l.scopes.includes("marketplace");
-      if (filter === "community")
-        return l.breakdown.community > 0 || l.scopes.includes("community");
-      if (filter === "learning")
-        return l.breakdown.learning > 0 || l.scopes.includes("learning");
+    return leaders.filter((leader) => {
+      if (filter === "verified") return leader.verified;
+      if (filter === "marketplace") {
+        return (
+          leader.products > 0 || leader.scopes.includes("marketplace")
+        );
+      }
+      if (filter === "community") {
+        return (
+          leader.breakdown.community > 0 ||
+          leader.scopes.includes("community")
+        );
+      }
+      if (filter === "learning") {
+        return (
+          leader.breakdown.learning > 0 ||
+          leader.scopes.includes("learning")
+        );
+      }
       return true;
     });
-  }, [leaders, filter]);
+  }, [filter, leaders]);
 
   const ranked = useMemo(
     () => rankLeaders(filtered, query),
     [filtered, query],
   );
-  const showPodium = !query && filter === "all" && ranked.length >= 3;
-  const list = showPodium ? ranked.slice(3) : ranked;
+  const showPodium =
+    query.trim().length === 0 && filter === "all" && allRanked.length >= 3;
+  const standings = showPodium ? ranked.slice(3) : ranked;
+  const you =
+    myId == null
+      ? null
+      : allRanked.find((leader) => leader.id === myId) ?? null;
 
-  const you = useMemo(() => {
-    if (!myId) return null;
-    return rankLeaders(leaders, "").find((l) => l.id === myId) ?? null;
-  }, [leaders, myId]);
+  const stats = useMemo(
+    () => ({
+      total: leaders.length,
+      verified: leaders.filter((leader) => leader.verified).length,
+      topRep: allRanked[0]?.reputation ?? 0,
+    }),
+    [allRanked, leaders],
+  );
 
-  const stats = useMemo(() => {
-    const total = leaders.length;
-    const verified = leaders.filter((l) => l.verified).length;
-    const topRep = ranked[0]?.reputation ?? 0;
-    return { total, verified, topRep };
-  }, [leaders, ranked]);
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollY.value = event.contentOffset.y;
+    },
+  });
+  const headerHeight = glassHeaderHeight(insets.top);
+  const bottomRoom = you
+    ? 142 + Math.max(insets.bottom, 8)
+    : 38 + Math.max(insets.bottom, 8);
 
   return (
     <View style={s.page}>
@@ -128,7 +192,11 @@ export default function LeaderboardScreen() {
         onScroll={onScroll}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingTop: H, paddingBottom: 40 + insets.bottom }}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          paddingTop: headerHeight,
+          paddingBottom: bottomRoom,
+        }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -138,639 +206,1656 @@ export default function LeaderboardScreen() {
               setRefreshing(false);
             }}
             tintColor={colors.gold}
-            progressViewOffset={H}
+            progressViewOffset={headerHeight}
           />
         }
       >
-        {/* Hero */}
-        <LinearGradient
-          colors={
-            isDark
-              ? ["#1A1205", "#0C0C0E", "#0F1C33"]
-              : ["#FFFBEB", "#FFFFFF", "#EAF2FF"]
-          }
-          style={s.hero}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-        >
-          <View style={s.heroBadge}>
-            <Ionicons name="trophy" size={13} color={colors.gold} />
-            <Text style={s.heroBadgeText}>Live · updated as you trade</Text>
-          </View>
-          {/* Counts animate on load and on refresh, so a rank that moved reads as
-              having moved rather than as a different static number. */}
-          <View style={s.heroStats}>
-            <HeroStat value={stats.total} label="Leaders" />
-            <HeroStat value={stats.verified} label="Verified" />
-            <HeroStat value={stats.topRep} label="Top rep" />
-          </View>
-        </LinearGradient>
+        <BoardHero
+          total={stats.total}
+          verified={stats.verified}
+          topRep={stats.topRep}
+          isDark={isDark}
+        />
 
-        {/* Search + filters */}
-        <View style={s.toolbar}>
-          <View style={s.search}>
-            <Ionicons name="search" size={16} color={colors.muted3} />
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search people or companies…"
-              placeholderTextColor={colors.muted3}
-              style={s.searchInput}
+        {!loading && showPodium ? (
+          <View style={s.section}>
+            <SectionHeading
+              eyebrow="THE SPOTLIGHT"
+              title="Top of the board"
+              trailing={`${stats.total} ranked`}
             />
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={s.filters}
-          >
-            {FILTERS.map((f) => {
-              const on = filter === f.id;
-              return (
-                <Touchable
-                  key={f.id}
-                  onPress={() => setFilter(f.id)}
-                  style={[s.chip, on && s.chipOn]}
-                >
-                  <Ionicons
-                    name={f.icon}
-                    size={13}
-                    color={on ? "#fff" : colors.muted}
-                  />
-                  <Text style={[s.chipText, on && s.chipTextOn]}>{f.label}</Text>
-                </Touchable>
-              );
-            })}
-          </ScrollView>
-        </View>
-
-
-        {loading ? (
-          <ActivityIndicator color={colors.gold} style={{ marginTop: 40 }} />
-        ) : error && !ranked.length ? (
-          <View style={s.empty}>
-            <Text style={s.emptyTitle}>Could not load</Text>
-            <Text style={s.emptyCopy}>{error}</Text>
-            <Touchable style={s.retry} onPress={() => void load()}>
-              <Text style={s.retryText}>Retry</Text>
-            </Touchable>
-          </View>
-        ) : ranked.length === 0 ? (
-          <View style={s.empty}>
-            <Ionicons name="trophy-outline" size={36} color={colors.muted3} />
-            <Text style={s.emptyTitle}>No leaders yet</Text>
-            <Text style={s.emptyCopy}>
-              Be the first — post, list products, and grow your network.
-            </Text>
-          </View>
-        ) : (
-          <>
-            {showPodium ? (
-              <View style={s.podium}>
-                <PodiumPlace leader={ranked[1]} place={2} />
-                <PodiumPlace leader={ranked[0]} place={1} tall />
-                <PodiumPlace leader={ranked[2]} place={3} />
-              </View>
-            ) : null}
-
-            <View style={s.list}>
-              {list.map((l, i) => (
-                <Animated.View
-                  key={l.id}
-                  /* Staggered entrance, capped so a long list does not take two
-                     seconds to finish arriving. */
-                  entering={FadeInDown.delay(Math.min(i * 28, 320)).duration(240)}
-                >
-                <Touchable
-                  style={[s.row, l.id === myId && s.rowYou]}
-                  onPress={() =>
-                    router.push(
-                      profilePath({
-                        id: l.id,
-                        handle: l.handle,
-                        selfId: myId,
-                      }) as never,
-                    )
-                  }
-                >
-                  <Text style={s.rank}>#{l.rank}</Text>
-                  <Avatar name={l.name} uri={l.avatarUrl} size={44} />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <View style={s.nameRow}>
-                      <Text style={s.name} numberOfLines={1}>
-                        {l.name}
-                      </Text>
-                      {l.verified ? <VerifiedBadge size={13} /> : null}
-                    </View>
-                    <Text style={s.meta} numberOfLines={1}>
-                      {[l.company || l.role, l.city].filter(Boolean).join(" · ") ||
-                        "Member"}
-                    </Text>
-                  </View>
-                  <View style={s.repBlock}>
-                    <Counter value={l.reputation} style={s.rep} />
-                    <Text style={s.repLab}>rep</Text>
-                  </View>
-                </Touchable>
-                </Animated.View>
-              ))}
-            </View>
-          </>
-        )}
-
-        {showGuide ? (
-          <View style={s.guide}>
-            <Text style={s.guideTitle}>How points work</Text>
-            {POINT_GUIDE.map((g) => (
-              <View key={g.id} style={s.guideCard}>
-                <View style={s.guideHead}>
-                  <Ionicons
-                    name={g.icon as keyof typeof Ionicons.glyphMap}
-                    size={18}
-                    color={colors.blue}
-                  />
-                  <Text style={s.guideCardTitle}>{g.title}</Text>
-                </View>
-                <Text style={s.guideDesc}>{g.description}</Text>
-                {g.actions.map((a) => (
-                  <View key={a.label} style={s.guideAction}>
-                    <Text style={s.guideActionLabel}>{a.label}</Text>
-                    <Text style={s.guidePoints}>{a.points}</Text>
-                  </View>
-                ))}
-              </View>
-            ))}
+            <PodiumStage
+              leaders={[allRanked[0], allRanked[1], allRanked[2]]}
+              myId={myId}
+            />
           </View>
         ) : null}
 
-        <Touchable
-          style={s.inviteCta}
-          onPress={() => router.push("/refer" as never)}
-        >
-          <Ionicons name="gift-outline" size={18} color={colors.events} />
-          <View style={{ flex: 1 }}>
-            <Text style={s.inviteCtaTitle}>Invite members</Text>
-            <Text style={s.inviteCtaSub}>
-              Share your link — earn cash & climb invite rankings
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={16} color={colors.muted} />
-        </Touchable>
-      </Animated.ScrollView>
+        <View style={s.standingsSection}>
+          <SectionHeading
+            eyebrow={filter === "all" ? "LIVE STANDINGS" : "CATEGORY"}
+            title={
+              FILTERS.find((item) => item.id === filter)?.label ?? "Standings"
+            }
+            trailing={`${ranked.length} ${ranked.length === 1 ? "member" : "members"}`}
+          />
 
-      {/* Your standing, docked.
-
-          It used to sit inline near the top and scrolled away as soon as you looked
-          at anyone else — the one row that should stay put on a leaderboard. Docked
-          above the tab bar it is always answerable: where am I, and how far to the
-          next level. */}
-      {you ? (
-        <Animated.View
-          entering={FadeInUp.delay(160).duration(300)}
-          style={[s.youDock, { paddingBottom: Math.max(insets.bottom, 10) }]}
-        >
-          <Text style={s.youRank}>#{you.rank}</Text>
-          <Avatar name={you.name} uri={you.avatarUrl} size={38} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={s.youName} numberOfLines={1}>
-              {you.name}
-            </Text>
-            <View style={s.youMeterRow}>
-              <Meter
-                pct={nextMilestone(you.fans).progress}
-                height={6}
-                color={colors.gold as string}
-                trackColor={colors.card2 as string}
-                delay={260}
-                style={{ flex: 1 }}
+          <View style={s.toolbar}>
+            <View style={s.search}>
+              <Ionicons name="search" size={18} color={colors.muted3} />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search members or companies"
+                placeholderTextColor={colors.muted3}
+                style={s.searchInput}
+                returnKeyType="search"
+                autoCapitalize="none"
+                autoCorrect={false}
+                accessibilityLabel="Search leaderboard"
               />
-              <Text style={s.youMeta}>
-                {nextMilestone(you.fans).progress}% to {fanLevel(you.fans).name}
+              {query ? (
+                <Touchable
+                  onPress={() => setQuery("")}
+                  style={s.clearSearch}
+                  hitSlop={8}
+                  accessibilityLabel="Clear leaderboard search"
+                >
+                  <Ionicons name="close" size={16} color={colors.muted} />
+                </Touchable>
+              ) : null}
+            </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={s.filters}
+            >
+              {FILTERS.map((item) => {
+                const selected = filter === item.id;
+                return (
+                  <Touchable
+                    key={item.id}
+                    onPress={() => setFilter(item.id)}
+                    style={[s.chip, selected && s.chipOn]}
+                    haptics="selection"
+                    selected={selected}
+                    accessibilityLabel={`Show ${item.label} leaderboard`}
+                  >
+                    <Ionicons
+                      name={item.icon}
+                      size={14}
+                      color={selected ? onColor(colors.blue) : colors.muted}
+                    />
+                    <Text style={[s.chipText, selected && s.chipTextOn]}>
+                      {item.label}
+                    </Text>
+                  </Touchable>
+                );
+              })}
+            </ScrollView>
+          </View>
+
+          {loading ? (
+            <LoadingBoard />
+          ) : error && ranked.length === 0 ? (
+            <EmptyBoard
+              icon="cloud-offline-outline"
+              title="The board is offline"
+              copy={error}
+              actionLabel="Try again"
+              onAction={() => void load()}
+            />
+          ) : ranked.length === 0 ? (
+            <EmptyBoard
+              icon={query ? "search-outline" : "podium-outline"}
+              title={query ? "No matching leaders" : "No leaders here yet"}
+              copy={
+                query
+                  ? "Try a different name, company, or category."
+                  : "Build your reputation through business, learning, and community activity."
+              }
+              actionLabel={query || filter !== "all" ? "Reset filters" : undefined}
+              onAction={
+                query || filter !== "all"
+                  ? () => {
+                      setQuery("");
+                      setFilter("all");
+                    }
+                  : undefined
+              }
+            />
+          ) : (
+            <View style={s.rankList}>
+              {standings.length === 0 && showPodium ? (
+                <View style={s.topThreeOnly}>
+                  <Ionicons
+                    name="sparkles-outline"
+                    size={18}
+                    color={colors.gold}
+                  />
+                  <Text style={s.topThreeOnlyText}>
+                    The first three places own the board right now.
+                  </Text>
+                </View>
+              ) : (
+                standings.map((leader, index) => (
+                  <StandingRow
+                    key={leader.id}
+                    leader={leader}
+                    index={index}
+                    isYou={leader.id === myId}
+                    myId={myId}
+                  />
+                ))
+              )}
+            </View>
+          )}
+        </View>
+
+        <Animated.View entering={FadeInUp.delay(160).duration(360)}>
+          <Touchable
+            style={s.inviteCta}
+            onPress={() => router.push("/refer" as never)}
+            haptics="medium"
+            accessibilityLabel="Invite members and grow your reputation"
+          >
+            <LinearGradient
+              colors={
+                isDark
+                  ? [colors.softMint, colors.softBlue]
+                  : ["#ECFDF5", "#EFF6FF"]
+              }
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={s.inviteIcon}>
+              <Ionicons name="gift" size={21} color={colors.events} />
+            </View>
+            <View style={s.inviteCopy}>
+              <Text style={s.inviteEyebrow}>CLIMB TOGETHER</Text>
+              <Text style={s.inviteTitle}>Bring your network with you</Text>
+              <Text style={s.inviteSub}>
+                Invite trusted businesses, earn rewards, and grow your impact.
               </Text>
             </View>
-          </View>
-          <View style={s.repBlock}>
-            <Counter value={you.reputation} style={s.rep} />
-            <Text style={s.repLab}>rep</Text>
-          </View>
+            <View style={s.inviteArrow}>
+              <Ionicons name="arrow-forward" size={17} color={colors.text} />
+            </View>
+          </Touchable>
         </Animated.View>
-      ) : null}
+
+        <View style={s.boardFootnote}>
+          <View style={s.liveDot} />
+          <Text style={s.boardFootnoteText}>
+            Reputation refreshes as activity is verified across Unikbiz.
+          </Text>
+        </View>
+      </Animated.ScrollView>
+
+      {you ? <YourStanding leader={you} total={leaders.length} myId={myId} /> : null}
 
       <GlassHeader
         title="Leaderboard"
-        subtitle="Live business reputation rankings"
+        subtitle="Business reputation, earned in the community"
         back
         icon={Trophy}
         tint="amber"
         scrollY={scrollY}
         actions={
           <GlassHeaderAction
-            name={showGuide ? "close" : "help-circle-outline"}
-            onPress={() => setShowGuide((v) => !v)}
-            label={showGuide ? "Hide points guide" : "How points work"}
+            name="help-circle-outline"
+            onPress={() => setGuideOpen(true)}
+            label="How reputation works"
           />
         }
+      />
+
+      <PointsGuideSheet
+        visible={guideOpen}
+        onClose={() => setGuideOpen(false)}
       />
     </View>
   );
 }
 
-function HeroStat({ value, label }: { value: number; label: string }) {
+function BoardHero({
+  total,
+  verified,
+  topRep,
+  isDark,
+}: {
+  total: number;
+  verified: number;
+  topRep: number;
+  isDark: boolean;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
+  return (
+    <Animated.View entering={FadeInDown.duration(420)} style={s.heroWrap}>
+      <LinearGradient
+        colors={
+          isDark
+            ? [shade(colors.gold, -0.7), colors.card, shade(colors.blue, -0.72)]
+            : [colors.softGold, colors.card, colors.softBlue]
+        }
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={s.hero}
+      >
+        <View
+          style={[
+            s.heroGlow,
+            {
+              backgroundColor: alpha(colors.gold, isDark ? 0.16 : 0.2),
+            },
+          ]}
+        />
+        <View
+          style={[
+            s.heroGlowBlue,
+            {
+              backgroundColor: alpha(colors.blue, isDark ? 0.14 : 0.1),
+            },
+          ]}
+        />
+
+        <View style={s.livePill}>
+          <View style={s.livePulse} />
+          <Text style={s.livePillText}>LIVE REPUTATION</Text>
+        </View>
+
+        <Text style={s.heroTitle}>The people moving{"\n"}business forward</Text>
+        <Text style={s.heroCopy}>
+          One score shaped by trust, momentum, learning, and contribution.
+        </Text>
+
+        <View style={s.heroMetrics}>
+          <HeroMetric value={total} label="Ranked" />
+          <View style={s.metricDivider} />
+          <HeroMetric value={verified} label="Verified" />
+          <View style={s.metricDivider} />
+          <HeroMetric value={topRep} label="Top score" />
+        </View>
+      </LinearGradient>
+    </Animated.View>
+  );
+}
+
+function HeroMetric({ value, label }: { value: number; label: string }) {
   const s = useStyles();
   return (
-    <View style={s.heroStat}>
-      {/* Zero renders as an em-dash: "0 Top rep" on an empty board reads as a broken
-          number, where "—" reads as nothing to show yet. */}
+    <View style={s.heroMetric}>
       {value > 0 ? (
-        <Counter value={value} style={s.heroStatVal} />
+        <Counter value={value} style={s.heroMetricValue} />
       ) : (
-        <Text style={s.heroStatVal}>—</Text>
+        <Text style={s.heroMetricValue}>—</Text>
       )}
-      <Text style={s.heroStatLab}>{label}</Text>
+      <Text style={s.heroMetricLabel}>{label}</Text>
     </View>
   );
 }
 
-function PodiumPlace({
+function SectionHeading({
+  eyebrow,
+  title,
+  trailing,
+}: {
+  eyebrow: string;
+  title: string;
+  trailing: string;
+}) {
+  const s = useStyles();
+  return (
+    <View style={s.sectionHeading}>
+      <View style={s.sectionHeadingCopy}>
+        <Text style={s.sectionEyebrow}>{eyebrow}</Text>
+        <Text style={s.sectionTitle}>{title}</Text>
+      </View>
+      <View style={s.sectionCount}>
+        <Text style={s.sectionCountText}>{trailing}</Text>
+      </View>
+    </View>
+  );
+}
+
+function PodiumStage({
+  leaders,
+  myId,
+}: {
+  leaders: [RankedLeader, RankedLeader, RankedLeader];
+  myId: string | null;
+}) {
+  const { colors, isDark } = useTheme();
+  const s = useStyles();
+  const [first, second, third] = leaders;
+
+  return (
+    <Animated.View entering={FadeInUp.delay(90).duration(420)}>
+      <LinearGradient
+        colors={
+          isDark
+            ? [alpha(colors.gold, 0.18), colors.card, alpha(colors.blue, 0.12)]
+            : [colors.softGold, colors.card, colors.softBlue]
+        }
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={s.podiumStage}
+      >
+        <View style={s.podiumHalo} />
+        <Animated.View entering={ZoomIn.delay(150).duration(420)}>
+          <PodiumProfile
+            leader={first}
+            place={1}
+            champion
+            isYou={first.id === myId}
+            myId={myId}
+          />
+        </Animated.View>
+
+        <View style={s.runnerRule}>
+          <View style={s.runnerLine} />
+          <Text style={s.runnerRuleText}>RUNNERS UP</Text>
+          <View style={s.runnerLine} />
+        </View>
+
+        <View style={s.runners}>
+          <Animated.View
+            entering={FadeInDown.delay(220).duration(360)}
+            style={s.runnerCell}
+          >
+            <PodiumProfile
+              leader={second}
+              place={2}
+              isYou={second.id === myId}
+              myId={myId}
+            />
+          </Animated.View>
+          <View style={s.runnerDivider} />
+          <Animated.View
+            entering={FadeInDown.delay(280).duration(360)}
+            style={s.runnerCell}
+          >
+            <PodiumProfile
+              leader={third}
+              place={3}
+              isYou={third.id === myId}
+              myId={myId}
+            />
+          </Animated.View>
+        </View>
+      </LinearGradient>
+    </Animated.View>
+  );
+}
+
+function PodiumProfile({
   leader,
   place,
-  tall,
+  champion,
+  isYou,
+  myId,
 }: {
   leader: RankedLeader;
-  place: number;
-  tall?: boolean;
+  place: 1 | 2 | 3;
+  champion?: boolean;
+  isYou: boolean;
+  myId: string | null;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
   const medal =
-    place === 1 ? "#F59E0B" : place === 2 ? "#94A3B8" : "#D97706";
+    place === 1 ? colors.gold : place === 2 ? "#94A3B8" : "#C77B30";
+  const signal = strongestSignal(leader);
+
   return (
     <Touchable
-      style={[s.podiumCol, tall && s.podiumTall]}
+      style={[s.podiumProfile, champion && s.championProfile]}
       onPress={() =>
         router.push(
-          profilePath({ id: leader.id, handle: leader.handle }) as never,
+          profilePath({
+            id: leader.id,
+            handle: leader.handle,
+            selfId: myId,
+          }) as never,
         )
       }
+      scaleTo={0.97}
+      haptics="selection"
+      accessibilityLabel={`Open ${leader.name}, rank ${place}`}
     >
-      <View style={[s.medal, { backgroundColor: medal + "22", borderColor: medal }]}>
-        <Text style={[s.medalText, { color: medal }]}>{place}</Text>
+      <View style={s.podiumAvatarArea}>
+        {champion ? (
+          <View style={[s.crown, { backgroundColor: medal }]}>
+            <Ionicons name="trophy" size={13} color={onColor(medal)} />
+          </View>
+        ) : null}
+        <View
+          style={[
+            s.podiumAvatarRing,
+            champion && s.championAvatarRing,
+            { borderColor: medal, backgroundColor: alpha(medal, 0.12) },
+          ]}
+        >
+          <Avatar
+            name={leader.name}
+            uri={leader.avatarUrl}
+            size={champion ? 74 : 52}
+          />
+        </View>
+        <View style={[s.placeBadge, { backgroundColor: medal }]}>
+          <Text style={[s.placeBadgeText, { color: onColor(medal) }]}>
+            {place}
+          </Text>
+        </View>
       </View>
-      <Avatar name={leader.name} uri={leader.avatarUrl} size={tall ? 56 : 48} />
-      <Text style={s.podiumName} numberOfLines={1}>
-        {leader.name}
+
+      <View style={s.podiumNameRow}>
+        <Text
+          style={[s.podiumName, champion && s.championName]}
+          numberOfLines={1}
+        >
+          {isYou ? "You" : leader.name}
+        </Text>
+        {leader.verified ? <VerifiedBadge size={champion ? 14 : 12} /> : null}
+      </View>
+      <Text style={s.podiumMeta} numberOfLines={1}>
+        {leader.company || leader.role || signal.label}
       </Text>
-      <Text style={s.podiumRep}>{leader.reputation}</Text>
-      {leader.verified ? (
-        <Ionicons name="checkmark-circle" size={14} color={colors.blue} />
-      ) : null}
+      <View
+        style={[
+          s.podiumScore,
+          champion && { backgroundColor: alpha(colors.gold, 0.14) },
+        ]}
+      >
+        <Counter
+          value={leader.reputation}
+          style={[s.podiumScoreValue, champion && { color: colors.gold }]}
+        />
+        <Text style={s.podiumScoreLabel}>REP</Text>
+      </View>
     </Touchable>
   );
 }
 
+function StandingRow({
+  leader,
+  index,
+  isYou,
+  myId,
+}: {
+  leader: RankedLeader;
+  index: number;
+  isYou: boolean;
+  myId: string | null;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const signal = strongestSignal(leader);
+
+  return (
+    <Animated.View
+      entering={FadeInDown.delay(Math.min(index * 30, 300)).duration(280)}
+    >
+      <Touchable
+        style={[s.rankRow, isYou && s.rankRowYou]}
+        onPress={() =>
+          router.push(
+            profilePath({
+              id: leader.id,
+              handle: leader.handle,
+              selfId: myId,
+            }) as never,
+          )
+        }
+        scaleTo={0.985}
+        haptics="selection"
+        accessibilityLabel={`Open ${leader.name}, rank ${leader.rank}`}
+      >
+        {isYou ? <View style={s.youRail} /> : null}
+        <View
+          style={[
+            s.rankBadge,
+            leader.rank <= 10 && {
+              backgroundColor: alpha(colors.gold, 0.12),
+            },
+          ]}
+        >
+          <Text
+            style={[
+              s.rankNumber,
+              leader.rank <= 10 && { color: colors.gold },
+            ]}
+          >
+            {leader.rank}
+          </Text>
+        </View>
+
+        <Avatar name={leader.name} uri={leader.avatarUrl} size={46} />
+
+        <View style={s.rankCopy}>
+          <View style={s.rankNameRow}>
+            <Text style={s.rankName} numberOfLines={1}>
+              {isYou ? "You" : leader.name}
+            </Text>
+            {leader.verified ? <VerifiedBadge size={13} /> : null}
+            {isYou ? (
+              <View style={s.youPill}>
+                <Text style={s.youPillText}>YOU</Text>
+              </View>
+            ) : null}
+          </View>
+          <Text style={s.rankMeta} numberOfLines={1}>
+            {[leader.company || leader.role, leader.city]
+              .filter(Boolean)
+              .join(" · ") || "Unikbiz member"}
+          </Text>
+          <View style={s.signalRow}>
+            <Ionicons name={signal.icon} size={12} color={colors.blue} />
+            <Text style={s.signalText}>{signal.label}</Text>
+            <View style={s.signalDot} />
+            <Text style={s.signalText}>{fanLevel(leader.fans).name}</Text>
+          </View>
+        </View>
+
+        <View style={s.rankScore}>
+          <Counter value={leader.reputation} style={s.rankScoreValue} />
+          <Text style={s.rankScoreLabel}>REP</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={15} color={colors.muted3} />
+      </Touchable>
+    </Animated.View>
+  );
+}
+
+function YourStanding({
+  leader,
+  total,
+  myId,
+}: {
+  leader: RankedLeader;
+  total: number;
+  myId: string | null;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const insets = useSafeAreaInsets();
+  const milestone = nextMilestone(leader.fans);
+  const nextLabel = milestone.next?.name ?? "Legend";
+
+  return (
+    <Animated.View
+      entering={FadeInUp.delay(180).duration(360)}
+      style={[s.youDockWrap, { bottom: Math.max(insets.bottom, 8) + 8 }]}
+    >
+      <Touchable
+        style={s.youDock}
+        onPress={() =>
+          router.push(
+            profilePath({
+              id: leader.id,
+              handle: leader.handle,
+              selfId: myId,
+            }) as never,
+          )
+        }
+        haptics="selection"
+        scaleTo={0.985}
+        accessibilityLabel={`Your leaderboard standing, rank ${leader.rank} of ${total}`}
+      >
+        <LinearGradient
+          colors={[alpha(colors.blue, 0.16), colors.card]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={s.youDockRank}>
+          <Text style={s.youDockRankLabel}>YOU</Text>
+          <Text style={s.youDockRankValue}>#{leader.rank}</Text>
+        </View>
+        <Avatar name={leader.name} uri={leader.avatarUrl} size={42} />
+        <View style={s.youDockCopy}>
+          <View style={s.youDockTopline}>
+            <Text style={s.youDockName} numberOfLines={1}>
+              Your standing
+            </Text>
+            <Text style={s.youDockPosition}>
+              {leader.rank} of {total}
+            </Text>
+          </View>
+          <View style={s.youProgressRow}>
+            <Meter
+              pct={milestone.progress}
+              height={5}
+              color={colors.blue}
+              trackColor={colors.card2}
+              delay={260}
+              style={s.youProgress}
+            />
+            <Text style={s.youProgressText}>
+              {milestone.next
+                ? `${milestone.remaining} to ${nextLabel}`
+                : "Top level"}
+            </Text>
+          </View>
+        </View>
+        <View style={s.youDockScore}>
+          <Counter value={leader.reputation} style={s.youDockScoreValue} />
+          <Text style={s.youDockScoreLabel}>REP</Text>
+        </View>
+      </Touchable>
+    </Animated.View>
+  );
+}
+
+function LoadingBoard() {
+  const { colors } = useTheme();
+  const s = useStyles();
+  return (
+    <View style={s.loadingBoard}>
+      <ActivityIndicator color={colors.gold} size="small" />
+      <Text style={s.loadingText}>Ranking the community...</Text>
+    </View>
+  );
+}
+
+function EmptyBoard({
+  icon,
+  title,
+  copy,
+  actionLabel,
+  onAction,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  copy: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  return (
+    <Animated.View entering={FadeIn.duration(260)} style={s.empty}>
+      <View style={s.emptyIcon}>
+        <Ionicons name={icon} size={27} color={colors.blue} />
+      </View>
+      <Text style={s.emptyTitle}>{title}</Text>
+      <Text style={s.emptyCopy}>{copy}</Text>
+      {actionLabel && onAction ? (
+        <Touchable
+          style={s.emptyAction}
+          onPress={onAction}
+          haptics="selection"
+        >
+          <Text style={s.emptyActionText}>{actionLabel}</Text>
+        </Touchable>
+      ) : null}
+    </Animated.View>
+  );
+}
+
+function PointsGuideSheet({
+  visible,
+  onClose,
+}: {
+  visible: boolean;
+  onClose: () => void;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const insets = useSafeAreaInsets();
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
+      <View style={s.sheetRoot}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessibilityLabel="Close reputation guide"
+        />
+        <Animated.View
+          entering={FadeInUp.duration(300)}
+          style={[
+            s.sheet,
+            {
+              paddingBottom: Math.max(insets.bottom, 12) + 8,
+            },
+          ]}
+        >
+          <View style={s.sheetGrabber} />
+          <View style={s.sheetHeader}>
+            <View style={s.sheetIcon}>
+              <Ionicons name="sparkles" size={20} color={colors.gold} />
+            </View>
+            <View style={s.sheetHeaderCopy}>
+              <Text style={s.sheetEyebrow}>REPUTATION SYSTEM</Text>
+              <Text style={s.sheetTitle}>How your score grows</Text>
+              <Text style={s.sheetSubtitle}>
+                Real platform activity becomes a balanced business reputation.
+              </Text>
+            </View>
+            <Touchable
+              style={s.sheetClose}
+              onPress={onClose}
+              accessibilityLabel="Close reputation guide"
+            >
+              <Ionicons name="close" size={20} color={colors.text} />
+            </Touchable>
+          </View>
+
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={s.guideList}
+          >
+            {POINT_GUIDE.map((group, index) => (
+              <Animated.View
+                key={group.id}
+                entering={FadeInDown.delay(Math.min(index * 45, 260)).duration(
+                  280,
+                )}
+                style={s.guideGroup}
+              >
+                <View
+                  style={[
+                    s.guideIcon,
+                    {
+                      backgroundColor: alpha(
+                        index % 2 === 0 ? colors.blue : colors.gold,
+                        0.12,
+                      ),
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name={group.icon as keyof typeof Ionicons.glyphMap}
+                    size={18}
+                    color={index % 2 === 0 ? colors.blue : colors.gold}
+                  />
+                </View>
+                <View style={s.guideCopy}>
+                  <Text style={s.guideTitle}>{group.title}</Text>
+                  <Text style={s.guideDescription}>{group.description}</Text>
+                  <View style={s.guideActions}>
+                    {group.actions.map((action) => (
+                      <View key={action.label} style={s.guideAction}>
+                        <Text style={s.guideActionLabel}>{action.label}</Text>
+                        <Text style={s.guideActionPoints}>{action.points}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              </Animated.View>
+            ))}
+          </ScrollView>
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+}
+
 const useStyles = createThemedStyles((c) => ({
-  page: { flex: 1, backgroundColor: c.bg },
+  page: {
+    flex: 1,
+    backgroundColor: c.bg,
+  },
+  heroWrap: {
+    marginHorizontal: 14,
+    marginTop: 12,
+  },
   hero: {
-    margin: 14,
-    padding: 18,
-    borderRadius: 22,
+    minHeight: 252,
+    padding: 20,
+    borderRadius: 28,
+    borderCurve: "continuous" as const,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    overflow: "hidden" as const,
+    boxShadow: shadow(0, 14, 30, "#000", 0.08),
+  },
+  heroGlow: {
+    position: "absolute" as const,
+    width: 190,
+    height: 190,
+    borderRadius: 95,
+    top: -100,
+    right: -45,
+  },
+  heroGlowBlue: {
+    position: "absolute" as const,
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    bottom: -105,
+    left: -55,
+  },
+  livePill: {
+    alignSelf: "flex-start" as const,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 7,
+    paddingHorizontal: 10,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: alpha(c.card, 0.76),
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+  },
+  livePulse: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: c.green,
+    boxShadow: shadow(0, 0, 8, c.green, 0.7),
+  },
+  livePillText: {
+    color: c.muted,
+    fontSize: 10,
+    fontWeight: "900" as const,
+    letterSpacing: 0.8,
+  },
+  heroTitle: {
+    marginTop: 18,
+    color: c.text,
+    fontSize: 29,
+    lineHeight: 32,
+    fontWeight: "900" as const,
+    letterSpacing: -1.1,
+  },
+  heroCopy: {
+    marginTop: 8,
+    maxWidth: 300,
+    color: c.muted,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "600" as const,
+  },
+  heroMetrics: {
+    marginTop: 22,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    paddingTop: 15,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: c.border,
+  },
+  heroMetric: {
+    flex: 1,
+  },
+  heroMetricValue: {
+    color: c.text,
+    fontSize: 18,
+    fontWeight: "900" as const,
+    fontVariant: ["tabular-nums"] as ("tabular-nums")[],
+  },
+  heroMetricLabel: {
+    marginTop: 2,
+    color: c.muted,
+    fontSize: 10.5,
+    fontWeight: "700" as const,
+  },
+  metricDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 30,
+    backgroundColor: c.border,
+    marginHorizontal: 12,
+  },
+  section: {
+    marginTop: 28,
+  },
+  standingsSection: {
+    marginTop: 28,
+  },
+  sectionHeading: {
+    minHeight: 48,
+    marginHorizontal: 16,
+    marginBottom: 12,
+    flexDirection: "row" as const,
+    alignItems: "flex-end" as const,
+    justifyContent: "space-between" as const,
+    gap: 12,
+  },
+  sectionHeadingCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  sectionEyebrow: {
+    color: c.gold,
+    fontSize: 9.5,
+    fontWeight: "900" as const,
+    letterSpacing: 1.15,
+  },
+  sectionTitle: {
+    marginTop: 3,
+    color: c.text,
+    fontSize: 21,
+    fontWeight: "900" as const,
+    letterSpacing: -0.55,
+  },
+  sectionCount: {
+    paddingHorizontal: 9,
+    height: 27,
+    borderRadius: 14,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    backgroundColor: c.card2,
+  },
+  sectionCountText: {
+    color: c.muted,
+    fontSize: 10.5,
+    fontWeight: "800" as const,
+  },
+  podiumStage: {
+    marginHorizontal: 14,
+    paddingHorizontal: 14,
+    paddingTop: 20,
+    paddingBottom: 14,
+    borderRadius: 28,
+    borderCurve: "continuous" as const,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
     overflow: "hidden" as const,
   },
-  heroBadge: {
-    alignSelf: "flex-start" as const,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 6,
-    backgroundColor: c.softGold,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    marginBottom: 10,
-  },
-  heroBadgeText: {
-    fontSize: 11,
-    fontWeight: "800" as const,
-    color: c.gold,
-  },
-  heroStats: {
-    flexDirection: "row" as const,
-    gap: 10,
-    marginTop: 16,
-  },
-  heroStat: {
-    flex: 1,
-    backgroundColor: c.card,
-    borderRadius: 14,
-    padding: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  heroStatVal: {
-    fontSize: 18,
-    fontWeight: "900" as const,
-    color: c.text,
-  },
-  heroStatLab: {
-    marginTop: 2,
-    fontSize: 11,
-    fontWeight: "600" as const,
-    color: c.muted,
-  },
-  toolbar: { paddingHorizontal: 14, gap: 10, marginBottom: 8 },
-  search: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 8,
-    backgroundColor: c.card,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-    paddingHorizontal: 12,
-    minHeight: 44,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: "500" as const,
-    color: c.text,
-    paddingVertical: 10,
-  },
-  filters: { gap: 8 },
-  chip: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  chipOn: { backgroundColor: c.text, borderColor: c.text },
-  chipText: {
-    fontSize: 12,
-    fontWeight: "700" as const,
-    color: c.muted,
-  },
-  chipTextOn: { color: c.bg, fontWeight: "800" as const },
-  youDock: {
+  podiumHalo: {
     position: "absolute" as const,
-    left: 10,
-    right: 10,
-    bottom: 62,
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    left: "50%" as const,
+    marginLeft: -110,
+    top: -125,
+    backgroundColor: alpha(c.gold, 0.1),
+  },
+  podiumProfile: {
+    alignItems: "center" as const,
+    minWidth: 0,
+  },
+  championProfile: {
+    paddingHorizontal: 40,
+  },
+  podiumAvatarArea: {
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  podiumAvatarRing: {
+    padding: 3,
+    borderRadius: 34,
+    borderWidth: 2,
+  },
+  championAvatarRing: {
+    padding: 4,
+    borderRadius: 45,
+    borderWidth: 2.5,
+    boxShadow: shadow(0, 8, 22, c.gold, 0.28),
+  },
+  crown: {
+    position: "absolute" as const,
+    top: -13,
+    zIndex: 2,
+    width: 30,
+    height: 24,
+    borderRadius: 12,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    borderWidth: 2,
+    borderColor: c.card,
+  },
+  placeBadge: {
+    position: "absolute" as const,
+    bottom: -5,
+    minWidth: 24,
+    height: 24,
+    borderRadius: 12,
+    paddingHorizontal: 6,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    borderWidth: 2,
+    borderColor: c.card,
+  },
+  placeBadgeText: {
+    fontSize: 11,
+    fontWeight: "900" as const,
+  },
+  podiumNameRow: {
+    marginTop: 11,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 4,
+    maxWidth: "100%",
+  },
+  podiumName: {
+    color: c.text,
+    fontSize: 12,
+    fontWeight: "800" as const,
+    textAlign: "center" as const,
+    flexShrink: 1,
+  },
+  championName: {
+    fontSize: 17,
+    fontWeight: "900" as const,
+    letterSpacing: -0.35,
+  },
+  podiumMeta: {
+    marginTop: 2,
+    color: c.muted,
+    fontSize: 10.5,
+    fontWeight: "600" as const,
+    textAlign: "center" as const,
+    maxWidth: 150,
+  },
+  podiumScore: {
+    marginTop: 7,
+    minWidth: 62,
+    height: 29,
+    paddingHorizontal: 10,
+    borderRadius: 15,
+    backgroundColor: c.card2,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 4,
+  },
+  podiumScoreValue: {
+    color: c.text,
+    fontSize: 13,
+    fontWeight: "900" as const,
+    fontVariant: ["tabular-nums"] as ("tabular-nums")[],
+  },
+  podiumScoreLabel: {
+    color: c.muted3,
+    fontSize: 8,
+    fontWeight: "900" as const,
+    letterSpacing: 0.4,
+  },
+  runnerRule: {
+    marginTop: 18,
+    marginBottom: 12,
     flexDirection: "row" as const,
     alignItems: "center" as const,
     gap: 10,
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    borderRadius: 18,
+  },
+  runnerLine: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: c.border,
+  },
+  runnerRuleText: {
+    color: c.muted3,
+    fontSize: 8,
+    fontWeight: "900" as const,
+    letterSpacing: 1,
+  },
+  runners: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+  },
+  runnerCell: {
+    flex: 1,
+    minWidth: 0,
+  },
+  runnerDivider: {
+    width: StyleSheet.hairlineWidth,
+    alignSelf: "stretch" as const,
+    marginHorizontal: 12,
+    backgroundColor: c.border,
+  },
+  toolbar: {
+    gap: 10,
+    marginBottom: 12,
+  },
+  search: {
+    marginHorizontal: 14,
+    minHeight: 48,
+    paddingHorizontal: 13,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 9,
+    borderRadius: 17,
     borderCurve: "continuous" as const,
     backgroundColor: c.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
-    boxShadow: "0 10px 28px rgba(0,0,0,0.16)",
   },
-  youMeterRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, marginTop: 4 },
-  youCard: {
-    marginHorizontal: 14,
-    marginTop: 8,
-    marginBottom: 8,
-    padding: 14,
-    borderRadius: 18,
-    backgroundColor: c.blueSoft,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.blue + "33",
-  },
-  youLabel: {
-    fontSize: 10,
-    fontWeight: "800" as const,
-    color: c.blue,
-    letterSpacing: 0.6,
-    marginBottom: 8,
-  },
-  youRow: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 10,
-  },
-  youRank: {
-    fontSize: 20,
-    fontWeight: "900" as const,
-    color: c.blue,
-    minWidth: 40,
-  },
-  youName: {
-    fontSize: 15,
-    fontWeight: "800" as const,
-    color: c.text,
-  },
-  youMeta: {
-    marginTop: 2,
-    fontSize: 12,
-    fontWeight: "600" as const,
-    color: c.muted,
-  },
-  milestone: { alignItems: "flex-end" as const },
-  milestoneVal: {
-    fontSize: 16,
-    fontWeight: "900" as const,
-    color: c.blue,
-  },
-  milestoneLab: {
-    fontSize: 10,
-    fontWeight: "600" as const,
-    color: c.muted,
-  },
-  podium: {
-    flexDirection: "row" as const,
-    alignItems: "flex-end" as const,
-    justifyContent: "center" as const,
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 16,
-  },
-  podiumCol: {
+  searchInput: {
     flex: 1,
-    alignItems: "center" as const,
-    gap: 6,
-    paddingVertical: 12,
-    paddingHorizontal: 6,
-    borderRadius: 18,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
+    color: c.text,
+    fontSize: 14,
+    fontWeight: "600" as const,
+    paddingVertical: 11,
   },
-  podiumTall: {
-    paddingTop: 18,
-    marginBottom: 8,
-    borderColor: c.gold + "55",
-    boxShadow: shadow(0, 4, 12, c.gold, 0.2),
-  },
-  medal: {
+  clearSearch: {
     width: 28,
     height: 28,
     borderRadius: 14,
-    borderWidth: 1.5,
+    backgroundColor: c.card2,
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
-  medalText: { fontSize: 13, fontWeight: "900" as const },
-  podiumName: {
-    fontSize: 12,
-    fontWeight: "800" as const,
-    color: c.text,
-    textAlign: "center" as const,
+  filters: {
+    paddingHorizontal: 14,
+    gap: 8,
   },
-  podiumRep: {
-    fontSize: 14,
-    fontWeight: "900" as const,
-    color: c.gold,
-  },
-  list: { paddingHorizontal: 14, gap: 8 },
-  row: {
+  chip: {
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: 18,
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 10,
-    padding: 12,
-    borderRadius: 16,
+    gap: 6,
     backgroundColor: c.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
   },
-  rowYou: {
-    borderColor: c.blue + "55",
-    backgroundColor: c.blueSoft,
+  chipOn: {
+    backgroundColor: c.blue,
+    borderColor: c.blue,
+    boxShadow: shadow(0, 4, 10, c.blue, 0.18),
   },
-  rank: {
-    width: 36,
-    fontSize: 13,
-    fontWeight: "800" as const,
+  chipText: {
     color: c.muted,
+    fontSize: 11.5,
+    fontWeight: "700" as const,
+  },
+  chipTextOn: {
+    color: onColor(c.blue),
+    fontWeight: "800" as const,
+  },
+  rankList: {
+    marginHorizontal: 14,
+    gap: 8,
+  },
+  rankRow: {
+    minHeight: 78,
+    paddingHorizontal: 11,
+    paddingVertical: 10,
+    borderRadius: 20,
+    borderCurve: "continuous" as const,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 9,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    overflow: "hidden" as const,
+  },
+  rankRowYou: {
+    backgroundColor: c.blueSoft,
+    borderColor: alpha(c.blue, 0.36),
+  },
+  youRail: {
+    position: "absolute" as const,
+    left: 0,
+    top: 14,
+    bottom: 14,
+    width: 3,
+    borderTopRightRadius: 3,
+    borderBottomRightRadius: 3,
+    backgroundColor: c.blue,
+  },
+  rankBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    backgroundColor: c.card2,
+  },
+  rankNumber: {
+    color: c.muted,
+    fontSize: 12.5,
+    fontWeight: "900" as const,
     fontVariant: ["tabular-nums"] as ("tabular-nums")[],
   },
-  nameRow: {
+  rankCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  rankNameRow: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
     gap: 4,
   },
-  name: {
+  rankName: {
+    flexShrink: 1,
+    color: c.text,
     fontSize: 14.5,
     fontWeight: "800" as const,
-    color: c.text,
-    flexShrink: 1,
   },
-  meta: {
+  youPill: {
+    height: 18,
+    paddingHorizontal: 6,
+    borderRadius: 9,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    backgroundColor: c.blue,
+  },
+  youPillText: {
+    color: onColor(c.blue),
+    fontSize: 7.5,
+    fontWeight: "900" as const,
+    letterSpacing: 0.5,
+  },
+  rankMeta: {
     marginTop: 2,
-    fontSize: 12,
-    fontWeight: "600" as const,
     color: c.muted,
+    fontSize: 11.5,
+    fontWeight: "600" as const,
   },
-  repBlock: { alignItems: "flex-end" as const },
-  rep: {
+  signalRow: {
+    marginTop: 4,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 4,
+  },
+  signalText: {
+    color: c.muted,
+    fontSize: 9.5,
+    fontWeight: "700" as const,
+  },
+  signalDot: {
+    width: 2.5,
+    height: 2.5,
+    borderRadius: 2,
+    marginHorizontal: 1,
+    backgroundColor: c.muted3,
+  },
+  rankScore: {
+    alignItems: "flex-end" as const,
+  },
+  rankScoreValue: {
+    color: c.text,
     fontSize: 16,
     fontWeight: "900" as const,
-    color: c.text,
+    fontVariant: ["tabular-nums"] as ("tabular-nums")[],
   },
-  repLab: {
-    fontSize: 10,
-    fontWeight: "600" as const,
+  rankScoreLabel: {
+    marginTop: -1,
     color: c.muted3,
-  },
-  empty: {
-    alignItems: "center" as const,
-    paddingTop: 48,
-    paddingHorizontal: 28,
-    gap: 8,
-  },
-  emptyTitle: {
-    fontSize: 17,
-    fontWeight: "800" as const,
-    color: c.text,
-  },
-  emptyCopy: {
-    fontSize: 13.5,
-    color: c.muted,
-    textAlign: "center" as const,
-    lineHeight: 19,
-  },
-  retry: {
-    marginTop: 8,
-    backgroundColor: c.blue,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 12,
-  },
-  retryText: { color: "#fff", fontWeight: "800" as const },
-  guide: { padding: 14, gap: 12 },
-  guideTitle: {
-    fontSize: 17,
+    fontSize: 8,
     fontWeight: "900" as const,
-    color: c.text,
+    letterSpacing: 0.55,
   },
-  guideCard: {
-    padding: 14,
-    borderRadius: 16,
+  topThreeOnly: {
+    minHeight: 66,
+    paddingHorizontal: 16,
+    borderRadius: 18,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 8,
     backgroundColor: c.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
-    gap: 8,
   },
-  guideHead: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 8,
-  },
-  guideCardTitle: {
-    fontSize: 14,
-    fontWeight: "800" as const,
-    color: c.text,
-  },
-  guideDesc: {
-    fontSize: 12.5,
+  topThreeOnlyText: {
     color: c.muted,
-    fontWeight: "500" as const,
-  },
-  guideAction: {
-    flexDirection: "row" as const,
-    justifyContent: "space-between" as const,
-    paddingVertical: 6,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: c.border,
-  },
-  guideActionLabel: {
-    flex: 1,
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "600" as const,
-    color: c.text,
   },
-  guidePoints: {
-    fontSize: 13,
+  loadingBoard: {
+    minHeight: 140,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 10,
+  },
+  loadingText: {
+    color: c.muted,
+    fontSize: 12.5,
+    fontWeight: "600" as const,
+  },
+  empty: {
+    marginHorizontal: 14,
+    minHeight: 220,
+    padding: 26,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    borderRadius: 24,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+  },
+  emptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 20,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    backgroundColor: c.blueSoft,
+  },
+  emptyTitle: {
+    marginTop: 14,
+    color: c.text,
+    fontSize: 17,
     fontWeight: "900" as const,
-    color: c.blue,
+    letterSpacing: -0.25,
+  },
+  emptyCopy: {
+    marginTop: 6,
+    color: c.muted,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "500" as const,
+    textAlign: "center" as const,
+    maxWidth: 280,
+  },
+  emptyAction: {
+    marginTop: 16,
+    height: 40,
+    paddingHorizontal: 18,
+    borderRadius: 20,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    backgroundColor: c.blue,
+  },
+  emptyActionText: {
+    color: onColor(c.blue),
+    fontSize: 12.5,
+    fontWeight: "800" as const,
   },
   inviteCta: {
     marginHorizontal: 14,
-    marginTop: 20,
+    marginTop: 26,
+    minHeight: 128,
+    padding: 16,
+    borderRadius: 24,
+    borderCurve: "continuous" as const,
     flexDirection: "row" as const,
     alignItems: "center" as const,
     gap: 12,
-    padding: 14,
-    borderRadius: 16,
-    backgroundColor: c.softMint,
+    overflow: "hidden" as const,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.events + "33",
+    borderColor: c.border,
   },
-  inviteCtaTitle: {
+  inviteIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 18,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    backgroundColor: alpha(c.events, 0.12),
+  },
+  inviteCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  inviteEyebrow: {
+    color: c.events,
+    fontSize: 8.5,
+    fontWeight: "900" as const,
+    letterSpacing: 1,
+  },
+  inviteTitle: {
+    marginTop: 3,
+    color: c.text,
+    fontSize: 15,
+    fontWeight: "900" as const,
+    letterSpacing: -0.2,
+  },
+  inviteSub: {
+    marginTop: 4,
+    color: c.muted,
+    fontSize: 11.5,
+    lineHeight: 16,
+    fontWeight: "600" as const,
+  },
+  inviteArrow: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    backgroundColor: alpha(c.card, 0.74),
+  },
+  boardFootnote: {
+    marginTop: 18,
+    marginHorizontal: 24,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 7,
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: c.green,
+  },
+  boardFootnoteText: {
+    flexShrink: 1,
+    color: c.muted3,
+    fontSize: 10.5,
+    fontWeight: "600" as const,
+    textAlign: "center" as const,
+  },
+  youDockWrap: {
+    position: "absolute" as const,
+    left: 10,
+    right: 10,
+    zIndex: 20,
+    boxShadow: shadow(0, 16, 32, "#000", 0.18),
+  },
+  youDock: {
+    minHeight: 86,
+    paddingHorizontal: 11,
+    paddingVertical: 10,
+    borderRadius: 24,
+    borderCurve: "continuous" as const,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 9,
+    overflow: "hidden" as const,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: alpha(c.blue, 0.32),
+  },
+  youDockRank: {
+    width: 42,
+    alignItems: "center" as const,
+  },
+  youDockRankLabel: {
+    color: c.blue,
+    fontSize: 7.5,
+    fontWeight: "900" as const,
+    letterSpacing: 0.6,
+  },
+  youDockRankValue: {
+    marginTop: 2,
+    color: c.text,
+    fontSize: 17,
+    fontWeight: "900" as const,
+    fontVariant: ["tabular-nums"] as ("tabular-nums")[],
+  },
+  youDockCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  youDockTopline: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+    gap: 6,
+  },
+  youDockName: {
+    flexShrink: 1,
+    color: c.text,
+    fontSize: 13.5,
+    fontWeight: "800" as const,
+  },
+  youDockPosition: {
+    color: c.muted,
+    fontSize: 9.5,
+    fontWeight: "700" as const,
+  },
+  youProgressRow: {
+    marginTop: 7,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 7,
+  },
+  youProgress: {
+    flex: 1,
+  },
+  youProgressText: {
+    color: c.muted,
+    fontSize: 8.5,
+    fontWeight: "700" as const,
+    maxWidth: 76,
+  },
+  youDockScore: {
+    alignItems: "flex-end" as const,
+  },
+  youDockScoreValue: {
+    color: c.blue,
+    fontSize: 17,
+    fontWeight: "900" as const,
+    fontVariant: ["tabular-nums"] as ("tabular-nums")[],
+  },
+  youDockScoreLabel: {
+    color: c.muted3,
+    fontSize: 7.5,
+    fontWeight: "900" as const,
+    letterSpacing: 0.5,
+  },
+  sheetRoot: {
+    flex: 1,
+    justifyContent: "flex-end" as const,
+    backgroundColor: c.overlay,
+  },
+  sheet: {
+    maxHeight: "86%",
+    paddingTop: 8,
+    paddingHorizontal: 14,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    backgroundColor: c.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    boxShadow: shadow(0, -12, 32, "#000", 0.2),
+  },
+  sheetGrabber: {
+    alignSelf: "center" as const,
+    width: 42,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: c.borderStrong,
+  },
+  sheetHeader: {
+    paddingVertical: 16,
+    flexDirection: "row" as const,
+    alignItems: "flex-start" as const,
+    gap: 11,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: c.border,
+  },
+  sheetIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 15,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    backgroundColor: c.softGold,
+  },
+  sheetHeaderCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  sheetEyebrow: {
+    color: c.gold,
+    fontSize: 8.5,
+    fontWeight: "900" as const,
+    letterSpacing: 1,
+  },
+  sheetTitle: {
+    marginTop: 2,
+    color: c.text,
+    fontSize: 19,
+    fontWeight: "900" as const,
+    letterSpacing: -0.4,
+  },
+  sheetSubtitle: {
+    marginTop: 4,
+    color: c.muted,
+    fontSize: 11.5,
+    lineHeight: 16,
+    fontWeight: "600" as const,
+  },
+  sheetClose: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    backgroundColor: c.card2,
+  },
+  guideList: {
+    paddingVertical: 14,
+    gap: 10,
+  },
+  guideGroup: {
+    padding: 13,
+    borderRadius: 20,
+    borderCurve: "continuous" as const,
+    flexDirection: "row" as const,
+    alignItems: "flex-start" as const,
+    gap: 11,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+  },
+  guideIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 14,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  guideCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  guideTitle: {
+    color: c.text,
     fontSize: 14,
     fontWeight: "800" as const,
-    color: c.text,
   },
-  inviteCtaSub: {
-    marginTop: 2,
-    fontSize: 12,
-    fontWeight: "500" as const,
+  guideDescription: {
+    marginTop: 3,
     color: c.muted,
+    fontSize: 11.5,
+    lineHeight: 16,
+    fontWeight: "500" as const,
+  },
+  guideActions: {
+    marginTop: 9,
+    gap: 6,
+  },
+  guideAction: {
+    minHeight: 28,
+    paddingHorizontal: 9,
+    borderRadius: 10,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+    gap: 10,
+    backgroundColor: c.card2,
+  },
+  guideActionLabel: {
+    flex: 1,
+    color: c.text,
+    fontSize: 10.5,
+    fontWeight: "600" as const,
+  },
+  guideActionPoints: {
+    color: c.blue,
+    fontSize: 10.5,
+    fontWeight: "900" as const,
   },
 }));
