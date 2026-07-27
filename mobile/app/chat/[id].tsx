@@ -91,9 +91,10 @@ import {
   type ChatKind,
   type ChatMsg,
   type ChatPeer,
+  type LiveConv,
 } from "@/lib/chat";
 import { Touchable } from "@/components/ui/press";
-import { key, peek, put } from "@/lib/query-cache";
+import { key, peek, put, update } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { gradientFor, onColor } from "@/lib/color";
 import { haptic } from "@/lib/haptics";
@@ -211,8 +212,9 @@ export default function Chat() {
    * dropping a live message, so instead the last known thread paints immediately
    * and load() replaces it — the conversation opens on content instead of a
    * spinner, and the realtime path is untouched.
-   */
+  */
   const CHAT_KEY = id && id !== "welcome" && myId ? key("chat", String(id), myId) : null;
+  const INBOX_KEY = myId ? key("conversations", myId) : null;
   const cachedThread = CHAT_KEY
     ? peek<{ messages: ChatMsg[]; peer: ChatPeer | null }>(CHAT_KEY)
     : undefined;
@@ -255,6 +257,22 @@ export default function Chat() {
   const atBottomRef = useRef(true);
   const didInitialScroll = useRef(false);
 
+  const clearInboxUnread = useCallback(() => {
+    if (!INBOX_KEY || !id || id === "welcome") return;
+    update<{ convs: LiveConv[] }>(
+      INBOX_KEY,
+      (current) => ({
+        ...current,
+        convs: current.convs.map((conv) =>
+          conv.id === id && conv.unread !== 0
+            ? { ...conv, unread: 0 }
+            : conv,
+        ),
+      }),
+      { persist: true },
+    );
+  }, [INBOX_KEY, id]);
+
   const recSecs = recording
     ? Math.floor((recState.durationMillis || 0) / 1000)
     : 0;
@@ -293,8 +311,9 @@ export default function Chat() {
     // Persist so reopening this conversation paints instantly next time.
     if (CHAT_KEY) put(CHAT_KEY, { messages: merged, peer: p }, { persist: true });
     loadedAt.current = Date.now();
+    clearInboxUnread();
     void markConversationRead(id);
-  }, [id, myId]);
+  }, [id, myId, clearInboxUnread]);
 
   useEffect(() => {
     void load();
@@ -339,6 +358,7 @@ export default function Chat() {
           );
           if (mapped.from === "them") {
             haptic("light");
+            clearInboxUnread();
             void markConversationRead(id);
           }
         },
@@ -401,7 +421,7 @@ export default function Chat() {
     // peerLastReadRef. With it here, each read receipt removed the channel and
     // resubscribed under a fresh `chat-<id>-<Date.now()>` topic, churning a
     // realtime subscription per receipt for the whole conversation.
-  }, [id, myId]);
+  }, [id, myId, clearInboxUnread]);
 
   async function send(
     draftText?: string,

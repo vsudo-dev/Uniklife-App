@@ -1,4 +1,5 @@
-import { Image, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { Image } from "expo-image";
 import { useTheme } from "@/providers/theme-provider";
 
 export function Avatar({
@@ -26,7 +27,11 @@ export function Avatar({
   if (uri) {
     return (
       <Image
-        source={{ uri }}
+        source={uri}
+        contentFit="cover"
+        cachePolicy="memory-disk"
+        recyclingKey={uri}
+        transition={0}
         style={{
           width: size,
           height: size,

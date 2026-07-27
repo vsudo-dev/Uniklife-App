@@ -362,6 +362,68 @@ export async function loadMyConversations(): Promise<{
   return { convs };
 }
 
+/**
+ * Revalidate the inbox when this user's participant row changes.
+ *
+ * Incoming messages update unread_count through the database trigger, opening a
+ * thread updates last_read_at, and deleting a conversation removes the participant
+ * row. Listening to this user-scoped table gives the inbox a small, private live
+ * signal without subscribing the client to every message or conversation on the
+ * platform. Bursts are coalesced because one send can update more than one column.
+ */
+export function subscribeMyConversationActivity(
+  userId: string,
+  onChange: () => void,
+): () => void {
+  const client = supabase;
+  if (!client || !userId) return () => {};
+
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const schedule = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(onChange, 180);
+  };
+  const filter = `user_id=eq.${userId}`;
+  const channel = client
+    .channel(`inbox-${userId}`)
+    .on(
+      "postgres_changes",
+      {
+        event: "INSERT",
+        schema: "public",
+        table: "conversation_participants",
+        filter,
+      },
+      schedule,
+    )
+    .on(
+      "postgres_changes",
+      {
+        event: "UPDATE",
+        schema: "public",
+        table: "conversation_participants",
+        filter,
+      },
+      schedule,
+    )
+    .on(
+      "postgres_changes",
+      {
+        event: "DELETE",
+        schema: "public",
+        table: "conversation_participants",
+        filter,
+      },
+      schedule,
+    )
+    .subscribe();
+
+  return () => {
+    if (timer) clearTimeout(timer);
+    void client.removeChannel(channel);
+  };
+}
+
 export async function loadMessages(
   conversationId: string,
   myUserId: string,
