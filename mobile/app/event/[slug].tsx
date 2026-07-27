@@ -45,6 +45,7 @@ import {
   deleteEventRemote,
   eventDateParts,
   fetchEventAttendees,
+  removeEventAttendee,
   fetchEventByKey,
   fetchMyEventRsvps,
   formatEventWhen,
@@ -151,6 +152,35 @@ export default function EventDetailScreen() {
     [eventKey],
   );
 
+  /**
+   * Mirror an RSVP change into the events-list cache.
+   *
+   * The list screen derives "My schedule" from its OWN cached rsvp map, keyed
+   * `events:<userId>`, with a 60s TTL and persisted to disk. Reserving here only
+   * ever patched `event:<slug>:<userId>`, so you could reserve a place, walk to
+   * the events tab, and find My schedule still empty — the list was answering
+   * from a map recorded before the reservation existed.
+   *
+   * update() preserves the entry's original timestamp, so this patches what is on
+   * screen without pretending the whole list is freshly fetched.
+   */
+  const syncScheduleCache = useCallback(
+    (eventId: string, next: EventRsvpStatus | null) => {
+      if (!userId) return;
+      update<{ events: UbEvent[]; rsvp: Record<string, EventRsvpStatus> }>(
+        key("events", userId),
+        (current) => {
+          const rsvp = { ...current.rsvp };
+          if (next) rsvp[eventId] = next;
+          else delete rsvp[eventId];
+          return { ...current, rsvp };
+        },
+        { persist: true },
+      );
+    },
+    [userId],
+  );
+
   const setEvent = useCallback(
     (transform: (previous: UbEvent | null) => UbEvent | null) => {
       if (!eventKey) return;
@@ -192,6 +222,8 @@ export default function EventDetailScreen() {
 
     const wasReserved = registration === "going";
     setRegistration(nextStatus);
+    // Keep the events list honest, or My schedule lags behind by up to a minute.
+    syncScheduleCache(event.id, nextStatus);
     setEvent((previous) => {
       if (!previous) return previous;
       const delta = reserve && !wasReserved ? 1 : !reserve && wasReserved ? -1 : 0;
@@ -217,6 +249,52 @@ export default function EventDetailScreen() {
       tone: "danger",
     });
     if (accepted) await changeReservation(false);
+  }
+
+  /**
+   * Host removes someone from their own event.
+   *
+   * Confirmed first, because it acts on another person and the host cannot undo
+   * it — only the attendee can reserve again. The roster and the visible count
+   * are patched locally so the row goes at once, and removeEventAttendee treats a
+   * zero-row delete as a failure, so a permission problem surfaces as an error
+   * instead of looking like success.
+   */
+  async function removeAttendee(attendee: EventAttendee) {
+    if (!event || !eventKey) return;
+    const accepted = await confirm({
+      title: `Remove ${attendee.name}?`,
+      message:
+        "They lose their place and this event leaves their schedule. They can reserve again if there is room.",
+      confirmLabel: "Remove",
+      tone: "danger",
+    });
+    if (!accepted) return;
+
+    setBusy(true);
+    const result = await removeEventAttendee(event.id, attendee.userId);
+    setBusy(false);
+    if (result.error) {
+      toastError("Could not remove them", result.error);
+      return;
+    }
+
+    const wasGoing = attendee.status === "going";
+    update<typeof detail>(eventKey, (current) => {
+      if (!current) return current;
+      const nextAttendees = current.attendees.filter(
+        (row) => row.userId !== attendee.userId,
+      );
+      const nextEvent =
+        current.event && wasGoing
+          ? {
+              ...current.event,
+              attendeeCount: Math.max(0, (current.event.attendeeCount || 0) - 1),
+            }
+          : current.event;
+      return { ...current, attendees: nextAttendees, event: nextEvent };
+    });
+    toastSuccess("Removed", `${attendee.name} no longer has a place.`);
   }
 
   async function shareEvent() {
@@ -582,11 +660,16 @@ export default function EventDetailScreen() {
                 : "The room is ready for its first participants."
             }
           />
+          {/* attendees, not registeredAttendees: a host managing a room needs to
+              see who is merely interested as well, which the web panel already
+              showed. registeredAttendees stays for the seat maths. */}
           <PeopleSection
             isHost={isHost}
-            attendees={registeredAttendees}
+            attendees={attendees}
             attendeeTotal={attendeeTotal}
             seatsLeft={event.seatsLeft}
+            busy={busy}
+            onRemove={removeAttendee}
           />
         </View>
       </Animated.ScrollView>
@@ -622,35 +705,44 @@ export default function EventDetailScreen() {
               {online ? "Online" : event.city || "In person"}
             </Text>
           </View>
+          {/* Reserving used to be a one-way door here: this button was
+              disabled={busy || isReserved} and its onPress did nothing when
+              reserved, so the primary control became a dead label. The cancel
+              affordance existed only further up the page, inside
+              ParticipationCard, which is easy to miss once the sticky bar is
+              covering the bottom of the screen. It now toggles. */}
           <Touchable
             style={[
               s.stickyAction,
               isReserved && s.stickyActionReserved,
             ]}
             onPress={() => {
-              if (!isReserved) void changeReservation(true);
+              if (isReserved) void cancelReservation();
+              else void changeReservation(true);
             }}
-            disabled={busy || isReserved}
+            disabled={busy}
             haptics="medium"
             accessibilityLabel={
-              isReserved ? "Your spot is reserved" : "Reserve a spot"
+              isReserved
+                ? "Reserved — tap to cancel your reservation"
+                : "Reserve a spot"
             }
           >
             <Ionicons
               name={isReserved ? "checkmark-circle" : "ticket-outline"}
               size={17}
-              color={onColor(isReserved ? colors.green : colors.events)}
+              color={isReserved ? colors.events : onColor(colors.events)}
             />
             <Text
               style={[
                 s.stickyActionText,
-                isReserved && { color: onColor(colors.green) },
+                isReserved && s.stickyActionTextReserved,
               ]}
             >
               {busy
                 ? "Saving..."
                 : isReserved
-                  ? "Reserved"
+                  ? "Reserved · Tap to cancel"
                   : "Reserve a spot"}
             </Text>
           </Touchable>
@@ -909,7 +1001,10 @@ function ParticipationCard({
     return (
       <Animated.View entering={FadeIn.duration(260)} style={s.reservedCard}>
         <View style={s.reservedIcon}>
-          <Ionicons name="checkmark" size={24} color={colors.green} />
+          {/* Was colors.green on a softMint fill. Every other accent on this
+              screen is colors.events, so the confirmed state was the one place
+              the page changed colour scheme mid-flow. */}
+          <Ionicons name="checkmark" size={24} color={colors.events} />
         </View>
         <View style={s.reservedCopy}>
           <Text style={s.reservedEyebrow}>RESERVATION COMPLETE</Text>
@@ -1222,11 +1317,15 @@ function PeopleSection({
   attendees,
   attendeeTotal,
   seatsLeft,
+  busy,
+  onRemove,
 }: {
   isHost: boolean;
   attendees: EventAttendee[];
   attendeeTotal: number;
   seatsLeft?: string;
+  busy: boolean;
+  onRemove: (attendee: EventAttendee) => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
@@ -1289,9 +1388,37 @@ function PeopleSection({
                   .join(" · ") || "Unikbiz member"}
               </Text>
             </View>
-            <View style={s.reservedPill}>
-              <Text style={s.reservedPillText}>Reserved</Text>
+            {/* The pill read "Reserved" on every row, including people who had
+                only marked themselves interested. */}
+            <View
+              style={[
+                s.reservedPill,
+                attendee.status !== "going" && s.interestedPill,
+              ]}
+            >
+              <Text
+                style={[
+                  s.reservedPillText,
+                  attendee.status !== "going" && s.interestedPillText,
+                ]}
+              >
+                {attendee.status === "going" ? "Reserved" : "Interested"}
+              </Text>
             </View>
+            <Touchable
+              style={s.removeAttendee}
+              onPress={() => onRemove(attendee)}
+              disabled={busy}
+              hitSlop={8}
+              haptics="selection"
+              accessibilityLabel={`Remove ${attendee.name} from this event`}
+            >
+              <Ionicons
+                name="person-remove-outline"
+                size={16}
+                color={colors.danger}
+              />
+            </Touchable>
           </View>
           {index < attendees.length - 1 ? (
             <View style={s.personDivider} />
@@ -1413,7 +1540,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   heroDate: {
     width: 60,
-    height: 66,
+    minHeight: 66,
     borderRadius: 18,
     alignItems: "center" as const,
     justifyContent: "center" as const,
@@ -1691,7 +1818,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   countdownUnit: {
     flex: 1,
-    height: 58,
+    minHeight: 58,
     borderRadius: 16,
     alignItems: "center" as const,
     justifyContent: "center" as const,
@@ -1760,7 +1887,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   reserveButton: {
     marginTop: 15,
-    height: 45,
+    minHeight: 45,
     borderRadius: 23,
     flexDirection: "row" as const,
     alignItems: "center" as const,
@@ -1780,9 +1907,9 @@ const useStyles = createThemedStyles((c) => ({
     flexDirection: "row" as const,
     alignItems: "flex-start" as const,
     gap: 12,
-    backgroundColor: c.softMint,
+    backgroundColor: alpha(c.events, 0.09),
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: alpha(c.green, 0.3),
+    borderColor: alpha(c.events, 0.3),
   },
   reservedIcon: {
     width: 46,
@@ -1790,14 +1917,14 @@ const useStyles = createThemedStyles((c) => ({
     borderRadius: 17,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    backgroundColor: alpha(c.green, 0.13),
+    backgroundColor: alpha(c.events, 0.15),
   },
   reservedCopy: {
     flex: 1,
     minWidth: 0,
   },
   reservedEyebrow: {
-    color: c.green,
+    color: c.events,
     fontSize: 8.5,
     fontWeight: "900" as const,
     letterSpacing: 1,
@@ -1823,7 +1950,7 @@ const useStyles = createThemedStyles((c) => ({
     gap: 10,
   },
   calendarButton: {
-    height: 34,
+    minHeight: 34,
     paddingHorizontal: 10,
     borderRadius: 17,
     flexDirection: "row" as const,
@@ -2002,7 +2129,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   messageButton: {
     width: 40,
-    height: 40,
+    minHeight: 40,
     borderRadius: 15,
     alignItems: "center" as const,
     justifyContent: "center" as const,
@@ -2161,16 +2288,26 @@ const useStyles = createThemedStyles((c) => ({
     fontSize: 10.5,
     fontWeight: "600" as const,
   },
+  interestedPill: { backgroundColor: alpha(c.blue, 0.12) },
+  interestedPillText: { color: c.blue },
+  removeAttendee: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    backgroundColor: alpha(c.danger, 0.1),
+  },
   reservedPill: {
-    height: 26,
+    minHeight: 26,
     paddingHorizontal: 9,
     borderRadius: 13,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    backgroundColor: c.softMint,
+    backgroundColor: alpha(c.events, 0.12),
   },
   reservedPillText: {
-    color: c.green,
+    color: c.events,
     fontSize: 9.5,
     fontWeight: "800" as const,
   },
@@ -2214,7 +2351,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   stickyAction: {
     minWidth: 128,
-    height: 44,
+    minHeight: 44,
     paddingHorizontal: 15,
     borderRadius: 22,
     flexDirection: "row" as const,
@@ -2224,8 +2361,13 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.events,
   },
   stickyActionReserved: {
-    backgroundColor: c.green,
+    // A tinted, outlined pill rather than a solid slab: it reads as a state you
+    // can still act on, which is now true — tapping it cancels.
+    backgroundColor: alpha(c.events, 0.14),
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: alpha(c.events, 0.45),
   },
+  stickyActionTextReserved: { color: c.events },
   stickyActionText: {
     color: onColor(c.events),
     fontSize: 11.5,

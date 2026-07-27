@@ -505,3 +505,39 @@ export async function fetchEventAttendees(
     }),
   };
 }
+
+/**
+ * Remove one person's registration — the host striking someone off their event.
+ *
+ * Distinct from setEventRsvp(id, null), which can only ever remove the CALLER.
+ * This targets another user, so it depends on the host clause added to
+ * p_evreg_delete in migration 0092.
+ *
+ * The row count is checked rather than just the error. A DELETE that RLS filters
+ * down to nothing is not an error — PostgREST returns success with zero rows — so
+ * without this a host without permission would see a cheerful confirmation and no
+ * change at all.
+ */
+export async function removeEventAttendee(
+  eventId: string,
+  userId: string,
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Cloud is offline" };
+  if (!eventId || !/^[0-9a-f-]{36}$/i.test(eventId)) {
+    return { error: "Invalid event" };
+  }
+  if (!userId || !/^[0-9a-f-]{36}$/i.test(userId)) {
+    return { error: "Invalid member" };
+  }
+  const { data, error } = await supabase
+    .from("event_registrations")
+    .delete()
+    .eq("event_id", eventId)
+    .eq("user_id", userId)
+    .select("user_id");
+  if (error) return { error: error.message };
+  if (!data?.length) {
+    return { error: "You do not have permission to remove this person." };
+  }
+  return {};
+}

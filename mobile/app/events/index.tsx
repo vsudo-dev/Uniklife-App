@@ -907,7 +907,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   heroLive: {
     alignSelf: "flex-start" as const,
-    height: 28,
+    minHeight: 28,
     paddingHorizontal: 10,
     borderRadius: 14,
     flexDirection: "row" as const,
@@ -1012,7 +1012,7 @@ const useStyles = createThemedStyles((c) => ({
     gap: 8,
   },
   filter: {
-    height: 37,
+    minHeight: 37,
     paddingHorizontal: 12,
     borderRadius: 19,
     flexDirection: "row" as const,
@@ -1038,7 +1038,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   filterCount: {
     minWidth: 18,
-    height: 18,
+    minHeight: 18,
     paddingHorizontal: 4,
     borderRadius: 9,
     alignItems: "center" as const,
@@ -1074,7 +1074,7 @@ const useStyles = createThemedStyles((c) => ({
     fontWeight: "800" as const,
   },
   cityChip: {
-    height: 31,
+    minHeight: 31,
     paddingHorizontal: 11,
     borderRadius: 16,
     alignItems: "center" as const,
@@ -1103,7 +1103,7 @@ const useStyles = createThemedStyles((c) => ({
     fontWeight: "900" as const,
   },
   resetButton: {
-    height: 28,
+    minHeight: 28,
     paddingHorizontal: 9,
     borderRadius: 14,
     flexDirection: "row" as const,
@@ -1146,7 +1146,7 @@ const useStyles = createThemedStyles((c) => ({
     letterSpacing: -0.55,
   },
   sectionPill: {
-    height: 27,
+    minHeight: 27,
     paddingHorizontal: 9,
     borderRadius: 14,
     alignItems: "center" as const,
@@ -1177,7 +1177,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   featuredDate: {
     width: 54,
-    height: 61,
+    minHeight: 61,
     borderRadius: 17,
     alignItems: "center" as const,
     justifyContent: "center" as const,
@@ -1276,7 +1276,7 @@ const useStyles = createThemedStyles((c) => ({
     fontWeight: "700" as const,
   },
   featuredAction: {
-    height: 34,
+    minHeight: 34,
     paddingHorizontal: 11,
     borderRadius: 17,
     flexDirection: "row" as const,
@@ -1316,7 +1316,7 @@ const useStyles = createThemedStyles((c) => ({
     top: 8,
     left: 8,
     width: 41,
-    height: 47,
+    minHeight: 47,
     borderRadius: 13,
     alignItems: "center" as const,
     justifyContent: "center" as const,
@@ -1482,7 +1482,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   emptyButton: {
     marginTop: 16,
-    height: 41,
+    minHeight: 41,
     paddingHorizontal: 18,
     borderRadius: 21,
     alignItems: "center" as const,

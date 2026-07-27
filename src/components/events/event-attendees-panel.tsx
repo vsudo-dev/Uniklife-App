@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Heart, Loader2, RefreshCw, Ticket, Users } from "lucide-react";
+import { Heart, Loader2, RefreshCw, Ticket, UserMinus, Users } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import {
   fetchEventAttendees,
+  removeEventAttendee,
   type EventAttendee,
 } from "@/lib/events";
 import { cn } from "@/lib/utils";
@@ -21,6 +22,8 @@ export function EventAttendeesPanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "going" | "interested">("all");
+  /** userId currently being removed, so only that row shows a spinner. */
+  const [removing, setRemoving] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!canManage) {
@@ -39,6 +42,34 @@ export function EventAttendeesPanel({
   useEffect(() => {
     void load();
   }, [load]);
+
+  /**
+   * Remove someone from the event.
+   *
+   * Confirmed first, because this acts on another person and the organiser cannot
+   * undo it — only the attendee can register again. The row is dropped from local
+   * state on success rather than refetching the whole roster, so the list does not
+   * flash. removeEventAttendee reports a zero-row delete as an error, so a
+   * permission failure shows up instead of looking like it worked.
+   */
+  const remove = useCallback(
+    async (attendee: EventAttendee) => {
+      const ok = window.confirm(
+        `Remove ${attendee.name} from this event?\n\nThey lose their place and it leaves their schedule. They can register again if there is room.`,
+      );
+      if (!ok) return;
+      setRemoving(attendee.userId);
+      const res = await removeEventAttendee(eventId, attendee.userId);
+      setRemoving(null);
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      setError(null);
+      setRows((current) => current.filter((r) => r.userId !== attendee.userId));
+    },
+    [eventId],
+  );
 
   const going = useMemo(() => rows.filter((r) => r.status === "going"), [rows]);
   const interested = useMemo(
@@ -126,7 +157,7 @@ export function EventAttendeesPanel({
               </div>
               <span
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold",
+                  "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold",
                   a.status === "going"
                     ? "bg-events/12 text-events"
                     : "bg-brand/10 text-brand",
@@ -142,6 +173,21 @@ export function EventAttendeesPanel({
                   </>
                 )}
               </span>
+              {/* The organiser could see this list but do nothing with it. */}
+              <button
+                type="button"
+                onClick={() => void remove(a)}
+                disabled={removing !== null}
+                title={`Remove ${a.name} from this event`}
+                aria-label={`Remove ${a.name} from this event`}
+                className="grid size-8 shrink-0 place-items-center rounded-full text-danger transition hover:bg-danger/10 disabled:opacity-40"
+              >
+                {removing === a.userId ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <UserMinus className="size-4" />
+                )}
+              </button>
             </div>
           ))}
         </div>
