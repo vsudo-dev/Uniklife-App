@@ -1,33 +1,36 @@
 import type { ComponentType } from "react";
-/**
- * Invite members — web Growth /refer screen for React Native.
- */
-import { useMemo, useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Linking,
-  Pressable,
   RefreshControl,
-  ScrollView,
   Share,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import type { ReiconProps } from "@/components/ui/tint-icon";
-import { shareIconFor } from "@/components/ui/share-icon";
-import { Counter, Meter, Segments } from "@/components/ui/motion";
-import { Touchable } from "@/components/ui/press";
-import Animated, {
-  FadeInDown,
-  useAnimatedScrollHandler,
-  useSharedValue,
-} from "react-native-reanimated";
+import * as Clipboard from "expo-clipboard";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, {
+  cancelAnimation,
+  Easing,
+  FadeIn,
+  FadeInDown,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated";
 import Gift from "reicon-react-native/icons/Gift";
+
+import type { ReiconProps } from "@/components/ui/tint-icon";
+import { shareIconFor } from "@/components/ui/share-icon";
+import { Counter, Meter, Segments } from "@/components/ui/motion";
+import { Touchable } from "@/components/ui/press";
 import {
   GlassHeader,
   GlassHeaderAction,
@@ -36,16 +39,18 @@ import {
 import {
   formatInr,
   loadMyReferralDashboard,
-  type MyReferralDashboard,
   type ReferralEarning,
   type ReferralInvite,
 } from "@/lib/referrals";
-import { useSession } from "@/providers/session-provider";
+import { haptic } from "@/lib/haptics";
 import { key as qkey } from "@/lib/query-cache";
-import { useCached } from "@/lib/use-cached";
 import { createThemedStyles } from "@/lib/themed-styles";
-import { useTheme } from "@/providers/theme-provider";
+import { useCached } from "@/lib/use-cached";
 import { toastInfo } from "@/lib/feedback";
+import { useSession } from "@/providers/session-provider";
+import { useTheme } from "@/providers/theme-provider";
+
+type TabId = "overview" | "invites" | "earnings" | "board";
 
 const STATUS_LABEL: Record<ReferralInvite["status"], string> = {
   pending: "Pending",
@@ -61,6 +66,33 @@ const EARN_STATUS: Record<ReferralEarning["status"], string> = {
   paid: "Paid",
   cancelled: "Cancelled",
 };
+
+const DETAIL_TABS = [
+  {
+    id: "overview",
+    label: "Progress",
+    icon: "sparkles-outline",
+  },
+  {
+    id: "invites",
+    label: "Invites",
+    icon: "people-outline",
+  },
+  {
+    id: "earnings",
+    label: "Rewards",
+    icon: "wallet-outline",
+  },
+  {
+    id: "board",
+    label: "Leaders",
+    icon: "podium-outline",
+  },
+] as const satisfies readonly {
+  id: TabId;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+}[];
 
 export default function ReferScreen() {
   const { colors, isDark } = useTheme();
@@ -82,19 +114,11 @@ export default function ReferScreen() {
     () => loadMyReferralDashboard(myId, displayName),
     { ttl: 60_000, persist: true },
   );
+
   const [refreshing, setRefreshing] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [tab, setTab] = useState<"board" | "invites" | "earnings" | "overview">(
-    "board",
-  );
+  const [tab, setTab] = useState<TabId>("overview");
 
-  /**
-   * The first milestone still out of reach.
-   *
-   * Milestones are ordered by requiredActivated, so the first one the user has not
-   * cleared is the next target. Null when every milestone is done, in which case the
-   * block is hidden rather than showing a full bar with nothing to earn.
-   */
   const nextMile = useMemo(
     () =>
       (data?.milestones ?? [])
@@ -106,23 +130,19 @@ export default function ReferScreen() {
 
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler({
-    onScroll: (e) => {
-      scrollY.value = e.contentOffset.y;
+    onScroll: (event) => {
+      scrollY.value = event.contentOffset.y;
     },
   });
-  const H = glassHeaderHeight(insets.top);
-
+  const headerHeight = glassHeaderHeight(insets.top);
 
   async function copyLink() {
     if (!data?.shareUrl) return;
     try {
-      // Share sheet is the portable "copy / send" path without extra native modules
-      await Share.share({
-        message: data.shareUrl,
-        url: data.shareUrl,
-        title: "Unikbiz invite link",
-      });
+      await Clipboard.setStringAsync(data.shareUrl);
       setCopied(true);
+      haptic("success");
+      toastInfo("Link copied", "Your invite link is ready to paste.");
       setTimeout(() => setCopied(false), 1600);
     } catch {
       toastInfo("Invite link", data.shareUrl);
@@ -138,7 +158,7 @@ export default function ReferScreen() {
         url: data.shareUrl,
       });
     } catch {
-      /* cancelled */
+      // The native share sheet reports cancellation as an exception on some devices.
     }
   }
 
@@ -167,9 +187,12 @@ export default function ReferScreen() {
   if (loading && !data) {
     return (
       <View style={s.page}>
-        <View style={[s.centered, { flex: 1, paddingTop: H }]}>
-          <ActivityIndicator color={colors.events} size="large" />
-          <Text style={s.loadingCopy}>Loading invite program…</Text>
+        <View style={[s.centered, { flex: 1, paddingTop: headerHeight }]}>
+          <View style={s.loadingMark}>
+            <ActivityIndicator color="#5EEAD4" size="large" />
+          </View>
+          <Text style={s.loadingTitle}>Building your invite journey</Text>
+          <Text style={s.loadingCopy}>Syncing rewards and recent activity…</Text>
         </View>
         <GlassHeader title="Invite & Earn" icon={Gift} tint="pink" />
       </View>
@@ -179,17 +202,25 @@ export default function ReferScreen() {
   if (!myId) {
     return (
       <View style={s.page}>
-        <View style={[s.centered, { flex: 1, paddingTop: H }]}>
-          <Ionicons name="gift-outline" size={40} color={colors.events} />
-          <Text style={s.emptyTitle}>Invite & earn</Text>
+        <View style={[s.centered, { flex: 1, paddingTop: headerHeight }]}>
+          <LinearGradient
+            colors={["#0F766E", "#4338CA"]}
+            style={s.signInMark}
+          >
+            <Ionicons name="gift-outline" size={32} color="#FFFFFF" />
+          </LinearGradient>
+          <Text style={s.emptyTitle}>Your invite journey starts here</Text>
           <Text style={s.emptyCopy}>
-            Sign in to get your personal invite link and track referrals.
+            Sign in to unlock your personal invite pass, rewards, and live
+            referral progress.
           </Text>
           <Touchable
             style={s.primaryBtn}
             onPress={() => router.push("/(auth)/login" as never)}
+            haptics="medium"
           >
-            <Text style={s.primaryBtnText}>Sign in</Text>
+            <Text style={s.primaryBtnText}>Sign in to continue</Text>
+            <Ionicons name="arrow-forward" size={17} color="#FFFFFF" />
           </Touchable>
         </View>
         <GlassHeader title="Invite & Earn" icon={Gift} tint="pink" />
@@ -200,6 +231,12 @@ export default function ReferScreen() {
   const d = data!;
   const settings = d.settings;
   const stats = d.stats;
+  const milestoneDone = nextMile
+    ? Math.min(stats.activated, nextMile.requiredActivated)
+    : stats.activated;
+  const milestoneTotal =
+    nextMile?.requiredActivated ?? Math.max(stats.activated, 1);
+  const milestoneLeft = Math.max(0, milestoneTotal - milestoneDone);
 
   return (
     <View style={s.page}>
@@ -208,7 +245,10 @@ export default function ReferScreen() {
         scrollEventThrottle={16}
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingTop: H, paddingBottom: 40 + insets.bottom }}
+        contentContainerStyle={{
+          paddingTop: headerHeight + 8,
+          paddingBottom: 40 + insets.bottom,
+        }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -218,363 +258,587 @@ export default function ReferScreen() {
               setRefreshing(false);
             }}
             tintColor={colors.events}
-            progressViewOffset={H}
+            progressViewOffset={headerHeight}
           />
         }
       >
-        {/* Hero */}
-        <LinearGradient
-          colors={
-            isDark
-              ? ["#042F2E", "#0C0C0E", "#0F1C33"]
-              : ["#ECFDF5", "#FFFFFF", "#EAF2FF"]
-          }
-          style={s.hero}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-        >
-          {/* Earned, up front.
+        <Animated.View entering={FadeIn.duration(500)} style={s.heroFrame}>
+          <LinearGradient
+            colors={
+              isDark
+                ? ["#031A1E", "#071321", "#170E2A"]
+                : ["#063B39", "#092536", "#211440"]
+            }
+            style={s.cinematicHero}
+            start={{ x: 0.05, y: 0 }}
+            end={{ x: 0.95, y: 1 }}
+          >
+            <CinematicBackdrop />
 
-              The screen used to open on a badge, a headline and a paragraph before
-              showing anything the user owns. What you have made is the reason to be
-              here, so it leads — counted, so it reads as accumulated rather than
-              printed. The programme name moves to the eyebrow above it. */}
-          <View style={s.heroBadge}>
-            <Ionicons name="gift" size={13} color={colors.events} />
-            <Text style={s.heroBadgeText}>{settings.heroTitle}</Text>
-          </View>
-          <View style={s.heroEarnRow}>
-            <Counter
-              value={stats.earnedInr}
-              format={formatInr}
-              style={s.earnBig}
-            />
-            <Text style={s.earnLab}>earned</Text>
-          </View>
-          {stats.pendingInr > 0 ? (
-            <Text style={s.earnPending}>
-              + {formatInr(stats.pendingInr)} pending approval
-            </Text>
-          ) : null}
+            <View style={s.heroTopline}>
+              <View style={s.liveBadge}>
+                <View style={s.liveDot} />
+                <Text style={s.liveBadgeText}>INVITE JOURNEY</Text>
+              </View>
+              <View style={s.earnedPill}>
+                <Counter
+                  value={stats.earnedInr}
+                  format={formatInr}
+                  style={s.earnedPillValue}
+                />
+                <Text style={s.earnedPillLabel}>earned</Text>
+              </View>
+            </View>
 
-          {/* Next reward, with the bar the whole screen is about. Computed from the
-              same milestones and activation count the Overview tab uses — it was
-              only ever visible there, behind a tab nobody lands on. */}
-          {nextMile ? (
-            <View style={s.nextMile}>
-              <View style={s.nextMileHead}>
-                <Text style={s.nextMileTitle} numberOfLines={1}>
-                  Next · {nextMile.title}
+            <Text style={s.heroTitle}>Grow your circle.</Text>
+            <Text style={s.heroTitleAccent}>Unlock rewards together.</Text>
+            <Text style={s.heroSub}>{settings.heroSubtitle}</Text>
+
+            {nextMile ? (
+              <View style={s.journeyCard}>
+                <View style={s.journeyHead}>
+                  <View style={s.journeyIcon}>
+                    <Ionicons name="sparkles" size={17} color="#99F6E4" />
+                  </View>
+                  <View style={s.journeyCopy}>
+                    <Text style={s.journeyEyebrow}>NEXT UNLOCK</Text>
+                    <Text style={s.journeyTitle} numberOfLines={1}>
+                      {nextMile.title}
+                    </Text>
+                  </View>
+                  <View style={s.journeyCount}>
+                    <Text style={s.journeyCountStrong}>{milestoneDone}</Text>
+                    <Text style={s.journeyCountSoft}>/{milestoneTotal}</Text>
+                  </View>
+                </View>
+
+                {milestoneTotal <= 8 ? (
+                  <Segments
+                    total={milestoneTotal}
+                    done={milestoneDone}
+                    color="#5EEAD4"
+                    trackColor="rgba(255,255,255,0.14)"
+                    height={9}
+                    gap={6}
+                  />
+                ) : (
+                  <Meter
+                    pct={Math.round((milestoneDone / milestoneTotal) * 100)}
+                    color="#5EEAD4"
+                    trackColor="rgba(255,255,255,0.14)"
+                    height={9}
+                  />
+                )}
+
+                <View style={s.journeyFoot}>
+                  <View style={s.rewardLine}>
+                    <Ionicons name="gift-outline" size={14} color="#C4B5FD" />
+                    <Text style={s.journeyReward} numberOfLines={1}>
+                      {nextMile.rewardLabel}
+                    </Text>
+                  </View>
+                  <Text style={s.journeyRemaining}>
+                    {milestoneLeft}{" "}
+                    {milestoneLeft === 1 ? "activation" : "activations"} to go
+                  </Text>
+                </View>
+              </View>
+            ) : (
+              <View style={s.journeyCard}>
+                <View style={s.allUnlockedIcon}>
+                  <Ionicons name="trophy" size={22} color="#FDE68A" />
+                </View>
+                <Text style={s.allUnlockedTitle}>
+                  Every milestone unlocked
                 </Text>
-                <Text style={s.nextMileCount}>
-                  {Math.min(stats.activated, nextMile.requiredActivated)}/
-                  {nextMile.requiredActivated}
+                <Text style={s.allUnlockedCopy}>
+                  Keep inviting to climb the leaderboard and grow your impact.
                 </Text>
               </View>
-              {nextMile.requiredActivated <= 8 ? (
-                <Segments
-                  total={nextMile.requiredActivated}
-                  done={Math.min(stats.activated, nextMile.requiredActivated)}
-                  color={colors.events as string}
-                  trackColor={colors.card2 as string}
-                  height={8}
-                />
-              ) : (
-                <Meter
-                  pct={Math.round((stats.activated / nextMile.requiredActivated) * 100)}
-                  height={8}
-                  color={colors.events as string}
-                  trackColor={colors.card2 as string}
-                />
-              )}
-              <Text style={s.nextMileReward} numberOfLines={1}>
-                {nextMile.rewardLabel}
-                {nextMile.giftLabel ? ` · ${nextMile.giftLabel}` : ""}
-              </Text>
-            </View>
-          ) : null}
+            )}
 
-          <Text style={s.linkLabel}>Your invite link</Text>
-          <View style={s.linkBox}>
-            <View style={{ flex: 1, minWidth: 0 }}>
+            {stats.pendingInr > 0 ? (
+              <View style={s.pendingPill}>
+                <Ionicons name="time-outline" size={14} color="#FDE68A" />
+                <Text style={s.pendingPillText}>
+                  {formatInr(stats.pendingInr)} awaiting approval
+                </Text>
+              </View>
+            ) : null}
+          </LinearGradient>
+        </Animated.View>
+
+        <Animated.View
+          entering={FadeInDown.delay(120).duration(480)}
+          style={s.shareStage}
+        >
+          <View style={s.shareStageHead}>
+            <View style={s.shareStageTitleWrap}>
+              <Text style={s.shareStageEyebrow}>YOUR INVITE PASS</Text>
+              <Text style={s.shareStageTitle}>Send it. Track it. Earn.</Text>
+            </View>
+            <View style={s.passMark}>
+              <Ionicons name="ticket-outline" size={20} color={colors.events} />
+            </View>
+          </View>
+
+          <Touchable
+            style={s.linkTicket}
+            onPress={() => void copyLink()}
+            haptics={null}
+            accessibilityLabel={
+              copied ? "Invite link copied" : "Copy invite link"
+            }
+          >
+            <View style={s.linkTicketIcon}>
+              <Ionicons name="link" size={17} color={colors.events} />
+            </View>
+            <View style={s.linkTicketCopy}>
               <Text style={s.linkUrl} numberOfLines={1}>
                 {d.shareUrl}
               </Text>
               <Text style={s.linkCode}>
-                Code · <Text style={{ color: colors.blue }}>{d.code}</Text>
+                CODE <Text style={s.linkCodeStrong}>{d.code}</Text>
               </Text>
             </View>
-            <Touchable style={s.copyBtn} onPress={() => void copyLink()}>
+            <View style={[s.copyBtn, copied && s.copyBtnDone]}>
               <Ionicons
                 name={copied ? "checkmark" : "copy-outline"}
                 size={18}
-                color="#fff"
+                color="#FFFFFF"
               />
-            </Touchable>
+            </View>
+          </Touchable>
+
+          <SharePrimary onPress={() => void shareNative()} />
+
+          <View style={s.quickShareHead}>
+            <View style={s.quickShareRule} />
+            <Text style={s.quickShareLabel}>QUICK SHARE</Text>
+            <View style={s.quickShareRule} />
           </View>
 
           <View style={s.shareRow}>
-            <ShareBtn icon="logo-whatsapp" label="WhatsApp" onPress={shareWhatsApp} />
-            <ShareBtn icon="mail-outline" label="Email" onPress={shareEmail} />
-            <ShareBtn icon="logo-linkedin" label="LinkedIn" onPress={shareLinkedIn} />
+            <ShareBtn
+              icon="logo-whatsapp"
+              label="WhatsApp"
+              tone="#25D366"
+              onPress={shareWhatsApp}
+            />
+            <ShareBtn
+              icon="mail-outline"
+              label="Email"
+              tone={colors.blue}
+              onPress={shareEmail}
+            />
+            <ShareBtn
+              icon="logo-linkedin"
+              label="LinkedIn"
+              tone="#0A66C2"
+              onPress={shareLinkedIn}
+            />
             <ShareBtn
               glyph={shareIconFor("people")}
               label="More"
+              tone={colors.events}
               onPress={() => void shareNative()}
             />
           </View>
 
-          {/* What it pays. Same three values as before, on one line instead of a
-              three-cell block — the numbers are the point, the explanatory hints
-              repeated what the labels already said. Full detail is still on the
-              Overview tab. */}
-          <View style={s.payRow}>
-            <Text style={s.payItem}>
-              <Text style={s.payVal}>{formatInr(settings.perSignupInr)}</Text> signup
-            </Text>
-            <Text style={s.payDot}>·</Text>
-            <Text style={s.payItem}>
-              <Text style={s.payVal}>{formatInr(settings.perActivatedInr)}</Text> activate
-            </Text>
-            <Text style={s.payDot}>·</Text>
-            <Text style={s.payItem} numberOfLines={1}>
-              they get <Text style={s.payVal}>{settings.inviteeBonusLabel}</Text>
+          <View style={s.rewardStory}>
+            <RewardStep
+              icon="person-add-outline"
+              value={formatInr(settings.perSignupInr)}
+              label="on signup"
+            />
+            <View style={s.rewardStoryLine} />
+            <RewardStep
+              icon="flash-outline"
+              value={formatInr(settings.perActivatedInr)}
+              label="on activation"
+            />
+            <View style={s.rewardStoryLine} />
+            <RewardStep
+              icon="diamond-outline"
+              value={settings.inviteeBonusLabel}
+              label="for them"
+            />
+          </View>
+        </Animated.View>
+
+        <Animated.View entering={FadeInDown.delay(220).duration(460)}>
+          <View style={s.contentHead}>
+            <View>
+              <Text style={s.contentEyebrow}>YOUR IMPACT</Text>
+              <Text style={s.contentTitle}>Momentum at a glance</Text>
+            </View>
+            <View style={s.liveStatus}>
+              <View style={s.liveStatusDot} />
+              <Text style={s.liveStatusText}>LIVE</Text>
+            </View>
+          </View>
+
+          <View style={s.impactStrip}>
+            <ImpactMetric
+              icon="paper-plane-outline"
+              label="Invited"
+              count={stats.invited}
+            />
+            <View style={s.impactDivider} />
+            <ImpactMetric
+              icon="person-add-outline"
+              label="Joined"
+              count={stats.signedUp}
+            />
+            <View style={s.impactDivider} />
+            <ImpactMetric
+              icon="flash-outline"
+              label="Active"
+              count={stats.activated}
+            />
+            <View style={s.impactDivider} />
+            <ImpactMetric
+              icon="trophy-outline"
+              label="Rank"
+              value={stats.rank != null ? `#${stats.rank}` : "—"}
+              accent
+            />
+          </View>
+        </Animated.View>
+
+        {stats.pendingInr > 0 ? (
+          <View style={s.activityNote}>
+            <Ionicons
+              name="shield-checkmark-outline"
+              size={16}
+              color={colors.gold}
+            />
+            <Text style={s.activityNoteText}>
+              {formatInr(stats.pendingInr)} is being verified and will move to
+              earnings once approved.
             </Text>
           </View>
-        </LinearGradient>
-
-        {/* Stats — match web KPIs */}
-        <View style={s.statsGrid}>
-          {/* Counted, not painted. Four numbers already at their final value say
-              nothing happened; counting says these were earned. */}
-          <StatTile label="Invited" count={stats.invited} />
-          <StatTile label="Signed up" count={stats.signedUp} />
-          <StatTile
-            label="Cash earned"
-            count={stats.earnedInr}
-            format={formatInr}
-            accent
-          />
-          {/* Rank is not a quantity that accumulates — counting 0 to #7 would imply
-              climbing seven places. Static on purpose. */}
-          <StatTile
-            label="Leaderboard"
-            value={stats.rank != null ? `#${stats.rank}` : "—"}
-          />
-        </View>
-        {stats.pendingInr > 0 ? (
-          <Text style={s.pendingBanner}>
-            {formatInr(stats.pendingInr)} pending approval · shows after
-            activations are verified.
-          </Text>
         ) : stats.rank != null ? (
-          <Text style={s.rankHint}>
-            You&apos;re #{stats.rank} on the invite leaderboard ·{" "}
-            {stats.activated} activated
-          </Text>
+          <View style={s.activityNote}>
+            <Ionicons name="trending-up" size={16} color={colors.events} />
+            <Text style={s.activityNoteText}>
+              You&apos;re #{stats.rank} with {stats.activated} activated
+              businesses. Keep the momentum going.
+            </Text>
+          </View>
         ) : null}
 
-        {/* Tabs — web: Leaderboard · Referrals · Earnings · Challenges */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={s.tabsScroll}
-        >
-          {(
-            [
-              { id: "board" as const, label: "Leaderboard" },
-              { id: "invites" as const, label: "Your referrals" },
-              { id: "earnings" as const, label: "Earnings" },
-              { id: "overview" as const, label: "Challenges" },
-            ] as const
-          ).map((t) => {
-            const on = tab === t.id;
+        <View style={s.detailHead}>
+          <Text style={s.contentEyebrow}>EXPLORE</Text>
+          <Text style={s.detailTitle}>Your invite activity</Text>
+        </View>
+
+        <View style={s.modeSwitcher}>
+          {DETAIL_TABS.map((item) => {
+            const active = tab === item.id;
             return (
               <Touchable
-                key={t.id}
-                onPress={() => setTab(t.id)}
-                style={[s.tab, on && s.tabOn]}
+                key={item.id}
+                onPress={() => setTab(item.id)}
+                haptics="selection"
+                selected={active}
+                accessibilityRole="tab"
+                style={[s.modeTab, active && s.modeTabOn]}
               >
-                <Text style={[s.tabText, on && s.tabTextOn]}>{t.label}</Text>
+                <Ionicons
+                  name={item.icon}
+                  size={17}
+                  color={active ? colors.events : colors.muted3}
+                />
+                <Text
+                  style={[s.modeTabText, active && s.modeTabTextOn]}
+                  numberOfLines={1}
+                >
+                  {item.label}
+                </Text>
               </Touchable>
             );
           })}
-        </ScrollView>
+        </View>
 
-        {tab === "overview" && (
+        {tab === "overview" ? (
           <View style={s.section}>
-            {d.milestones.map((m, i) => {
-              const done = stats.activated >= m.requiredActivated;
+            {d.milestones.map((milestone, index) => {
+              const done = stats.activated >= milestone.requiredActivated;
+              const completed = Math.min(
+                stats.activated,
+                milestone.requiredActivated,
+              );
               const progress = Math.min(
                 100,
-                Math.round((stats.activated / m.requiredActivated) * 100),
+                Math.round(
+                  (stats.activated / milestone.requiredActivated) * 100,
+                ),
               );
               return (
                 <Animated.View
-                  key={m.id}
-                  entering={FadeInDown.delay(60 + i * 70).duration(260)}
-                  style={s.mileCard}
+                  key={milestone.id}
+                  entering={FadeInDown.delay(index * 70).duration(320)}
+                  style={[s.mileCard, done && s.mileCardDone]}
                 >
                   <View style={s.mileHead}>
-                    <Ionicons
-                      name={done ? "checkmark-circle" : "flag-outline"}
-                      size={20}
-                      color={done ? colors.green : colors.events}
-                    />
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.mileTitle}>{m.title}</Text>
-                      <Text style={s.mileReward}>{m.rewardLabel}</Text>
+                    <View
+                      style={[
+                        s.mileIcon,
+                        done ? s.mileIconDone : s.mileIconNext,
+                      ]}
+                    >
+                      <Ionicons
+                        name={done ? "checkmark" : "flag-outline"}
+                        size={17}
+                        color={done ? colors.green : colors.events}
+                      />
                     </View>
-                    <Text style={s.mileCount}>
-                      {Math.min(stats.activated, m.requiredActivated)}/
-                      {m.requiredActivated}
-                    </Text>
+                    <View style={s.mileCopy}>
+                      <Text style={s.mileTitle}>{milestone.title}</Text>
+                      <Text style={s.mileReward}>
+                        {milestone.rewardLabel}
+                      </Text>
+                    </View>
+                    <View style={s.mileCountPill}>
+                      <Text
+                        style={[
+                          s.mileCount,
+                          done && { color: colors.green },
+                        ]}
+                      >
+                        {completed}/{milestone.requiredActivated}
+                      </Text>
+                    </View>
                   </View>
-                  {/* Segments rather than a smooth bar: a milestone counts
-                      activations, and "3 of 5" is a different fact from "60%".
-                      Above 8 the segments would shred into slivers, so it falls back
-                      to a filling bar. Either way it animates — the old one was a
-                      static width, a picture of progress rather than progress. */}
-                  {m.requiredActivated <= 8 ? (
+                  {milestone.requiredActivated <= 8 ? (
                     <Segments
-                      total={m.requiredActivated}
-                      done={Math.min(stats.activated, m.requiredActivated)}
-                      color={(done ? colors.green : colors.events) as string}
-                      trackColor={colors.card2 as string}
+                      total={milestone.requiredActivated}
+                      done={completed}
+                      color={done ? colors.green : colors.events}
+                      trackColor={colors.card2}
                       height={7}
                     />
                   ) : (
                     <Meter
                       pct={progress}
+                      color={done ? colors.green : colors.events}
+                      trackColor={colors.card2}
                       height={7}
-                      color={(done ? colors.green : colors.events) as string}
-                      trackColor={colors.card2 as string}
                     />
                   )}
-                  {m.giftLabel ? (
-                    <Text style={s.mileGift}>Gift · {m.giftLabel}</Text>
+                  {milestone.giftLabel ? (
+                    <View style={s.mileGiftRow}>
+                      <Ionicons
+                        name="gift-outline"
+                        size={13}
+                        color={colors.muted3}
+                      />
+                      <Text style={s.mileGift}>{milestone.giftLabel}</Text>
+                    </View>
                   ) : null}
                 </Animated.View>
               );
             })}
           </View>
-        )}
+        ) : null}
 
-        {tab === "invites" && (
+        {tab === "invites" ? (
           <View style={s.section}>
             {d.invites.length === 0 ? (
-              <View style={s.emptyBox}>
-                <Text style={s.emptyBoxTitle}>No invites yet</Text>
-                <Text style={s.emptyBoxCopy}>
-                  Share your link — new signups appear here.
-                </Text>
-              </View>
+              <EmptyState
+                icon="paper-plane-outline"
+                title="No invites yet"
+                copy="Share your pass and new signups will appear here in real time."
+              />
             ) : (
-              d.invites.map((inv) => (
-                <View key={inv.id} style={s.inviteRow}>
+              d.invites.map((invite, index) => (
+                <Animated.View
+                  key={invite.id}
+                  entering={FadeInDown.delay(index * 35).duration(260)}
+                  style={s.inviteRow}
+                >
                   <View style={s.inviteAvatar}>
-                    <Ionicons name="person" size={16} color={colors.muted} />
+                    <Ionicons name="person" size={17} color={colors.muted} />
                   </View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
+                  <View style={s.rowCopy}>
                     <Text style={s.inviteName} numberOfLines={1}>
-                      {inv.inviteeName ||
-                        inv.inviteeEmail ||
+                      {invite.inviteeName ||
+                        invite.inviteeEmail ||
                         "Invite pending"}
                     </Text>
                     <Text style={s.inviteMeta}>
-                      {STATUS_LABEL[inv.status]}
-                      {inv.rewardInr > 0
-                        ? ` · ${formatInr(inv.rewardInr)}`
-                        : ""}
+                      {invite.rewardInr > 0
+                        ? `${formatInr(invite.rewardInr)} reward`
+                        : "Waiting for the next step"}
                     </Text>
                   </View>
-                  <View
-                    style={[
-                      s.statusPill,
-                      inv.status === "activated" || inv.status === "rewarded"
-                        ? s.statusGood
-                        : inv.status === "rejected"
-                          ? s.statusBad
-                          : s.statusWait,
-                    ]}
-                  >
-                    <Text style={s.statusPillText}>
-                      {STATUS_LABEL[inv.status]}
-                    </Text>
-                  </View>
-                </View>
+                  <StatusPill status={invite.status} />
+                </Animated.View>
               ))
             )}
           </View>
-        )}
+        ) : null}
 
-        {tab === "board" && (
+        {tab === "earnings" ? (
+          <View style={s.section}>
+            <View style={s.earnSummary}>
+              <View style={s.earnSummaryMain}>
+                <Text style={s.earnSummaryLabel}>AVAILABLE EARNINGS</Text>
+                <Counter
+                  value={stats.earnedInr}
+                  format={formatInr}
+                  style={s.earnSummaryValue}
+                />
+              </View>
+              <View style={s.earnSummarySide}>
+                <Text style={s.earnSummarySideValue}>
+                  {formatInr(stats.pendingInr)}
+                </Text>
+                <Text style={s.earnSummarySideLabel}>pending</Text>
+              </View>
+            </View>
+
+            {stats.gifts.length > 0 ? (
+              <View style={s.giftWrap}>
+                {stats.gifts.map((gift) => (
+                  <View key={gift} style={s.giftChip}>
+                    <Ionicons name="gift" size={13} color={colors.events} />
+                    <Text style={s.giftChipText}>{gift}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+
+            {d.earnings.length === 0 ? (
+              <EmptyState
+                icon="wallet-outline"
+                title="Your reward wallet is ready"
+                copy="Cash and gift line items appear here as your invites join and activate."
+              />
+            ) : (
+              d.earnings.map((earning, index) => (
+                <Animated.View
+                  key={earning.id}
+                  entering={FadeInDown.delay(index * 35).duration(260)}
+                  style={s.earnRow}
+                >
+                  <View style={s.earnIcon}>
+                    <Ionicons
+                      name={
+                        earning.amountInr > 0 ? "cash-outline" : "gift-outline"
+                      }
+                      size={18}
+                      color={colors.events}
+                    />
+                  </View>
+                  <View style={s.rowCopy}>
+                    <Text style={s.inviteName} numberOfLines={1}>
+                      {earning.description || earning.kind}
+                    </Text>
+                    <Text style={s.inviteMeta}>
+                      {EARN_STATUS[earning.status]}
+                      {earning.giftLabel ? ` · ${earning.giftLabel}` : ""}
+                    </Text>
+                  </View>
+                  <Text
+                    style={[
+                      s.earnAmount,
+                      earning.status === "cancelled" && {
+                        color: colors.muted,
+                      },
+                    ]}
+                  >
+                    {formatInr(earning.amountInr)}
+                  </Text>
+                </Animated.View>
+              ))
+            )}
+          </View>
+        ) : null}
+
+        {tab === "board" ? (
           <View style={s.section}>
             {d.leaderboard.length === 0 ? (
-              <View style={s.emptyBox}>
-                <Text style={s.emptyBoxTitle}>Leaderboard is warming up</Text>
-                <Text style={s.emptyBoxCopy}>
-                  Be the first to invite activated businesses — your name will
-                  rise here.
-                </Text>
-              </View>
+              <EmptyState
+                icon="podium-outline"
+                title="The leaderboard is warming up"
+                copy="Be among the first to activate a business and set the pace."
+              />
             ) : (
               <>
                 {d.leaderboard.length >= 3 ? (
                   <View style={s.invitePodium}>
-                    {[d.leaderboard[1], d.leaderboard[0], d.leaderboard[2]].map(
-                      (row, idx) => {
-                        if (!row) return <View key={idx} style={{ flex: 1 }} />;
-                        const tall = row.rank === 1;
-                        return (
+                    {[
+                      d.leaderboard[1],
+                      d.leaderboard[0],
+                      d.leaderboard[2],
+                    ].map((row, index) => {
+                      if (!row) {
+                        return <View key={index} style={s.podiumSpacer} />;
+                      }
+                      const first = row.rank === 1;
+                      return (
+                        <Animated.View
+                          key={row.userId}
+                          entering={FadeInDown.delay(index * 80).duration(360)}
+                          style={[
+                            s.invitePodiumCol,
+                            first && s.invitePodiumTall,
+                            row.isYou && s.boardYou,
+                          ]}
+                        >
                           <View
-                            key={row.userId}
                             style={[
-                              s.invitePodiumCol,
-                              tall && s.invitePodiumTall,
-                              row.isYou && s.boardYou,
+                              s.inviteMedal,
+                              row.rank === 1 && {
+                                backgroundColor: colors.gold,
+                              },
+                              row.rank === 2 && {
+                                backgroundColor: colors.muted3,
+                              },
+                              row.rank === 3 && {
+                                backgroundColor: colors.market,
+                              },
                             ]}
                           >
-                            <View
-                              style={[
-                                s.inviteMedal,
-                                row.rank === 1 && { backgroundColor: colors.gold },
-                                row.rank === 2 && { backgroundColor: colors.muted },
-                                row.rank === 3 && {
-                                  backgroundColor: colors.market || "#D97706",
-                                },
-                              ]}
-                            >
-                              <Text style={s.inviteMedalText}>{row.rank}</Text>
-                            </View>
-                            <Text style={s.boardName} numberOfLines={1}>
-                              {row.isYou ? "You" : row.name}
-                            </Text>
-                            <Text style={s.boardMeta}>
-                              {row.activated} act · {formatInr(row.earnedInr)}
-                            </Text>
+                            <Text style={s.inviteMedalText}>{row.rank}</Text>
                           </View>
-                        );
-                      },
-                    )}
+                          <Text style={s.boardName} numberOfLines={1}>
+                            {row.isYou ? "You" : row.name}
+                          </Text>
+                          <Text style={s.boardMeta}>
+                            {row.activated} active
+                          </Text>
+                          <Text style={s.podiumEarn}>
+                            {formatInr(row.earnedInr)}
+                          </Text>
+                        </Animated.View>
+                      );
+                    })}
                   </View>
                 ) : null}
+
                 {d.leaderboard.map((row) => (
                   <View
                     key={row.userId}
                     style={[s.boardRow, row.isYou && s.boardYou]}
                   >
-                    <Text style={s.boardRank}>#{row.rank}</Text>
-                    <View style={{ flex: 1, minWidth: 0 }}>
+                    <View style={s.boardRank}>
+                      <Text style={s.boardRankText}>#{row.rank}</Text>
+                    </View>
+                    <View style={s.rowCopy}>
                       <Text style={s.boardName} numberOfLines={1}>
                         {row.isYou ? "You" : row.name}
                       </Text>
                       <Text style={s.boardMeta}>
-                        {row.signedUp} signed · {row.activated} activated
+                        {row.signedUp} joined · {row.activated} active
                       </Text>
                     </View>
-                    <View style={{ alignItems: "flex-end" as const }}>
-                      <Text style={s.boardEarn}>{formatInr(row.earnedInr)}</Text>
+                    <View style={s.boardEarnWrap}>
+                      <Text style={s.earnAmount}>
+                        {formatInr(row.earnedInr)}
+                      </Text>
                       <Text style={s.boardMeta}>earned</Text>
                     </View>
                   </View>
@@ -582,79 +846,23 @@ export default function ReferScreen() {
               </>
             )}
           </View>
-        )}
-
-        {tab === "earnings" && (
-          <View style={s.section}>
-            <View style={s.earnKpis}>
-              <View style={s.earnKpi}>
-                <Text style={s.earnKpiLab}>Total earned</Text>
-                <Text style={[s.earnKpiVal, { color: colors.gold }]}>
-                  {formatInr(stats.earnedInr)}
-                </Text>
-              </View>
-              <View style={s.earnKpi}>
-                <Text style={s.earnKpiLab}>Pending</Text>
-                <Text style={s.earnKpiVal}>{formatInr(stats.pendingInr)}</Text>
-              </View>
-              <View style={s.earnKpi}>
-                <Text style={s.earnKpiLab}>Gifts</Text>
-                <Text style={s.earnKpiVal}>{String(stats.gifts.length)}</Text>
-              </View>
-            </View>
-            {stats.gifts.length > 0 ? (
-              <View style={s.giftWrap}>
-                {stats.gifts.map((g) => (
-                  <View key={g} style={s.giftChip}>
-                    <Ionicons name="gift" size={12} color={colors.events} />
-                    <Text style={s.giftChipText}>{g}</Text>
-                  </View>
-                ))}
-              </View>
-            ) : null}
-            {d.earnings.length === 0 ? (
-              <View style={s.emptyBox}>
-                <Text style={s.emptyBoxTitle}>No earnings ledger yet</Text>
-                <Text style={s.emptyBoxCopy}>
-                  When your invites sign up and activate, cash and gift line
-                  items appear here.
-                </Text>
-              </View>
-            ) : (
-              d.earnings.map((e) => (
-                <View key={e.id} style={s.earnRow}>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={s.inviteName} numberOfLines={1}>
-                      {e.description || e.kind}
-                    </Text>
-                    <Text style={s.inviteMeta}>
-                      {EARN_STATUS[e.status]}
-                      {e.giftLabel ? ` · ${e.giftLabel}` : ""}
-                    </Text>
-                  </View>
-                  <Text
-                    style={[
-                      s.boardEarn,
-                      e.status === "cancelled" && { color: colors.muted },
-                    ]}
-                  >
-                    {formatInr(e.amountInr)}
-                  </Text>
-                </View>
-              ))
-            )}
-          </View>
-        )}
+        ) : null}
 
         <Touchable
           style={s.reputationLink}
           onPress={() => router.push("/leaderboard" as never)}
+          haptics="selection"
         >
-          <Ionicons name="trophy-outline" size={16} color={colors.gold} />
-          <Text style={s.reputationLinkText}>
-            View business reputation leaderboard
-          </Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+          <View style={s.reputationIcon}>
+            <Ionicons name="trophy-outline" size={18} color={colors.gold} />
+          </View>
+          <View style={s.rowCopy}>
+            <Text style={s.reputationLinkText}>Business reputation</Text>
+            <Text style={s.reputationLinkSub}>
+              See your standing across Unikbiz
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.muted3} />
         </Touchable>
       </Animated.ScrollView>
 
@@ -676,449 +884,1098 @@ export default function ReferScreen() {
   );
 }
 
-function OfferCell({
-  title,
-  value,
-  hint,
-}: {
-  title: string;
-  value: string;
-  hint: string;
-}) {
-  const s = useStyles();
+function CinematicBackdrop() {
+  const drift = useSharedValue(0);
+
+  useEffect(() => {
+    drift.value = withRepeat(
+      withTiming(1, {
+        duration: 4600,
+        easing: Easing.inOut(Easing.sin),
+      }),
+      -1,
+      true,
+    );
+    return () => cancelAnimation(drift);
+  }, [drift]);
+
+  const tealMotion = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: drift.value * 22 },
+      { translateY: drift.value * -12 },
+      { scale: 1 + drift.value * 0.08 },
+    ],
+  }));
+
+  const violetMotion = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: drift.value * -18 },
+      { translateY: drift.value * 16 },
+      { scale: 1.08 - drift.value * 0.06 },
+    ],
+  }));
+
   return (
-    <View style={s.offerCell}>
-      <Text style={s.offerTitle}>{title}</Text>
-      <Text style={s.offerValue} numberOfLines={2}>
-        {value}
-      </Text>
-      <Text style={s.offerHint} numberOfLines={1}>
-        {hint}
-      </Text>
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Animated.View style={[styles.orb, styles.orbTeal, tealMotion]} />
+      <Animated.View style={[styles.orb, styles.orbViolet, violetMotion]} />
+      <LinearGradient
+        colors={["rgba(255,255,255,0.09)", "rgba(255,255,255,0)"]}
+        style={styles.heroLightSweep}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+      />
     </View>
   );
 }
 
-function RewardChip({
-  icon,
-  label,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-}) {
-  const { colors } = useTheme();
+function SharePrimary({ onPress }: { onPress: () => void }) {
   const s = useStyles();
+  const shine = useSharedValue(0);
+
+  useEffect(() => {
+    shine.value = withRepeat(
+      withTiming(1, {
+        duration: 2400,
+        easing: Easing.inOut(Easing.quad),
+      }),
+      -1,
+      false,
+    );
+    return () => cancelAnimation(shine);
+  }, [shine]);
+
+  const shineStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: -120 + shine.value * 480 }],
+  }));
+
   return (
-    <View style={s.rewardChip}>
-      <Ionicons name={icon} size={12} color={colors.events} />
-      <Text style={s.rewardChipText}>{label}</Text>
-    </View>
+    <Touchable
+      style={s.sharePrimary}
+      onPress={onPress}
+      haptics="medium"
+      accessibilityLabel="Share your Unikbiz invite"
+    >
+      <LinearGradient
+        colors={["#0F9F91", "#0F766E", "#4338CA"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <Animated.View
+        pointerEvents="none"
+        style={[s.sharePrimaryShine, shineStyle]}
+      >
+        <LinearGradient
+          colors={[
+            "rgba(255,255,255,0)",
+            "rgba(255,255,255,0.28)",
+            "rgba(255,255,255,0)",
+          ]}
+          style={StyleSheet.absoluteFill}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+        />
+      </Animated.View>
+      <View style={s.sharePrimaryIcon}>
+        <Ionicons name="paper-plane" size={18} color="#FFFFFF" />
+      </View>
+      <Text style={s.sharePrimaryText}>Invite a business</Text>
+      <Ionicons name="arrow-forward" size={19} color="#FFFFFF" />
+    </Touchable>
   );
 }
 
-/**
- * Brand rows (WhatsApp / Email / LinkedIn) keep their Ionicons brand marks —
- * reicon carries no brand logos and substituting a generic glyph would make the
- * channel unrecognisable. Only the generic "More" action becomes a reicon share.
- */
 function ShareBtn({
   icon,
   glyph: Glyph,
   label,
+  tone,
   onPress,
 }: {
   icon?: keyof typeof Ionicons.glyphMap;
   glyph?: ComponentType<ReiconProps>;
   label: string;
+  tone: string;
   onPress: () => void;
 }) {
-  const { colors } = useTheme();
   const s = useStyles();
   return (
     <Touchable
       style={s.shareBtn}
       onPress={onPress}
       haptics="selection"
-      accessibilityLabel={label}
+      accessibilityLabel={`Share via ${label}`}
     >
-      {Glyph ? (
-        <Glyph size={18} color={colors.events as string} weight="Outline" />
-      ) : icon ? (
-        <Ionicons name={icon} size={18} color={colors.events} />
-      ) : null}
-      <Text style={s.shareBtnText}>{label}</Text>
+      <View style={[s.shareGlyph, { backgroundColor: `${tone}18` }]}>
+        {Glyph ? (
+          <Glyph size={20} color={tone} weight="Outline" />
+        ) : icon ? (
+          <Ionicons name={icon} size={20} color={tone} />
+        ) : null}
+      </View>
+      <Text style={s.shareBtnText} numberOfLines={1}>
+        {label}
+      </Text>
     </Touchable>
   );
 }
 
-function StatTile({
-  label,
+function RewardStep({
+  icon,
   value,
-  count,
-  format,
-  accent,
+  label,
 }: {
+  icon: keyof typeof Ionicons.glyphMap;
+  value: string;
   label: string;
-  /** Static text, for values that are not quantities — a rank, a dash. */
-  value?: string;
-  /** Counted up from zero on mount, and re-counted when it changes. */
-  count?: number;
-  format?: (n: number) => string;
-  accent?: boolean;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
   return (
-    <View style={[s.statTile, accent && { borderColor: colors.events + "55" }]}>
-      {count != null ? (
-        <Counter
-          value={count}
-          format={format}
-          style={[s.statVal, accent && { color: colors.events }]}
-        />
-      ) : (
-        <Text style={[s.statVal, accent && { color: colors.events }]} numberOfLines={1}>
-          {value}
-        </Text>
-      )}
-      <Text style={s.statLab}>{label}</Text>
+    <View style={s.rewardStep}>
+      <View style={s.rewardStepIcon}>
+        <Ionicons name={icon} size={14} color={colors.events} />
+      </View>
+      <Text style={s.rewardStepValue} numberOfLines={2}>
+        {value}
+      </Text>
+      <Text style={s.rewardStepLabel}>{label}</Text>
     </View>
   );
 }
 
+function ImpactMetric({
+  icon,
+  label,
+  count,
+  value,
+  accent,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  count?: number;
+  value?: string;
+  accent?: boolean;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const valueStyle = [s.impactValue, accent && { color: colors.events }];
+  return (
+    <View style={s.impactMetric}>
+      <Ionicons
+        name={icon}
+        size={15}
+        color={accent ? colors.events : colors.muted3}
+      />
+      {count != null ? (
+        <Counter value={count} style={valueStyle} />
+      ) : (
+        <Text style={valueStyle}>{value}</Text>
+      )}
+      <Text style={s.impactLabel} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+function StatusPill({ status }: { status: ReferralInvite["status"] }) {
+  const s = useStyles();
+  const icon =
+    status === "activated" || status === "rewarded"
+      ? "checkmark-circle"
+      : status === "rejected"
+        ? "close-circle"
+        : "time";
+  return (
+    <View
+      style={[
+        s.statusPill,
+        status === "activated" || status === "rewarded"
+          ? s.statusGood
+          : status === "rejected"
+            ? s.statusBad
+            : s.statusWait,
+      ]}
+    >
+      <Ionicons name={icon} size={12} style={s.statusPillIcon} />
+      <Text style={s.statusPillText}>{STATUS_LABEL[status]}</Text>
+    </View>
+  );
+}
+
+function EmptyState({
+  icon,
+  title,
+  copy,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  copy: string;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  return (
+    <View style={s.emptyBox}>
+      <View style={s.emptyBoxIcon}>
+        <Ionicons name={icon} size={22} color={colors.events} />
+      </View>
+      <Text style={s.emptyBoxTitle}>{title}</Text>
+      <Text style={s.emptyBoxCopy}>{copy}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  orb: {
+    position: "absolute",
+    borderRadius: 999,
+  },
+  orbTeal: {
+    width: 210,
+    height: 210,
+    left: -92,
+    top: -72,
+    backgroundColor: "rgba(45,212,191,0.18)",
+  },
+  orbViolet: {
+    width: 230,
+    height: 230,
+    right: -120,
+    bottom: -74,
+    backgroundColor: "rgba(139,92,246,0.2)",
+  },
+  heroLightSweep: {
+    position: "absolute",
+    width: "86%",
+    height: 240,
+    top: -145,
+    right: -90,
+    transform: [{ rotate: "-14deg" }],
+  },
+});
+
 const useStyles = createThemedStyles((c) => ({
-  page: { flex: 1, backgroundColor: c.bg },
+  page: {
+    flex: 1,
+    backgroundColor: c.bg,
+  },
   centered: {
     alignItems: "center" as const,
     justifyContent: "center" as const,
     gap: 10,
     padding: 28,
   },
-  loadingCopy: { fontSize: 13, fontWeight: "600" as const, color: c.muted },
-  emptyTitle: {
+  loadingMark: {
+    width: 76,
+    height: 76,
+    borderRadius: 26,
+    backgroundColor: "#092D30",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginBottom: 8,
+  },
+  loadingTitle: {
     fontSize: 18,
     fontWeight: "900" as const,
+    letterSpacing: -0.4,
     color: c.text,
+  },
+  loadingCopy: {
+    fontSize: 13,
+    fontWeight: "600" as const,
+    color: c.muted,
+  },
+  signInMark: {
+    width: 76,
+    height: 76,
+    borderRadius: 26,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginBottom: 8,
+  },
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: "900" as const,
+    letterSpacing: -0.5,
+    color: c.text,
+    textAlign: "center" as const,
   },
   emptyCopy: {
+    maxWidth: 300,
     fontSize: 13.5,
+    lineHeight: 20,
     color: c.muted,
     textAlign: "center" as const,
-    lineHeight: 19,
-    maxWidth: 280,
   },
   primaryBtn: {
-    marginTop: 8,
+    marginTop: 10,
+    minHeight: 50,
+    paddingHorizontal: 20,
+    borderRadius: 17,
     backgroundColor: c.blue,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    borderRadius: 14,
-  },
-  primaryBtnText: {
-    color: "#fff",
-    fontWeight: "800" as const,
-  },
-  hero: {
-    margin: 14,
-    padding: 18,
-    borderRadius: 22,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-    gap: 10,
-  },
-  heroBadge: {
-    alignSelf: "flex-start" as const,
     flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 6,
-    backgroundColor: c.softMint,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
-  heroBadgeText: {
-    fontSize: 11,
-    fontWeight: "800" as const,
-    color: c.events,
-  },
-  heroTitle: {
-    fontSize: 22,
-    fontWeight: "900" as const,
-    color: c.text,
-    letterSpacing: -0.4,
-  },
-  heroSub: {
-    fontSize: 13.5,
-    lineHeight: 19,
-    fontWeight: "500" as const,
-    color: c.muted,
-  },
-  rewardRow: {
-    flexDirection: "row" as const,
-    flexWrap: "wrap" as const,
-    gap: 6,
-  },
-  rewardChip: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 4,
-    backgroundColor: c.card,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  rewardChipText: {
-    fontSize: 11,
-    fontWeight: "700" as const,
-    color: c.text,
-  },
-  linkLabel: {
-    marginTop: 4,
-    fontSize: 10,
-    fontWeight: "800" as const,
-    color: c.muted3,
-    letterSpacing: 0.5,
-    textTransform: "uppercase" as const,
-  },
-  linkBox: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 10,
-    backgroundColor: c.card,
-    borderRadius: 16,
-    padding: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  linkUrl: {
-    fontSize: 13,
-    fontWeight: "700" as const,
-    color: c.text,
-    fontFamily: process.env.EXPO_OS === "ios" ? "Menlo" : "monospace",
-  },
-  linkCode: {
-    marginTop: 3,
-    fontSize: 11,
-    fontWeight: "700" as const,
-    color: c.muted,
-  },
-  copyBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: c.events,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-  },
-  shareRow: {
-    flexDirection: "row" as const,
-    flexWrap: "wrap" as const,
     gap: 8,
   },
-  shareBtn: {
-    flexGrow: 1,
-    minWidth: "22%",
+  primaryBtnText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "900" as const,
+  },
+  heroFrame: {
+    marginHorizontal: 12,
+    borderRadius: 30,
+    boxShadow: "0 16px 34px rgba(3,26,30,0.24)",
+  },
+  cinematicHero: {
+    minHeight: 405,
+    borderRadius: 30,
+    borderCurve: "continuous" as const,
+    overflow: "hidden" as const,
+    paddingHorizontal: 20,
+    paddingTop: 19,
+    paddingBottom: 50,
+  },
+  heroTopline: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    justifyContent: "center" as const,
-    gap: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderRadius: 12,
-    backgroundColor: c.card,
+    justifyContent: "space-between" as const,
+    gap: 12,
+    marginBottom: 28,
+  },
+  liveBadge: {
+    minHeight: 28,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 7,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.09)",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
+    borderColor: "rgba(255,255,255,0.14)",
   },
-  shareBtnText: {
-    fontSize: 11,
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#5EEAD4",
+    boxShadow: "0 0 10px rgba(94,234,212,0.9)",
+  },
+  liveBadgeText: {
+    color: "rgba(255,255,255,0.72)",
+    fontSize: 9,
+    fontWeight: "900" as const,
+    letterSpacing: 1,
+  },
+  earnedPill: {
+    alignItems: "flex-end" as const,
+  },
+  earnedPillValue: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "900" as const,
+    letterSpacing: -0.4,
+    fontVariant: ["tabular-nums"] as const,
+  },
+  earnedPillLabel: {
+    marginTop: 1,
+    color: "rgba(255,255,255,0.5)",
+    fontSize: 9.5,
+    fontWeight: "700" as const,
+  },
+  heroTitle: {
+    color: "#FFFFFF",
+    fontSize: 30,
+    lineHeight: 34,
+    fontWeight: "900" as const,
+    letterSpacing: -1.15,
+  },
+  heroTitleAccent: {
+    color: "#99F6E4",
+    fontSize: 30,
+    lineHeight: 34,
+    fontWeight: "900" as const,
+    letterSpacing: -1.15,
+  },
+  heroSub: {
+    maxWidth: 330,
+    marginTop: 11,
+    color: "rgba(255,255,255,0.64)",
+    fontSize: 12.5,
+    lineHeight: 18,
+    fontWeight: "500" as const,
+  },
+  journeyCard: {
+    marginTop: 24,
+    padding: 14,
+    gap: 12,
+    borderRadius: 20,
+    borderCurve: "continuous" as const,
+    backgroundColor: "rgba(255,255,255,0.095)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.16)",
+  },
+  journeyHead: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+  },
+  journeyIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: "rgba(94,234,212,0.12)",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  journeyCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  journeyEyebrow: {
+    color: "rgba(255,255,255,0.45)",
+    fontSize: 8.5,
+    fontWeight: "900" as const,
+    letterSpacing: 0.9,
+  },
+  journeyTitle: {
+    marginTop: 2,
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "900" as const,
+    letterSpacing: -0.2,
+  },
+  journeyCount: {
+    flexDirection: "row" as const,
+    alignItems: "baseline" as const,
+  },
+  journeyCountStrong: {
+    color: "#5EEAD4",
+    fontSize: 18,
+    fontWeight: "900" as const,
+    fontVariant: ["tabular-nums"] as const,
+  },
+  journeyCountSoft: {
+    color: "rgba(255,255,255,0.44)",
+    fontSize: 12,
     fontWeight: "800" as const,
-    color: c.text,
   },
-  heroEarnRow: { flexDirection: "row" as const, alignItems: "flex-end" as const, gap: 6, marginTop: 2 },
-  earnBig: { fontSize: 34, fontWeight: "900" as const, letterSpacing: -1, color: c.text },
-  earnLab: { fontSize: 13, fontWeight: "700" as const, color: c.muted, marginBottom: 5 },
-  earnPending: { fontSize: 12, color: c.events, marginTop: 2, fontWeight: "600" as const },
-  nextMile: {
-    marginTop: 14,
-    padding: 12,
-    borderRadius: 16,
+  journeyFoot: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+    gap: 8,
+  },
+  rewardLine: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 6,
+  },
+  journeyReward: {
+    flex: 1,
+    color: "rgba(255,255,255,0.78)",
+    fontSize: 11,
+    fontWeight: "700" as const,
+  },
+  journeyRemaining: {
+    color: "#99F6E4",
+    fontSize: 9.5,
+    fontWeight: "800" as const,
+  },
+  allUnlockedIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 15,
+    backgroundColor: "rgba(253,230,138,0.12)",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginBottom: 2,
+  },
+  allUnlockedTitle: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "900" as const,
+  },
+  allUnlockedCopy: {
+    color: "rgba(255,255,255,0.58)",
+    fontSize: 11.5,
+    lineHeight: 17,
+  },
+  pendingPill: {
+    alignSelf: "flex-start" as const,
+    marginTop: 12,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: "rgba(253,230,138,0.1)",
+  },
+  pendingPillText: {
+    color: "#FDE68A",
+    fontSize: 10,
+    fontWeight: "800" as const,
+  },
+  shareStage: {
+    marginHorizontal: 14,
+    marginTop: -30,
+    padding: 16,
+    borderRadius: 26,
     borderCurve: "continuous" as const,
     backgroundColor: c.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
-    gap: 8,
+    boxShadow: "0 12px 28px rgba(15,23,42,0.14)",
   },
-  nextMileHead: { flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "space-between" as const, gap: 8 },
-  nextMileTitle: { flex: 1, fontSize: 13.5, fontWeight: "800" as const, color: c.text },
-  nextMileCount: { fontSize: 12, fontWeight: "800" as const, color: c.events, fontVariant: ["tabular-nums"] as const },
-  nextMileReward: { fontSize: 11.5, color: c.muted },
-  payRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, marginTop: 12, flexWrap: "wrap" as const },
-  payItem: { fontSize: 12, color: c.muted },
-  payVal: { fontWeight: "800" as const, color: c.text },
-  payDot: { fontSize: 12, color: c.muted3 },
-  offerStrip: {
-    marginTop: 4,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: c.border,
-    paddingTop: 12,
-    gap: 8,
-  },
-  offerCell: {
-    backgroundColor: c.card,
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  offerTitle: {
-    fontSize: 10,
-    fontWeight: "800" as const,
-    color: c.muted3,
-    letterSpacing: 0.4,
-    textTransform: "uppercase" as const,
-  },
-  offerValue: {
-    marginTop: 4,
-    fontSize: 14,
-    fontWeight: "900" as const,
-    color: c.text,
-  },
-  offerHint: {
-    marginTop: 2,
-    fontSize: 11,
-    fontWeight: "500" as const,
-    color: c.muted,
-  },
-  statsGrid: {
+  shareStageHead: {
     flexDirection: "row" as const,
-    flexWrap: "wrap" as const,
-    gap: 8,
-    paddingHorizontal: 14,
-  },
-  statTile: {
-    width: "48%",
-    flexGrow: 1,
-    minWidth: "46%",
-    padding: 14,
-    borderRadius: 16,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  statVal: {
-    fontSize: 18,
-    fontWeight: "900" as const,
-    color: c.text,
-  },
-  statLab: {
-    marginTop: 2,
-    fontSize: 11,
-    fontWeight: "600" as const,
-    color: c.muted,
-  },
-  rankHint: {
-    marginHorizontal: 14,
-    marginTop: 10,
-    fontSize: 12.5,
-    fontWeight: "600" as const,
-    color: c.muted,
-  },
-  pendingBanner: {
-    marginHorizontal: 14,
-    marginTop: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: c.softOrange,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.gold + "44",
-    fontSize: 12.5,
-    fontWeight: "600" as const,
-    color: c.gold,
-  },
-  tabsScroll: {
-    paddingHorizontal: 14,
-    marginTop: 16,
-    marginBottom: 8,
-    gap: 8,
-  },
-  tab: {
     alignItems: "center" as const,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 999,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
+    justifyContent: "space-between" as const,
+    gap: 12,
+    marginBottom: 14,
   },
-  tabOn: { backgroundColor: c.events, borderColor: c.events },
-  tabText: {
-    fontSize: 12,
-    fontWeight: "700" as const,
-    color: c.muted,
-  },
-  tabTextOn: { color: "#fff", fontWeight: "800" as const },
-  section: { paddingHorizontal: 14, gap: 10, paddingTop: 6 },
-  invitePodium: {
-    flexDirection: "row" as const,
-    alignItems: "flex-end" as const,
-    gap: 8,
-    marginBottom: 4,
-  },
-  invitePodiumCol: {
+  shareStageTitleWrap: {
     flex: 1,
-    alignItems: "center" as const,
-    gap: 6,
-    paddingVertical: 12,
-    paddingHorizontal: 6,
-    borderRadius: 16,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-    minHeight: 100,
-    justifyContent: "flex-end" as const,
   },
-  invitePodiumTall: {
-    minHeight: 120,
-    borderColor: c.gold + "55",
+  shareStageEyebrow: {
+    color: c.events,
+    fontSize: 9,
+    fontWeight: "900" as const,
+    letterSpacing: 1.05,
   },
-  inviteMedal: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+  shareStageTitle: {
+    marginTop: 4,
+    color: c.text,
+    fontSize: 19,
+    fontWeight: "900" as const,
+    letterSpacing: -0.55,
+  },
+  passMark: {
+    width: 42,
+    height: 42,
+    borderRadius: 15,
+    backgroundColor: c.softMint,
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
-  inviteMedalText: {
-    fontSize: 12,
-    fontWeight: "900" as const,
-    color: "#fff",
-  },
-  earnKpis: {
+  linkTicket: {
+    minHeight: 64,
     flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    padding: 9,
+    borderRadius: 18,
+    borderCurve: "continuous" as const,
+    backgroundColor: c.card2,
+  },
+  linkTicketIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: c.card,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  linkTicketCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  linkUrl: {
+    color: c.text,
+    fontSize: 12.5,
+    fontWeight: "800" as const,
+    fontFamily: process.env.EXPO_OS === "ios" ? "Menlo" : "monospace",
+  },
+  linkCode: {
+    marginTop: 4,
+    color: c.muted3,
+    fontSize: 8.5,
+    fontWeight: "900" as const,
+    letterSpacing: 0.8,
+  },
+  linkCodeStrong: {
+    color: c.events,
+    letterSpacing: 0.25,
+  },
+  copyBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: c.events,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  copyBtnDone: {
+    backgroundColor: c.green,
+  },
+  sharePrimary: {
+    minHeight: 54,
+    marginTop: 12,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    borderCurve: "continuous" as const,
+    overflow: "hidden" as const,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    boxShadow: "0 8px 20px rgba(15,118,110,0.28)",
+  },
+  sharePrimaryShine: {
+    position: "absolute" as const,
+    top: -20,
+    bottom: -20,
+    width: 100,
+    transform: [{ rotate: "16deg" }],
+  },
+  sharePrimaryIcon: {
+    width: 31,
+    height: 31,
+    borderRadius: 11,
+    backgroundColor: "rgba(255,255,255,0.16)",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  sharePrimaryText: {
+    flex: 1,
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "900" as const,
+    letterSpacing: -0.2,
+  },
+  quickShareHead: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 9,
+    marginTop: 17,
+    marginBottom: 10,
+  },
+  quickShareRule: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: c.border,
+  },
+  quickShareLabel: {
+    color: c.muted3,
+    fontSize: 8.5,
+    fontWeight: "900" as const,
+    letterSpacing: 1,
+  },
+  shareRow: {
+    flexDirection: "row" as const,
+    justifyContent: "space-between" as const,
+    gap: 6,
+  },
+  shareBtn: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: "center" as const,
+    gap: 6,
+    paddingVertical: 4,
+  },
+  shareGlyph: {
+    width: 44,
+    height: 44,
+    borderRadius: 16,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  shareBtnText: {
+    color: c.muted,
+    fontSize: 9.5,
+    fontWeight: "800" as const,
+  },
+  rewardStory: {
+    marginTop: 17,
+    paddingTop: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: c.border,
+    flexDirection: "row" as const,
+    alignItems: "flex-start" as const,
+  },
+  rewardStep: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: "center" as const,
+  },
+  rewardStepIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 10,
+    backgroundColor: c.softMint,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginBottom: 5,
+  },
+  rewardStepValue: {
+    minHeight: 28,
+    color: c.text,
+    fontSize: 10.5,
+    lineHeight: 13,
+    fontWeight: "900" as const,
+    textAlign: "center" as const,
+  },
+  rewardStepLabel: {
+    marginTop: 2,
+    color: c.muted3,
+    fontSize: 8.5,
+    fontWeight: "700" as const,
+    textAlign: "center" as const,
+  },
+  rewardStoryLine: {
+    width: 18,
+    height: StyleSheet.hairlineWidth,
+    marginTop: 14,
+    backgroundColor: c.borderStrong,
+  },
+  contentHead: {
+    marginTop: 28,
+    marginHorizontal: 16,
+    flexDirection: "row" as const,
+    alignItems: "flex-end" as const,
+    justifyContent: "space-between" as const,
+  },
+  contentEyebrow: {
+    color: c.events,
+    fontSize: 9,
+    fontWeight: "900" as const,
+    letterSpacing: 1.05,
+  },
+  contentTitle: {
+    marginTop: 4,
+    color: c.text,
+    fontSize: 18,
+    fontWeight: "900" as const,
+    letterSpacing: -0.45,
+  },
+  liveStatus: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: c.softMint,
+  },
+  liveStatusDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: c.green,
+  },
+  liveStatusText: {
+    color: c.events,
+    fontSize: 8,
+    fontWeight: "900" as const,
+    letterSpacing: 0.8,
+  },
+  impactStrip: {
+    marginHorizontal: 14,
+    marginTop: 12,
+    minHeight: 104,
+    paddingVertical: 15,
+    paddingHorizontal: 8,
+    borderRadius: 23,
+    borderCurve: "continuous" as const,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+  },
+  impactMetric: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: "center" as const,
+    gap: 4,
+  },
+  impactValue: {
+    color: c.text,
+    fontSize: 18,
+    fontWeight: "900" as const,
+    letterSpacing: -0.4,
+    fontVariant: ["tabular-nums"] as const,
+  },
+  impactLabel: {
+    color: c.muted,
+    fontSize: 9.5,
+    fontWeight: "700" as const,
+  },
+  impactDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 42,
+    backgroundColor: c.border,
+  },
+  activityNote: {
+    marginHorizontal: 16,
+    marginTop: 11,
+    flexDirection: "row" as const,
+    alignItems: "flex-start" as const,
     gap: 8,
   },
-  earnKpi: {
+  activityNoteText: {
     flex: 1,
-    padding: 12,
+    color: c.muted,
+    fontSize: 11,
+    lineHeight: 16,
+    fontWeight: "600" as const,
+  },
+  detailHead: {
+    marginTop: 28,
+    marginHorizontal: 16,
+  },
+  detailTitle: {
+    marginTop: 4,
+    color: c.text,
+    fontSize: 18,
+    fontWeight: "900" as const,
+    letterSpacing: -0.45,
+  },
+  modeSwitcher: {
+    marginHorizontal: 14,
+    marginTop: 12,
+    padding: 4,
+    borderRadius: 20,
+    borderCurve: "continuous" as const,
+    backgroundColor: c.card2,
+    flexDirection: "row" as const,
+    gap: 2,
+  },
+  modeTab: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 55,
+    borderRadius: 16,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 4,
+  },
+  modeTabOn: {
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    boxShadow: "0 3px 9px rgba(15,23,42,0.09)",
+  },
+  modeTabText: {
+    color: c.muted3,
+    fontSize: 9.5,
+    fontWeight: "800" as const,
+  },
+  modeTabTextOn: {
+    color: c.text,
+  },
+  section: {
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    gap: 9,
+  },
+  mileCard: {
+    padding: 14,
+    borderRadius: 20,
+    borderCurve: "continuous" as const,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    gap: 12,
+  },
+  mileCardDone: {
+    borderColor: `${c.green}44`,
+  },
+  mileHead: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+  },
+  mileIcon: {
+    width: 38,
+    height: 38,
     borderRadius: 14,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  mileIconNext: {
+    backgroundColor: c.softMint,
+  },
+  mileIconDone: {
+    backgroundColor: `${c.green}18`,
+  },
+  mileCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  mileTitle: {
+    color: c.text,
+    fontSize: 13.5,
+    fontWeight: "900" as const,
+  },
+  mileReward: {
+    marginTop: 3,
+    color: c.muted,
+    fontSize: 10.5,
+    fontWeight: "600" as const,
+  },
+  mileCountPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 9,
+    backgroundColor: c.card2,
+  },
+  mileCount: {
+    color: c.events,
+    fontSize: 10.5,
+    fontWeight: "900" as const,
+    fontVariant: ["tabular-nums"] as const,
+  },
+  mileGiftRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 5,
+  },
+  mileGift: {
+    color: c.muted3,
+    fontSize: 10,
+    fontWeight: "700" as const,
+  },
+  emptyBox: {
+    minHeight: 190,
+    paddingHorizontal: 26,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    borderRadius: 22,
     backgroundColor: c.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
   },
-  earnKpiLab: {
-    fontSize: 10,
-    fontWeight: "800" as const,
-    color: c.muted3,
-    textTransform: "uppercase" as const,
+  emptyBoxIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 17,
+    backgroundColor: c.softMint,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginBottom: 10,
   },
-  earnKpiVal: {
-    marginTop: 6,
-    fontSize: 16,
-    fontWeight: "900" as const,
+  emptyBoxTitle: {
     color: c.text,
+    fontSize: 15,
+    fontWeight: "900" as const,
+    textAlign: "center" as const,
+  },
+  emptyBoxCopy: {
+    maxWidth: 270,
+    marginTop: 6,
+    color: c.muted,
+    fontSize: 11.5,
+    lineHeight: 17,
+    textAlign: "center" as const,
+  },
+  inviteRow: {
+    minHeight: 68,
+    padding: 11,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    borderRadius: 18,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+  },
+  inviteAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 15,
+    backgroundColor: c.card2,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  rowCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  inviteName: {
+    color: c.text,
+    fontSize: 13,
+    fontWeight: "900" as const,
+  },
+  inviteMeta: {
+    marginTop: 3,
+    color: c.muted,
+    fontSize: 10.5,
+    fontWeight: "600" as const,
+  },
+  statusPill: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  statusGood: {
+    backgroundColor: c.softMint,
+  },
+  statusBad: {
+    backgroundColor: c.softRed,
+  },
+  statusWait: {
+    backgroundColor: c.softOrange,
+  },
+  statusPillIcon: {
+    color: c.muted,
+  },
+  statusPillText: {
+    color: c.muted,
+    fontSize: 8.5,
+    fontWeight: "900" as const,
+  },
+  earnSummary: {
+    minHeight: 102,
+    padding: 16,
+    borderRadius: 22,
+    backgroundColor: c.softMint,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: `${c.events}33`,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 12,
+  },
+  earnSummaryMain: {
+    flex: 1,
+  },
+  earnSummaryLabel: {
+    color: c.events,
+    fontSize: 8.5,
+    fontWeight: "900" as const,
+    letterSpacing: 0.9,
+  },
+  earnSummaryValue: {
+    marginTop: 7,
+    color: c.text,
+    fontSize: 25,
+    fontWeight: "900" as const,
+    letterSpacing: -0.8,
+  },
+  earnSummarySide: {
+    paddingLeft: 14,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderLeftColor: `${c.events}40`,
+    alignItems: "flex-end" as const,
+  },
+  earnSummarySideValue: {
+    color: c.text,
+    fontSize: 14,
+    fontWeight: "900" as const,
+  },
+  earnSummarySideLabel: {
+    marginTop: 3,
+    color: c.muted,
+    fontSize: 9.5,
+    fontWeight: "700" as const,
   },
   giftWrap: {
     flexDirection: "row" as const,
@@ -1129,179 +1986,158 @@ const useStyles = createThemedStyles((c) => ({
     flexDirection: "row" as const,
     alignItems: "center" as const,
     gap: 5,
-    backgroundColor: c.softMint,
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 7,
     borderRadius: 999,
+    backgroundColor: c.softMint,
   },
   giftChipText: {
-    fontSize: 12,
-    fontWeight: "700" as const,
     color: c.events,
+    fontSize: 10.5,
+    fontWeight: "800" as const,
   },
   earnRow: {
+    minHeight: 68,
+    padding: 11,
     flexDirection: "row" as const,
     alignItems: "center" as const,
     gap: 10,
-    padding: 12,
-    borderRadius: 14,
+    borderRadius: 18,
     backgroundColor: c.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
   },
-  reputationLink: {
-    marginHorizontal: 14,
-    marginTop: 20,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 8,
-    padding: 14,
-    borderRadius: 16,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  reputationLinkText: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: "700" as const,
-    color: c.text,
-  },
-  mileCard: {
-    padding: 14,
-    borderRadius: 16,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-    gap: 10,
-  },
-  mileHead: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 10,
-  },
-  mileTitle: {
-    fontSize: 14,
-    fontWeight: "800" as const,
-    color: c.text,
-  },
-  mileReward: {
-    marginTop: 2,
-    fontSize: 12,
-    fontWeight: "600" as const,
-    color: c.muted,
-  },
-  mileCount: {
-    fontSize: 13,
-    fontWeight: "900" as const,
-    color: c.events,
-  },
-  progressTrack: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: c.card2,
-    overflow: "hidden" as const,
-  },
-  progressFill: {
-    height: "100%",
-    borderRadius: 3,
-  },
-  mileGift: {
-    fontSize: 11,
-    fontWeight: "700" as const,
-    color: c.muted3,
-  },
-  emptyBox: {
-    alignItems: "center" as const,
-    paddingVertical: 32,
-    gap: 6,
-  },
-  emptyBoxTitle: {
-    fontSize: 15,
-    fontWeight: "800" as const,
-    color: c.text,
-  },
-  emptyBoxCopy: {
-    fontSize: 13,
-    color: c.muted,
-    textAlign: "center" as const,
-  },
-  inviteRow: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 10,
-    padding: 12,
-    borderRadius: 14,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  inviteAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: c.card2,
+  earnIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 15,
+    backgroundColor: c.softMint,
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
-  inviteName: {
-    fontSize: 14,
-    fontWeight: "800" as const,
-    color: c.text,
+  earnAmount: {
+    color: c.events,
+    fontSize: 12.5,
+    fontWeight: "900" as const,
   },
-  inviteMeta: {
-    marginTop: 2,
-    fontSize: 12,
-    fontWeight: "600" as const,
-    color: c.muted,
+  invitePodium: {
+    minHeight: 150,
+    flexDirection: "row" as const,
+    alignItems: "flex-end" as const,
+    gap: 7,
+    marginBottom: 3,
   },
-  statusPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
+  podiumSpacer: {
+    flex: 1,
   },
-  statusGood: { backgroundColor: c.softMint },
-  statusBad: { backgroundColor: c.softRed },
-  statusWait: { backgroundColor: c.softOrange },
-  statusPillText: {
-    fontSize: 10,
-    fontWeight: "800" as const,
-    color: c.muted,
+  invitePodiumCol: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 118,
+    paddingHorizontal: 6,
+    paddingVertical: 12,
+    borderRadius: 19,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    alignItems: "center" as const,
+    justifyContent: "flex-end" as const,
+    gap: 4,
+  },
+  invitePodiumTall: {
+    minHeight: 145,
+    borderColor: `${c.gold}55`,
+  },
+  inviteMedal: {
+    width: 30,
+    height: 30,
+    borderRadius: 11,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginBottom: 5,
+  },
+  inviteMedalText: {
+    color: "#FFFFFF",
+    fontSize: 11,
+    fontWeight: "900" as const,
+  },
+  podiumEarn: {
+    color: c.events,
+    fontSize: 10.5,
+    fontWeight: "900" as const,
   },
   boardRow: {
+    minHeight: 66,
+    padding: 11,
     flexDirection: "row" as const,
     alignItems: "center" as const,
     gap: 10,
-    padding: 12,
-    borderRadius: 14,
+    borderRadius: 18,
     backgroundColor: c.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
   },
   boardYou: {
-    borderColor: c.events + "55",
+    borderColor: `${c.events}55`,
     backgroundColor: c.softMint,
   },
   boardRank: {
-    width: 32,
-    fontSize: 13,
-    fontWeight: "900" as const,
+    width: 38,
+    height: 38,
+    borderRadius: 14,
+    backgroundColor: c.card2,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  boardRankText: {
     color: c.muted,
+    fontSize: 11,
+    fontWeight: "900" as const,
   },
   boardName: {
-    fontSize: 14,
-    fontWeight: "800" as const,
     color: c.text,
+    fontSize: 12.5,
+    fontWeight: "900" as const,
   },
   boardMeta: {
     marginTop: 2,
-    fontSize: 11.5,
-    fontWeight: "600" as const,
     color: c.muted,
+    fontSize: 9.5,
+    fontWeight: "600" as const,
   },
-  boardEarn: {
-    fontSize: 13,
+  boardEarnWrap: {
+    alignItems: "flex-end" as const,
+  },
+  reputationLink: {
+    marginHorizontal: 14,
+    marginTop: 18,
+    minHeight: 68,
+    padding: 11,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    borderRadius: 20,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+  },
+  reputationIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 15,
+    backgroundColor: c.softGold,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  reputationLinkText: {
+    color: c.text,
+    fontSize: 12.5,
     fontWeight: "900" as const,
-    color: c.events,
+  },
+  reputationLinkSub: {
+    marginTop: 3,
+    color: c.muted,
+    fontSize: 10,
+    fontWeight: "600" as const,
   },
 }));
