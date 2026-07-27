@@ -8,18 +8,11 @@ import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-// Drawn for this product — see components/icons/factory.tsx. The previous
-// general-purpose glyphs gave every tab the same visual density, so the bar read
-// as a wireframe; these differ by silhouette at 20px, which is the only size that
-// matters here.
-import {
-  CreateAperture,
-  CreateNib,
-  ExploreNeedle,
-  HomeShop,
-  MessagesSlip,
-  ProfileFigure,
-} from "@/components/icons";
+import Plus from "reicon-react-native/icons/Plus";
+import Home from "reicon-react-native/icons/Home";
+import Compass from "reicon-react-native/icons/Compass";
+import ChatRoundDots from "reicon-react-native/icons/ChatRoundDots";
+import User from "reicon-react-native/icons/User";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -43,11 +36,11 @@ const ICONS: Record<
   string,
   { icon: ComponentType<ReiconProps>; labelKey: string }
 > = {
-  home: { icon: HomeShop, labelKey: "Home" },
-  explore: { icon: ExploreNeedle, labelKey: "Explore" },
-  create: { icon: CreateAperture, labelKey: "Create" },
-  messages: { icon: MessagesSlip, labelKey: "Messages" },
-  profile: { icon: ProfileFigure, labelKey: "Profile" },
+  home: { icon: Home, labelKey: "Home" },
+  explore: { icon: Compass, labelKey: "Explore" },
+  create: { icon: Plus, labelKey: "Create" },
+  messages: { icon: ChatRoundDots, labelKey: "Messages" },
+  profile: { icon: User, labelKey: "Profile" },
 };
 
 const SPRING = { damping: 18, stiffness: 320, mass: 0.5 };
@@ -114,7 +107,7 @@ export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
         <View style={styles.row}>
           {state.routes.map((route, index) => {
             const focused = state.index === index;
-            const meta = ICONS[route.name] ?? { icon: ExploreNeedle, labelKey: route.name };
+            const meta = ICONS[route.name] ?? { icon: Compass, labelKey: route.name };
             const isCreate = route.name === "create";
             const label = t(meta.labelKey);
 
@@ -296,7 +289,7 @@ function CreateTab({
           end={{ x: 1, y: 1 }}
           style={styles.createBtn}
         >
-          <CreateNib size={28} color={ink} strokeWidth={2.4} />
+          <Plus size={28} color={ink} strokeWidth={2.4} />
         </LinearGradient>
       </Animated.View>
     </Pressable>
