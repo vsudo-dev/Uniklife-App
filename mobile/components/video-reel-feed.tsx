@@ -22,6 +22,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Avatar } from "@/components/avatar";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { key, update } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { onColor } from "@/lib/color";
@@ -404,7 +405,9 @@ function ReelCard({
             <View style={styles.authorMeta}>
               <View style={styles.authorNameRow}>
                 <Text style={styles.authorName} numberOfLines={1}>{author.name}</Text>
-                {author.verified ? <Ionicons name="checkmark-circle" size={15} color="#5BB8FF" /> : null}
+                {/* White on video: the surface is a dark frame, so the brand blue
+                    disappears into it. The only place an override is correct. */}
+                {author.verified ? <VerifiedBadge size={14} color="#FFFFFF" /> : null}
               </View>
               {author.handle || author.company ? (
                 <Text style={styles.authorHandle} numberOfLines={1}>

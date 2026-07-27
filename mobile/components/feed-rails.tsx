@@ -14,6 +14,7 @@ import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { Avatar } from "@/components/avatar";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
 import {
   fetchMarketplaceProducts,
   productPath,
@@ -205,7 +206,7 @@ export function PeopleRail() {
                       {p.name}
                     </Text>
                     {p.verified ? (
-                      <Ionicons name="checkmark-circle" size={14} color={colors.blue} />
+                      <VerifiedBadge size={13} />
                     ) : null}
                   </View>
                   {meta ? (

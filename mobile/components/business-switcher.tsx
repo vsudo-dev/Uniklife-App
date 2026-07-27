@@ -19,6 +19,7 @@ import Settings2 from "reicon-react-native/icons/Settings2";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
 import {
   getActiveBusinessId,
   listMyBusinesses,
@@ -177,7 +178,7 @@ export function BusinessSwitcher({
                           {b.name}
                         </Text>
                         {b.verified || b.gst ? (
-                          <Ionicons name="checkmark-circle" size={14} color={colors.blue} />
+                          <VerifiedBadge size={13} />
                         ) : null}
                       </View>
                       <Text style={s.rowMeta} numberOfLines={1}>

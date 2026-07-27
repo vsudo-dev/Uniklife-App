@@ -27,6 +27,7 @@ import CheckCircle from "reicon-react-native/icons/CheckCircle";
 import Plus from "reicon-react-native/icons/Plus";
 import Sparkles from "reicon-react-native/icons/Sparkles";
 import { Avatar } from "@/components/avatar";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { SwipeTabPager } from "@/components/swipe-tab-pager";
 import {
   GlassHeader,
@@ -445,7 +446,7 @@ function ConvRow({
                 {conv.peer.name}
               </Text>
               {conv.peer.verified ? (
-                <CheckCircle size={14} color={colors.blue as string} weight="Filled" />
+                <VerifiedBadge size={13} />
               ) : null}
               {/* On the business side the counterparty is a customer, so the thread
                   is labelled with the company it came in through — otherwise a

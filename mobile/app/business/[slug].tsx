@@ -19,6 +19,7 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Buildings from "reicon-react-native/icons/Buildings";
 import { Avatar } from "@/components/avatar";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
 import {
   GlassHeader,
   GlassHeaderAction,
@@ -399,7 +400,7 @@ export default function BusinessProfileScreen() {
             <View style={s.nameRow}>
               <Text style={s.name}>{business.name}</Text>
               {(business.gst || business.verified) && (
-                <Ionicons name="checkmark-circle" size={20} color={colors.blue} />
+                <VerifiedBadge size={19} />
               )}
               {isOwn ? (
                 <View style={s.ownChip}>
@@ -1301,7 +1302,7 @@ function ContactTab({
                   {owner.name}
                 </Text>
                 {owner.verified ? (
-                  <Ionicons name="checkmark-circle" size={15} color={colors.blue} />
+                  <VerifiedBadge size={14} />
                 ) : null}
               </View>
               <Text style={s.ownerMeta} numberOfLines={1}>

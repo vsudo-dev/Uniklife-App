@@ -563,9 +563,12 @@ export default function Explore() {
         icon={Compass}
         tint="violet"
         scrollY={scrollY}
+        /* Was "options-outline" — a sliders/filters glyph on a control that opens
+           SEARCH and is labelled Search. Anyone reading the icon expected filters
+           and got a search screen. */
         actions={
           <GlassHeaderAction
-            name="options-outline"
+            name="search"
             onPress={() => router.push("/search" as never)}
             label={t("Search")}
           />

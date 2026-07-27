@@ -26,6 +26,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ShareIcon } from "@/components/ui/share-icon";
 import { Avatar } from "@/components/avatar";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { EdgeFadeRow } from "@/components/ui/edge-fade-row";
 import { PostCard } from "@/components/post-card";
 import { Touchable } from "@/components/ui/press";
@@ -39,7 +40,6 @@ import {
   glassHeaderHeight,
 } from "@/components/glass-header";
 import User from "reicon-react-native/icons/User";
-import Settings2 from "reicon-react-native/icons/Settings2";
 import { useSession } from "@/providers/session-provider";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
 import {
@@ -332,7 +332,7 @@ export default function Profile() {
                 <View style={s.nameRow}>
                   <Text style={s.name}>{name}</Text>
                   {profile?.verified ? (
-                    <Ionicons name="checkmark-circle" size={18} color={colors.blue} />
+                    <VerifiedBadge size={17} />
                   ) : null}
                 </View>
 
@@ -634,9 +634,12 @@ export default function Profile() {
         icon={User}
         tint="indigo"
         scrollY={scrollY}
+        /* The same "menu" glyph the home top bar uses, rather than a cog. Home and
+           Profile are the two places a user goes looking for their own settings, and
+           two different marks for it made them look unrelated. */
         actions={
           <GlassHeaderAction
-            icon={Settings2}
+            name="menu"
             onPress={() => router.push("/settings")}
             label="Settings"
           />

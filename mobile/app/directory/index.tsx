@@ -24,6 +24,7 @@ import Animated, {
 } from "react-native-reanimated";
 import Buildings from "reicon-react-native/icons/Buildings";
 import { Avatar } from "@/components/avatar";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import { EnquirySheet } from "@/components/enquiry-sheet";
 import {
@@ -560,10 +561,16 @@ export default function DirectoryScreen() {
                         )}
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={s.nearName} numberOfLines={1}>
-                          {p.name}
-                          {p.verified ? " ✓" : ""}
-                        </Text>
+                        {/* Badge is a SIBLING of the name, not text inside it: as a
+                            literal "✓" character it inherited the name's colour and
+                            weight and rendered as a flat black tick, and it was also
+                            subject to the same numberOfLines truncation as the name. */}
+                        <View style={s.nameLine}>
+                          <Text style={[s.nearName, s.nameShrink]} numberOfLines={1}>
+                            {p.name}
+                          </Text>
+                          {p.verified ? <VerifiedBadge size={13} /> : null}
+                        </View>
                         <Text style={s.nearMeta} numberOfLines={1}>
                           {KIND_META[p.kind].label} · {meReal ? `${d < 10 ? d.toFixed(1) : Math.round(d)} km` : ""}
                         </Text>
@@ -975,10 +982,12 @@ function BusinessCard({
         <View style={s.cardTop}>
           <Avatar name={b.name} uri={b.logoUrl} size={48} />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={s.cardName} numberOfLines={1}>
-              {b.name}
-              {b.gst || b.verified ? " ✓" : ""}
-            </Text>
+            <View style={s.nameLine}>
+              <Text style={[s.cardName, s.nameShrink]} numberOfLines={1}>
+                {b.name}
+              </Text>
+              {b.gst || b.verified ? <VerifiedBadge size={14} /> : null}
+            </View>
             <Text style={s.cardMeta} numberOfLines={1}>
               {b.category} · {b.city}
             </Text>
@@ -1211,6 +1220,8 @@ const useStyles = createThemedStyles((colors) => ({
   cardCoverFallback: { backgroundColor: colors.softBlue },
   cardBody: { padding: 12, gap: 8 },
   cardTop: { flexDirection: "row", gap: 10, alignItems: "center" },
+  nameLine: { flexDirection: "row" as const, alignItems: "center" as const, gap: 4 },
+  nameShrink: { flexShrink: 1 },
   cardName: { color: colors.text, fontWeight: "800", fontSize: 15 },
   cardMeta: { color: colors.muted, fontSize: 12, marginTop: 2, fontWeight: "600" },
   cardStats: { flexDirection: "row", alignItems: "center", marginTop: 3, flexWrap: "wrap" },
