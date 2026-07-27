@@ -16,8 +16,10 @@ import {
 } from "react-native";
 import type { ReiconProps } from "@/components/ui/tint-icon";
 import { shareIconFor } from "@/components/ui/share-icon";
+import { Counter, Meter, Segments } from "@/components/ui/motion";
 import { Touchable } from "@/components/ui/press";
 import Animated, {
+  FadeInDown,
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
@@ -286,13 +288,18 @@ export default function ReferScreen() {
 
         {/* Stats — match web KPIs */}
         <View style={s.statsGrid}>
-          <StatTile label="Invited" value={String(stats.invited)} />
-          <StatTile label="Signed up" value={String(stats.signedUp)} />
+          {/* Counted, not painted. Four numbers already at their final value say
+              nothing happened; counting says these were earned. */}
+          <StatTile label="Invited" count={stats.invited} />
+          <StatTile label="Signed up" count={stats.signedUp} />
           <StatTile
             label="Cash earned"
-            value={formatInr(stats.earnedInr)}
+            count={stats.earnedInr}
+            format={formatInr}
             accent
           />
+          {/* Rank is not a quantity that accumulates — counting 0 to #7 would imply
+              climbing seven places. Static on purpose. */}
           <StatTile
             label="Leaderboard"
             value={stats.rank != null ? `#${stats.rank}` : "—"}
@@ -339,14 +346,18 @@ export default function ReferScreen() {
 
         {tab === "overview" && (
           <View style={s.section}>
-            {d.milestones.map((m) => {
+            {d.milestones.map((m, i) => {
               const done = stats.activated >= m.requiredActivated;
               const progress = Math.min(
                 100,
                 Math.round((stats.activated / m.requiredActivated) * 100),
               );
               return (
-                <View key={m.id} style={s.mileCard}>
+                <Animated.View
+                  key={m.id}
+                  entering={FadeInDown.delay(60 + i * 70).duration(260)}
+                  style={s.mileCard}
+                >
                   <View style={s.mileHead}>
                     <Ionicons
                       name={done ? "checkmark-circle" : "flag-outline"}
@@ -362,21 +373,31 @@ export default function ReferScreen() {
                       {m.requiredActivated}
                     </Text>
                   </View>
-                  <View style={s.progressTrack}>
-                    <View
-                      style={[
-                        s.progressFill,
-                        {
-                          width: `${progress}%`,
-                          backgroundColor: done ? colors.green : colors.events,
-                        },
-                      ]}
+                  {/* Segments rather than a smooth bar: a milestone counts
+                      activations, and "3 of 5" is a different fact from "60%".
+                      Above 8 the segments would shred into slivers, so it falls back
+                      to a filling bar. Either way it animates — the old one was a
+                      static width, a picture of progress rather than progress. */}
+                  {m.requiredActivated <= 8 ? (
+                    <Segments
+                      total={m.requiredActivated}
+                      done={Math.min(stats.activated, m.requiredActivated)}
+                      color={(done ? colors.green : colors.events) as string}
+                      trackColor={colors.card2 as string}
+                      height={7}
                     />
-                  </View>
+                  ) : (
+                    <Meter
+                      pct={progress}
+                      height={7}
+                      color={(done ? colors.green : colors.events) as string}
+                      trackColor={colors.card2 as string}
+                    />
+                  )}
                   {m.giftLabel ? (
                     <Text style={s.mileGift}>Gift · {m.giftLabel}</Text>
                   ) : null}
-                </View>
+                </Animated.View>
               );
             })}
           </View>
@@ -676,19 +697,33 @@ function ShareBtn({
 function StatTile({
   label,
   value,
+  count,
+  format,
   accent,
 }: {
   label: string;
-  value: string;
+  /** Static text, for values that are not quantities — a rank, a dash. */
+  value?: string;
+  /** Counted up from zero on mount, and re-counted when it changes. */
+  count?: number;
+  format?: (n: number) => string;
   accent?: boolean;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
   return (
     <View style={[s.statTile, accent && { borderColor: colors.events + "55" }]}>
-      <Text style={[s.statVal, accent && { color: colors.events }]} numberOfLines={1}>
-        {value}
-      </Text>
+      {count != null ? (
+        <Counter
+          value={count}
+          format={format}
+          style={[s.statVal, accent && { color: colors.events }]}
+        />
+      ) : (
+        <Text style={[s.statVal, accent && { color: colors.events }]} numberOfLines={1}>
+          {value}
+        </Text>
+      )}
       <Text style={s.statLab}>{label}</Text>
     </View>
   );

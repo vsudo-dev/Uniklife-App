@@ -17,6 +17,8 @@ import {
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
 import Animated, {
+  FadeInUp,
+  FadeInDown,
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
@@ -26,6 +28,8 @@ import { Stack, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Trophy from "reicon-react-native/icons/Trophy";
 import { Avatar } from "@/components/avatar";
+import { Counter, Meter } from "@/components/ui/motion";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
 import {
   GlassHeader,
   GlassHeaderAction,
@@ -150,17 +154,15 @@ export default function LeaderboardScreen() {
           end={{ x: 1, y: 1 }}
         >
           <View style={s.heroBadge}>
-            <Ionicons name="trophy" size={14} color={colors.gold} />
-            <Text style={s.heroBadgeText}>Live rankings</Text>
+            <Ionicons name="trophy" size={13} color={colors.gold} />
+            <Text style={s.heroBadgeText}>Live · updated as you trade</Text>
           </View>
-          <Text style={s.heroTitle}>Business reputation</Text>
-          <Text style={s.heroSub}>
-            Ranked on real growth, marketplace, community and trust — not vanity likes.
-          </Text>
+          {/* Counts animate on load and on refresh, so a rank that moved reads as
+              having moved rather than as a different static number. */}
           <View style={s.heroStats}>
-            <HeroStat value={String(stats.total)} label="Leaders" />
-            <HeroStat value={String(stats.verified)} label="Verified" />
-            <HeroStat value={String(stats.topRep || "—")} label="Top rep" />
+            <HeroStat value={stats.total} label="Leaders" />
+            <HeroStat value={stats.verified} label="Verified" />
+            <HeroStat value={stats.topRep} label="Top rep" />
           </View>
         </LinearGradient>
 
@@ -201,30 +203,6 @@ export default function LeaderboardScreen() {
           </ScrollView>
         </View>
 
-        {/* You card */}
-        {you ? (
-          <View style={s.youCard}>
-            <Text style={s.youLabel}>YOUR RANK</Text>
-            <View style={s.youRow}>
-              <Text style={s.youRank}>#{you.rank}</Text>
-              <Avatar name={you.name} uri={you.avatarUrl} size={44} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={s.youName} numberOfLines={1}>
-                  {you.name}
-                </Text>
-                <Text style={s.youMeta}>
-                  {you.reputation} rep · {fanLevel(you.fans).name}
-                </Text>
-              </View>
-              <View style={s.milestone}>
-                <Text style={s.milestoneVal}>
-                  {nextMilestone(you.fans).progress}%
-                </Text>
-                <Text style={s.milestoneLab}>to next</Text>
-              </View>
-            </View>
-          </View>
-        ) : null}
 
         {loading ? (
           <ActivityIndicator color={colors.gold} style={{ marginTop: 40 }} />
@@ -255,9 +233,14 @@ export default function LeaderboardScreen() {
             ) : null}
 
             <View style={s.list}>
-              {list.map((l) => (
-                <Touchable
+              {list.map((l, i) => (
+                <Animated.View
                   key={l.id}
+                  /* Staggered entrance, capped so a long list does not take two
+                     seconds to finish arriving. */
+                  entering={FadeInDown.delay(Math.min(i * 28, 320)).duration(240)}
+                >
+                <Touchable
                   style={[s.row, l.id === myId && s.rowYou]}
                   onPress={() =>
                     router.push(
@@ -276,9 +259,7 @@ export default function LeaderboardScreen() {
                       <Text style={s.name} numberOfLines={1}>
                         {l.name}
                       </Text>
-                      {l.verified ? (
-                        <Ionicons name="checkmark-circle" size={14} color={colors.blue} />
-                      ) : null}
+                      {l.verified ? <VerifiedBadge size={13} /> : null}
                     </View>
                     <Text style={s.meta} numberOfLines={1}>
                       {[l.company || l.role, l.city].filter(Boolean).join(" · ") ||
@@ -286,10 +267,11 @@ export default function LeaderboardScreen() {
                     </Text>
                   </View>
                   <View style={s.repBlock}>
-                    <Text style={s.rep}>{l.reputation}</Text>
+                    <Counter value={l.reputation} style={s.rep} />
                     <Text style={s.repLab}>rep</Text>
                   </View>
                 </Touchable>
+                </Animated.View>
               ))}
             </View>
           </>
@@ -335,6 +317,44 @@ export default function LeaderboardScreen() {
         </Touchable>
       </Animated.ScrollView>
 
+      {/* Your standing, docked.
+
+          It used to sit inline near the top and scrolled away as soon as you looked
+          at anyone else — the one row that should stay put on a leaderboard. Docked
+          above the tab bar it is always answerable: where am I, and how far to the
+          next level. */}
+      {you ? (
+        <Animated.View
+          entering={FadeInUp.delay(160).duration(300)}
+          style={[s.youDock, { paddingBottom: Math.max(insets.bottom, 10) }]}
+        >
+          <Text style={s.youRank}>#{you.rank}</Text>
+          <Avatar name={you.name} uri={you.avatarUrl} size={38} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={s.youName} numberOfLines={1}>
+              {you.name}
+            </Text>
+            <View style={s.youMeterRow}>
+              <Meter
+                pct={nextMilestone(you.fans).progress}
+                height={6}
+                color={colors.gold as string}
+                trackColor={colors.card2 as string}
+                delay={260}
+                style={{ flex: 1 }}
+              />
+              <Text style={s.youMeta}>
+                {nextMilestone(you.fans).progress}% to {fanLevel(you.fans).name}
+              </Text>
+            </View>
+          </View>
+          <View style={s.repBlock}>
+            <Counter value={you.reputation} style={s.rep} />
+            <Text style={s.repLab}>rep</Text>
+          </View>
+        </Animated.View>
+      ) : null}
+
       <GlassHeader
         title="Leaderboard"
         subtitle="Live business reputation rankings"
@@ -354,11 +374,17 @@ export default function LeaderboardScreen() {
   );
 }
 
-function HeroStat({ value, label }: { value: string; label: string }) {
+function HeroStat({ value, label }: { value: number; label: string }) {
   const s = useStyles();
   return (
     <View style={s.heroStat}>
-      <Text style={s.heroStatVal}>{value}</Text>
+      {/* Zero renders as an em-dash: "0 Top rep" on an empty board reads as a broken
+          number, where "—" reads as nothing to show yet. */}
+      {value > 0 ? (
+        <Counter value={value} style={s.heroStatVal} />
+      ) : (
+        <Text style={s.heroStatVal}>—</Text>
+      )}
       <Text style={s.heroStatLab}>{label}</Text>
     </View>
   );
@@ -427,19 +453,6 @@ const useStyles = createThemedStyles((c) => ({
     fontWeight: "800" as const,
     color: c.gold,
   },
-  heroTitle: {
-    fontSize: 24,
-    fontWeight: "900" as const,
-    color: c.text,
-    letterSpacing: -0.5,
-  },
-  heroSub: {
-    marginTop: 6,
-    fontSize: 13.5,
-    lineHeight: 19,
-    fontWeight: "500" as const,
-    color: c.muted,
-  },
   heroStats: {
     flexDirection: "row" as const,
     gap: 10,
@@ -502,6 +515,24 @@ const useStyles = createThemedStyles((c) => ({
     color: c.muted,
   },
   chipTextOn: { color: c.bg, fontWeight: "800" as const },
+  youDock: {
+    position: "absolute" as const,
+    left: 10,
+    right: 10,
+    bottom: 62,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    borderRadius: 18,
+    borderCurve: "continuous" as const,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    boxShadow: "0 10px 28px rgba(0,0,0,0.16)",
+  },
+  youMeterRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, marginTop: 4 },
   youCard: {
     marginHorizontal: 14,
     marginTop: 8,
