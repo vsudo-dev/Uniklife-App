@@ -356,7 +356,14 @@ export default function PublicProfileScreen() {
         showsVerticalScrollIndicator={false}
         onScroll={onScroll}
         scrollEventThrottle={16}
-        contentContainerStyle={{ paddingTop: H, paddingBottom: 48 + insets.bottom }}
+        /**
+         * No header offset here on purpose — the cover absorbs it below.
+         *
+         * Offsetting the scroller pushed the cover down as well, leaving page
+         * background behind the translucent header and a visible band above the
+         * photo. Content passing under the header is the point of a glass header.
+         */
+        contentContainerStyle={{ paddingBottom: 48 + insets.bottom }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -371,7 +378,8 @@ export default function PublicProfileScreen() {
         }
       >
         {/* ── Cover hero ── */}
-        <View style={s.coverWrap}>
+        {/* Height carries what the scroller gave up, so the image reaches the top. */}
+        <View style={[s.coverWrap, { height: 168 + H }]}>
           {profile.coverUrl ? (
             <Image source={{ uri: profile.coverUrl }} style={s.cover} contentFit="cover" />
           ) : (

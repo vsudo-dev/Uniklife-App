@@ -301,14 +301,27 @@ export default function BusinessProfileScreen() {
         onScroll={onScroll}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingTop: H, paddingBottom: 32 + insets.bottom }}
+        /**
+         * No header offset here on purpose — the cover absorbs it below.
+         *
+         * Offsetting the scroller pushed the cover down as well, leaving page
+         * background behind the translucent header and a visible band above the
+         * photo. Content passing under the header is the point of a glass header.
+         */
+        contentContainerStyle={{ paddingBottom: 32 + insets.bottom }}
       >
         {/* Hero */}
         <View style={s.hero}>
+          {/* Both branches grow by the header height — the fallback has to fill the
+              same box or a business with no cover shows the gap instead. */}
           {business.coverUrl ? (
-            <Image source={{ uri: business.coverUrl }} style={s.cover} contentFit="cover" />
+            <Image
+              source={{ uri: business.coverUrl }}
+              style={[s.cover, { height: 110 + H }]}
+              contentFit="cover"
+            />
           ) : (
-            <View style={[s.cover, s.coverFallback]} />
+            <View style={[s.cover, s.coverFallback, { height: 110 + H }]} />
           )}
           <View style={s.heroBody}>
             <View style={s.avatarRow}>

@@ -244,18 +244,29 @@ export default function Profile() {
         scrollEventThrottle={16}
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
+        /**
+         * No paddingTop here on purpose.
+         *
+         * It used to offset the whole scroller by the header height, which pushed the
+         * COVER down too — so the strip behind the translucent header had nothing but
+         * page background under it and rendered as a white band above the photo. The
+         * cover now absorbs that height itself (see coverWrap below), which is the
+         * point of a glass header: real content passes under it.
+         */
         contentContainerStyle={{
-          paddingTop: headerH,
           paddingBottom: 120 + insets.bottom,
         }}
       >
         {loading ? (
-          <ActivityIndicator color={colors.blue} style={{ marginTop: 48 }} />
+          <ActivityIndicator color={colors.blue} style={{ marginTop: headerH + 48 }} />
         ) : (
           <>
             {/* ── Hero card (matches web) ── */}
             <View style={s.heroCard}>
-              <View style={s.coverWrap}>
+              {/* Taller by the header height so the image runs to the top of the
+                  screen and under the status bar, instead of starting below the
+                  header and leaving a gap. */}
+              <View style={[s.coverWrap, { height: 128 + headerH }]}>
                 {profile?.coverUrl ? (
                   <Image source={{ uri: profile.coverUrl }} style={s.cover} contentFit="cover" />
                 ) : (

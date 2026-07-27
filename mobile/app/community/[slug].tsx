@@ -254,14 +254,29 @@ export default function CommunityDetail() {
         onScroll={onScroll}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingTop: H + 12, paddingBottom: 28 + insets.bottom }}
+        /**
+         * No header offset here on purpose — the cover absorbs it below.
+         *
+         * Offsetting the scroller pushed the cover down as well, leaving page
+         * background behind the translucent header and a visible band above the
+         * photo. Content passing under the header is the point of a glass header.
+         */
+        contentContainerStyle={{ paddingBottom: 28 + insets.bottom }}
       >
         {/* Hero */}
         <View style={s.heroCard}>
+          {/* Both branches grow by the header height, so a community with no cover
+              does not show the gap the image hides. */}
           {community.coverUrl ? (
-            <Image source={{ uri: community.coverUrl }} style={s.cover} contentFit="cover" />
+            <Image
+              source={{ uri: community.coverUrl }}
+              style={[s.cover, { height: 120 + H }]}
+              contentFit="cover"
+            />
           ) : (
-            <View style={[s.cover, { backgroundColor: community.accent + "44" }]} />
+            <View
+              style={[s.cover, { height: 120 + H, backgroundColor: community.accent + "44" }]}
+            />
           )}
           <View style={s.heroBody}>
             <View style={s.avatarRow}>

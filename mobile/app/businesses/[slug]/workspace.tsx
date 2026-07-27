@@ -2,7 +2,7 @@
  * Business workspace — web BusinessWorkspace mobile dock parity.
  * Tabs: Dashboard · Catalogue · Enquiries · Edit · More
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRef, useCallback, useEffect, useMemo, useState } from "react";
 import { WorkspaceQuotesPanel } from "@/components/workspace-quotes-panel";
 import { fetchBusinessFollowers } from "@/lib/business-social";
 import { key, update } from "@/lib/query-cache";
@@ -41,6 +41,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, router, useLocalSearchParams } from "expo-router";
+import { useBackIntercept, useGoBack } from "@/providers/back-provider";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Grid from "reicon-react-native/icons/Grid";
 import { Avatar } from "@/components/avatar";
@@ -101,11 +102,56 @@ export default function BusinessWorkspace() {
   const insets = useSafeAreaInsets();
   const { slug, tab: tabParam } = useLocalSearchParams<{ slug: string; tab?: string }>();
   const { session } = useSession();
+  const goBack = useGoBack();
   const myId = session?.user?.id ?? null;
 
   const initialTab = TABS.includes(tabParam as Tab) ? (tabParam as Tab) : "dashboard";
 
   const [tab, setTab] = useState<Tab>(initialTab);
+
+  /**
+   * Section history inside the workspace.
+   *
+   * The dock switches sections with local state, not routes, so navigation knew
+   * nothing about them: moving Dashboard -> Catalog -> Enquiries created no history,
+   * and one back press therefore left the workspace entirely and landed on whatever
+   * was underneath (Home, for anyone who opened it from the home menu). Three taps
+   * in, one back out, is the bug — back skipped everything the user had actually
+   * done on the screen.
+   *
+   * Deliberately NOT one route per section. Routes would give this for free, but
+   * every section shares one loaded payload (business + products + enquiries) and
+   * splitting them would refetch per tab and lose scroll position. A local stack
+   * keeps the single payload and still gives back something to pop.
+   */
+  const tabStack = useRef<Tab[]>([initialTab]);
+
+  const goTab = useCallback((next: Tab) => {
+    setTab((cur) => {
+      if (cur === next) return cur;
+      // Collapse instead of stacking when returning to a section already below:
+      // Dashboard -> Catalog -> Dashboard should leave one entry, not three, or
+      // back would walk a loop the user never perceived as separate steps.
+      const at = tabStack.current.indexOf(next);
+      if (at >= 0) tabStack.current = tabStack.current.slice(0, at + 1);
+      else tabStack.current = [...tabStack.current, next];
+      return next;
+    });
+  }, []);
+
+  /**
+   * Pop a section, or report that there is nothing left to pop.
+   *
+   * Shared by the hardware back button and the header chevron so the two can never
+   * disagree — the whole complaint was back doing something different from what the
+   * screen led you to expect.
+   */
+  const popTab = useCallback((): boolean => {
+    if (tabStack.current.length <= 1) return false;
+    tabStack.current = tabStack.current.slice(0, -1);
+    setTab(tabStack.current[tabStack.current.length - 1]);
+    return true;
+  }, []);
   /**
    * Workspace payload, cached per business.
    *
@@ -164,9 +210,17 @@ export default function BusinessWorkspace() {
 
   useEffect(() => {
     if (tabParam && (TABS as string[]).includes(tabParam)) {
+      // An external link into a section is a fresh entry, not a step deeper: the
+      // stack is reset so back leaves the workspace rather than walking sections
+      // the user never opened.
+      tabStack.current = [tabParam as Tab];
       setTab(tabParam as Tab);
     }
   }, [tabParam]);
+
+  // Hardware back: pop a section before leaving the screen. Returning false hands
+  // the press on to navigation, which is what makes the LAST back still exit.
+  useBackIntercept(() => popTab(), true);
 
   const newEnquiries = useMemo(
     () => enquiries.filter((e) => e.status === "new").length,
@@ -238,9 +292,9 @@ export default function BusinessWorkspace() {
             productCount={products.length}
             enquiryCount={enquiries.length}
             newEnquiries={newEnquiries}
-            onOpenCatalog={() => setTab("catalog")}
-            onOpenEnquiries={() => setTab("enquiries")}
-            onOpenLocker={() => setTab("locker")}
+            onOpenCatalog={() => goTab("catalog")}
+            onOpenEnquiries={() => goTab("enquiries")}
+            onOpenLocker={() => goTab("locker")}
             onOpenPublic={() =>
               router.push(`/business/${encodeURIComponent(business.slug || business.id)}` as never)
             }
@@ -287,6 +341,10 @@ export default function BusinessWorkspace() {
 
       <GlassHeader
         title="Workspace"
+        // Same rule as hardware back, or the chevron and the button would disagree.
+        onBack={() => {
+          if (!popTab()) goBack();
+        }}
         subtitle={`${TAB_TITLE[tab]} · ${business.name}${business.city ? ` · ${business.city}` : ""}`}
         icon={Grid}
         tint="indigo"
@@ -335,7 +393,7 @@ export default function BusinessWorkspace() {
               style={s.dockItem}
               onPress={() => {
                 if (d.id === "more") setMoreOpen(true);
-                else setTab(d.id);
+                else goTab(d.id);
               }}
             >
               <View>
@@ -379,7 +437,7 @@ export default function BusinessWorkspace() {
               label: "Locker · private files",
               onPress: () => {
                 setMoreOpen(false);
-                setTab("locker");
+                goTab("locker");
               },
             },
             {
