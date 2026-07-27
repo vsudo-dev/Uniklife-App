@@ -2,7 +2,7 @@ import type { ComponentType } from "react";
 /**
  * Invite members — web Growth /refer screen for React Native.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useMemo, useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Linking,
@@ -86,6 +86,22 @@ export default function ReferScreen() {
   const [copied, setCopied] = useState(false);
   const [tab, setTab] = useState<"board" | "invites" | "earnings" | "overview">(
     "board",
+  );
+
+  /**
+   * The first milestone still out of reach.
+   *
+   * Milestones are ordered by requiredActivated, so the first one the user has not
+   * cleared is the next target. Null when every milestone is done, in which case the
+   * block is hidden rather than showing a full bar with nothing to earn.
+   */
+  const nextMile = useMemo(
+    () =>
+      (data?.milestones ?? [])
+        .slice()
+        .sort((a, b) => a.requiredActivated - b.requiredActivated)
+        .find((m) => (data?.stats.activated ?? 0) < m.requiredActivated) ?? null,
+    [data],
   );
 
   const scrollY = useSharedValue(0);
@@ -217,24 +233,66 @@ export default function ReferScreen() {
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
         >
+          {/* Earned, up front.
+
+              The screen used to open on a badge, a headline and a paragraph before
+              showing anything the user owns. What you have made is the reason to be
+              here, so it leads — counted, so it reads as accumulated rather than
+              printed. The programme name moves to the eyebrow above it. */}
           <View style={s.heroBadge}>
             <Ionicons name="gift" size={13} color={colors.events} />
-            <Text style={s.heroBadgeText}>Referral program</Text>
+            <Text style={s.heroBadgeText}>{settings.heroTitle}</Text>
           </View>
-          <Text style={s.heroTitle}>{settings.heroTitle}</Text>
-          <Text style={s.heroSub}>{settings.heroSubtitle}</Text>
+          <View style={s.heroEarnRow}>
+            <Counter
+              value={stats.earnedInr}
+              format={formatInr}
+              style={s.earnBig}
+            />
+            <Text style={s.earnLab}>earned</Text>
+          </View>
+          {stats.pendingInr > 0 ? (
+            <Text style={s.earnPending}>
+              + {formatInr(stats.pendingInr)} pending approval
+            </Text>
+          ) : null}
 
-          <View style={s.rewardRow}>
-            <RewardChip
-              icon="cash-outline"
-              label={`${formatInr(settings.perSignupInr)} on signup`}
-            />
-            <RewardChip
-              icon="sparkles"
-              label={`${formatInr(settings.perActivatedInr)} on activate`}
-            />
-            <RewardChip icon="ribbon-outline" label={settings.inviteeBonusLabel} />
-          </View>
+          {/* Next reward, with the bar the whole screen is about. Computed from the
+              same milestones and activation count the Overview tab uses — it was
+              only ever visible there, behind a tab nobody lands on. */}
+          {nextMile ? (
+            <View style={s.nextMile}>
+              <View style={s.nextMileHead}>
+                <Text style={s.nextMileTitle} numberOfLines={1}>
+                  Next · {nextMile.title}
+                </Text>
+                <Text style={s.nextMileCount}>
+                  {Math.min(stats.activated, nextMile.requiredActivated)}/
+                  {nextMile.requiredActivated}
+                </Text>
+              </View>
+              {nextMile.requiredActivated <= 8 ? (
+                <Segments
+                  total={nextMile.requiredActivated}
+                  done={Math.min(stats.activated, nextMile.requiredActivated)}
+                  color={colors.events as string}
+                  trackColor={colors.card2 as string}
+                  height={8}
+                />
+              ) : (
+                <Meter
+                  pct={Math.round((stats.activated / nextMile.requiredActivated) * 100)}
+                  height={8}
+                  color={colors.events as string}
+                  trackColor={colors.card2 as string}
+                />
+              )}
+              <Text style={s.nextMileReward} numberOfLines={1}>
+                {nextMile.rewardLabel}
+                {nextMile.giftLabel ? ` · ${nextMile.giftLabel}` : ""}
+              </Text>
+            </View>
+          ) : null}
 
           <Text style={s.linkLabel}>Your invite link</Text>
           <View style={s.linkBox}>
@@ -266,23 +324,22 @@ export default function ReferScreen() {
             />
           </View>
 
-          {/* Offer strip — web parity */}
-          <View style={s.offerStrip}>
-            <OfferCell
-              title="They get"
-              value={settings.inviteeBonusLabel}
-              hint="When they join with your link"
-            />
-            <OfferCell
-              title="You on signup"
-              value={formatInr(settings.perSignupInr)}
-              hint="Pending until verified"
-            />
-            <OfferCell
-              title="You on activate"
-              value={formatInr(settings.perActivatedInr)}
-              hint={settings.defaultGiftLabel}
-            />
+          {/* What it pays. Same three values as before, on one line instead of a
+              three-cell block — the numbers are the point, the explanatory hints
+              repeated what the labels already said. Full detail is still on the
+              Overview tab. */}
+          <View style={s.payRow}>
+            <Text style={s.payItem}>
+              <Text style={s.payVal}>{formatInr(settings.perSignupInr)}</Text> signup
+            </Text>
+            <Text style={s.payDot}>·</Text>
+            <Text style={s.payItem}>
+              <Text style={s.payVal}>{formatInr(settings.perActivatedInr)}</Text> activate
+            </Text>
+            <Text style={s.payDot}>·</Text>
+            <Text style={s.payItem} numberOfLines={1}>
+              they get <Text style={s.payVal}>{settings.inviteeBonusLabel}</Text>
+            </Text>
           </View>
         </LinearGradient>
 
@@ -879,6 +936,28 @@ const useStyles = createThemedStyles((c) => ({
     fontWeight: "800" as const,
     color: c.text,
   },
+  heroEarnRow: { flexDirection: "row" as const, alignItems: "flex-end" as const, gap: 6, marginTop: 2 },
+  earnBig: { fontSize: 34, fontWeight: "900" as const, letterSpacing: -1, color: c.text },
+  earnLab: { fontSize: 13, fontWeight: "700" as const, color: c.muted, marginBottom: 5 },
+  earnPending: { fontSize: 12, color: c.events, marginTop: 2, fontWeight: "600" as const },
+  nextMile: {
+    marginTop: 14,
+    padding: 12,
+    borderRadius: 16,
+    borderCurve: "continuous" as const,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    gap: 8,
+  },
+  nextMileHead: { flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "space-between" as const, gap: 8 },
+  nextMileTitle: { flex: 1, fontSize: 13.5, fontWeight: "800" as const, color: c.text },
+  nextMileCount: { fontSize: 12, fontWeight: "800" as const, color: c.events, fontVariant: ["tabular-nums"] as const },
+  nextMileReward: { fontSize: 11.5, color: c.muted },
+  payRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, marginTop: 12, flexWrap: "wrap" as const },
+  payItem: { fontSize: 12, color: c.muted },
+  payVal: { fontWeight: "800" as const, color: c.text },
+  payDot: { fontSize: 12, color: c.muted3 },
   offerStrip: {
     marginTop: 4,
     borderTopWidth: StyleSheet.hairlineWidth,
