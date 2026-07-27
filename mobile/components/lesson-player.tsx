@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+} from "react";
 import { ShareIcon } from "@/components/ui/share-icon";
 import { Touchable } from "@/components/ui/press";
 import { key, update } from "@/lib/query-cache";
@@ -7,6 +14,13 @@ import { dialog, toastError, toastInfo } from "@/lib/feedback";
 import { sharePayload } from "@/lib/share-links";
 import { haptic } from "@/lib/haptics";
 import { shadow } from "@/lib/shadow";
+import { gradientFor, onColor } from "@/lib/color";
+import { useTheme } from "@/providers/theme-provider";
+import {
+  interactiveLearningEmbed,
+  learningEmbedDocument,
+  type InteractiveLearningEmbed,
+} from "@/lib/learning-embed";
 import {
   ActivityIndicator,
   LayoutChangeEvent,
@@ -47,9 +61,9 @@ import {
   type VideoProvider,
 } from "@/lib/lms";
 
-const SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 const SKIP = 10;
-const HIDE_MS = 3200;
+const HIDE_MS = 4000;
 
 /** Full view = landscape cinema (YouTube / Netflix style). */
 async function enterLandscapeFullscreen() {
@@ -155,9 +169,22 @@ type ShellProps = LessonPlayerProps & {
   src: string;
 };
 
+type EmbedResumeState = {
+  time: number;
+  rate: number;
+  muted: boolean;
+  playing: boolean;
+};
+
 function CinemaShell(props: ShellProps) {
   const [fullscreen, setFullscreen] = useState(false);
   const { width, height } = useWindowDimensions();
+  const embedResume = useRef<EmbedResumeState>({
+    time: props.startAt || 0,
+    rate: 1,
+    muted: false,
+    playing: props.autoplay !== false,
+  });
   // After landscape lock, the long edge is width
   const landscape = width > height;
 
@@ -230,6 +257,7 @@ function CinemaShell(props: ShellProps) {
     ) : (
       <EmbedCinema
         {...props}
+        resumeRef={embedResume}
         fullscreen={fullscreen}
         onToggleFullscreen={fullscreen ? closeFullscreen : openFullscreen}
       />
@@ -288,7 +316,11 @@ function NativeCinema({
   player: VideoPlayer;
 }) {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const videoRef = useRef<VideoView>(null);
+  const accent = colors.learn;
+  const accentInk = onColor(accent);
+  const accentGradient = gradientFor(accent);
 
   // Seed from the persistent player so a fullscreen remount resumes mid-video
   // instead of flashing 0:00 / a spinner.
@@ -315,6 +347,7 @@ function NativeCinema({
   const [trackW, setTrackW] = useState(0);
   const [seekFlash, setSeekFlash] = useState<"left" | "right" | null>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seekFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTap = useRef<{ side: "left" | "right"; at: number } | null>(null);
   const playScale = useSharedValue(1);
 
@@ -372,6 +405,7 @@ function NativeCinema({
     return () => {
       for (const s of subs) s.remove();
       if (hideTimer.current) clearTimeout(hideTimer.current);
+      if (seekFlashTimer.current) clearTimeout(seekFlashTimer.current);
     };
   }, [player, scrubbing, onEnded, onProgress]);
 
@@ -405,13 +439,22 @@ function NativeCinema({
   }
 
   function skip(dir: -1 | 1) {
-    // The player carried no haptics at all, so double-tap-to-seek gave no
-    // feedback whatsoever. The tap zones stay bare Pressables (invisible
-    // flex overlays), so the tick belongs here.
     haptic("light");
-    player.seekBy(dir * SKIP);
+    const d = player.duration || duration;
+    const next = Math.max(0, Math.min(d || Number.MAX_SAFE_INTEGER, player.currentTime + dir * SKIP));
+    player.currentTime = next;
+    setTime(next);
     setSeekFlash(dir < 0 ? "left" : "right");
-    setTimeout(() => setSeekFlash(null), 600);
+    if (seekFlashTimer.current) clearTimeout(seekFlashTimer.current);
+    seekFlashTimer.current = setTimeout(() => setSeekFlash(null), 560);
+    showChrome();
+  }
+
+  function selectSpeed(sp: (typeof SPEEDS)[number]) {
+    haptic("selection");
+    player.playbackRate = sp;
+    setRate(sp);
+    setSpeedOpen(false);
     showChrome();
   }
 
@@ -559,7 +602,11 @@ function NativeCinema({
         <Animated.View
           entering={FadeIn.duration(80)}
           exiting={FadeOut.duration(200)}
-          style={[styles.seekFlash, seekFlash === "left" ? styles.seekLeft : styles.seekRight]}
+          style={[
+            styles.seekFlash,
+            { borderColor: accent },
+            seekFlash === "left" ? styles.seekLeft : styles.seekRight,
+          ]}
           pointerEvents="none"
         >
           <Ionicons
@@ -574,7 +621,7 @@ function NativeCinema({
       {/* Buffering */}
       {buffering && (
         <View style={styles.centerAbs} pointerEvents="none">
-          <ActivityIndicator size="large" color="#fff" />
+          <ActivityIndicator size="large" color={accent} />
         </View>
       )}
 
@@ -602,9 +649,18 @@ function NativeCinema({
               <Text style={styles.endSecondaryText}>Replay</Text>
             </Touchable>
             {onNext && nextTitle ? (
-              <Touchable style={styles.endPrimary} onPress={onNext} scaleTo={0.96} haptics="medium" accessibilityLabel="Play next lesson">
-                <Ionicons name="play" size={16} color="#0F172A" />
-                <Text style={styles.endPrimaryText} numberOfLines={1}>
+              <Touchable
+                style={[styles.endPrimary, { backgroundColor: accent }]}
+                onPress={onNext}
+                scaleTo={0.96}
+                haptics="medium"
+                accessibilityLabel="Play next lesson"
+              >
+                <Ionicons name="play" size={16} color={accentInk} />
+                <Text
+                  style={[styles.endPrimaryText, { color: accentInk }]}
+                  numberOfLines={1}
+                >
                   Next · {nextTitle}
                 </Text>
               </Touchable>
@@ -645,36 +701,99 @@ function NativeCinema({
               ) : null}
             </View>
             <View style={styles.statusPill}>
-              <View style={[styles.statusDot, !playing && styles.statusDotPaused]} />
+              <View
+                style={[
+                  styles.statusDot,
+                  playing ? { backgroundColor: accent } : styles.statusDotPaused,
+                ]}
+              />
               <Text style={styles.statusText}>{playing ? "Playing" : "Paused"}</Text>
             </View>
           </View>
 
           {/* Center transport */}
           <View style={styles.centerRow} pointerEvents="box-none">
+            <Touchable
+              onPress={() => skip(-1)}
+              style={styles.seekControl}
+              scaleTo={0.88}
+              accessibilityLabel="Go back 10 seconds"
+            >
+              <View style={styles.seekGlyph}>
+                <Ionicons
+                  name="refresh"
+                  size={36}
+                  color="#fff"
+                  style={{ transform: [{ scaleX: -1 }] }}
+                />
+                <Text style={styles.seekNumber}>{SKIP}</Text>
+              </View>
+              <Text style={styles.seekCaption}>Back</Text>
+            </Touchable>
+
             <Touchable onPress={togglePlay} scaleTo={0.9} haptics="medium" accessibilityLabel="Play or pause">
               <Animated.View style={[styles.playOrb, playStyle]}>
                 <LinearGradient
-                  colors={["#D4B45E", "#9E7B2D"]}
+                  colors={accentGradient}
                   start={{ x: 0.15, y: 0 }}
                   end={{ x: 0.9, y: 1 }}
                   style={StyleSheet.absoluteFill}
                 />
-                <Ionicons name={playing ? "pause" : "play"} size={31} color="#fff" style={playing ? undefined : { marginLeft: 3 }} />
+                <Ionicons
+                  name={playing ? "pause" : "play"}
+                  size={31}
+                  color={accentInk}
+                  style={playing ? undefined : { marginLeft: 3 }}
+                />
               </Animated.View>
+            </Touchable>
+
+            <Touchable
+              onPress={() => skip(1)}
+              style={styles.seekControl}
+              scaleTo={0.88}
+              accessibilityLabel="Go forward 10 seconds"
+            >
+              <View style={styles.seekGlyph}>
+                <Ionicons name="refresh" size={36} color="#fff" />
+                <Text style={styles.seekNumber}>{SKIP}</Text>
+              </View>
+              <Text style={styles.seekCaption}>Forward</Text>
             </Touchable>
           </View>
 
           {/* Bottom: scrubber + tools */}
           <View style={styles.bottomChrome} pointerEvents="box-none">
+            <View style={styles.timeRow}>
+              <Text style={styles.timeText}>{fmt(displayT)}</Text>
+              <Text style={styles.timeSep}>/</Text>
+              <Text style={styles.timeTextMuted}>{fmt(duration)}</Text>
+              <View style={styles.timeSpacer} />
+              {rate !== 1 ? (
+                <Text style={[styles.activeRate, { color: accent }]}>
+                  {rate}x speed
+                </Text>
+              ) : null}
+            </View>
+
             <Pressable
               style={styles.scrubWrap}
               onLayout={onTrackLayout}
               onPress={(e) => onTrackPress(e.nativeEvent.locationX)}
             >
               <View style={styles.scrubTrack}>
-                <View style={[styles.scrubFill, { width: `${progress * 100}%` }]} />
-                <View style={[styles.scrubThumb, { left: `${progress * 100}%` }]} />
+                <View
+                  style={[
+                    styles.scrubFill,
+                    { width: `${progress * 100}%`, backgroundColor: accent },
+                  ]}
+                />
+                <View
+                  style={[
+                    styles.scrubThumb,
+                    { left: `${progress * 100}%`, backgroundColor: accent },
+                  ]}
+                />
               </View>
               {/* Drag overlay — horizontal pan via move */}
               <View
@@ -704,9 +823,6 @@ function NativeCinema({
 
             <View style={styles.controlDock}>
               <View style={styles.transportDock}>
-                <Touchable onPress={togglePlay} style={styles.dockButton} hitSlop={12} scaleTo={0.86} haptics="medium" accessibilityLabel="Play or pause">
-                  <Ionicons name={playing ? "pause" : "play"} size={22} color="#fff" />
-                </Touchable>
                 <Touchable
                   onPress={() => {
                     player.muted = !player.muted;
@@ -733,10 +849,20 @@ function NativeCinema({
                     setSpeedOpen((v) => !v);
                     showChrome();
                   }}
-                  style={styles.toolBtn}
+                  style={[
+                    styles.speedButton,
+                    speedOpen && { backgroundColor: accent, borderColor: accent },
+                  ]}
                   accessibilityLabel={`Playback speed ${rate}x`}
                 >
-                  <Ionicons name="settings-outline" size={21} color="#fff" />
+                  <Text
+                    style={[
+                      styles.speedButtonText,
+                      speedOpen && { color: accentInk },
+                    ]}
+                  >
+                    {rate}x
+                  </Text>
                 </Touchable>
 
               {player.availableSubtitleTracks.length > 0 ? (
@@ -774,34 +900,91 @@ function NativeCinema({
               </View>
             </View>
 
-            {speedOpen && (
-              <View style={styles.speedSheet}>
-                {SPEEDS.map((sp) => (
-                  <Touchable
-                    key={sp}
-                    onPress={() => {
-                      player.playbackRate = sp;
-                      setRate(sp);
-                      setSpeedOpen(false);
-                      showChrome();
-                    }}
-                    style={[styles.speedChip, rate === sp && styles.speedChipOn]}
-                  >
-                    <Text style={[styles.speedChipText, rate === sp && styles.speedChipTextOn]}>
-                      {sp}x
-                    </Text>
-                  </Touchable>
-                ))}
-              </View>
-            )}
           </View>
         </Animated.View>
       )}
 
-      {/* Thin progress when chrome hidden — YouTube style */}
+      {/* Playback speed sheet */}
+      {speedOpen && !ended ? (
+        <View style={styles.optionsLayer}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setSpeedOpen(false)}
+            accessibilityLabel="Close playback speed menu"
+          />
+          <Animated.View
+            entering={FadeIn.duration(180)}
+            exiting={FadeOut.duration(140)}
+            style={[styles.speedPanel, { bottom: padBottom + 4 }]}
+          >
+            <View style={styles.speedPanelHeader}>
+              <View style={styles.speedPanelHeading}>
+                <Text style={styles.speedPanelTitle}>Playback speed</Text>
+                <Text style={styles.speedPanelSub}>
+                  Choose how quickly this lesson plays
+                </Text>
+              </View>
+              <Touchable
+                onPress={() => setSpeedOpen(false)}
+                style={styles.speedPanelClose}
+                accessibilityLabel="Close playback speed menu"
+              >
+                <Ionicons name="close" size={20} color="#fff" />
+              </Touchable>
+            </View>
+            <View style={styles.speedGrid}>
+              {SPEEDS.map((sp) => {
+                const selected = rate === sp;
+                return (
+                  <Touchable
+                    key={sp}
+                    onPress={() => selectSpeed(sp)}
+                    style={[
+                      styles.speedChoice,
+                      selected && {
+                        backgroundColor: accent,
+                        borderColor: accent,
+                      },
+                    ]}
+                    accessibilityRole="radio"
+                    selected={selected}
+                    accessibilityLabel={`${sp} times playback speed${sp === 1 ? ", normal" : ""}`}
+                  >
+                    <Text
+                      style={[
+                        styles.speedChoiceText,
+                        selected && { color: accentInk },
+                      ]}
+                    >
+                      {sp}x
+                    </Text>
+                    {sp === 1 ? (
+                      <Text
+                        style={[
+                          styles.speedChoiceHint,
+                          selected && { color: accentInk },
+                        ]}
+                      >
+                        Normal
+                      </Text>
+                    ) : null}
+                  </Touchable>
+                );
+              })}
+            </View>
+          </Animated.View>
+        </View>
+      ) : null}
+
+      {/* Thin progress when chrome is hidden */}
       {!chromeOn && !ended && duration > 0 && (
         <View style={styles.miniBar} pointerEvents="none">
-          <View style={[styles.miniFill, { width: `${progress * 100}%` }]} />
+          <View
+            style={[
+              styles.miniFill,
+              { width: `${progress * 100}%`, backgroundColor: accent },
+            ]}
+          />
         </View>
       )}
     </View>
@@ -810,7 +993,659 @@ function NativeCinema({
 
 /* ───────────────────────── Embed (YT / Vimeo / Drive) ───────────────────────── */
 
-function EmbedCinema({
+type EmbedCinemaProps = ShellProps & {
+  fullscreen: boolean;
+  onToggleFullscreen: () => void;
+  resumeRef: MutableRefObject<EmbedResumeState>;
+};
+
+function EmbedCinema(props: EmbedCinemaProps) {
+  const interactive = interactiveLearningEmbed(props.src);
+  if (interactive) {
+    return <InteractiveEmbedCinema {...props} embed={interactive} />;
+  }
+  return <ProviderEmbedCinema {...props} />;
+}
+
+type EmbedMessage = {
+  type?: "ready" | "state" | "ended" | "error";
+  time?: number;
+  duration?: number;
+  playing?: boolean;
+  buffering?: boolean;
+  rate?: number;
+  muted?: boolean;
+};
+
+function InteractiveEmbedCinema({
+  src,
+  title,
+  subtitle,
+  posterUrl,
+  nextTitle,
+  onEnded,
+  onNext,
+  onProgress,
+  shareUrl,
+  fullscreen,
+  onToggleFullscreen,
+  resumeRef,
+  embed,
+}: EmbedCinemaProps & { embed: InteractiveLearningEmbed }) {
+  const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const webRef = useRef<WebView>(null);
+  const accent = colors.learn;
+  const accentInk = onColor(accent);
+  const accentGradient = gradientFor(accent);
+  const initial = resumeRef.current;
+
+  const [playing, setPlaying] = useState(initial.playing);
+  const [muted, setMuted] = useState(initial.muted);
+  const [time, setTime] = useState(initial.time);
+  const [duration, setDuration] = useState(0);
+  const [rate, setRate] = useState(initial.rate);
+  const [buffering, setBuffering] = useState(true);
+  const [chromeOn, setChromeOn] = useState(true);
+  const [speedOpen, setSpeedOpen] = useState(false);
+  const [ended, setEnded] = useState(false);
+  const [trackW, setTrackW] = useState(0);
+  const [seekFlash, setSeekFlash] = useState<"left" | "right" | null>(null);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seekFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const readyApplied = useRef(false);
+  const playScale = useSharedValue(1);
+
+  const html = useMemo(
+    () => learningEmbedDocument(embed),
+    [embed.kind, embed.id],
+  );
+  const playStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: playScale.value }],
+  }));
+
+  const command = useCallback((name: string, value?: number | boolean) => {
+    const arg = value === undefined ? "undefined" : JSON.stringify(value);
+    webRef.current?.injectJavaScript(
+      `window.__ubCommand && window.__ubCommand(${JSON.stringify(name)}, ${arg}); true;`,
+    );
+  }, []);
+
+  const scheduleHide = useCallback(() => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => {
+      if (playing && !speedOpen) setChromeOn(false);
+    }, HIDE_MS);
+  }, [playing, speedOpen]);
+
+  const showChrome = useCallback(() => {
+    setChromeOn(true);
+    scheduleHide();
+  }, [scheduleHide]);
+
+  useEffect(() => {
+    if (playing && !speedOpen) scheduleHide();
+    else {
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+      setChromeOn(true);
+    }
+  }, [playing, speedOpen, scheduleHide]);
+
+  useEffect(() => {
+    return () => {
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+      if (seekFlashTimer.current) clearTimeout(seekFlashTimer.current);
+    };
+  }, []);
+
+  function applyMessage(message: EmbedMessage) {
+    if (message.type === "error") {
+      setBuffering(false);
+      return;
+    }
+    if (message.type === "ended") {
+      setEnded(true);
+      setPlaying(false);
+      setChromeOn(true);
+      resumeRef.current = {
+        ...resumeRef.current,
+        time: duration,
+        playing: false,
+      };
+      onEnded?.();
+      return;
+    }
+
+    const nextTime = Number(message.time) || 0;
+    const nextDuration = Number(message.duration) || duration;
+    const nextPlaying = !!message.playing;
+    const nextRate = Number(message.rate) || rate;
+    const nextMuted = !!message.muted;
+
+    setBuffering(!!message.buffering);
+    setTime(nextTime);
+    if (nextDuration > 0) setDuration(nextDuration);
+    setPlaying(nextPlaying);
+    setRate(nextRate);
+    setMuted(nextMuted);
+
+    if (message.type === "ready" && !readyApplied.current) {
+      const resume = { ...resumeRef.current };
+      readyApplied.current = true;
+      if (resume.time > 0.5) command("seek", resume.time);
+      if (resume.rate !== 1) command("speed", resume.rate);
+      if (resume.muted) command("mute", true);
+      command(resume.playing ? "play" : "pause");
+      setBuffering(false);
+      return;
+    }
+
+    if (readyApplied.current) {
+      resumeRef.current = {
+        time: nextTime,
+        rate: nextRate,
+        muted: nextMuted,
+        playing: nextPlaying,
+      };
+    }
+    onProgress?.({
+      currentTime: nextTime,
+      duration: nextDuration,
+      ratio: nextDuration > 0 ? nextTime / nextDuration : 0,
+      playing: nextPlaying,
+    });
+  }
+
+  function togglePlay() {
+    playScale.value = withSequence(
+      withSpring(0.88, { damping: 14 }),
+      withSpring(1, { damping: 12 }),
+    );
+    if (ended) {
+      setEnded(false);
+      setTime(0);
+      command("seek", 0);
+      command("play");
+      setPlaying(true);
+    } else {
+      command(playing ? "pause" : "play");
+      setPlaying((value) => !value);
+    }
+    showChrome();
+  }
+
+  function seekTo(next: number) {
+    const clamped = Math.max(
+      0,
+      Math.min(duration || Number.MAX_SAFE_INTEGER, next),
+    );
+    command("seek", clamped);
+    setTime(clamped);
+    resumeRef.current.time = clamped;
+  }
+
+  function skip(dir: -1 | 1) {
+    haptic("light");
+    seekTo(time + dir * SKIP);
+    setSeekFlash(dir < 0 ? "left" : "right");
+    if (seekFlashTimer.current) clearTimeout(seekFlashTimer.current);
+    seekFlashTimer.current = setTimeout(() => setSeekFlash(null), 560);
+    showChrome();
+  }
+
+  function selectSpeed(sp: (typeof SPEEDS)[number]) {
+    haptic("selection");
+    command("speed", sp);
+    setRate(sp);
+    resumeRef.current.rate = sp;
+    setSpeedOpen(false);
+    showChrome();
+  }
+
+  function shareLesson() {
+    void Share.share(
+      sharePayload({
+        title: title || "Unikbiz Learning",
+        lines: [title || "Unikbiz Learning", subtitle || null],
+        url: shareUrl || src,
+      }),
+    );
+    showChrome();
+  }
+
+  const progress =
+    duration > 0 ? Math.max(0, Math.min(1, time / duration)) : 0;
+  const padTop = fullscreen ? Math.max(insets.top, 12) : 10;
+  const padBottom = fullscreen ? Math.max(insets.bottom, 16) : 12;
+
+  return (
+    <View style={[styles.fill, fullscreen && styles.fsFill]}>
+      <WebView
+        ref={webRef}
+        source={{ html, baseUrl: "https://unikbiz.com" }}
+        style={styles.web}
+        originWhitelist={["*"]}
+        allowsFullscreenVideo={false}
+        allowsInlineMediaPlayback
+        mediaPlaybackRequiresUserAction={false}
+        javaScriptEnabled
+        domStorageEnabled
+        scrollEnabled={false}
+        bounces={false}
+        overScrollMode="never"
+        onMessage={(event) => {
+          try {
+            applyMessage(JSON.parse(event.nativeEvent.data) as EmbedMessage);
+          } catch {
+            // Ignore messages outside the Unikbiz playback bridge.
+          }
+        }}
+        onError={() => setBuffering(false)}
+      />
+
+      {posterUrl && buffering && time < 0.5 ? (
+        <Image
+          source={{ uri: posterUrl }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+        />
+      ) : null}
+
+      {chromeOn ? (
+        <Animated.View
+          entering={FadeIn.duration(160)}
+          exiting={FadeOut.duration(180)}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        >
+          <LinearGradient
+            colors={[
+              "rgba(0,0,0,0.72)",
+              "transparent",
+              "transparent",
+              "rgba(0,0,0,0.82)",
+            ]}
+            locations={[0, 0.28, 0.55, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
+      ) : null}
+
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        onPress={() => {
+          if (chromeOn && playing) setChromeOn(false);
+          else showChrome();
+        }}
+      />
+
+      {seekFlash ? (
+        <Animated.View
+          entering={FadeIn.duration(80)}
+          exiting={FadeOut.duration(200)}
+          style={[
+            styles.seekFlash,
+            { borderColor: accent },
+            seekFlash === "left" ? styles.seekLeft : styles.seekRight,
+          ]}
+          pointerEvents="none"
+        >
+          <Ionicons
+            name={seekFlash === "left" ? "play-back" : "play-forward"}
+            size={28}
+            color="#fff"
+          />
+          <Text style={styles.seekFlashText}>{SKIP}s</Text>
+        </Animated.View>
+      ) : null}
+
+      {buffering ? (
+        <View style={styles.centerAbs} pointerEvents="none">
+          <ActivityIndicator size="large" color={accent} />
+          <Text style={styles.loadingLabel}>Loading player...</Text>
+        </View>
+      ) : null}
+
+      {ended ? (
+        <Animated.View entering={FadeIn.duration(220)} style={styles.endCard}>
+          <LinearGradient
+            colors={["rgba(0,0,0,0.2)", "rgba(0,0,0,0.9)"]}
+            style={StyleSheet.absoluteFill}
+          />
+          <Text style={styles.endKicker}>Lesson complete</Text>
+          <Text style={styles.endTitle} numberOfLines={2}>
+            {title || "Great work"}
+          </Text>
+          <View style={styles.endActions}>
+            <Touchable
+              style={styles.endSecondary}
+              onPress={() => {
+                setEnded(false);
+                seekTo(0);
+                command("play");
+              }}
+            >
+              <Ionicons name="refresh" size={18} color="#fff" />
+              <Text style={styles.endSecondaryText}>Replay</Text>
+            </Touchable>
+            {onNext && nextTitle ? (
+              <Touchable
+                style={[styles.endPrimary, { backgroundColor: accent }]}
+                onPress={onNext}
+                scaleTo={0.96}
+                haptics="medium"
+                accessibilityLabel="Play next lesson"
+              >
+                <Ionicons name="play" size={16} color={accentInk} />
+                <Text
+                  style={[styles.endPrimaryText, { color: accentInk }]}
+                  numberOfLines={1}
+                >
+                  Next · {nextTitle}
+                </Text>
+              </Touchable>
+            ) : null}
+          </View>
+        </Animated.View>
+      ) : null}
+
+      {chromeOn && !ended ? (
+        <Animated.View
+          entering={FadeIn.duration(140)}
+          exiting={FadeOut.duration(160)}
+          style={[
+            styles.chrome,
+            { paddingTop: padTop, paddingBottom: padBottom },
+          ]}
+          pointerEvents="box-none"
+        >
+          <View style={styles.topChrome}>
+            {fullscreen ? (
+              <Touchable
+                onPress={onToggleFullscreen}
+                style={styles.brandMark}
+                hitSlop={12}
+                accessibilityLabel="Exit full screen"
+              >
+                <Ionicons name="chevron-back" size={23} color="#fff" />
+              </Touchable>
+            ) : (
+              <View style={styles.brandMark}>
+                <Text style={styles.brandMarkText}>U</Text>
+              </View>
+            )}
+            <View style={styles.topMeta}>
+              {title ? (
+                <Text style={styles.chromeTitle} numberOfLines={1}>
+                  {title}
+                </Text>
+              ) : null}
+              {subtitle ? (
+                <Text style={styles.chromeSub} numberOfLines={1}>
+                  {subtitle}
+                </Text>
+              ) : null}
+            </View>
+            <View style={styles.statusPill}>
+              <View
+                style={[
+                  styles.statusDot,
+                  playing ? { backgroundColor: accent } : styles.statusDotPaused,
+                ]}
+              />
+              <Text style={styles.statusText}>
+                {playing ? "Playing" : "Paused"}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.centerRow}>
+            <Touchable
+              onPress={() => skip(-1)}
+              style={styles.seekControl}
+              scaleTo={0.88}
+              accessibilityLabel="Go back 10 seconds"
+            >
+              <View style={styles.seekGlyph}>
+                <Ionicons
+                  name="refresh"
+                  size={36}
+                  color="#fff"
+                  style={{ transform: [{ scaleX: -1 }] }}
+                />
+                <Text style={styles.seekNumber}>{SKIP}</Text>
+              </View>
+              <Text style={styles.seekCaption}>Back</Text>
+            </Touchable>
+            <Touchable
+              onPress={togglePlay}
+              scaleTo={0.9}
+              haptics="medium"
+              accessibilityLabel="Play or pause"
+            >
+              <Animated.View style={[styles.playOrb, playStyle]}>
+                <LinearGradient
+                  colors={accentGradient}
+                  start={{ x: 0.15, y: 0 }}
+                  end={{ x: 0.9, y: 1 }}
+                  style={StyleSheet.absoluteFill}
+                />
+                <Ionicons
+                  name={playing ? "pause" : "play"}
+                  size={31}
+                  color={accentInk}
+                  style={playing ? undefined : { marginLeft: 3 }}
+                />
+              </Animated.View>
+            </Touchable>
+            <Touchable
+              onPress={() => skip(1)}
+              style={styles.seekControl}
+              scaleTo={0.88}
+              accessibilityLabel="Go forward 10 seconds"
+            >
+              <View style={styles.seekGlyph}>
+                <Ionicons name="refresh" size={36} color="#fff" />
+                <Text style={styles.seekNumber}>{SKIP}</Text>
+              </View>
+              <Text style={styles.seekCaption}>Forward</Text>
+            </Touchable>
+          </View>
+
+          <View style={styles.bottomChrome}>
+            <View style={styles.timeRow}>
+              <Text style={styles.timeText}>{fmt(time)}</Text>
+              <Text style={styles.timeSep}>/</Text>
+              <Text style={styles.timeTextMuted}>{fmt(duration)}</Text>
+              <View style={styles.timeSpacer} />
+              {rate !== 1 ? (
+                <Text style={[styles.activeRate, { color: accent }]}>
+                  {rate}x speed
+                </Text>
+              ) : null}
+            </View>
+            <Pressable
+              style={styles.scrubWrap}
+              onLayout={(event) => setTrackW(event.nativeEvent.layout.width)}
+              onPress={(event) => {
+                if (trackW > 0 && duration > 0) {
+                  seekTo(
+                    (Math.max(
+                      0,
+                      Math.min(1, event.nativeEvent.locationX / trackW),
+                    ) || 0) * duration,
+                  );
+                }
+                showChrome();
+              }}
+            >
+              <View style={styles.scrubTrack}>
+                <View
+                  style={[
+                    styles.scrubFill,
+                    { width: `${progress * 100}%`, backgroundColor: accent },
+                  ]}
+                />
+                <View
+                  style={[
+                    styles.scrubThumb,
+                    {
+                      left: `${progress * 100}%`,
+                      backgroundColor: accent,
+                    },
+                  ]}
+                />
+              </View>
+            </Pressable>
+            <View style={styles.controlDock}>
+              <View style={styles.transportDock}>
+                <Touchable
+                  onPress={() => {
+                    const next = !muted;
+                    command("mute", next);
+                    setMuted(next);
+                    resumeRef.current.muted = next;
+                    showChrome();
+                  }}
+                  style={styles.dockButton}
+                  hitSlop={8}
+                  accessibilityLabel={muted ? "Unmute" : "Mute"}
+                >
+                  <Ionicons
+                    name={muted ? "volume-mute" : "volume-high"}
+                    size={21}
+                    color="#fff"
+                  />
+                </Touchable>
+                <View style={styles.remainingPill}>
+                  <Text style={styles.remainingText}>
+                    -{fmt(Math.max(0, duration - time))}
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.toolRow}>
+                <Touchable
+                  onPress={shareLesson}
+                  style={styles.toolBtn}
+                  hitSlop={10}
+                  accessibilityLabel="Share lesson"
+                >
+                  <ShareIcon kind="media" size={21} color="#fff" />
+                </Touchable>
+                <Touchable
+                  onPress={() => {
+                    setSpeedOpen(true);
+                    showChrome();
+                  }}
+                  style={styles.speedButton}
+                  accessibilityLabel={`Playback speed ${rate}x`}
+                >
+                  <Text style={styles.speedButtonText}>{rate}x</Text>
+                </Touchable>
+                <Touchable
+                  onPress={onToggleFullscreen}
+                  style={styles.toolBtn}
+                  hitSlop={10}
+                  accessibilityLabel="Toggle full screen"
+                >
+                  <Ionicons
+                    name={fullscreen ? "contract-outline" : "expand-outline"}
+                    size={20}
+                    color="#fff"
+                  />
+                </Touchable>
+              </View>
+            </View>
+          </View>
+        </Animated.View>
+      ) : null}
+
+      {speedOpen && !ended ? (
+        <View style={styles.optionsLayer}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setSpeedOpen(false)}
+            accessibilityLabel="Close playback speed menu"
+          />
+          <Animated.View
+            entering={FadeIn.duration(180)}
+            exiting={FadeOut.duration(140)}
+            style={[styles.speedPanel, { bottom: padBottom + 4 }]}
+          >
+            <View style={styles.speedPanelHeader}>
+              <View style={styles.speedPanelHeading}>
+                <Text style={styles.speedPanelTitle}>Playback speed</Text>
+                <Text style={styles.speedPanelSub}>
+                  Choose how quickly this lesson plays
+                </Text>
+              </View>
+              <Touchable
+                onPress={() => setSpeedOpen(false)}
+                style={styles.speedPanelClose}
+                accessibilityLabel="Close playback speed menu"
+              >
+                <Ionicons name="close" size={20} color="#fff" />
+              </Touchable>
+            </View>
+            <View style={styles.speedGrid}>
+              {SPEEDS.map((sp) => {
+                const selected = rate === sp;
+                return (
+                  <Touchable
+                    key={sp}
+                    onPress={() => selectSpeed(sp)}
+                    style={[
+                      styles.speedChoice,
+                      selected && {
+                        backgroundColor: accent,
+                        borderColor: accent,
+                      },
+                    ]}
+                    accessibilityRole="radio"
+                    selected={selected}
+                    accessibilityLabel={`${sp} times playback speed${sp === 1 ? ", normal" : ""}`}
+                  >
+                    <Text
+                      style={[
+                        styles.speedChoiceText,
+                        selected && { color: accentInk },
+                      ]}
+                    >
+                      {sp}x
+                    </Text>
+                    {sp === 1 ? (
+                      <Text
+                        style={[
+                          styles.speedChoiceHint,
+                          selected && { color: accentInk },
+                        ]}
+                      >
+                        Normal
+                      </Text>
+                    ) : null}
+                  </Touchable>
+                );
+              })}
+            </View>
+          </Animated.View>
+        </View>
+      ) : null}
+
+      {!chromeOn && !ended && duration > 0 ? (
+        <View style={styles.miniBar} pointerEvents="none">
+          <View
+            style={[
+              styles.miniFill,
+              { width: `${progress * 100}%`, backgroundColor: accent },
+            ]}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function ProviderEmbedCinema({
   src,
   title,
   subtitle,
@@ -822,6 +1657,9 @@ function EmbedCinema({
   onToggleFullscreen,
 }: ShellProps & { fullscreen: boolean; onToggleFullscreen: () => void }) {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const accent = colors.learn;
+  const accentInk = onColor(accent);
   const [loading, setLoading] = useState(true);
   const [chromeOn, setChromeOn] = useState(true);
   const [ended, setEnded] = useState(false);
@@ -888,7 +1726,7 @@ function EmbedCinema({
 
       {loading && (
         <View style={styles.centerAbs} pointerEvents="none">
-          <ActivityIndicator size="large" color="#fff" />
+          <ActivityIndicator size="large" color={accent} />
           <Text style={styles.loadingLabel}>Loading player…</Text>
         </View>
       )}
@@ -915,7 +1753,7 @@ function EmbedCinema({
               </Touchable>
             ) : (
               <View style={styles.livePill}>
-                <View style={styles.liveDot} />
+                <View style={[styles.liveDot, { backgroundColor: accent }]} />
                 <Text style={styles.liveText}>LEARNING</Text>
               </View>
             )}
@@ -958,15 +1796,17 @@ function EmbedCinema({
           <View style={styles.embedBottomRow}>
             <Text style={styles.embedHint}>Use player controls · double-tap FS</Text>
             <Touchable
-              style={styles.fsPill}
+              style={[styles.fsPill, { backgroundColor: accent }]}
               onPress={onToggleFullscreen}
             >
               <Ionicons
                 name={fullscreen ? "contract" : "expand"}
                 size={16}
-                color="#0F172A"
+                color={accentInk}
               />
-              <Text style={styles.fsPillText}>{fullscreen ? "Exit full" : "Full view"}</Text>
+              <Text style={[styles.fsPillText, { color: accentInk }]}>
+                {fullscreen ? "Exit full" : "Full view"}
+              </Text>
             </Touchable>
           </View>
         </Animated.View>
@@ -976,9 +1816,17 @@ function EmbedCinema({
         <View style={styles.endCard}>
           <Text style={styles.endKicker}>Up next</Text>
           <Text style={styles.endTitle}>{nextTitle}</Text>
-          <Touchable style={styles.endPrimary} onPress={onNext} scaleTo={0.96} haptics="medium" accessibilityLabel="Play next lesson">
-            <Ionicons name="play" size={16} color="#0F172A" />
-            <Text style={styles.endPrimaryText}>Play next</Text>
+          <Touchable
+            style={[styles.endPrimary, { backgroundColor: accent }]}
+            onPress={onNext}
+            scaleTo={0.96}
+            haptics="medium"
+            accessibilityLabel="Play next lesson"
+          >
+            <Ionicons name="play" size={16} color={accentInk} />
+            <Text style={[styles.endPrimaryText, { color: accentInk }]}>
+              Play next
+            </Text>
           </Touchable>
         </View>
       ) : null}
@@ -1081,6 +1929,7 @@ const styles = StyleSheet.create({
     height: 72,
     borderRadius: 36,
     gap: 2,
+    borderWidth: 2,
   },
   seekLeft: { left: "12%" },
   seekRight: { right: "12%" },
@@ -1190,9 +2039,32 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 24,
   },
-  skipBtn: { alignItems: "center", gap: 1, minWidth: 42 },
-  skipLabel: { color: "rgba(255,255,255,0.85)", fontSize: 10, fontWeight: "800" },
+  seekControl: {
+    minWidth: 58,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+  },
+  seekGlyph: {
+    width: 42,
+    height: 38,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  seekNumber: {
+    position: "absolute",
+    color: "#fff",
+    fontSize: 10,
+    fontWeight: "900",
+    fontVariant: ["tabular-nums"],
+  },
+  seekCaption: {
+    color: "rgba(255,255,255,0.82)",
+    fontSize: 10,
+    fontWeight: "800",
+  },
   playOrb: {
     width: 62,
     height: 62,
@@ -1206,6 +2078,7 @@ const styles = StyleSheet.create({
 
   bottomChrome: { gap: 4 },
   timeRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  timeSpacer: { flex: 1 },
   timeText: { color: "#fff", fontSize: 12, fontWeight: "800", fontVariant: ["tabular-nums"] },
   timeSep: { color: "rgba(255,255,255,0.4)", fontSize: 12, fontWeight: "600" },
   timeTextMuted: {
@@ -1213,6 +2086,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
+  },
+  activeRate: {
+    fontSize: 10.5,
+    fontWeight: "900",
+    letterSpacing: 0.15,
   },
   scrubWrap: {
     height: 18,
@@ -1229,7 +2107,6 @@ const styles = StyleSheet.create({
     left: 0,
     top: 0,
     bottom: 0,
-    backgroundColor: "#E50914", // Netflix red accent on progress
     borderRadius: 2,
   },
   scrubThumb: {
@@ -1239,7 +2116,8 @@ const styles = StyleSheet.create({
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: "#fff",
+    borderWidth: 2,
+    borderColor: "#fff",
     boxShadow: shadow(0, 2, 4, "#000", 0.35),
   },
   toolRow: {
@@ -1249,16 +2127,11 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   controlDock: {
-    minHeight: 46,
+    minHeight: 38,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
-    paddingHorizontal: 5,
-    borderRadius: 23,
-    backgroundColor: "rgba(18,18,20,0.5)",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(255,255,255,0.13)",
   },
   transportDock: { flexDirection: "row", alignItems: "center", gap: 1 },
   dockButton: {
@@ -1296,21 +2169,96 @@ const styles = StyleSheet.create({
   toolBtnDisabled: { opacity: 0.42 },
   toolLabel: { color: "#fff", fontSize: 12, fontWeight: "700" },
   rateLabel: { color: "#fff", fontSize: 12, fontWeight: "800" },
-  speedSheet: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginTop: 4,
+  speedButton: {
+    minWidth: 48,
+    height: 34,
+    paddingHorizontal: 10,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.12)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.2)",
   },
-  speedChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
+  speedButtonText: {
+    color: "#fff",
+    fontSize: 11.5,
+    fontWeight: "900",
+    fontVariant: ["tabular-nums"],
+  },
+  optionsLayer: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 30,
+    backgroundColor: "rgba(0,0,0,0.38)",
+  },
+  speedPanel: {
+    position: "absolute",
+    left: 10,
+    right: 10,
+    padding: 12,
+    borderRadius: 20,
+    backgroundColor: "rgba(12,12,16,0.96)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.17)",
+    boxShadow: shadow(0, 12, 30, "#000", 0.48),
+    gap: 10,
+  },
+  speedPanelHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  speedPanelHeading: { flex: 1, minWidth: 0 },
+  speedPanelTitle: {
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: "900",
+    letterSpacing: -0.2,
+  },
+  speedPanelSub: {
+    color: "rgba(255,255,255,0.6)",
+    fontSize: 10.5,
+    fontWeight: "600",
+    marginTop: 1,
+  },
+  speedPanelClose: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: "rgba(255,255,255,0.1)",
   },
-  speedChipOn: { backgroundColor: "#fff" },
-  speedChipText: { color: "#fff", fontSize: 13, fontWeight: "800" },
-  speedChipTextOn: { color: "#0F172A" },
+  speedGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  speedChoice: {
+    flexGrow: 1,
+    flexBasis: "20%",
+    minWidth: 58,
+    height: 42,
+    paddingHorizontal: 8,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.08)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.1)",
+  },
+  speedChoiceText: {
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "900",
+    fontVariant: ["tabular-nums"],
+  },
+  speedChoiceHint: {
+    color: "rgba(255,255,255,0.62)",
+    fontSize: 8,
+    fontWeight: "800",
+    marginTop: -1,
+  },
 
   miniBar: {
     position: "absolute",
@@ -1322,7 +2270,6 @@ const styles = StyleSheet.create({
   },
   miniFill: {
     height: "100%",
-    backgroundColor: "#E50914",
   },
 
   endCard: {

@@ -232,11 +232,35 @@ export default function Messages() {
 
   // Incoming messages update this user's participant row. That gives the inbox a
   // user-scoped realtime signal without remounting or replacing the list.
+  //
+  /**
+   * Coalesced, not one refetch per event.
+   *
+   * conversation_participants updates on every unread_count change, so a burst of
+   * messages — or one thread being read while another arrives — fired load() several
+   * times in a row. Each refetch re-derives the list and the unread focus card, and
+   * that card mounts on `unreadTotal > 0` with a 320ms FadeInDown, so it replayed its
+   * entrance on each pass. That is the flicker.
+   *
+   * 350ms is long enough to fold a burst into one refetch and short enough that the
+   * inbox still feels live.
+   */
   useEffect(() => {
     if (!myId) return;
-    return subscribeMyConversationActivity(myId, () => {
-      void load();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const stop = subscribeMyConversationActivity(myId, () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        void load();
+      }, 350);
     });
+    return () => {
+      // Clear the pending timer as well as the channel, or a refetch can land after
+      // the screen is gone and set state on an unmounted tree.
+      if (timer) clearTimeout(timer);
+      stop();
+    };
   }, [myId, load]);
 
   const openChat = useCallback((conversationId: string) => {

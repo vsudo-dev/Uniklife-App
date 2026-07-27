@@ -489,6 +489,33 @@ function confirmsOptimistic(optimistic: ChatMsg, server: ChatMsg): boolean {
  * as changed and re-ran its spring on every row. Keeping identity stable means
  * only genuinely new rows animate.
  */
+/**
+ * Do these two rows hold the same values?
+ *
+ * WHY THIS EXISTS
+ *
+ * The thread list runs itemLayoutAnimation={LinearTransition.springify()}. That
+ * animation re-runs for any row React re-renders, and a row re-renders when its
+ * object identity changes — key stability is not enough. mergeThread used to build
+ * `{ ...existing, ...s }` for every incoming row unconditionally, so every load()
+ * replaced every object in the thread even when the server returned byte-identical
+ * data. Opening a conversation paints from cache and then load() resolves, so the
+ * whole thread re-sprang a moment after it appeared: the flicker.
+ *
+ * ChatMsg is flat primitives end to end, so a key-wise !== comparison is exact
+ * rather than a heuristic. Absent and explicitly-undefined compare equal, which is
+ * what we want — mapDbMessage emits undefined for columns a row does not use, and
+ * that must not read as a change.
+ */
+function sameMsg(a: ChatMsg, b: ChatMsg): boolean {
+  const A = a as Record<string, unknown>;
+  const B = b as Record<string, unknown>;
+  for (const k of new Set([...Object.keys(A), ...Object.keys(B)])) {
+    if (A[k] !== B[k]) return false;
+  }
+  return true;
+}
+
 export function mergeThread(prev: ChatMsg[], incoming: ChatMsg[]): ChatMsg[] {
   if (incoming.length === 0) return prev;
   const out = new Map<string, ChatMsg>();
@@ -501,11 +528,25 @@ export function mergeThread(prev: ChatMsg[], incoming: ChatMsg[]): ChatMsg[] {
       if (k.startsWith("local_") && confirmsOptimistic(p, s)) out.delete(k);
     }
     const existing = out.get(s.id);
+    if (!existing) {
+      out.set(s.id, s);
+      continue;
+    }
     // Server content wins, but a locally-known delivered/read state is not
     // downgraded by a reload that has not seen the receipt yet.
-    out.set(s.id, existing ? { ...existing, ...s, status: s.status ?? existing.status } : s);
+    const next = { ...existing, ...s, status: s.status ?? existing.status };
+    // Identical values → keep the object we already had. See sameMsg.
+    out.set(s.id, sameMsg(existing, next) ? existing : next);
   }
-  return [...out.values()].sort(byCreatedAt);
+
+  const sorted = [...out.values()].sort(byCreatedAt);
+  // Nothing moved and nothing changed → hand back the caller's own array, so a
+  // no-op refresh produces no new reference at any level and setItems bails out
+  // of the re-render entirely.
+  if (sorted.length === prev.length && sorted.every((m, i) => m === prev[i])) {
+    return prev;
+  }
+  return sorted;
 }
 
 export async function markConversationRead(conversationId: string): Promise<void> {
@@ -540,19 +581,25 @@ export function applyReadReceipts(
   peerLastReadAt: string | null,
 ): ChatMsg[] {
   const readMs = peerLastReadAt ? new Date(peerLastReadAt).getTime() : NaN;
-  return messages.map((m) => {
+  // Same identity discipline as mergeThread: this ran on every load() and rebuilt
+  // every outgoing row, so re-asserting a tick a message already had was enough to
+  // re-run the list's layout spring.
+  let changed = false;
+  const out = messages.map((m) => {
     if (m.from !== "me" || m.status === "failed" || m.status === "sending") {
       return m;
     }
     if (!m.createdAt) return m;
     const t = new Date(m.createdAt).getTime();
-    // Peer opened the thread past this message → double blue ticks
-    if (Number.isFinite(readMs) && t <= readMs) {
-      return { ...m, status: "read" as const };
-    }
-    // Server accepted, not yet read → single tick
-    return { ...m, status: "sent" as const };
+    // Past the peer's last_read_at → double blue ticks; otherwise accepted but
+    // unread → single tick.
+    const next =
+      Number.isFinite(readMs) && t <= readMs ? ("read" as const) : ("sent" as const);
+    if (m.status === next) return m;
+    changed = true;
+    return { ...m, status: next };
   });
+  return changed ? out : messages;
 }
 
 export async function sendTextMessage(

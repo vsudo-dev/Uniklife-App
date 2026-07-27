@@ -73,6 +73,7 @@ import CheckCircle from "reicon-react-native/icons/CheckCircle";
 import ChatRoundDots from "reicon-react-native/icons/ChatRoundDots";
 import Sparkles from "reicon-react-native/icons/Sparkles";
 import { Avatar } from "@/components/avatar";
+import { ChatMediaViewer, type ChatMediaItem } from "@/components/chat-media-viewer";
 import { GlassSurface } from "@/components/glass-surface";
 import {
   applyReadReceipts,
@@ -251,8 +252,8 @@ export default function Chat() {
   const stopping = useRef(false);
   /** Bubbles mounted after initial load animate in; history doesn't. */
   const loadedAt = useRef<number>(Infinity);
-  /** Full-screen photo, opened by tapping an image bubble. */
-  const [viewerUrl, setViewerUrl] = useState<string | null>(null);
+  /** Open attachment — images and files both, so a document is not a dead bubble. */
+  const [viewerItem, setViewerItem] = useState<ChatMediaItem | null>(null);
   /** Is the reader at the live end of the thread? Drives auto-scroll. */
   const atBottomRef = useRef(true);
   const didInitialScroll = useRef(false);
@@ -841,8 +842,14 @@ export default function Chat() {
                   onPress={
                     selected
                       ? () => setSelected(selected.id === item.id ? null : item)
-                      : item.kind === "image" && item.mediaUrl
-                        ? () => setViewerUrl(item.mediaUrl as string)
+                      : (item.kind === "image" || item.kind === "file") && item.mediaUrl
+                        ? () =>
+                            setViewerItem({
+                              url: item.mediaUrl as string,
+                              isImage: item.kind === "image",
+                              name: item.fileName,
+                              mime: item.mimeType,
+                            })
                         : undefined
                   }
                   onDelete={
@@ -1011,20 +1018,13 @@ export default function Chat() {
         )}
       </View>
 
-      {/* Photo viewer. Deliberately minimal: tap anywhere to dismiss, which is
-          what a chat photo needs — the full pinch/pan viewer lives in the feed. */}
-      {viewerUrl ? (
-        <Modal visible transparent animationType="fade" onRequestClose={() => setViewerUrl(null)}>
-          <Pressable style={s.viewerBack} onPress={() => setViewerUrl(null)}>
-            <Image
-              source={{ uri: viewerUrl }}
-              style={s.viewerImg}
-              contentFit="contain"
-              accessibilityLabel="Photo"
-            />
-          </Pressable>
-        </Modal>
-      ) : null}
+      {/* Attachment viewer: pinch zoom, pan, double-tap, and a download that saves
+          photos to the gallery / opens files in the system handler.
+
+          The previous one was an Image at height: "82%" inside a transparent Modal.
+          A percentage height only resolves against a parent with a definite height,
+          so it computed to zero and every attachment opened blank. */}
+      <ChatMediaViewer item={viewerItem} onClose={() => setViewerItem(null)} />
       {attachOpen ? (
         <AttachSheet
           conversationId={id ?? ""}
@@ -1836,17 +1836,36 @@ function Bubble({
   }
 
   if (m.kind === "card") {
+    // Also inert before. A shared card is an introduction, so it should lead to the
+    // person — falls back to doing nothing visible only when the sender is unknown.
     return (
-      <View style={[s.bizCard, mine && s.bizCardMine]}>
+      <Touchable
+        style={[s.bizCard, mine && s.bizCardMine]}
+        scaleTo={0.98}
+        haptics="selection"
+        accessibilityLabel={`Open ${m.name || "profile"}`}
+        onPress={() => {
+          if (!m.senderId) return;
+          // selfId from `mine`: profilePath sends you to your own profile tab when the
+          // two match, so tapping a card you sent does not open a public view of you.
+          router.push(
+            profilePath({ id: m.senderId, selfId: mine ? m.senderId : null }) as never,
+          );
+        }}
+      >
         <View style={s.bizHead}>
           <Ionicons name="person-outline" size={14} color={colors.blue} />
           <Text style={s.bizKicker}>Business card</Text>
         </View>
-        <Text selectable style={s.bizTitle}>{m.name}</Text>
+        <Text style={s.bizTitle}>{m.name}</Text>
         <Text style={s.bizMeta}>
           {[m.role, m.company].filter(Boolean).join(" · ")}
         </Text>
-      </View>
+        <View style={s.bizAction}>
+          <Ionicons name="person-circle-outline" size={13} color={colors.blue} />
+          <Text style={s.bizActionText}>View profile</Text>
+        </View>
+      </Touchable>
     );
   }
 
@@ -1888,7 +1907,7 @@ function Bubble({
         style={[s.fileBubble, mine && s.fileBubbleMine]}
         scaleTo={0.97}
         accessibilityLabel={`Open ${m.fileName || "file"}`}
-        onPress={() => void Linking.openURL(m.mediaUrl as string)}
+        onPress={onPress}
       >
         <View style={s.fileIcon}>
           <Ionicons name="document-text-outline" size={20} color={colors.blue} />
@@ -1906,15 +1925,36 @@ function Bubble({
     );
   }
   if (m.kind === "location") {
+    // Was a plain View with no handler — a shared location you could read but not
+    // act on, which is the only thing anyone wants to do with one.
+    const query = [m.place, m.city].filter(Boolean).join(", ");
     return (
-      <View style={[s.bizCard, mine && s.bizCardMine]}>
+      <Touchable
+        style={[s.bizCard, mine && s.bizCardMine]}
+        scaleTo={0.98}
+        haptics="selection"
+        accessibilityLabel={`Open ${query || "location"} in maps`}
+        onPress={() => {
+          if (!query) return;
+          // geo: is handled by whichever maps app the user actually has; the https
+          // form is the fallback for devices with no geo: handler.
+          const q = encodeURIComponent(query);
+          void Linking.openURL(`geo:0,0?q=${q}`).catch(() =>
+            Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${q}`),
+          );
+        }}
+      >
         <View style={s.bizHead}>
           <Ionicons name="location-outline" size={14} color={colors.danger} />
           <Text style={s.bizKicker}>Location</Text>
         </View>
-        <Text selectable style={s.bizTitle}>{m.place}</Text>
+        <Text style={s.bizTitle}>{m.place}</Text>
         {m.city ? <Text style={s.bizMeta}>{m.city}</Text> : null}
-      </View>
+        <View style={s.bizAction}>
+          <Ionicons name="navigate-outline" size={13} color={colors.blue} />
+          <Text style={s.bizActionText}>Open in maps</Text>
+        </View>
+      </Touchable>
     );
   }
 
@@ -2369,13 +2409,8 @@ const useStyles = createThemedStyles((c) => ({
   },
   fileName: { fontSize: 14, fontWeight: "700" as const, color: c.text },
   fileMeta: { fontSize: 11, color: c.muted, marginTop: 1 },
-  viewerBack: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.94)",
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  viewerImg: { width: "100%", height: "82%" },
+  bizAction: { flexDirection: "row" as const, alignItems: "center" as const, gap: 5, marginTop: 8 },
+  bizActionText: { fontSize: 12, fontWeight: "700" as const, color: c.blue },
   bizCard: {
     maxWidth: "86%",
     alignSelf: "flex-start" as const,
