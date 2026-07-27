@@ -45,6 +45,7 @@ import {
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlassHeader, GlassHeaderAction, glassHeaderHeight } from "@/components/glass-header";
+import { useSearchOverlay } from "@/providers/search-provider";
 import { SwipeTabPager } from "@/components/swipe-tab-pager";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
@@ -277,6 +278,7 @@ export default function Explore() {
   const scrollY = useSharedValue(0);
   const headerH = glassHeaderHeight(insets.top);
   const marketSearch = useMobileConfig().config.features.marketSearch;
+  const { openSearch } = useSearchOverlay();
   const [query, setQuery] = useState("");
 
   const { session } = useSession();
@@ -569,7 +571,7 @@ export default function Explore() {
         actions={
           <GlassHeaderAction
             name="search"
-            onPress={() => router.push("/search" as never)}
+            onPress={() => openSearch()}
             label={t("Search")}
           />
         }

@@ -10,6 +10,7 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useMyTier } from "@/lib/tier-tag";
+import { useSearchOverlay } from "@/providers/search-provider";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -56,6 +57,7 @@ export function XTopBar<Id extends string>({
 }) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { openSearch } = useSearchOverlay();
   const tier = useMyTier();
   const topPad = Math.max(insets.top, 0);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -110,9 +112,23 @@ export function XTopBar<Id extends string>({
           ) : null}
         </View>
 
-        {/* Notifications only. The Upgrade pill that used to sit here now lives
-            in the menu, alongside the other account destinations. */}
+        {/* Search + notifications. Search was reachable only by going to Explore,
+            so from the screen people spend most of their time on there was no way
+            to look anything up — the reach gap that made mobile search feel worse
+            than web despite searching more tables. It opens the overlay in place
+            rather than navigating, so a lookup does not cost you your feed
+            position. */}
         <View style={styles.actions}>
+          <Touchable
+            onPress={() => openSearch()}
+            haptics="selection"
+            hitSlop={10}
+            scaleTo={0.88}
+            style={styles.iconBtn}
+            accessibilityLabel="Search"
+          >
+            <Ionicons name="search" size={22} color={colors.text} />
+          </Touchable>
           <Touchable
             onPress={() => router.push("/notifications" as never)}
             haptics="selection"

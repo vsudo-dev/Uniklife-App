@@ -13,6 +13,7 @@ import { SessionProvider } from "@/providers/session-provider";
 import { ThemeProvider, useTheme } from "@/providers/theme-provider";
 import { THEME_CHROME } from "@/lib/theme";
 import { BackProvider } from "@/providers/back-provider";
+import { SearchProvider } from "@/providers/search-provider";
 import { AppGate } from "@/components/app-gate";
 import { GlassStatusCap } from "@/components/glass-status-cap";
 
@@ -87,7 +88,11 @@ export default function RootLayout() {
                         recent-first, so registering here (before any screen mounts)
                         makes this the LAST resort rather than the first. */}
                     <BackProvider>
-                      <ThemedShell />
+                      {/* Inside BackProvider so the overlay is reachable from every
+                          screen, and so its Modal onRequestClose still handles back. */}
+                      <SearchProvider>
+                        <ThemedShell />
+                      </SearchProvider>
                     </BackProvider>
                   </NotificationsProvider>
                 </FeedbackProvider>
