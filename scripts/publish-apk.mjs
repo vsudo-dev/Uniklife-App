@@ -235,12 +235,39 @@ async function r2Put({ accountId, accessKeyId, secretAccessKey, bucket, key, bod
     secretAccessKey: String(cfg.r2_secret_access_key),
     bucket: String(cfg.r2_bucket),
   };
-  await r2Put({
-    ...r2cfg,
-    key,
-    body,
-    contentType: "application/vnd.android.package-archive",
-  });
+  /**
+   * Retry the upload.
+   *
+   * A single-shot PUT of ~122 MB failed with a bare "fetch failed" on two of three
+   * publishes — a connection dropped mid-transfer, not a rejection. Re-running the
+   * whole script by hand was the workaround; three attempts with backoff is the fix.
+   *
+   * Safe to retry: the key is deterministic, so an attempt overwrites whatever the
+   * failed one left rather than creating a second object. And because the prune and
+   * the manifest update both come AFTER this, a failure here leaves the previous
+   * release live and the manifest pointing at it — which is what happened both times,
+   * confirmed by listing the bucket.
+   */
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await r2Put({
+        ...r2cfg,
+        key,
+        body,
+        contentType: "application/vnd.android.package-archive",
+      });
+      break;
+    } catch (e) {
+      if (attempt >= 3) {
+        console.error("Upload failed after 3 attempts — nothing was changed:");
+        console.error("  the previous APK and the manifest are both still live.");
+        throw e;
+      }
+      const waitMs = attempt * 4000;
+      console.warn(`  attempt ${attempt} failed (${e.message}); retrying in ${waitMs / 1000}s…`);
+      await new Promise((r) => setTimeout(r, waitMs));
+    }
+  }
   /**
    * Keep exactly one APK in the bucket.
    *
