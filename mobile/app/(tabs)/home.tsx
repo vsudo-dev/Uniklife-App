@@ -20,10 +20,15 @@ import Buildings from "reicon-react-native/icons/Buildings";
 import Users from "reicon-react-native/icons/Users";
 import GraduationCap from "reicon-react-native/icons/GraduationCap";
 import Shop from "reicon-react-native/icons/Shop";
-import Sparkles from "reicon-react-native/icons/Sparkles";
-import UsersIcon from "reicon-react-native/icons/Users";
-import ChartBarTrendUp from "reicon-react-native/icons/ChartBarTrendUp";
-import Clock from "reicon-react-native/icons/Clock";
+// Drawn for this row specifically: four glyphs at 15px, side by side, differing
+// by one concept each. They are distinguished by silhouette so the row scans
+// without reading the labels. See components/icons/feed.tsx.
+import {
+  FollowingPair,
+  ForYouSpark,
+  LatestSheet,
+  TrendingBreak,
+} from "@/components/icons";
 import Bookmark from "reicon-react-native/icons/Bookmark";
 import { IconChip, SpringPress, TINTS, type ReiconProps, type TintName } from "@/components/ui/tint-icon";
 import { Btn, Touchable } from "@/components/ui/press";
@@ -72,10 +77,10 @@ const welcome: FeedPost = {
 };
 
 const FILTERS: { id: FeedFilter; label: string; icon: React.ComponentType<ReiconProps> }[] = [
-  { id: "foryou", label: "For You", icon: Sparkles },
-  { id: "following", label: "Following", icon: UsersIcon },
-  { id: "trending", label: "Trending", icon: ChartBarTrendUp },
-  { id: "latest", label: "Latest", icon: Clock },
+  { id: "foryou", label: "For You", icon: ForYouSpark },
+  { id: "following", label: "Following", icon: FollowingPair },
+  { id: "trending", label: "Trending", icon: TrendingBreak },
+  { id: "latest", label: "Latest", icon: LatestSheet },
   /* "Saved" used to sit here as a fifth chip. It is a personal shelf rather than
      a way of reading the feed, so it competed for attention with the four filters
      that are about discovery. It now lives in the menu and arrives as ?filter=saved,

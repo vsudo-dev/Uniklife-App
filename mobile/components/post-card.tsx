@@ -31,6 +31,7 @@ import { ReactGlyph, reactionColor } from "@/components/reaction-icons";
 import { useReactionBurst } from "@/components/ui/reaction-burst";
 import { ReactionSummary } from "@/components/reaction-summary";
 import { ReportSheet } from "@/components/report-sheet";
+import { BookmarkTab, CommentReply, SharePlane } from "@/components/icons";
 import { ShareChoiceSheet } from "@/components/share-choice-sheet";
 import { Touchable, slopFor } from "@/components/ui/press";
 import { onColor } from "@/lib/color";
@@ -808,7 +809,7 @@ export function PostCard({
           accessibilityLabel="Comment"
         >
           <View style={styles.actionHit}>
-            <Ionicons name="chatbubble-outline" size={17} color={colors.muted} />
+            <CommentReply size={18} color={colors.muted as string} />
             {comments > 0 ? (
               <Text style={styles.count}>{comments}</Text>
             ) : null}
@@ -824,7 +825,7 @@ export function PostCard({
           accessibilityLabel="Share"
         >
           <View style={styles.actionHit}>
-            <Ionicons name="arrow-redo-outline" size={18} color={colors.muted} />
+            <SharePlane size={18} color={colors.muted as string} />
             {post.share_count > 0 ? (
               <Text style={styles.count}>{post.share_count}</Text>
             ) : null}
@@ -843,10 +844,10 @@ export function PostCard({
           accessibilityLabel={saved ? "Unsave" : "Save"}
         >
           <View style={styles.actionHit}>
-            <Ionicons
-              name={saved ? "bookmark" : "bookmark-outline"}
-              size={17}
-              color={saved ? colors.blue : colors.muted}
+            <BookmarkTab
+              size={18}
+              color={(saved ? colors.blue : colors.muted) as string}
+              weight={saved ? "Filled" : "Outline"}
             />
           </View>
         </Touchable>
