@@ -26,6 +26,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ShareIcon } from "@/components/ui/share-icon";
 import { Avatar } from "@/components/avatar";
+import { EdgeFadeRow } from "@/components/ui/edge-fade-row";
 import { PostCard } from "@/components/post-card";
 import { Touchable } from "@/components/ui/press";
 import { clearUserScopedData } from "@/lib/session-teardown";
@@ -519,12 +520,11 @@ export default function Profile() {
               </Touchable>
             </View>
 
-            {/* Tabs */}
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={s.tabs}
-            >
+            {/* Tabs — seven of them, so the row always overflows. EdgeFadeRow adds
+                the fade + trailing padding that stop the last chip being sliced
+                mid-word with nothing to show the row scrolls. fadeColor matches the
+                strip background (card), not the page. */}
+            <EdgeFadeRow fadeColor={colors.card as string} contentContainerStyle={s.tabs}>
               {TABS.map((t) => {
                 const on = tab === t.id;
                 const badge =
@@ -555,7 +555,7 @@ export default function Profile() {
                   </Touchable>
                 );
               })}
-            </ScrollView>
+            </EdgeFadeRow>
 
             {/* Tab panels */}
             {tab === "overview" && (

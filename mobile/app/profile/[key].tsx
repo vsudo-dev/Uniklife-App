@@ -33,6 +33,7 @@ import { backOr } from "@/lib/navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import User from "reicon-react-native/icons/User";
 import { Avatar } from "@/components/avatar";
+import { EdgeFadeRow } from "@/components/ui/edge-fade-row";
 import {
   GlassHeader,
   GlassHeaderAction,
@@ -605,9 +606,9 @@ export default function PublicProfileScreen() {
         )}
 
         {/* ── Tabs ── */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
+        {/* Sits on the page rather than a card, so the fade resolves to bg. */}
+        <EdgeFadeRow
+          fadeColor={colors.bg as string}
           contentContainerStyle={s.tabsRow}
           style={s.tabsScroll}
         >
@@ -623,7 +624,7 @@ export default function PublicProfileScreen() {
               </Touchable>
             );
           })}
-        </ScrollView>
+        </EdgeFadeRow>
 
         {/* ── Tab panels ── */}
         {tab === "about" && (

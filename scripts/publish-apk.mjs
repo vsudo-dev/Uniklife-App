@@ -79,6 +79,85 @@ function sha256hex(str) {
   return crypto.createHash("sha256").update(str, "utf8").digest("hex");
 }
 
+/**
+ * Sign and send one R2 request.
+ *
+ * Extracted from r2Put so list and delete share exactly the same SigV4 code. Two
+ * hand-written signers in one file is how you end up with a PUT that works and a
+ * DELETE that returns 403 for reasons nobody can see.
+ *
+ * Payloads are UNSIGNED-PAYLOAD: the APK is 120+ MB and hashing it to sign would
+ * read the whole file into memory for no security gain over TLS.
+ */
+async function r2Send({
+  method,
+  accountId,
+  accessKeyId,
+  secretAccessKey,
+  bucket,
+  key = '',
+  query = '',
+  body,
+  contentType,
+}) {
+  const host = `${accountId}.r2.cloudflarestorage.com`;
+  const region = 'auto';
+  const service = 's3';
+  const amzdate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const datestamp = amzdate.slice(0, 8);
+  const payloadHash = 'UNSIGNED-PAYLOAD';
+
+  const parts = key ? [bucket, ...key.split('/')] : [bucket];
+  const canonicalUri = '/' + parts.map(encodeURIComponent).join('/');
+  const canonicalHeaders =
+    `host:${host}\n` + `x-amz-content-sha256:${payloadHash}\n` + `x-amz-date:${amzdate}\n`;
+  const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
+  const canonicalRequest = [
+    method,
+    canonicalUri,
+    query,
+    canonicalHeaders,
+    signedHeaders,
+    payloadHash,
+  ].join('\n');
+
+  const scope = `${datestamp}/${region}/${service}/aws4_request`;
+  const stringToSign = ['AWS4-HMAC-SHA256', amzdate, scope, sha256hex(canonicalRequest)].join('\n');
+  let signingKey = hmac(`AWS4${secretAccessKey}`, datestamp);
+  signingKey = hmac(signingKey, region);
+  signingKey = hmac(signingKey, service);
+  signingKey = hmac(signingKey, 'aws4_request');
+  const signature = crypto.createHmac('sha256', signingKey).update(stringToSign, 'utf8').digest('hex');
+
+  const headers = {
+    Authorization:
+      `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${scope}, ` +
+      `SignedHeaders=${signedHeaders}, Signature=${signature}`,
+    'x-amz-content-sha256': payloadHash,
+    'x-amz-date': amzdate,
+  };
+  if (contentType) headers['content-type'] = contentType;
+  if (body) headers['content-length'] = String(body.length);
+
+  const url = `https://${host}${canonicalUri}${query ? `?${query}` : ''}`;
+  const res = await fetch(url, { method, headers, body });
+  if (!res.ok) throw new Error(`R2 ${method} ${res.status}: ${await res.text()}`);
+  return res;
+}
+
+/** Every object key under a prefix. */
+async function r2List(cfg, prefix) {
+  // list-type must come first: the canonical query string has to be sorted by key
+  // or the signature will not match what R2 computes.
+  const query = `list-type=2&prefix=${encodeURIComponent(prefix)}`;
+  const res = await r2Send({ ...cfg, method: 'GET', key: '', query });
+  const xml = await res.text();
+  return [...xml.matchAll(/<Key>([^<]+)<\/Key>/g)].map((m) => m[1]);
+}
+
+async function r2Delete(cfg, key) {
+  await r2Send({ ...cfg, method: 'DELETE', key });
+}
 async function r2Put({ accountId, accessKeyId, secretAccessKey, bucket, key, body, contentType }) {
   const host = `${accountId}.r2.cloudflarestorage.com`;
   const region = "auto";
@@ -149,15 +228,50 @@ async function r2Put({ accountId, accessKeyId, secretAccessKey, bucket, key, bod
   const key = `app/android/unikbiz-${versionName}-${versionCode}.apk`;
   const body = readFileSync(apkPath);
   console.log(`Uploading to r2://${cfg.r2_bucket}/${key} …`);
-  await r2Put({
+  // One credential object, shared by upload / list / delete so they cannot drift.
+  const r2cfg = {
     accountId: String(cfg.r2_account_id),
     accessKeyId: String(cfg.r2_access_key_id),
     secretAccessKey: String(cfg.r2_secret_access_key),
     bucket: String(cfg.r2_bucket),
+  };
+  await r2Put({
+    ...r2cfg,
     key,
     body,
     contentType: "application/vnd.android.package-archive",
   });
+  /**
+   * Keep exactly one APK in the bucket.
+   *
+   * The key is versioned (unikbiz-<name>-<code>.apk), so every publish used to add a
+   * file and none were ever removed — the bucket accumulated a 120 MB object per
+   * release, all of them unreachable once the manifest moved on.
+   *
+   * Pruned AFTER the upload succeeds, never before: deleting first would leave users
+   * on the old manifest with no file to download if the upload then failed.
+   *
+   * The filename stays versioned rather than a fixed 'latest.apk' so the CDN cannot
+   * serve a stale binary from a warm cache under a reused URL.
+   */
+  const APK_PREFIX = 'app/android/';
+  try {
+    const existing = await r2List(r2cfg, APK_PREFIX);
+    const stale = existing.filter((k) => k !== key && k.toLowerCase().endsWith('.apk'));
+    if (stale.length === 0) {
+      console.log('No previous APK to remove.');
+    } else {
+      for (const old of stale) {
+        await r2Delete(r2cfg, old);
+        console.log(`Removed r2://${cfg.r2_bucket}/${old}`);
+      }
+    }
+  } catch (e) {
+    // Never fail the publish over cleanup: the new APK is already live and the
+    // manifest still needs updating. Leftovers cost storage, a half-publish costs
+    // users their update.
+    console.warn(`Could not prune old APKs: ${e.message}`);
+  }
   const publicUrl = `${normalizeBaseUrl(cfg.r2_public_base_url)}/${key}`;
   console.log(`Uploaded → ${publicUrl}`);
 
