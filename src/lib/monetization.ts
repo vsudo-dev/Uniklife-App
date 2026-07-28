@@ -452,6 +452,19 @@ export type CouponCheckResult =
   | { ok: false; error: string };
 
 /** Validate coupon for a user + plan (global limit, per-user limit, email whitelist, expiry). */
+/**
+ * Check a code before paying.
+ *
+ * Server-side, via p_coupon_check. It used to read billing_coupons directly and pull
+ * every coupon to the browser to find one row — which only worked because that table
+ * was world-readable, exposing unreleased codes and the email addresses on private
+ * ones. The RPC answers the one question asked and nothing more, and takes the
+ * caller's identity from the session rather than from arguments.
+ *
+ * This is a preview only. The checkout function re-validates from scratch before any
+ * money moves, so a disagreement here can cost the customer a confusing dialog but
+ * never a wrong charge.
+ */
 export async function validateCoupon(input: {
   code: string;
   planKey: string;
@@ -460,51 +473,39 @@ export async function validateCoupon(input: {
   email?: string | null;
 }): Promise<CouponCheckResult> {
   if (!supabase) return { ok: false, error: "Billing offline" };
-  const code = input.code.trim().toUpperCase();
-  const { data, error } = await supabase
-    .from("billing_coupons")
-    .select("*")
-    .eq("code", code)
-    .maybeSingle();
-  if (error || !data) return { ok: false, error: "Invalid coupon code" };
+  const { data, error } = await supabase.rpc("p_coupon_check", {
+    p_code: input.code.trim().toUpperCase(),
+    p_plan: input.planKey,
+    p_amount: input.amount,
+  });
+  if (error) return { ok: false, error: "Could not check that coupon" };
 
-  const c = (await listCoupons()).data.find((x) => x.code === code);
-  if (!c || !c.active) return { ok: false, error: "Coupon is inactive" };
-  if (c.applies_to !== "all" && c.applies_to !== input.planKey) {
-    return { ok: false, error: "Coupon not valid for this plan" };
-  }
-  if (c.expires_at && new Date(c.expires_at).getTime() < Date.now()) {
-    return { ok: false, error: "Coupon has expired" };
-  }
-  if (c.starts_at && new Date(c.starts_at).getTime() > Date.now()) {
-    return { ok: false, error: "Coupon not active yet" };
-  }
-  if (c.max_uses != null && c.uses >= c.max_uses) {
-    return { ok: false, error: "Coupon usage limit reached" };
-  }
-  if (c.allowed_emails.length > 0) {
-    const email = (input.email || "").toLowerCase();
-    if (!email || !c.allowed_emails.includes(email)) {
-      return { ok: false, error: "This coupon is restricted to a specific account" };
-    }
-  }
-  if (input.userId && c.max_uses_per_user > 0) {
-    const { count } = await supabase
-      .from("coupon_redemptions")
-      .select("id", { count: "exact", head: true })
-      .eq("coupon_id", c.id)
-      .eq("user_id", input.userId);
-    if ((count ?? 0) >= c.max_uses_per_user) {
-      return { ok: false, error: "You have already used this coupon" };
-    }
-  }
+  const r = (data ?? {}) as Record<string, unknown>;
+  if (r.ok !== true) return { ok: false, error: s(r.error, "Invalid coupon code") };
 
-  const discount =
-    c.kind === "percent"
-      ? Math.min(input.amount, Math.round(input.amount * (c.value / 100)))
-      : Math.min(input.amount, c.value);
-  const finalAmount = Math.max(0, input.amount - discount);
-  return { ok: true, coupon: c, finalAmount, discount };
+  const discount = Math.max(0, Math.round(Number(r.discount ?? 0)));
+  return {
+    ok: true,
+    // Only the fields the dialog needs; the RPC deliberately does not return usage
+    // counts or the email allow-list, so those stay at their harmless defaults.
+    coupon: {
+      id: s(r.id),
+      code: s(r.code),
+      kind: (s(r.kind, "percent") as DbCoupon["kind"]) || "percent",
+      value: Number(r.value ?? 0),
+      applies_to: s(r.applies_to, "all"),
+      active: true,
+      uses: 0,
+      max_uses: null,
+      max_uses_per_user: 0,
+      allowed_emails: [],
+      starts_at: "",
+      expires_at: r.expires_at ? s(r.expires_at) : null,
+      note: "",
+    },
+    finalAmount: Math.max(0, Math.round(Number(r.final_amount ?? input.amount))),
+    discount,
+  };
 }
 
 /* --------------------------------- Comps ---------------------------------- */
@@ -611,6 +612,39 @@ export function emptyGateway(vendor = "razorpay"): PaymentGateway {
     last_test_ok: null,
     last_test_error: null,
     notes: "",
+  };
+}
+
+/**
+ * The gateway a customer will actually pay through.
+ *
+ * Separate from listGateways because that one selects `*` from payment_gateways,
+ * which is staff-only — it holds the secret and webhook keys. For everyone else it
+ * returns nothing, and the checkout dialog was reading that emptiness as "manual",
+ * telling every real customer their card payment would be handled by hand.
+ *
+ * payment_gateways_public is the view that exists for this: vendor, name, mode and
+ * the publishable key, no secrets.
+ */
+export async function listPublicGateways(): Promise<{
+  data: { vendor: string; name: string; enabled: boolean; is_default: boolean; mode: string }[];
+}> {
+  if (!supabase) return { data: [] };
+  const { data } = await supabase
+    .from("payment_gateways_public")
+    .select("vendor, name, enabled, is_default, mode")
+    .order("sort_order", { ascending: true });
+  return {
+    data: (data ?? []).map((r) => {
+      const row = r as Record<string, unknown>;
+      return {
+        vendor: s(row.vendor),
+        name: s(row.name),
+        enabled: b(row.enabled),
+        is_default: b(row.is_default),
+        mode: s(row.mode, "test"),
+      };
+    }),
   };
 }
 

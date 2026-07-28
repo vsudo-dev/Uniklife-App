@@ -312,8 +312,11 @@ export const SEED_COMPS: CompMember[] = [];
  * cannot import from this app. If the model changes, both change — the two are
  * cross-referenced in comments for exactly that reason.
  *
- * Model: keep the existing renewal date, charge the DIFFERENCE for the days that
- * remain. Hotstar's behaviour and Stripe's default.
+ * Two cases, because they need different arithmetic:
+ *   same cycle, higher tier — keep the renewal date, charge the price DIFFERENCE for
+ *     the days remaining (Hotstar's behaviour, Stripe's default)
+ *   monthly to yearly — credit the unused monthly value against the yearly price and
+ *     start a fresh year, since a whole new term is being bought
  */
 export function upgradeProration(args: {
   fromKey: string;
@@ -325,34 +328,59 @@ export function upgradeProration(args: {
   periodEnd: string | null;
   /** Only an actually-paying subscription earns credit; a comp paid nothing. */
   status?: string | null;
-}): { due: number; credit: number; remainingDays: number; totalDays: number } | null {
+}): {
+  due: number;
+  credit: number;
+  remainingDays: number;
+  totalDays: number;
+  /** True when the renewal date is unchanged; false when a new term starts. */
+  keepsRenewal: boolean;
+  /** The cycle the credit is measured in, for the copy. */
+  creditCycle: "monthly" | "yearly";
+} | null {
   const { fromKey, fromCycle, fromPrice, toKey, toCycle, toPrice, periodEnd, status } = args;
   if (status && status !== "active") return null;
   if (!periodEnd) return null;
-  if (fromCycle !== toCycle) return null;
-  if (planRank(toKey as PlanId) <= planRank(fromKey as PlanId)) return null;
   if (fromPrice <= 0) return null;
+
+  const sameCycle = fromCycle === toCycle;
+  const monthlyToYearly = fromCycle === "monthly" && toCycle === "yearly";
+  if (!sameCycle && !monthlyToYearly) return null;
+  // Same cycle needs a strictly higher tier. Monthly to yearly at the same tier is a
+  // real change worth crediting, so it only needs "not a downgrade".
+  const toRank = planRank(toKey as PlanId);
+  const fromRank = planRank(fromKey as PlanId);
+  if (sameCycle ? toRank <= fromRank : toRank < fromRank) return null;
 
   const end = new Date(periodEnd).getTime();
   if (!Number.isFinite(end)) return null;
   const now = Date.now();
   if (end <= now) return null;
 
-  // Walk back one cycle from the end — there is no stored period start, and this is
-  // exact for both cycles including leap years.
+  // The term being credited is the one the customer is currently ON, so walk back by
+  // fromCycle — not the cycle being bought. There is no stored period start, and this
+  // is exact for both including leap years.
   const startD = new Date(end);
-  if (toCycle === "yearly") startD.setFullYear(startD.getFullYear() - 1);
+  if (fromCycle === "yearly") startD.setFullYear(startD.getFullYear() - 1);
   else startD.setMonth(startD.getMonth() - 1);
   const totalMs = end - startD.getTime();
   if (totalMs <= 0) return null;
 
   const remainingMs = Math.min(end - now, totalMs);
-  const due = Math.max(0, Math.round(Math.max(0, toPrice - fromPrice) * (remainingMs / totalMs)));
+  const fraction = remainingMs / totalMs;
+
+  // Same cycle: pay the price difference over the days left, keep the renewal date.
+  // Monthly to yearly: the unused monthly value comes off a full new year.
+  const due = sameCycle
+    ? Math.max(0, Math.round(Math.max(0, toPrice - fromPrice) * fraction))
+    : Math.max(0, toPrice - Math.round(fromPrice * fraction));
 
   return {
     due,
     credit: Math.max(0, toPrice - due),
     remainingDays: Math.max(0, Math.ceil(remainingMs / 86_400_000)),
     totalDays: Math.max(1, Math.round(totalMs / 86_400_000)),
+    keepsRenewal: sameCycle,
+    creditCycle: fromCycle === "yearly" ? "yearly" : "monthly",
   };
 }

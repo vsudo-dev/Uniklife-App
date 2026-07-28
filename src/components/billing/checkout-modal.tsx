@@ -18,7 +18,7 @@ import {
   completeCheckout,
   dbPlanToUi,
   loadUserSubscription,
-  listGateways,
+  listPublicGateways,
   listPlans,
   validateCoupon,
   verifyRazorpayPayment,
@@ -54,6 +54,20 @@ const METHODS = [
   { key: "wallet", label: "Wallets", icon: Wallet, tint: "text-[#F47216]", ring: "border-[#F47216]/40 bg-[#F47216]/5" },
 ] as const;
 
+/** "16 Aug 2026" — short enough to sit inline in a sentence. */
+function fmtDate(iso: string | null | undefined): string {
+  if (!iso) return "your renewal date";
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return "your renewal date";
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function yearFromNow(): string {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() + 1);
+  return d.toISOString();
+}
+
 export function CheckoutModal({
   open,
   onClose,
@@ -87,9 +101,11 @@ export function CheckoutModal({
 
   useEffect(() => {
     if (!open) return;
-    void listGateways().then(({ data }) => {
+    void listPublicGateways().then(({ data }) => {
       const def = data.find((g) => g.is_default && g.enabled) || data.find((g) => g.enabled);
-      setGatewayVendor(def?.vendor ?? "manual");
+      // Null rather than "manual" when nothing is configured: the line is hidden
+      // instead of promising a human will take the payment.
+      setGatewayVendor(def?.vendor ?? null);
     });
     if (planId) {
       void listPlans(false).then(({ data }) => {
@@ -159,7 +175,10 @@ export function CheckoutModal({
     const res = await validateCoupon({
       code,
       planKey: plan.id,
-      amount: charge,
+      // The amount the coupon applies to is what is due after any upgrade credit,
+      // matching the server's order (proration first, then the coupon). Validating
+      // against the list price would quote a bigger discount than gets applied.
+      amount: payable,
       userId: authUser?.id,
       email: authUser?.email,
     });
@@ -413,12 +432,13 @@ export function CheckoutModal({
             </div>
             {/* The credit for time already paid for on the current plan. */}
             {proration && (
-              <div className="flex justify-between text-success">
+              <div className="flex justify-between gap-3 text-success">
                 <span>
                   Credit · {proration.remainingDays} of {proration.totalDays} days left on{" "}
                   {(allPlans.find((p) => p.id === current?.planKey) ?? getPlan(current?.planKey ?? "free")).name}
+                  {proration.creditCycle === "monthly" && current?.cycle === "monthly" ? " monthly" : ""}
                 </span>
-                <span>−₹{proration.credit.toLocaleString("en-IN")}</span>
+                <span className="shrink-0">−₹{proration.credit.toLocaleString("en-IN")}</span>
               </div>
             )}
             {coupon && (
@@ -431,6 +451,16 @@ export function CheckoutModal({
               <span>Total</span>
               <span>₹{total.toLocaleString("en-IN")}</span>
             </div>
+            {/* What happens to the renewal date. The two upgrade shapes do different
+                things to it, and finding out afterwards is the kind of surprise that
+                turns into a refund request. */}
+            {proration && (
+              <p className="pt-1 text-[11px] text-ink-3">
+                {proration.keepsRenewal
+                  ? `Your renewal date stays ${fmtDate(current?.periodEnd)} — full ₹${charge.toLocaleString("en-IN")} from then on.`
+                  : `Starts a new year today. Renews ${fmtDate(yearFromNow())} at ₹${charge.toLocaleString("en-IN")}.`}
+              </p>
+            )}
           </div>
 
           <button

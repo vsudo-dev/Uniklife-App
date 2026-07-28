@@ -35,24 +35,38 @@ const rankOf = (key: string) => TIER_RANK[key] ?? -1;
 const DAY_MS = 86_400_000;
 
 /**
- * What an upgrade should cost part-way through a paid period.
+ * What a mid-term plan change should cost.
  *
- * The model is Hotstar's and Stripe's default: keep the existing renewal date and
- * charge the DIFFERENCE in price for the days that remain. So a Pro subscriber
- * with 100 of 365 days left moving to Max pays (7999 - 4999) x 100/365, and their
- * renewal date does not move. At renewal they pay full Max.
+ * There are two shapes of change and they need different arithmetic, which is the
+ * thing an earlier version of this got wrong by handling only the first:
  *
- * The alternative — credit the unused Pro time against a fresh full-price Max year
- * — is also defensible, but it moves the renewal date and produces a much larger
- * number, which is not what people expect from an upgrade button.
+ * SAME CYCLE, HIGHER TIER — Pro yearly to Max yearly.
+ *   Keep the renewal date and charge the price DIFFERENCE for the days that remain.
+ *   Pro with 100 of 365 days left pays (7999 - 4999) x 100/365, renews on the same
+ *   date, and pays full Max from then on. Hotstar's behaviour and Stripe's default.
  *
- * Returns null when proration does not apply, and the caller charges full price:
+ * MONTHLY TO YEARLY — Pro monthly to Max yearly, or Pro monthly to Pro yearly.
+ *   "Charge the difference for the days remaining" is meaningless here: the customer
+ *   is buying a whole new year, not topping up the tier on an existing term. So
+ *   credit the unused value of the monthly term against the yearly price and start a
+ *   fresh year. Pro monthly with 20 of 31 days left moving to Max yearly is credited
+ *   499 x 20/31 and pays the rest of 7999.
+ *
+ *   This case is the common one in practice and was previously being declined:
+ *   monthly is hidden from the storefront now, so every legacy monthly subscriber
+ *   who upgrades is a cross-cycle change, and they were all being quoted full price.
+ *
+ * `keepPeriodEnd` distinguishes them for the caller — it is as important as the
+ * amount. A same-cycle upgrade must NOT extend the term, or someone buys a full
+ * extra year for the price of the difference. A cross-cycle change must, because a
+ * new year was paid for.
+ *
+ * Returns null when nothing should be prorated, and the caller charges full price:
  *
  *  - no active paid subscription (nothing to credit)
- *  - same or lower tier (a renewal or a downgrade, not an upgrade)
- *  - a different cycle (monthly to yearly is a term change, not a tier change;
- *    crediting across cycle lengths needs its own rules and guessing here would
- *    mean charging a number nobody can explain)
+ *  - a renewal or a tier downgrade
+ *  - yearly to monthly: that shortens the term and throws value away rather than
+ *    buying something. It belongs at renewal, not in a checkout.
  *  - the period has already ended (nothing left to credit)
  */
 function prorateUpgrade(args: {
@@ -63,23 +77,39 @@ function prorateUpgrade(args: {
   periodEndIso: string | null;
   fullPrice: number;
   currentPrice: number;
-}): { amount: number; creditInr: number; remainingDays: number; totalDays: number } | null {
+}): {
+  amount: number;
+  creditInr: number;
+  remainingDays: number;
+  totalDays: number;
+  keepPeriodEnd: boolean;
+} | null {
   const { fromKey, fromCycle, toKey, toCycle, periodEndIso, fullPrice, currentPrice } = args;
   if (!periodEndIso) return null;
-  if (fromCycle !== toCycle) return null;
-  if (rankOf(toKey) <= rankOf(fromKey)) return null;
   if (currentPrice <= 0) return null;
+
+  const sameCycle = fromCycle === toCycle;
+  const monthlyToYearly = fromCycle === "monthly" && toCycle === "yearly";
+  if (!sameCycle && !monthlyToYearly) return null;
+  // Same cycle needs a strictly higher tier (otherwise it is a renewal or a
+  // downgrade). Monthly to yearly at the SAME tier is a legitimate change worth
+  // crediting, so it only needs "not a downgrade".
+  if (sameCycle ? rankOf(toKey) <= rankOf(fromKey) : rankOf(toKey) < rankOf(fromKey)) {
+    return null;
+  }
 
   const end = new Date(periodEndIso).getTime();
   if (!Number.isFinite(end)) return null;
   const now = Date.now();
   if (end <= now) return null;
 
-  // The period's length is derived from the cycle rather than stored: there is no
-  // current_period_start column, and walking back one cycle from the end is exact
-  // for both, including leap years.
+  // The length of the term being credited is derived from the cycle the customer is
+  // currently ON — not the one they are buying. There is no current_period_start
+  // column, and walking back one cycle from the end is exact for both, leap years
+  // included. Getting this wrong is how a monthly subscriber ends up credited as
+  // though they had a year.
   const startD = new Date(end);
-  if (toCycle === "yearly") startD.setFullYear(startD.getFullYear() - 1);
+  if (fromCycle === "yearly") startD.setFullYear(startD.getFullYear() - 1);
   else startD.setMonth(startD.getMonth() - 1);
   const totalMs = end - startD.getTime();
   if (totalMs <= 0) return null;
@@ -87,16 +117,20 @@ function prorateUpgrade(args: {
   const remainingMs = Math.min(end - now, totalMs);
   const fraction = remainingMs / totalMs;
 
-  const diff = Math.max(0, fullPrice - currentPrice);
-  // Rounded to the rupee, and never negative. Razorpay also rejects anything
-  // under Rs 1, which the caller handles.
-  const amount = Math.max(0, Math.round(diff * fraction));
+  // Rounded to the rupee, never negative. Razorpay also rejects anything under
+  // Rs 1, which the caller handles.
+  const amount = sameCycle
+    ? Math.max(0, Math.round(Math.max(0, fullPrice - currentPrice) * fraction))
+    : Math.max(0, fullPrice - Math.round(currentPrice * fraction));
 
   return {
     amount,
     creditInr: Math.max(0, fullPrice - amount),
     remainingDays: Math.max(0, Math.ceil(remainingMs / DAY_MS)),
     totalDays: Math.max(1, Math.round(totalMs / DAY_MS)),
+    // Same-cycle upgrade: the term is unchanged. Monthly to yearly: a new year has
+    // been bought, so the clock restarts.
+    keepPeriodEnd: sameCycle,
   };
 }
 
@@ -155,9 +189,18 @@ Deno.serve(async (req) => {
    * price of the difference.
    */
   let proration:
-    | { amount: number; creditInr: number; remainingDays: number; totalDays: number }
+    | {
+        amount: number;
+        creditInr: number;
+        remainingDays: number;
+        totalDays: number;
+        keepPeriodEnd: boolean;
+      }
     | null = null;
+  /** The renewal date to grant, when the change must not restart the term. */
   let keepPeriodEnd: string | null = null;
+  /** What was credited from, recorded on the payment so a refund can be reasoned about. */
+  let prorateFrom: string | null = null;
 
   {
     const { data: current } = await sb
@@ -187,7 +230,10 @@ Deno.serve(async (req) => {
       });
       if (proration) {
         amount = proration.amount;
-        keepPeriodEnd = current.current_period_end ?? null;
+        keepPeriodEnd = proration.keepPeriodEnd
+          ? (current.current_period_end ?? null)
+          : null;
+        prorateFrom = `${current.plan_key} ${current.cycle ?? "monthly"}`;
       }
     }
   }
@@ -274,23 +320,16 @@ Deno.serve(async (req) => {
       updated_at: new Date().toISOString(),
     });
 
+    // Atomic insert + increment, so `uses` cannot lose a count to a concurrent
+    // redemption and a retry cannot double-count. See migration 0096.
     if (couponId && pay) {
-      await sb.from("coupon_redemptions").insert({
-        coupon_id: couponId,
-        user_id: user.id,
-        email,
-        plan_key: planKey,
-        payment_id: (pay as { id: string }).id,
+      await sb.rpc("p_coupon_redeem", {
+        p_coupon: couponId,
+        p_user: user.id,
+        p_email: email,
+        p_plan: planKey,
+        p_payment: (pay as { id: string }).id,
       });
-      const { data: cu } = await sb
-        .from("billing_coupons")
-        .select("uses")
-        .eq("id", couponId)
-        .maybeSingle();
-      await sb
-        .from("billing_coupons")
-        .update({ uses: Number((cu as { uses?: number } | null)?.uses ?? 0) + 1 })
-        .eq("id", couponId);
     }
 
     return json({ activated: true, planKey, paymentId: (pay as { id: string } | null)?.id ?? null });
@@ -301,6 +340,33 @@ Deno.serve(async (req) => {
   // We record a PENDING payment and hand back its id; the subscription is
   // granted only by payments-webhook once the gateway confirms the charge.
   // No paid subscription is ever activated in this function.
+
+  /**
+   * Everything the later grant needs, carried on the payment row.
+   *
+   * The grant runs minutes later in verify-payment or the webhook and cannot
+   * re-derive any of this — by then the subscription row it was computed from has
+   * been overwritten. `period_end` in particular: a same-cycle upgrade keeps its
+   * renewal date, and if that is lost the customer silently gets a free extra term.
+   *
+   * Written once and reused for the Razorpay update below, because that update
+   * replaces `meta` wholesale rather than merging into it.
+   */
+  const payMeta: Record<string, unknown> = {
+    coupon_id: couponId,
+    recorded_at: new Date().toISOString(),
+    period_end: keepPeriodEnd,
+    proration: proration
+      ? {
+          credit_inr: proration.creditInr,
+          full_price_inr: fullPrice,
+          remaining_days: proration.remainingDays,
+          total_days: proration.totalDays,
+          from_plan: prorateFrom,
+        }
+      : null,
+  };
+
   const { data: pay, error: payErr } = await sb
     .from("payments")
     .insert({
@@ -313,11 +379,7 @@ Deno.serve(async (req) => {
       status: "pending",
       coupon_code: resolvedCoupon,
       method: "gateway",
-      meta: {
-        processor: "pending",
-        coupon_id: couponId,
-        recorded_at: new Date().toISOString(),
-      },
+      meta: { ...payMeta, processor: "pending" },
     })
     .select("id")
     .single();
@@ -360,7 +422,7 @@ Deno.serve(async (req) => {
           .update({
             external_id: order.id,
             gateway_vendor: "razorpay",
-            meta: { processor: "razorpay", coupon_id: couponId, razorpay_order_id: order.id },
+            meta: { ...payMeta, processor: "razorpay", razorpay_order_id: order.id },
           })
           .eq("id", paymentId);
       } else {

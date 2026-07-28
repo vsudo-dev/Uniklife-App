@@ -6,6 +6,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { json } from "../_shared/cors.ts";
+import { grantFromPayment, type PaidPayment } from "../_shared/grant.ts";
 
 async function validSignature(raw: string, signature: string, secret: string): Promise<boolean> {
   const key = await crypto.subtle.importKey(
@@ -86,51 +87,14 @@ Deno.serve(async (req) => {
         })
         .eq("id", internalId)
         .eq("status", "pending") // idempotent: only the first confirmation grants
-        .select("user_id, plan_key, cycle, coupon_code, meta")
+        .select("user_id, plan_key, cycle, coupon_code, email, meta")
         .maybeSingle();
 
+      // A row came back, so this webhook — not verify-payment — owns the grant.
+      // Shared with verify-payment so the two cannot drift apart again; it also
+      // honours the renewal date a prorated upgrade paid to keep.
       if (pay && (pay as { user_id?: string }).user_id) {
-        const p = pay as {
-          user_id: string;
-          plan_key: string;
-          cycle: string;
-          coupon_code: string | null;
-          meta: Record<string, unknown> | null;
-        };
-        const end = new Date();
-        if (p.cycle === "yearly") end.setFullYear(end.getFullYear() + 1);
-        else end.setMonth(end.getMonth() + 1);
-
-        await sb.from("user_subscriptions").upsert({
-          user_id: p.user_id,
-          plan_key: p.plan_key,
-          cycle: p.cycle,
-          status: "active",
-          source: "checkout",
-          current_period_end: end.toISOString(),
-          coupon_code: p.coupon_code,
-          gateway_vendor: "razorpay",
-          updated_at: new Date().toISOString(),
-        });
-
-        const couponId = p.meta?.coupon_id ? String(p.meta.coupon_id) : null;
-        if (couponId) {
-          await sb.from("coupon_redemptions").insert({
-            coupon_id: couponId,
-            user_id: p.user_id,
-            plan_key: p.plan_key,
-            payment_id: internalId,
-          });
-          const { data: cu } = await sb
-            .from("billing_coupons")
-            .select("uses")
-            .eq("id", couponId)
-            .maybeSingle();
-          await sb
-            .from("billing_coupons")
-            .update({ uses: Number((cu as { uses?: number } | null)?.uses ?? 0) + 1 })
-            .eq("id", couponId);
-        }
+        await grantFromPayment(sb, pay as PaidPayment, internalId);
       }
     }
   }

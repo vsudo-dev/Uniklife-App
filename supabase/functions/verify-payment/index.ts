@@ -14,6 +14,7 @@
 
 import { callerUser, serviceClient } from "../_shared/staff.ts";
 import { json, preflight } from "../_shared/cors.ts";
+import { grantFromPayment, type PaidPayment } from "../_shared/grant.ts";
 
 async function expectedSignature(orderId: string, paymentId: string, secret: string): Promise<string> {
   const key = await crypto.subtle.importKey(
@@ -84,7 +85,7 @@ Deno.serve(async (req) => {
     .eq("id", internalId)
     .eq("user_id", user.id)
     .eq("status", "pending")
-    .select("user_id, plan_key, cycle, coupon_code, meta")
+    .select("user_id, plan_key, cycle, coupon_code, email, meta")
     .maybeSingle();
 
   if (!pay) {
@@ -92,45 +93,12 @@ Deno.serve(async (req) => {
     return json({ success: true, alreadyProcessed: true });
   }
 
-  const p = pay as {
-    user_id: string;
-    plan_key: string;
-    cycle: string;
-    coupon_code: string | null;
-    meta: Record<string, unknown> | null;
-  };
+  // The conditional update above returned a row, so this call owns the grant.
+  // grantFromPayment honours the renewal date checkout stamped on the payment —
+  // a prorated same-cycle upgrade keeps its existing date instead of getting a
+  // fresh term it did not pay for.
+  const p = pay as PaidPayment;
+  const { periodEnd } = await grantFromPayment(sb, p, internalId);
 
-  const end = new Date();
-  if (p.cycle === "yearly") end.setFullYear(end.getFullYear() + 1);
-  else end.setMonth(end.getMonth() + 1);
-
-  await sb.from("user_subscriptions").upsert({
-    user_id: p.user_id,
-    plan_key: p.plan_key,
-    cycle: p.cycle,
-    status: "active",
-    source: "checkout",
-    current_period_end: end.toISOString(),
-    coupon_code: p.coupon_code,
-    gateway_vendor: "razorpay",
-    updated_at: new Date().toISOString(),
-  });
-
-  // Redeem coupon (best-effort) if one was applied at checkout.
-  const couponId = p.meta?.coupon_id ? String(p.meta.coupon_id) : null;
-  if (couponId) {
-    await sb.from("coupon_redemptions").insert({
-      coupon_id: couponId,
-      user_id: p.user_id,
-      plan_key: p.plan_key,
-      payment_id: internalId,
-    });
-    const { data: cu } = await sb.from("billing_coupons").select("uses").eq("id", couponId).maybeSingle();
-    await sb
-      .from("billing_coupons")
-      .update({ uses: Number((cu as { uses?: number } | null)?.uses ?? 0) + 1 })
-      .eq("id", couponId);
-  }
-
-  return json({ success: true, planKey: p.plan_key, cycle: p.cycle });
+  return json({ success: true, planKey: p.plan_key, cycle: p.cycle, periodEnd });
 });
