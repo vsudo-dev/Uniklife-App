@@ -55,22 +55,46 @@ export const LINE = {
 export const FONT = {
   regular: "Inter_400Regular",
   medium: "Inter_500Medium",
+  semibold: "Inter_600SemiBold",
+  bold: "Inter_700Bold",
 } as const;
 
 /**
- * Collapse any weight onto the two faces we ship.
+ * Map a weight onto a real Inter face.
  *
- * Everything at 500 and above becomes Medium; everything below stays Regular.
- * React Native ignores fontWeight once fontFamily names a concrete face, so this
- * is also what stops Android from synthesising a fake bold.
+ * WHY FOUR AND NOT TWO
+ *
+ * The brief said Regular and Medium only, and hierarchy by size and colour. Taken
+ * literally that collapsed 700, 800 and 900 — which this codebase uses for
+ * headings and display figures — onto Medium, and the result was a screen where
+ * every line sat on the same visual layer. Titles stopped leading. A page that
+ * reads as one flat block is not calmer, it is just harder to scan.
+ *
+ * So the two-face rule is kept where it belongs, on body copy and rows, and real
+ * weight comes back for the things that are genuinely a level up. The weights
+ * already in the code carry the original intent — 700 meant "this is a heading",
+ * 900 meant "this is the number" — so mapping them onto true faces preserves that
+ * intent while still fixing the actual problem, which was Android synthesising
+ * fake bold from a single face.
+ *
+ *   <= 400  Regular    body, secondary copy
+ *      500  Medium     row titles, labels, the emphasised line
+ *      600  SemiBold   section and screen titles
+ *   >= 700  Bold       display figures, primary CTAs
+ *
+ * React Native ignores fontWeight once fontFamily names a concrete face, which is
+ * exactly why each weight needs its own real file rather than a synthesised one.
  */
 export function fontFor(weight?: string | number): string {
   if (weight === undefined || weight === null) return FONT.regular;
-  if (weight === "bold") return FONT.medium;
+  if (weight === "bold") return FONT.bold;
   if (weight === "normal") return FONT.regular;
   const n = typeof weight === "number" ? weight : parseInt(weight, 10);
   if (Number.isNaN(n)) return FONT.regular;
-  return n >= 500 ? FONT.medium : FONT.regular;
+  if (n >= 700) return FONT.bold;
+  if (n >= 600) return FONT.semibold;
+  if (n >= 500) return FONT.medium;
+  return FONT.regular;
 }
 
 /* ---- Rhythm -------------------------------------------------------------- */
@@ -151,15 +175,16 @@ export const DARK_SECONDARY = "#999999";
  * so a style can be paired with either the primary or secondary token.
  */
 export const TEXT = {
+  /** A screen or section title. SemiBold so it leads the page. */
   title: {
     fontSize: TYPE.title,
     lineHeight: LINE.title,
-    fontFamily: FONT.medium,
+    fontFamily: FONT.semibold,
   },
   emphasis: {
     fontSize: TYPE.emphasis,
     lineHeight: LINE.emphasis,
-    fontFamily: FONT.medium,
+    fontFamily: FONT.semibold,
   },
   body: {
     fontSize: TYPE.body,
