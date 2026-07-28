@@ -69,7 +69,6 @@ const TYPES: { id: CreateType; label: string; icon: LucideIcon; cls: string }[] 
   { id: "requirement", label: "Requirement", icon: ClipboardList, cls: "text-market" },
   { id: "achievement", label: "Achievement", icon: Trophy, cls: "text-gold" },
   { id: "poll", label: "Poll", icon: Vote, cls: "text-analytics" },
-  { id: "event", label: "Event", icon: CalendarPlus, cls: "text-events" },
   { id: "product", label: "Product", icon: Package, cls: "text-market" },
   { id: "community", label: "Community", icon: UsersRound, cls: "text-community" },
 ];

@@ -1,6 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+
+import { useEffect, useMemo, useState } from "react";
 import {
   Building2,
   CalendarDays,
@@ -16,7 +18,7 @@ import {
 import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { EventCard } from "@/components/events/event-card";
-import { openComposer, useStore } from "@/lib/store";
+import { openCreateSheet, useStore } from "@/lib/store";
 import type { EventItem } from "@/lib/mock";
 import { cn } from "@/lib/utils";
 
@@ -50,7 +52,25 @@ function eventTime(e: EventItem): number {
  * Events — Framer/Figma product layout (matches Directory / Marketplace).
  * Events teal accent; equal-height grids; clean search + filters.
  */
+/**
+ * Opens the host sheet when the page is opened with ?create=1.
+ *
+ * The composer no longer has an Event chip that builds an event inline — it sends people
+ * here — so this link has to actually land on the sheet, or that route looks broken.
+ */
+function useCreateParam() {
+  const params = useSearchParams();
+  const wants = params.get("create") === "1";
+  useEffect(() => {
+    if (wants) openCreateSheet("event");
+    // Deliberately keyed on the flag alone: re-firing every render would trap the user
+    // inside a sheet they cannot dismiss.
+  }, [wants]);
+}
+
 export function EventsScreen() {
+  // Lands the composer's Event chip on the host sheet.
+  useCreateParam();
   const events = useStore((s) => s.events);
   const registered = useStore((s) => s.registered);
   const live = useStore((s) => s.live);
@@ -142,7 +162,7 @@ export function EventsScreen() {
 
         <button
           type="button"
-          onClick={() => openComposer("event")}
+          onClick={() => openCreateSheet("event")}
           className={cn(btn("events", "sm"), "w-full shrink-0 sm:w-auto")}
         >
           <CalendarPlus className="size-3.5" />
@@ -321,7 +341,7 @@ export function EventsScreen() {
             }
             action={
               events.length === 0 ? (
-                <button type="button" className={btn("events", "sm")} onClick={() => openComposer("event")}>
+                <button type="button" className={btn("events", "sm")} onClick={() => openCreateSheet("event")}>
                   <CalendarPlus className="size-3.5" />
                   Host an event
                 </button>
@@ -357,7 +377,7 @@ export function EventsScreen() {
           </div>
           <button
             type="button"
-            onClick={() => openComposer("event")}
+            onClick={() => openCreateSheet("event")}
             className={cn(btn("events", "sm"), "w-full shrink-0 sm:w-auto")}
           >
             <CalendarPlus className="size-3.5" />

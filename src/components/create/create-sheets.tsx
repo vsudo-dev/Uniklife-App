@@ -27,7 +27,16 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, ImagePlus, Loader2, Package, ClipboardList, UsersRound, X } from "lucide-react";
+import {
+  Building2,
+  CalendarPlus,
+  ClipboardList,
+  ImagePlus,
+  Loader2,
+  Package,
+  UsersRound,
+  X,
+} from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { btn } from "@/components/ui/button";
 import { closeCreateSheet, submitCreate, toast, useStore } from "@/lib/store";
@@ -631,6 +640,169 @@ function CommunitySheet() {
   );
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Event                                                               */
+/* ------------------------------------------------------------------ */
+
+const EVENT_CATEGORIES = ["Meetup", "Webinar", "Conference", "Expo", "Networking", "Workshop"];
+
+/**
+ * Hosting an event.
+ *
+ * Reachable from the events page, and from the composer's Event chip — which navigates
+ * here rather than rendering a second event form inside "Create a post". An event owns a
+ * date, a time, a mode, a venue and a price; none of that belongs in a status box, and
+ * two forms writing the same table drift apart within a release.
+ */
+function EventSheet() {
+  const authUserId = useStore((st) => st.authUser?.id ?? null);
+  const [title, setTitle] = useState("");
+  const [about, setAbout] = useState("");
+  const [category, setCategory] = useState(EVENT_CATEGORIES[0]);
+  const [mode, setMode] = useState<"Online" | "In-person">("In-person");
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
+  const [venue, setVenue] = useState("");
+  const [city, setCity] = useState("");
+  const [price, setPrice] = useState("");
+  const [pics, setPics] = useState<Pic[]>([]);
+  const [saving, setSaving] = useState(false);
+
+  const canHost = title.trim().length > 0 && date.trim().length > 0;
+
+  async function submit() {
+    if (!canHost) return;
+    setSaving(true);
+    try {
+      const media = await toMedia(pics, authUserId);
+      await submitCreate({
+        type: "event",
+        title: title.trim(),
+        text: about.trim(),
+        category,
+        mode,
+        date,
+        time,
+        venue: venue.trim(),
+        city: city.trim(),
+        price: price.trim(),
+        media,
+        visibility: "public",
+      });
+      toast("Event published", "success");
+      closeCreateSheet();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <label className="block">
+        <span className="mb-1.5 block text-xs font-semibold text-ink-2">Event name</span>
+        <input
+          className="input"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="Kochi Exporters Meetup"
+          autoFocus
+        />
+      </label>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-semibold text-ink-2">Date</span>
+          <input type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} />
+        </label>
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-semibold text-ink-2">Start time</span>
+          <input type="time" className="input" value={time} onChange={(e) => setTime(e.target.value)} />
+        </label>
+      </div>
+
+      <div>
+        <span className="mb-1.5 block text-xs font-semibold text-ink-2">How is it held?</span>
+        <div className="flex gap-2">
+          {(["In-person", "Online"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setMode(m)}
+              className={cn(
+                "rounded-full px-3 py-1.5 text-xs font-semibold transition",
+                mode === m ? "bg-ink text-bg" : "bg-card-2 text-ink-2 hover:text-ink",
+              )}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-semibold text-ink-2">
+            {mode === "Online" ? "Joining link" : "Venue"}
+          </span>
+          <input
+            className="input"
+            value={venue}
+            onChange={(e) => setVenue(e.target.value)}
+            placeholder={mode === "Online" ? "https://meet…" : "Bolgatty Palace"}
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-semibold text-ink-2">City</span>
+          <input className="input" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Kochi" />
+        </label>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-semibold text-ink-2">Category</span>
+          <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
+            {EVENT_CATEGORIES.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-semibold text-ink-2">Ticket price</span>
+          <input className="input" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Free" />
+        </label>
+      </div>
+
+      <label className="block">
+        <span className="mb-1.5 block text-xs font-semibold text-ink-2">About</span>
+        <textarea
+          className="input min-h-24 resize-y"
+          value={about}
+          onChange={(e) => setAbout(e.target.value)}
+          placeholder="Who it is for and what happens."
+        />
+      </label>
+
+      <ImageRow pics={pics} setPics={setPics} max={1} label="Cover image" />
+
+      <div className="flex justify-end gap-2 border-t border-line pt-3">
+        <button type="button" className={btn("soft", "md")} onClick={closeCreateSheet} disabled={saving}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className={btn("primary", "md", "disabled:opacity-40")}
+          disabled={!canHost || saving}
+          onClick={() => void submit()}
+        >
+          {saving ? <Loader2 className="size-4 animate-spin" /> : <CalendarPlus className="size-4" />}
+          Publish event
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* Host                                                                */
 /* ------------------------------------------------------------------ */
@@ -648,6 +820,10 @@ const SHEET_META = {
     title: "Create a community",
     sub: "A space for your industry, city or trade",
   },
+  event: {
+    title: "Host an event",
+    sub: "Meetups, webinars and expos — listed on the events page",
+  },
 } as const;
 
 export function CreateSheets() {
@@ -659,6 +835,7 @@ export function CreateSheets() {
       {kind === "requirement" && <RequirementSheet />}
       {kind === "product" && <ProductSheet />}
       {kind === "community" && <CommunitySheet />}
+      {kind === "event" && <EventSheet />}
     </Modal>
   );
 }

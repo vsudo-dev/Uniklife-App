@@ -410,7 +410,7 @@ export type AppState = {
    * inside the generic composer, someone picking "Product" still saw a status box, an
    * audience picker and a GIF button that had nothing to do with listing a product.
    */
-  createSheet: { kind: null | "requirement" | "product" | "community"; communityId?: string };
+  createSheet: { kind: null | "requirement" | "product" | "community" | "event"; communityId?: string };
   paletteOpen: boolean;
   createMenu: boolean;
   /** Fullscreen media lightbox. `postId` attaches feed post sidebar (FB/LinkedIn style). */
@@ -1415,7 +1415,7 @@ export function votePoll(postId: string, optionIndex: number) {
  * dialog nobody can dismiss, and there is no case where both belong on screen.
  */
 export function openCreateSheet(
-  kind: "requirement" | "product" | "community",
+  kind: "requirement" | "product" | "community" | "event",
   opts?: { communityId?: string },
 ) {
   haptic("selection");
