@@ -107,7 +107,10 @@ export async function fetchFeedPosts(limit = 40): Promise<FeedPost[]> {
        media:post_media(id, kind, url, label, position)`,
     )
     .is("deleted_at", null)
-    .eq("visibility", "public")
+    // No visibility filter here on purpose: RLS already decides what this viewer may
+    // see, and it now understands all four audiences. Filtering to public on top of it
+    // means a post shared with your connections, your followers or a community you are
+    // in never reaches your feed — the author publishes it and nobody else ever sees it.
     .order("created_at", { ascending: false })
     .limit(limit);
 
@@ -121,7 +124,7 @@ export async function fetchFeedPosts(limit = 40): Promise<FeedPost[]> {
          business:businesses!posts_business_id_fkey(id, name, slug, logo_url, verified)`,
       )
       .is("deleted_at", null)
-      .eq("visibility", "public")
+      // Same as above — RLS is the audience filter.
       .order("created_at", { ascending: false })
       .limit(limit);
 
