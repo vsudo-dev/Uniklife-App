@@ -7,22 +7,23 @@
  * genuinely behind the header and visible through it, which is what makes X's
  * chrome read as glass rather than as a bar.
  *
- * BLUR
+ * MATERIAL
  *
- * expo-blur where it is real. On iOS a system material actually samples what is
- * behind it. On Android the same component is a much cheaper approximation, so the
- * tint carries more of the work there and the blur intensity is lower — matching
- * iOS's number would cost frames for an effect the platform cannot deliver.
+ * Delegated to SystemGlass, which picks the best available per platform — Apple's
+ * Liquid Glass on iOS 26+, a real backdrop blur elsewhere. Deliberately not
+ * hand-rolled here: the old top bar stacked an opaque base under a BlurView and
+ * ended up an opaque toolbar with a decorative blur on top, and duplicating that
+ * logic per header is how that mistake gets made twice.
  *
  * At rest the header is barely tinted, so a feed at the top looks continuous. It
  * firms up over the first 120px, at which point content is passing behind it and
- * separation is what the eye wants. Same ramp as the status-bar scrim, so the top
- * of the screen resolves as one movement rather than two things fading at
+ * separation is what the eye wants — close to the status-bar overlay's own ramp, so
+ * the top of the screen resolves as one movement rather than two things fading at
  * different speeds.
  */
 import type { ReactNode } from "react";
-import { Platform, StyleSheet, View, type ViewStyle } from "react-native";
-import { BlurView } from "expo-blur";
+import { StyleSheet, View, type ViewStyle } from "react-native";
+import { SystemGlass } from "@/components/system/system-glass";
 import Animated, {
   Extrapolation,
   interpolate,
@@ -46,14 +47,12 @@ export function FloatingHeader({
   hairline?: boolean;
 }) {
   const insets = useSafeAreaInsets();
-  const { isDark, colors } = useTheme();
+  const { isDark } = useTheme();
   const { scrollY } = useSystemUI();
 
   const tint = useAnimatedStyle(() => ({
     opacity: interpolate(scrollY.value, [0, RAMP], [0, 1], Extrapolation.CLAMP),
   }));
-
-  const ios = Platform.OS === "ios";
 
   return (
     <Animated.View
@@ -66,28 +65,9 @@ export function FloatingHeader({
         style,
       ]}
     >
-      {/* Fills in as content arrives behind it. */}
+      {/* One material, not a stack. See system-glass for why that matters. */}
       <Animated.View style={[StyleSheet.absoluteFill, tint]}>
-        <BlurView
-          intensity={ios ? 60 : 24}
-          tint={isDark ? "systemChromeMaterialDark" : "systemChromeMaterialLight"}
-          style={StyleSheet.absoluteFill}
-        />
-        <View
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              // Android's blur is an approximation, so the tint does more there.
-              backgroundColor: isDark
-                ? ios
-                  ? "rgba(0,0,0,0.35)"
-                  : "rgba(0,0,0,0.72)"
-                : ios
-                  ? "rgba(255,255,255,0.55)"
-                  : "rgba(255,255,255,0.86)",
-            },
-          ]}
-        />
+        <SystemGlass style={StyleSheet.absoluteFill as never} strength={0.85} />
         {hairline ? (
           <View
             style={[

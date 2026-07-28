@@ -1,27 +1,31 @@
 /**
- * The only thing that sits over the status bar.
+ * SystemGlassOverlay — the only thing that sits over the status bar.
  *
- * Replaces GlassStatusCap, which was a blurred slab at 45–55% fill with a hard
- * bottom edge — a white container above the feed. This is a gradient that reaches
- * full transparency, so there is no edge to notice; its entire job is keeping the
- * clock legible when a photo scrolls underneath.
+ * Two things it must not be, both of which it previously was in some form:
  *
- * HEIGHT
+ *   a blurred slab   GlassStatusCap: rgba(255,255,255,0.55) plus a blur, sized to
+ *                    insets.top with a hard bottom edge. A white container.
+ *   a white gradient The first replacement: rgba(255,255,255,0.72) fading out over
+ *                    insets.top + 24. Softer, still plainly a white wash.
  *
- * Safe-area top plus a short fade. The inset covers the bar itself; the fade is
- * what makes it invisible — a gradient that stops exactly at the inset would
- * still show a line where it ends.
+ * Neither is glass. Glass is a material you see THROUGH; both of those were paint
+ * you see. So this is the real material — Apple's Liquid Glass on iOS 26+, a
+ * genuine backdrop blur elsewhere — over the status-bar inset plus 16dp, and a
+ * gradient does nothing but mask the material's own bottom edge so there is no
+ * line where it stops.
  *
- * OPACITY
+ * STRENGTH
  *
- * Nearly nothing at the top of a screen, where the surface behind is the app's own
- * background and the icons are already legible. It comes up over the first 120px
- * of scrolling, by which point arbitrary content — someone's photo, a dark video
- * thumbnail — is passing under the bar. Interpolated on the UI thread from the
- * shared scroll value, so this costs no React renders while scrolling.
+ * Near zero at the top of a screen: the surface behind is the app's own background
+ * and the icons are already legible, so there is nothing to correct. It comes up
+ * across the first 100px, by which point arbitrary content — a dark video still, a
+ * bright sky — is passing under the clock. Even at full strength it tops out around
+ * a quarter tint, so white content stays white and the overlay effectively
+ * disappears against it, exactly as it should.
  *
- * pointerEvents none, always: this is decoration over the top of the screen, and a
- * transparent view that eats taps at the top of a feed would be maddening.
+ * Interpolated on the UI thread from the shared scroll value, so scrolling costs no
+ * React renders. pointerEvents none always — decoration must never eat a tap at the
+ * top of a feed.
  */
 import { StyleSheet } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -31,57 +35,55 @@ import Animated, {
   useAnimatedStyle,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SystemGlass } from "@/components/system/system-glass";
 import { useTheme } from "@/providers/theme-provider";
 import { useSystemUI } from "@/providers/system-ui-provider";
 
-/** Extra fade below the inset. Enough to hide the gradient's own end. */
-const FADE = 24;
+/** Fade below the inset. Enough to hide the material's edge, per the 12–20dp brief. */
+const FADE = 16;
 
-/** How far the user scrolls before the scrim reaches full strength. */
-const RAMP = 120;
+/** Scroll distance over which the material reaches full strength. */
+const RAMP = 100;
 
-/** Resting opacity — present, but not something you would notice. */
-const AT_REST = 0.35;
+/** Barely there at rest — the icons do not need help over the app's own background. */
+const AT_REST = 0.12;
 
-export function StatusBarOverlay() {
+export function SystemGlassOverlay() {
   const insets = useSafeAreaInsets();
   const { isDark } = useTheme();
   const { scrollY } = useSystemUI();
 
   const style = useAnimatedStyle(() => ({
-    opacity: interpolate(
-      scrollY.value,
-      [0, RAMP],
-      [AT_REST, 1],
-      Extrapolation.CLAMP,
-    ),
+    opacity: interpolate(scrollY.value, [0, RAMP], [AT_REST, 1], Extrapolation.CLAMP),
   }));
 
-  // Landscape on a device with no top inset has nothing to protect.
+  // No top inset (landscape on some devices) means nothing to protect.
   if (insets.top <= 0) return null;
 
   /**
-   * Soft black or soft white, never fully opaque at the top.
+   * The mask, not the effect.
    *
-   * 0.55 rather than 1 at the top edge because even directly behind the clock the
-   * content should remain visible — that is what makes it read as content passing
-   * under glass rather than as a bar sitting on top of it.
+   * Opaque at the top so the material shows through fully, transparent at the
+   * bottom so it ends without a line. The colours are irrelevant — this gradient
+   * is used purely as a fade, which is why it goes from full to zero alpha of the
+   * same colour rather than from white to clear.
    */
-  const colors = isDark
-    ? (["rgba(0,0,0,0.55)", "rgba(0,0,0,0.28)", "rgba(0,0,0,0)"] as const)
-    : (["rgba(255,255,255,0.72)", "rgba(255,255,255,0.36)", "rgba(255,255,255,0)"] as const);
+  const mask = isDark
+    ? (["rgba(0,0,0,0.9)", "rgba(0,0,0,0.35)", "rgba(0,0,0,0)"] as const)
+    : (["rgba(255,255,255,0.9)", "rgba(255,255,255,0.35)", "rgba(255,255,255,0)"] as const);
 
   return (
     <Animated.View
       pointerEvents="none"
       style={[styles.wrap, { height: insets.top + FADE }, style]}
     >
+      <SystemGlass style={StyleSheet.absoluteFill as never} strength={0.7} />
+      {/* Softens the bottom edge only. */}
       <LinearGradient
-        colors={colors}
-        // Weighted towards the top so the fade happens across the lower half —
-        // an even gradient still reads as a band.
-        locations={[0, 0.6, 1]}
-        style={StyleSheet.absoluteFill}
+        colors={mask}
+        locations={[0, 0.65, 1]}
+        style={[StyleSheet.absoluteFill, styles.mask]}
+        pointerEvents="none"
       />
     </Animated.View>
   );
@@ -93,8 +95,13 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    // Above every screen header (40) and the old cap (30), because the status bar
-    // is the last thing that should ever be covered.
+    // Above every header (40), because the status bar is the last thing that
+    // should ever be covered.
     zIndex: 60,
+  },
+  mask: {
+    // Very low: this is a fade, not a tint. Any higher and it becomes the wash it
+    // is meant to replace.
+    opacity: 0.22,
   },
 });
