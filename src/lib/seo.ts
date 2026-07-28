@@ -35,6 +35,13 @@ export type SeoSettings = {
   sitemapBusinesses: boolean;
   /** Member profile pages. After a large import these outnumber everything else. */
   sitemapProfiles: boolean;
+  /**
+   * IndexNow ownership key.
+   *
+   * Not a secret — it proves control of the domain and is served publicly at
+   * /indexnow-key.txt, which is exactly how the protocol verifies a submission.
+   */
+  indexNowKey: string;
   sitemapProducts: boolean;
   sitemapPosts: boolean;
   sitemapCommunities: boolean;
@@ -88,6 +95,7 @@ export function defaultSeoSettings(): SeoSettings {
     robotsDisallow: "/admin\n/messages\n/settings\n/notifications\n/workspace\n/analytics\n/login\n/signup\n/otp\n/forgot",
     sitemapBusinesses: true,
     sitemapProfiles: true,
+    indexNowKey: "",
     sitemapProducts: true,
     sitemapPosts: true,
     sitemapCommunities: true,
@@ -168,6 +176,7 @@ export function mergeSeoSettings(raw: unknown): SeoSettings {
     robotsDisallow: str("robotsDisallow", base.robotsDisallow),
     sitemapBusinesses: bool("sitemapBusinesses", base.sitemapBusinesses),
     sitemapProfiles: bool("sitemapProfiles", base.sitemapProfiles),
+    indexNowKey: str("indexNowKey", base.indexNowKey),
     sitemapProducts: bool("sitemapProducts", base.sitemapProducts),
     sitemapPosts: bool("sitemapPosts", base.sitemapPosts),
     sitemapCommunities: bool("sitemapCommunities", base.sitemapCommunities),
