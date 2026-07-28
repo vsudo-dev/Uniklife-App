@@ -351,7 +351,7 @@ export function PricingScreen() {
         <div className="space-y-2">
           {[
             { q: "Is Unikbiz free to use?", a: "Yes — you never pay to use the platform. Paid plans unlock AI, automation, CRM and marketplace growth features." },
-            { q: "Can I change plans later?", a: "Anytime. Upgrades apply instantly; downgrades take effect at the end of your billing cycle. Unused AI credits roll over on paid plans." },
+            { q: "Can I change plans later?", a: "Anytime. Upgrading applies instantly and you only pay the difference for the days left in your current term — your renewal date stays the same. Downgrades take effect at the end of your billing cycle. Unused AI credits roll over on paid plans." },
             { q: "Do you support UPI and GST invoices?", a: "Yes. Pay via UPI, cards, net banking or wallets. Every payment generates a GST-compliant invoice in Billing." },
             { q: "What happens to my data if I downgrade?", a: "Nothing is deleted. Features above your plan are paused until you upgrade again." },
           ].map((f) => (
