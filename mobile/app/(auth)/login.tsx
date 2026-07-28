@@ -12,6 +12,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { Link, router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
+import { StatusBar } from "expo-status-bar";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sheet } from "@/lib/sheet";
@@ -35,6 +36,15 @@ import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
 import { useTheme } from "@/providers/theme-provider";
+
+/**
+ * The first colour of the hero gradient.
+ *
+ * The status band has to be this exact value, not the gradient's end colour — a few
+ * shades out and there is a visible seam directly under the clock, which is the first
+ * thing anyone sees on the screen.
+ */
+const HERO_TOP = "#08152B";
 
 const REMEMBER_KEY = "ub-login-email";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -252,6 +262,9 @@ export default function Login() {
       style={[styles.page, { backgroundColor: colors.bg }]}
       behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
     >
+      {/* This screen is dark in BOTH themes, so the icons cannot follow the colour
+          scheme — they are always light here. */}
+      <StatusBar style="light" />
       <LinearGradient
         colors={["#07111F", colors.bg, colors.bg]}
         locations={[0, 0.43, 1]}
@@ -502,7 +515,7 @@ export default function Login() {
       </ScrollView>
 
       {/*
-        Status bar backdrop.
+        Status bar backdrop, in the hero's own opening colour.
 
         The hero lives inside the ScrollView, so as soon as the page scrolls its brand
         row slides up under the transparent status bar and collides with the clock and
@@ -512,7 +525,7 @@ export default function Login() {
       */}
       <View
         pointerEvents="none"
-        style={[styles.statusScrim, { height: insets.top, backgroundColor: "#07111F" }]}
+        style={[styles.statusScrim, { height: insets.top, backgroundColor: HERO_TOP }]}
       />
 
       {busy ? (

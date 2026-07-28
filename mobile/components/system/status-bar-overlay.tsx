@@ -31,6 +31,7 @@ import Animated, {
   interpolate,
   useAnimatedStyle,
 } from "react-native-reanimated";
+import { usePathname } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SystemGlass } from "@/components/system/system-glass";
 import { useSystemUI } from "@/providers/system-ui-provider";
@@ -47,7 +48,18 @@ const RAMP = 110;
  */
 const AT_REST = 0.45;
 
+/**
+ * Screens that paint their own status bar area.
+ *
+ * The glass band is right on a normal screen — it keeps the clock legible over
+ * scrolling white content. Over the sign-in hero it is wrong: that screen is a
+ * full-bleed navy photo wall, and a frosted grey strip across the top of it reads as a
+ * seam rather than a surface. Those screens own those pixels instead.
+ */
+const OWN_STATUS_BAR = ["/login", "/signup", "/forgot-password"];
+
 export function StatusBarOverlay() {
+  const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const { scrollY } = useSystemUI();
 
@@ -57,6 +69,8 @@ export function StatusBarOverlay() {
 
   // No inset (landscape on some devices) means nothing to cover.
   if (insets.top <= 0) return null;
+  // Let a screen that dresses its own status bar do so, undisturbed.
+  if (OWN_STATUS_BAR.some((route) => pathname.startsWith(route))) return null;
 
   return (
     <Animated.View
