@@ -18,6 +18,7 @@ import { btn } from "@/components/ui/button";
 import { toast } from "@/lib/store";
 import { signIn } from "@/lib/supabase/auth";
 import {
+  DEFAULT_AUTH_CONFIG,
   loadPlatformAuthConfig,
   sendEmailOtp,
   sendPhoneOtp,
@@ -89,13 +90,40 @@ export function LoginCard() {
   const [touched, setTouched] = useState(false);
 
   useEffect(() => {
-    void loadPlatformAuthConfig().then((c) => {
+    /**
+     * Load the enabled sign-in methods — and never let this strand the page.
+     *
+     * The method tabs render on `config`, and until it arrives the card shows
+     * three grey placeholder blocks. That was a plain .then() with no .catch()
+     * and no deadline, so anything that stopped the promise from settling left
+     * those blocks on screen permanently, with no email field, no error, and no
+     * way to sign in.
+     *
+     * That is not hypothetical: while the Auth service was down, supabase-js
+     * could not resolve a session to attach to the request, and the config query
+     * never came back. The outage was Supabase's; the dead-end screen was ours.
+     *
+     * Now a rejection or a slow network both fall back to DEFAULT_AUTH_CONFIG,
+     * which offers every method. Showing a method that turns out to be disabled
+     * costs the user one clear error; showing none costs them the product.
+     */
+    let done = false;
+    const settle = (c: PlatformAuthConfig) => {
+      if (done) return;
+      done = true;
       setConfig(c);
       if (!c.emailPassword && c.emailOtp) setMode("email-otp");
       else if (!c.emailPassword && (c.phoneOtp || c.whatsappOtp)) setMode("phone-otp");
       if (!c.phoneOtp && c.whatsappOtp) setPhoneChannel("whatsapp");
       else if (c.phoneOtp) setPhoneChannel("sms");
-    });
+    };
+
+    // 6s is well past a normal round trip and well short of giving up on the app.
+    const deadline = window.setTimeout(() => settle({ ...DEFAULT_AUTH_CONFIG }), 6000);
+    void loadPlatformAuthConfig()
+      .then(settle)
+      .catch(() => settle({ ...DEFAULT_AUTH_CONFIG }))
+      .finally(() => window.clearTimeout(deadline));
     try {
       const saved = localStorage.getItem(REMEMBER_KEY);
       if (saved) {

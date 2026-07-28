@@ -40,7 +40,15 @@ export type UserPasskey = {
   lastUsedAt: string | null;
 };
 
-const DEFAULT_CONFIG: PlatformAuthConfig = {
+/**
+ * What sign-in offers when the stored config cannot be read.
+ *
+ * Exported so the login screen can fall back to it rather than waiting forever.
+ * Every method is enabled here on purpose: the failure mode of showing a method
+ * that turns out to be disabled is a clear error message, while the failure mode
+ * of showing none is a page nobody can sign in from.
+ */
+export const DEFAULT_AUTH_CONFIG: PlatformAuthConfig = {
   id: "",
   emailPassword: true,
   emailOtp: true,
@@ -80,13 +88,13 @@ function mapConfig(r: Record<string, unknown>): PlatformAuthConfig {
 }
 
 export async function loadPlatformAuthConfig(): Promise<PlatformAuthConfig> {
-  if (!supabase) return { ...DEFAULT_CONFIG };
+  if (!supabase) return { ...DEFAULT_AUTH_CONFIG };
   const { data, error } = await supabase
     .from("platform_auth_config")
     .select("*")
     .eq("scope", "global")
     .maybeSingle();
-  if (error || !data) return { ...DEFAULT_CONFIG };
+  if (error || !data) return { ...DEFAULT_AUTH_CONFIG };
   return mapConfig(data as Record<string, unknown>);
 }
 
