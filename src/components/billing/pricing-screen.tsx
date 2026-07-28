@@ -61,6 +61,19 @@ export function PricingScreen() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /**
+   * The cycle actually being shown.
+   *
+   * The stored preference when it is on offer, otherwise the first cycle that is.
+   * Derived rather than read straight from the store because billingCycle is
+   * persisted and rehydrates independently of the correction above — whichever
+   * ran second used to win, which is how the page ended up pricing every card at
+   * "—" and offering to switch to the cycle it was already on.
+   */
+  const activeCycle: BillingCycle = cycleOptions.includes(cycle)
+    ? cycle
+    : (cycleOptions[0] ?? "yearly");
   const authUser = useStore((s) => s.authUser);
   const [catalog, setCatalog] = useState<Plan[]>(PLANS);
   // Admin Monetization → subscription_plans is the live catalogue (no store price overlay).
@@ -127,13 +140,15 @@ export function PricingScreen() {
       return;
     }
     if (authUser?.id) {
-      const { error } = await persistPlanChange({ planKey: id, cycle });
+      // The cycle on screen, not a stale stored one — otherwise someone looking at
+      // yearly prices could be charged for a monthly term.
+      const { error } = await persistPlanChange({ planKey: id, cycle: activeCycle });
       if (error) {
         toast(error, "danger");
         return;
       }
     }
-    setPlan(id, cycle);
+    setPlan(id, activeCycle);
   }
 
   return (
@@ -160,11 +175,11 @@ export function PricingScreen() {
                 onClick={() => setBillingCycle(c)}
                 className={cn(
                   "rounded-full px-4 py-1.5 text-[13px] font-semibold capitalize transition",
-                  cycle === c ? "bg-ink text-bg" : "text-ink-2 hover:text-ink",
+                  activeCycle === c ? "bg-ink text-bg" : "text-ink-2 hover:text-ink",
                 )}
               >
                 {c}
-                {c === "yearly" && <span className={cn("ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold", cycle === "yearly" ? "bg-bg/25 text-bg" : "bg-success/10 text-success")}>Save 20%</span>}
+                {c === "yearly" && <span className={cn("ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold", activeCycle === "yearly" ? "bg-bg/25 text-bg" : "bg-success/10 text-success")}>Save 20%</span>}
               </button>
             ))}
           </div>
@@ -178,8 +193,8 @@ export function PricingScreen() {
       {/* Plan cards */}
       <div className="grid gap-4 sm:grid-cols-3 mx-auto max-w-4xl">
         {plans.map((plan) => {
-          const price = priceFor(plan, cycle);
-          const offered = cycleAvailable(plan, cycle);
+          const price = priceFor(plan, activeCycle);
+          const offered = cycleAvailable(plan, activeCycle);
           const isCurrent = plan.id === current;
           const label = isCurrent ? "Current plan" : plan.monthly === null ? "Contact sales" : planRank(plan.id) > planRank(current) ? "Upgrade" : "Downgrade";
           return (
@@ -209,7 +224,7 @@ export function PricingScreen() {
                   <>
                     <p className="text-2xl font-extrabold tracking-tight text-ink-3">—</p>
                     <p className="text-[11px] text-ink-3">
-                      {cycle === "monthly" ? "Annual billing only" : "Monthly billing only"}
+                      {activeCycle === "monthly" ? "Annual billing only" : "Monthly billing only"}
                     </p>
                   </>
                 ) : price.amount === null ? (
@@ -230,7 +245,7 @@ export function PricingScreen() {
                 disabled={isCurrent || !offered}
                 className={btn(isCurrent ? "soft" : plan.popular ? "primary" : "outline", "sm", "w-full disabled:opacity-70")}
               >
-                {!offered ? (cycle === "monthly" ? "Switch to yearly" : "Switch to monthly") : label}
+                {!offered ? (activeCycle === "monthly" ? "Switch to yearly" : "Switch to monthly") : label}
               </button>
 
               <div className="mt-4 space-y-2 border-t border-line pt-4">
@@ -358,7 +373,7 @@ export function PricingScreen() {
 
         {showRec && (() => {
           const plan = plans.find((p) => p.id === rec.planId) ?? plans[0];
-          const price = priceFor(plan, cycle);
+          const price = priceFor(plan, activeCycle);
           const isUpgrade = planRank(plan.id) > planRank(current);
           return (
             <div className="mt-3 w-full max-w-md rounded-2xl border border-ai/30 bg-card p-4 text-left shadow-sm">
@@ -396,7 +411,7 @@ export function PricingScreen() {
         })()}
       </div>
 
-      <CheckoutModal open={checkout !== null} onClose={() => setCheckout(null)} planId={checkout} cycle={cycle} />
+      <CheckoutModal open={checkout !== null} onClose={() => setCheckout(null)} planId={checkout} cycle={activeCycle} />
     </div>
   );
 }
