@@ -85,14 +85,29 @@ begin
   end if;
 
   /* --------------------------- the business ----------------------------- */
-  -- Matched on (owner, name) so re-importing updates the same business instead of
-  -- creating a second one with a "-2" slug.
-  select id into v_biz_id
-    from public.businesses
-   where owner_id = p_user_id
-     and lower(btrim(name)) = lower(btrim(v_biz_name))
-     and deleted_at is null
-   limit 1;
+  -- Which business this row refers to.
+  --
+  -- Matching on the NAME was wrong: re-importing a sheet with a corrected business
+  -- name created a second business rather than renaming the first, which is precisely
+  -- what re-importing a corrected sheet is for. So identity comes from the profile's
+  -- active business, falling back to a name match (for a business the user made
+  -- themselves before the import), and only then creating one.
+  select b.id into v_biz_id
+    from public.profiles p
+    join public.businesses b
+      on b.id = p.active_business_id
+     and b.owner_id = p_user_id
+     and b.deleted_at is null
+   where p.id = p_user_id;
+
+  if v_biz_id is null then
+    select id into v_biz_id
+      from public.businesses
+     where owner_id = p_user_id
+       and lower(btrim(name)) = lower(btrim(v_biz_name))
+       and deleted_at is null
+     limit 1;
+  end if;
 
   if v_biz_id is null then
     v_slug := public.generate_unique_business_slug(v_biz_name);
@@ -109,7 +124,8 @@ begin
     returning id into v_biz_id;
   else
     update public.businesses
-       set business_type = coalesce(v_type, business_type),
+       set name          = v_biz_name,
+           business_type = coalesce(v_type, business_type),
            category      = coalesce(v_type, category),
            city          = coalesce(v_city, city),
            district      = coalesce(v_district, district),
@@ -118,6 +134,10 @@ begin
            updated_at    = now(),
            updated_by    = p_user_id
      where id = v_biz_id;
+    -- The slug is deliberately NOT regenerated on rename: it is in URLs that may
+    -- already be shared, and breaking those to match a corrected name is the worse
+    -- trade. Renaming from the business's own settings page is the path that
+    -- re-slugs, where the owner can see the consequence.
   end if;
 
   -- The imported business is the one they land on when they first sign in.

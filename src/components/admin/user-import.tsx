@@ -164,16 +164,47 @@ export function UserImportModal({
     load(await file.text(), file.name);
   }
 
-  /** Rows that have the two things every row must have, after mapping. */
+  /**
+   * Rows worth sending, and the duplicates among them.
+   *
+   * Duplicate emails are dropped HERE rather than on the server, because only the
+   * browser can see the whole file. The server processes one chunk at a time, so the
+   * same address in rows 50 and 150 arrives in two separate requests and the second
+   * looks like an ordinary pre-existing user — it would quietly overwrite the first
+   * row's data. In a 10,000-row export duplicate addresses are close to certain.
+   *
+   * The FIRST occurrence wins, so the count also tells the admin how many rows their
+   * sheet is going to lose before they run it.
+   */
   const validity = useMemo(() => {
     const iName = mapping.name ?? -1;
     const iEmail = mapping.email ?? -1;
-    if (iName < 0 || iEmail < 0) return { ok: 0, bad: rows.length, missingCols: true };
-    let ok = 0;
-    for (const r of rows) {
-      if ((r[iName] ?? "").trim() && (r[iEmail] ?? "").trim().includes("@")) ok++;
+    if (iName < 0 || iEmail < 0) {
+      return { ok: 0, bad: rows.length, dupes: 0, missingCols: true, keep: [] as number[] };
     }
-    return { ok, bad: rows.length - ok, missingCols: false };
+    const seen = new Set<string>();
+    const keep: number[] = [];
+    let bad = 0;
+    let dupes = 0;
+    rows.forEach((r, i) => {
+      const email = (r[iEmail] ?? "").trim().toLowerCase();
+      const name = (r[iName] ?? "").trim();
+      if (!name || !email.includes("@")) {
+        bad++;
+        // Still sent, so the server reports the reason and it lands in the failure
+        // CSV. Dropping bad rows silently would leave the admin with a file that
+        // "imported fine" and 300 people missing.
+        keep.push(i);
+        return;
+      }
+      if (seen.has(email)) {
+        dupes++;
+        return;
+      }
+      seen.add(email);
+      keep.push(i);
+    });
+    return { ok: keep.length - bad, bad, dupes, missingCols: false, keep };
   }, [rows, mapping]);
 
   const districts = useMemo(() => {
@@ -270,9 +301,15 @@ export function UserImportModal({
       jobId = String(started.jobId ?? "");
       if (!jobId) throw new Error("The import job could not be started");
 
-      for (let i = 0; i < rows.length; i += CHUNK) {
+      // Only the de-duplicated rows go up, but each keeps its ORIGINAL row number so
+      // the failure report points at the right line of the admin's file.
+      const send = validity.keep.map((i) => rowToPayload(rows[i], i + 1));
+      total.skipped += validity.dupes;
+      setCounts({ ...total });
+
+      for (let i = 0; i < send.length; i += CHUNK) {
         if (cancelRef.current) break;
-        const slice = rows.slice(i, i + CHUNK).map((r, k) => rowToPayload(r, i + k + 1));
+        const slice = send.slice(i, i + CHUNK);
         const res = await call({ action: "chunk", jobId, rows: slice });
         const c = (res.counts ?? {}) as Counts;
         total.created += c.created ?? 0;
@@ -287,7 +324,7 @@ export function UserImportModal({
         // Cap what is kept in state: a pathological file could fail every row, and
         // holding 10,000 objects to render 20 of them is pointless.
         setFailures(allFailures.slice(0, 500));
-        setDone(Math.min(i + CHUNK, rows.length));
+        setDone(Math.min(i + CHUNK, send.length));
       }
 
       await call({ action: "finish", jobId, status: cancelRef.current ? "cancelled" : "done" });
@@ -328,7 +365,8 @@ export function UserImportModal({
     );
   }
 
-  const pct = rows.length ? Math.round((done / rows.length) * 100) : 0;
+  const sendCount = validity.keep.length;
+  const pct = sendCount ? Math.round((done / sendCount) * 100) : 0;
   const hasFile = rows.length > 0;
 
   return (
@@ -453,13 +491,18 @@ export function UserImportModal({
             {/* What the import will do, in numbers, before it does it. */}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <Stat label="Rows" value={rows.length.toLocaleString("en-IN")} />
+              <Stat label="Districts" value={String(districts.length)} />
               <Stat label="Ready" value={validity.ok.toLocaleString("en-IN")} tone={validity.ok ? "good" : undefined} />
               <Stat
                 label="Missing name / email"
                 value={validity.bad.toLocaleString("en-IN")}
                 tone={validity.bad ? "bad" : undefined}
               />
-              <Stat label="Districts" value={String(districts.length)} />
+              <Stat
+                label="Duplicate emails"
+                value={validity.dupes.toLocaleString("en-IN")}
+                tone={validity.dupes ? "bad" : undefined}
+              />
             </div>
 
             <div className="flex flex-wrap gap-1.5 text-[11px]">
@@ -561,7 +604,7 @@ export function UserImportModal({
                     {running ? (lastWasDry ? "Checking…" : "Importing…") : lastWasDry ? "Dry run complete" : "Import complete"}
                   </span>
                   <span className="tabular-nums text-ink-3">
-                    {done.toLocaleString("en-IN")} / {rows.length.toLocaleString("en-IN")}
+                    {done.toLocaleString("en-IN")} / {sendCount.toLocaleString("en-IN")}
                   </span>
                 </div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-card-2">
