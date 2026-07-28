@@ -12,7 +12,7 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { BusinessCard, ProductCard, RfqCard } from "@/components/market/market-cards";
 import { btn } from "@/components/ui/button";
-import { openComposer, useStore } from "@/lib/store";
+import { openComposer, openCreateSheet, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 type Tab = "products" | "suppliers" | "rfqs";
@@ -142,6 +142,31 @@ export function MarketplaceScreen() {
               </h1>
               <p className="mt-0.5 text-[12.5px] leading-snug text-ink-3">{SUBTITLE[tab]}</p>
             </div>
+          </div>
+
+          {/*
+           * Both sides of the marketplace, offered where people already are.
+           *
+           * Someone browsing suppliers is exactly the person who wants to raise a
+           * requirement, and someone browsing products is the one with something to
+           * list — but until now both had to leave, find the composer and pick the
+           * right chip. Each opens its own sheet, which resolves your business first.
+           */}
+          <div className="flex shrink-0 gap-2">
+            <button
+              type="button"
+              className={btn("market", "sm")}
+              onClick={() => openCreateSheet("product")}
+            >
+              <Package className="size-3.5" /> Post a product
+            </button>
+            <button
+              type="button"
+              className={btn("primary", "sm")}
+              onClick={() => openCreateSheet("requirement")}
+            >
+              <ClipboardList className="size-3.5" /> Post a requirement
+            </button>
           </div>
         </div>
 

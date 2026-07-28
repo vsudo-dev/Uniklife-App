@@ -63,14 +63,20 @@ const VIS_OPTIONS: { id: Visibility; label: string; icon: LucideIcon }[] = [
   { id: "followers", label: "Followers", icon: UserPlus },
 ];
 
+/**
+ * What "Create a post" can create.
+ *
+ * Requirement, Product, Community and Event are gone: each writes to its own table and
+ * has its own sheet, and leaving chips here offered two doors to the same room where one
+ * of them was the wrong shape. They are reached from the + menu, the marketplace, the
+ * communities page and the events page — wherever the person already is when they want
+ * one.
+ */
 const TYPES: { id: CreateType; label: string; icon: LucideIcon; cls: string }[] = [
   { id: "update", label: "Update", icon: ImageIcon, cls: "text-brand" },
   { id: "question", label: "Question", icon: CircleHelp, cls: "text-learn" },
-  { id: "requirement", label: "Requirement", icon: ClipboardList, cls: "text-market" },
   { id: "achievement", label: "Achievement", icon: Trophy, cls: "text-gold" },
   { id: "poll", label: "Poll", icon: Vote, cls: "text-analytics" },
-  { id: "product", label: "Product", icon: Package, cls: "text-market" },
-  { id: "community", label: "Community", icon: UsersRound, cls: "text-community" },
 ];
 
 const TITLES: Record<CreateType, { title: string; sub: string }> = {

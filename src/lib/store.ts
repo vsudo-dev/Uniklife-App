@@ -1434,10 +1434,25 @@ export function closeCreateSheet() {
   set((s) => ({ ...s, createSheet: { kind: null } }), false);
 }
 
+/**
+ * Types that are no longer "a post with extra fields" and have their own sheet.
+ *
+ * Kept as a redirect rather than removed from CreateType because openComposer has ~30
+ * call sites — the marketplace, the CRM, the business workspace, the communities
+ * screen, the create menu. Fixing them one by one guarantees one gets missed and
+ * quietly reopens the old inline flow, so the redirect lives here where every caller
+ * passes through it.
+ */
+const SHEET_TYPES = new Set<CreateType>(["requirement", "product", "community", "event"]);
+
 export function openComposer(
   type: CreateType = "update",
   opts?: { communityId?: string },
 ) {
+  if (SHEET_TYPES.has(type)) {
+    openCreateSheet(type as "requirement" | "product" | "community" | "event", opts);
+    return;
+  }
   haptic("selection");
   set(
     (s) => ({
