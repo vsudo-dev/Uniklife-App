@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { shadow } from "@/lib/shadow";
+import { purgeAfterDelete } from "@/lib/purge";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -329,6 +330,14 @@ export function PostCard({
       toastError("Could not delete", res.error);
       return;
     }
+    /**
+     * setHidden only removes the card from the list currently on screen. The
+     * same post is also cached in the home feed, the author's own profile and
+     * any public profile, so without this it reappears the moment the user
+     * navigates to one of those — or comes back after a restart, since the feed
+     * is persisted.
+     */
+    purgeAfterDelete("post");
     onDeleted?.(post.id);
   }
 

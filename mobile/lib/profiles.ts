@@ -304,6 +304,7 @@ export async function fetchProfilePostCount(userId: string): Promise<number> {
   const { count } = await supabase
     .from("posts")
     .select("id", { count: "exact", head: true })
+    .is("deleted_at", null)
     .eq("author_id", userId);
   return count ?? 0;
 }
@@ -340,12 +341,14 @@ export async function fetchMyProducts(
   let { data, error } = await supabase
     .from("products")
     .select("id, title, name, price, unit, moq, city, image_url, cover_url, seller, seller_name, rating, owner_id")
+    .is("deleted_at", null)
     .eq("owner_id", userId)
     .limit(40);
   if (error || !data?.length) {
     const bySeller = await supabase
       .from("products")
       .select("id, title, name, price, unit, moq, city, image_url, cover_url, seller, seller_name, rating, owner_id")
+      .is("deleted_at", null)
       .limit(80);
     data = (bySeller.data ?? []).filter((r) => {
       const row = r as Row;

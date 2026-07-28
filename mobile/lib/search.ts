@@ -130,12 +130,14 @@ export async function liveSearch(
           return sb
             .from("products")
             .select("id, slug, title, price, unit, city, business_id, description")
+            .is("deleted_at", null)
             .or(`title.ilike.${pat},city.ilike.${pat},description.ilike.${pat}`)
             .limit(limit);
         }),
       sb
         .from("rfqs")
         .select("id, title, category, city, budget, quantity, status")
+        .is("deleted_at", null)
         .eq("status", "open")
         .or(`title.ilike.${pat},category.ilike.${pat},city.ilike.${pat}`)
         .order("created_at", { ascending: false })
@@ -143,6 +145,7 @@ export async function liveSearch(
       sb
         .from("communities")
         .select("id, slug, name, category, location, member_count, blurb")
+        .is("deleted_at", null)
         .or(
           `name.ilike.${pat},category.ilike.${pat},location.ilike.${pat},blurb.ilike.${pat},slug.ilike.${pat}`,
         )
@@ -151,6 +154,7 @@ export async function liveSearch(
       sb
         .from("events")
         .select("id, slug, title, host_name, city, mode, starts_at")
+        .is("deleted_at", null)
         .or(`title.ilike.${pat},host_name.ilike.${pat},city.ilike.${pat},slug.ilike.${pat}`)
         .order("starts_at", { ascending: true })
         .limit(limit)
@@ -159,12 +163,14 @@ export async function liveSearch(
           return sb
             .from("events")
             .select("id, slug, title, host_name, city, mode, starts_at")
+            .is("deleted_at", null)
             .or(`title.ilike.${pat},host_name.ilike.${pat},city.ilike.${pat}`)
             .limit(limit);
         }),
       sb
         .from("courses")
         .select("id, slug, title, mentor_name, category, status")
+        .is("deleted_at", null)
         .eq("status", "published")
         .or(`title.ilike.${pat},mentor_name.ilike.${pat},category.ilike.${pat},slug.ilike.${pat}`)
         .limit(limit)
@@ -173,6 +179,7 @@ export async function liveSearch(
           return sb
             .from("courses")
             .select("id, slug, title, mentor_name, category")
+            .is("deleted_at", null)
             .or(`title.ilike.${pat},mentor_name.ilike.${pat},category.ilike.${pat}`)
             .limit(limit);
         }),

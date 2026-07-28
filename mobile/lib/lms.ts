@@ -194,6 +194,7 @@ export async function fetchPublishedCourses(): Promise<LmsCourseShell[]> {
   const { data, error } = await supabase
     .from("courses")
     .select("*")
+    .is("deleted_at", null)
     .eq("status", "published")
     .order("created_at", { ascending: false });
   if (error || !data) {
@@ -201,6 +202,7 @@ export async function fetchPublishedCourses(): Promise<LmsCourseShell[]> {
     const { data: plain } = await supabase
       .from("courses")
       .select("*")
+      .is("deleted_at", null)
       .eq("status", "published")
       .order("created_at", { ascending: false })
       .limit(40);
@@ -214,6 +216,7 @@ export async function fetchCourseBySlug(slug: string): Promise<LmsCourse | null>
   const { data: course, error } = await supabase
     .from("courses")
     .select("*")
+    .is("deleted_at", null)
     .eq("slug", slug)
     .maybeSingle();
   if (error || !course) {
@@ -226,7 +229,9 @@ export async function fetchCourseBySlug(slug: string): Promise<LmsCourse | null>
 
 export async function fetchCourseById(id: string): Promise<LmsCourse | null> {
   if (!supabase) return null;
-  const { data: course, error } = await supabase.from("courses").select("*").eq("id", id).maybeSingle();
+  const { data: course, error } = await supabase.from("courses")
+      .select("*")
+      .is("deleted_at", null).eq("id", id).maybeSingle();
   if (error || !course) return null;
   return fetchCourseTree(id, course as Record<string, unknown>);
 }

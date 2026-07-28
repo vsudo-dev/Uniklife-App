@@ -330,6 +330,7 @@ export async function fetchProductsForBusiness(
   let res = await supabase
     .from("products")
     .select("*")
+    .is("deleted_at", null)
     .eq("business_id", business.id)
     .order("updated_at", { ascending: false })
     .limit(40);
@@ -338,6 +339,7 @@ export async function fetchProductsForBusiness(
     res = await supabase
       .from("products")
       .select("*")
+      .is("deleted_at", null)
       .eq("business_id", business.id)
       .order("created_at", { ascending: false })
       .limit(40);

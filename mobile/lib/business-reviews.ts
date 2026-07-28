@@ -96,6 +96,7 @@ export async function fetchBusinessReviews(
     .select(
       "id, subject_id, author_id, rating, body, created_at, author:profiles!reviews_author_id_fkey(name, company, city, avatar_url)",
     )
+    .is("deleted_at", null)
     .eq("subject_type", "business")
     .eq("subject_id", businessId)
     .order("created_at", { ascending: false })
@@ -106,6 +107,7 @@ export async function fetchBusinessReviews(
     const plain = await supabase
       .from("reviews")
       .select("id, subject_id, author_id, rating, body, created_at")
+      .is("deleted_at", null)
       .eq("subject_type", "business")
       .eq("subject_id", businessId)
       .order("created_at", { ascending: false })
@@ -165,6 +167,7 @@ export async function submitBusinessReview(input: {
   const { data: existing } = await sb
     .from("reviews")
     .select("id")
+    .is("deleted_at", null)
     .eq("subject_type", "business")
     .eq("subject_id", input.businessId)
     .eq("author_id", uid)
@@ -226,6 +229,7 @@ export async function fetchMyBusinessReview(
   const { data } = await supabase
     .from("reviews")
     .select("id, subject_id, author_id, rating, body, created_at")
+    .is("deleted_at", null)
     .eq("subject_type", "business")
     .eq("subject_id", businessId)
     .eq("author_id", uid)

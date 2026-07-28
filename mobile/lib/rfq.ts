@@ -524,6 +524,7 @@ export async function loadMyRfqs(userId: string): Promise<MyRfq[]> {
     .select(
       "id, title, category, city, budget, quantity, status, quote_count, closes_at, created_at, awarded_at, started_at, completed_at, quotes(created_at)",
     )
+    .is("deleted_at", null)
     .eq("buyer_id", userId)
     .order("created_at", { ascending: false });
   return (data ?? []).map((row) => {

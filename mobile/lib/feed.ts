@@ -106,6 +106,7 @@ export async function fetchFeedPosts(limit = 40): Promise<FeedPost[]> {
        business:businesses!posts_business_id_fkey(id, name, slug, logo_url, verified),
        media:post_media(id, kind, url, label, position)`,
     )
+    .is("deleted_at", null)
     .eq("visibility", "public")
     .order("created_at", { ascending: false })
     .limit(limit);
@@ -119,6 +120,7 @@ export async function fetchFeedPosts(limit = 40): Promise<FeedPost[]> {
          author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score),
          business:businesses!posts_business_id_fkey(id, name, slug, logo_url, verified)`,
       )
+      .is("deleted_at", null)
       .eq("visibility", "public")
       .order("created_at", { ascending: false })
       .limit(limit);
@@ -184,6 +186,7 @@ export async function fetchPostById(id: string): Promise<FeedPost | null> {
        business:businesses!posts_business_id_fkey(id, name, slug, logo_url, verified),
        media:post_media(id, kind, url, label, position)`,
     )
+    .is("deleted_at", null)
     .eq("id", postId)
     .maybeSingle();
 
@@ -198,6 +201,7 @@ export async function fetchPostById(id: string): Promise<FeedPost | null> {
          author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score),
          business:businesses!posts_business_id_fkey(id, name, slug, logo_url, verified)`,
       )
+      .is("deleted_at", null)
       .eq("id", postId)
       .maybeSingle();
     if (!plain) return null;
@@ -285,6 +289,7 @@ async function attachRfqs(
     .select(
       "id, title, category, city, budget, quantity, quote_count, closes_at, status, created_at, buyer_id, buyer:profiles!rfqs_buyer_id_fkey(id, name, handle, company, avatar_url)",
     )
+    .is("deleted_at", null)
     .in("id", missingIds);
 
   const byId = new Map<string, ReturnType<typeof mapRfqRow>>();
@@ -766,6 +771,7 @@ export async function fetchUpcomingEvents(limit = 8): Promise<FeedEvent[]> {
     const { data: plain } = await supabase
       .from("events")
       .select("id, title, host_name, city, mode, starts_at, cover_url, attendee_count, slug")
+      .is("deleted_at", null)
       .gte("starts_at", nowIso)
       .order("starts_at", { ascending: true })
       .limit(limit);

@@ -119,7 +119,9 @@ export async function fetchCommunities(): Promise<Community[]> {
     .limit(80);
 
   if (error) {
-    const plain = await supabase.from("communities").select("*").limit(80);
+    const plain = await supabase.from("communities")
+      .select("*")
+      .is("deleted_at", null).limit(80);
     return (plain.data ?? []).map((r, i) =>
       mapCommunity(r as Record<string, unknown>, i, joinedIds),
     );
@@ -132,16 +134,22 @@ export async function fetchCommunityBySlug(slugOrId: string): Promise<Community 
   const joinedIds = await fetchMyJoinedIds();
   const safe = slugOrId.trim();
 
-  const bySlug = await supabase.from("communities").select("*").eq("slug", safe).maybeSingle();
+  const bySlug = await supabase.from("communities")
+      .select("*")
+      .is("deleted_at", null).eq("slug", safe).maybeSingle();
   if (bySlug.data) return mapCommunity(bySlug.data as Record<string, unknown>, 0, joinedIds);
 
   if (/^[0-9a-f-]{36}$/i.test(safe)) {
-    const byId = await supabase.from("communities").select("*").eq("id", safe).maybeSingle();
+    const byId = await supabase.from("communities")
+      .select("*")
+      .is("deleted_at", null).eq("id", safe).maybeSingle();
     if (byId.data) return mapCommunity(byId.data as Record<string, unknown>, 0, joinedIds);
   }
 
   // Name slug match fallback
-  const { data: all } = await supabase.from("communities").select("*").limit(100);
+  const { data: all } = await supabase.from("communities")
+      .select("*")
+      .is("deleted_at", null).limit(100);
   const hit = (all ?? []).find((raw) => {
     const r = raw as Record<string, unknown>;
     return slugify(s(r.name)) === safe || s(r.slug) === safe || s(r.id) === safe;

@@ -85,6 +85,7 @@ export async function fetchMarketplaceProducts(limit = 60): Promise<MarketProduc
     .select(
       "id, title, price, unit, moq, city, rating, response_time, business_id, slug, updated_at, created_at",
     )
+    .is("deleted_at", null)
     .eq("kind", "product")
     .eq("active", true)
     .order("updated_at", { ascending: false })
@@ -95,6 +96,7 @@ export async function fetchMarketplaceProducts(limit = 60): Promise<MarketProduc
     res = await supabase
       .from("products")
       .select("*")
+      .is("deleted_at", null)
       .order("created_at", { ascending: false })
       .limit(limit);
   }
@@ -174,11 +176,14 @@ export async function fetchMarketplaceRfqs(limit = 40): Promise<MarketRfq[]> {
     .select(
       "id, title, category, city, budget, quantity, quote_count, closes_at, status, created_at, buyer_id, buyer:profiles!rfqs_buyer_id_fkey(id, name, handle, company, avatar_url)",
     )
+    .is("deleted_at", null)
     .order("created_at", { ascending: false })
     .limit(limit);
 
   if (res.error) {
-    res = await supabase.from("rfqs").select("*").limit(limit);
+    res = await supabase.from("rfqs")
+      .select("*")
+      .is("deleted_at", null).limit(limit);
   }
 
   const rows = (res.data ?? []) as Record<string, unknown>[];
@@ -298,17 +303,22 @@ export async function fetchProductDetail(
   let row: Row | null = null;
 
   if (/^[0-9a-f-]{36}$/i.test(safe)) {
-    const r = await supabase.from("products").select(PRODUCT_DETAIL_SELECT).eq("id", safe).maybeSingle();
+    const r = await supabase.from("products")
+      .select(PRODUCT_DETAIL_SELECT)
+      .is("deleted_at", null).eq("id", safe).maybeSingle();
     if (!r.error && r.data) row = r.data as Row;
   }
   if (!row) {
-    const r = await supabase.from("products").select(PRODUCT_DETAIL_SELECT).eq("slug", safe).maybeSingle();
+    const r = await supabase.from("products")
+      .select(PRODUCT_DETAIL_SELECT)
+      .is("deleted_at", null).eq("slug", safe).maybeSingle();
     if (!r.error && r.data) row = r.data as Row;
   }
   if (!row) {
     const { data } = await supabase
       .from("products")
       .select(PRODUCT_DETAIL_SELECT)
+      .is("deleted_at", null)
       .ilike("slug", `${safe}%`)
       .limit(8);
     row =
@@ -318,7 +328,9 @@ export async function fetchProductDetail(
   }
   if (!row) {
     const want = safe.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-    const { data } = await supabase.from("products").select(PRODUCT_DETAIL_SELECT).limit(80);
+    const { data } = await supabase.from("products")
+      .select(PRODUCT_DETAIL_SELECT)
+      .is("deleted_at", null).limit(80);
     row =
       ((data ?? []) as Row[]).find((r) => {
         const t = s(r.title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -347,6 +359,7 @@ export async function fetchRelatedProducts(opts: {
     const { data } = await supabase
       .from("products")
       .select(SELECT)
+      .is("deleted_at", null)
       .eq("business_id", opts.businessId)
       .neq("id", opts.excludeId)
       .order("updated_at", { ascending: false })
@@ -357,6 +370,7 @@ export async function fetchRelatedProducts(opts: {
     const { data } = await supabase
       .from("products")
       .select(SELECT)
+      .is("deleted_at", null)
       .neq("id", opts.excludeId)
       .order("updated_at", { ascending: false })
       .limit(limit * 2);

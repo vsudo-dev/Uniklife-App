@@ -34,6 +34,7 @@ import { Touchable } from "@/components/ui/press";
 import { shareIconFor } from "@/components/ui/share-icon";
 import type { ReiconProps } from "@/components/ui/tint-icon";
 import { ensureDmConversation } from "@/lib/chat";
+import { purgeAfterDelete } from "@/lib/purge";
 import { alpha, onColor, shade } from "@/lib/color";
 import {
   confirm,
@@ -376,6 +377,10 @@ export default function EventDetailScreen() {
       toastError("Could not delete event", result.error);
       return;
     }
+    // The events list caches its rows for 60s AND persists them, so without
+    // this the screen we are about to return to repaints the event that was
+    // just deleted — and still shows it after an app restart.
+    purgeAfterDelete("event");
     toastSuccess("Event deleted");
     if (router.canGoBack()) router.back();
     else router.replace("/events" as never);

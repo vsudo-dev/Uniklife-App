@@ -17,6 +17,7 @@ import type { ReiconProps } from "@/components/ui/tint-icon";
 import { shareIconFor } from "@/components/ui/share-icon";
 import { Touchable } from "@/components/ui/press";
 import { key, update } from "@/lib/query-cache";
+import { purgeAfterDelete } from "@/lib/purge";
 import { useCached } from "@/lib/use-cached";
 import { sharePayload, shareUrls } from "@/lib/share-links";
 import Animated, {
@@ -215,8 +216,13 @@ export default function CommunityDetail() {
     });
     if (!ok) return;
     const res = await deleteCommunityRemote(community.id);
-    if (res.error) toastError("Could not delete", res.error);
-    else router.replace("/communities");
+    if (res.error) {
+      toastError("Could not delete", res.error);
+      return;
+    }
+    // Otherwise /communities repaints the community we just deleted.
+    purgeAfterDelete("community");
+    router.replace("/communities");
   }
 
   if (loading) {

@@ -502,6 +502,7 @@ export async function loadBusinessProducts(businessId: string): Promise<
   const { data } = await supabase
     .from("products")
     .select("id, title, name, price, unit, moq, city, image_url, cover_url")
+    .is("deleted_at", null)
     .eq("business_id", businessId)
     .order("updated_at", { ascending: false })
     .limit(40);

@@ -311,6 +311,9 @@ export async function fetchEvents(limit = 60): Promise<UbEvent[]> {
   const withStatus = await supabase
     .from("events")
     .select("*")
+    // A deleted event stays readable by its own host — see the note at the top
+    // of this change — so the list has to exclude it explicitly.
+    .is("deleted_at", null)
     .neq("admin_status", "rejected")
     .order("starts_at", { ascending: true })
     .limit(limit);
@@ -324,10 +327,13 @@ export async function fetchEvents(limit = 60): Promise<UbEvent[]> {
   const { data, error } = await supabase
     .from("events")
     .select("*")
+    .is("deleted_at", null)
     .order("starts_at", { ascending: true })
     .limit(limit);
   if (error || !data) {
-    const plain = await supabase.from("events").select("*").limit(limit);
+    const plain = await supabase.from("events")
+      .select("*")
+      .is("deleted_at", null).limit(limit);
     return (plain.data ?? []).map((r) => mapEventRow(r as Row));
   }
   return (data as Row[]).map(mapEventRow);
@@ -338,16 +344,27 @@ export async function fetchEventByKey(key: string): Promise<{ event: UbEvent | n
   const safe = decodeURIComponent(key).trim();
 
   if (/^[0-9a-f-]{36}$/i.test(safe)) {
-    const byId = await supabase.from("events").select("*").eq("id", safe).maybeSingle();
+    const byId = await supabase
+      .from("events")
+      .select("*")
+      .eq("id", safe)
+      .is("deleted_at", null)
+      .maybeSingle();
     if (!byId.error && byId.data) return { event: mapEventRow(byId.data as Row) };
   }
 
-  const bySlug = await supabase.from("events").select("*").eq("slug", safe).maybeSingle();
+  const bySlug = await supabase
+    .from("events")
+    .select("*")
+    .eq("slug", safe)
+    .is("deleted_at", null)
+    .maybeSingle();
   if (!bySlug.error && bySlug.data) return { event: mapEventRow(bySlug.data as Row) };
 
   const { data: rows } = await supabase
     .from("events")
     .select("*")
+    .is("deleted_at", null)
     .ilike("title", `%${safe.replace(/-/g, " ")}%`)
     .limit(8);
   const match = (rows ?? []).find((r) => {
@@ -418,14 +435,36 @@ export async function deleteEventRemote(
   const uid = await currentUserId();
   if (!uid) return { error: "Sign in required" };
 
-  const { data: softRow, error: softErr } = await supabase
+  /**
+   * Count the affected rows instead of reading one back.
+   *
+   * This used to end in .select("id").maybeSingle() and treat "no row returned"
+   * as failure, falling through to a hard delete. But the row it asks for is the
+   * one it just marked deleted, and p_event_read hides deleted rows — so whether
+   * the soft delete "worked" depended entirely on a second policy happening to
+   * grant SELECT as a side effect. Tightening that policy would have silently
+   * turned every soft delete into a permanent one.
+   *
+   * count is derived from the rows the UPDATE matched, so it does not need read
+   * access to the result.
+   */
+  const { error: softErr, count } = await supabase
     .from("events")
-    .update({ deleted_at: new Date().toISOString() })
+    .update({ deleted_at: new Date().toISOString() }, { count: "exact" })
     .eq("id", eventId)
-    .is("deleted_at", null)
-    .select("id")
-    .maybeSingle();
-  if (!softErr && softRow) return {};
+    .is("deleted_at", null);
+
+  if (!softErr) {
+    /**
+     * Nothing matched means the event was already deleted — the only other way
+     * to match nothing is RLS filtering it out, and the delete control is shown
+     * only to people that policy admits. Reporting success is right for the
+     * first case and, in the unlikely second, leaves the row for the user to see
+     * again. The previous behaviour destroyed it outright, and that is not
+     * recoverable.
+     */
+    return {};
+  }
 
   const { error: hardErr } = await supabase.from("events").delete().eq("id", eventId);
   if (hardErr) {

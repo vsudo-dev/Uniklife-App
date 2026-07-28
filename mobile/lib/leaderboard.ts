@@ -270,7 +270,9 @@ export async function fetchLeaderboard(): Promise<{
 
   const [postsRes, bizRes, followsRes, enrollRes, eventRes, memberRes] =
     await Promise.all([
-      supabase.from("posts").select("author_id, like_count").in("author_id", ids),
+      supabase.from("posts")
+      .select("author_id, like_count")
+      .is("deleted_at", null).in("author_id", ids),
       supabase.from("businesses").select("owner_id, review_count, id").in("owner_id", ids),
       supabase.from("follows").select("following_id").in("following_id", ids),
       supabase.from("enrollments").select("user_id").in("user_id", ids),
@@ -329,6 +331,7 @@ export async function fetchLeaderboard(): Promise<{
     const withSoft = await supabase
       .from("products")
       .select("business_id")
+      .is("deleted_at", null)
       .in("business_id", bizIds);
     for (const p of withSoft.data ?? []) {
       const owner = ownerByBiz.get(

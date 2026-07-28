@@ -283,11 +283,21 @@ export async function fetchEventByKey(key: string): Promise<{
   const safe = decodeURIComponent(key).trim();
 
   if (/^[0-9a-f-]{36}$/i.test(safe)) {
-    const byId = await supabase.from("events").select("*").eq("id", safe).maybeSingle();
+    const byId = await supabase
+      .from("events")
+      .select("*")
+      .eq("id", safe)
+      .is("deleted_at", null)
+      .maybeSingle();
     if (!byId.error && byId.data) return { event: mapEventRow(byId.data as Row) };
   }
 
-  const bySlug = await supabase.from("events").select("*").eq("slug", safe).maybeSingle();
+  const bySlug = await supabase
+    .from("events")
+    .select("*")
+    .eq("slug", safe)
+    .is("deleted_at", null)
+    .maybeSingle();
   if (!bySlug.error && bySlug.data) return { event: mapEventRow(bySlug.data as Row) };
 
   // Title-ish slug without unique suffix (demo / legacy links)
@@ -805,18 +815,31 @@ export async function deleteEventRemote(eventId: string): Promise<{ error?: stri
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user?.id) return { error: "Sign in required" };
 
-  // Soft delete first (preferred)
-  const { data: softRow, error: softErr } = await supabase
+  /**
+   * Soft delete, counting affected rows rather than reading one back.
+   *
+   * This used to end in .select("id").maybeSingle() and treat "no row returned"
+   * as failure, falling through to a hard delete. The row it asks for is the one
+   * it just marked deleted, and p_event_read hides deleted rows — so the soft
+   * delete only worked because a second policy granted SELECT as a side effect.
+   * Tightening that policy would have silently made every deletion permanent.
+   */
+  const { error: softErr, count } = await supabase
     .from("events")
-    .update({ deleted_at: new Date().toISOString() })
+    .update({ deleted_at: new Date().toISOString() }, { count: "exact" })
     .eq("id", eventId)
-    .is("deleted_at", null)
-    .select("id")
-    .maybeSingle();
+    .is("deleted_at", null);
 
-  if (!softErr && softRow) return {};
+  if (!softErr) {
+    // Matching nothing means it was already deleted. The only other way to match
+    // nothing is RLS filtering it out, and the delete control is only shown to
+    // people that policy admits — so leaving the row is the safe reading. The
+    // old code destroyed it instead, which cannot be undone.
+    void count;
+    return {};
+  }
 
-  // Fallback hard delete if soft column/update blocked or no row returned
+  // Only a genuine error falls back to a hard delete.
   const { error: hardErr } = await supabase.from("events").delete().eq("id", eventId);
   if (hardErr) {
     return {
