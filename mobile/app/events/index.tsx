@@ -443,7 +443,7 @@ export default function EventsScreen() {
         <Animated.View entering={FadeInUp.delay(160).duration(360)}>
           <Touchable
             style={s.hostCta}
-            onPress={() => router.push("/(tabs)/create" as never)}
+            onPress={() => router.push("/create/event" as never)}
             haptics="medium"
             accessibilityLabel="Host a new event"
           >
@@ -484,7 +484,7 @@ export default function EventsScreen() {
           <GlassHeaderAction
             name="add"
             label="Host an event"
-            onPress={() => router.push("/(tabs)/create" as never)}
+            onPress={() => router.push("/create/event" as never)}
           />
         }
       />

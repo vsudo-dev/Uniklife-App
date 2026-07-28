@@ -366,10 +366,7 @@ export default function MarketplaceScreen() {
                   : {
                       label: "List a product",
                       onPress: () =>
-                        router.navigate({
-                          pathname: "/(tabs)/create",
-                          params: { kind: "product" },
-                        } as never),
+                        router.navigate("/create/product" as never),
                     }
               }
             />
@@ -434,10 +431,7 @@ export default function MarketplaceScreen() {
               <Touchable
                 style={[s.rfqBannerCta, { backgroundColor: market }]}
                 onPress={() =>
-                  router.navigate({
-                    pathname: "/(tabs)/create",
-                    params: { kind: "requirement" },
-                  } as never)
+                  router.navigate("/create/requirement" as never)
                 }
               >
                 <Text style={s.rfqBannerCtaText}>Post RFQ</Text>
@@ -456,10 +450,7 @@ export default function MarketplaceScreen() {
                 action={{
                   label: "Post a requirement",
                   onPress: () =>
-                    router.navigate({
-                      pathname: "/(tabs)/create",
-                      params: { kind: "requirement" },
-                    } as never),
+                    router.navigate("/create/requirement" as never),
                 }}
               />
             ) : (

@@ -305,10 +305,7 @@ export default function BusinessWorkspace() {
           <CatalogPanel
             products={products}
             onAdd={() =>
-              router.navigate({
-                pathname: "/(tabs)/create",
-                params: { kind: "product" },
-              } as never)
+              router.navigate("/create/product" as never)
             }
           />
         )}
@@ -364,10 +361,7 @@ export default function BusinessWorkspace() {
               name="add"
               label="Add product"
               onPress={() =>
-                router.navigate({
-                  pathname: "/(tabs)/create",
-                  params: { kind: "product" },
-                } as never)
+                router.navigate("/create/product" as never)
               }
             />
           </>
@@ -471,10 +465,7 @@ export default function BusinessWorkspace() {
               label: "Post requirement",
               onPress: () => {
                 setMoreOpen(false);
-                router.navigate({
-                  pathname: "/(tabs)/create",
-                  params: { kind: "requirement" },
-                } as never);
+                router.navigate("/create/requirement" as never);
               },
             },
           ].map((item) => (
@@ -673,10 +664,7 @@ function Dashboard({
             sub="Catalogue"
             accent={colors.market}
             onPress={() =>
-              router.navigate({
-                pathname: "/(tabs)/create",
-                params: { kind: "product" },
-              } as never)
+              router.navigate("/create/product" as never)
             }
           />
           <Action
@@ -706,10 +694,7 @@ function Dashboard({
             sub="Source"
             accent={colors.orange}
             onPress={() =>
-              router.navigate({
-                pathname: "/(tabs)/create",
-                params: { kind: "requirement" },
-              } as never)
+              router.navigate("/create/requirement" as never)
             }
           />
         </View>

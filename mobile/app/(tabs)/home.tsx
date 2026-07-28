@@ -420,7 +420,7 @@ export default function Home() {
                     <ComposerAction icon={Image2} tint="emerald" label="Photo" onPress={() => openCreate({ media: "image" })} />
                     <ComposerAction icon={VideoPlay} tint="indigo" label="Video" onPress={() => openCreate({ media: "video" })} />
                     <ComposerAction icon={ChartBar} tint="cyan" label="Poll" onPress={() => openCreate({ kind: "poll" })} />
-                    <ComposerAction icon={Briefcase} tint="amber" label="RFQ" onPress={() => openCreate({ kind: "requirement" })} />
+                    <ComposerAction icon={Briefcase} tint="amber" label="RFQ" onPress={() => router.push("/create/requirement" as never)} />
                   </View>
                 </View>
               ) : null}
