@@ -38,6 +38,7 @@ import {
   registerPushToken,
 } from "@/lib/push";
 import { toastInfo } from "@/lib/feedback";
+import { isViewingConversation } from "@/lib/chat-ui-state";
 import { haptic } from "@/lib/haptics";
 import { useSession } from "@/providers/session-provider";
 
@@ -111,8 +112,44 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   // Realtime stream → badge, haptic, in-app toast, and an OS notification.
   useEffect(() => {
     if (!userId) return;
+    /** Notice ids already announced, so a redelivered row cannot toast twice. */
+    const announced = new Set<string>();
+
     return subscribeMyNotifications(userId, (notice: LiveNotice) => {
+      /**
+       * Realtime can deliver the same row more than once — a resubscribe after a
+       * dropped socket replays recent events — and the badge and banner should
+       * not double up when it does.
+       */
+      if (notice.id) {
+        if (announced.has(notice.id)) return;
+        announced.add(notice.id);
+        // Bounded: this only needs to cover a reconnect window, not a session.
+        if (announced.size > 200) {
+          announced.delete(announced.values().next().value as string);
+        }
+      }
+
       setUnread((n) => n + 1);
+
+      /**
+       * Don't interrupt someone who is already reading the thread.
+       *
+       * A message notice carries entityType 'chat' and the conversation id. If
+       * that conversation is the one on screen, the message is arriving in front
+       * of the reader through the realtime subscription anyway — a banner over
+       * the top of it announces something they are already looking at, and it
+       * covers the newest bubble while it does so.
+       *
+       * The badge still increments and the row is still recorded; only the
+       * interruption is suppressed. Everything that is not the open thread
+       * behaves exactly as before.
+       */
+      const inThisThread =
+        notice.entityType === "chat" && isViewingConversation(notice.entityId);
+
+      if (inThisThread) return;
+
       haptic("success");
       // Foreground gets the toast (the handler suppresses the banner so the two
       // do not both fire); background-but-alive gets the tray entry.

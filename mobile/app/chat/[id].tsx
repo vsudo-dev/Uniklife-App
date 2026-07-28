@@ -96,6 +96,13 @@ import {
 } from "@/lib/chat";
 import { Touchable } from "@/components/ui/press";
 import { key, peek, put, update } from "@/lib/query-cache";
+import {
+  loadAnchor,
+  loadDraft,
+  saveAnchor,
+  saveDraft,
+  setActiveConversation,
+} from "@/lib/chat-ui-state";
 import { useCached } from "@/lib/use-cached";
 import { gradientFor, onColor } from "@/lib/color";
 import { haptic } from "@/lib/haptics";
@@ -221,13 +228,29 @@ export default function Chat() {
     : undefined;
   const [peer, setPeer] = useState<ChatPeer | null>(cachedThread?.peer ?? null);
   const [items, setItems] = useState<ChatMsg[]>(cachedThread?.messages ?? []);
-  const [text, setText] = useState("");
+  /**
+   * Seeded from the saved draft, not empty.
+   *
+   * This screen is a stack route, so opening someone's profile from a chat and
+   * coming back unmounts and remounts it. With the draft in plain useState,
+   * that round trip silently threw away whatever was being typed.
+   */
+  const [text, setText] = useState(() =>
+    id && id !== "welcome" ? loadDraft(String(id)) : "",
+  );
   // Only a genuine cold open shows the spinner. Held in a ref as well as state so
   // load() can consult it without listing it as a dependency — reading
   // cachedThread directly inside that useCallback would capture the first render's
   // value and go stale once the cache fills.
   const [loading, setLoading] = useState(!cachedThread);
   const hasContentRef = useRef(!!cachedThread);
+  // Persist as it changes so the draft survives navigation and a restart.
+  // Cheap: the cache batches its disk writes.
+  useEffect(() => {
+    if (!id || id === "welcome") return;
+    saveDraft(String(id), text);
+  }, [id, text]);
+
   const [sending, setSending] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
@@ -256,6 +279,8 @@ export default function Chat() {
   const [viewerItem, setViewerItem] = useState<ChatMediaItem | null>(null);
   /** Is the reader at the live end of the thread? Drives auto-scroll. */
   const atBottomRef = useRef(true);
+  /** Last known scroll offset, saved on unmount so we can come back to it. */
+  const offsetRef = useRef(0);
   const didInitialScroll = useRef(false);
 
   const clearInboxUnread = useCallback(() => {
@@ -315,6 +340,26 @@ export default function Chat() {
     clearInboxUnread();
     void markConversationRead(id);
   }, [id, myId, clearInboxUnread]);
+
+  /**
+   * Tell the notification layer which thread is open.
+   *
+   * An incoming message for THIS conversation should not raise a banner over
+   * the conversation itself — it is already arriving on screen. Cleared on
+   * unmount so leaving the thread restores normal banners.
+   */
+  useEffect(() => {
+    if (!id || id === "welcome") return;
+    setActiveConversation(String(id));
+    return () => {
+      setActiveConversation(null);
+      // Where they were reading, so returning does not dump them at the bottom.
+      saveAnchor(String(id), {
+        offsetY: offsetRef.current,
+        atBottom: atBottomRef.current,
+      });
+    };
+  }, [id]);
 
   useEffect(() => {
     void load();
@@ -771,12 +816,29 @@ export default function Chat() {
             const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
             const fromBottom = contentSize.height - contentOffset.y - layoutMeasurement.height;
             atBottomRef.current = fromBottom < 120;
+            offsetRef.current = contentOffset.y;
           }}
           scrollEventThrottle={64}
           onContentSizeChange={() => {
             if (!didInitialScroll.current) {
               didInitialScroll.current = true;
-              listRef.current?.scrollToEnd({ animated: false });
+              /**
+               * Land where they left off.
+               *
+               * Being at the live end is the usual case and still means the
+               * bottom. Only someone who had scrolled up to read history gets
+               * their offset back — previously that was thrown away and every
+               * return jumped to the newest message.
+               */
+              const anchor = id ? loadAnchor(String(id)) : null;
+              if (anchor && !anchor.atBottom && anchor.offsetY > 0) {
+                listRef.current?.scrollToOffset({
+                  offset: anchor.offsetY,
+                  animated: false,
+                });
+              } else {
+                listRef.current?.scrollToEnd({ animated: false });
+              }
               return;
             }
             if (atBottomRef.current) listRef.current?.scrollToEnd({ animated: false });
