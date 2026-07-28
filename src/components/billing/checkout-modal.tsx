@@ -17,6 +17,7 @@ import { AcceptedMethods } from "@/components/billing/payment-marks";
 import {
   completeCheckout,
   dbPlanToUi,
+  loadUserSubscription,
   listGateways,
   listPlans,
   validateCoupon,
@@ -29,6 +30,7 @@ import {
   chargeFor,
   couponLabel,
   getPlan,
+  upgradeProration,
   priceFor,
   withPrices,
   type BillingCycle,
@@ -70,6 +72,15 @@ export function CheckoutModal({
   const [paying, setPaying] = useState(false);
   const [gatewayVendor, setGatewayVendor] = useState<string | null>(null);
   const [livePlan, setLivePlan] = useState<Plan | null>(null);
+  /** The subscription being upgraded FROM, for proration. */
+  const [current, setCurrent] = useState<{
+    planKey: string;
+    cycle: string;
+    status: string;
+    periodEnd: string | null;
+  } | null>(null);
+  /** Prices of every plan, so the current plan's paid amount is known. */
+  const [allPlans, setAllPlans] = useState<Plan[]>([]);
   const planPrices = useStore((s) => s.planPrices);
   const authUser = useStore((s) => s.authUser);
   const userProfile = useStore((s) => s.userProfile);
@@ -84,16 +95,54 @@ export function CheckoutModal({
       void listPlans(false).then(({ data }) => {
         const row = data.find((p) => p.key === planId);
         setLivePlan(row ? dbPlanToUi(row) : null);
+        setAllPlans(data.map(dbPlanToUi));
       });
     }
+    void loadUserSubscription().then((sub) => {
+      setCurrent(
+        sub
+          ? {
+              planKey: sub.planKey,
+              cycle: sub.cycle,
+              status: sub.status,
+              periodEnd: sub.periodEnd ?? null,
+            }
+          : null,
+      );
+    });
   }, [open, planId]);
 
   if (!planId) return null;
   const plan = livePlan ?? withPrices(getPlan(planId), planPrices);
   const price = priceFor(plan, cycle);
   const charge = chargeFor(plan, cycle) ?? 0;
-  const total = coupon ? applyCoupon(charge, coupon) : charge;
-  const discount = charge - total;
+  /**
+   * Upgrade credit, when this is an upgrade.
+   *
+   * Mirrors the server, which is the authority — see upgradeProration. Shown so the
+   * dialog quotes what Razorpay will actually ask for, instead of the list price.
+   */
+  const proration = current
+    ? upgradeProration({
+        fromKey: current.planKey,
+        fromCycle: current.cycle,
+        fromPrice:
+          chargeFor(
+            allPlans.find((p) => p.id === current.planKey) ?? getPlan(current.planKey),
+            current.cycle === "yearly" ? "yearly" : "monthly",
+          ) ?? 0,
+        toKey: plan.id,
+        toCycle: cycle,
+        toPrice: charge,
+        periodEnd: current.periodEnd,
+        status: current.status,
+      })
+    : null;
+
+  // The coupon applies to what is actually due, not to the list price.
+  const payable = proration ? proration.due : charge;
+  const total = coupon ? applyCoupon(payable, coupon) : payable;
+  const discount = payable - total;
 
   function close() {
     onClose();
@@ -358,8 +407,20 @@ export function CheckoutModal({
               <span>
                 {plan.name} · {cycle}
               </span>
-              <span>₹{charge.toLocaleString("en-IN")}</span>
+              <span className={proration ? "text-ink-3 line-through" : undefined}>
+                ₹{charge.toLocaleString("en-IN")}
+              </span>
             </div>
+            {/* The credit for time already paid for on the current plan. */}
+            {proration && (
+              <div className="flex justify-between text-success">
+                <span>
+                  Credit · {proration.remainingDays} of {proration.totalDays} days left on{" "}
+                  {(allPlans.find((p) => p.id === current?.planKey) ?? getPlan(current?.planKey ?? "free")).name}
+                </span>
+                <span>−₹{proration.credit.toLocaleString("en-IN")}</span>
+              </div>
+            )}
             {coupon && (
               <div className="flex justify-between text-success">
                 <span>Coupon {coupon.code}</span>

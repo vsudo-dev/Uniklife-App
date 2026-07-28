@@ -27,6 +27,79 @@ function periodEnd(cycle: Cycle): string {
   return d.toISOString();
 }
 
+/** free < pro < max. Anything unknown ranks below everything, so it cannot
+    accidentally count as an upgrade from. */
+const TIER_RANK: Record<string, number> = { free: 0, pro: 1, max: 2 };
+const rankOf = (key: string) => TIER_RANK[key] ?? -1;
+
+const DAY_MS = 86_400_000;
+
+/**
+ * What an upgrade should cost part-way through a paid period.
+ *
+ * The model is Hotstar's and Stripe's default: keep the existing renewal date and
+ * charge the DIFFERENCE in price for the days that remain. So a Pro subscriber
+ * with 100 of 365 days left moving to Max pays (7999 - 4999) x 100/365, and their
+ * renewal date does not move. At renewal they pay full Max.
+ *
+ * The alternative — credit the unused Pro time against a fresh full-price Max year
+ * — is also defensible, but it moves the renewal date and produces a much larger
+ * number, which is not what people expect from an upgrade button.
+ *
+ * Returns null when proration does not apply, and the caller charges full price:
+ *
+ *  - no active paid subscription (nothing to credit)
+ *  - same or lower tier (a renewal or a downgrade, not an upgrade)
+ *  - a different cycle (monthly to yearly is a term change, not a tier change;
+ *    crediting across cycle lengths needs its own rules and guessing here would
+ *    mean charging a number nobody can explain)
+ *  - the period has already ended (nothing left to credit)
+ */
+function prorateUpgrade(args: {
+  fromKey: string;
+  fromCycle: string;
+  toKey: string;
+  toCycle: Cycle;
+  periodEndIso: string | null;
+  fullPrice: number;
+  currentPrice: number;
+}): { amount: number; creditInr: number; remainingDays: number; totalDays: number } | null {
+  const { fromKey, fromCycle, toKey, toCycle, periodEndIso, fullPrice, currentPrice } = args;
+  if (!periodEndIso) return null;
+  if (fromCycle !== toCycle) return null;
+  if (rankOf(toKey) <= rankOf(fromKey)) return null;
+  if (currentPrice <= 0) return null;
+
+  const end = new Date(periodEndIso).getTime();
+  if (!Number.isFinite(end)) return null;
+  const now = Date.now();
+  if (end <= now) return null;
+
+  // The period's length is derived from the cycle rather than stored: there is no
+  // current_period_start column, and walking back one cycle from the end is exact
+  // for both, including leap years.
+  const startD = new Date(end);
+  if (toCycle === "yearly") startD.setFullYear(startD.getFullYear() - 1);
+  else startD.setMonth(startD.getMonth() - 1);
+  const totalMs = end - startD.getTime();
+  if (totalMs <= 0) return null;
+
+  const remainingMs = Math.min(end - now, totalMs);
+  const fraction = remainingMs / totalMs;
+
+  const diff = Math.max(0, fullPrice - currentPrice);
+  // Rounded to the rupee, and never negative. Razorpay also rejects anything
+  // under Rs 1, which the caller handles.
+  const amount = Math.max(0, Math.round(diff * fraction));
+
+  return {
+    amount,
+    creditInr: Math.max(0, fullPrice - amount),
+    remainingDays: Math.max(0, Math.ceil(remainingMs / DAY_MS)),
+    totalDays: Math.max(1, Math.round(totalMs / DAY_MS)),
+  };
+}
+
 Deno.serve(async (req) => {
   const pre = preflight(req);
   if (pre) return pre;
@@ -63,10 +136,61 @@ Deno.serve(async (req) => {
     // null price = custom / contact-sales — never auto-grantable.
     return json({ error: "This plan is not available for self-serve checkout" }, 400);
   }
-  let amount = Math.max(0, Math.round(Number(base)));
+  const fullPrice = Math.max(0, Math.round(Number(base)));
+  let amount = fullPrice;
   let discount = 0;
   let couponId: string | null = null;
   let resolvedCoupon: string | null = null;
+
+  /**
+   * Upgrade proration.
+   *
+   * Applied BEFORE the coupon so a percentage coupon discounts what is actually
+   * being charged. Doing it the other way round would discount the full price and
+   * then subtract the credit, which can go negative and hands out more than the
+   * coupon is worth.
+   *
+   * `keepPeriodEnd` is the other half of this and matters as much as the price: an
+   * upgrade must not extend the term, or someone buys a full year of Max for the
+   * price of the difference.
+   */
+  let proration:
+    | { amount: number; creditInr: number; remainingDays: number; totalDays: number }
+    | null = null;
+  let keepPeriodEnd: string | null = null;
+
+  {
+    const { data: current } = await sb
+      .from("user_subscriptions")
+      .select("plan_key, cycle, status, current_period_end")
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    // Only a genuinely active paid subscription earns credit. A comp is not money
+    // the customer paid, so there is nothing to credit back.
+    if (current && current.status === "active" && current.plan_key) {
+      const { data: fromPlan } = await sb
+        .from("subscription_plans")
+        .select("monthly, yearly")
+        .eq("key", current.plan_key)
+        .maybeSingle();
+      const fromBase =
+        current.cycle === "yearly" ? fromPlan?.yearly : fromPlan?.monthly;
+      proration = prorateUpgrade({
+        fromKey: String(current.plan_key),
+        fromCycle: String(current.cycle ?? cycle),
+        toKey: planKey,
+        toCycle: cycle,
+        periodEndIso: current.current_period_end ?? null,
+        fullPrice,
+        currentPrice: Math.max(0, Math.round(Number(fromBase ?? 0))),
+      });
+      if (proration) {
+        amount = proration.amount;
+        keepPeriodEnd = current.current_period_end ?? null;
+      }
+    }
+  }
 
   // --- Coupon re-validated server-side (client value is never trusted) ------
   if (couponCode) {
@@ -143,7 +267,9 @@ Deno.serve(async (req) => {
       cycle,
       status: "active",
       source: "checkout",
-      current_period_end: periodEnd(cycle),
+      // An upgrade keeps the renewal date it already had; only a new term or a
+      // renewal starts the clock again.
+      current_period_end: keepPeriodEnd ?? periodEnd(cycle),
       coupon_code: resolvedCoupon,
       updated_at: new Date().toISOString(),
     });
@@ -256,5 +382,15 @@ Deno.serve(async (req) => {
     cycle,
     razorpayOrderId,
     razorpayKeyId,
+    // So the UI can show the full price alongside what is actually due, and say
+    // why. Null when this is not an upgrade.
+    fullPrice,
+    proration: proration
+      ? {
+          creditInr: proration.creditInr,
+          remainingDays: proration.remainingDays,
+          totalDays: proration.totalDays,
+        }
+      : null,
   });
 });

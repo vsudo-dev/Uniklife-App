@@ -296,3 +296,63 @@ export type CompMember = { name: string; email: string; plan: PlanId; months: nu
  * read as real awarded memberships.
  */
 export const SEED_COMPS: CompMember[] = [];
+
+/* ---- upgrade proration (display) ---------------------------------------- */
+
+/**
+ * What an upgrade will cost part-way through a paid period.
+ *
+ * MIRRORS supabase/functions/checkout/index.ts. The server is the authority — it
+ * derives the charge from subscription_plans and creates the Razorpay order — and
+ * this exists only so the dialog can show the figure BEFORE the user commits.
+ * Without it the dialog quotes ₹7,999 and Razorpay then asks for ₹822, which reads
+ * as a bug even though the cheaper number is the real one.
+ *
+ * The duplication is deliberate and unavoidable: the edge function runs on Deno and
+ * cannot import from this app. If the model changes, both change — the two are
+ * cross-referenced in comments for exactly that reason.
+ *
+ * Model: keep the existing renewal date, charge the DIFFERENCE for the days that
+ * remain. Hotstar's behaviour and Stripe's default.
+ */
+export function upgradeProration(args: {
+  fromKey: string;
+  fromCycle: BillingCycle | string;
+  fromPrice: number;
+  toKey: string;
+  toCycle: BillingCycle;
+  toPrice: number;
+  periodEnd: string | null;
+  /** Only an actually-paying subscription earns credit; a comp paid nothing. */
+  status?: string | null;
+}): { due: number; credit: number; remainingDays: number; totalDays: number } | null {
+  const { fromKey, fromCycle, fromPrice, toKey, toCycle, toPrice, periodEnd, status } = args;
+  if (status && status !== "active") return null;
+  if (!periodEnd) return null;
+  if (fromCycle !== toCycle) return null;
+  if (planRank(toKey as PlanId) <= planRank(fromKey as PlanId)) return null;
+  if (fromPrice <= 0) return null;
+
+  const end = new Date(periodEnd).getTime();
+  if (!Number.isFinite(end)) return null;
+  const now = Date.now();
+  if (end <= now) return null;
+
+  // Walk back one cycle from the end — there is no stored period start, and this is
+  // exact for both cycles including leap years.
+  const startD = new Date(end);
+  if (toCycle === "yearly") startD.setFullYear(startD.getFullYear() - 1);
+  else startD.setMonth(startD.getMonth() - 1);
+  const totalMs = end - startD.getTime();
+  if (totalMs <= 0) return null;
+
+  const remainingMs = Math.min(end - now, totalMs);
+  const due = Math.max(0, Math.round(Math.max(0, toPrice - fromPrice) * (remainingMs / totalMs)));
+
+  return {
+    due,
+    credit: Math.max(0, toPrice - due),
+    remainingDays: Math.max(0, Math.ceil(remainingMs / 86_400_000)),
+    totalDays: Math.max(1, Math.round(totalMs / 86_400_000)),
+  };
+}

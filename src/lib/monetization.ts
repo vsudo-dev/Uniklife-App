@@ -901,6 +901,8 @@ export async function loadUserSubscription(): Promise<{
   planKey: string;
   cycle: BillingCycle;
   status: string;
+  /** Renewal date. Needed to price an upgrade part-way through a paid period. */
+  periodEnd: string | null;
 } | null> {
   if (!supabase) return null;
   const { data: auth } = await supabase.auth.getUser();
@@ -937,6 +939,7 @@ export async function loadUserSubscription(): Promise<{
           planKey: s(comp.plan_key, "professional"),
           cycle: "monthly",
           status: "comp",
+          periodEnd: comp.expires_at ?? null,
         };
       }
     }
@@ -944,16 +947,18 @@ export async function loadUserSubscription(): Promise<{
 
   const { data } = await supabase
     .from("user_subscriptions")
-    .select("plan_key, cycle, status")
+    .select("plan_key, cycle, status, current_period_end")
     .eq("user_id", uid)
     .maybeSingle();
   if (!data) {
-    return { planKey: "free", cycle: "monthly", status: "active" };
+    return { planKey: "free", cycle: "monthly", status: "active", periodEnd: null };
   }
   return {
     planKey: s((data as { plan_key: string }).plan_key, "free"),
     cycle: (s((data as { cycle: string }).cycle, "monthly") as BillingCycle) || "monthly",
     status: s((data as { status: string }).status, "active"),
+    periodEnd:
+      s((data as { current_period_end: string | null }).current_period_end) || null,
   };
 }
 
