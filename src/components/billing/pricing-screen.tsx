@@ -20,7 +20,16 @@ export function PricingScreen() {
    * Read from the live plan rows rather than assumed to be both, because a cycle
    * can be withdrawn per plan in admin.
    */
-  const [cycleOptions, setCycleOptions] = useState<BillingCycle[]>(["monthly", "yearly"]);
+  /**
+   * Yearly only until the catalogue says otherwise.
+   *
+   * This started as ["monthly","yearly"], so the first paint drew both buttons and
+   * the monthly one was then removed when the data arrived — a control that appears
+   * and vanishes, which is what read as flicker. Opening from the conservative
+   * state means the fetch can only ADD an option, and adding one is not jarring the
+   * way removing one is.
+   */
+  const [cycleOptions, setCycleOptions] = useState<BillingCycle[]>(["yearly"]);
   useEffect(() => {
     let alive = true;
     void (async () => {

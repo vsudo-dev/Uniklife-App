@@ -14,10 +14,10 @@ import {
 } from "lucide-react";
 import { Chip } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
-import { loadUserSubscription } from "@/lib/monetization";
+import { listPlans, loadUserSubscription } from "@/lib/monetization";
 import { getPlan, priceFor, withPrices, type PlanId } from "@/lib/plans";
 import { listMyPayments } from "@/lib/user-settings";
-import { setBillingCycle, setPlan, toast, useStore } from "@/lib/store";
+import { getState, setBillingCycle, setPlan, toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 const AI_LIMIT: Record<PlanId, number> = {
@@ -88,6 +88,13 @@ export function BillingScreen() {
   const authUser = useStore((s) => s.authUser);
   const [loading, setLoading] = useState(true);
   const [subStatus, setSubStatus] = useState<string>("active");
+  /**
+   * Is a monthly/yearly choice actually on offer?
+   *
+   * Starts false so the control cannot appear and then disappear — the same flicker
+   * the pricing screen had. Filled from the effective flag once plans load.
+   */
+  const [cycleChoice, setCycleChoice] = useState(false);
   const [periodEnd, setPeriodEnd] = useState<string | null>(null);
   const [payments, setPayments] = useState<
     { id: string; planKey: string; cycle: string; amountInr: number; status: string; createdAt: string }[]
@@ -95,7 +102,39 @@ export function BillingScreen() {
 
   const refresh = useCallback(async () => {
     setLoading(true);
-    const [sub, pays] = await Promise.all([loadUserSubscription(), listMyPayments(30)]);
+    // listPlans(false) returns the EFFECTIVE monthly flag — per-plan ANDed with the
+    // global switch — so this needs no knowledge of that rule.
+    const [sub, pays, plans] = await Promise.all([
+      loadUserSubscription(),
+      listMyPayments(30),
+      listPlans(false),
+    ]);
+    // A choice only means something when both cycles are actually sellable.
+    const monthlySold = plans.data.some((d) => d.monthly_enabled);
+    const yearlySold = plans.data.some((d) => d.yearly_enabled);
+    setCycleChoice(monthlySold && yearlySold);
+
+    /**
+     * Correct a stale stored preference.
+     *
+     * billingCycle is persisted, so anyone who used the app while monthly was on
+     * sale still has "monthly" saved and would keep seeing monthly prices and a
+     * "monthly" chip after it was withdrawn. Only when they are NOT actually billed
+     * monthly — a real monthly subscription is their terms, not a preference, and
+     * must keep showing as it is.
+     */
+    const billedMonthly = sub?.cycle === "monthly";
+    /**
+     * Read the cycle from the store, not from the closure.
+     *
+     * refresh is a useCallback with no deps, so `cycle` from the render scope would
+     * be frozen at whatever it was on first mount — correct today, because refresh
+     * runs on mount, and quietly wrong the first time anything else calls it.
+     */
+    const storedCycle = getState().billingCycle;
+    if (!monthlySold && !billedMonthly && storedCycle === "monthly" && yearlySold) {
+      setBillingCycle("yearly");
+    }
     if (sub) {
       setPlan(sub.planKey as PlanId, sub.cycle, { quiet: true });
       setSubStatus(sub.status);
@@ -178,17 +217,28 @@ export function BillingScreen() {
           <button type="button" onClick={() => router.push("/pricing")} className={btn("primary", "sm")}>
             <ArrowUpRight className="size-3.5" /> Change plan
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              const next = cycle === "yearly" ? "monthly" : "yearly";
-              setBillingCycle(next);
-              toast(`Billing cycle set to ${next} for next checkout`, "info");
-            }}
-            className={btn("soft", "sm")}
-          >
-            Prefer {cycle === "yearly" ? "monthly" : "yearly"}
-          </button>
+          {/**
+            * Only when both cycles are genuinely on sale.
+            *
+            * This used to offer "Prefer monthly" unconditionally, write it to the
+            * store and toast "Billing cycle set to monthly" — so after monthly was
+            * switched off in admin, the billing page still told the customer they had
+            * picked a cycle the platform does not sell, and checkout would then
+            * refuse it.
+            */}
+          {cycleChoice ? (
+            <button
+              type="button"
+              onClick={() => {
+                const next = cycle === "yearly" ? "monthly" : "yearly";
+                setBillingCycle(next);
+                toast(`Billing cycle set to ${next} for next checkout`, "info");
+              }}
+              className={btn("soft", "sm")}
+            >
+              Prefer {cycle === "yearly" ? "monthly" : "yearly"}
+            </button>
+          ) : null}
           {!paid && (
             <button type="button" onClick={() => router.push("/pricing")} className={btn("ai", "sm")}>
               <Sparkles className="size-3.5" /> Upgrade
