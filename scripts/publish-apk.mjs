@@ -43,6 +43,54 @@ if (!apkPath || !versionName || !Number.isInteger(versionCode) || versionCode <=
 // Un-escape a literal "\n" typed on the command line into real newlines.
 notes = notes.replace(/\\n/g, "\n");
 
+/* ------------------- the manifest must match the binary ------------------- */
+
+/*
+ * The in-app updater compares the manifest's versionCode against
+ * Application.nativeBuildVersion — the code compiled into the APK. If the two ever
+ * disagree the release fails in one of two silent ways:
+ *
+ *   manifest < installed   nobody is offered the update
+ *   manifest > apk         the prompt never clears, because the installed app can
+ *                          never report the number the manifest is advertising
+ *
+ * Both have happened here. app.json sat at versionCode 50 for six releases while
+ * manifests went out as 76 and 77, so every device that installed those builds kept
+ * being told to update to the build it already had. Then a release was published as 51
+ * against an installed base at 77 and reached nobody.
+ *
+ * versionCode is passed as an argument, so nothing stops it drifting from the binary
+ * again — except this check. Gradle writes the real value into output-metadata.json
+ * beside the APK, which is authoritative in a way app.json is not.
+ */
+const metaPath = apkPath.replace(/[^\\/]+$/, "output-metadata.json");
+try {
+  const meta = JSON.parse(readFileSync(metaPath, "utf8"));
+  const builtCode = meta?.elements?.[0]?.versionCode;
+  const builtName = meta?.elements?.[0]?.versionName;
+  if (Number.isInteger(builtCode) && builtCode !== versionCode) {
+    console.error(
+      `Refusing to publish: this APK was built as versionCode ${builtCode}, but the ` +
+        `manifest would advertise ${versionCode}.\n` +
+        `Set "versionCode": ${versionCode} in mobile/app.json, run prebuild, and rebuild — ` +
+        `or publish ${builtCode} instead.`,
+    );
+    process.exit(1);
+  }
+  if (builtName && builtName !== versionName) {
+    console.error(
+      `Refusing to publish: this APK was built as ${builtName}, not ${versionName}.`,
+    );
+    process.exit(1);
+  }
+} catch (err) {
+  if (err?.code === "ENOENT") {
+    console.warn(`! no output-metadata.json beside the APK — cannot confirm it was built as ${versionCode}`);
+  } else {
+    throw err;
+  }
+}
+
 /* --------------------------- Management API --------------------------- */
 const endpoint = `https://api.supabase.com/v1/projects/${ref}/database/query`;
 async function sql(query) {

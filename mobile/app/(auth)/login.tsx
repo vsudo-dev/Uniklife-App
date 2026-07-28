@@ -278,13 +278,7 @@ export default function Login() {
         // underneath it. Android does the same thing natively now that the activity
         // resizes instead of panning.
         automaticallyAdjustKeyboardInsets
-        contentContainerStyle={[
-          styles.scroll,
-          // Room to scroll the last field clear of the keyboard. Without the extra
-          // space the code row can sit flush against the top of the keypad with the
-          // Verify button hidden behind it.
-          { paddingBottom: Math.max(insets.bottom + 20, 32) + 120 },
-        ]}
+        contentContainerStyle={styles.scroll}
       >
         <BusinessLoginHero safeTop={insets.top} />
 
@@ -296,6 +290,16 @@ export default function Login() {
               backgroundColor: colors.surface,
               borderColor: colors.border,
               boxShadow: shadow(0, -10, 30, "#020617", 0.18),
+              // Room to scroll the last field clear of the keyboard — the code row can
+              // otherwise sit flush against the top of the keypad with the Verify button
+              // hidden behind it.
+              //
+              // This belongs to the sheet, not to the scroll container. As container
+              // padding it sat *outside* the card, and since the card is flex: 1 it
+              // stopped short of the padding — leaving a band of page background below a
+              // sheet that is supposed to run to the bottom edge. Same scroll room either
+              // way; the difference is whether that space is part of the card.
+              paddingBottom: Math.max(insets.bottom + 20, 32) + 120,
             },
           ]}
         >

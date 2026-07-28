@@ -22,7 +22,7 @@
     },
     "android": {
       "package": "com.unikbiz.app",
-      "versionCode": 51,
+      "versionCode": 78,
       "adaptiveIcon": {
         "backgroundColor": "#07111f"
       },
