@@ -22,7 +22,7 @@ import { THEME_CHROME } from "@/lib/theme";
 import { BackProvider } from "@/providers/back-provider";
 import { SearchProvider } from "@/providers/search-provider";
 import { AppGate } from "@/components/app-gate";
-import { SystemGlassOverlay } from "@/components/system/status-bar-overlay";
+import { StatusBarOverlay } from "@/components/system/status-bar-overlay";
 import { SystemUIProvider, useSystemUI } from "@/providers/system-ui-provider";
 
 function ThemedShell() {
@@ -78,10 +78,10 @@ function ThemedShell() {
           }}
         />
       </AppGate>
-      {/* The only thing over the status bar: a real glass material, 16dp of fade,
-          barely present at rest. Replaces both the opaque cap and the white
-          gradient that followed it — neither was glass. */}
-      <SystemGlassOverlay />
+      {/* A transparent gradient over the status bar — nothing more. The chrome
+          itself is back to the version that looked right; this only keeps the
+          clock legible when a photo scrolls under it. */}
+      <StatusBarOverlay />
     </>
   );
 }

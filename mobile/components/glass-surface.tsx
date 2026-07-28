@@ -1,43 +1,22 @@
 /**
- * GlassSurface — the backdrop behind every sticky top bar.
+ * GlassSurface — the one frosted backdrop behind every sticky top bar.
  *
- * WHAT WAS WRONG
+ * Content scrolls *underneath* it (the bar is absolutely positioned and the
+ * screen pads its scroller by the bar height), so the safe area shows a live
+ * blurred slice of the feed — the X material language.
  *
- * This stacked four layers to imitate glass:
- *
- *   1. backgroundColor: rgba(255,255,255,0.97)   ← opaque white base
- *   2. BlurView                                   ← on top of that
- *   3. backgroundColor: rgba(255,255,255,0.55)    ← more white
- *   4. veil rgba(255,255,255,0.65) @ 0.18 → 0.88  ← more white again, on scroll
- *
- * Composited, that is an opaque white toolbar — and the BlurView in the middle was
- * doing nothing at all, because an opaque layer sat beneath it and there was
- * nothing to sample. It looked like a translucent white bar because it WAS a white
- * bar; the blur was decoration on top of paint.
- *
- * `solid` exists as the fallback for when blur is unavailable. Painting it
- * underneath the blur turned the fallback into the actual appearance on every
- * device.
- *
- * WHAT IT IS NOW
- *
- * One material — Apple's Liquid Glass on iOS 26+, a real backdrop blur elsewhere —
- * with a single thin tint and nothing opaque anywhere. Content behind the bar stays
- * visible, which is the only condition under which glass reads as glass.
- *
- * The scroll response is a small increase in tint rather than a veil accumulating
- * toward opaque, and the hairline starts at zero: a line beneath a clear bar is the
- * outline of a toolbar, which is the thing being removed.
+ * Layers, bottom-up: solid fallback (Android / under-blur) → BlurView →
+ * translucent fill → scroll-driven densify veil → hairline edge.
  */
 import type { ReactNode } from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { BlurView } from "expo-blur";
 import Animated, {
   Extrapolation,
   interpolate,
   useAnimatedStyle,
   type SharedValue,
 } from "react-native-reanimated";
-import { SystemGlass } from "@/components/system/system-glass";
 import { glassChrome } from "@/components/glass-chrome";
 import { useTheme } from "@/providers/theme-provider";
 
@@ -57,36 +36,31 @@ export function GlassSurface({
   const chromeDark = dark ?? isDark;
   const g = glassChrome(chromeDark);
 
-  /**
-   * A second, very thin tint that arrives as content passes behind the bar.
-   *
-   * Tops out at 0.16. The old veil went to 0.88, which is what made the bar
-   * solidify into a toolbar the moment you scrolled. Never optional-chain a
-   * SharedValue inside a worklet — it crashes Reanimated.
-   */
+  // Never optional-chain a SharedValue inside a worklet — crashes Reanimated.
   const veilStyle = useAnimatedStyle(() => {
     const y = scrollY ? scrollY.value : 0;
     return {
-      opacity: interpolate(y, [0, 48, 120], [0, 0.09, 0.16], Extrapolation.CLAMP),
+      opacity: interpolate(y, [0, 16, 48, 96], [0.18, 0.42, 0.7, 0.88], Extrapolation.CLAMP),
     };
   }, [scrollY]);
 
   const borderStyle = useAnimatedStyle(() => {
     const y = scrollY ? scrollY.value : 0;
     return {
-      opacity: interpolate(y, [0, 24, 72], [0, 0.5, 1], Extrapolation.CLAMP),
+      opacity: interpolate(y, [0, 8, 36], [0.35, 0.7, 1], Extrapolation.CLAMP),
     };
   }, [scrollY]);
 
   return (
     <Animated.View style={[styles.wrap, style]} pointerEvents="box-none">
-      {/* One material. No opaque base underneath — that was the bug. */}
-      <SystemGlass style={StyleSheet.absoluteFill as never} strength={0.85} />
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: g.solid }]} />
+      <BlurView intensity={g.intensity} tint={g.tint} style={StyleSheet.absoluteFill} />
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: g.fill }]} />
       <Animated.View
         pointerEvents="none"
         style={[
           StyleSheet.absoluteFill,
-          { backgroundColor: chromeDark ? "rgb(0,0,0)" : "rgb(255,255,255)" },
+          { backgroundColor: chromeDark ? "rgba(0,0,0,0.5)" : "rgba(255,255,255,0.65)" },
           veilStyle,
         ]}
       />
