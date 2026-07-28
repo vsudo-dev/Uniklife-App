@@ -1,88 +1,70 @@
 /**
- * The only thing that sits over the status bar.
+ * Glass over the safe area, and nothing else.
  *
- * Replaces GlassStatusCap, which was a blurred slab at 45–55% fill with a hard
- * bottom edge — a white container above the feed. This is a gradient that reaches
- * full transparency, so there is no edge to notice; its entire job is keeping the
- * clock legible when a photo scrolls underneath.
+ * SCOPE
  *
- * HEIGHT
+ * Exactly the status-bar inset — the same region GlassStatusCap covered, which was
+ * the right scope. What was wrong with it was the material: a flat
+ * rgba(255,255,255,0.55) fill, which is paint, not glass. And what was wrong with
+ * the gradient that replaced it is that it was a white wash spilling 24px past the
+ * inset into the content.
  *
- * Safe-area top plus a short fade. The inset covers the bar itself; the fade is
- * what makes it invisible — a gradient that stops exactly at the inset would
- * still show a line where it ends.
+ * So: the old scope, the real material, nothing extra.
  *
- * OPACITY
+ * NO FADE, ON PURPOSE
  *
- * Nearly nothing at the top of a screen, where the surface behind is the app's own
- * background and the icons are already legible. It comes up over the first 120px
- * of scrolling, by which point arbitrary content — someone's photo, a dark video
- * thumbnail — is passing under the bar. Interpolated on the UI thread from the
- * shared scroll value, so this costs no React renders while scrolling.
+ * A gradient would be needed if this sat directly over feed content, because its
+ * bottom edge would show. It does not — the top bar's own chrome runs from y=0 down
+ * past the inset, so this layer sits ON that bar and its lower edge lands in the
+ * middle of it. There is nothing for a fade to hide, and adding one only lightens
+ * the material where the clock actually is.
  *
- * pointerEvents none, always: this is decoration over the top of the screen, and a
- * transparent view that eats taps at the top of a feed would be maddening.
+ * STRENGTH
+ *
+ * A little at rest, more once content is moving behind the bar. Interpolated on the
+ * UI thread from the shared scroll value, so scrolling costs no React renders.
+ * pointerEvents none always: decoration must never eat a tap.
  */
 import { StyleSheet } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import Animated, {
   Extrapolation,
   interpolate,
   useAnimatedStyle,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useTheme } from "@/providers/theme-provider";
+import { SystemGlass } from "@/components/system/system-glass";
 import { useSystemUI } from "@/providers/system-ui-provider";
 
-/** Extra fade below the inset. Enough to hide the gradient's own end. */
-const FADE = 24;
+/** Scroll distance over which the glass reaches full strength. */
+const RAMP = 110;
 
-/** How far the user scrolls before the scrim reaches full strength. */
-const RAMP = 120;
-
-/** Resting opacity — present, but not something you would notice. */
-const AT_REST = 0.35;
+/**
+ * Resting opacity.
+ *
+ * The chrome beneath already carries the bar's density, so at the top of a screen
+ * this only needs to add a touch of depth behind the clock — not build a second
+ * surface on top of the first.
+ */
+const AT_REST = 0.45;
 
 export function StatusBarOverlay() {
   const insets = useSafeAreaInsets();
-  const { isDark } = useTheme();
   const { scrollY } = useSystemUI();
 
   const style = useAnimatedStyle(() => ({
-    opacity: interpolate(
-      scrollY.value,
-      [0, RAMP],
-      [AT_REST, 1],
-      Extrapolation.CLAMP,
-    ),
+    opacity: interpolate(scrollY.value, [0, RAMP], [AT_REST, 1], Extrapolation.CLAMP),
   }));
 
-  // Landscape on a device with no top inset has nothing to protect.
+  // No inset (landscape on some devices) means nothing to cover.
   if (insets.top <= 0) return null;
-
-  /**
-   * Soft black or soft white, never fully opaque at the top.
-   *
-   * 0.55 rather than 1 at the top edge because even directly behind the clock the
-   * content should remain visible — that is what makes it read as content passing
-   * under glass rather than as a bar sitting on top of it.
-   */
-  const colors = isDark
-    ? (["rgba(0,0,0,0.55)", "rgba(0,0,0,0.28)", "rgba(0,0,0,0)"] as const)
-    : (["rgba(255,255,255,0.72)", "rgba(255,255,255,0.36)", "rgba(255,255,255,0)"] as const);
 
   return (
     <Animated.View
       pointerEvents="none"
-      style={[styles.wrap, { height: insets.top + FADE }, style]}
+      // The safe area exactly — no fade, no overhang into content.
+      style={[styles.wrap, { height: insets.top }, style]}
     >
-      <LinearGradient
-        colors={colors}
-        // Weighted towards the top so the fade happens across the lower half —
-        // an even gradient still reads as a band.
-        locations={[0, 0.6, 1]}
-        style={StyleSheet.absoluteFill}
-      />
+      <SystemGlass style={StyleSheet.absoluteFill as never} strength={0.9} />
     </Animated.View>
   );
 }
@@ -93,8 +75,9 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    // Above every screen header (40) and the old cap (30), because the status bar
-    // is the last thing that should ever be covered.
+    // Above every header (40), because the status bar is the last thing that
+    // should ever be covered.
     zIndex: 60,
+    overflow: "hidden",
   },
 });
