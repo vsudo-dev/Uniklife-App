@@ -154,7 +154,7 @@ export async function testAiConnection(input: {
   serviceId?: string;
   config?: Partial<AiService> & { key?: string; name?: string; vendor?: string; model?: string };
 }): Promise<{ data: AiConnectionTestResult | null; error: string | null }> {
-  if (!supabase) return { data: null, error: "Supabase is not configured" };
+  if (!supabase) return { data: null, error: "Service unavailable" };
 
   const body: Record<string, unknown> = { action: "test-connection" };
   if (input.serviceId) body.service_id = input.serviceId;
@@ -214,7 +214,7 @@ export function testStepLabel(step: string | null | undefined): string {
 }
 
 export async function listAiServices(): Promise<{ data: AiService[]; error: string | null }> {
-  if (!supabase) return { data: [], error: "Supabase is not configured" };
+  if (!supabase) return { data: [], error: "Service unavailable" };
   const { data, error } = await supabase
     .from("ai_services")
     .select("*")
@@ -225,7 +225,7 @@ export async function listAiServices(): Promise<{ data: AiService[]; error: stri
 }
 
 export async function getDefaultAiService(): Promise<{ data: AiService | null; error: string | null }> {
-  if (!supabase) return { data: null, error: "Supabase is not configured" };
+  if (!supabase) return { data: null, error: "Service unavailable" };
   const { data, error } = await supabase
     .from("ai_services")
     .select("id, key, name, vendor, kind, category, base_url, docs_url, model, enabled, is_default, sort_order, notes, meta, created_at, updated_at")
@@ -240,7 +240,7 @@ export async function getDefaultAiService(): Promise<{ data: AiService | null; e
 export async function saveAiService(
   input: Partial<AiService> & { key: string; name: string },
 ): Promise<{ data: AiService | null; error: string | null }> {
-  if (!supabase) return { data: null, error: "Supabase is not configured" };
+  if (!supabase) return { data: null, error: "Service unavailable" };
 
   const payload: Record<string, unknown> = {
     key: input.key.trim(),
@@ -286,7 +286,7 @@ export async function saveAiService(
 }
 
 export async function setDefaultAiService(id: string): Promise<{ error: string | null }> {
-  if (!supabase) return { error: "Supabase is not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   // Trigger clears other defaults; also force enabled.
   const { error } = await supabase
     .from("ai_services")
@@ -296,7 +296,7 @@ export async function setDefaultAiService(id: string): Promise<{ error: string |
 }
 
 export async function deleteAiService(id: string): Promise<{ error: string | null }> {
-  if (!supabase) return { error: "Supabase is not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { error } = await supabase.from("ai_services").delete().eq("id", id);
   return { error: error?.message ?? null };
 }
@@ -305,7 +305,7 @@ export async function listAiUsage(opts?: {
   userId?: string;
   limit?: number;
 }): Promise<{ data: AiUsageEvent[]; error: string | null }> {
-  if (!supabase) return { data: [], error: "Supabase is not configured" };
+  if (!supabase) return { data: [], error: "Service unavailable" };
   let q = supabase
     .from("ai_usage_events")
     .select("*")
@@ -339,7 +339,7 @@ export async function listAiUsage(opts?: {
 }
 
 export async function getUserAiUsage(userId: string): Promise<{ data: AiUserUsage | null; error: string | null }> {
-  if (!supabase) return { data: null, error: "Supabase is not configured" };
+  if (!supabase) return { data: null, error: "Service unavailable" };
   const { data, error } = await supabase
     .from("ai_usage_by_user")
     .select("*")
@@ -425,7 +425,7 @@ export async function getPlatformAiUsageSummary(): Promise<{
   error: string | null;
 }> {
   const empty = { requests: 0, tokens: 0, cost_usd: 0, errors: 0, by_provider: [] as { key: string; requests: number }[] };
-  if (!supabase) return { data: empty, error: "Supabase is not configured" };
+  if (!supabase) return { data: empty, error: "Service unavailable" };
   const { data, error } = await supabase
     .from("ai_usage_events")
     .select("provider_key, total_tokens, cost_usd, status")
@@ -548,7 +548,7 @@ export async function listAllUserAiUsage(): Promise<{
   data: Record<string, AiUserUsage>;
   error: string | null;
 }> {
-  if (!supabase) return { data: {}, error: "Supabase is not configured" };
+  if (!supabase) return { data: {}, error: "Service unavailable" };
   const { data, error } = await supabase.from("ai_usage_by_user").select("*");
   if (error) {
     // Fallback: aggregate from events

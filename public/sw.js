@@ -3,7 +3,7 @@
    · Icons / offline shell: cache-first
    · App JS/CSS: network-first (avoid stale UI after deploys / data renames)
    · Navigations: network-first → offline.html fallback
-   · Never cache: Supabase, auth, APIs, Realtime, uploads
+   · Never cache: auth, APIs, Realtime, uploads (and anything cross-origin)
    Version bump CACHE to refresh clients after deploy.
 */
 const CACHE = "unikbiz-pwa-v6";
@@ -38,7 +38,9 @@ self.addEventListener("activate", (event) => {
 
 function isBypass(url) {
   const { pathname, hostname } = url;
-  if (hostname.includes("supabase")) return true;
+  // Only same-origin requests reach here — the fetch handler returns early on any
+  // other origin — so the backend and CDN hosts need no rule of their own. What is
+  // left are same-origin paths that must never be served stale.
   if (hostname.includes("googleapis") || hostname.includes("gstatic")) return true;
   if (pathname.startsWith("/api/")) return true;
   if (pathname.startsWith("/auth/")) return true;

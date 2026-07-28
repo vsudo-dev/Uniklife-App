@@ -93,7 +93,7 @@ export async function persistPollVote(input: {
   previousOptionIds: string[];
 }): Promise<{ error?: string }> {
   const sb = supabase;
-  if (!sb) return { error: "Supabase not configured" };
+  if (!sb) return { error: "Service unavailable" };
   const { data: auth } = await sb.auth.getUser();
   const uid = auth.user?.id;
   if (!uid) return { error: "Sign in to vote" };
@@ -154,7 +154,7 @@ export async function savePostPoll(input: {
   allowMultiple: boolean;
 }): Promise<{ error?: string; optionIds?: string[] }> {
   const sb = supabase;
-  if (!sb) return { error: "Supabase not configured" };
+  if (!sb) return { error: "Service unavailable" };
 
   const { error: pe } = await sb.from("post_polls").insert({
     post_id: input.postId,

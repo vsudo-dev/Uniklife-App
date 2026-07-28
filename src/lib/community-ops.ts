@@ -176,7 +176,7 @@ export async function sendChannelMessage(
   authorId: string,
   text: string,
 ): Promise<{ error: string | null; id?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const t = text.trim();
   if (!t) return { error: "Message is empty" };
   const { data, error } = await supabase
@@ -250,7 +250,7 @@ export async function createDiscussion(input: {
   title: string;
   body: string;
 }): Promise<{ error: string | null; id?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const title = input.title.trim();
   if (!title) return { error: "Title is required" };
   const { data, error } = await supabase
@@ -324,7 +324,7 @@ export async function postDiscussionReply(input: {
   authorId: string;
   body: string;
 }): Promise<{ error: string | null }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const body = input.body.trim();
   if (!body) return { error: "Reply is empty" };
   const { error } = await supabase.from("discussion_replies").insert({
@@ -427,7 +427,7 @@ export async function addCommunityMember(
   userId: string,
   role: "member" | "moderator" | "admin" = "member",
 ): Promise<{ error: string | null }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { error } = await supabase.from("community_members").upsert(
     { community_id: communityId, user_id: userId, role },
     { onConflict: "community_id,user_id" },
@@ -452,7 +452,7 @@ export async function removeCommunityMember(
   communityId: string,
   userId: string,
 ): Promise<{ error: string | null }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { error } = await supabase
     .from("community_members")
     .delete()
@@ -478,7 +478,7 @@ export async function setCommunityMemberRole(
   userId: string,
   role: "member" | "moderator" | "admin",
 ): Promise<{ error: string | null }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { error } = await supabase
     .from("community_members")
     .update({ role })
@@ -488,7 +488,7 @@ export async function setCommunityMemberRole(
 }
 
 export async function deleteCommunityRemote(communityId: string): Promise<{ error: string | null }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   if (!/^[0-9a-f-]{36}$/i.test(communityId)) {
     return { error: "Community is not synced to the server yet" };
   }

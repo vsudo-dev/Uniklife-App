@@ -99,7 +99,7 @@ function mapRow(raw: Record<string, unknown>): CmsDocument {
 }
 
 export async function listCmsDocuments(kind?: CmsKind): Promise<{ data: CmsDocument[]; error: string | null }> {
-  if (!supabase) return { data: [], error: "Supabase is not configured" };
+  if (!supabase) return { data: [], error: "Service unavailable" };
   let q = supabase
     .from("cms_documents")
     .select("*")
@@ -115,7 +115,7 @@ export async function getCmsBySlug(
   kind: CmsKind,
   slug: string,
 ): Promise<{ data: CmsDocument | null; error: string | null }> {
-  if (!supabase) return { data: null, error: "Supabase is not configured" };
+  if (!supabase) return { data: null, error: "Service unavailable" };
   const { data, error } = await supabase
     .from("cms_documents")
     .select("*")
@@ -129,7 +129,7 @@ export async function getCmsBySlug(
 export async function getPublishedCms(
   kind?: CmsKind,
 ): Promise<{ data: CmsDocument[]; error: string | null }> {
-  if (!supabase) return { data: [], error: "Supabase is not configured" };
+  if (!supabase) return { data: [], error: "Service unavailable" };
   let q = supabase
     .from("cms_documents")
     .select("*")
@@ -145,7 +145,7 @@ export async function getPublishedCms(
 export async function saveCmsDocument(
   doc: CmsDocument,
 ): Promise<{ data: CmsDocument | null; error: string | null }> {
-  if (!supabase) return { data: null, error: "Supabase is not configured" };
+  if (!supabase) return { data: null, error: "Service unavailable" };
 
   const slug = slugify(doc.slug || doc.title);
   const payload: Record<string, unknown> = {
@@ -187,14 +187,14 @@ export async function saveCmsDocument(
 }
 
 export async function deleteCmsDocument(id: string): Promise<{ error: string | null }> {
-  if (!supabase) return { error: "Supabase is not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { error } = await supabase.from("cms_documents").delete().eq("id", id);
   return { error: error?.message ?? null };
 }
 
 /** Upload a CMS/cover image via the storage gateway (Cloudflare R2 only). */
 export async function uploadCmsImage(file: File): Promise<{ url: string | null; error: string | null }> {
-  if (!supabase) return { url: null, error: "Supabase is not configured" };
+  if (!supabase) return { url: null, error: "Service unavailable" };
   if (!file.type.startsWith("image/")) return { url: null, error: "Choose an image file" };
   // Compress to WebP first — a large photo usually shrinks well under the cap.
   const out = await maybeCompressImage(file);

@@ -546,7 +546,7 @@ export async function createBusiness(
   input: CreateBusinessInput,
   userId?: string | null,
 ): Promise<{ ok: boolean; business?: MyBusiness; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   let uid = userId;
   if (!uid) {
     const { data } = await supabase.auth.getUser();
@@ -613,7 +613,7 @@ export async function updateBusiness(
   businessId: string,
   patch: Partial<CreateBusinessInput> & { status?: BusinessStatus; planKey?: string },
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const body: Record<string, unknown> = {};
   if (patch.name !== undefined) body.name = patch.name;
   if (patch.businessType !== undefined) body.business_type = patch.businessType;
@@ -657,7 +657,7 @@ export async function deleteBusiness(
   businessId: string,
   opts?: { hard?: boolean },
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   if (!businessId || !/^[0-9a-f-]{36}$/i.test(businessId)) {
     return { ok: false, error: "Invalid business id" };
   }

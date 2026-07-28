@@ -158,7 +158,7 @@ export async function fetchPublicProfile(
   key: string,
 ): Promise<{ profile: PublicProfile | null; error?: string }> {
   const sb = supabase;
-  if (!sb) return { profile: null, error: "Supabase is not configured" };
+  if (!sb) return { profile: null, error: "Service unavailable" };
   const raw = decodeURIComponent(key || "").trim();
   if (!raw) return { profile: null, error: "Missing profile" };
 

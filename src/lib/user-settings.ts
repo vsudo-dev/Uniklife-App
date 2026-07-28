@@ -201,7 +201,7 @@ export async function patchUserSettings(
   patch: Partial<UserSettings>,
   userId?: string | null,
 ): Promise<{ ok: boolean; settings?: UserSettings; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   let uid = userId;
   if (!uid) {
     const { data } = await supabase.auth.getUser();
@@ -338,14 +338,14 @@ export async function listAuthSessions(): Promise<DeviceSession[]> {
 export async function revokeSession(
   sessionId: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const { error } = await supabase.rpc("revoke_my_session", { p_session_id: sessionId });
   return error ? { ok: false, error: error.message } : { ok: true };
 }
 
 /** Sign out every device except this one. */
 export async function revokeOtherSessions(): Promise<{ ok: boolean; count?: number; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const { data, error } = await supabase.rpc("revoke_my_other_sessions");
   if (error) return { ok: false, error: error.message };
   return { ok: true, count: typeof data === "number" ? data : undefined };
@@ -354,7 +354,7 @@ export async function revokeOtherSessions(): Promise<{ ok: boolean; count?: numb
 export async function changePassword(
   newPassword: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   if (newPassword.length < 8) return { ok: false, error: "Password must be at least 8 characters" };
   const { error } = await supabase.auth.updateUser({ password: newPassword });
   return error ? { ok: false, error: error.message } : { ok: true };

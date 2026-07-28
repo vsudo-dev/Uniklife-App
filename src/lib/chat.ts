@@ -234,7 +234,7 @@ export async function loadMyConversations(): Promise<{
   convs: LiveConv[];
   error?: string;
 }> {
-  if (!supabase) return { convs: [], error: "Supabase not configured" };
+  if (!supabase) return { convs: [], error: "Service unavailable" };
   const { data: auth } = await supabase.auth.getUser();
   const uid = auth.user?.id;
   if (!uid) return { convs: [] };
@@ -358,7 +358,7 @@ export async function loadMessages(
   myUserId: string,
   limit = 80,
 ): Promise<{ messages: ChatMessage[]; error?: string }> {
-  if (!supabase) return { messages: [], error: "Supabase not configured" };
+  if (!supabase) return { messages: [], error: "Service unavailable" };
   const { data, error } = await supabase
     .from("messages")
     .select("id, conversation_id, sender_id, kind, body, created_at")
@@ -466,7 +466,7 @@ export async function ensureDmConversation(peerUserId: string): Promise<{
   conversationId?: string;
   error?: string;
 }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { data: auth } = await supabase.auth.getUser();
   const uid = auth.user?.id;
   if (!uid) return { error: "Sign in to message" };
@@ -618,7 +618,7 @@ export async function insertMessageRemote(input: {
   conversationId: string;
   message: ChatMessage;
 }): Promise<{ id?: string; createdAt?: string; error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { data: auth } = await supabase.auth.getUser();
   const uid = auth.user?.id;
   if (!uid) return { error: "Sign in to send" };
@@ -682,7 +682,7 @@ export async function insertMessageRemote(input: {
 export async function deleteConversationRemote(
   conversationId: string,
 ): Promise<{ purged?: boolean; queued?: number; error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   if (!/^[0-9a-f-]{36}$/i.test(conversationId)) return { error: "Invalid conversation" };
 
   const { data, error } = await supabase.rpc("delete_conversation_for_me", {
@@ -706,7 +706,7 @@ export async function deleteConversationRemote(
 
 /** Nudge the storage gateway to delete media nothing references any more. */
 export async function purgeOrphanedMedia(): Promise<{ deleted?: number; error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   try {
     const { data, error } = await supabase.functions.invoke("storage", {
       body: { action: "gc", limit: 40 },
@@ -730,7 +730,7 @@ export async function sendChatAttachment(
   file: File,
   caption?: string,
 ): Promise<{ url?: string; error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const isImage = file.type.startsWith("image/");
   // 25 MB: R2 costs money and a chat is not a file server.
   if (file.size > 25 * 1024 * 1024) return { error: "Attachments are capped at 25 MB." };
@@ -807,7 +807,7 @@ function imageDimensions(file: File): Promise<{ w: number; h: number }> {
 export async function deleteMessageRemote(
   messageId: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   if (!/^[0-9a-f-]{36}$/i.test(messageId)) return { ok: true }; // optimistic-only bubble
 
   const now = new Date().toISOString();

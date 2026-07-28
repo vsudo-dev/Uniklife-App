@@ -92,7 +92,7 @@ async function fnError(err: unknown): Promise<string | null> {
 }
 
 async function call<T = Record<string, unknown>>(body: Record<string, unknown>): Promise<{ data?: T; error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { data, error } = await supabase.functions.invoke("integrations", { body });
   if (error) return { error: (data as { error?: string } | null)?.error || (await fnError(error)) || "Request failed" };
   const res = (data ?? {}) as { error?: string } & T;
@@ -173,7 +173,7 @@ export type DispatchResult = {
 
 /** Run the outbox → webhook/connector delivery worker now (staff-triggered). */
 export async function runDispatch(mode: "drain" | "deliver" = "drain"): Promise<{ data?: DispatchResult; error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { data, error } = await supabase.functions.invoke("integrations-dispatch", { body: { mode } });
   if (error) return { error: (data as { error?: string } | null)?.error || (await fnError(error)) || "Dispatch failed" };
   const res = (data ?? {}) as { error?: string } & DispatchResult;

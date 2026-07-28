@@ -1148,7 +1148,7 @@ function UsersSection() {
       // Local-only staged row
       setUsers((list) => list.filter((u) => u.email !== email));
       setSelected(null);
-      toast("Removed staged row (no Supabase id)", "info");
+      toast("Removed staged row (no database id)", "info");
       return;
     }
 
@@ -1382,7 +1382,7 @@ function UsersSection() {
         <div className="py-16 text-center text-sm text-ink-3">Loading users…</div>
       ) : filtered.length === 0 ? (
         <div className="card p-10 text-center text-[13px] text-ink-3">
-          {users.length === 0 ? "No profiles in Supabase yet." : "No users match your filters."}
+          {users.length === 0 ? "No profiles yet." : "No users match your filters."}
         </div>
       ) : (
         <Table
@@ -2163,7 +2163,7 @@ function DatabaseSection() {
       <SectionHead
         title="Database"
         sub="PostgreSQL-first architecture — built once to scale forever. Every table has RLS."
-        actions={<button onClick={() => toast("Schema lives in supabase/migrations + docs/DATABASE.md", "info")} className={btn("soft", "sm")}><Database className="size-3.5" /> Schema</button>}
+        actions={<button onClick={() => toast("Schema lives in the migrations folder + docs/DATABASE.md", "info")} className={btn("soft", "sm")}><Database className="size-3.5" /> Schema</button>}
       />
       <Tabs
         items={[

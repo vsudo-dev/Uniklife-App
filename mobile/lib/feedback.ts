@@ -66,6 +66,26 @@ function ensureHost(): FeedbackHost {
   return host;
 }
 
+/**
+ * Last line of defence against an infrastructure name reaching a customer.
+ *
+ * The app's own copy never names the backend vendor, but many toasts show
+ * `error.message` straight from the client library, and those strings are the
+ * vendor's own ("Supabase Auth server"). They appear only on rare failure paths,
+ * which is why they would never be caught in review — and a failure is the worst
+ * moment to show someone the plumbing.
+ *
+ * Applied where every message becomes visible, so no call site can forget it.
+ */
+function scrubVendor(text?: string): string | undefined {
+  if (!text || !/supabase/i.test(text)) return text;
+  return text
+    .replace(/\bSupabase\b/g, "the service")
+    .replace(/\bsupabase\b/g, "the service")
+    .replace(/\bthe service\s+the service\b/gi, "the service")
+    .replace(/^the service\b/, "The service");
+}
+
 /** Soft floating toast — primary feedback for success/error/info. */
 export function toast(
   title: string,
@@ -76,8 +96,8 @@ export function toast(
 ) {
   ensureHost().showToast({
     id: uid(),
-    title,
-    message,
+    title: scrubVendor(title) ?? title,
+    message: scrubVendor(message),
     tone,
     duration,
     action,

@@ -109,7 +109,7 @@ export const INTEGRATIONS: Integration[] = [
   { name: "Google Workspace", category: "Identity", status: "Available" },
   { name: "Anthropic Claude", category: "AI providers", status: "Available" },
   { name: "OpenAI", category: "AI providers", status: "Available" },
-  { name: "Supabase", category: "Cloud", status: "Connected" },
+  { name: "Cloud database", category: "Cloud", status: "Connected" },
 ];
 
 export type ApiKey = {
@@ -185,9 +185,9 @@ export const DB_TABLES: DbTable[] = [
 export type DbService = { name: string; role: string; status: "Healthy" | "Planned"; detail: string };
 
 export const DB_SERVICES: DbService[] = [
-  { name: "PostgreSQL", role: "Primary · OLTP", status: "Healthy", detail: "Supabase" },
-  { name: "Supabase Storage", role: "Media", status: "Healthy", detail: "Buckets" },
-  { name: "Supabase Auth", role: "Identity", status: "Healthy", detail: "Email / OTP" },
+  { name: "PostgreSQL", role: "Primary · OLTP", status: "Healthy", detail: "Managed Postgres" },
+  { name: "Object storage", role: "Media", status: "Healthy", detail: "Buckets" },
+  { name: "Auth", role: "Identity", status: "Healthy", detail: "Email / OTP" },
 ];
 
 export const PERF_GOALS = [

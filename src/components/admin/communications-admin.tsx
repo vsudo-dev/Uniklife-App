@@ -380,7 +380,7 @@ function ProviderModal({
       toast(error || "Save failed", "danger");
       return;
     }
-    toast("Provider saved to Supabase", "success");
+    toast("Provider saved", "success");
     setForm({
       ...data,
       api_key: form.api_key && !/^•+$/.test(form.api_key) ? form.api_key : data.api_key,
@@ -394,7 +394,7 @@ function ProviderModal({
       open
       onClose={onClose}
       title={form.id ? "Edit provider" : "Connect provider"}
-      sub={`${form.channel.toUpperCase()} · secrets stored encrypted-at-rest in Supabase`}
+      sub={`${form.channel.toUpperCase()} · secrets stored encrypted-at-rest`}
       size="lg"
       footer={
         <div className="flex flex-wrap gap-2">
@@ -702,7 +702,7 @@ function TemplateModal({
       toast(error, "danger");
       return;
     }
-    toast("Template saved to Supabase", "success");
+    toast("Template saved", "success");
     onSaved();
   }
 

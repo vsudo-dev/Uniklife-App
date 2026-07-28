@@ -101,7 +101,7 @@ export async function loadPlatformAuthConfig(): Promise<PlatformAuthConfig> {
 export async function savePlatformAuthConfig(
   patch: Partial<PlatformAuthConfig>,
 ): Promise<{ ok: boolean; config?: PlatformAuthConfig; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const existing = await loadPlatformAuthConfig();
   const body = {
     scope: "global",
@@ -170,7 +170,7 @@ export function subscribePlatformAuthConfig(
 /* ----------------------------- Auth actions ------------------------------ */
 
 export async function signInWithGoogle(redirectTo?: string): Promise<string | null> {
-  if (!supabase) return "Supabase is not configured";
+  if (!supabase) return "Service unavailable";
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "google",
@@ -192,13 +192,13 @@ async function callAuthOtp(body: Record<string, unknown>): Promise<{
   hashed_token?: string;
   hint?: string;
 }> {
-  if (!supabase) return { ok: false, error: "Supabase is not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key =
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
     "";
-  if (!base) return { ok: false, error: "Missing Supabase URL" };
+  if (!base) return { ok: false, error: "Missing service URL" };
 
   const { data: sess } = await supabase.auth.getSession();
   const token = sess.session?.access_token || key;
@@ -243,7 +243,7 @@ async function callAuthOtp(body: Record<string, unknown>): Promise<{
  * codes must go through the admin-configured provider (MailerSend/Resend/…).
  */
 export async function sendEmailOtp(email: string): Promise<string | null> {
-  if (!supabase) return "Supabase is not configured";
+  if (!supabase) return "Service unavailable";
   try {
     const r = await callAuthOtp({
       action: "send",
@@ -258,7 +258,7 @@ export async function sendEmailOtp(email: string): Promise<string | null> {
 }
 
 export async function verifyEmailOtp(email: string, token: string): Promise<string | null> {
-  if (!supabase) return "Supabase is not configured";
+  if (!supabase) return "Service unavailable";
   const em = email.trim();
   const code = token.trim();
   let serverErr: string | undefined;
@@ -318,7 +318,7 @@ export async function verifyEmailOtp(email: string, token: string): Promise<stri
  * once an emailed recovery code has been verified (which establishes a session).
  */
 export async function updateAccountPassword(newPassword: string): Promise<string | null> {
-  if (!supabase) return "Supabase is not configured";
+  if (!supabase) return "Service unavailable";
   const { data: sess } = await supabase.auth.getSession();
   if (!sess.session) return "Verify your recovery code first";
   const { error } = await supabase.auth.updateUser({ password: newPassword });
@@ -329,7 +329,7 @@ export async function sendPhoneOtp(
   phone: string,
   channel: "sms" | "whatsapp" = "sms",
 ): Promise<string | null> {
-  if (!supabase) return "Supabase is not configured";
+  if (!supabase) return "Service unavailable";
   const normalized = phone.trim().startsWith("+")
     ? phone.trim()
     : `+91${phone.trim().replace(/\D/g, "")}`;
@@ -356,7 +356,7 @@ export async function sendPhoneOtp(
 }
 
 export async function verifyPhoneOtp(phone: string, token: string): Promise<string | null> {
-  if (!supabase) return "Supabase is not configured";
+  if (!supabase) return "Service unavailable";
   const normalized = phone.trim().startsWith("+")
     ? phone.trim()
     : `+91${phone.trim().replace(/\D/g, "")}`;
@@ -397,7 +397,7 @@ export async function linkPhoneOtp(
   phone: string,
   channel: "sms" | "whatsapp" = "sms",
 ): Promise<string | null> {
-  if (!supabase) return "Supabase is not configured";
+  if (!supabase) return "Service unavailable";
   const normalized = phone.trim().startsWith("+") ? phone.trim() : `+91${phone.trim().replace(/\D/g, "")}`;
   const { error } = await supabase.auth.updateUser({ phone: normalized });
   if (error) return error.message;
@@ -436,7 +436,7 @@ export async function listMfaFactors(): Promise<
 export async function enrollTotp(friendlyName = "Authenticator"): Promise<
   { ok: true; enroll: TotpEnroll } | { ok: false; error: string }
 > {
-  if (!supabase) return { ok: false, error: "Supabase is not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const { data, error } = await supabase.auth.mfa.enroll({
     factorType: "totp",
     friendlyName,
@@ -457,7 +457,7 @@ export async function verifyTotpEnroll(
   factorId: string,
   code: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase is not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const { data: challenge, error: cErr } = await supabase.auth.mfa.challenge({ factorId });
   if (cErr || !challenge) return { ok: false, error: cErr?.message || "Challenge failed" };
   const { error } = await supabase.auth.mfa.verify({
@@ -484,7 +484,7 @@ export async function verifyTotpEnroll(
 }
 
 export async function unenrollTotp(factorId: string): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase is not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const { error } = await supabase.auth.mfa.unenroll({ factorId });
   if (error) return { ok: false, error: error.message };
   const { data: userData } = await supabase.auth.getUser();
@@ -556,7 +556,7 @@ export function subscribeUserPasskeys(
 export async function registerPasskey(
   label = "This device",
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase is not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   if (typeof window === "undefined" || !window.PublicKeyCredential) {
     return { ok: false, error: "Passkeys are not supported in this browser" };
   }
@@ -627,7 +627,7 @@ export async function deletePasskey(
   passkeyId: string,
   userId: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase is not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const { error } = await supabase
     .from("user_passkeys")
     .delete()
@@ -678,7 +678,7 @@ export function mandatoryGaps(
 export async function requestAccountDeletion(
   reason?: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase is not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const { error } = await supabase.rpc("request_account_deletion", {
     p_reason: reason ?? null,
   });

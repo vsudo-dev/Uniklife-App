@@ -204,7 +204,7 @@ export function LeaderboardScreen() {
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-line/80 bg-card/70 px-2.5 py-1 text-[11px] font-medium text-ink-3 backdrop-blur-sm">
                 <Zap className="size-3 text-gold" />
-                {live ? "Syncing live" : "Supabase profiles + activity"}
+                {live ? "Syncing live" : "Live profiles + activity"}
               </span>
             </div>
 
@@ -356,7 +356,7 @@ export function LeaderboardScreen() {
             description={
               query || filter !== "all"
                 ? "Try a different search or filter."
-                : "No live members ranked yet. Real profiles with posts, products, follows and trust score appear here from Supabase."
+                : "No live members ranked yet. Real profiles with posts, products, follows and trust score appear here."
             }
           />
         ) : (

@@ -39,7 +39,7 @@ const ANON_KEY =
 
 export async function POST(req: Request) {
   if (!SUPABASE_URL) {
-    return NextResponse.json({ error: "Supabase URL is not configured" }, { status: 500 });
+    return NextResponse.json({ error: "Service URL is not configured" }, { status: 500 });
   }
 
   // Raw bytes, untouched — see the note above about signing.

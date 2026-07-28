@@ -164,7 +164,7 @@ export type EventAttendee = {
 export async function fetchEventAttendees(
   eventId: string,
 ): Promise<{ attendees: EventAttendee[]; error?: string }> {
-  if (!supabase) return { attendees: [], error: "Supabase not configured" };
+  if (!supabase) return { attendees: [], error: "Service unavailable" };
   if (!eventId || !/^[0-9a-f-]{36}$/i.test(eventId)) {
     return { attendees: [], error: "Invalid event" };
   }
@@ -224,7 +224,7 @@ export async function removeEventAttendee(
   eventId: string,
   userId: string,
 ): Promise<{ error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   if (!eventId || !/^[0-9a-f-]{36}$/i.test(eventId)) {
     return { error: "Invalid event" };
   }
@@ -249,7 +249,7 @@ export async function setEventRsvpRemote(
   eventId: string,
   status: EventRsvpStatus | null,
 ): Promise<{ error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { data: auth } = await supabase.auth.getUser();
   const uid = auth.user?.id;
   if (!uid) return { error: "Sign in required" };
@@ -348,7 +348,7 @@ export async function createEventRemote(input: CreateEventInput): Promise<{
   event?: EventItem;
   error?: string;
 }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { data: auth } = await supabase.auth.getUser();
   const uid = auth.user?.id;
   if (!uid) return { error: "Sign in to host an event" };
@@ -427,7 +427,7 @@ export async function updateEventRemote(
   eventId: string,
   input: UpdateEventInput,
 ): Promise<{ event?: EventItem; error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   if (!eventId || !/^[0-9a-f-]{36}$/i.test(eventId)) return { error: "Invalid event id" };
 
   const { data: auth } = await supabase.auth.getUser();
@@ -807,7 +807,7 @@ export function findEventLocal(
  * Cascades are preserved for hard-delete path if soft update fails.
  */
 export async function deleteEventRemote(eventId: string): Promise<{ error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   if (!eventId || !/^[0-9a-f-]{36}$/i.test(eventId)) {
     return { error: "Invalid event id" };
   }
@@ -888,7 +888,7 @@ export async function fetchAdminEventsAnalytics(): Promise<{
   data: AdminEventsSnapshot | null;
   error?: string;
 }> {
-  if (!supabase) return { data: null, error: "Supabase not configured" };
+  if (!supabase) return { data: null, error: "Service unavailable" };
 
   const [{ data: eventRows, error: eErr }, { data: regRows, error: rErr }] = await Promise.all([
     supabase

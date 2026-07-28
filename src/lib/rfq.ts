@@ -294,7 +294,7 @@ export async function declineQuote(
   quoteId: string,
   reason?: string,
 ): Promise<{ error?: string }> {
-  if (!supabase) return { error: "Supabase is not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { error } = await supabase.rpc("decline_quote", {
     p_quote_id: quoteId,
     p_reason: reason?.trim() || null,

@@ -591,7 +591,7 @@ export async function inviteStaff(input: {
   teamIds?: string[];
   managerStaffId?: string | null;
 }): Promise<{ ok: boolean; error?: string; staffId?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const email = input.email.trim().toLowerCase();
   if (!email.includes("@")) return { ok: false, error: "Invalid email" };
 
@@ -644,7 +644,7 @@ export async function updateStaffRole(
   staffId: string,
   roleKey: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const { data: role } = await supabase
     .from("platform_roles")
     .select("id")
@@ -661,7 +661,7 @@ export async function setStaffStatus(
   staffId: string,
   status: StaffStatus,
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const { error } = await supabase.from("platform_staff").update({ status }).eq("id", staffId);
   if (error) return { ok: false, error: error.message };
   await writeAudit(`staff.${status}`, "platform_staff", staffId, { status });
@@ -687,7 +687,7 @@ export async function updateStaffProfile(
     notes?: string;
   },
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const body: Record<string, unknown> = {};
   if (patch.employeeId !== undefined) body.employee_id = patch.employeeId;
   if (patch.fullName !== undefined) body.full_name = patch.fullName;
@@ -716,7 +716,7 @@ export async function setStaffTeams(
   staffId: string,
   teamIds: string[],
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   await supabase.from("platform_team_members").delete().eq("staff_id", staffId);
   if (teamIds.length) {
     const { error } = await supabase.from("platform_team_members").insert(
@@ -734,7 +734,7 @@ export async function createTeam(input: {
   description?: string;
   departmentId?: string | null;
 }): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const key = input.key
     .toLowerCase()
     .replace(/[^a-z0-9_]+/g, "_")
@@ -756,7 +756,7 @@ export async function setPermissionOverride(
   permissionKey: string,
   effect: "grant" | "deny" | null,
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const { data: perm } = await supabase
     .from("platform_permissions")
     .select("id")
@@ -833,7 +833,7 @@ export async function createCustomRole(input: {
   restrictions?: Record<string, unknown>;
   groupKeys?: string[];
 }): Promise<{ ok: boolean; error?: string; roleId?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const { data, error } = await supabase.rpc("create_custom_role", {
     p_key: input.key,
     p_name: input.name,
@@ -903,7 +903,7 @@ export async function setRolePermissions(
   roleId: string,
   permKeys: string[],
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const { error } = await supabase.rpc("set_role_permissions", {
     p_role_id: roleId,
     p_perm_keys: permKeys,

@@ -118,7 +118,7 @@ export function LmsAdmin() {
       isFree: true,
     });
     if (!row) {
-      toast("Could not create course — check Supabase / RLS", "danger");
+      toast("Could not create course — check permissions", "danger");
       return;
     }
     toast("Course created as draft", "success");

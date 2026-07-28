@@ -218,7 +218,7 @@ export function formatEditedAt(iso: string | null | undefined): string {
 /** Load one post by id (UUID) from Supabase for the shared post page. */
 export async function fetchPostById(id: string): Promise<{ post: FeedPost | null; error?: string }> {
   const sb = supabase;
-  if (!sb) return { post: null, error: "Supabase is not configured" };
+  if (!sb) return { post: null, error: "Service unavailable" };
   if (!id?.trim()) return { post: null, error: "Missing post id" };
 
   const { data, error } = await sb

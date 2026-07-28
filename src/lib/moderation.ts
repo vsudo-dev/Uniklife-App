@@ -45,7 +45,7 @@ export async function submitReport(
   input: SubmitReportInput,
 ): Promise<{ error?: string }> {
   const sb = supabase;
-  if (!sb) return { error: "Supabase is not configured" };
+  if (!sb) return { error: "Service unavailable" };
 
   const { data: auth } = await sb.auth.getUser();
   const uid = auth.user?.id;
@@ -73,7 +73,7 @@ export async function submitReport(
 /** Soft-remove is not available — hard delete post (author or admin) + purge cloud media. */
 export async function deletePostRemote(postId: string): Promise<{ error?: string }> {
   const sb = supabase;
-  if (!sb) return { error: "Supabase is not configured" };
+  if (!sb) return { error: "Service unavailable" };
   if (!/^[0-9a-f-]{36}$/i.test(postId)) {
     // Local-only optimistic id — nothing remote to delete.
     return {};
@@ -110,7 +110,7 @@ export async function fetchModerationReports(limit = 100): Promise<{
   error?: string;
 }> {
   const sb = supabase;
-  if (!sb) return { rows: [], error: "Supabase is not configured" };
+  if (!sb) return { rows: [], error: "Service unavailable" };
 
   const { data, error } = await sb
     .from("reports")
@@ -187,7 +187,7 @@ export async function updateReportStatus(
   status: ReportStatus,
 ): Promise<{ error?: string }> {
   const sb = supabase;
-  if (!sb) return { error: "Supabase is not configured" };
+  if (!sb) return { error: "Service unavailable" };
   const { error } = await sb.from("reports").update({ status }).eq("id", id);
   if (error) return { error: error.message };
   return {};

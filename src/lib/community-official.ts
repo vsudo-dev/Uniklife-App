@@ -51,7 +51,7 @@ export type NewOfficialCommunity = {
 export async function createOfficialCommunity(
   input: NewOfficialCommunity,
 ): Promise<{ id?: string; error?: string }> {
-  if (!supabase) return { error: "Supabase is not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const name = input.name.trim();
   if (!name) return { error: "Give the community a name" };
 
@@ -124,7 +124,7 @@ export async function setCommunityOfficial(
   verified: boolean,
   district?: string,
 ): Promise<{ error?: string }> {
-  if (!supabase) return { error: "Supabase is not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { data, error } = await supabase.rpc("p_community_set_official", {
     p_id: id,
     p_verified: verified,

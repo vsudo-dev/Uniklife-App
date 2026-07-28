@@ -58,7 +58,7 @@ export async function fetchModerationItems(
   limit = 80,
 ): Promise<{ items: ModItem[]; error?: string }> {
   const sb = supabase;
-  if (!sb) return { items: [], error: "Supabase is not configured" };
+  if (!sb) return { items: [], error: "Service unavailable" };
 
   const [postsRes, rfqsRes, prodsRes, reportsRes] = await Promise.all([
     sb
@@ -224,7 +224,7 @@ export async function moderateContent(input: {
   note?: string;
 }): Promise<{ error?: string }> {
   const sb = supabase;
-  if (!sb) return { error: "Supabase is not configured" };
+  if (!sb) return { error: "Service unavailable" };
   const { data: auth } = await sb.auth.getUser();
   const uid = auth.user?.id;
   if (!uid) return { error: "Sign in as staff" };
@@ -295,7 +295,7 @@ export async function fetchModerationAnalytics(): Promise<{
   error?: string;
 }> {
   const sb = supabase;
-  if (!sb) return { error: "Supabase is not configured" };
+  if (!sb) return { error: "Service unavailable" };
   const { data, error } = await sb.rpc("moderation_analytics");
   if (error) return { error: error.message };
   return { data: data as ModAnalytics };

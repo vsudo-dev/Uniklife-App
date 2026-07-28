@@ -59,7 +59,7 @@ const METHODS: MethodRow[] = [
   {
     key: "whatsappOtp",
     label: "WhatsApp OTP",
-    description: "OTP via WhatsApp (requires Supabase WhatsApp channel).",
+    description: "OTP via WhatsApp (requires a WhatsApp channel).",
     icon: MessageCircle,
     requiredKey: "phoneRequired",
     canRequire: true,
@@ -293,7 +293,7 @@ export function SecurityAdmin() {
         </div>
       </Panel>
 
-      <Panel title="Provider checklist" sub="Configure these in Supabase Dashboard so methods actually deliver">
+      <Panel title="Provider checklist" sub="Configure these in the auth provider dashboard so methods actually deliver">
         <ul className="space-y-2 text-[12.5px] text-ink-2">
           <li className="flex gap-2">
             <span className="font-semibold text-ink">Email / password · Email OTP</span>

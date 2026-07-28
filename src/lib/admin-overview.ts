@@ -192,7 +192,7 @@ export type OverviewHealth = {
 
 async function client(): Promise<SupabaseClient> {
   const { supabase } = await import("@/lib/supabase/client");
-  if (!supabase) throw new Error("Supabase is not configured");
+  if (!supabase) throw new Error("Service unavailable");
   return supabase;
 }
 

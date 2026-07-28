@@ -65,7 +65,7 @@ export async function fetchFollowState(businessId: string): Promise<FollowState>
 export async function toggleFollowBusiness(
   businessId: string,
 ): Promise<{ state?: FollowState; error?: string }> {
-  if (!supabase) return { error: "Supabase is not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   if (!businessId || !isUuid(businessId)) {
     return { error: "This business isn’t synced yet" };
   }
@@ -169,7 +169,7 @@ export async function fetchBusinessFollowers(
 export async function openBusinessConversation(
   businessId: string,
 ): Promise<{ conversationId?: string; error?: string }> {
-  if (!supabase) return { error: "Supabase is not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   if (!businessId || !isUuid(businessId)) {
     return { error: "This business isn’t synced yet" };
   }

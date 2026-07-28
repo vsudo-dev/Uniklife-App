@@ -833,13 +833,38 @@ export function useStore<T>(selector: (s: AppState) => T): T {
 /* Track auto-dismiss timers so dismissToast / unmount never leaves dangling timers. */
 const toastTimers = new Map<string, number>();
 
+/**
+ * Last line of defence against an infrastructure name reaching a customer.
+ *
+ * Our own copy no longer names the backend vendor, but plenty of toasts show
+ * `error.message` straight from the client library, and those strings are the
+ * vendor's: "Supabase Auth server", "Supabase Client is configured with…". They
+ * surface only on rare failure paths, which is exactly why they would never be caught
+ * in review — and a failure is the worst moment to show someone the plumbing.
+ *
+ * Sanitising at the single point where every message becomes visible is the only
+ * placement that cannot be forgotten at a call site. Word-boundary matched and
+ * case-preserving, so an error that is nothing but the vendor name still reads as a
+ * sentence rather than turning into an empty string.
+ */
+function scrubVendor(msg: string): string {
+  if (!/supabase/i.test(msg)) return msg;
+  return msg
+    .replace(/\bSupabase\b/g, "the service")
+    .replace(/\bsupabase\b/g, "the service")
+    // "the service the service Auth" reads worse than the original.
+    .replace(/\bthe service\s+the service\b/gi, "the service")
+    .replace(/^the service\b/, "The service");
+}
+
 export function toast(msg: string, tone: Toast["tone"] = "success") {
   const id = uid("t");
+  const safe = scrubVendor(msg);
   set(
     (s) => ({
       ...s,
       /* Cap queue so rapid toasts cannot grow unbounded (memory). */
-      toasts: [...s.toasts, { id, msg, tone }].slice(-3),
+      toasts: [...s.toasts, { id, msg: safe, tone }].slice(-3),
     }),
     false,
   );

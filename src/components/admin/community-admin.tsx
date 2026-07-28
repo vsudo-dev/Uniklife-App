@@ -207,7 +207,7 @@ export function CommunityAdmin() {
     <div className="space-y-4">
       <SectionHead
         title="Community management"
-        sub="Live communities from Supabase — members, status, moderation"
+        sub="Live communities — members, status, moderation"
         actions={
           <>
             <button type="button" className={btn("ghost", "sm")} onClick={() => void load()} disabled={loading}>
@@ -243,7 +243,7 @@ export function CommunityAdmin() {
       ) : filtered.length === 0 ? (
         <div className="card p-10 text-center text-[13px] text-ink-3">
           {rows.length === 0
-            ? "No communities in Supabase yet. Users can create them from the app."
+            ? "No communities yet. Users can create them from the app."
             : "No communities match your search."}
         </div>
       ) : (
@@ -959,7 +959,7 @@ function DeleteModal({
       open={open}
       onClose={onClose}
       title="Delete community?"
-      sub="Soft-deletes from Supabase (hidden from public lists)."
+      sub="Soft-deletes the community (hidden from public lists)."
       footer={
         <div className="flex gap-2">
           <button type="button" className={btn("outline", "md", "flex-1")} onClick={onClose} disabled={busy}>

@@ -1021,7 +1021,7 @@ export async function markPersonalizationSkippedCloud(
   userId: string,
 ): Promise<{ ok: boolean; error?: string }> {
   const { supabase } = await import("@/lib/supabase/client");
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
 
   const { error: obErr } = await supabase.from("user_onboarding").upsert(
     {
@@ -1229,7 +1229,7 @@ export async function persistOnboardingToCloud(
   d: OnboardingDraft,
 ): Promise<{ ok: boolean; error?: string }> {
   const { supabase } = await import("@/lib/supabase/client");
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
 
   const ai = buildAiBusinessProfile(d);
   const personalization = personalizationFromDraft(d);

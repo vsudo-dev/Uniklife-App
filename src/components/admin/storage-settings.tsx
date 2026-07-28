@@ -35,7 +35,7 @@ const PROVIDERS: {
   short: string;
   hint: string;
 }[] = [
-  { id: "supabase", label: "Supabase Storage", short: "Supabase", hint: "Built-in (default)" },
+  { id: "supabase", label: "Built-in storage", short: "Built-in", hint: "Built-in (default)" },
   { id: "r2", label: "Cloudflare R2", short: "R2", hint: "S3-compatible" },
   { id: "bunny", label: "Bunny.net", short: "Bunny", hint: "Edge + CDN" },
 ];
@@ -153,7 +153,7 @@ export function StorageSection() {
     if (!supabase) {
       setLoading(false);
       setReady(false);
-      setLoadError("Supabase client is not configured in this environment.");
+      setLoadError("Service is not configured in this environment.");
       return;
     }
     setLoading(true);
@@ -265,7 +265,7 @@ export function StorageSection() {
     <div className="space-y-4">
       <SectionHead
         title="Object storage"
-        sub="Route uploads to Supabase, Cloudflare R2, or Bunny.net. Secrets stay on the server."
+        sub="Route uploads to built-in storage, Cloudflare R2, or Bunny.net. Secrets stay on the server."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" className={btn("ghost", "sm")} onClick={() => void load()} disabled={loading || saving}>
@@ -331,7 +331,7 @@ export function StorageSection() {
       )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi label="Default provider" value="Supabase" icon={Database} tone="brand" />
+        <Kpi label="Default provider" value="Built-in" icon={Database} tone="brand" />
         <Kpi
           label="Cloudflare R2"
           value={r2Ok ? "Ready" : "Not set"}
@@ -410,7 +410,7 @@ export function StorageSection() {
             value={cfg.r2_private_bucket}
             onChange={(v) => set("r2_private_bucket", v)}
             placeholder="unikbiz-media-private"
-            hint="Separate bucket with NO public access — PIN-gated Locker files. Leave blank to keep Locker files on Supabase."
+            hint="Separate bucket with NO public access — PIN-gated Locker files. Leave blank to keep Locker files in built-in storage."
             disabled={!ready}
           />
           <Field
@@ -470,7 +470,7 @@ export function StorageSection() {
       {/* Routing */}
       <Panel
         title="Media routing"
-        sub="Choose which provider stores each file type. Supabase is always available."
+        sub="Choose which provider stores each file type. Built-in storage is always available."
         action={
           routeWarnings.length > 0 ? (
             <Pill tone="warning">

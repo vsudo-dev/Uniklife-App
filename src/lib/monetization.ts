@@ -240,7 +240,7 @@ export function dbPlanToUi(p: DbPlan): Plan {
  * losing its prices.
  */
 export async function listPlans(includeInactive = true): Promise<{ data: DbPlan[]; error?: string }> {
-  if (!supabase) return { data: [], error: "Supabase not configured" };
+  if (!supabase) return { data: [], error: "Service unavailable" };
   let q = supabase.from("subscription_plans").select("*").order("sort_order");
   if (!includeInactive) q = q.eq("active", true);
 
@@ -311,7 +311,7 @@ export async function savePlan(plan: Partial<DbPlan> & { key: string; name: stri
   data?: DbPlan;
   error?: string;
 }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const key = plan.key.trim().toLowerCase().replace(/\s+/g, "_");
   const row = {
     key,
@@ -359,7 +359,7 @@ export async function savePlan(plan: Partial<DbPlan> & { key: string; name: stri
 }
 
 export async function deletePlan(id: string): Promise<{ error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { data: row } = await supabase.from("subscription_plans").select("key").eq("id", id).maybeSingle();
   if (row && s((row as { key: string }).key) === "free") {
     return { error: "Cannot delete the Free plan" };
@@ -372,7 +372,7 @@ export async function deletePlan(id: string): Promise<{ error?: string }> {
 /* -------------------------------- Coupons --------------------------------- */
 
 export async function listCoupons(): Promise<{ data: DbCoupon[]; error?: string }> {
-  if (!supabase) return { data: [], error: "Supabase not configured" };
+  if (!supabase) return { data: [], error: "Service unavailable" };
   const { data, error } = await supabase
     .from("billing_coupons")
     .select("*")
@@ -405,7 +405,7 @@ export async function listCoupons(): Promise<{ data: DbCoupon[]; error?: string 
 export async function saveCoupon(
   c: Partial<DbCoupon> & { code: string; kind: "percent" | "flat"; value: number },
 ): Promise<{ error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const row = {
     code: c.code.trim().toUpperCase(),
     kind: c.kind,
@@ -431,14 +431,14 @@ export async function saveCoupon(
 }
 
 export async function deleteCouponDb(id: string): Promise<{ error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { error } = await supabase.from("billing_coupons").delete().eq("id", id);
   if (error) return { error: error.message };
   return {};
 }
 
 export async function toggleCouponDb(id: string, active: boolean): Promise<{ error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { error } = await supabase
     .from("billing_coupons")
     .update({ active, updated_at: new Date().toISOString() })
@@ -511,7 +511,7 @@ export async function validateCoupon(input: {
 /* --------------------------------- Comps ---------------------------------- */
 
 export async function listComps(): Promise<{ data: DbComp[]; error?: string }> {
-  if (!supabase) return { data: [], error: "Supabase not configured" };
+  if (!supabase) return { data: [], error: "Service unavailable" };
   const { data, error } = await supabase
     .from("complimentary_memberships")
     .select("*")
@@ -542,7 +542,7 @@ export async function grantCompDb(input: {
   months: number;
   reason: string;
 }): Promise<{ error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { data: user } = await supabase.auth.getUser();
   const months = Math.max(1, input.months || 12);
   const expires = new Date();
@@ -583,7 +583,7 @@ export async function grantCompDb(input: {
 }
 
 export async function revokeCompDb(id: string): Promise<{ error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { error } = await supabase
     .from("complimentary_memberships")
     .update({ active: false })
@@ -649,7 +649,7 @@ export async function listPublicGateways(): Promise<{
 }
 
 export async function listGateways(): Promise<{ data: PaymentGateway[]; error?: string }> {
-  if (!supabase) return { data: [], error: "Supabase not configured" };
+  if (!supabase) return { data: [], error: "Service unavailable" };
   const { data, error } = await supabase
     .from("payment_gateways")
     .select("*")
@@ -683,7 +683,7 @@ export async function listGateways(): Promise<{ data: PaymentGateway[]; error?: 
 }
 
 export async function saveGateway(g: PaymentGateway): Promise<{ data?: PaymentGateway; error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   let public_key = g.public_key;
   let secret_key = g.secret_key;
   let webhook_secret = g.webhook_secret;
@@ -729,7 +729,7 @@ export async function saveGateway(g: PaymentGateway): Promise<{ data?: PaymentGa
 }
 
 export async function deleteGateway(id: string): Promise<{ error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { error } = await supabase.from("payment_gateways").delete().eq("id", id);
   if (error) return { error: error.message };
   return {};
@@ -798,7 +798,7 @@ export async function testGateway(g: PaymentGateway): Promise<{
 /* -------------------------------- Payments -------------------------------- */
 
 export async function listPayments(limit = 50): Promise<{ data: DbPayment[]; error?: string }> {
-  if (!supabase) return { data: [], error: "Supabase not configured" };
+  if (!supabase) return { data: [], error: "Service unavailable" };
   const { data, error } = await supabase
     .from("payments")
     .select("*")
@@ -853,7 +853,7 @@ export async function completeCheckout(input: {
   razorpayOrderId?: string | null;
   razorpayKeyId?: string | null;
 }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
 
   // Server-authoritative: all pricing, coupon validation, payment recording and
   // subscription granting happen in the `checkout` edge function under the
@@ -1009,7 +1009,7 @@ export async function persistPlanChange(input: {
   planKey: string;
   cycle: BillingCycle;
 }): Promise<{ error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { data: auth } = await supabase.auth.getUser();
   const uid = auth.user?.id;
   if (!uid) return { error: "Sign in required" };

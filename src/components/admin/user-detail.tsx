@@ -324,7 +324,7 @@ export function UserDetail({
         ),
     },
     { label: "Login as", icon: LogIn, on: () => toast("Impersonation requires a secure staff session endpoint", "info") },
-    { label: "Reset password", icon: KeyRound, on: () => toast("Password reset email — wire Supabase Auth admin API", "info") },
+    { label: "Reset password", icon: KeyRound, on: () => toast("Password reset email — wire the auth admin API", "info") },
     { label: "Reset MFA", icon: ShieldCheck, on: () => toast("MFA reset — wire auth admin", "info") },
     { label: "Grant credits", icon: Sparkles, on: () => toast("Grant AI credits when wallet service is connected", "info") },
     { label: "Notify", icon: Bell, on: () => toast(`Notification queued for ${user.name}`, "info") },
@@ -549,7 +549,7 @@ export function UserDetail({
           <p className="text-[11px] text-ink-3">
             {delMode === "soft"
               ? "Sets account_status to banned. User cannot use the app as active. All businesses stay intact."
-              : "Removes Auth user + profile row. Business listings stay in Supabase with owner cleared. Manage businesses separately."}
+              : "Removes the auth user + profile row. Business listings remain with the owner cleared. Manage businesses separately."}
           </p>
         </div>
       </Modal>
@@ -630,7 +630,7 @@ function Overview({
         <Kpi label="Risk" value={`${risk}`} icon={Gauge} tone={riskTone} />
         <Kpi label="Devices" value={c ? String(c.devices) : "—"} icon={MonitorSmartphone} tone="info" />
       </div>
-      <Panel title="User summary" sub="Live profile from Supabase">
+      <Panel title="User summary" sub="Live profile">
         <p className="text-[13px] leading-relaxed text-ink-2">
           {user.name} · {user.role} · {user.status}
           {user.company ? ` · ${user.company}` : ""}
@@ -693,7 +693,7 @@ function AiUsageTab({ user }: { user: AdminUser }) {
           if (!sb) {
             if (active) {
               setLoading(false);
-              setError("Supabase not configured");
+              setError("Service unavailable");
             }
             return;
           }

@@ -293,7 +293,7 @@ export function BusinessesAdmin() {
         title="Business management"
         sub={
           loading
-            ? "Loading businesses from Supabase…"
+            ? "Loading businesses…"
             : `${rows.length} business${rows.length === 1 ? "" : "es"} · live · real-time`
         }
         actions={
@@ -344,7 +344,7 @@ export function BusinessesAdmin() {
       ) : filtered.length === 0 ? (
         <div className="card p-10 text-center text-[13px] text-ink-3">
           {rows.length === 0
-            ? "No businesses in Supabase yet. Users create them from Business Profiles."
+            ? "No businesses yet. Users create them from Business Profiles."
             : "No businesses match your filters."}
         </div>
       ) : (
@@ -490,7 +490,7 @@ function BusinessDetail({
     tone: "success" | "danger" | "info" = "success",
   ) {
     if (!supabase) {
-      toast("Supabase not configured", "danger");
+      toast("Service unavailable", "danger");
       return false;
     }
     setBusy(true);
@@ -601,7 +601,7 @@ function BusinessDetail({
     const ok = await confirmDialog({
       title: `Permanently delete “${local.name}”?`,
       description:
-        "Removes the business row from Supabase (products/members cascade). The owner user profile is kept. This cannot be undone.",
+        "Removes the business record (products and members cascade). The owner user profile is kept. This cannot be undone.",
       detail: local.name,
       tone: "danger",
       confirmLabel: "Delete forever",

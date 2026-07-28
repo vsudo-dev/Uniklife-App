@@ -136,7 +136,7 @@ export async function logAuditEvent(input: {
   locationPath?: string;
   ipAddress?: string;
 }): Promise<{ ok: boolean; id?: string; error?: string }> {
-  if (!supabase) return { ok: false, error: "No Supabase" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const { device, userAgent } = browserDevice();
   try {
     const { data, error } = await supabase.rpc("write_audit_log", {
@@ -229,7 +229,7 @@ export async function rollbackAudit(
   auditId: string,
   reason = "Rollback",
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "No Supabase" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const { error } = await supabase.rpc("rollback_audit_log", {
     p_audit_id: auditId,
     p_reason: reason,
@@ -299,7 +299,7 @@ export async function getSecurityPolicy(): Promise<SecurityPolicy | null> {
 export async function updateSecurityPolicy(
   patch: Partial<SecurityPolicy>,
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "No Supabase" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const existing = await getSecurityPolicy();
   const body = {
     require_2fa: patch.require2fa ?? existing?.require2fa ?? true,
@@ -360,7 +360,7 @@ export async function setDeviceStatus(
   deviceId: string,
   status: StaffDevice["status"],
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "No Supabase" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const { data: user } = await supabase.auth.getUser();
   const { error } = await supabase
     .from("platform_staff_devices")
@@ -496,7 +496,7 @@ export async function submitApproval(input: {
   payload?: Record<string, unknown>;
   reason?: string;
 }): Promise<{ ok: boolean; error?: string; id?: string }> {
-  if (!supabase) return { ok: false, error: "No Supabase" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const { data, error } = await supabase.rpc("submit_approval_request", {
     p_workflow_key: input.workflowKey,
     p_entity_type: input.entityType,
@@ -514,7 +514,7 @@ export async function decideApproval(
   decision: "approve" | "reject",
   comment?: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "No Supabase" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const { error } = await supabase.rpc("decide_approval", {
     p_request_id: requestId,
     p_decision: decision,

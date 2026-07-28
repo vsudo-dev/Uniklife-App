@@ -471,7 +471,7 @@ function countBy(rows: { [k: string]: unknown }[] | null | undefined, key: strin
 export async function fetchLeaderboardFromSupabase(): Promise<LeaderboardFetchResult> {
   const { supabase } = await import("@/lib/supabase/client");
   if (!supabase) {
-    return { leaders: [], error: "Cloud not connected. Configure Supabase to load live rankings." };
+    return { leaders: [], error: "Live rankings are unavailable right now." };
   }
 
   const { data: profiles, error } = await supabase

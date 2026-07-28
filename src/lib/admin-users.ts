@@ -19,7 +19,7 @@ export async function softDeleteUserProfile(
   userId: string,
   reason?: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   if (!userId) return { ok: false, error: "Missing user id" };
 
   const { error } = await supabase
@@ -52,7 +52,7 @@ export async function hardDeleteUserProfile(
   userId: string,
   reason?: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   if (!userId) return { ok: false, error: "Missing user id" };
 
   try {
@@ -83,7 +83,7 @@ export async function setUserAccountStatus(
   userId: string,
   status: UserStatus,
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const { error } = await supabase
     .from("profiles")
     .update({ account_status: status, updated_at: new Date().toISOString() })

@@ -11,7 +11,7 @@ import { supabase } from "./client";
 */
 
 export async function signIn(email: string, password: string): Promise<string | null> {
-  if (!supabase) return "Supabase is not configured";
+  if (!supabase) return "Service unavailable";
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) return error.message;
   // Record this browser as a device (best-effort, non-blocking).
@@ -33,7 +33,7 @@ export async function signUpUser(opts: {
   phone?: string;
   country?: string;
 }): Promise<string | null> {
-  if (!supabase) return "Supabase is not configured";
+  if (!supabase) return "Service unavailable";
   const handle =
     (opts.handle || "").trim().replace(/^@/, "").toLowerCase() || slugify(opts.name);
   const { error } = await supabase.auth.signUp({

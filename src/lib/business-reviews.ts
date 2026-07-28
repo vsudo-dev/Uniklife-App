@@ -54,7 +54,7 @@ export async function fetchBusinessReviews(
   businessId: string,
   limit = 50,
 ): Promise<{ reviews: BusinessReview[]; error?: string }> {
-  if (!supabase) return { reviews: [], error: "Supabase is not configured" };
+  if (!supabase) return { reviews: [], error: "Service unavailable" };
   if (!isUuid(businessId)) return { reviews: [] };
 
   const { data, error } = await supabase
@@ -126,7 +126,7 @@ export async function submitBusinessReview(input: {
   body?: string;
 }): Promise<{ review?: BusinessReview; error?: string }> {
   const sb = supabase;
-  if (!sb) return { error: "Supabase is not configured" };
+  if (!sb) return { error: "Service unavailable" };
   if (!isUuid(input.businessId)) {
     return { error: "This business isn’t synced yet — open it after it’s saved to the cloud" };
   }

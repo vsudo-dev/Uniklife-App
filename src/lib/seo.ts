@@ -201,7 +201,7 @@ export async function fetchSeoSettings(): Promise<SeoSettings> {
 export async function saveSeoSettings(
   settings: SeoSettings,
 ): Promise<{ error?: string }> {
-  if (!supabase) return { error: "Supabase is not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const payload = {
     ...settings,
     siteUrl: settings.siteUrl.replace(/\/$/, ""),

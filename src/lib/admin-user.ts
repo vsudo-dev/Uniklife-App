@@ -141,7 +141,7 @@ async function fnError(err: unknown): Promise<string | null> {
 export async function fetchAdminUserView(
   userId: string,
 ): Promise<{ data?: AdminUserView; error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   if (!userId) return { error: "This member has no linked account id yet." };
   const { data, error } = await supabase.functions.invoke("admin-ops", {
     body: { action: "user_admin_view", user_id: userId },
@@ -192,7 +192,7 @@ export async function grantUserPlan(input: {
   months: number;
   reason?: string;
 }): Promise<{ data?: GrantPlanResult; error?: string }> {
-  if (!supabase) return { error: "Supabase not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   if (!input.userId) return { error: "This member has no linked account id yet." };
   const { data, error } = await supabase.functions.invoke("admin-ops", {
     body: {

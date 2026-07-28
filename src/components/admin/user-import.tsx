@@ -255,7 +255,7 @@ export function UserImportModal({
 
     const { supabase } = await import("@/lib/supabase/client");
     if (!supabase) {
-      toast("Supabase is not configured", "danger");
+      toast("Service unavailable", "danger");
       return;
     }
 

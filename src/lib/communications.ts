@@ -399,7 +399,7 @@ function mapLog(r: Record<string, unknown>): CommLog {
 }
 
 export async function listCommProviders(): Promise<{ data: CommProvider[]; error?: string }> {
-  if (!supabase) return { data: [], error: "Supabase is not configured" };
+  if (!supabase) return { data: [], error: "Service unavailable" };
   const { data, error } = await supabase
     .from("comm_providers")
     .select("*")
@@ -414,7 +414,7 @@ export async function listCommProviders(): Promise<{ data: CommProvider[]; error
 export async function saveCommProvider(
   doc: CommProvider,
 ): Promise<{ data?: CommProvider; error?: string }> {
-  if (!supabase) return { error: "Supabase is not configured" };
+  if (!supabase) return { error: "Service unavailable" };
 
   // Fetch existing secrets if masked
   let apiKey = doc.api_key;
@@ -479,7 +479,7 @@ export async function saveCommProvider(
 }
 
 export async function deleteCommProvider(id: string): Promise<{ error?: string }> {
-  if (!supabase) return { error: "Supabase is not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { error } = await supabase.from("comm_providers").delete().eq("id", id);
   if (error) return { error: error.message };
   return {};
@@ -489,7 +489,7 @@ export async function listCommTemplates(channel?: CommChannel): Promise<{
   data: CommTemplate[];
   error?: string;
 }> {
-  if (!supabase) return { data: [], error: "Supabase is not configured" };
+  if (!supabase) return { data: [], error: "Service unavailable" };
   let q = supabase.from("comm_templates").select("*").order("updated_at", { ascending: false }).limit(200);
   if (channel) q = q.eq("channel", channel);
   const { data, error } = await q;
@@ -500,7 +500,7 @@ export async function listCommTemplates(channel?: CommChannel): Promise<{
 export async function saveCommTemplate(
   doc: CommTemplate,
 ): Promise<{ data?: CommTemplate; error?: string }> {
-  if (!supabase) return { error: "Supabase is not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const key = doc.key.trim().replace(/\s+/g, "_").toLowerCase() || `tpl_${Date.now()}`;
   const row = {
     channel: doc.channel,
@@ -543,14 +543,14 @@ export async function saveCommTemplate(
 }
 
 export async function deleteCommTemplate(id: string): Promise<{ error?: string }> {
-  if (!supabase) return { error: "Supabase is not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { error } = await supabase.from("comm_templates").delete().eq("id", id);
   if (error) return { error: error.message };
   return {};
 }
 
 export async function listCommLogs(limit = 100): Promise<{ data: CommLog[]; error?: string }> {
-  if (!supabase) return { data: [], error: "Supabase is not configured" };
+  if (!supabase) return { data: [], error: "Service unavailable" };
   const { data, error } = await supabase
     .from("comm_logs")
     .select("*")
@@ -716,7 +716,7 @@ export async function generateTemplateWithAi(input: {
   purpose: string;
   tone?: string;
 }): Promise<{ html?: string; text?: string; subject?: string; error?: string }> {
-  if (!supabase) return { error: "Supabase is not configured" };
+  if (!supabase) return { error: "Service unavailable" };
   const { data: session } = await supabase.auth.getSession();
   const token = session.session?.access_token;
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL;

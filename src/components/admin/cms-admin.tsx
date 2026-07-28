@@ -113,7 +113,7 @@ export function CmsAdmin({ defaultTab = "overview" }: Props) {
     }
     toast(
       doc.status === "published"
-        ? "Published to Supabase"
+        ? "Published"
         : doc.id
           ? "Document updated"
           : "Document created",
@@ -163,7 +163,7 @@ export function CmsAdmin({ defaultTab = "overview" }: Props) {
     <div className="space-y-4">
       <SectionHead
         title="CMS"
-        sub="Landing pages, feed showcase, blog, help, legal, banners & email templates — live on Supabase"
+        sub="Landing pages, feed showcase, blog, help, legal, banners & email templates — live"
         actions={
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btn("ghost", "sm")} onClick={() => void load()} disabled={loading}>

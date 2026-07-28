@@ -202,7 +202,7 @@ export async function getReferralSettings(): Promise<ReferralProgramSettings> {
 export async function saveReferralSettings(
   next: ReferralProgramSettings,
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const { error } = await supabase.from("system_settings").upsert(
     { key: REFERRAL_SETTINGS_KEY, value: next },
     { onConflict: "key" },
@@ -271,7 +271,7 @@ function defaultMilestones(): ReferralMilestone[] {
 export async function saveMilestone(
   m: Partial<ReferralMilestone> & { title: string; requiredActivated: number },
 ): Promise<{ ok: boolean; error?: string; id?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const row = {
     id: m.id && /^[0-9a-f-]{36}$/i.test(m.id) ? m.id : undefined,
     title: m.title,
@@ -292,7 +292,7 @@ export async function saveMilestone(
 }
 
 export async function deleteMilestone(id: string): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const { error } = await supabase.from("referral_milestones").delete().eq("id", id);
   return error ? { ok: false, error: error.message } : { ok: true };
 }
@@ -716,7 +716,7 @@ export async function adminUpdateInviteStatus(
   status: ReferralInvite["status"],
   rewardInr?: number,
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Supabase not configured" };
+  if (!supabase) return { ok: false, error: "Service unavailable" };
   const patch: Row = {
     status,
     updated_at: new Date().toISOString(),

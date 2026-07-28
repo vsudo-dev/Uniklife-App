@@ -102,7 +102,7 @@ export type AnalyticsBreakdowns = {
 
 async function callRpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   const { supabase } = await import("@/lib/supabase/client");
-  if (!supabase) throw new Error("Supabase is not configured");
+  if (!supabase) throw new Error("Service unavailable");
   const { data, error } = await supabase.rpc(fn, args);
   if (error) {
     if (error.code === "42501" || /platform staff only/i.test(error.message)) {

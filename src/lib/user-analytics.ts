@@ -342,7 +342,7 @@ function buildInsights(
 export async function fetchUserAnalytics(
   rangeDays: AnalyticsRange = 30,
 ): Promise<{ data: UserAnalyticsSnapshot | null; error?: string }> {
-  if (!supabase) return { data: null, error: "Supabase not configured" };
+  if (!supabase) return { data: null, error: "Service unavailable" };
 
   const { data: auth } = await supabase.auth.getUser();
   const uid = auth.user?.id;

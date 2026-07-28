@@ -141,7 +141,7 @@ export async function fetchBusinessOwner(
   ownerId: string | null | undefined,
 ): Promise<{ owner: BusinessOwnerPublic | null; error?: string }> {
   const sb = supabase;
-  if (!sb) return { owner: null, error: "Supabase is not configured" };
+  if (!sb) return { owner: null, error: "Service unavailable" };
   const id = (ownerId || "").trim();
   if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return { owner: null };
 
@@ -179,7 +179,7 @@ export async function fetchBusinessByKey(
   key: string,
 ): Promise<{ business: Business | null; error?: string }> {
   const sb = supabase;
-  if (!sb) return { business: null, error: "Supabase is not configured" };
+  if (!sb) return { business: null, error: "Service unavailable" };
   const raw = decodeURIComponent(key || "").trim();
   if (!raw) return { business: null, error: "Missing business" };
 
