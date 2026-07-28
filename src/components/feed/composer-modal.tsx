@@ -46,12 +46,14 @@ import {
 import { uploadProfileMedia } from "@/lib/profile-media";
 import {
   closeComposer,
+  openCreateSheet,
   submitCreate,
   toast,
   useStore,
   type CreateType,
   type Visibility,
 } from "@/lib/store";
+import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 const VIS_OPTIONS: { id: Visibility; label: string; icon: LucideIcon }[] = [
@@ -106,6 +108,7 @@ export function ComposerModal() {
   const joined = useStore((s) => s.joined);
   const joinedCommunities = communities.filter((c) => joined[c.id] || c.joined);
 
+  const router = useRouter();
   const [current, setCurrent] = useState<CreateType>(type);
   const [text, setText] = useState("");
   const [visibility, setVisibility] = useState<Visibility>("public");
@@ -996,6 +999,26 @@ export function ComposerModal() {
               key={t.id}
               type="button"
               onClick={() => {
+                /*
+                 * Four of these are not "a post with extra fields".
+                 *
+                 * Requirement and Product write to their own tables and belong to a
+                 * business; Community creates a group; an Event owns dates, a venue and
+                 * ticketing. Rendering them inside this shell meant someone picking
+                 * "Product" still faced a status box, an audience picker and a GIF
+                 * button, and could post either as themselves — which is exactly what
+                 * the business rule forbids. Each now opens where it belongs.
+                 */
+                if (t.id === "requirement" || t.id === "product" || t.id === "community") {
+                  openCreateSheet(t.id);
+                  return;
+                }
+                if (t.id === "event") {
+                  // Events are hosted from the events page, which owns the whole form.
+                  closeComposer();
+                  router.push("/events?create=1");
+                  return;
+                }
                 setCurrent(t.id);
                 setEventStep(0);
               }}

@@ -17,6 +17,12 @@ const ComposerModal = dynamic(
   () => import("@/components/feed/composer-modal").then((m) => m.ComposerModal),
   { ssr: false },
 );
+/* Requirement / Product / Create community. Deferred like the rest: none of them is
+   on screen at first paint, and the product sheet pulls in the catalogue writer. */
+const CreateSheets = dynamic(
+  () => import("@/components/create/create-sheets").then((m) => m.CreateSheets),
+  { ssr: false },
+);
 const CompareBar = dynamic(
   () => import("@/components/market/compare-bar").then((m) => m.CompareBar),
   { ssr: false },
@@ -35,6 +41,9 @@ export function AppOverlays() {
       <FloatingDock />
       <CompareBar />
       <ComposerModal />
+      {/* Requirement / Product / Create community open here rather than inside the
+          composer — each writes to its own table and carries its own rules. */}
+      <CreateSheets />
       <CreateMenu />
       <CommandPalette />
       <MediaViewer />

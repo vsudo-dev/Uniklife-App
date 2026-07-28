@@ -402,6 +402,15 @@ export type AppState = {
   notifications: (Notice & { read: boolean })[];
   /** `communityId` preselects the community when composing from a community page. */
   composer: { open: boolean; type: CreateType; communityId?: string };
+  /**
+   * Focused create sheets.
+   *
+   * Requirement, Product and Community are not "a post with extra fields" — each writes
+   * to its own table and has its own rules (the first two are business-only). Shown
+   * inside the generic composer, someone picking "Product" still saw a status box, an
+   * audience picker and a GIF button that had nothing to do with listing a product.
+   */
+  createSheet: { kind: null | "requirement" | "product" | "community"; communityId?: string };
   paletteOpen: boolean;
   createMenu: boolean;
   /** Fullscreen media lightbox. `postId` attaches feed post sidebar (FB/LinkedIn style). */
@@ -510,6 +519,7 @@ function buildInitial(): AppState {
     messenger: { launcherOpen: false, windows: [] },
     notifications: [],
     composer: { open: false, type: "update" },
+    createSheet: { kind: null },
     paletteOpen: false,
     createMenu: false,
     viewer: { open: false, items: [], index: 0, postId: null, post: null },
@@ -631,6 +641,7 @@ export function clearSessionIdentity() {
     replyStats: { replied: 0, missed: 0, pending: {} },
     // Close private UI surfaces
     composer: { open: false, type: "update" },
+    createSheet: { kind: null },
     paletteOpen: false,
     createMenu: false,
     viewer: { open: false, items: [], index: 0, postId: null, post: null },
@@ -1397,6 +1408,32 @@ export function votePoll(postId: string, optionIndex: number) {
    Composer / create
 --------------------------------------------------------------------------- */
 
+/**
+ * Opens a focused create sheet and closes the generic composer.
+ *
+ * Mutually exclusive with the composer on purpose: two stacked modals is how you get a
+ * dialog nobody can dismiss, and there is no case where both belong on screen.
+ */
+export function openCreateSheet(
+  kind: "requirement" | "product" | "community",
+  opts?: { communityId?: string },
+) {
+  haptic("selection");
+  set(
+    (s) => ({
+      ...s,
+      composer: { ...s.composer, open: false },
+      createSheet: { kind, communityId: opts?.communityId },
+      createMenu: false,
+    }),
+    false,
+  );
+}
+
+export function closeCreateSheet() {
+  set((s) => ({ ...s, createSheet: { kind: null } }), false);
+}
+
 export function openComposer(
   type: CreateType = "update",
   opts?: { communityId?: string },
@@ -2061,6 +2098,9 @@ async function persistPostToSupabase(
         .from("rfqs")
         .insert({
           buyer_id: userId,
+          // Requirements are raised from a business workspace; buyer_id alone only says
+          // which person pressed the button, which is not what a supplier needs to know.
+          business_id: payload.postAsBusinessId ?? null,
           title,
           category: payload.category?.trim() || "General",
           city: payload.city?.trim() || state.userProfile.city || null,
@@ -2098,6 +2138,33 @@ async function persistPostToSupabase(
       return;
     }
     const realId = String(row.id);
+
+    /*
+     * Where this post was shared.
+     *
+     * Until now the composer collected the chosen communities and dropped them on the
+     * floor — the row was written with visibility communities and no link, so RLS had
+     * nothing to match a viewer against and the post reached nobody. Written after the
+     * post because the rows reference its id, and best-effort because a failure here
+     * should not lose a post that already saved: the audience narrows to the author,
+     * which is the safe direction to fail.
+     */
+    // Resolved the same way the optimistic path resolves it: "all" means every
+    // community the author has joined, "selected" means the ones they ticked. Reading
+    // payload.communityIds alone would silently drop the "all" case.
+    const targetCommunities = (
+      payload.communityScope === "all"
+        ? Object.entries(state.joined).filter(([, joined]) => joined).map(([id]) => id)
+        : payload.communityScope === "selected"
+          ? (payload.communityIds ?? [])
+          : []
+    ).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+    if (targetCommunities.length) {
+      const { error: linkErr } = await sb.from("post_communities").insert(
+        targetCommunities.map((communityId) => ({ post_id: realId, community_id: communityId })),
+      );
+      if (linkErr) toast("Post saved, but not shared to those communities", "danger");
+    }
 
     // Swap optimistic local ids → real UUIDs (post + linked RFQ)
     set((s) => ({
@@ -4502,11 +4569,15 @@ export function applyRemoteChatMessage(
       conv: {
         ...s.conv,
         [conversationId]: {
+          // Spread first: this used to rebuild the entry from scratch, which
+          // silently dropped businessId / businessName / iAmBusiness on every
+          // incoming message. A business thread then looked like a plain DM
+          // with the customer until the next full list refresh — and with the
+          // flag gone, the Personal / Business tabs disappeared with it.
+          ...s.conv[conversationId],
           unread: focused || withReceipt.from === "me" || !opts?.bumpUnread ? 0 : prevUnread + 1,
           last: preview,
           time: "now",
-          online: s.conv[conversationId]?.online,
-          peerLastReadAt: s.conv[conversationId]?.peerLastReadAt,
         },
       },
       convOrder: [
@@ -4571,7 +4642,10 @@ export function applyPeerLastRead(conversationId: string, lastReadAt: string | n
 /** Reload conversation list into the store (no new Realtime subscriptions). */
 async function refreshConversationListOnly() {
   const chat = await import("./chat");
-  const { convs, error } = await chat.loadMyConversations();
+  // Keep the open thread listed even before its first message is sent.
+  const { convs, error } = await chat.loadMyConversations({
+    keepId: state.activeConvId || undefined,
+  });
   if (error) {
     console.warn("[messages] load conversations failed:", error);
     return;
@@ -4690,7 +4764,9 @@ export async function hydrateMessaging(): Promise<() => void> {
     if (typeof window === "undefined") return;
     window.clearTimeout(listTimer);
     listTimer = window.setTimeout(() => {
-      void chat.loadMyConversations().then(({ convs: next }) => {
+      void chat
+        .loadMyConversations({ keepId: state.activeConvId || undefined })
+        .then(({ convs: next }) => {
         if (!next.length) return;
         set((s) => {
           const conv = { ...s.conv };
