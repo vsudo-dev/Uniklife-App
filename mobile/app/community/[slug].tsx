@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -50,6 +50,8 @@ import {
   addCommunityMember,
   communityRelTime,
   createDiscussion,
+  deleteChannelMessage,
+  deleteDiscussion,
   ensureGeneralChannel,
   listChannelMessages,
   listDiscussions,
@@ -59,17 +61,25 @@ import {
   type CommunityChatMessage,
   type CommunityDiscussion,
 } from "@/lib/community-ops";
+import {
+  eventDateParts,
+  eventPath,
+  fetchEvents,
+  formatEventWhenShort,
+} from "@/lib/events";
+import { supabase } from "@/lib/supabase";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
-import { confirm, toastError, toastInfo } from "@/lib/feedback";
+import { confirm, toastError, toastInfo, toastSuccess } from "@/lib/feedback";
 
-type TabId = "feed" | "chat" | "discussions" | "members" | "about";
+type TabId = "feed" | "chat" | "discussions" | "events" | "members" | "about";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "feed", label: "Feed" },
   { id: "chat", label: "Group chat" },
   { id: "discussions", label: "Discussions" },
+  { id: "events", label: "Events" },
   { id: "members", label: "Members" },
   { id: "about", label: "About" },
 ];
@@ -382,6 +392,7 @@ export default function CommunityDetail() {
               canPost={isMember}
             />
           )}
+          {tab === "events" && <CommunityEventsTab communityId={community.id} isUuid={isUuid} />}
           {tab === "members" && (
             <MembersTab
               members={members}
@@ -603,6 +614,73 @@ function FeedTab({ communityName, isMember }: { communityName: string; isMember:
   );
 }
 
+/**
+ * A chat list row: either a day divider or a message.
+ *
+ * Modelled as one list rather than a message list with headers, so FlatList can
+ * virtualise dividers and messages together instead of re-measuring sections.
+ */
+type ChatRowItem =
+  | { kind: "day"; key: string; label: string }
+  | { kind: "msg"; key: string; message: CommunityChatMessage; grouped: boolean };
+
+/** "Today" / "Yesterday" / "12 Jul" — a date stamp nobody has to decode. */
+function dayLabel(d: Date): string {
+  const today = new Date();
+  const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+  if (sameDay(d, today)) return "Today";
+  const yesterday = new Date(today.getTime() - 86_400_000);
+  if (sameDay(d, yesterday)) return "Yesterday";
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
+/** Clock time for a message, without the date. */
+function clockTime(iso: string): string {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return "";
+  return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+/**
+ * One message.
+ *
+ * A grouped message — same author, within five minutes of the one above — drops its
+ * avatar and name and tucks under the previous line, which is what turns a column of
+ * repeated name-stamped blocks into a conversation.
+ */
+function ChatRow({
+  row,
+  onDelete,
+}: {
+  row: Extract<ChatRowItem, { kind: "msg" }>;
+  onDelete: (m: CommunityChatMessage) => void;
+}) {
+  const s = useStyles();
+  const m = row.message;
+  return (
+    <Touchable
+      onLongPress={m.mine ? () => onDelete(m) : undefined}
+      style={[s.msgRow, row.grouped && s.msgRowGrouped]}
+      accessibilityLabel={m.mine ? "Your message. Hold to delete." : undefined}
+    >
+      <View style={s.msgGutter}>
+        {row.grouped ? null : <Avatar name={m.authorName} uri={m.authorAvatar} size={30} />}
+      </View>
+      <View style={s.msgBody}>
+        {row.grouped ? null : (
+          <View style={s.msgHead}>
+            <Text style={s.msgAuthor} numberOfLines={1}>
+              {m.authorName}
+            </Text>
+            <Text style={s.msgTime}>{clockTime(m.createdAt)}</Text>
+          </View>
+        )}
+        <Text style={s.msgText}>{m.text}</Text>
+      </View>
+    </Touchable>
+  );
+}
+
 function ChatTab({
   communityId,
   isUuid,
@@ -642,6 +720,7 @@ function ChatTab({
   );
   const messages = chat?.messages ?? [];
   const channelId = chat?.channelId ?? null;
+  const chatRef = useRef<FlatList<ChatRowItem>>(null);
 
   /**
    * Optimistic send/rollback against the cached message list.
@@ -658,6 +737,146 @@ function ChatTab({
       );
     },
     [CHAT_KEY],
+  );
+
+  /**
+   * Messages, grouped the way a chat app groups them.
+   *
+   * Consecutive messages from the same person within five minutes lose their repeated
+   * name and timestamp, and each day gets a divider. Without this a conversation of
+   * ten short replies renders as ten identical name-stamped blocks, which is why the
+   * old chat read as a log rather than a conversation.
+   */
+  const rows = useMemo(() => {
+    const out: ChatRowItem[] = [];
+    let lastDay = "";
+    for (let i = 0; i < messages.length; i++) {
+      const m = messages[i];
+      const when = new Date(m.createdAt);
+      const day = Number.isFinite(when.getTime()) ? when.toDateString() : "";
+      if (day && day !== lastDay) {
+        lastDay = day;
+        out.push({ kind: "day", key: `day_${day}`, label: dayLabel(when) });
+      }
+      const prev = messages[i - 1];
+      const prevWhen = prev ? new Date(prev.createdAt).getTime() : 0;
+      const grouped =
+        !!prev &&
+        prev.authorId === m.authorId &&
+        Number.isFinite(prevWhen) &&
+        when.getTime() - prevWhen < 5 * 60_000 &&
+        new Date(prev.createdAt).toDateString() === day;
+      out.push({ kind: "msg", key: m.id, message: m, grouped });
+    }
+    return out;
+  }, [messages]);
+
+  /** Long-press a message you wrote to remove it. */
+  const removeMessage = useCallback(
+    async (m: CommunityChatMessage) => {
+      if (!m.mine) return;
+      const ok = await confirm({
+        title: "Delete this message?",
+        confirmLabel: "Delete",
+        tone: "danger",
+      });
+      if (!ok) return;
+      // Removed locally first; a refused delete puts it straight back, so a failure
+      // cannot leave the sender believing something is gone when it is not.
+      const snapshot = m;
+      setMessages((list) => list.filter((x) => x.id !== m.id));
+      const res = await deleteChannelMessage(m.id);
+      if (res.error) {
+        setMessages((list) =>
+          [...list, snapshot].sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+        );
+        toastError("Could not delete", res.error);
+      }
+    },
+    [setMessages],
+  );
+
+  /**
+   * Live updates.
+   *
+   * Without this, two people in the same chat only see each other's messages by
+   * leaving the tab and coming back — which is most of what made the chat feel dead.
+   * Own messages are skipped because the optimistic insert already placed them.
+   */
+  useEffect(() => {
+    if (!supabase || !channelId) return;
+    const ch = supabase
+      .channel(`community-chat-${channelId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "community_messages",
+          filter: `channel_id=eq.${channelId}`,
+        },
+        (payload) => {
+          const r = payload.new as Record<string, unknown>;
+          const authorId = String(r.author_id ?? "");
+          if (!r.id || authorId === myId) return;
+          void hydrateIncoming(String(r.id), authorId, String(r.text ?? ""), String(r.created_at ?? ""));
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "DELETE",
+          schema: "public",
+          table: "community_messages",
+          filter: `channel_id=eq.${channelId}`,
+        },
+        (payload) => {
+          const gone = String((payload.old as { id?: string } | null)?.id ?? "");
+          if (gone) setMessages((list) => list.filter((x) => x.id !== gone));
+        },
+      )
+      .subscribe();
+    return () => {
+      void supabase?.removeChannel(ch);
+    };
+    // hydrateIncoming is stable for the life of the channel.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channelId, myId, setMessages]);
+
+  /** Resolves the sender's name for a message that arrived over realtime. */
+  const hydrateIncoming = useCallback(
+    async (id: string, authorId: string, body: string, createdAt: string) => {
+      let name = "Member";
+      let avatar: string | undefined;
+      if (supabase) {
+        const { data } = await supabase
+          .from("profiles")
+          .select("name, avatar_url")
+          .eq("id", authorId)
+          .maybeSingle();
+        const prof = data as { name?: string; avatar_url?: string } | null;
+        if (prof?.name) name = prof.name;
+        if (prof?.avatar_url) avatar = prof.avatar_url;
+      }
+      setMessages((list) =>
+        list.some((x) => x.id === id)
+          ? list
+          : [
+              ...list,
+              {
+                id,
+                channelId: channelId ?? "",
+                authorId,
+                authorName: name,
+                authorAvatar: avatar,
+                text: body,
+                createdAt,
+                mine: false,
+              },
+            ],
+      );
+    },
+    [channelId, setMessages],
   );
 
   async function send() {
@@ -704,25 +923,40 @@ function ChatTab({
   if (loading) return <ActivityIndicator color={colors.blue} style={{ marginTop: 24 }} />;
 
   return (
-    <KeyboardAvoidingView behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined} style={{ minHeight: 360 }}>
+    <KeyboardAvoidingView
+      behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
+      style={{ minHeight: 420 }}
+    >
       <View style={s.chatBox}>
-        <FlatList contentInsetAdjustmentBehavior="automatic"
-          data={messages}
-          keyExtractor={(m) => m.id}
-          style={{ maxHeight: 320 }}
-          contentContainerStyle={{ padding: 12, gap: 8 }}
+        <FlatList
+          ref={chatRef}
+          contentInsetAdjustmentBehavior="automatic"
+          data={rows}
+          keyExtractor={(r) => r.key}
+          style={{ maxHeight: 420 }}
+          contentContainerStyle={{ padding: 12, paddingBottom: 4 }}
           ListEmptyComponent={
             <Text style={s.chatEmpty}>No messages yet — say hello to the group.</Text>
           }
-          renderItem={({ item }) => (
-            <View style={[s.bubble, item.mine ? s.bubbleMine : s.bubbleOther]}>
-              {!item.mine ? <Text style={s.bubbleAuthor}>{item.authorName}</Text> : null}
-              <Text style={[s.bubbleText, item.mine && { color: "#fff" }]}>{item.text}</Text>
-              <Text style={[s.bubbleTime, item.mine && { color: "rgba(255,255,255,0.7)" }]}>
-                {communityRelTime(item.createdAt)}
-              </Text>
-            </View>
-          )}
+          renderItem={({ item }) =>
+            item.kind === "day" ? (
+              <View style={s.daySep}>
+                <View style={s.dayLine} />
+                <Text style={s.dayText}>{item.label}</Text>
+                <View style={s.dayLine} />
+              </View>
+            ) : (
+              <ChatRow row={item} onDelete={removeMessage} />
+            )
+          }
+          // Chat rows are light and the list is capped at 80, so a small window keeps
+          // memory flat while scrolling stays smooth.
+          initialNumToRender={16}
+          maxToRenderPerBatch={12}
+          windowSize={9}
+          removeClippedSubviews
+          keyboardShouldPersistTaps="handled"
+          onContentSizeChange={() => chatRef.current?.scrollToEnd({ animated: false })}
         />
         <View style={s.chatComposer}>
           <TextInput
@@ -739,6 +973,72 @@ function ChatTab({
         </View>
       </View>
     </KeyboardAvoidingView>
+  );
+}
+
+/**
+ * Events belonging to this community.
+ *
+ * Reuses the events lib rather than re-querying, so date handling, the live/upcoming
+ * countdown and the route to the detail screen stay identical to the events tab —
+ * a second implementation would drift from it within a release.
+ */
+function CommunityEventsTab({ communityId, isUuid }: { communityId: string; isUuid: boolean }) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
+  const { data: events = [], loading } = useCached(
+    isUuid ? key("community-events", communityId) : null,
+    async () => {
+      const all = await fetchEvents(120);
+      return all.filter((e) => e.communityId === communityId);
+    },
+    { ttl: 60_000 },
+  );
+
+  if (loading && events.length === 0) {
+    return <ActivityIndicator color={colors.blue} style={{ marginTop: 24 }} />;
+  }
+
+  if (events.length === 0) {
+    return (
+      <View style={s.emptyPanel}>
+        <Ionicons name="calendar-outline" size={28} color={colors.muted} />
+        <Text style={s.emptyPanelTitle}>No events yet</Text>
+        <Text style={s.emptyPanelCopy}>Events hosted by this community show up here.</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={s.panel}>
+      <View style={s.panelHead}>
+        <Text style={s.panelTitle}>Events</Text>
+      </View>
+      {events.map((e) => (
+        <Touchable
+          key={e.id}
+          onPress={() => router.push(eventPath(e) as never)}
+          style={s.eventRow}
+        >
+          <View style={s.eventDate}>
+            <Text style={s.eventDay}>{eventDateParts(e).day}</Text>
+            <Text style={s.eventMonth}>{eventDateParts(e).month}</Text>
+          </View>
+          <View style={s.eventBody}>
+            <Text style={s.eventTitle} numberOfLines={2}>
+              {e.title}
+            </Text>
+            <Text style={s.eventMeta} numberOfLines={1}>
+              {formatEventWhenShort(e)}
+              {e.city ? ` · ${e.city}` : ""}
+              {e.mode ? ` · ${e.mode}` : ""}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+        </Touchable>
+      ))}
+    </View>
   );
 }
 
@@ -767,9 +1067,22 @@ function DiscussionsTab({
     refresh: load,
   } = useCached(
     isUuid ? key("community-discussions", communityId) : null,
-    () => listDiscussions(communityId),
+    () => listDiscussions(communityId, myId),
     { ttl: 30_000 },
   );
+
+  async function removeThread(thread: CommunityDiscussion) {
+    const ok = await confirm({
+      title: "Delete this thread?",
+      message: "The thread and every reply on it are removed.",
+      confirmLabel: "Delete",
+      tone: "danger",
+    });
+    if (!ok) return;
+    const res = await deleteDiscussion(thread.id);
+    if (res.error) return toastError("Could not delete", res.error);
+    await load();
+  }
 
   async function post() {
     if (!myId) return toastInfo("Sign in required");
@@ -803,9 +1116,23 @@ function DiscussionsTab({
         </View>
       ) : (
         items.map((d) => (
-          <View key={d.id} style={s.discRow}>
-            <View style={s.discTag}>
-              <Text style={s.discTagText}>{d.tag || "Open"}</Text>
+          <Touchable
+            key={d.id}
+            onPress={() => router.push(`/community/thread/${d.id}` as never)}
+            onLongPress={d.mine ? () => void removeThread(d) : undefined}
+            style={s.discRow}
+          >
+            <View style={s.discTopRow}>
+              <View style={s.discTag}>
+                <Text style={s.discTagText}>{d.tag || "Open"}</Text>
+              </View>
+              {d.pinned ? <Ionicons name="pin" size={12} color={colors.blue} /> : null}
+              <Ionicons
+                name="chevron-forward"
+                size={14}
+                color={colors.muted}
+                style={{ marginLeft: "auto" }}
+              />
             </View>
             <Text style={s.discTitle}>{d.title}</Text>
             {d.body ? (
@@ -814,9 +1141,11 @@ function DiscussionsTab({
               </Text>
             ) : null}
             <Text style={s.discMeta}>
-              {d.authorName} · {d.replyCount} replies · {communityRelTime(d.createdAt)}
+              {d.authorName} · {d.replyCount === 1 ? "1 reply" : `${d.replyCount} replies`} ·{" "}
+              {communityRelTime(d.createdAt)}
+              {d.mine ? " · hold to delete" : ""}
             </Text>
-          </View>
+          </Touchable>
         ))
       )}
 
@@ -1391,6 +1720,45 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center",
     justifyContent: "center",
   },
+  /* Chat rows — Discord's grouping: the gutter holds the avatar only on the first
+     message of a run, and grouped messages tuck in tight underneath. */
+  msgRow: { flexDirection: "row", gap: 10, paddingVertical: 5 },
+  msgRowGrouped: { paddingVertical: 1 },
+  msgGutter: { width: 30 },
+  msgBody: { flex: 1 },
+  msgHead: { flexDirection: "row", alignItems: "baseline", gap: 8 },
+  msgAuthor: { fontSize: 13, fontWeight: "800", color: colors.text, flexShrink: 1 },
+  msgTime: { fontSize: 11, fontWeight: "600", color: colors.muted },
+  msgText: { fontSize: 15, lineHeight: 21, color: colors.text },
+
+  daySep: { flexDirection: "row", alignItems: "center", gap: 10, marginVertical: 12 },
+  dayLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.hairline },
+  dayText: { fontSize: 11, fontWeight: "800", color: colors.muted },
+
+  eventRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 12,
+    marginBottom: 10,
+  },
+  eventDate: {
+    width: 46,
+    alignItems: "center",
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: colors.softBlue,
+  },
+  eventDay: { fontSize: 17, fontWeight: "800", color: colors.blue },
+  eventMonth: { fontSize: 10, fontWeight: "800", color: colors.blue, textTransform: "uppercase" },
+  eventBody: { flex: 1 },
+  eventTitle: { fontSize: 14, fontWeight: "800", color: colors.text },
+  eventMeta: { marginTop: 3, fontSize: 12, fontWeight: "600", color: colors.muted },
+
   discRow: {
     backgroundColor: colors.surface,
     borderRadius: 14,
@@ -1399,6 +1767,8 @@ const useStyles = createThemedStyles((colors) => ({
     padding: 14,
     marginBottom: 10,
   },
+  // Tag, pin and the affordance that says this row opens something.
+  discTopRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 },
   discTag: {
     alignSelf: "flex-start",
     backgroundColor: colors.softBlue,

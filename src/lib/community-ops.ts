@@ -520,3 +520,45 @@ export function relTime(iso: string): string {
   if (days < 14) return `${days}d`;
   return new Date(iso).toLocaleDateString();
 }
+
+/* ------------------------------- deleting -------------------------------- */
+
+/*
+ * Each of these checks the number of rows affected rather than the absence of an
+ * error. RLS removes a forbidden row from the statement instead of raising, so
+ * PostgREST answers success for a delete that changed nothing — which is how "delete
+ * message" shipped looking like it worked while doing nothing at all.
+ */
+
+export async function deleteChannelMessage(id: string): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Service unavailable" };
+  const { error, count } = await supabase
+    .from("community_messages")
+    .delete({ count: "exact" })
+    .eq("id", id);
+  if (error) return { error: error.message };
+  if (!count) return { error: "You can only delete your own messages" };
+  return {};
+}
+
+export async function deleteDiscussion(id: string): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Service unavailable" };
+  const { error, count } = await supabase
+    .from("discussions")
+    .delete({ count: "exact" })
+    .eq("id", id);
+  if (error) return { error: error.message };
+  if (!count) return { error: "You can only delete your own threads" };
+  return {};
+}
+
+export async function deleteDiscussionReply(id: string): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Service unavailable" };
+  const { error, count } = await supabase
+    .from("discussion_replies")
+    .delete({ count: "exact" })
+    .eq("id", id);
+  if (error) return { error: error.message };
+  if (!count) return { error: "You can only delete your own replies" };
+  return {};
+}

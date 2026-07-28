@@ -48,6 +48,9 @@ import {
   listChannels,
   listDiscussionReplies,
   listDiscussions,
+  deleteChannelMessage,
+  deleteDiscussion,
+  deleteDiscussionReply,
   postDiscussionReply,
   relTime,
   removeCommunityMember,
@@ -645,6 +648,30 @@ function GroupChatTab({
     };
   }, [channel?.id, myId, myName, myAvatarUrl]);
 
+  /**
+   * Removes one of your own messages.
+   *
+   * Optimistic, and restored on refusal. The server is the authority on who may
+   * delete what, and a refused delete that had already vanished from the screen would
+   * leave the sender believing something is gone when it is still there for everyone
+   * else.
+   */
+  async function removeMessage(m: CommunityChatMessage) {
+    const ok = await confirmDialog({
+      title: "Delete this message?",
+      confirmLabel: "Delete",
+      tone: "danger",
+    });
+    if (!ok) return;
+    const snapshot = messages;
+    setMessages((list) => list.filter((x) => x.id !== m.id));
+    const res = await deleteChannelMessage(m.id);
+    if (res.error) {
+      setMessages(snapshot);
+      toast(res.error, "danger");
+    }
+  }
+
   async function send() {
     if (!channel || !myId || !text.trim()) return;
     if (!canChat) {
@@ -713,7 +740,7 @@ function GroupChatTab({
           </div>
         ) : (
           messages.map((m) => (
-            <div key={m.id} className={cn("flex gap-2", m.mine && "flex-row-reverse")}>
+            <div key={m.id} className={cn("group flex items-center gap-2", m.mine && "flex-row-reverse")}>
               <Avatar
                 name={m.authorName}
                 src={m.mine ? m.authorAvatar || myAvatarUrl : m.authorAvatar}
@@ -726,6 +753,18 @@ function GroupChatTab({
                   {relTime(m.createdAt)}
                 </p>
               </div>
+              {/* Revealed on hover and always reachable by keyboard — an
+                  always-visible bin on every line makes a busy chat unreadable. */}
+              {m.mine && (
+                <button
+                  type="button"
+                  onClick={() => void removeMessage(m)}
+                  aria-label="Delete message"
+                  className="rounded-lg p-1 text-ink-3 opacity-0 transition hover:bg-danger/10 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              )}
             </div>
           ))
         )}
@@ -842,6 +881,18 @@ function DiscussionsTab({
     void load();
   }
 
+  async function removeReply(r: DiscussionReply) {
+    const ok = await confirmDialog({
+      title: "Delete this reply?",
+      confirmLabel: "Delete",
+      tone: "danger",
+    });
+    if (!ok) return;
+    const res = await deleteDiscussionReply(r.id);
+    if (res.error) return toast(res.error, "danger");
+    setReplies((list) => list.filter((x) => x.id !== r.id));
+  }
+
   async function sendReply() {
     if (!active || !myId || !reply.trim()) return;
     const { error } = await postDiscussionReply({ discussionId: active.id, authorId: myId, body: reply });
@@ -913,6 +964,16 @@ function DiscussionsTab({
                   <p className="mt-1 text-[13px] leading-relaxed text-ink-2 whitespace-pre-wrap">{r.body}</p>
                   <p className="mt-1 text-[10px] text-ink-3">{relTime(r.createdAt)}</p>
                 </div>
+                {r.mine && (
+                  <button
+                    type="button"
+                    onClick={() => void removeReply(r)}
+                    aria-label="Delete reply"
+                    className="rounded-lg p-1 text-ink-3 transition hover:bg-danger/10 hover:text-danger"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                )}
               </div>
             ))
           )}

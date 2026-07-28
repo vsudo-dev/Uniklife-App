@@ -32,36 +32,29 @@ export type CommunityDiscussion = {
   solved: boolean;
   replyCount: number;
   createdAt: string;
+  /** True when the signed-in viewer wrote it — drives the delete affordance. */
+  mine?: boolean;
 };
 
+/**
+ * The community's default chat channel, created on first use.
+ *
+ * Goes through an RPC rather than inserting directly: community_channels is
+ * admin-writable only, so a plain member opening a community that has no channel used
+ * to get a silent RLS refusal and permanently dead chat — which is every community
+ * created before channels existed. The RPC checks membership and hands back exactly
+ * one channel named "general", so it cannot be used to spam channels or to reach a
+ * community you are not in.
+ */
 export async function ensureGeneralChannel(communityId: string): Promise<CommunityChannel | null> {
   if (!supabase || !communityId) return null;
-  const { data: existing } = await supabase
-    .from("community_channels")
-    .select("*")
-    .eq("community_id", communityId)
-    .eq("name", "general")
-    .maybeSingle();
-  if (existing) {
-    return {
-      id: s((existing as { id: string }).id),
-      communityId,
-      name: s((existing as { name: string }).name, "general"),
-      kind: s((existing as { kind: string }).kind, "text"),
-    };
-  }
-  const { data, error } = await supabase
-    .from("community_channels")
-    .insert({ community_id: communityId, name: "general", kind: "text", position: 0 })
-    .select("*")
-    .single();
-  if (error || !data) return null;
-  return {
-    id: s((data as { id: string }).id),
-    communityId,
-    name: "general",
-    kind: "text",
-  };
+  const { data, error } = await supabase.rpc("p_community_ensure_channel", {
+    p_community: communityId,
+  });
+  if (error) return null;
+  const r = (data ?? {}) as { ok?: boolean; id?: string; name?: string };
+  if (r.ok !== true || !r.id) return null;
+  return { id: s(r.id), communityId, name: s(r.name, "general"), kind: "text" };
 }
 
 export async function listChannelMessages(
@@ -117,7 +110,10 @@ export async function sendChannelMessage(
   return { error: null, id: data?.id ? String(data.id) : undefined };
 }
 
-export async function listDiscussions(communityId: string): Promise<CommunityDiscussion[]> {
+export async function listDiscussions(
+  communityId: string,
+  myId?: string | null,
+): Promise<CommunityDiscussion[]> {
   if (!supabase) return [];
   const plain = await supabase
     .from("discussions")
@@ -144,6 +140,7 @@ export async function listDiscussions(communityId: string): Promise<CommunityDis
       solved: r.solved === true,
       replyCount: Number(r.reply_count ?? 0),
       createdAt: s(r.created_at),
+      mine: !!myId && authorId === myId,
     };
   });
 }
@@ -223,4 +220,145 @@ export function communityRelTime(iso: string): string {
   const days = Math.round(hrs / 24);
   if (days < 14) return `${days}d`;
   return new Date(iso).toLocaleDateString();
+}
+
+/* --------------------------- thread replies ------------------------------ */
+
+export type DiscussionReply = {
+  id: string;
+  discussionId: string;
+  authorId: string;
+  authorName: string;
+  authorAvatar?: string;
+  body: string;
+  createdAt: string;
+  mine: boolean;
+};
+
+/** One thread with its author, for the thread screen's header. */
+export async function fetchDiscussion(
+  id: string,
+  myId: string | null,
+): Promise<CommunityDiscussion | null> {
+  if (!supabase || !id) return null;
+  const { data } = await supabase.from("discussions").select("*").eq("id", id).maybeSingle();
+  if (!data) return null;
+  const r = data as Record<string, unknown>;
+  const authorId = s(r.author_id);
+  const { data: p } = await supabase
+    .from("profiles")
+    .select("name")
+    .eq("id", authorId)
+    .maybeSingle();
+  return {
+    id: s(r.id),
+    communityId: s(r.community_id),
+    authorId,
+    authorName: s((p as { name?: string } | null)?.name, "Member"),
+    title: s(r.title),
+    body: s(r.body),
+    tag: r.tag == null ? null : s(r.tag),
+    pinned: r.pinned === true,
+    solved: r.solved === true,
+    replyCount: Number(r.reply_count ?? 0),
+    createdAt: s(r.created_at),
+    mine: !!myId && authorId === myId,
+  };
+}
+
+export async function listDiscussionReplies(
+  discussionId: string,
+  myId: string | null,
+): Promise<DiscussionReply[]> {
+  if (!supabase || !discussionId) return [];
+  const { data } = await supabase
+    .from("discussion_replies")
+    .select("id, discussion_id, author_id, body, created_at")
+    .eq("discussion_id", discussionId)
+    .order("created_at", { ascending: true })
+    .limit(200);
+  if (!data?.length) return [];
+  // One profile query for the whole thread rather than one per reply.
+  const ids = [...new Set(data.map((r) => s((r as { author_id: string }).author_id)))];
+  const { data: profiles } = await supabase
+    .from("profiles")
+    .select("id, name, avatar_url")
+    .in("id", ids);
+  const byId = new Map(
+    (profiles ?? []).map((p) => [s((p as { id: string }).id), p as Record<string, unknown>]),
+  );
+  return data.map((raw) => {
+    const r = raw as Record<string, unknown>;
+    const authorId = s(r.author_id);
+    const p = byId.get(authorId) ?? {};
+    return {
+      id: s(r.id),
+      discussionId: s(r.discussion_id),
+      authorId,
+      authorName: s(p.name, "Member"),
+      authorAvatar: p.avatar_url ? s(p.avatar_url) : undefined,
+      body: s(r.body),
+      createdAt: s(r.created_at),
+      mine: !!myId && authorId === myId,
+    };
+  });
+}
+
+export async function postDiscussionReply(
+  discussionId: string,
+  authorId: string,
+  body: string,
+): Promise<{ error: string | null; id?: string }> {
+  if (!supabase) return { error: "Service unavailable" };
+  const t = body.trim();
+  if (!t) return { error: "Write something first" };
+  const { data, error } = await supabase
+    .from("discussion_replies")
+    .insert({ discussion_id: discussionId, author_id: authorId, body: t })
+    .select("id")
+    .single();
+  if (error) return { error: error.message };
+  return { error: null, id: data?.id ? String(data.id) : undefined };
+}
+
+/* ------------------------------ deleting --------------------------------- */
+
+/*
+ * Every delete checks the number of rows affected rather than the absence of an error.
+ * RLS filters a forbidden row out of the statement instead of raising, so PostgREST
+ * answers 204 for a delete that removed nothing — the exact shape of the bug that made
+ * "delete message" appear to work while changing nothing.
+ */
+
+export async function deleteChannelMessage(id: string): Promise<{ error: string | null }> {
+  if (!supabase) return { error: "Service unavailable" };
+  const { error, count } = await supabase
+    .from("community_messages")
+    .delete({ count: "exact" })
+    .eq("id", id);
+  if (error) return { error: error.message };
+  if (!count) return { error: "You can only delete your own messages" };
+  return { error: null };
+}
+
+export async function deleteDiscussion(id: string): Promise<{ error: string | null }> {
+  if (!supabase) return { error: "Service unavailable" };
+  const { error, count } = await supabase
+    .from("discussions")
+    .delete({ count: "exact" })
+    .eq("id", id);
+  if (error) return { error: error.message };
+  if (!count) return { error: "You can only delete your own threads" };
+  return { error: null };
+}
+
+export async function deleteDiscussionReply(id: string): Promise<{ error: string | null }> {
+  if (!supabase) return { error: "Service unavailable" };
+  const { error, count } = await supabase
+    .from("discussion_replies")
+    .delete({ count: "exact" })
+    .eq("id", id);
+  if (error) return { error: error.message };
+  if (!count) return { error: "You can only delete your own replies" };
+  return { error: null };
 }
