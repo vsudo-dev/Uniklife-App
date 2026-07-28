@@ -206,6 +206,8 @@ function mapCommunities(rows: Row[]): Community[] {
       avatarUrl: s(r.avatar_url) || undefined,
       coverUrl: s(r.cover_url) || undefined,
       ownerId: s(r.owner_id) || undefined,
+      verified: r.verified === true,
+      district: s(r.district) || undefined,
     };
   });
 }

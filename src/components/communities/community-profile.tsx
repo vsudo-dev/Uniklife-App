@@ -60,6 +60,7 @@ import {
   type DiscussionReply,
   type ProfileHit,
 } from "@/lib/community-ops";
+import { OfficialBadge } from "@/components/communities/official-badge";
 import type { Community } from "@/lib/mock";
 import { communityPathSlug, slugify } from "@/lib/entities";
 import { supabase } from "@/lib/supabase/client";
@@ -399,6 +400,9 @@ export function CommunityProfile({ community: initial }: { community: Community 
           <div className="mt-3">
             <h1 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xl font-extrabold tracking-tight">
               {community.name}
+              {/* Before the owner chip: whether the platform runs this community is
+                  more load-bearing than the viewer's own role in it. */}
+              <OfficialBadge verified={community.verified} variant="chip" />
               {isOwner ? (
                 <Chip className="bg-gold/10 font-semibold text-gold">
                   <CheckCircle2 className="size-3" /> Owner

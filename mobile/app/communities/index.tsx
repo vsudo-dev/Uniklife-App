@@ -275,9 +275,15 @@ function CommunityRow({
     <Touchable onPress={onPress} style={s.row}>
       <Avatar name={c.name} uri={c.avatarUrl} size={48} />
       <View style={s.rowBody}>
-        <Text style={s.rowName} numberOfLines={1}>
-          {c.name}
-        </Text>
+        <View style={s.nameLine}>
+          <Text style={s.rowName} numberOfLines={1}>
+            {c.name}
+          </Text>
+          {/* Whether the platform runs this community, or another member does. */}
+          {c.verified ? (
+            <Ionicons name="checkmark-circle" size={14} color={colors.blue} />
+          ) : null}
+        </View>
         <Text style={s.rowMeta} numberOfLines={1}>
           {c.members} members · {c.category}
         </Text>
@@ -315,9 +321,14 @@ function CommunityCard({
       )}
       <View style={s.cardBody}>
         <Avatar name={c.name} uri={c.avatarUrl} size={44} />
-        <Text style={s.cardName} numberOfLines={2}>
-          {c.name}
-        </Text>
+        <View style={s.nameLine}>
+          <Text style={s.cardName} numberOfLines={2}>
+            {c.name}
+          </Text>
+          {c.verified ? (
+            <Ionicons name="checkmark-circle" size={14} color={colors.blue} />
+          ) : null}
+        </View>
         <Text style={s.cardMeta} numberOfLines={1}>
           <Ionicons name="people-outline" size={12} color={colors.muted} /> {c.members} · {c.category}
         </Text>
@@ -384,7 +395,10 @@ const useStyles = createThemedStyles((colors) => ({
     borderBottomColor: colors.border,
   },
   rowBody: { flex: 1, minWidth: 0 },
-  rowName: { color: colors.text, fontWeight: "800", fontSize: 14 },
+  rowName: { color: colors.text, fontWeight: "800", fontSize: 14, flexShrink: 1 },
+  // Name and badge sit on one line; the name shrinks so a long name never pushes
+  // the badge out of view.
+  nameLine: { flexDirection: "row", alignItems: "center", gap: 4 },
   rowMeta: { color: colors.muted, fontSize: 12, marginTop: 2, fontWeight: "600" },
   activity: { color: colors.blue, fontSize: 11, marginTop: 3, fontWeight: "700" },
   joinSm: {

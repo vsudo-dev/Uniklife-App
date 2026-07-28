@@ -5,6 +5,7 @@ import { Users } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip } from "@/components/ui/badge";
 import { communityPathSlug } from "@/lib/entities";
+import { OfficialBadge } from "@/components/communities/official-badge";
 import { cn } from "@/lib/utils";
 import type { Community } from "@/lib/mock";
 
@@ -23,8 +24,9 @@ export function CommunityRow({
     <div className="flex items-center gap-3 p-3.5">
       <Avatar name={community.name} src={community.avatarUrl} size={40} shape="squircle" />
       <div className="min-w-0 flex-1">
-        <Link href={href} className="block truncate text-[13px] font-bold hover:text-brand">
-          {community.name}
+        <Link href={href} className="flex items-center gap-1 text-[13px] font-bold hover:text-brand">
+          <span className="truncate">{community.name}</span>
+          <OfficialBadge verified={community.verified} className="size-3.5" />
         </Link>
         <p className="text-[11px] text-ink-3">
           {community.members} members · {community.category}
@@ -59,8 +61,9 @@ export function CommunityCard({
       </div>
       <div className="p-3.5 pt-0">
         <Avatar name={community.name} src={community.avatarUrl} size={44} shape="squircle" className="-mt-5 ring-4 ring-card" />
-        <Link href={href} className="mt-2 block text-sm font-bold hover:text-brand">
-          {community.name}
+        <Link href={href} className="mt-2 flex items-center gap-1 text-sm font-bold hover:text-brand">
+          <span className="truncate">{community.name}</span>
+          <OfficialBadge verified={community.verified} />
         </Link>
         <p className="mt-0.5 flex items-center gap-1 text-[11px] text-ink-3">
           <Users className="size-3" />

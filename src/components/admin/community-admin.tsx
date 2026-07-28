@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Archive,
   ArrowLeft,
+  BadgeCheck,
   Ban,
   CheckCircle2,
   Clock,
@@ -21,6 +22,7 @@ import {
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import { Field, Modal } from "@/components/ui/modal";
+import { Switch } from "@/components/ui/switch";
 import { Tabs } from "@/components/ui/tabs";
 import { confirmDialog } from "@/lib/confirm";
 import {
@@ -46,6 +48,10 @@ type AdminCommunity = Community & {
   adminStatus: AdminStatus;
   createdAt?: string;
   memberCountNum: number;
+  /** Official. Only staff can set it — enforced by a trigger, not by this screen. */
+  verified?: boolean;
+  /** The district this community is the official one for; imported users are tagged in. */
+  district?: string;
 };
 
 type MemberRow = {
@@ -84,6 +90,8 @@ function mapRow(r: Record<string, unknown>): AdminCommunity {
     coverUrl: s(r.cover_url) || undefined,
     ownerId: s(r.owner_id) || undefined,
     adminStatus,
+    verified: r.verified === true,
+    district: s(r.district) || undefined,
     createdAt: s(r.created_at) || undefined,
     membership:
       s(r.membership) === "approval_required"
@@ -107,6 +115,7 @@ export function CommunityAdmin() {
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<AdminCommunity | null>(null);
   const [q, setQ] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!supabase) {
@@ -200,10 +209,15 @@ export function CommunityAdmin() {
         title="Community management"
         sub="Live communities from Supabase — members, status, moderation"
         actions={
-          <button type="button" className={btn("ghost", "sm")} onClick={() => void load()} disabled={loading}>
-            {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
-            Refresh
-          </button>
+          <>
+            <button type="button" className={btn("ghost", "sm")} onClick={() => void load()} disabled={loading}>
+              {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+              Refresh
+            </button>
+            <button type="button" className={btn("primary", "sm")} onClick={() => setCreateOpen(true)}>
+              <BadgeCheck className="size-3.5" /> New official community
+            </button>
+          </>
         }
       />
 
@@ -233,17 +247,33 @@ export function CommunityAdmin() {
             : "No communities match your search."}
         </div>
       ) : (
-        <Table head={["Community", "Owner", "Members", "Category", "Status", "Actions"]}>
+        <Table head={["Community", "District", "Owner", "Members", "Category", "Status", "Actions"]}>
           {filtered.map((c) => (
             <tr key={c.id} className="cursor-pointer hover:bg-card-2/50" onClick={() => setSelected(c)}>
               <td className="px-4 py-2.5">
                 <div className="flex items-center gap-2.5">
                   <Avatar name={c.name} src={c.avatarUrl} size={30} shape="squircle" />
                   <div className="min-w-0">
-                    <p className="truncate font-semibold">{c.name}</p>
+                    <p className="flex items-center gap-1 truncate font-semibold">
+                      <span className="truncate">{c.name}</span>
+                      {/* The one distinction that matters on this screen: platform-run
+                          or member-run. Everything else is secondary to it. */}
+                      {c.verified && (
+                        <BadgeCheck className="size-3.5 shrink-0 text-brand" aria-label="Official" />
+                      )}
+                    </p>
                     <p className="truncate font-mono text-[10px] text-ink-3">{c.slug}</p>
                   </div>
                 </div>
+              </td>
+              <td className="px-4 py-2.5 text-[12px]">
+                {c.district ? (
+                  <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">
+                    {c.district}
+                  </span>
+                ) : (
+                  <span className="text-ink-3">—</span>
+                )}
               </td>
               <td className="px-4 py-2.5 text-[12px] text-ink-2">{c.ownerName ?? "—"}</td>
               <td className="px-4 py-2.5 font-semibold tabular-nums">{c.memberCountNum}</td>
@@ -260,6 +290,12 @@ export function CommunityAdmin() {
           ))}
         </Table>
       )}
+
+      <NewOfficialCommunityModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onCreated={() => void load()}
+      />
     </div>
   );
 }
@@ -282,6 +318,55 @@ function AdminCommunityDetail({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  /**
+   * Official status and district.
+   *
+   * Optimistic, and reverted on failure, because the RPC can legitimately refuse — a
+   * district already claimed by another official community is the common case, and it
+   * comes back naming the community that holds it.
+   */
+  const [official, setOfficialState] = useState(community.verified === true);
+  const [districtValue, setDistrictValue] = useState(community.district ?? "");
+  const [districtDraft, setDistrictDraft] = useState(community.district ?? "");
+  const [verifyBusy, setVerifyBusy] = useState(false);
+
+  async function setOfficial(next: boolean) {
+    setVerifyBusy(true);
+    setOfficialState(next);
+    const { setCommunityOfficial } = await import("@/lib/community-official");
+    // Turning it off clears the district too: a district held by a community nobody
+    // treats as official is a claim that blocks the real one from being created.
+    const res = await setCommunityOfficial(community.id, next, next ? districtValue : "");
+    setVerifyBusy(false);
+    if (res.error) {
+      setOfficialState(!next);
+      toast(res.error, "danger");
+      return;
+    }
+    if (!next) {
+      setDistrictValue("");
+      setDistrictDraft("");
+    }
+    toast(next ? `${community.name} is now Official` : `${community.name} is no longer Official`, next ? "success" : "info");
+    onChanged();
+  }
+
+  async function saveDistrict() {
+    const next = districtDraft.trim();
+    setVerifyBusy(true);
+    const { setCommunityOfficial } = await import("@/lib/community-official");
+    const res = await setCommunityOfficial(community.id, true, next);
+    setVerifyBusy(false);
+    if (res.error) {
+      setDistrictDraft(districtValue);
+      toast(res.error, "danger");
+      return;
+    }
+    setDistrictValue(next);
+    toast(next ? `Official community for ${next}` : "District cleared", "success");
+    onChanged();
+  }
 
   const loadMembers = useCallback(async () => {
     if (!supabase || !/^[0-9a-f-]{36}$/i.test(community.id)) {
@@ -407,12 +492,61 @@ function AdminCommunityDetail({
           </div>
           <p className="mt-2 flex flex-wrap items-center gap-2 text-base font-extrabold">
             {community.name}
+            {official && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-bold text-brand">
+                <BadgeCheck className="size-3" /> Official
+              </span>
+            )}
             <Pill tone={STATUS_TONE[status]}>{status}</Pill>
           </p>
           <p className="text-[12px] text-ink-3">
             {community.category} · {community.memberCountNum} members · {community.location || "—"} · Owner:{" "}
             {community.ownerName || "—"}
+            {districtValue ? ` · District: ${districtValue}` : ""}
           </p>
+
+          {/* Official + district, together, because the district only means anything
+              while the community is official — that is the condition the importer
+              matches on. */}
+          <div className="mt-3 space-y-2 rounded-xl bg-card-2 p-3">
+            <label className="flex items-center justify-between gap-3">
+              <span className="text-[12px]">
+                <span className="font-semibold">Official community</span>
+                <span className="block text-[11px] text-ink-3">
+                  Shows members a verified badge. Platform-run, not member-run.
+                </span>
+              </span>
+              <Switch
+                on={official}
+                disabled={verifyBusy}
+                label="Official community"
+                onToggle={() => void setOfficial(!official)}
+              />
+            </label>
+            <div className="flex items-end gap-2">
+              <Field
+                label="District"
+                hint={official ? "Imported users from this district join automatically" : "Set once the community is official"}
+              >
+                <input
+                  className="input py-1.5 text-[12px]"
+                  value={districtDraft}
+                  disabled={!official || verifyBusy}
+                  onChange={(e) => setDistrictDraft(e.target.value)}
+                  placeholder="Ernakulam"
+                />
+              </Field>
+              <button
+                type="button"
+                className={btn("soft", "sm", "mb-0.5 disabled:opacity-40")}
+                disabled={!official || verifyBusy || districtDraft.trim() === (districtValue ?? "")}
+                onClick={() => void saveDistrict()}
+              >
+                Save
+              </button>
+            </div>
+          </div>
+
           <div className="mt-2 flex flex-wrap gap-1.5 border-t border-line pt-3">
             <a href={publicHref} target="_blank" rel="noreferrer" className={btn("soft", "sm")}>
               <ExternalLink className="size-3.5" /> Open public page
@@ -855,5 +989,154 @@ function DetailRow({ k, v }: { k: string; v: React.ReactNode }) {
       <span className="text-ink-3">{k}</span>
       <span className="max-w-[65%] text-right font-medium">{v}</span>
     </div>
+  );
+}
+
+/**
+ * Creates a community that is official from the moment it exists.
+ *
+ * The district field is the important one and the reason this dialog exists: it is
+ * what binds a community to a district so the user importer can tag people into it.
+ * Districts that already have an official community are listed, because the failure
+ * mode here is importing 4,000 users for a district whose community was never created
+ * — they import fine and simply join nothing.
+ */
+function NewOfficialCommunityModal({
+  open,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [district, setDistrict] = useState("");
+  const [category, setCategory] = useState("Business");
+  const [blurb, setBlurb] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [taken, setTaken] = useState<{ district: string; name: string }[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    setName("");
+    setDistrict("");
+    setCategory("Business");
+    setBlurb("");
+    void import("@/lib/community-official").then(async ({ listOfficialDistricts }) => {
+      setTaken(await listOfficialDistricts());
+    });
+  }, [open]);
+
+  const clash = taken.find(
+    (t) => t.district.trim().toLowerCase() === district.trim().toLowerCase(),
+  );
+
+  async function save() {
+    setSaving(true);
+    try {
+      const { createOfficialCommunity } = await import("@/lib/community-official");
+      const res = await createOfficialCommunity({
+        name,
+        district: district.trim() || undefined,
+        category,
+        blurb,
+      });
+      if (res.error) {
+        toast(res.error, "danger");
+        return;
+      }
+      toast(
+        district.trim()
+          ? `${name} created — official community for ${district.trim()}`
+          : `${name} created as an official community`,
+        "success",
+      );
+      onCreated();
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="New official community"
+      sub="Verified on creation. Members see it marked Official."
+    >
+      <div className="space-y-3">
+        <Field label="Name">
+          <input
+            className="input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Ernakulam Business Network"
+          />
+        </Field>
+
+        <Field
+          label="District"
+          hint="Optional — imported users from this district join automatically"
+        >
+          <input
+            className={cn("input", clash && "border-danger/50")}
+            value={district}
+            onChange={(e) => setDistrict(e.target.value)}
+            placeholder="Ernakulam"
+          />
+        </Field>
+        {clash && (
+          <p className="text-[11px] font-semibold text-danger">
+            {clash.name} is already the official community for {clash.district}.
+          </p>
+        )}
+
+        <Field label="Category">
+          <input
+            className="input"
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            placeholder="Business"
+          />
+        </Field>
+
+        <Field label="Description" hint="Optional">
+          <textarea
+            className="input min-h-20 resize-y"
+            value={blurb}
+            onChange={(e) => setBlurb(e.target.value)}
+            placeholder="What this community is for."
+          />
+        </Field>
+
+        {taken.length > 0 && (
+          <div className="rounded-xl bg-card-2 p-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+              Districts already covered
+            </p>
+            <p className="mt-1 text-[11px] text-ink-2">
+              {taken.map((t) => t.district).join(" · ")}
+            </p>
+          </div>
+        )}
+
+        <div className="flex justify-end gap-2 border-t border-line pt-3">
+          <button type="button" onClick={onClose} className={btn("soft", "md")} disabled={saving}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => void save()}
+            disabled={saving || !name.trim() || !!clash}
+            className={btn("primary", "md", "disabled:opacity-40")}
+          >
+            {saving ? <Loader2 className="size-4 animate-spin" /> : <BadgeCheck className="size-4" />}
+            Create
+          </button>
+        </div>
+      </div>
+    </Modal>
   );
 }

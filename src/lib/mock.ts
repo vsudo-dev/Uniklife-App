@@ -459,6 +459,14 @@ export type Community = {
   coverUrl?: string;
   /** Owner profile id (uuid) when live */
   ownerId?: string;
+  /**
+   * Official: created or endorsed by the platform, shown with a verified badge.
+   * Only staff can set it — a trigger pins the column for everyone else, so this
+   * value can be trusted wherever it arrives from the database.
+   */
+  verified?: boolean;
+  /** The district this official community covers, when it is a district community. */
+  district?: string;
 };
 
 export const communities: Community[] = [];

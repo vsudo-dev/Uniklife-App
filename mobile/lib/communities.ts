@@ -37,6 +37,14 @@ export type Community = {
   ownerId?: string;
   accent: string;
   joined?: boolean;
+  /**
+   * Official: platform-created or platform-endorsed, shown with a verified badge.
+   * A database trigger pins the column for non-staff, so this can be trusted as it
+   * arrives rather than re-checked here.
+   */
+  verified?: boolean;
+  /** The district an official district community covers. */
+  district?: string;
 };
 
 export type CommunityMember = {
@@ -90,6 +98,8 @@ function mapCommunity(r: Record<string, unknown>, i = 0, joinedIds?: Set<string>
     ownerId: s(r.owner_id) || undefined,
     accent: GRADS[i % GRADS.length],
     joined: joinedIds?.has(id) ?? false,
+    verified: r.verified === true,
+    district: s(r.district) || undefined,
   };
 }
 

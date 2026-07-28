@@ -327,6 +327,14 @@ export default function CommunityDetail() {
 
             <View style={s.nameRow}>
               <Text style={s.name}>{community.name}</Text>
+              {/* Before the owner chip: platform-run matters more to a visitor than
+                  their own role does. */}
+              {community.verified ? (
+                <View style={s.officialChip}>
+                  <Ionicons name="checkmark-circle" size={12} color={colors.blue} />
+                  <Text style={s.officialChipText}>Official</Text>
+                </View>
+              ) : null}
               {isOwner ? (
                 <View style={s.ownerChip}>
                   <Text style={s.ownerChipText}>Owner</Text>
@@ -1255,6 +1263,16 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 999,
   },
   ownerChipText: { color: "#B45309", fontWeight: "800", fontSize: 11 },
+  officialChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: colors.softBlue,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  officialChipText: { color: colors.blue, fontWeight: "800", fontSize: 11 },
   metaRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 8 },
   metaItem: { flexDirection: "row", alignItems: "center", gap: 4 },
   metaText: { color: colors.muted, fontSize: 12, fontWeight: "600" },
