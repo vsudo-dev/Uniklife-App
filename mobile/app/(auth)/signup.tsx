@@ -40,6 +40,8 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { AuthField } from "@/components/auth-field";
+import { GoogleMark } from "@/components/google-mark";
+import { isGoogleEnabled, signInWithGoogle } from "@/lib/google-auth";
 import { AuthActionButton } from "@/components/auth-action-button";
 import { Chips } from "@/components/onboarding/chips";
 import {
@@ -86,6 +88,8 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export default function Signup() {
   const { colors } = useTheme();
   const s = useStyles();
+  /** Offer Google unless an admin has switched the provider off. */
+  const [googleOn, setGoogleOn] = useState(true);
   const insets = useSafeAreaInsets();
   const { patchMe } = useSession();
 
@@ -221,6 +225,36 @@ export default function Signup() {
     return true;
   });
   const skipAll = () => go(FINISH, 1);
+
+  useEffect(() => {
+    let alive = true;
+    void isGoogleEnabled().then((on) => {
+      if (alive) setGoogleOn(on);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  /**
+   * Sign up with Google.
+   *
+   * Google has already verified the address, so this skips the OTP step the email
+   * path needs. Onboarding still runs afterwards — the account exists but the
+   * profile details do not, and dropping someone straight into the feed with an
+   * empty profile is worse than asking for a name.
+   */
+  async function googleSignUp() {
+    setBusy(true);
+    const res = await signInWithGoogle();
+    setBusy(false);
+    if (res.cancelled) return;
+    if (res.error) {
+      toastError("Could not continue with Google", res.error);
+      return;
+    }
+    go(FIRST_PERSONALIZE, 1);
+  }
 
   /* ---------- account → send OTP ---------- */
   async function submitAccount() {
@@ -872,6 +906,20 @@ const useStyles = createThemedStyles((c) => ({
   pwBar: { flex: 1, height: 4, borderRadius: 999 },
   pwLabel: { fontSize: 11, fontWeight: "800", marginLeft: 4, width: 58, textAlign: "right" },
 
+  orRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 9, marginVertical: 16 },
+  orLine: { height: 1, flex: 1 },
+  orText: { fontSize: 11, fontWeight: "800" as const, letterSpacing: 0.7 },
+  googleBtn: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 10,
+    minHeight: 50,
+    borderRadius: 14,
+    borderCurve: "continuous" as const,
+    borderWidth: 1,
+  },
+  googleBtnText: { fontSize: 15, fontWeight: "700" as const },
   loginLink: { textAlign: "center", fontWeight: "800", fontSize: 14, color: c.blue, marginTop: 6 },
 
   /* OTP */

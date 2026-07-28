@@ -79,6 +79,7 @@ import { supabase } from "@/lib/supabase/client";
 import { normalizeUsername, validateUsername } from "@/lib/usernames";
 import { cn } from "@/lib/utils";
 import { UsernameField } from "@/components/ui/username-field";
+import { GoogleMark } from "./google-mark";
 import { AuthCard } from "./auth-card";
 import {
   ChipSelect,
@@ -720,7 +721,7 @@ export function SignupCard({
                   ).then((err) => err && toast(err, "danger"));
                 }}
               >
-                <Globe2 className="size-4" />
+                <GoogleMark />
                 Continue with Google
               </button>
             )}

@@ -4,6 +4,8 @@ import { sheet } from "@/lib/sheet";
 import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import { Link, router } from "expo-router";
+import { GoogleMark } from "@/components/google-mark";
+import { isGoogleEnabled, signInWithGoogle } from "@/lib/google-auth";
 import { AuthActionButton } from "@/components/auth-action-button";
 import { AuthField } from "@/components/auth-field";
 import { AuthShell } from "@/components/auth-shell";
@@ -24,11 +26,44 @@ export default function Login() {
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
   const passwordRef = useRef<TextInput>(null);
+  /**
+   * Whether to offer Google at all.
+   *
+   * Starts true so the button is there on the first frame — waiting on a network
+   * read would make it pop in after the screen has settled, which reads as a
+   * glitch. An admin switching the provider off removes it a moment later.
+   */
+  const [googleOn, setGoogleOn] = useState(true);
 
   useEffect(() => {
     const saved = storage.getString(REMEMBER_KEY);
     if (saved) setEmail(saved);
   }, []);
+
+  useEffect(() => {
+    let alive = true;
+    void isGoogleEnabled().then((on) => {
+      if (alive) setGoogleOn(on);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  async function googleSignIn() {
+    setBusy(true);
+    const res = await signInWithGoogle();
+    setBusy(false);
+    // A dismissed sheet is a decision, not an error — say nothing.
+    if (res.cancelled) return;
+    if (res.error) {
+      toastError("Could not sign in with Google", res.error);
+      return;
+    }
+    // The session listener in SessionProvider routes on its own once the session
+    // lands, so this only needs to leave the auth stack.
+    router.replace("/(tabs)/home");
+  }
 
   async function login() {
     Keyboard.dismiss();
@@ -134,6 +169,31 @@ export default function Login() {
         onPress={() => void login()}
         disabled={busy}
       />
+
+      {googleOn ? (
+        <>
+          <View style={styles.divider}>
+            <View style={[styles.line, { backgroundColor: colors.border }]} />
+            <Text style={[styles.or, { color: colors.muted }]}>OR</Text>
+            <View style={[styles.line, { backgroundColor: colors.border }]} />
+          </View>
+          <Touchable
+            style={[
+              styles.google,
+              { borderColor: colors.border, backgroundColor: colors.card },
+            ]}
+            onPress={() => void googleSignIn()}
+            disabled={busy}
+            haptics="medium"
+            accessibilityLabel="Continue with Google"
+          >
+            <GoogleMark size={18} />
+            <Text style={[styles.googleText, { color: colors.text }]}>
+              Continue with Google
+            </Text>
+          </Touchable>
+        </>
+      ) : null}
       <View style={styles.divider}>
         <View style={[styles.line, { backgroundColor: colors.border }]} />
         <Text style={[styles.or, { color: colors.muted }]}>NEW TO {appName.toUpperCase()}?</Text>
@@ -159,6 +219,17 @@ const styles = sheet({
   rememberText: { fontSize: 14, fontWeight: "600" },
   forgot: { fontSize: 14, fontWeight: "800" },
   divider: { flexDirection: "row", alignItems: "center", gap: 9, marginVertical: 18 },
+  google: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    minHeight: 50,
+    borderRadius: 14,
+    borderCurve: "continuous",
+    borderWidth: 1,
+  },
+  googleText: { fontSize: 15, fontWeight: "700" },
   line: { height: 1, flex: 1 },
   or: { fontSize: 9, fontWeight: "900", letterSpacing: 0.7 },
   signup: { textAlign: "center", fontWeight: "800", fontSize: 14 },
