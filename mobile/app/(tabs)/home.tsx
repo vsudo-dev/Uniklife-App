@@ -37,6 +37,7 @@ import { PeopleRail, SuppliersRail } from "@/components/feed-rails";
 import { Avatar } from "@/components/avatar";
 import { SwipeTabPager } from "@/components/swipe-tab-pager";
 import { XTopBar, xTopBarHeight } from "@/components/x-top-bar";
+import { useSystemUI } from "@/providers/system-ui-provider";
 import { PersonalizeSheet } from "@/components/personalize-sheet";
 import { useSession } from "@/providers/session-provider";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
@@ -101,6 +102,7 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const scrollY = useSharedValue(0);
   const headerH = xTopBarHeight(insets.top);
+  const { scrollY: sysScrollY } = useSystemUI();
   const { session, me } = useSession();
   const userId = session?.user?.id ?? null;
   const meName =
@@ -331,6 +333,13 @@ export default function Home() {
       else if (dy < -4 || y <= 90) barHidden.value = 0;
       prevY.value = y;
       scrollY.value = y;
+      /**
+       * Publish to the shared system value so the status-bar scrim firms up as
+       * content starts passing under the clock. Clamped: iOS rubber-banding
+       * reports negative offsets at the top, which would drive the scrim's
+       * interpolation backwards past its resting point.
+       */
+      sysScrollY.value = Math.max(0, y);
     },
   });
 

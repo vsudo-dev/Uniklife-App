@@ -22,16 +22,31 @@ import { THEME_CHROME } from "@/lib/theme";
 import { BackProvider } from "@/providers/back-provider";
 import { SearchProvider } from "@/providers/search-provider";
 import { AppGate } from "@/components/app-gate";
-import { GlassStatusCap } from "@/components/glass-status-cap";
+import { StatusBarOverlay } from "@/components/system/status-bar-overlay";
+import { SystemUIProvider, useSystemUI } from "@/providers/system-ui-provider";
 
 function ThemedShell() {
   const { colors, isDark } = useTheme();
   const chrome = isDark ? THEME_CHROME.dark : THEME_CHROME.light;
+  // Icon colour comes from the provider so there is exactly one rule for it.
+  const { barStyle } = useSystemUI();
 
   return (
     <>
-      {/* Match web status-bar / theme-color meta */}
-      <StatusBar style={isDark ? "light" : "dark"} />
+      {/**
+       * Transparent, and nothing else.
+       *
+       * No backgroundColor: under edge-to-edge (the Android theme already sets
+       * statusBarColor and navigationBarColor to transparent) a background here
+       * would paint the very band this work removes. `style` is the icon colour
+       * only, and it follows the theme rather than being hardcoded, so a switch
+       * to dark mode flips the icons with it.
+       *
+       * No `translucent` prop either: expo-status-bar dropped it in SDK 54 when
+       * edge-to-edge became the Android default, so translucency is now implied
+       * and passing it is a type error.
+       */}
+      <StatusBar style={barStyle} />
       <AppGate>
         <Stack
           screenOptions={{
@@ -63,8 +78,10 @@ function ThemedShell() {
           }}
         />
       </AppGate>
-      {/* Always-on frosted safe area — content scrolls under it app-wide. */}
-      <GlassStatusCap />
+      {/* The only thing over the status bar: a scrim that fades to nothing.
+          Replaces GlassStatusCap, which was an opaque slab with a hard edge —
+          the white container above the feed. */}
+      <StatusBarOverlay />
     </>
   );
 }
@@ -116,7 +133,11 @@ export default function RootLayout() {
                       {/* Inside BackProvider so the overlay is reachable from every
                           screen, and so its Modal onRequestClose still handles back. */}
                       <SearchProvider>
-                        <ThemedShell />
+                        {/* Owns the shared scroll value the status-bar scrim and
+                            floating headers read on the UI thread. */}
+                        <SystemUIProvider>
+                          <ThemedShell />
+                        </SystemUIProvider>
                       </SearchProvider>
                     </BackProvider>
                   </NotificationsProvider>
