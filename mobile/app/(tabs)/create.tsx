@@ -11,6 +11,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { shadow } from "@/lib/shadow";
+import { useMe } from "@/lib/me";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -188,10 +189,7 @@ export default function Create() {
     const k = parseKind(params.kind);
     return k && FOCUSED_KINDS.has(k) ? k : null;
   })();
-  const displayName =
-    (session?.user?.user_metadata?.name as string | undefined) ||
-    session?.user?.email?.split("@")[0] ||
-    "You";
+  const displayName = useMe().name;
 
   const [kind, setKind] = useState<CreateKind>("update");
   const [text, setText] = useState("");

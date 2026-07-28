@@ -43,6 +43,7 @@ import {
   type ReferralInvite,
 } from "@/lib/referrals";
 import { haptic } from "@/lib/haptics";
+import { useMe } from "@/lib/me";
 import { key as qkey } from "@/lib/query-cache";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useCached } from "@/lib/use-cached";
@@ -100,10 +101,9 @@ export default function ReferScreen() {
   const insets = useSafeAreaInsets();
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
-  const displayName =
-    (session?.user?.user_metadata?.name as string | undefined) ||
-    session?.user?.email?.split("@")[0] ||
-    "Member";
+  // The platform profile, not the identity provider — a Google sign-in would otherwise
+  // put that Gmail display name into referral invitations.
+  const displayName = useMe().name;
 
   const {
     data,

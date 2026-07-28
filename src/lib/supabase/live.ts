@@ -1116,6 +1116,27 @@ async function openLiveConnection(): Promise<void> {
               ...data,
               available: (data as Row).available_for_work,
             } as Row);
+            /*
+             * The signed-in identity follows the PLATFORM profile, not the identity
+             * provider.
+             *
+             * authUser.name was seeded from user_metadata.name, which for a Google
+             * sign-in is whatever that Google account is called. The profile is what the
+             * person actually set up here. Two names then coexisted in the store and
+             * components disagreed depending on which they read — the account menu showed
+             * the real one while the composer greeted them by their Google name.
+             *
+             * Corrected here, once, so every consumer of authUser is right rather than
+             * each one needing to remember to prefer the profile.
+             */
+            const profileName = s((data as Row).name);
+            if (profileName) {
+              setAuthUser({
+                id: u.id,
+                email: u.email ?? "",
+                name: profileName,
+              });
+            }
           }
         });
       void sb

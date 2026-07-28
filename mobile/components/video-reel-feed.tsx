@@ -24,6 +24,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { Avatar } from "@/components/avatar";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { key, update } from "@/lib/query-cache";
+import { useMe } from "@/lib/me";
 import { useCached } from "@/lib/use-cached";
 import { onColor } from "@/lib/color";
 import { toastError, toastInfo, toastSuccess } from "@/lib/feedback";
@@ -490,6 +491,9 @@ function CommentsSheet({
   onAdded: (postId: string) => void;
 }) {
   const { session } = useSession();
+  // The platform profile — an optimistic comment must not flash the provider name and
+  // then correct itself on refresh.
+  const me = useMe();
   const { colors } = useTheme();
   const sheet = useSheetStyles();
   const [comments, setComments] = useState<CommentRow[]>([]);
@@ -553,10 +557,7 @@ function CommentsSheet({
       toastError("Couldn’t add comment", error.message);
       return;
     }
-    const name =
-      (session.user.user_metadata?.name as string | undefined) ||
-      session.user.email?.split("@")[0] ||
-      "You";
+    const name = me.name;
     setComments((current) => [
       {
         id: String(data.id),

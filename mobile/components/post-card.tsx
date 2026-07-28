@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { shadow } from "@/lib/shadow";
+import { useMe } from "@/lib/me";
 import { purgeAfterDelete } from "@/lib/purge";
 import {
   ActivityIndicator,
@@ -241,10 +242,7 @@ export function PostCard({
   const authorId = author.id || post.author_id || "";
   const reactionTotal = Math.max(likes, totalFromCounts(counts));
   const hasEngagement = reactionTotal > 0 || comments > 0 || post.share_count > 0;
-  const meName =
-    (session?.user?.user_metadata?.name as string | undefined) ||
-    session?.user?.email?.split("@")[0] ||
-    "You";
+  const meName = useMe().name;
 
   function openAuthorProfile() {
     // A business byline routes to the business, matching what was tapped.

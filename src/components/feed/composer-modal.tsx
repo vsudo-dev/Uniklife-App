@@ -433,7 +433,16 @@ export function ComposerModal() {
     }
   }
 
-  const displayName = authUser?.name ?? profile.name;
+  /*
+   * The profile leads, not the auth record.
+   *
+   * authUser.name is seeded from the identity provider, so a Google sign-in put that
+   * Google account name here while the rest of the product showed the platform profile.
+   * The profile is what the person set up on Unikbiz and is what a post is published
+   * under, so the composer must show that; auth is only the fallback before the profile
+   * has loaded.
+   */
+  const displayName = profile.name || authUser?.name || "You";
   const meta = TITLES[current];
 
   function onClose() {

@@ -17,6 +17,7 @@ import type { ReiconProps } from "@/components/ui/tint-icon";
 import { shareIconFor } from "@/components/ui/share-icon";
 import { Touchable } from "@/components/ui/press";
 import { key, update } from "@/lib/query-cache";
+import { useMe } from "@/lib/me";
 import { purgeAfterDelete } from "@/lib/purge";
 import { useCached } from "@/lib/use-cached";
 import { sharePayload, shareUrls } from "@/lib/share-links";
@@ -92,10 +93,7 @@ export default function CommunityDetail() {
   const insets = useSafeAreaInsets();
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
-  const myName =
-    (session?.user?.user_metadata?.name as string | undefined) ||
-    session?.user?.email?.split("@")[0] ||
-    "You";
+  const myName = useMe().name;
 
   /**
    * Community + its members, cached per slug.
