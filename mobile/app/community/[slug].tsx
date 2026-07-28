@@ -64,7 +64,7 @@ import {
 import {
   eventDateParts,
   eventPath,
-  fetchEvents,
+  fetchEventsForCommunity,
   formatEventWhenShort,
 } from "@/lib/events";
 import { supabase } from "@/lib/supabase";
@@ -989,10 +989,7 @@ function CommunityEventsTab({ communityId, isUuid }: { communityId: string; isUu
 
   const { data: events = [], loading } = useCached(
     isUuid ? key("community-events", communityId) : null,
-    async () => {
-      const all = await fetchEvents(120);
-      return all.filter((e) => e.communityId === communityId);
-    },
+    () => fetchEventsForCommunity(communityId),
     { ttl: 60_000 },
   );
 

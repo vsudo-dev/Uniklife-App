@@ -580,3 +580,28 @@ export async function removeEventAttendee(
   }
   return {};
 }
+
+/**
+ * Events hosted by one community.
+ *
+ * Filtered by Postgres rather than by fetching the global list and discarding most of
+ * it. The community tab's first version pulled 120 events to show three — fine with
+ * two events in the database, a real cost once the platform has a few thousand and
+ * every community page pays it.
+ */
+export async function fetchEventsForCommunity(
+  communityId: string,
+  limit = 40,
+): Promise<UbEvent[]> {
+  if (!supabase || !communityId) return [];
+  const { data, error } = await supabase
+    .from("events")
+    .select("*")
+    .eq("community_id", communityId)
+    .is("deleted_at", null)
+    .neq("admin_status", "rejected")
+    .order("starts_at", { ascending: true })
+    .limit(limit);
+  if (error || !data) return [];
+  return (data as Row[]).map(mapEventRow).filter((e) => e.adminStatus !== "suspended");
+}

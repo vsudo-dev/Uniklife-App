@@ -400,13 +400,22 @@ export async function deletePostRemote(postId: string): Promise<{ error?: string
   // Reposts may reference the original media URL. Only purge storage when no
   // remaining post uses the asset, otherwise deleting a repost would break the
   // original creator's post.
+  // One query for every URL rather than one per URL. A post with ten images used to
+  // fire ten sequential round trips before the delete could finish, which on a slow
+  // connection is the difference between a delete that feels instant and one that
+  // visibly hangs.
   const orphanedMediaUrls: string[] = [];
-  for (const url of mediaUrls) {
-    const { count } = await supabase
+  if (mediaUrls.length) {
+    const { data: stillUsed } = await supabase
       .from("post_media")
-      .select("id", { count: "exact", head: true })
-      .eq("url", url);
-    if (!count) orphanedMediaUrls.push(url);
+      .select("url")
+      .in("url", mediaUrls);
+    const used = new Set(
+      (stillUsed ?? [])
+        .map((r) => (r as { url?: string }).url)
+        .filter((u): u is string => typeof u === "string"),
+    );
+    for (const url of mediaUrls) if (!used.has(url)) orphanedMediaUrls.push(url);
   }
 
   // Best-effort storage purge via edge function (R2 / Bunny / cloud storage)
