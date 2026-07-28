@@ -937,6 +937,12 @@ export async function loadUserSubscription(): Promise<{
   status: string;
   /** Renewal date. Needed to price an upgrade part-way through a paid period. */
   periodEnd: string | null;
+  /**
+   * How the plan was obtained: 'checkout' means it was paid for. 'import' and 'comp'
+   * mean it was given, and the server refuses to credit those against an upgrade — so
+   * the dialog must not offer a credit for them either.
+   */
+  source: string;
 } | null> {
   if (!supabase) return null;
   const { data: auth } = await supabase.auth.getUser();
@@ -974,6 +980,7 @@ export async function loadUserSubscription(): Promise<{
           cycle: "monthly",
           status: "comp",
           periodEnd: comp.expires_at ?? null,
+          source: "comp",
         };
       }
     }
@@ -981,11 +988,11 @@ export async function loadUserSubscription(): Promise<{
 
   const { data } = await supabase
     .from("user_subscriptions")
-    .select("plan_key, cycle, status, current_period_end")
+    .select("plan_key, cycle, status, source, current_period_end")
     .eq("user_id", uid)
     .maybeSingle();
   if (!data) {
-    return { planKey: "free", cycle: "monthly", status: "active", periodEnd: null };
+    return { planKey: "free", cycle: "monthly", status: "active", periodEnd: null, source: "" };
   }
   return {
     planKey: s((data as { plan_key: string }).plan_key, "free"),
@@ -993,6 +1000,7 @@ export async function loadUserSubscription(): Promise<{
     status: s((data as { status: string }).status, "active"),
     periodEnd:
       s((data as { current_period_end: string | null }).current_period_end) || null,
+    source: s((data as { source: string | null }).source),
   };
 }
 

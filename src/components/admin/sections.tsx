@@ -73,6 +73,7 @@ import {
 import { refetchNow } from "@/lib/supabase/live";
 import { couponLabel, getPlan, PLAN_ORDER, PLANS as CATALOG, type PlanId } from "@/lib/plans";
 import { cn } from "@/lib/utils";
+import { toCsv } from "@/lib/csv";
 import {
   DB_SERVICES,
   DB_TABLES,
@@ -88,6 +89,7 @@ import {
   type UserStatus,
 } from "./data";
 import { UserDetail, download } from "./user-detail";
+import { UserImportModal } from "./user-import";
 import { CommunityAdmin } from "./community-admin";
 import { BusinessesAdmin } from "./businesses-admin";
 import { ModerationAdmin } from "./moderation-admin";
@@ -821,14 +823,49 @@ function parseAccountStatus(raw: unknown): UserStatus {
   return "active";
 }
 
+/** Page size for the user list. Small enough to render instantly at any table size. */
+const USERS_PER_PAGE = 100;
+
+/**
+ * The user's plan, and whether it was paid for.
+ *
+ * The "granted" marker matters: after a 10,000-row import the difference between a
+ * customer and a gifted account is invisible otherwise, and it is exactly the
+ * distinction anyone looking at this table is trying to make.
+ */
+function PlanPill({ plan, imported }: { plan?: string; imported?: boolean }) {
+  const p = (plan || "free").toLowerCase();
+  if (p === "free") return <span className="text-[12px] text-ink-3">Free</span>;
+  return (
+    <span className="flex flex-col items-start gap-0.5">
+      <span
+        className={cn(
+          "rounded-full px-2 py-0.5 text-[11px] font-bold capitalize",
+          p === "max" ? "bg-brand/10 text-brand" : "bg-info/10 text-info",
+        )}
+      >
+        {p}
+      </span>
+      {imported && <span className="text-[10px] text-ink-3">granted</span>}
+    </span>
+  );
+}
+
 function UsersSection() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | UserStatus>("all");
   const [selected, setSelected] = useState<AdminUser | null>(null);
   const [importOpen, setImportOpen] = useState(false);
-  const [importText, setImportText] = useState("");
   const [loadingUsers, setLoadingUsers] = useState(false);
+  /** Filters applied server-side, so they work across every user and not just a page. */
+  const [districtFilter, setDistrictFilter] = useState("all");
+  const [planFilter, setPlanFilter] = useState<"all" | "free" | "pro" | "max">("all");
+  const [page, setPage] = useState(0);
+  const [totalUsers, setTotalUsers] = useState(0);
+  /** Every district present in the data, for the filter — one cheap distinct query. */
+  const [districts, setDistricts] = useState<string[]>([]);
+  const [exporting, setExporting] = useState(false);
   /** user_id → AI request count (and tokens) for list column */
   const [aiUsageMap, setAiUsageMap] = useState<Record<string, { requests: number; tokens: number }>>({});
 
@@ -842,34 +879,80 @@ function UsersSection() {
         return;
       }
 
-      // Prefer full columns; fall back if account_status migration not applied yet
+      // One page at a time, filtered and counted by Postgres. The alternative — fetch
+      // the newest 500 and filter in the browser — silently hides everyone else once
+      // the table passes 500 rows, and a search that finds nothing looks identical to
+      // a search with no matches.
       let data: Record<string, unknown>[] | null = null;
       let error: { message: string } | null = null;
+      let total = 0;
       {
-        const res = await supabase
-          .from("profiles")
-          .select(
-            "id, name, email, role, trust_score, created_at, phone, city, company, handle, avatar_url, verified, bio, website, account_status",
-          )
-          .order("created_at", { ascending: false })
-          .limit(500);
-        if (res.error && /account_status/i.test(res.error.message)) {
-          const fb = await supabase
+        const term = q.trim();
+        const build = (cols: string) => {
+          let sel = supabase!
             .from("profiles")
-            .select(
-              "id, name, email, role, trust_score, created_at, phone, city, company, handle, avatar_url, verified, bio, website",
-            )
+            .select(cols, { count: "exact" })
             .order("created_at", { ascending: false })
-            .limit(500);
-          data = (fb.data as Record<string, unknown>[] | null) ?? null;
-          error = fb.error;
-        } else {
-          data = (res.data as Record<string, unknown>[] | null) ?? null;
-          error = res.error;
+            .range(page * USERS_PER_PAGE, page * USERS_PER_PAGE + USERS_PER_PAGE - 1);
+          if (term) {
+            // Escape the PostgREST or() separators, or a comma in the search box
+            // becomes a second condition and the query fails.
+            const safe = term.replace(/[,()]/g, " ").trim();
+            if (safe) {
+              sel = sel.or(
+                ["name", "email", "phone", "city", "district", "company", "handle"]
+                  .map((c) => `${c}.ilike.%${safe}%`)
+                  .join(","),
+              );
+            }
+          }
+          if (statusFilter !== "all") sel = sel.eq("account_status", statusFilter);
+          if (districtFilter !== "all") sel = sel.eq("district", districtFilter);
+          return sel;
+        };
+
+        const res = await build(
+          "id, name, email, role, trust_score, created_at, phone, city, district, industry, company, handle, avatar_url, verified, bio, website, account_status",
+        );
+        data = (res.data as Record<string, unknown>[] | null) ?? null;
+        error = res.error;
+        total = res.count ?? 0;
+      }
+
+      setTotalUsers(total);
+      const usage = await listAllUserAiUsage();
+
+      // Plans live in user_subscriptions, not on the profile. One query for the whole
+      // page rather than one per row.
+      const planMap = new Map<string, { plan: string; imported: boolean }>();
+      {
+        const ids = (data ?? []).map((r) => String(r.id || "")).filter(Boolean);
+        if (ids.length) {
+          const { data: subs } = await supabase
+            .from("user_subscriptions")
+            .select("user_id, plan_key, status, source, current_period_end")
+            .in("user_id", ids);
+          for (const row of subs ?? []) {
+            const s2 = row as {
+              user_id: string;
+              plan_key?: string;
+              status?: string;
+              source?: string;
+              current_period_end?: string | null;
+            };
+            // An expired grant is not a plan. Showing "pro" next to a lapsed row is
+            // how an admin ends up believing 10,000 people still have Pro.
+            const lapsed =
+              !!s2.current_period_end && new Date(s2.current_period_end).getTime() < Date.now();
+            const active = (s2.status === "active" || s2.status === "comp") && !lapsed;
+            planMap.set(String(s2.user_id), {
+              plan: active ? String(s2.plan_key || "free") : "free",
+              imported: s2.source === "import",
+            });
+          }
         }
       }
 
-      const usage = await listAllUserAiUsage();
       if (error || !data) {
         if (error) toast(error.message, "danger");
         setUsers([]);
@@ -931,6 +1014,10 @@ function UsersSection() {
           bio: (r.bio as string) || undefined,
           website: (r.website as string) || undefined,
           businessCount: id ? bizCount.get(id) ?? 0 : 0,
+          district: (r.district as string) || undefined,
+          businessType: (r.industry as string) || undefined,
+          plan: id ? planMap.get(id)?.plan ?? "free" : "free",
+          planImported: id ? planMap.get(id)?.imported === true : false,
         };
       });
       setUsers(remote.filter((u) => u.email || u.name));
@@ -944,11 +1031,39 @@ function UsersSection() {
     } finally {
       setLoadingUsers(false);
     }
-  }, []);
+  }, [q, statusFilter, districtFilter, page]);
 
   useEffect(() => {
-    void loadUsers();
-  }, [loadUsers]);
+    // Typing straight into a query against a 10,000-row table would fire a request per
+    // keystroke; 300ms is long enough to coalesce a word and short enough to feel live.
+    const t = window.setTimeout(() => void loadUsers(), q ? 300 : 0);
+    return () => window.clearTimeout(t);
+  }, [loadUsers, q]);
+
+  // Any filter change invalidates the page number — staying on page 7 of a result set
+  // that now has two pages shows an empty table.
+  useEffect(() => {
+    setPage(0);
+  }, [q, statusFilter, districtFilter]);
+
+  // The district list for the filter. Loaded once: it changes only on import.
+  useEffect(() => {
+    void (async () => {
+      const { supabase } = await import("@/lib/supabase/client");
+      if (!supabase) return;
+      const { data } = await supabase
+        .from("profiles")
+        .select("district")
+        .not("district", "is", null)
+        .limit(5000);
+      const set = new Set<string>();
+      for (const r of data ?? []) {
+        const d = String((r as { district?: string }).district || "").trim();
+        if (d) set.add(d);
+      }
+      setDistricts([...set].sort((a, b) => a.localeCompare(b)));
+    })();
+  }, []);
 
   useEffect(() => {
     let ch: { unsubscribe?: () => void } | null = null;
@@ -982,14 +1097,16 @@ function UsersSection() {
     };
   }, [loadUsers]);
 
-  const filtered = users.filter((u) => {
-    if (statusFilter !== "all" && u.status !== statusFilter) return false;
-    const hay = [u.name, u.email, u.role, u.phone, u.city, u.company, u.handle]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase();
-    return hay.includes(q.toLowerCase());
-  });
+  /**
+   * The rows for the current page.
+   *
+   * Search, status and district are applied by the SERVER (see loadUsers) because
+   * after an import of 10,000 users a page that fetched the first 500 and filtered
+   * them in the browser would simply never show most people — and searching for one
+   * of them would find nothing while looking like it worked. What remains here is the
+   * plan filter, which lives in a different table and is resolved per page.
+   */
+  const filtered = users.filter((u) => planFilter === "all" || (u.plan ?? "free") === planFilter);
 
   async function setStatus(email: string, status: UserStatus, msg: string) {
     const target = users.find((u) => u.email === email);
@@ -1056,35 +1173,73 @@ function UsersSection() {
     );
   }
 
-  function exportCsv() {
-    const head = "name,email,role,status,trust,city,phone,company,businesses,joined";
-    const rows = users.map((u) =>
-      [u.name, u.email, u.role, u.status, u.trust, u.city ?? "", u.phone ?? "", u.company ?? "", u.businessCount ?? 0, u.joined]
-        .map((c) => `"${String(c).replace(/"/g, '""')}"`)
-        .join(","),
-    );
-    download(`unikbiz-users-${users.length}.csv`, [head, ...rows].join("\n"), "text/csv");
-    toast(`Exported ${users.length} users (CSV)`, "success");
-  }
+  /**
+   * Exports every user matching the current filters — not the visible page.
+   *
+   * Now that the list is paginated, exporting `users` would silently produce a 100-row
+   * file from a 10,000-user account, which is the kind of export people act on without
+   * checking. So it pages through the whole result set. Columns match the import
+   * template so an export can be edited and imported straight back.
+   */
+  async function exportCsv() {
+    setExporting(true);
+    try {
+      const { supabase } = await import("@/lib/supabase/client");
+      if (!supabase) return;
+      const PAGE = 1000;
+      const all: Record<string, unknown>[] = [];
+      const term = q.trim().replace(/[,()]/g, " ").trim();
 
-  function runImport() {
-    toast("Import creates local preview only — invite users via signup or staff invite for real accounts.", "info");
-    const lines = importText.split("\n").map((l) => l.trim()).filter(Boolean).filter((l) => !/^name\s*,/i.test(l));
-    const added: AdminUser[] = [];
-    for (const line of lines) {
-      const [name, email, role] = line.split(",").map((x) => x?.trim());
-      if (!name || !email) continue;
-      if (users.some((u) => u.email === email) || added.some((u) => u.email === email)) continue;
-      added.push({ name, email, role: role || "Member", status: "pending", trust: 0, joined: "import", businessCount: 0 });
+      for (let from = 0; ; from += PAGE) {
+        let sel = supabase
+          .from("profiles")
+          .select("name, email, phone, company, industry, city, district, account_status, trust_score, created_at")
+          .order("created_at", { ascending: false })
+          .range(from, from + PAGE - 1);
+        if (term) {
+          sel = sel.or(
+            ["name", "email", "phone", "city", "district", "company", "handle"]
+              .map((c) => `${c}.ilike.%${term}%`)
+              .join(","),
+          );
+        }
+        if (statusFilter !== "all") sel = sel.eq("account_status", statusFilter);
+        if (districtFilter !== "all") sel = sel.eq("district", districtFilter);
+        const { data, error } = await sel;
+        if (error) {
+          toast(error.message, "danger");
+          return;
+        }
+        const batch = (data as Record<string, unknown>[] | null) ?? [];
+        all.push(...batch);
+        if (batch.length < PAGE) break;
+      }
+
+      const cell = (v: unknown) => (v == null ? "" : String(v));
+      const rows: string[][] = all.map((r) => [
+        cell(r.name),
+        cell(r.email),
+        cell(r.phone),
+        cell(r.company),
+        cell(r.industry),
+        cell(r.city),
+        cell(r.district),
+        cell(r.account_status),
+        cell(r.trust_score ?? 0),
+        r.created_at ? String(r.created_at).slice(0, 10) : "",
+      ]);
+      download(
+        `unikbiz-users-${all.length}.csv`,
+        toCsv(
+          ["name", "email", "phone", "business_name", "business_type", "city", "district", "status", "trust", "joined"],
+          rows,
+        ),
+        "text/csv",
+      );
+      toast(`Exported ${all.length.toLocaleString("en-IN")} users`, "success");
+    } finally {
+      setExporting(false);
     }
-    if (added.length) {
-      setUsers((list) => [...added, ...list]);
-      toast(`${added.length} row${added.length === 1 ? "" : "s"} staged (not written to auth)`, "info");
-    } else {
-      toast("No new users found in the paste", "info");
-    }
-    setImportText("");
-    setImportOpen(false);
   }
 
   if (selected) {
@@ -1113,8 +1268,8 @@ function UsersSection() {
         title="User management"
         sub={
           loadingUsers
-            ? "Loading every profile from Supabase…"
-            : `${users.length} user${users.length === 1 ? "" : "s"} · live · ${withBiz} with businesses`
+            ? "Loading…"
+            : `${totalUsers.toLocaleString("en-IN")} user${totalUsers === 1 ? "" : "s"} match · showing ${filtered.length}`
         }
         actions={
           <>
@@ -1124,19 +1279,41 @@ function UsersSection() {
             <button type="button" onClick={() => setImportOpen(true)} className={btn("soft", "sm")}>
               <Upload className="size-3.5" /> Import
             </button>
-            <button type="button" onClick={exportCsv} className={btn("soft", "sm")}>
-              <Download className="size-3.5" /> Export
+            <button
+              type="button"
+              onClick={() => void exportCsv()}
+              disabled={exporting}
+              className={btn("soft", "sm", "disabled:opacity-40")}
+            >
+              <Download className="size-3.5" /> {exporting ? "Exporting…" : "Export"}
             </button>
           </>
         }
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Users" value={loadingUsers ? "…" : String(users.length)} icon={Users} tone="brand" />
-        <Kpi label="With businesses" value={loadingUsers ? "…" : String(withBiz)} icon={Building2} tone="info" />
-        <Kpi label="Suspended / banned" value={loadingUsers ? "…" : String(suspendedN)} icon={Ban} tone="danger" />
+        {/* Total is the real total from Postgres; the rest are this page, and say so —
+            a page count presented as an account total is worse than no number. */}
         <Kpi
-          label="Avg trust"
+          label="Users"
+          value={loadingUsers ? "…" : totalUsers.toLocaleString("en-IN")}
+          icon={Users}
+          tone="brand"
+        />
+        <Kpi
+          label="With businesses (page)"
+          value={loadingUsers ? "…" : String(withBiz)}
+          icon={Building2}
+          tone="info"
+        />
+        <Kpi
+          label="Suspended / banned (page)"
+          value={loadingUsers ? "…" : String(suspendedN)}
+          icon={Ban}
+          tone="danger"
+        />
+        <Kpi
+          label="Avg trust (page)"
           value={
             loadingUsers || !users.length
               ? "…"
@@ -1169,6 +1346,36 @@ function UsersSection() {
             </button>
           ))}
         </div>
+        {districts.length > 0 && (
+          <select
+            value={districtFilter}
+            onChange={(e) => setDistrictFilter(e.target.value)}
+            className="input w-auto py-1.5 text-[12px]"
+            aria-label="Filter by district"
+          >
+            <option value="all">All districts</option>
+            {districts.map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+          </select>
+        )}
+        <div className="flex flex-wrap gap-1">
+          {(["all", "free", "pro", "max"] as const).map((p) => (
+            <button
+              key={p}
+              type="button"
+              onClick={() => setPlanFilter(p)}
+              className={cn(
+                "rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize transition",
+                planFilter === p ? "bg-ink text-card" : "bg-card-2 text-ink-2 hover:bg-card-2/80",
+              )}
+            >
+              {p === "all" ? "Any plan" : p}
+            </button>
+          ))}
+        </div>
       </div>
 
       {loadingUsers && users.length === 0 ? (
@@ -1178,7 +1385,20 @@ function UsersSection() {
           {users.length === 0 ? "No profiles in Supabase yet." : "No users match your filters."}
         </div>
       ) : (
-        <Table head={["User", "Role", "Businesses", "Trust", "AI uses", "Status", "Joined", "Actions"]}>
+        <Table
+          head={[
+            "User",
+            "Business type",
+            "City / District",
+            "Plan",
+            "Businesses",
+            "Trust",
+            "AI uses",
+            "Status",
+            "Joined",
+            "Actions",
+          ]}
+        >
           {filtered.map((u) => {
             const ai = u.id ? aiUsageMap[u.id] : undefined;
             const aiRequests = ai?.requests ?? 0;
@@ -1202,7 +1422,20 @@ function UsersSection() {
                     </div>
                   </div>
                 </td>
-                <td className="px-4 py-2.5 text-ink-2">{u.role}</td>
+                <td className="px-4 py-2.5 text-ink-2">{u.businessType || <span className="text-ink-3">—</span>}</td>
+                <td className="px-4 py-2.5">
+                  {u.city || u.district ? (
+                    <span className="flex flex-col">
+                      <span className="text-ink-2">{u.city || "—"}</span>
+                      {u.district && <span className="text-[11px] text-ink-3">{u.district}</span>}
+                    </span>
+                  ) : (
+                    <span className="text-ink-3">—</span>
+                  )}
+                </td>
+                <td className="px-4 py-2.5">
+                  <PlanPill plan={u.plan} imported={u.planImported} />
+                </td>
                 <td className="px-4 py-2.5 font-semibold tabular-nums">{u.businessCount ?? 0}</td>
                 <td className="px-4 py-2.5 font-semibold">{u.trust}</td>
                 <td className="px-4 py-2.5">
@@ -1256,18 +1489,39 @@ function UsersSection() {
         </Table>
       )}
 
-      <Modal open={importOpen} onClose={() => setImportOpen(false)} title="Import users" sub="Paste CSV rows — name, email, role (one per line). Staged only until auth invite exists.">
-        <textarea
-          value={importText}
-          onChange={(e) => setImportText(e.target.value)}
-          placeholder={"name,email,role\nRavi Kumar,ravi@acme.in,Business\nSara Shaikh,sara@acme.in,Member"}
-          className="min-h-36 w-full resize-y rounded-xl border border-line bg-card p-3 font-mono text-[12px] outline-none placeholder:text-ink-3 focus:border-brand/40"
-        />
-        <div className="mt-3 flex items-center justify-between gap-2">
-          <button type="button" onClick={() => { setImportText("name,email,role\n"); }} className="text-[11px] font-semibold text-brand">Insert header row</button>
-          <button type="button" onClick={runImport} disabled={!importText.trim()} className={btn("primary", "md", "disabled:opacity-40")}><Upload className="size-4" /> Import users</button>
+      {totalUsers > USERS_PER_PAGE && (
+        <div className="flex items-center justify-between gap-2 text-[12px]">
+          <span className="text-ink-3">
+            {(page * USERS_PER_PAGE + 1).toLocaleString("en-IN")}–
+            {Math.min((page + 1) * USERS_PER_PAGE, totalUsers).toLocaleString("en-IN")} of{" "}
+            {totalUsers.toLocaleString("en-IN")}
+          </span>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              disabled={page === 0 || loadingUsers}
+              className={btn("soft", "sm", "disabled:opacity-40")}
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              onClick={() => setPage((p) => p + 1)}
+              disabled={(page + 1) * USERS_PER_PAGE >= totalUsers || loadingUsers}
+              className={btn("soft", "sm", "disabled:opacity-40")}
+            >
+              Next
+            </button>
+          </div>
         </div>
-      </Modal>
+      )}
+
+      <UserImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onDone={() => void loadUsers()}
+      />
     </div>
   );
 }

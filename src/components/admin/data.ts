@@ -22,6 +22,14 @@ export type AdminUser = {
   website?: string;
   /** Count of businesses owned or joined */
   businessCount?: number;
+  /** Districts are how the import is organised and how community tagging is decided. */
+  district?: string;
+  /** From profiles.industry — what the imported sheet called the business type. */
+  businessType?: string;
+  /** Effective subscription tier: free / pro / max. */
+  plan?: string;
+  /** True when the plan was granted by an admin import rather than paid for. */
+  planImported?: boolean;
 };
 
 /** @deprecated Prefer live profiles + platform_staff. Kept empty for legacy imports. */

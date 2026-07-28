@@ -328,6 +328,12 @@ export function upgradeProration(args: {
   periodEnd: string | null;
   /** Only an actually-paying subscription earns credit; a comp paid nothing. */
   status?: string | null;
+  /**
+   * How the current plan was obtained. 'import' (an admin bulk grant) and 'comp' are
+   * given away, so they earn no credit — the server refuses them, and a dialog that
+   * offered one would quote a price Razorpay then contradicts.
+   */
+  fromSource?: string | null;
 }): {
   due: number;
   credit: number;
@@ -340,6 +346,7 @@ export function upgradeProration(args: {
 } | null {
   const { fromKey, fromCycle, fromPrice, toKey, toCycle, toPrice, periodEnd, status } = args;
   if (status && status !== "active") return null;
+  if (args.fromSource === "import" || args.fromSource === "comp") return null;
   if (!periodEnd) return null;
   if (fromPrice <= 0) return null;
 

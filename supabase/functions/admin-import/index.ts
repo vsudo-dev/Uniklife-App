@@ -1,0 +1,417 @@
+/* admin-import — bulk user import for staff.
+ *
+ *   POST { action: "start",  source_name, total_rows, dry_run, options } -> { jobId }
+ *   POST { action: "chunk",  jobId, rows: [...] }                        -> { results, counts }
+ *   POST { action: "finish", jobId, status? }                            -> { job }
+ *
+ * WHY IT IS CHUNKED FROM THE BROWSER
+ *
+ * A 10,000-row import means 10,000 calls to the auth admin API. At roughly 150ms
+ * each that is nearly half an hour — far past any edge function's wall clock, so a
+ * single "import everything" request cannot work no matter how it is written. The
+ * options are a queue with a worker, or letting the caller drive the loop.
+ *
+ * The caller drives it, because it needs a progress bar anyway: an admin watching
+ * 10,000 rows go past with no feedback cannot tell a slow import from a dead one.
+ * Chunking also makes it resumable — every row is idempotent by email, so a tab that
+ * closes at row 6,000 is recovered by re-running the same file.
+ *
+ * WHAT IT DOES NOT DO
+ *
+ * It sends nothing. No invite, no welcome, no notification. Ten thousand unsolicited
+ * emails from a domain with no sending history is how a domain gets blocked, and it
+ * is not a decision an import tool should make on its own. Accounts are created
+ * ready to use; people sign in with the normal email OTP flow, which needs no
+ * password. A password is set (random, never returned) only because the accounts
+ * should not sit password-less.
+ */
+
+import { corsHeaders, json } from "../_shared/cors.ts";
+import { callerUser, hasStaffPermission, serviceClient } from "../_shared/staff.ts";
+
+/** Rows per request. Kept small so one chunk stays well inside the wall clock. */
+const MAX_ROWS_PER_CHUNK = 200;
+/** Parallel auth-admin calls. Above this the auth API starts rate-limiting. */
+const CREATE_CONCURRENCY = 4;
+
+type Row = {
+  row_number?: number;
+  name?: string;
+  email?: string;
+  phone?: string;
+  business_name?: string;
+  business_type?: string;
+  city?: string;
+  district?: string;
+  plan?: string;
+};
+
+type Outcome = {
+  row: number;
+  email: string;
+  status: "created" | "updated" | "skipped" | "failed";
+  reason?: string;
+  /** Set when the row named a district with no community behind it yet. */
+  districtUnmatched?: boolean;
+};
+
+const clean = (v: unknown) => String(v ?? "").trim();
+const lower = (v: unknown) => clean(v).toLowerCase();
+
+/* Deliberately permissive. This is a paste from a spreadsheet, not a signup form:
+   the job is to catch "not an email at all" (a stray header, a phone number in the
+   wrong column), not to adjudicate RFC 5322. Anything shaped like an address is
+   passed to the auth API, which is the real authority on what it will accept. */
+const EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/;
+
+/** A password nobody needs to know: sign-in is by email OTP. */
+function randomPassword(): string {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Runs tasks with a fixed number in flight, preserving result order. */
+async function pooled<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      for (;;) {
+        const i = next++;
+        if (i >= items.length) return;
+        out[i] = await fn(items[i]);
+      }
+    }),
+  );
+  return out;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+  const user = await callerUser(req);
+  if (!user) return json({ error: "Unauthorized" }, 401);
+
+  // Importing users creates accounts and grants paid plans, so it needs the same
+  // level of trust as deleting them.
+  const can =
+    (await hasStaffPermission(user, "users.create")) ||
+    (await hasStaffPermission(user, "users.delete")) ||
+    (await hasStaffPermission(user, "admin.access"));
+  if (!can) return json({ error: "Forbidden — admin.access required" }, 403);
+
+  let body: {
+    action?: string;
+    jobId?: string;
+    source_name?: string;
+    total_rows?: number;
+    dry_run?: boolean;
+    status?: string;
+    options?: Record<string, unknown>;
+    rows?: Row[];
+  };
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "Invalid JSON" }, 400);
+  }
+
+  const sb = serviceClient();
+  const action = body.action ?? "";
+
+  /* ============================== start ================================== */
+  if (action === "start") {
+    const { data, error } = await sb
+      .from("user_import_jobs")
+      .insert({
+        actor_id: user.id,
+        source_name: clean(body.source_name) || null,
+        total_rows: Math.max(0, Math.round(Number(body.total_rows ?? 0))),
+        dry_run: body.dry_run === true,
+        options: body.options ?? {},
+        status: "running",
+      })
+      .select("id")
+      .single();
+    if (error) return json({ error: "Could not start the import" }, 500);
+    return json({ jobId: (data as { id: string }).id });
+  }
+
+  /* ============================== chunk ================================== */
+  if (action === "chunk") {
+    const jobId = clean(body.jobId);
+    if (!jobId) return json({ error: "jobId is required" }, 400);
+
+    const { data: job } = await sb
+      .from("user_import_jobs")
+      .select("id, dry_run, options")
+      .eq("id", jobId)
+      .maybeSingle();
+    if (!job) return json({ error: "Unknown import job" }, 404);
+
+    const dryRun = (job as { dry_run: boolean }).dry_run === true;
+    const opts = ((job as { options: Record<string, unknown> }).options ?? {}) as {
+      plan_months?: number;
+      join_district?: boolean;
+    };
+    const planMonths = Number.isFinite(Number(opts.plan_months))
+      ? Math.max(0, Math.round(Number(opts.plan_months)))
+      : 12;
+    const joinDistrict = opts.join_district !== false;
+
+    const rows = Array.isArray(body.rows) ? body.rows : [];
+    if (rows.length === 0) return json({ error: "No rows in this chunk" }, 400);
+    if (rows.length > MAX_ROWS_PER_CHUNK) {
+      return json({ error: `Too many rows in one chunk (max ${MAX_ROWS_PER_CHUNK})` }, 400);
+    }
+
+    /* ---- validate + de-duplicate within the chunk ----------------------- */
+    const outcomes: Outcome[] = [];
+    const usable: { row: Row; index: number; email: string }[] = [];
+    const seen = new Set<string>();
+
+    rows.forEach((row, i) => {
+      const rowNo = Number(row.row_number ?? i + 1);
+      const email = lower(row.email);
+      const name = clean(row.name);
+      if (!email) {
+        outcomes.push({ row: rowNo, email: "", status: "failed", reason: "email is missing" });
+        return;
+      }
+      if (!EMAIL_RE.test(email)) {
+        outcomes.push({ row: rowNo, email, status: "failed", reason: "not a valid email address" });
+        return;
+      }
+      if (!name) {
+        outcomes.push({ row: rowNo, email, status: "failed", reason: "name is missing" });
+        return;
+      }
+      // A duplicate inside one chunk would otherwise race itself: two concurrent
+      // createUser calls for the same address, one of which fails confusingly.
+      if (seen.has(email)) {
+        outcomes.push({ row: rowNo, email, status: "skipped", reason: "duplicate email in this file" });
+        return;
+      }
+      seen.add(email);
+      usable.push({ row, index: rowNo, email });
+    });
+
+    /* ---- who already exists, in ONE query ------------------------------- */
+    // The alternative is a lookup per row. At 10,000 rows that is 10,000 extra round
+    // trips for information one `in` query answers.
+    const existing = new Map<string, string>();
+    if (usable.length) {
+      const { data: found } = await sb
+        .from("profiles")
+        .select("id, email")
+        .in("email", usable.map((u) => u.email));
+      for (const p of found ?? []) {
+        const e = lower((p as { email?: string }).email);
+        if (e) existing.set(e, String((p as { id: string }).id));
+      }
+    }
+
+    /* ---- dry run stops here -------------------------------------------- */
+    if (dryRun) {
+      // Which districts have a community behind them, so the preview can warn about
+      // the ones that do not.
+      const districts = [...new Set(usable.map((u) => lower(u.row.district)).filter(Boolean))];
+      const matched = new Set<string>();
+      if (districts.length && joinDistrict) {
+        const { data: comms } = await sb
+          .from("communities")
+          .select("district")
+          .eq("verified", true)
+          .is("deleted_at", null)
+          .not("district", "is", null);
+        for (const c of comms ?? []) {
+          const d = lower((c as { district?: string }).district);
+          if (d && districts.includes(d)) matched.add(d);
+        }
+      }
+      for (const u of usable) {
+        const plan = lower(u.row.plan) || "free";
+        if (!["free", "pro", "max", "-", "none", ""].includes(plan)) {
+          outcomes.push({
+            row: u.index,
+            email: u.email,
+            status: "failed",
+            reason: `unknown plan "${clean(u.row.plan)}" (expected free, pro or max)`,
+          });
+          continue;
+        }
+        const d = lower(u.row.district);
+        outcomes.push({
+          row: u.index,
+          email: u.email,
+          status: existing.has(u.email) ? "updated" : "created",
+          districtUnmatched: joinDistrict && !!d && !matched.has(d),
+        });
+      }
+      return json({ results: outcomes, counts: tally(outcomes), dryRun: true });
+    }
+
+    /* ---- create the accounts that do not exist yet ---------------------- */
+    const created = await pooled(usable, CREATE_CONCURRENCY, async (u) => {
+      const known = existing.get(u.email);
+      if (known) return { u, userId: known, isNew: false as boolean, error: null as string | null };
+
+      const { data, error } = await sb.auth.admin.createUser({
+        email: u.email,
+        password: randomPassword(),
+        // Confirmed on creation: these are accounts the platform owner is vouching
+        // for, and an unconfirmed account cannot sign in with an OTP.
+        email_confirm: true,
+        user_metadata: { name: clean(u.row.name), imported: true },
+      });
+
+      if (error) {
+        // Two callers can reach here for the same address, and the file may contain
+        // an address that exists in auth but has no profile row. Either way the
+        // account exists, so find it and carry on rather than failing the row.
+        if (/already|exists|registered|duplicate/i.test(error.message)) {
+          const { data: again } = await sb
+            .from("profiles")
+            .select("id")
+            .eq("email", u.email)
+            .maybeSingle();
+          if (again) return { u, userId: String((again as { id: string }).id), isNew: false, error: null };
+          return { u, userId: null, isNew: false, error: "email already registered to another account" };
+        }
+        return { u, userId: null, isNew: false, error: error.message };
+      }
+      const id = data?.user?.id ? String(data.user.id) : null;
+      return { u, userId: id, isNew: true, error: id ? null : "account was not created" };
+    });
+
+    /* ---- fill in profile, business, plan and community ------------------ */
+    for (const c of created) {
+      if (!c.userId) {
+        outcomes.push({
+          row: c.u.index,
+          email: c.u.email,
+          status: "failed",
+          reason: c.error ?? "could not create the account",
+        });
+        continue;
+      }
+
+      const { data: res, error } = await sb.rpc("p_import_user_row", {
+        p_user_id: c.userId,
+        p_name: clean(c.u.row.name),
+        p_phone: clean(c.u.row.phone) || null,
+        p_business_name: clean(c.u.row.business_name) || null,
+        p_business_type: clean(c.u.row.business_type) || null,
+        p_city: clean(c.u.row.city) || null,
+        p_district: clean(c.u.row.district) || null,
+        p_plan: clean(c.u.row.plan) || "free",
+        p_plan_months: planMonths,
+        p_join_district: joinDistrict,
+      });
+
+      if (error) {
+        outcomes.push({ row: c.u.index, email: c.u.email, status: "failed", reason: error.message });
+        continue;
+      }
+      const r = (res ?? {}) as Record<string, unknown>;
+      if (r.ok !== true) {
+        outcomes.push({
+          row: c.u.index,
+          email: c.u.email,
+          status: "failed",
+          reason: String(r.error ?? "import failed"),
+        });
+        continue;
+      }
+      outcomes.push({
+        row: c.u.index,
+        email: c.u.email,
+        status: c.isNew ? "created" : "updated",
+        districtUnmatched: r.district_unmatched === true,
+      });
+    }
+
+    /* ---- record the failures, and only the failures --------------------- */
+    const failed = outcomes.filter((o) => o.status === "failed");
+    if (failed.length) {
+      await sb.from("user_import_errors").insert(
+        failed.map((f) => ({
+          job_id: jobId,
+          row_number: f.row,
+          email: f.email || null,
+          reason: f.reason ?? "unknown",
+          raw: rows.find((r) => Number(r.row_number ?? -1) === f.row) ?? null,
+        })),
+      );
+    }
+
+    const counts = tally(outcomes);
+    // Counters are bumped through an RPC-free read-then-write, which is safe here
+    // because one browser drives one job strictly sequentially.
+    const { data: cur } = await sb
+      .from("user_import_jobs")
+      .select("created_count, updated_count, skipped_count, failed_count")
+      .eq("id", jobId)
+      .maybeSingle();
+    const c0 = (cur ?? {}) as Record<string, number>;
+    await sb
+      .from("user_import_jobs")
+      .update({
+        created_count: Number(c0.created_count ?? 0) + counts.created,
+        updated_count: Number(c0.updated_count ?? 0) + counts.updated,
+        skipped_count: Number(c0.skipped_count ?? 0) + counts.skipped,
+        failed_count: Number(c0.failed_count ?? 0) + counts.failed,
+      })
+      .eq("id", jobId);
+
+    return json({ results: outcomes, counts });
+  }
+
+  /* ============================== finish ================================= */
+  if (action === "finish") {
+    const jobId = clean(body.jobId);
+    if (!jobId) return json({ error: "jobId is required" }, 400);
+    const status = ["done", "cancelled", "failed"].includes(clean(body.status))
+      ? clean(body.status)
+      : "done";
+
+    const { data } = await sb
+      .from("user_import_jobs")
+      .update({ status, finished_at: new Date().toISOString() })
+      .eq("id", jobId)
+      .select("*")
+      .maybeSingle();
+
+    const j = (data ?? {}) as Record<string, unknown>;
+    await sb.from("audit_logs").insert({
+      actor_id: user.id,
+      action: `User import ${status}`,
+      subject_type: "user_import",
+      subject_id: jobId,
+      meta: {
+        source: j.source_name ?? null,
+        dry_run: j.dry_run ?? false,
+        created: j.created_count ?? 0,
+        updated: j.updated_count ?? 0,
+        skipped: j.skipped_count ?? 0,
+        failed: j.failed_count ?? 0,
+      },
+    });
+
+    return json({ job: data ?? null });
+  }
+
+  return json({ error: `Unknown action "${action}"` }, 400);
+});
+
+function tally(outcomes: Outcome[]) {
+  return {
+    created: outcomes.filter((o) => o.status === "created").length,
+    updated: outcomes.filter((o) => o.status === "updated").length,
+    skipped: outcomes.filter((o) => o.status === "skipped").length,
+    failed: outcomes.filter((o) => o.status === "failed").length,
+    districtUnmatched: outcomes.filter((o) => o.districtUnmatched).length,
+  };
+}

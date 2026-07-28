@@ -205,13 +205,16 @@ Deno.serve(async (req) => {
   {
     const { data: current } = await sb
       .from("user_subscriptions")
-      .select("plan_key, cycle, status, current_period_end")
+      .select("plan_key, cycle, status, source, current_period_end")
       .eq("user_id", user.id)
       .maybeSingle();
 
-    // Only a genuinely active paid subscription earns credit. A comp is not money
-    // the customer paid, so there is nothing to credit back.
-    if (current && current.status === "active" && current.plan_key) {
+    // Only a subscription somebody actually PAID for earns credit. A comp and an
+    // admin bulk import both produce an 'active' Pro row without any money having
+    // changed hands — crediting those would discount a real Max purchase by the
+    // price of a plan that was given away.
+    const wasPaidFor = current?.source !== "import" && current?.status !== "comp";
+    if (current && current.status === "active" && current.plan_key && wasPaidFor) {
       const { data: fromPlan } = await sb
         .from("subscription_plans")
         .select("monthly, yearly")

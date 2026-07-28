@@ -1,0 +1,696 @@
+"use client";
+
+/**
+ * Bulk user import.
+ *
+ * The previous "Import" button parsed a paste with `split(",")`, pushed the rows into
+ * React state, and wrote nothing anywhere — it told you it had imported users and it
+ * had not. This does the real thing: creates the account, fills in the profile,
+ * publishes a business page, grants the plan, and tags the user into their district's
+ * community.
+ *
+ * Shaped around the fact that the file has 10,000 rows in it:
+ *
+ *   Map, don't demand.  Nobody's spreadsheet uses our column names. The header is
+ *                       matched against aliases ("Mobile No.", "Dist", "Nature of
+ *                       Business") and anything unmatched is mapped by hand, once,
+ *                       before the run — not fixed by editing 10,000 rows.
+ *
+ *   Dry run first.      A dry run validates every row and reports what WOULD happen
+ *                       without writing anything. At this size the difference between
+ *                       finding a bad column before or after is hours of cleanup.
+ *
+ *   Chunked, resumable. Rows go up 100 at a time so there is real progress to watch
+ *                       and a failure costs one chunk, not the import. Every row is
+ *                       idempotent by email, so re-running the same file after a
+ *                       closed tab continues rather than duplicating.
+ *
+ *   Preview, not table. Ten thousand rows are never rendered — only the first 8, plus
+ *                       counts. Rendering the rest would freeze the tab for no gain.
+ */
+
+import { useCallback, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  FileSpreadsheet,
+  Loader2,
+  MapPin,
+  Upload,
+  X,
+} from "lucide-react";
+import { Modal } from "@/components/ui/modal";
+import { btn } from "@/components/ui/button";
+import { toast } from "@/lib/store";
+import { IMPORT_FIELDS, guessMapping, parseCsv, toCsv, type ImportFieldKey } from "@/lib/csv";
+import { cn } from "@/lib/utils";
+
+/** Rows per request. The server caps this at 200; 100 keeps each round trip short. */
+const CHUNK = 100;
+
+type Outcome = {
+  row: number;
+  email: string;
+  status: "created" | "updated" | "skipped" | "failed";
+  reason?: string;
+  districtUnmatched?: boolean;
+};
+
+type Counts = {
+  created: number;
+  updated: number;
+  skipped: number;
+  failed: number;
+  districtUnmatched: number;
+};
+
+const ZERO: Counts = { created: 0, updated: 0, skipped: 0, failed: 0, districtUnmatched: 0 };
+
+const TEMPLATE_HEADER = [
+  "name",
+  "email",
+  "phone",
+  "business_name",
+  "business_type",
+  "city",
+  "district",
+  "plan",
+];
+
+const TEMPLATE_ROWS = [
+  ["Ravi Kumar", "ravi@example.com", "9876543210", "Kumar Traders", "Wholesale", "Kochi", "Ernakulam", "pro"],
+  ["Asha Nair", "asha@example.com", "9876543211", "", "Retail", "Kollam", "Kollam", "free"],
+  ["Deepak Menon", "deepak@example.com", "9876543212", "Menon Exports, Ltd", "Export", "Kozhikode", "Kozhikode", "max"],
+];
+
+function download(name: string, body: string, type = "text/csv") {
+  const url = URL.createObjectURL(new Blob([body], { type: `${type};charset=utf-8` }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function UserImportModal({
+  open,
+  onClose,
+  onDone,
+}: {
+  open: boolean;
+  onClose: () => void;
+  /** Called once after a real (non-dry) run so the caller can refresh its list. */
+  onDone: () => void;
+}) {
+  const [header, setHeader] = useState<string[]>([]);
+  const [rows, setRows] = useState<string[][]>([]);
+  const [mapping, setMapping] = useState<Record<ImportFieldKey, number>>(
+    {} as Record<ImportFieldKey, number>,
+  );
+  const [sourceName, setSourceName] = useState("");
+  const [pasted, setPasted] = useState("");
+
+  const [planMonths, setPlanMonths] = useState(12);
+  const [joinDistrict, setJoinDistrict] = useState(true);
+
+  const [running, setRunning] = useState(false);
+  const [done, setDone] = useState(0);
+  const [counts, setCounts] = useState<Counts>(ZERO);
+  const [failures, setFailures] = useState<Outcome[]>([]);
+  const [lastWasDry, setLastWasDry] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const cancelRef = useRef(false);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const reset = useCallback(() => {
+    setHeader([]);
+    setRows([]);
+    setMapping({} as Record<ImportFieldKey, number>);
+    setSourceName("");
+    setPasted("");
+    setRunning(false);
+    setDone(0);
+    setCounts(ZERO);
+    setFailures([]);
+    setFinished(false);
+    cancelRef.current = false;
+  }, []);
+
+  function load(text: string, name: string) {
+    const table = parseCsv(text);
+    if (!table.header.length || !table.rows.length) {
+      toast("No rows found — is the first line a header?", "danger");
+      return;
+    }
+    setHeader(table.header);
+    setRows(table.rows);
+    setMapping(guessMapping(table.header));
+    setSourceName(name);
+    setCounts(ZERO);
+    setFailures([]);
+    setDone(0);
+    setFinished(false);
+  }
+
+  async function onFile(file: File | null | undefined) {
+    if (!file) return;
+    // A 10,000-row CSV is around 1MB; reading it whole is fine. The guard is for
+    // someone dragging in the wrong file entirely.
+    if (file.size > 25 * 1024 * 1024) {
+      toast("That file is over 25MB — split it before importing", "danger");
+      return;
+    }
+    load(await file.text(), file.name);
+  }
+
+  /** Rows that have the two things every row must have, after mapping. */
+  const validity = useMemo(() => {
+    const iName = mapping.name ?? -1;
+    const iEmail = mapping.email ?? -1;
+    if (iName < 0 || iEmail < 0) return { ok: 0, bad: rows.length, missingCols: true };
+    let ok = 0;
+    for (const r of rows) {
+      if ((r[iName] ?? "").trim() && (r[iEmail] ?? "").trim().includes("@")) ok++;
+    }
+    return { ok, bad: rows.length - ok, missingCols: false };
+  }, [rows, mapping]);
+
+  const districts = useMemo(() => {
+    const i = mapping.district ?? -1;
+    if (i < 0) return [];
+    const set = new Set<string>();
+    for (const r of rows) {
+      const d = (r[i] ?? "").trim();
+      if (d) set.add(d);
+    }
+    return [...set].sort();
+  }, [rows, mapping]);
+
+  const planTally = useMemo(() => {
+    const i = mapping.plan ?? -1;
+    const t: Record<string, number> = {};
+    for (const r of rows) {
+      const p = (i < 0 ? "free" : (r[i] ?? "").trim().toLowerCase()) || "free";
+      t[p] = (t[p] ?? 0) + 1;
+    }
+    return t;
+  }, [rows, mapping]);
+
+  function rowToPayload(r: string[], rowNumber: number) {
+    const at = (k: ImportFieldKey) => {
+      const i = mapping[k] ?? -1;
+      return i >= 0 ? (r[i] ?? "").trim() : "";
+    };
+    return {
+      row_number: rowNumber,
+      name: at("name"),
+      email: at("email"),
+      phone: at("phone"),
+      business_name: at("business_name"),
+      business_type: at("business_type"),
+      city: at("city"),
+      district: at("district"),
+      plan: at("plan"),
+    };
+  }
+
+  async function run(dryRun: boolean) {
+    if (!rows.length) return;
+    if (validity.missingCols) {
+      toast("Map the Name and Email columns first", "danger");
+      return;
+    }
+
+    const { supabase } = await import("@/lib/supabase/client");
+    if (!supabase) {
+      toast("Supabase is not configured", "danger");
+      return;
+    }
+
+    setRunning(true);
+    setLastWasDry(dryRun);
+    setDone(0);
+    setCounts(ZERO);
+    setFailures([]);
+    setFinished(false);
+    cancelRef.current = false;
+
+    const call = async (body: Record<string, unknown>) => {
+      const { data, error } = await supabase.functions.invoke("admin-import", { body });
+      if (error) {
+        // The function's own error body is more useful than "non-2xx status code".
+        let detail = error.message;
+        const ctx = (error as { context?: Response }).context;
+        if (ctx && typeof ctx.text === "function") {
+          try {
+            const parsed = JSON.parse(await ctx.text()) as { error?: string };
+            if (parsed?.error) detail = parsed.error;
+          } catch {
+            /* keep the original */
+          }
+        }
+        throw new Error(detail);
+      }
+      return data as Record<string, unknown>;
+    };
+
+    let jobId = "";
+    const allFailures: Outcome[] = [];
+    const total = { ...ZERO };
+
+    try {
+      const started = await call({
+        action: "start",
+        source_name: sourceName || "pasted rows",
+        total_rows: rows.length,
+        dry_run: dryRun,
+        options: { plan_months: planMonths, join_district: joinDistrict },
+      });
+      jobId = String(started.jobId ?? "");
+      if (!jobId) throw new Error("The import job could not be started");
+
+      for (let i = 0; i < rows.length; i += CHUNK) {
+        if (cancelRef.current) break;
+        const slice = rows.slice(i, i + CHUNK).map((r, k) => rowToPayload(r, i + k + 1));
+        const res = await call({ action: "chunk", jobId, rows: slice });
+        const c = (res.counts ?? {}) as Counts;
+        total.created += c.created ?? 0;
+        total.updated += c.updated ?? 0;
+        total.skipped += c.skipped ?? 0;
+        total.failed += c.failed ?? 0;
+        total.districtUnmatched += c.districtUnmatched ?? 0;
+        const results = (res.results ?? []) as Outcome[];
+        for (const o of results) if (o.status === "failed") allFailures.push(o);
+
+        setCounts({ ...total });
+        // Cap what is kept in state: a pathological file could fail every row, and
+        // holding 10,000 objects to render 20 of them is pointless.
+        setFailures(allFailures.slice(0, 500));
+        setDone(Math.min(i + CHUNK, rows.length));
+      }
+
+      await call({ action: "finish", jobId, status: cancelRef.current ? "cancelled" : "done" });
+      setFinished(true);
+
+      if (cancelRef.current) {
+        toast(`Stopped after ${total.created + total.updated} of ${rows.length}`, "info");
+      } else if (dryRun) {
+        toast(
+          total.failed > 0
+            ? `Dry run: ${total.failed} row${total.failed === 1 ? "" : "s"} would fail`
+            : `Dry run clean — ${total.created} new, ${total.updated} existing`,
+          total.failed > 0 ? "danger" : "success",
+        );
+      } else {
+        toast(`Imported ${total.created} new and updated ${total.updated}`, "success");
+        onDone();
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Import failed";
+      toast(msg, "danger");
+      if (jobId) {
+        try {
+          await call({ action: "finish", jobId, status: "failed" });
+        } catch {
+          /* the job row stays 'running'; the counters are still correct */
+        }
+      }
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  function downloadFailures() {
+    download(
+      `import-failures-${failures.length}.csv`,
+      toCsv(["row", "email", "reason"], failures.map((f) => [f.row, f.email, f.reason ?? ""])),
+    );
+  }
+
+  const pct = rows.length ? Math.round((done / rows.length) * 100) : 0;
+  const hasFile = rows.length > 0;
+
+  return (
+    <Modal
+      open={open}
+      onClose={() => {
+        if (running) return;
+        reset();
+        onClose();
+      }}
+      title="Import users"
+      sub="Creates the account, profile, business page, plan and district community membership for every row."
+    >
+      <div className="space-y-4">
+        {/* ---------------------------- pick a file --------------------------- */}
+        {!hasFile && (
+          <>
+            <div className="rounded-xl border border-dashed border-line bg-card-2/40 p-6 text-center">
+              <FileSpreadsheet className="mx-auto size-7 text-ink-3" />
+              <p className="mt-2 text-[13px] font-semibold">Choose a CSV file</p>
+              <p className="mt-0.5 text-[11px] text-ink-3">
+                Comma, semicolon or tab separated. Column names are matched automatically.
+              </p>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".csv,.txt,text/csv"
+                className="hidden"
+                onChange={(e) => void onFile(e.target.files?.[0])}
+              />
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                <button type="button" onClick={() => fileRef.current?.click()} className={btn("primary", "sm")}>
+                  <Upload className="size-3.5" /> Choose file
+                </button>
+                <button
+                  type="button"
+                  onClick={() => download("unikbiz-import-template.csv", toCsv(TEMPLATE_HEADER, TEMPLATE_ROWS))}
+                  className={btn("soft", "sm")}
+                >
+                  <Download className="size-3.5" /> Template
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+                Or paste rows
+              </p>
+              <textarea
+                value={pasted}
+                onChange={(e) => setPasted(e.target.value)}
+                placeholder={"name,email,phone,business_name,business_type,city,district,plan\nRavi Kumar,ravi@example.com,9876543210,Kumar Traders,Wholesale,Kochi,Ernakulam,pro"}
+                className="min-h-24 w-full resize-y rounded-xl border border-line bg-card p-3 font-mono text-[11px] outline-none placeholder:text-ink-3 focus:border-brand/40"
+              />
+              <button
+                type="button"
+                disabled={!pasted.trim()}
+                onClick={() => load(pasted, "pasted rows")}
+                className={btn("soft", "sm", "mt-2 disabled:opacity-40")}
+              >
+                Read pasted rows
+              </button>
+            </div>
+          </>
+        )}
+
+        {/* ------------------------- map and preview -------------------------- */}
+        {hasFile && (
+          <>
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-card-2 px-3 py-2">
+              <div className="min-w-0">
+                <p className="truncate text-[13px] font-semibold">{sourceName}</p>
+                <p className="text-[11px] text-ink-3">
+                  {rows.length.toLocaleString("en-IN")} rows · {header.length} columns
+                </p>
+              </div>
+              {!running && (
+                <button type="button" onClick={reset} className={btn("soft", "sm")} aria-label="Choose a different file">
+                  <X className="size-3.5" /> Change
+                </button>
+              )}
+            </div>
+
+            {/* Mapping. Shown always, not hidden behind "advanced": a wrong guess here
+                is what silently imports 10,000 districts into the city field. */}
+            <div>
+              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">Columns</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {IMPORT_FIELDS.map((f) => {
+                  const value = mapping[f.key] ?? -1;
+                  const missing = f.required && value < 0;
+                  return (
+                    <label key={f.key} className="flex items-center gap-2">
+                      <span className={cn("w-28 shrink-0 text-[12px]", missing ? "font-bold text-danger" : "text-ink-2")}>
+                        {f.label}
+                        {f.required && " *"}
+                      </span>
+                      <select
+                        value={value}
+                        disabled={running}
+                        onChange={(e) =>
+                          setMapping((m) => ({ ...m, [f.key]: Number(e.target.value) }))
+                        }
+                        className={cn(
+                          "input min-w-0 flex-1 py-1.5 text-[12px]",
+                          missing && "border-danger/50",
+                        )}
+                      >
+                        <option value={-1}>— not in file —</option>
+                        {header.map((h, i) => (
+                          <option key={`${h}-${i}`} value={i}>
+                            {h || `Column ${i + 1}`}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* What the import will do, in numbers, before it does it. */}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <Stat label="Rows" value={rows.length.toLocaleString("en-IN")} />
+              <Stat label="Ready" value={validity.ok.toLocaleString("en-IN")} tone={validity.ok ? "good" : undefined} />
+              <Stat
+                label="Missing name / email"
+                value={validity.bad.toLocaleString("en-IN")}
+                tone={validity.bad ? "bad" : undefined}
+              />
+              <Stat label="Districts" value={String(districts.length)} />
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 text-[11px]">
+              {Object.entries(planTally)
+                .sort((a, b) => b[1] - a[1])
+                .map(([plan, n]) => (
+                  <span
+                    key={plan}
+                    className={cn(
+                      "rounded-full px-2 py-0.5 font-semibold",
+                      plan === "max"
+                        ? "bg-brand/10 text-brand"
+                        : plan === "pro"
+                          ? "bg-info/10 text-info"
+                          : plan === "free"
+                            ? "bg-card-2 text-ink-2"
+                            : "bg-danger/10 text-danger",
+                    )}
+                  >
+                    {plan}: {n.toLocaleString("en-IN")}
+                  </span>
+                ))}
+            </div>
+
+            {/* Options */}
+            <div className="space-y-2 rounded-xl bg-card-2 p-3">
+              <label className="flex items-center justify-between gap-3 text-[12px]">
+                <span className="text-ink-2">Pro / Max plans valid for</span>
+                <select
+                  value={planMonths}
+                  disabled={running}
+                  onChange={(e) => setPlanMonths(Number(e.target.value))}
+                  className="input w-32 py-1.5 text-[12px]"
+                >
+                  {[3, 6, 12, 24, 36].map((m) => (
+                    <option key={m} value={m}>
+                      {m} months
+                    </option>
+                  ))}
+                  <option value={0}>No expiry</option>
+                </select>
+              </label>
+              <label className="flex items-center gap-2 text-[12px] text-ink-2">
+                <input
+                  type="checkbox"
+                  checked={joinDistrict}
+                  disabled={running}
+                  onChange={(e) => setJoinDistrict(e.target.checked)}
+                  className="size-3.5 accent-[var(--brand)]"
+                />
+                <MapPin className="size-3.5 text-ink-3" />
+                Add each user to their district&rsquo;s official community
+              </label>
+              <p className="text-[11px] text-ink-3">
+                Imported plans do not renew and are not charged. Nobody is emailed — users sign in
+                with the usual email code.
+              </p>
+            </div>
+
+            {/* First few rows, as mapped. Catches a wrong mapping instantly. */}
+            <div className="overflow-x-auto rounded-xl border border-line">
+              <table className="w-full text-[11px]">
+                <thead className="bg-card-2 text-left text-ink-3">
+                  <tr>
+                    {IMPORT_FIELDS.map((f) => (
+                      <th key={f.key} className="whitespace-nowrap px-2 py-1.5 font-semibold">
+                        {f.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.slice(0, 8).map((r, i) => {
+                    const p = rowToPayload(r, i + 1);
+                    return (
+                      <tr key={i} className="border-t border-line">
+                        {IMPORT_FIELDS.map((f) => (
+                          <td key={f.key} className="max-w-32 truncate px-2 py-1.5">
+                            {p[f.key] || <span className="text-ink-3">—</span>}
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {rows.length > 8 && (
+                <p className="border-t border-line px-2 py-1.5 text-[10px] text-ink-3">
+                  + {(rows.length - 8).toLocaleString("en-IN")} more rows
+                </p>
+              )}
+            </div>
+
+            {/* ----------------------------- progress --------------------------- */}
+            {(running || finished) && (
+              <div className="space-y-2 rounded-xl border border-line p-3">
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="font-semibold">
+                    {running ? (lastWasDry ? "Checking…" : "Importing…") : lastWasDry ? "Dry run complete" : "Import complete"}
+                  </span>
+                  <span className="tabular-nums text-ink-3">
+                    {done.toLocaleString("en-IN")} / {rows.length.toLocaleString("en-IN")}
+                  </span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-card-2">
+                  <div
+                    className="h-full rounded-full bg-brand transition-[width] duration-300"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+                  <Count label={lastWasDry ? "would create" : "created"} n={counts.created} tone="good" />
+                  <Count label={lastWasDry ? "would update" : "updated"} n={counts.updated} tone="info" />
+                  <Count label="skipped" n={counts.skipped} />
+                  <Count label="failed" n={counts.failed} tone="bad" />
+                </div>
+                {counts.districtUnmatched > 0 && (
+                  <p className="flex items-start gap-1.5 text-[11px] text-warn">
+                    <AlertTriangle className="mt-0.5 size-3 shrink-0" />
+                    {counts.districtUnmatched.toLocaleString("en-IN")} rows name a district with no
+                    official community yet — create those communities and re-run to tag them.
+                  </p>
+                )}
+                {finished && !lastWasDry && counts.failed === 0 && (
+                  <p className="flex items-center gap-1.5 text-[11px] text-success">
+                    <CheckCircle2 className="size-3" /> Every row imported.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* ----------------------------- failures --------------------------- */}
+            {failures.length > 0 && (
+              <div className="rounded-xl border border-danger/30 bg-danger/5 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[12px] font-semibold text-danger">
+                    {counts.failed.toLocaleString("en-IN")} failed
+                  </p>
+                  <button type="button" onClick={downloadFailures} className={btn("soft", "sm")}>
+                    <Download className="size-3.5" /> Download
+                  </button>
+                </div>
+                <ul className="mt-1.5 space-y-0.5 text-[11px] text-ink-2">
+                  {failures.slice(0, 6).map((f) => (
+                    <li key={`${f.row}-${f.email}`} className="truncate">
+                      Row {f.row} · {f.email || "no email"} — {f.reason}
+                    </li>
+                  ))}
+                </ul>
+                {failures.length > 6 && (
+                  <p className="mt-1 text-[10px] text-ink-3">
+                    Download the list to see all of them. Fix and re-import the same file — rows
+                    that already imported are updated, not duplicated.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* ------------------------------ actions -------------------------- */}
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3">
+              {running ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    cancelRef.current = true;
+                  }}
+                  className={btn("soft", "md")}
+                >
+                  Stop
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void run(true)}
+                    disabled={validity.missingCols || !validity.ok}
+                    className={btn("soft", "md", "disabled:opacity-40")}
+                  >
+                    Dry run
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void run(false)}
+                    disabled={validity.missingCols || !validity.ok}
+                    className={btn("primary", "md", "disabled:opacity-40")}
+                  >
+                    <Upload className="size-4" />
+                    Import {validity.ok.toLocaleString("en-IN")} user{validity.ok === 1 ? "" : "s"}
+                  </button>
+                </>
+              )}
+              {running && <Loader2 className="size-4 animate-spin text-ink-3" />}
+            </div>
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+function Stat({ label, value, tone }: { label: string; value: string; tone?: "good" | "bad" }) {
+  return (
+    <div className="rounded-xl bg-card-2 px-2.5 py-2">
+      <p className="text-[10px] uppercase tracking-wide text-ink-3">{label}</p>
+      <p
+        className={cn(
+          "text-[15px] font-extrabold tabular-nums",
+          tone === "good" && "text-success",
+          tone === "bad" && "text-danger",
+        )}
+      >
+        {value}
+      </p>
+    </div>
+  );
+}
+
+function Count({ label, n, tone }: { label: string; n: number; tone?: "good" | "bad" | "info" }) {
+  return (
+    <span className="flex items-center gap-1">
+      <span
+        className={cn(
+          "font-bold tabular-nums",
+          tone === "good" && "text-success",
+          tone === "bad" && n > 0 && "text-danger",
+          tone === "info" && "text-info",
+        )}
+      >
+        {n.toLocaleString("en-IN")}
+      </span>
+      <span className="text-ink-3">{label}</span>
+    </span>
+  );
+}

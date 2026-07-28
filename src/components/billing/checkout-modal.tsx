@@ -92,6 +92,7 @@ export function CheckoutModal({
     cycle: string;
     status: string;
     periodEnd: string | null;
+    source: string;
   } | null>(null);
   /** Prices of every plan, so the current plan's paid amount is known. */
   const [allPlans, setAllPlans] = useState<Plan[]>([]);
@@ -122,6 +123,7 @@ export function CheckoutModal({
               cycle: sub.cycle,
               status: sub.status,
               periodEnd: sub.periodEnd ?? null,
+              source: sub.source,
             }
           : null,
       );
@@ -152,6 +154,7 @@ export function CheckoutModal({
         toPrice: charge,
         periodEnd: current.periodEnd,
         status: current.status,
+        fromSource: current.source,
       })
     : null;
 
