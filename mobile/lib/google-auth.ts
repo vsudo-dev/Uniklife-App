@@ -35,7 +35,7 @@ export const GOOGLE_REDIRECT = "unikbiz://auth-callback";
 type Result = { error?: string; cancelled?: boolean };
 
 /** Pull the session material out of the URL Google sent us back to. */
-function parseCallback(url: string): { code?: string; access?: string; refresh?: string } {
+export function parseCallback(url: string): { code?: string; access?: string; refresh?: string } {
   const out: { code?: string; access?: string; refresh?: string } = {};
   // The query half carries ?code= (PKCE) and any ?error=.
   const q = url.split("?")[1]?.split("#")[0];
@@ -57,7 +57,7 @@ function parseCallback(url: string): { code?: string; access?: string; refresh?:
 }
 
 /** Surface the provider's own error text rather than a generic failure. */
-function parseError(url: string): string | null {
+export function parseError(url: string): string | null {
   for (const part of [url.split("?")[1]?.split("#")[0], url.split("#")[1]]) {
     if (!part) continue;
     const p = new URLSearchParams(part);
@@ -106,7 +106,22 @@ export async function signInWithGoogle(): Promise<Result> {
   if (error) return { error: error.message };
   if (!data?.url) return { error: "Could not start Google sign-in" };
 
-  const res = await WebBrowser.openAuthSessionAsync(data.url, GOOGLE_REDIRECT);
+  const res = await WebBrowser.openAuthSessionAsync(data.url, GOOGLE_REDIRECT, {
+    /**
+     * Keep the tab in THIS task.
+     *
+     * This is the setting that decides whether Google sign-in works on Android.
+     * By default the Custom Tab can be launched as its own task; the redirect
+     * then has no activity to return to, so instead of handing the result back
+     * it gets delivered to the app as a fresh deep link — a new screen, no
+     * session, and the sign-in appears to do nothing. With createTask false the
+     * tab is part of the same task and the redirect returns here, where the
+     * session is actually created.
+     */
+    createTask: false,
+    // A half-finished OAuth page is not something to resurface in the app switcher.
+    showInRecents: false,
+  });
 
   // Dismissing the sheet is a decision, not a failure — no error toast for it.
   if (res.type !== "success" || !res.url) {
