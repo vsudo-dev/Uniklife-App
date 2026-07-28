@@ -1688,9 +1688,9 @@ const useStyles = createThemedStyles((colors) => ({
     gap: 6,
     marginTop: 6,
   },
-  handle: { fontSize: 13, fontWeight: "700", color: colors.blue },
+  handle: { fontSize: 14, fontWeight: "700", color: colors.blue },
   addHandle: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600",
     color: colors.muted,
     textDecorationLine: "underline",
@@ -1723,7 +1723,7 @@ const useStyles = createThemedStyles((colors) => ({
   availText: { fontSize: 11, fontWeight: "800", color: colors.green },
   headline: {
     marginTop: 8,
-    fontSize: 13.5,
+    fontSize: 14,
     lineHeight: 19,
     fontWeight: "600",
     color: colors.muted,
@@ -1756,7 +1756,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 2,
     borderRadius: 999,
   },
-  primaryTagText: { fontSize: 10, fontWeight: "800", color: colors.blue },
+  primaryTagText: { fontSize: 11, fontWeight: "800", color: colors.blue },
 
   metaChips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12 },
   chip: {
@@ -1794,7 +1794,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   statLabel: {
     marginTop: 2,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "600",
     color: colors.muted,
   },
@@ -1825,7 +1825,7 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center",
     justifyContent: "space-between",
   },
-  strengthTitle: { fontSize: 13, fontWeight: "800", color: colors.text },
+  strengthTitle: { fontSize: 14, fontWeight: "800", color: colors.text },
   improve: { fontSize: 12, fontWeight: "800", color: colors.blue },
   completeChip: {
     backgroundColor: colors.softMint,
@@ -1849,7 +1849,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 4,
     borderRadius: 999,
   },
-  tipText: { fontSize: 10, fontWeight: "700", color: colors.muted },
+  tipText: { fontSize: 11, fontWeight: "700", color: colors.muted },
   strengthDone: { marginTop: 6, fontSize: 11, fontWeight: "500", color: colors.muted },
 
   growthRow: {
@@ -1882,7 +1882,7 @@ const useStyles = createThemedStyles((colors) => ({
     color: colors.text,
   },
   growthSub: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "500" as const,
     color: colors.muted,
   },
@@ -1902,7 +1902,7 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.bg,
   },
   tabOn: { backgroundColor: colors.blueSoft },
-  tabText: { fontSize: 12.5, fontWeight: "700", color: colors.muted },
+  tabText: { fontSize: 12, fontWeight: "700", color: colors.muted },
   tabTextOn: { color: colors.blue },
 
   panelStack: { gap: 8, paddingTop: 8 },
@@ -1923,11 +1923,11 @@ const useStyles = createThemedStyles((colors) => ({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.hairline,
   },
-  sectionTitle: { fontSize: 13, fontWeight: "800", color: colors.text },
+  sectionTitle: { fontSize: 14, fontWeight: "800", color: colors.text },
   sectionBody: { padding: 14 },
   link: { fontSize: 12, fontWeight: "800", color: colors.blue },
   body: { fontSize: 14, lineHeight: 21, color: colors.muted, fontWeight: "500" },
-  muted: { fontSize: 12.5, color: colors.muted, fontWeight: "500" },
+  muted: { fontSize: 12, color: colors.muted, fontWeight: "500" },
 
   contactRow: {
     flexDirection: "row",
@@ -1943,7 +1943,7 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  contactText: { flex: 1, fontSize: 13.5, fontWeight: "600", color: colors.text },
+  contactText: { flex: 1, fontSize: 14, fontWeight: "600", color: colors.text },
 
   aiCard: {
     backgroundColor: colors.softPurple,
@@ -1959,15 +1959,15 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.ai,
     marginTop: 7,
   },
-  aiText: { flex: 1, fontSize: 13, lineHeight: 18, color: colors.text, fontWeight: "500" },
+  aiText: { flex: 1, fontSize: 14, lineHeight: 18, color: colors.text, fontWeight: "500" },
 
   bizRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  bizName: { fontSize: 14.5, fontWeight: "800", color: colors.text },
-  bizNameLg: { fontSize: 17, fontWeight: "900", color: colors.text, letterSpacing: -0.3 },
+  bizName: { fontSize: 14, fontWeight: "800", color: colors.text },
+  bizNameLg: { fontSize: 16, fontWeight: "900", color: colors.text, letterSpacing: -0.3 },
   bizMeta: { marginTop: 2, fontSize: 12, fontWeight: "600", color: colors.muted },
   bizBlurb: {
     marginTop: 10,
-    fontSize: 13.5,
+    fontSize: 14,
     lineHeight: 19,
     color: colors.muted,
     fontWeight: "500",
@@ -1980,8 +1980,8 @@ const useStyles = createThemedStyles((colors) => ({
     padding: 10,
     alignItems: "center",
   },
-  miniMetricValue: { fontSize: 15, fontWeight: "900", color: colors.text },
-  miniMetricLabel: { marginTop: 2, fontSize: 10, fontWeight: "600", color: colors.muted },
+  miniMetricValue: { fontSize: 14, fontWeight: "900", color: colors.text },
+  miniMetricLabel: { marginTop: 2, fontSize: 11, fontWeight: "600", color: colors.muted },
   metricGrid4: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -1996,17 +1996,17 @@ const useStyles = createThemedStyles((colors) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.hairline,
   },
-  metricTileLabel: { fontSize: 10, fontWeight: "600", color: colors.muted },
+  metricTileLabel: { fontSize: 11, fontWeight: "600", color: colors.muted },
   metricTileValue: {
     marginTop: 2,
     fontSize: 14,
     fontWeight: "900",
     color: colors.text,
   },
-  metricTileHint: { marginTop: 2, fontSize: 10, color: colors.muted, fontWeight: "500" },
+  metricTileHint: { marginTop: 2, fontSize: 11, color: colors.muted, fontWeight: "500" },
   metricNote: {
     marginTop: 8,
-    fontSize: 10.5,
+    fontSize: 11,
     color: colors.muted,
     lineHeight: 15,
     fontWeight: "500",
@@ -2022,7 +2022,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 10,
   },
   infoLabel: { fontSize: 11, fontWeight: "600", color: colors.muted },
-  infoValue: { fontSize: 13, fontWeight: "700", color: colors.text, maxWidth: "60%" },
+  infoValue: { fontSize: 14, fontWeight: "700", color: colors.text, maxWidth: "60%" },
   manageBiz: {
     marginTop: 16,
     flexDirection: "row",
@@ -2037,9 +2037,9 @@ const useStyles = createThemedStyles((colors) => ({
   bizCover: { height: 96, width: "100%", backgroundColor: colors.softBlue },
 
   emptyBiz: { alignItems: "center", padding: 12, gap: 6 },
-  emptyBizTitle: { fontSize: 15, fontWeight: "800", color: colors.text },
+  emptyBizTitle: { fontSize: 14, fontWeight: "800", color: colors.text },
   emptyBizSub: {
-    fontSize: 13,
+    fontSize: 14,
     color: colors.muted,
     textAlign: "center",
     lineHeight: 18,
@@ -2121,11 +2121,11 @@ const useStyles = createThemedStyles((colors) => ({
   productTitle: { fontSize: 14, fontWeight: "800", color: colors.text },
   productPrice: {
     marginTop: 3,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800",
     color: colors.blue,
   },
-  productMeta: { marginTop: 2, fontSize: 11.5, fontWeight: "600", color: colors.muted },
+  productMeta: { marginTop: 2, fontSize: 12, fontWeight: "600", color: colors.muted },
 
   emptyPanel: {
     marginHorizontal: 12,
@@ -2144,7 +2144,7 @@ const useStyles = createThemedStyles((colors) => ({
     gap: 8,
     padding: 14,
   },
-  logoutText: { color: colors.danger, fontWeight: "700", fontSize: 15 },
+  logoutText: { color: colors.danger, fontWeight: "700", fontSize: 14 },
 
   /* Edit modal */
   editRoot: { flex: 1, backgroundColor: colors.card },
@@ -2157,12 +2157,12 @@ const useStyles = createThemedStyles((colors) => ({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.hairline,
   },
-  editCancel: { fontSize: 15, fontWeight: "600", color: colors.muted },
+  editCancel: { fontSize: 14, fontWeight: "600", color: colors.muted },
   editTitle: { fontSize: 16, fontWeight: "800", color: colors.text },
-  editSave: { fontSize: 15, fontWeight: "800", color: colors.blue },
+  editSave: { fontSize: 14, fontWeight: "800", color: colors.blue },
   editBody: { padding: 16, paddingBottom: 48, gap: 4 },
   editSub: {
-    fontSize: 13,
+    fontSize: 14,
     color: colors.muted,
     fontWeight: "500",
     marginBottom: 12,
@@ -2182,7 +2182,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 11,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "500",
     color: colors.text,
   },
@@ -2202,5 +2202,5 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 12,
     justifyContent: "center",
   },
-  tagAddBtnText: { color: "#fff", fontWeight: "800", fontSize: 13 },
+  tagAddBtnText: { color: "#fff", fontWeight: "800", fontSize: 14 },
 }));

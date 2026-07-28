@@ -410,7 +410,7 @@ const useStyles = createThemedStyles((c) => ({
     textAlign: "center" as const,
   },
   emptySub: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.muted,
     textAlign: "center" as const,
@@ -460,14 +460,14 @@ const useStyles = createThemedStyles((c) => ({
   },
   body: { flex: 1, minWidth: 0 },
   name: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
     letterSpacing: -0.25,
   },
   text: {
     marginTop: 2,
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 18,
     fontWeight: "500" as const,
     color: c.muted,

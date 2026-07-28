@@ -37,6 +37,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from "react-native";
+import { sheet } from "@/lib/sheet";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, {
   useAnimatedStyle,
@@ -469,7 +470,7 @@ export function IconBtn({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet({
   row: { flexDirection: "row", alignItems: "center", justifyContent: "center" },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
 });

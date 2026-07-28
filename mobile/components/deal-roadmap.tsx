@@ -156,7 +156,7 @@ const useStyles = createThemedStyles((c) => ({
     paddingLeft: 9,
     borderLeftWidth: 3,
   },
-  noteText: { color: c.text, fontSize: 12.5, lineHeight: 18 },
+  noteText: { color: c.text, fontSize: 12, lineHeight: 18 },
 }));
 
 /**

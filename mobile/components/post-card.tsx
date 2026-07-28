@@ -1224,7 +1224,7 @@ const vb = StyleSheet.create({
   },
   name: {
     color: "#fff",
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "800",
   },
   caption: {
@@ -1253,7 +1253,7 @@ const vb = StyleSheet.create({
   },
   count: {
     color: "#fff",
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800",
   },
   tray: {
@@ -1318,7 +1318,7 @@ const useStyles = createThemedStyles((colors) => ({
   name: {
     color: colors.text,
     fontWeight: "800",
-    fontSize: 14.5,
+    fontSize: 14,
     letterSpacing: -0.2,
     flexShrink: 1,
   },
@@ -1351,7 +1351,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   body: {
     color: colors.text,
-    fontSize: 14.5,
+    fontSize: 14,
     lineHeight: 20,
     marginTop: 7,
     paddingHorizontal: 11,
@@ -1435,7 +1435,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: colors.border,
   },
   rfqCellLabel: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "700" as const,
     color: colors.muted3,
     letterSpacing: 0.3,
@@ -1443,7 +1443,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   rfqCellValue: {
     marginTop: 3,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: colors.text,
   },
@@ -1525,7 +1525,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   productBadgeText: {
     color: "#fff",
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800" as const,
   },
   productBody: {
@@ -1533,7 +1533,7 @@ const useStyles = createThemedStyles((colors) => ({
     gap: 8,
   },
   productTitle: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: colors.text,
     letterSpacing: -0.2,
@@ -1564,7 +1564,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   productCtaText: {
     color: "#fff",
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800" as const,
   },
   /* Full-bleed media — edge-to-edge, no side gaps */
@@ -1709,14 +1709,14 @@ const useStyles = createThemedStyles((colors) => ({
     marginBottom: 12,
   },
   commentTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "800",
     color: colors.text,
     letterSpacing: -0.3,
   },
   commentHint: {
     marginTop: 4,
-    fontSize: 13,
+    fontSize: 14,
     color: colors.muted,
     fontWeight: "500",
     marginBottom: 14,
@@ -1737,7 +1737,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: 14,
     paddingVertical: 10,
     color: colors.text,
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: "500",
   },
   commentSend: {
@@ -1772,5 +1772,5 @@ const useStyles = createThemedStyles((colors) => ({
     borderBottomColor: colors.border,
   },
   menuCancel: { justifyContent: "center", borderBottomWidth: 0 },
-  menuText: { color: colors.text, fontSize: 15, fontWeight: "700" },
+  menuText: { color: colors.text, fontSize: 14, fontWeight: "700" },
 }));

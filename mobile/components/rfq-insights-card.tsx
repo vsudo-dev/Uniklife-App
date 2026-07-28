@@ -203,7 +203,7 @@ const useStyles = createThemedStyles((c) => ({
     justifyContent: "center" as const,
   },
   title: { color: c.text, fontSize: 14, fontWeight: "800" as const },
-  sub: { color: c.muted, fontSize: 11.5, marginTop: 1 },
+  sub: { color: c.muted, fontSize: 12, marginTop: 1 },
   body: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: c.border,
@@ -213,7 +213,7 @@ const useStyles = createThemedStyles((c) => ({
   center: { alignItems: "center" as const, paddingVertical: 18 },
   sectionLabel: {
     color: c.muted,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800" as const,
     letterSpacing: 0.5,
     textTransform: "uppercase" as const,
@@ -231,9 +231,9 @@ const useStyles = createThemedStyles((c) => ({
   },
   cellTop: { flexDirection: "row" as const, alignItems: "center" as const, gap: 5 },
   dot: { width: 6, height: 6, borderRadius: 3 },
-  cellLabel: { color: c.muted, fontSize: 10.5, fontWeight: "700" as const, flex: 1 },
+  cellLabel: { color: c.muted, fontSize: 11, fontWeight: "700" as const, flex: 1 },
   cellValue: { color: c.text, fontSize: 16, fontWeight: "800" as const, marginTop: 4 },
-  cellHint: { color: c.muted3, fontSize: 10.5, marginTop: 2, lineHeight: 14 },
+  cellHint: { color: c.muted3, fontSize: 11, marginTop: 2, lineHeight: 14 },
   themeRow: {
     flexDirection: "row" as const,
     alignItems: "flex-start" as const,
@@ -243,14 +243,14 @@ const useStyles = createThemedStyles((c) => ({
     padding: 9,
     marginBottom: 5,
   },
-  themeText: { color: c.text, fontSize: 12.5, lineHeight: 18, flex: 1 },
+  themeText: { color: c.text, fontSize: 12, lineHeight: 18, flex: 1 },
   themeCount: { color: c.gold, fontSize: 11, fontWeight: "800" as const },
   aiHead: {
     flexDirection: "row" as const,
     alignItems: "flex-end" as const,
     justifyContent: "space-between" as const,
   },
-  provider: { color: c.muted3, fontSize: 10, marginBottom: 7 },
+  provider: { color: c.muted3, fontSize: 11, marginBottom: 7 },
   offlineNote: {
     color: c.muted,
     fontSize: 12,
@@ -264,7 +264,7 @@ const useStyles = createThemedStyles((c) => ({
     marginBottom: 7,
   },
   aiDot: { width: 6, height: 6, borderRadius: 3, marginTop: 6 },
-  aiText: { color: c.text, fontSize: 13.5, lineHeight: 19, flex: 1 },
+  aiText: { color: c.text, fontSize: 14, lineHeight: 19, flex: 1 },
   reBtn: {
     flexDirection: "row" as const,
     alignItems: "center" as const,

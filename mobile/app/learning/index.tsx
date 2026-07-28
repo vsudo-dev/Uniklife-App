@@ -1100,11 +1100,11 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.card,
     borderRadius: 14,
     paddingHorizontal: 14,
-    height: 46,
+    minHeight: 46,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.hairline,
   },
-  searchInput: { flex: 1, color: colors.text, fontSize: 14.5, fontWeight: "500" },
+  searchInput: { flex: 1, color: colors.text, fontSize: 14, fontWeight: "500" },
   catRow: { gap: 8, paddingVertical: 2 },
   cat: {
     paddingHorizontal: 14,
@@ -1115,7 +1115,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: colors.hairline,
   },
   catOn: { backgroundColor: LEARN.solid, borderColor: LEARN.solid },
-  catText: { fontSize: 12.5, fontWeight: "700", color: colors.muted },
+  catText: { fontSize: 12, fontWeight: "700", color: colors.muted },
   catTextOn: { color: "#fff" },
 
   /* Your progress card */
@@ -1135,7 +1135,7 @@ const useStyles = createThemedStyles((colors) => ({
     marginBottom: 12,
   },
   progressLabel: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "900",
     letterSpacing: 0.8,
     color: LEARN.text,
@@ -1154,13 +1154,13 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: LEARN.soft,
   },
   progressValue: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "900",
     color: colors.text,
     letterSpacing: -0.3,
     fontVariant: ["tabular-nums"],
   },
-  progressStatLabel: { fontSize: 10.5, fontWeight: "700", color: colors.muted },
+  progressStatLabel: { fontSize: 11, fontWeight: "700", color: colors.muted },
 
   section: { marginTop: 18 },
   sectionHead: {
@@ -1171,13 +1171,13 @@ const useStyles = createThemedStyles((colors) => ({
     gap: 8,
   },
   sectionTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "800",
     color: colors.text,
     letterSpacing: -0.3,
   },
-  sectionSub: { fontSize: 12.5, color: colors.muted, marginTop: 2, fontWeight: "500" },
-  sectionAction: { fontSize: 13, fontWeight: "700", color: LEARN.solid, marginTop: 2 },
+  sectionSub: { fontSize: 12, color: colors.muted, marginTop: 2, fontWeight: "500" },
+  sectionAction: { fontSize: 14, fontWeight: "700", color: LEARN.solid, marginTop: 2 },
 
   hero: {
     marginTop: 16,
@@ -1207,7 +1207,7 @@ const useStyles = createThemedStyles((colors) => ({
   heroDesc: {
     marginTop: 8,
     color: "rgba(255,255,255,0.82)",
-    fontSize: 13.5,
+    fontSize: 14,
     lineHeight: 19,
     fontWeight: "500",
   },
@@ -1224,7 +1224,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 12,
     borderCurve: "continuous",
   },
-  heroPrimaryText: { color: LEARN.solid, fontWeight: "800", fontSize: 13.5 },
+  heroPrimaryText: { color: LEARN.solid, fontWeight: "800", fontSize: 14 },
   heroSecondary: {
     paddingHorizontal: 14,
     paddingVertical: 11,
@@ -1234,7 +1234,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: "rgba(255,255,255,0.3)",
     backgroundColor: "rgba(255,255,255,0.1)",
   },
-  heroSecondaryText: { color: "#fff", fontWeight: "800", fontSize: 13.5 },
+  heroSecondaryText: { color: "#fff", fontWeight: "800", fontSize: 14 },
 
   /* Continue rail cards */
   continueCard: {
@@ -1269,11 +1269,11 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 2,
     borderRadius: 999,
   },
-  continuePctText: { color: "#fff", fontSize: 10.5, fontWeight: "900" },
+  continuePctText: { color: "#fff", fontSize: 11, fontWeight: "900" },
   continueTitle: {
     marginTop: 9,
     paddingHorizontal: 11,
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "800",
     color: colors.text,
     lineHeight: 17,
@@ -1281,7 +1281,7 @@ const useStyles = createThemedStyles((colors) => ({
   continueMeta: {
     marginTop: 3,
     paddingHorizontal: 11,
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.muted,
     fontWeight: "600",
   },
@@ -1289,7 +1289,7 @@ const useStyles = createThemedStyles((colors) => ({
   continueLabel: {
     marginTop: 6,
     paddingHorizontal: 11,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "800",
     color: LEARN.text,
   },
@@ -1328,7 +1328,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   cardCat: {
     color: "#fff",
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800",
     letterSpacing: 0.4,
     textTransform: "uppercase",
@@ -1363,7 +1363,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 3,
     borderRadius: 999,
   },
-  enrolledBadgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },
+  enrolledBadgeText: { color: "#fff", fontSize: 11, fontWeight: "800" },
   heart: {
     position: "absolute",
     top: 10,
@@ -1378,23 +1378,23 @@ const useStyles = createThemedStyles((colors) => ({
   heartOn: { backgroundColor: "#F43F5E" },
   cardBody: { padding: 13 },
   cardTitle: {
-    fontSize: 16.5,
+    fontSize: 16,
     fontWeight: "800",
     color: colors.text,
     letterSpacing: -0.3,
     lineHeight: 21,
   },
-  cardMentor: { marginTop: 4, fontSize: 12.5, color: colors.muted, fontWeight: "600" },
+  cardMentor: { marginTop: 4, fontSize: 12, color: colors.muted, fontWeight: "600" },
   cardDesc: {
     marginTop: 7,
-    fontSize: 12.5,
+    fontSize: 12,
     lineHeight: 18,
     color: colors.muted,
     fontWeight: "500",
   },
   cardProgress: { marginTop: 12, gap: 6 },
   cardProgressHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  cardProgressLabel: { fontSize: 10.5, fontWeight: "800", color: colors.muted },
+  cardProgressLabel: { fontSize: 11, fontWeight: "800", color: colors.muted },
   cardProgressPct: { fontSize: 11, fontWeight: "900", color: LEARN.solid },
   cardFooter: {
     marginTop: 13,
@@ -1403,7 +1403,7 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: "space-between",
   },
   cardStats: { flexDirection: "row", alignItems: "center", gap: 12 },
-  cardStat: { fontSize: 12.5, fontWeight: "700", color: colors.muted },
+  cardStat: { fontSize: 12, fontWeight: "700", color: colors.muted },
   cardBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -1419,7 +1419,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: LEARN.border,
   },
-  cardBtnText: { color: "#fff", fontWeight: "800", fontSize: 12.5 },
+  cardBtnText: { color: "#fff", fontWeight: "800", fontSize: 12 },
 
   /* Certificate cards */
   cert: {
@@ -1443,10 +1443,10 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 3,
     borderRadius: 999,
   },
-  certBadgeText: { color: "#fff", fontSize: 10.5, fontWeight: "800" },
+  certBadgeText: { color: "#fff", fontSize: 11, fontWeight: "800" },
   certBody: { padding: 14 },
   certTitle: {
-    fontSize: 15.5,
+    fontSize: 14,
     fontWeight: "900",
     color: colors.text,
     letterSpacing: -0.2,
@@ -1470,13 +1470,13 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 9,
   },
   certCodeText: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "800",
     color: LEARN.text,
     fontVariant: ["tabular-nums"],
   },
   certOpen: { flexDirection: "row", alignItems: "center", gap: 2 },
-  certOpenText: { fontSize: 12.5, fontWeight: "800", color: LEARN.solid },
+  certOpenText: { fontSize: 12, fontWeight: "800", color: LEARN.solid },
 
   /* Leaderboard */
   youCard: {
@@ -1489,7 +1489,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: LEARN.border,
   },
   youLabel: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800",
     color: colors.muted,
     letterSpacing: 0.6,
@@ -1518,11 +1518,11 @@ const useStyles = createThemedStyles((colors) => ({
     borderBottomColor: colors.hairline,
   },
   leaderMe: { backgroundColor: LEARN.soft },
-  rank: { width: 32, fontSize: 13, fontWeight: "800", color: colors.muted },
+  rank: { width: 32, fontSize: 14, fontWeight: "800", color: colors.muted },
   leaderInfo: { flex: 1, minWidth: 0 },
-  leaderName: { fontSize: 14.5, fontWeight: "800", color: colors.text },
-  leaderMeta: { fontSize: 11.5, fontWeight: "600", color: colors.muted, marginTop: 2 },
-  leaderPts: { fontSize: 13, fontWeight: "800", color: LEARN.solid },
+  leaderName: { fontSize: 14, fontWeight: "800", color: colors.text },
+  leaderMeta: { fontSize: 12, fontWeight: "600", color: colors.muted, marginTop: 2 },
+  leaderPts: { fontSize: 14, fontWeight: "800", color: LEARN.solid },
 
   empty: {
     alignItems: "center",
@@ -1535,7 +1535,7 @@ const useStyles = createThemedStyles((colors) => ({
   emptyTitle: { marginTop: 10, fontSize: 16, fontWeight: "800", color: colors.text },
   emptyCopy: {
     marginTop: 6,
-    fontSize: 13.5,
+    fontSize: 14,
     color: colors.muted,
     textAlign: "center",
     lineHeight: 19,
@@ -1548,5 +1548,5 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 12,
     borderCurve: "continuous",
   },
-  emptyBtnText: { color: "#fff", fontWeight: "800", fontSize: 13.5 },
+  emptyBtnText: { color: "#fff", fontWeight: "800", fontSize: 14 },
 }));

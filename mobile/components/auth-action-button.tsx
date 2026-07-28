@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { type LayoutChangeEvent, StyleSheet, Text, View } from "react-native";
+import { sheet } from "@/lib/sheet";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -151,14 +152,14 @@ export function AuthActionButton({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet({
   press: {
     width: "100%",
     borderRadius: 17,
   },
   disabled: { opacity: 0.7 },
   button: {
-    height: 54,
+    minHeight: 54,
     borderRadius: 17,
     borderCurve: "continuous",
     paddingLeft: 20,
@@ -175,7 +176,7 @@ const styles = StyleSheet.create({
     width: SHEEN_W,
   },
   label: {
-    fontSize: 15.5,
+    fontSize: 14,
     fontWeight: "900",
     letterSpacing: -0.2,
   },

@@ -400,8 +400,8 @@ const useStyles = createThemedStyles((c) => ({
     paddingHorizontal: 4,
   },
   identityText: { flex: 1, gap: 2 },
-  identityName: { color: c.text, fontSize: 16.5, fontWeight: "800", letterSpacing: -0.3 },
-  identitySub: { color: c.muted, fontSize: 12.5, fontWeight: "600" },
+  identityName: { color: c.text, fontSize: 16, fontWeight: "800", letterSpacing: -0.3 },
+  identitySub: { color: c.muted, fontSize: 12, fontWeight: "600" },
   divider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: c.border,
@@ -424,8 +424,8 @@ const useStyles = createThemedStyles((c) => ({
     justifyContent: "center",
   },
   rowText: { flex: 1, gap: 1 },
-  rowLabel: { color: c.text, fontSize: 14.5, fontWeight: "700" },
-  rowSub: { color: c.muted3, fontSize: 11.5, fontWeight: "600" },
+  rowLabel: { color: c.text, fontSize: 14, fontWeight: "700" },
+  rowSub: { color: c.muted3, fontSize: 12, fontWeight: "600" },
   upgradeWrap: { marginTop: 6 },
   upgrade: {
     flexDirection: "row",
@@ -446,5 +446,5 @@ const useStyles = createThemedStyles((c) => ({
     justifyContent: "center",
   },
   upgradeTitle: { color: c.text, fontSize: 14, fontWeight: "800", letterSpacing: -0.2 },
-  upgradeSub: { color: c.muted, fontSize: 11.5, fontWeight: "600" },
+  upgradeSub: { color: c.muted, fontSize: 12, fontWeight: "600" },
 }));

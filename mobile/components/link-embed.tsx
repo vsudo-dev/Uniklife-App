@@ -161,7 +161,7 @@ const useStyles = createThemedStyles((c) => ({
     overflow: "hidden" as const,
   },
   favicon: { width: 24, height: 24 },
-  linkDomain: { fontSize: 13.5, fontWeight: "800" as const, color: c.text, letterSpacing: -0.2 },
+  linkDomain: { fontSize: 14, fontWeight: "800" as const, color: c.text, letterSpacing: -0.2 },
   linkLabel: { marginTop: 2, fontSize: 12, fontWeight: "500" as const, color: c.muted },
 
   playerBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.96)", justifyContent: "center" as const },

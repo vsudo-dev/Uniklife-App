@@ -197,7 +197,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 6,
     borderRadius: 999,
   },
-  codeText: { fontSize: 13, fontWeight: "800", letterSpacing: 0.4 },
+  codeText: { fontSize: 14, fontWeight: "800", letterSpacing: 0.4 },
   perk: {
     flexDirection: "row",
     alignItems: "center",

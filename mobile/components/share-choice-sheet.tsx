@@ -166,7 +166,7 @@ const useStyles = createThemedStyles((c) => ({
     marginTop: 10,
     marginBottom: 8,
   },
-  title: { fontSize: 17, fontWeight: "900" as const, color: c.text, letterSpacing: -0.3 },
+  title: { fontSize: 16, fontWeight: "900" as const, color: c.text, letterSpacing: -0.3 },
   section: {
     marginTop: 14,
     marginBottom: 8,
@@ -176,7 +176,7 @@ const useStyles = createThemedStyles((c) => ({
     color: c.muted,
     textTransform: "uppercase" as const,
   },
-  empty: { fontSize: 13.5, fontWeight: "500" as const, color: c.muted, paddingVertical: 12 },
+  empty: { fontSize: 14, fontWeight: "500" as const, color: c.muted, paddingVertical: 12 },
   row: { gap: 14, paddingVertical: 4, paddingRight: 8 },
   person: { width: 64, alignItems: "center" as const, gap: 6 },
   avatarWrap: { width: 56, height: 56 },
@@ -187,7 +187,7 @@ const useStyles = createThemedStyles((c) => ({
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
-  personName: { fontSize: 11.5, fontWeight: "600" as const, color: c.text, maxWidth: 64, textAlign: "center" as const },
+  personName: { fontSize: 12, fontWeight: "600" as const, color: c.text, maxWidth: 64, textAlign: "center" as const },
   externalRow: {
     marginTop: 14,
     flexDirection: "row" as const,
@@ -205,5 +205,5 @@ const useStyles = createThemedStyles((c) => ({
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
-  externalText: { flex: 1, fontSize: 15, fontWeight: "700" as const, color: c.text },
+  externalText: { flex: 1, fontSize: 14, fontWeight: "700" as const, color: c.text },
 }));

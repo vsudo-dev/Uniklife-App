@@ -13,6 +13,7 @@
  */
 import type { ComponentType, ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { sheet } from "@/lib/sheet";
 import { useGoBack } from "@/providers/back-provider";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -186,7 +187,7 @@ export function GlassHeaderAction({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet({
   row: {
     height: undefined,
     minHeight: GLASS_HEADER_ROW,
@@ -215,7 +216,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   subtitle: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "600",
     letterSpacing: -0.1,
     marginTop: 1,

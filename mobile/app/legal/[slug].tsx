@@ -156,7 +156,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   summary: {
     marginTop: 6,
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.muted,
     lineHeight: 19,
@@ -182,7 +182,7 @@ const useStyles = createThemedStyles((c) => ({
     color: c.text,
   },
   p: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "400" as const,
     color: c.muted,
     lineHeight: 21,
@@ -194,13 +194,13 @@ const useStyles = createThemedStyles((c) => ({
     paddingLeft: 4,
   },
   bulletDot: {
-    fontSize: 13.5,
+    fontSize: 14,
     lineHeight: 21,
     color: c.muted3,
   },
   bulletText: {
     flex: 1,
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "400" as const,
     color: c.muted,
     lineHeight: 21,
@@ -217,7 +217,7 @@ const useStyles = createThemedStyles((c) => ({
     color: c.text,
   },
   missingCopy: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "700" as const,
     color: c.blue,
   },

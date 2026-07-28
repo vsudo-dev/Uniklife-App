@@ -678,7 +678,7 @@ const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   centered: { alignItems: "center", justifyContent: "center", padding: 24, gap: 12 },
   loadingText: { color: colors.muted, fontWeight: "600", marginTop: 8 },
-  emptyTitle: { fontSize: 17, fontWeight: "800", color: colors.text },
+  emptyTitle: { fontSize: 16, fontWeight: "800", color: colors.text },
 
   flash: {
     backgroundColor: LEARN.soft,
@@ -739,7 +739,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 11,
     borderRadius: 999,
   },
-  posterEnrollText: { color: "#fff", fontWeight: "900", fontSize: 13.5 },
+  posterEnrollText: { color: "#fff", fontWeight: "900", fontSize: 14 },
 
   lessonChrome: {
     backgroundColor: colors.card,
@@ -770,7 +770,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 999,
   },
   previewBadgeText: { fontSize: 11, fontWeight: "800", color: colors.blue },
-  lessonIndex: { fontSize: 11.5, fontWeight: "700", color: colors.muted },
+  lessonIndex: { fontSize: 12, fontWeight: "700", color: colors.muted },
   upNext: {
     marginTop: 14,
     flexDirection: "row",
@@ -791,7 +791,7 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: "center",
   },
   upNextKicker: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800",
     color: LEARN.solid,
     letterSpacing: 0.6,
@@ -799,7 +799,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   upNextTitle: {
     marginTop: 2,
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "800",
     color: colors.text,
   },
@@ -829,7 +829,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   activeMeta: {
     marginTop: 4,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "600",
     color: colors.muted,
   },
@@ -842,7 +842,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   bodyMd: {
     marginTop: 12,
-    fontSize: 14.5,
+    fontSize: 14,
     lineHeight: 22,
     color: colors.text,
   },
@@ -862,7 +862,7 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.bg,
   },
   navBtnDisabled: { opacity: 0.4 },
-  navBtnText: { fontSize: 13, fontWeight: "700", color: colors.text },
+  navBtnText: { fontSize: 14, fontWeight: "700", color: colors.text },
   completeBtn: {
     flex: 1,
     flexDirection: "row",
@@ -874,7 +874,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 12,
   },
   completeBtnDone: { backgroundColor: "#0F766E" },
-  completeBtnText: { color: "#fff", fontWeight: "800", fontSize: 13.5 },
+  completeBtnText: { color: "#fff", fontWeight: "800", fontSize: 14 },
 
   tabs: {
     flexDirection: "row",
@@ -893,7 +893,7 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.bg,
   },
   tabOn: { backgroundColor: LEARN.soft },
-  tabText: { fontSize: 13, fontWeight: "700", color: colors.muted },
+  tabText: { fontSize: 14, fontWeight: "700", color: colors.muted },
   tabTextOn: { color: LEARN.solid },
 
   panel: {
@@ -909,13 +909,13 @@ const useStyles = createThemedStyles((colors) => ({
   },
   panelMeta: {
     marginTop: 4,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600",
     color: colors.muted,
   },
   panelBody: {
     marginTop: 12,
-    fontSize: 14.5,
+    fontSize: 14,
     lineHeight: 21,
     color: colors.muted,
     fontWeight: "500",
@@ -939,7 +939,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   miniStatLabel: {
     marginTop: 2,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "600",
     color: colors.muted,
   },
@@ -950,7 +950,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 12,
     alignItems: "center",
   },
-  enrollWideText: { color: "#fff", fontWeight: "800", fontSize: 15 },
+  enrollWideText: { color: "#fff", fontWeight: "800", fontSize: 14 },
   primaryBtn: {
     marginTop: 8,
     backgroundColor: LEARN.solid,
@@ -980,8 +980,8 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: "center",
   },
   modBadgeText: { fontSize: 12, fontWeight: "800", color: LEARN.solid },
-  modTitle: { fontSize: 14.5, fontWeight: "800", color: colors.text },
-  modMeta: { fontSize: 11.5, fontWeight: "600", color: colors.muted, marginTop: 2 },
+  modTitle: { fontSize: 14, fontWeight: "800", color: colors.text },
+  modMeta: { fontSize: 12, fontWeight: "600", color: colors.muted, marginTop: 2 },
   lessonRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -992,7 +992,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 10,
   },
   lessonRowActive: { backgroundColor: LEARN.soft },
-  lessonTitle: { fontSize: 13.5, fontWeight: "700", color: colors.text },
+  lessonTitle: { fontSize: 14, fontWeight: "700", color: colors.text },
   lessonMeta: {
     fontSize: 11,
     fontWeight: "600",
@@ -1019,7 +1019,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   resourceTitle: { fontSize: 14, fontWeight: "700", color: colors.text },
   resourceMeta: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "600",
     color: colors.muted,
     marginTop: 2,

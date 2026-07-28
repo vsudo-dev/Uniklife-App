@@ -187,7 +187,7 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  title: { color: colors.text, fontSize: 17, fontWeight: "800" },
+  title: { color: colors.text, fontSize: 16, fontWeight: "800" },
   sub: { color: colors.muted, fontSize: 12, marginTop: 2, fontWeight: "600" },
   close: {
     width: 36,
@@ -205,7 +205,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 14,
     padding: 14,
     color: colors.text,
-    fontSize: 15,
+    fontSize: 14,
     lineHeight: 22,
     textAlignVertical: "top",
     backgroundColor: colors.card,
@@ -217,7 +217,7 @@ const useStyles = createThemedStyles((colors) => ({
     gap: 10,
   },
   counter: { color: colors.muted, fontSize: 11, fontWeight: "600" },
-  error: { color: colors.danger, fontWeight: "700", fontSize: 13, flex: 1 },
+  error: { color: colors.danger, fontWeight: "700", fontSize: 14, flex: 1 },
   submit: {
     marginTop: 14,
     backgroundColor: colors.blue,
@@ -227,5 +227,5 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: "center",
   },
   submitOff: { opacity: 0.45 },
-  submitText: { color: "#fff", fontWeight: "800", fontSize: 15 },
+  submitText: { color: "#fff", fontWeight: "800", fontSize: 14 },
 }));

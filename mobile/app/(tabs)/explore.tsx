@@ -802,7 +802,7 @@ const useStyles = createThemedStyles((c) => ({
     justifyContent: "center" as const,
   },
   heroEye: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "800" as const,
     letterSpacing: 1,
     color: c.blue,
@@ -817,7 +817,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   heroSub: {
     marginTop: 6,
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.muted,
     lineHeight: 19,
@@ -838,7 +838,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   searchInput: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "600" as const,
     color: c.text,
     paddingVertical: 12,
@@ -883,7 +883,7 @@ const useStyles = createThemedStyles((c) => ({
     letterSpacing: -0.3,
   },
   sectionSub: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "500" as const,
     color: c.muted,
   },
@@ -920,13 +920,13 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.border,
   },
   featureTitle: {
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: "900" as const,
     color: c.text,
     letterSpacing: -0.2,
   },
   featureHint: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "500" as const,
     color: c.muted,
     lineHeight: 15.5,
@@ -973,7 +973,7 @@ const useStyles = createThemedStyles((c) => ({
     gap: 10,
   },
   searchLoadingText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "600" as const,
     color: c.muted,
   },
@@ -1005,14 +1005,14 @@ const useStyles = createThemedStyles((c) => ({
   },
   rowBody: { flex: 1, minWidth: 0 },
   rowTitle: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
     letterSpacing: -0.2,
   },
   rowHint: {
     marginTop: 2,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "500" as const,
     color: c.muted,
     lineHeight: 17,
@@ -1050,7 +1050,7 @@ const useStyles = createThemedStyles((c) => ({
     color: c.text,
   },
   emptyCopy: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.muted,
     textAlign: "center" as const,
@@ -1064,7 +1064,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.blueSoft,
   },
   emptyBtnText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.blue,
   },
@@ -1083,7 +1083,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   tipText: {
     flex: 1,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "600" as const,
     color: c.muted,
     lineHeight: 17,

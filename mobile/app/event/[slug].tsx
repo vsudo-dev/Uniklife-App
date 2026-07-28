@@ -1475,7 +1475,7 @@ const useStyles = createThemedStyles((c) => ({
   loadingText: {
     marginTop: 12,
     color: c.muted,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "600" as const,
   },
   notFoundIcon: {
@@ -1495,13 +1495,13 @@ const useStyles = createThemedStyles((c) => ({
   notFoundCopy: {
     marginTop: 6,
     color: c.muted,
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 18,
     textAlign: "center" as const,
   },
   backButton: {
     marginTop: 18,
-    height: 42,
+    minHeight: 42,
     paddingHorizontal: 18,
     borderRadius: 21,
     alignItems: "center" as const,
@@ -1510,7 +1510,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   backButtonText: {
     color: onColor(c.events),
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "800" as const,
   },
   hero: {
@@ -1596,7 +1596,7 @@ const useStyles = createThemedStyles((c) => ({
   heroTitle: {
     color: "#fff",
     fontSize: 27,
-    lineHeight: 32,
+    lineHeight: 36,
     fontWeight: "900" as const,
     letterSpacing: -0.9,
   },
@@ -1609,7 +1609,7 @@ const useStyles = createThemedStyles((c) => ({
   heroHost: {
     flex: 1,
     color: "rgba(255,255,255,0.76)",
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "600" as const,
   },
   heroHostStrong: {
@@ -1655,7 +1655,7 @@ const useStyles = createThemedStyles((c) => ({
   summaryValue: {
     marginTop: 3,
     color: c.text,
-    fontSize: 12.5,
+    fontSize: 12,
     lineHeight: 17,
     fontWeight: "700" as const,
   },
@@ -1690,13 +1690,13 @@ const useStyles = createThemedStyles((c) => ({
   },
   alertTitle: {
     color: c.danger,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800" as const,
   },
   alertBody: {
     marginTop: 3,
     color: c.muted,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 16,
     fontWeight: "500" as const,
   },
@@ -1725,7 +1725,7 @@ const useStyles = createThemedStyles((c) => ({
     marginTop: 4,
     maxWidth: 320,
     color: c.muted,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 16,
     fontWeight: "600" as const,
   },
@@ -1787,7 +1787,7 @@ const useStyles = createThemedStyles((c) => ({
   countdownTitle: {
     marginTop: 3,
     color: c.text,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "900" as const,
     letterSpacing: -0.2,
   },
@@ -1874,14 +1874,14 @@ const useStyles = createThemedStyles((c) => ({
   joinTitle: {
     marginTop: 3,
     color: c.text,
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "900" as const,
     letterSpacing: -0.3,
   },
   joinDescription: {
     marginTop: 4,
     color: c.muted,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 16,
     fontWeight: "600" as const,
   },
@@ -1897,7 +1897,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   reserveButtonText: {
     color: onColor(c.events),
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "900" as const,
   },
   reservedCard: {
@@ -1932,13 +1932,13 @@ const useStyles = createThemedStyles((c) => ({
   reservedTitle: {
     marginTop: 3,
     color: c.text,
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "900" as const,
   },
   reservedDescription: {
     marginTop: 4,
     color: c.muted,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 16,
     fontWeight: "600" as const,
   },
@@ -1960,12 +1960,12 @@ const useStyles = createThemedStyles((c) => ({
   },
   calendarButtonText: {
     color: c.events,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800" as const,
   },
   cancelText: {
     color: c.danger,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "700" as const,
   },
   actionStrip: {
@@ -1994,7 +1994,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   quickActionText: {
     color: c.text,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "700" as const,
   },
   hostTools: {
@@ -2031,7 +2031,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   aboutText: {
     color: c.muted,
-    fontSize: 13.5,
+    fontSize: 14,
     lineHeight: 21,
     fontWeight: "500" as const,
   },
@@ -2072,7 +2072,7 @@ const useStyles = createThemedStyles((c) => ({
   detailValue: {
     marginTop: 3,
     color: c.text,
-    fontSize: 12.5,
+    fontSize: 12,
     lineHeight: 17,
     fontWeight: "700" as const,
   },
@@ -2111,13 +2111,13 @@ const useStyles = createThemedStyles((c) => ({
   organizerName: {
     flexShrink: 1,
     color: c.text,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "900" as const,
   },
   organizerMeta: {
     marginTop: 3,
     color: c.muted,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "700" as const,
   },
   organizerTrust: {
@@ -2193,13 +2193,13 @@ const useStyles = createThemedStyles((c) => ({
   },
   orgName: {
     color: c.text,
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "800" as const,
   },
   orgMeta: {
     marginTop: 3,
     color: c.muted,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "600" as const,
   },
   peopleSummary: {
@@ -2227,13 +2227,13 @@ const useStyles = createThemedStyles((c) => ({
   },
   peopleCount: {
     color: c.text,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "900" as const,
   },
   peopleDescription: {
     marginTop: 4,
     color: c.muted,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 16,
     fontWeight: "600" as const,
   },
@@ -2256,7 +2256,7 @@ const useStyles = createThemedStyles((c) => ({
   peopleEmptyCopy: {
     marginTop: 4,
     color: c.muted,
-    fontSize: 11.5,
+    fontSize: 12,
     textAlign: "center" as const,
   },
   peopleList: {
@@ -2279,13 +2279,13 @@ const useStyles = createThemedStyles((c) => ({
   },
   personName: {
     color: c.text,
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "800" as const,
   },
   personMeta: {
     marginTop: 3,
     color: c.muted,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "600" as const,
   },
   interestedPill: { backgroundColor: alpha(c.blue, 0.12) },
@@ -2370,7 +2370,7 @@ const useStyles = createThemedStyles((c) => ({
   stickyActionTextReserved: { color: c.events },
   stickyActionText: {
     color: onColor(c.events),
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "900" as const,
   },
 }));

@@ -2,8 +2,10 @@
  * Bottom nav — X frosted glass + brand create (stable runtime).
  */
 import type { ComponentProps, ComponentType } from "react";
+import { ICON } from "@/lib/design";
 import { shadow } from "@/lib/shadow";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { sheet } from "@/lib/sheet";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { Tabs } from "expo-router";
@@ -216,11 +218,16 @@ function TabItem({
                   : { borderColor: "transparent" },
               ]}
             >
-              <Avatar name={avatar.name} uri={avatar.uri} size={focused ? 22 : 23} />
+              {/* Fixed at the nav size like every other tab. It used to shrink by
+                  1pt when focused, which is imperceptible as motion and visible as
+                  a wobble against the neighbouring icons. */}
+              <Avatar name={avatar.name} uri={avatar.uri} size={ICON.nav - 2} />
             </View>
           ) : (
             <Icon
-              size={focused ? 24 : 23}
+              // One nav size, per the blueprint. The old focused ? 24 : 23 made the
+              // row sit on two different baselines depending on where you were.
+              size={ICON.nav}
               weight={focused ? "Filled" : "Outline"}
               color={focused ? activeColor : idleColor}
             />
@@ -296,7 +303,7 @@ function CreateTab({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet({
   wrap: {
     position: "absolute",
     left: 0,
@@ -352,7 +359,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   label: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "600",
     letterSpacing: -0.15,
   },

@@ -148,7 +148,7 @@ const useStyles = createThemedStyles((colors) => ({
   empty: { alignItems: "center", paddingHorizontal: 32, paddingTop: 56 },
   emptyTitle: {
     color: colors.text,
-    fontSize: 19,
+    fontSize: 18,
     fontWeight: "800",
     textAlign: "center",
   },

@@ -155,7 +155,7 @@ const useStyles = createThemedStyles((colors) => ({
   leadingIcon: { marginRight: 8 },
   input: {
     flex: 1,
-    height: 52,
+    minHeight: 52,
     paddingVertical: process.env.EXPO_OS === "ios" ? 14 : 10,
     paddingHorizontal: 0,
     margin: 0,

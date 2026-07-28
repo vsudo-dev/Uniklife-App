@@ -204,7 +204,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   question: {
     color: colors.text,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "700" as const,
     marginBottom: 2,
   },
@@ -270,9 +270,9 @@ const useStyles = createThemedStyles((colors) => ({
   },
   check: {
     color: "#fff",
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "900" as const,
-    lineHeight: 12,
+    lineHeight: 15,
   },
   dot: {
     width: 6,

@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { sheet } from "@/lib/sheet";
 import { Touchable } from "@/components/ui/press";
 import Animated, {
   Easing,
@@ -326,7 +327,7 @@ function FlipCard({
 }
 
 function makeStyles(colors: AppColors, cardW: number, cardH: number) {
-  return StyleSheet.create({
+  return sheet({
     block: {
       backgroundColor: colors.card,
       paddingTop: 14,
@@ -393,11 +394,11 @@ function makeStyles(colors: AppColors, cardW: number, cardH: number) {
       fontSize: 20,
       fontWeight: "900",
       letterSpacing: -0.4,
-      lineHeight: 23,
+      lineHeight: 27,
     },
     frontSub: {
       color: "rgba(255,255,255,0.82)",
-      fontSize: 12.5,
+      fontSize: 12,
       fontWeight: "600",
       marginTop: 4,
     },
@@ -419,13 +420,13 @@ function makeStyles(colors: AppColors, cardW: number, cardH: number) {
     accentBar: { width: 40, height: 4, borderRadius: 999, marginBottom: 12 },
     backTitle: {
       color: colors.text,
-      fontSize: 15,
+      fontSize: 14,
       fontWeight: "900",
       letterSpacing: -0.2,
     },
     backText: {
       color: colors.muted,
-      fontSize: 12.5,
+      fontSize: 12,
       lineHeight: 18,
       fontWeight: "500",
       marginTop: 8,
@@ -439,6 +440,6 @@ function makeStyles(colors: AppColors, cardW: number, cardH: number) {
       borderRadius: 13,
       paddingVertical: 12,
     },
-    ctaText: { color: "#fff", fontSize: 13, fontWeight: "800" },
+    ctaText: { color: "#fff", fontSize: 14, fontWeight: "800" },
   });
 }

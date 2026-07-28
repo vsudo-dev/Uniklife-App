@@ -990,7 +990,7 @@ const useStyles = createThemedStyles((c) => ({
   searchInput: {
     flex: 1,
     color: c.text,
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: "600" as const,
     letterSpacing: -0.15,
     paddingVertical: 12,
@@ -1036,7 +1036,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   errorTitle: {
     color: c.text,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "900" as const,
   },
   errorText: {
@@ -1047,7 +1047,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   retryText: {
     color: c.orange,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "900" as const,
   },
   scopeRow: {
@@ -1085,7 +1085,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   scopeDot: {
     minWidth: 18,
-    height: 18,
+    minHeight: 18,
     paddingHorizontal: 5,
     borderRadius: 9,
     backgroundColor: c.blue,
@@ -1148,7 +1148,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   focusCountPill: {
     minWidth: 28,
-    height: 28,
+    minHeight: 28,
     paddingHorizontal: 8,
     borderRadius: 10,
     backgroundColor: "rgba(255,255,255,0.13)",
@@ -1191,7 +1191,7 @@ const useStyles = createThemedStyles((c) => ({
     flex: 1,
     marginLeft: 10,
     color: "rgba(255,255,255,0.64)",
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "700" as const,
   },
   focusArrow: {
@@ -1220,7 +1220,7 @@ const useStyles = createThemedStyles((c) => ({
   recentTitle: {
     marginTop: 3,
     color: c.text,
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "900" as const,
     letterSpacing: -0.4,
   },
@@ -1268,7 +1268,7 @@ const useStyles = createThemedStyles((c) => ({
     top: -4,
     right: -4,
     minWidth: 19,
-    height: 19,
+    minHeight: 19,
     paddingHorizontal: 4,
     borderRadius: 10,
     backgroundColor: c.blue,
@@ -1298,7 +1298,7 @@ const useStyles = createThemedStyles((c) => ({
   recentName: {
     width: 66,
     color: c.muted,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "700" as const,
     textAlign: "center" as const,
   },
@@ -1419,7 +1419,7 @@ const useStyles = createThemedStyles((c) => ({
   name: {
     flexShrink: 1,
     color: c.text,
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: "700" as const,
     letterSpacing: -0.25,
   },
@@ -1428,7 +1428,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   time: {
     color: c.muted3,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "700" as const,
     fontVariant: ["tabular-nums"] as const,
   },
@@ -1475,7 +1475,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   unreadBadge: {
     minWidth: 21,
-    height: 21,
+    minHeight: 21,
     paddingHorizontal: 5,
     borderRadius: 11,
     backgroundColor: c.blue,
@@ -1567,7 +1567,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   emptyTitle: {
     color: c.text,
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "900" as const,
     letterSpacing: -0.35,
     textAlign: "center" as const,

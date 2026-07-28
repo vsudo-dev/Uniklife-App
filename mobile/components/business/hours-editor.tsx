@@ -239,7 +239,7 @@ const useStyles = createThemedStyles((c) => ({
   head: { flexDirection: "row", alignItems: "center", gap: 7 },
   title: { flex: 1, color: c.text, fontSize: 14, fontWeight: "800" },
   statusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
-  statusText: { fontSize: 10.5, fontWeight: "800" },
+  statusText: { fontSize: 11, fontWeight: "800" },
   copyRow: { flexDirection: "row", alignItems: "center", gap: 5 },
   copyText: { color: c.blue, fontSize: 12, fontWeight: "700" },
   dayBlock: {
@@ -249,11 +249,11 @@ const useStyles = createThemedStyles((c) => ({
     borderTopColor: c.border,
   },
   dayRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  dayLabel: { width: 34, color: c.text, fontSize: 13, fontWeight: "800" },
+  dayLabel: { width: 34, color: c.text, fontSize: 14, fontWeight: "800" },
   dayTimes: {
     flex: 1,
     color: c.muted,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "600",
     fontVariant: ["tabular-nums"] as ("tabular-nums")[],
   },
@@ -270,7 +270,7 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.border,
   },
   timeChipOn: { borderColor: c.blue, backgroundColor: c.blueSoft },
-  timeChipLabel: { color: c.muted, fontSize: 10, fontWeight: "800" },
+  timeChipLabel: { color: c.muted, fontSize: 11, fontWeight: "800" },
   timeChipValue: {
     color: c.text,
     fontSize: 14,
@@ -301,12 +301,12 @@ const useStyles = createThemedStyles((c) => ({
   },
   noteLabel: { color: c.muted, fontSize: 11, fontWeight: "800" },
   noteInput: {
-    height: 42,
+    minHeight: 42,
     paddingHorizontal: 12,
     borderRadius: 11,
     borderCurve: "continuous",
     backgroundColor: c.inputBg,
     color: c.text,
-    fontSize: 13,
+    fontSize: 14,
   },
 }));

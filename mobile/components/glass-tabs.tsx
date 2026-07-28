@@ -7,6 +7,7 @@
 import type { ComponentType } from "react";
 import { useEffect, useRef } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { sheet } from "@/lib/sheet";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -126,7 +127,7 @@ export function GlassTabs<Id extends string>({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet({
   row: {
     paddingHorizontal: 8,
     alignItems: "center",
@@ -144,7 +145,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   text: {
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: "600",
     letterSpacing: -0.2,
   },

@@ -691,7 +691,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 10,
   },
   composerActLabel: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "700",
     color: colors.muted,
   },
@@ -718,7 +718,7 @@ const useStyles = createThemedStyles((colors) => ({
     fontWeight: "800",
     letterSpacing: -0.3,
   },
-  railLink: { color: colors.blue, fontSize: 13, fontWeight: "700" },
+  railLink: { color: colors.blue, fontSize: 14, fontWeight: "700" },
   eventRow: { paddingHorizontal: 12, gap: 10 },
   eventCard: {
     width: 200,
@@ -734,8 +734,8 @@ const useStyles = createThemedStyles((colors) => ({
   eventTitle: {
     color: colors.text,
     fontWeight: "800",
-    fontSize: 13.5,
-    lineHeight: 17,
+    fontSize: 14,
+    lineHeight: 19,
     letterSpacing: -0.2,
   },
   eventMeta: {
@@ -800,7 +800,7 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.blue,
     borderColor: colors.blue,
   },
-  segText: { fontSize: 13, fontWeight: "700", color: colors.muted },
+  segText: { fontSize: 14, fontWeight: "700", color: colors.muted },
   // Derived, not assumed white — a light published brand needs dark ink here.
   segTextOn: { color: onColor(colors.blue), fontWeight: "800" },
 
@@ -813,7 +813,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   emptyTitle: {
     marginTop: 12,
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "800",
     color: colors.text,
     letterSpacing: -0.3,

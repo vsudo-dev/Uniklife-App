@@ -1043,7 +1043,7 @@ const useStyles = createThemedStyles((c) => ({
     alignItems: "center" as const,
     gap: 7,
     paddingHorizontal: 10,
-    height: 28,
+    minHeight: 28,
     borderRadius: 14,
     backgroundColor: alpha(c.card, 0.76),
     borderWidth: StyleSheet.hairlineWidth,
@@ -1058,7 +1058,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   livePillText: {
     color: c.muted,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "900" as const,
     letterSpacing: 0.8,
   },
@@ -1074,7 +1074,7 @@ const useStyles = createThemedStyles((c) => ({
     marginTop: 8,
     maxWidth: 300,
     color: c.muted,
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 18,
     fontWeight: "600" as const,
   },
@@ -1098,7 +1098,7 @@ const useStyles = createThemedStyles((c) => ({
   heroMetricLabel: {
     marginTop: 2,
     color: c.muted,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "700" as const,
   },
   metricDivider: {
@@ -1141,7 +1141,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   sectionCount: {
     paddingHorizontal: 9,
-    height: 27,
+    minHeight: 27,
     borderRadius: 14,
     alignItems: "center" as const,
     justifyContent: "center" as const,
@@ -1149,7 +1149,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   sectionCountText: {
     color: c.muted,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "800" as const,
   },
   podiumStage: {
@@ -1211,7 +1211,7 @@ const useStyles = createThemedStyles((c) => ({
     position: "absolute" as const,
     bottom: -5,
     minWidth: 24,
-    height: 24,
+    minHeight: 24,
     borderRadius: 12,
     paddingHorizontal: 6,
     alignItems: "center" as const,
@@ -1239,14 +1239,14 @@ const useStyles = createThemedStyles((c) => ({
     flexShrink: 1,
   },
   championName: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "900" as const,
     letterSpacing: -0.35,
   },
   podiumMeta: {
     marginTop: 2,
     color: c.muted,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "600" as const,
     textAlign: "center" as const,
     maxWidth: 150,
@@ -1254,7 +1254,7 @@ const useStyles = createThemedStyles((c) => ({
   podiumScore: {
     marginTop: 7,
     minWidth: 62,
-    height: 29,
+    minHeight: 29,
     paddingHorizontal: 10,
     borderRadius: 15,
     backgroundColor: c.card2,
@@ -1265,7 +1265,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   podiumScoreValue: {
     color: c.text,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "900" as const,
     fontVariant: ["tabular-nums"] as ("tabular-nums")[],
   },
@@ -1344,7 +1344,7 @@ const useStyles = createThemedStyles((c) => ({
     gap: 8,
   },
   chip: {
-    height: 36,
+    minHeight: 36,
     paddingHorizontal: 12,
     borderRadius: 18,
     flexDirection: "row" as const,
@@ -1361,7 +1361,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   chipText: {
     color: c.muted,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "700" as const,
   },
   chipTextOn: {
@@ -1410,7 +1410,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   rankNumber: {
     color: c.muted,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "900" as const,
     fontVariant: ["tabular-nums"] as ("tabular-nums")[],
   },
@@ -1426,11 +1426,11 @@ const useStyles = createThemedStyles((c) => ({
   rankName: {
     flexShrink: 1,
     color: c.text,
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: "800" as const,
   },
   youPill: {
-    height: 18,
+    minHeight: 18,
     paddingHorizontal: 6,
     borderRadius: 9,
     alignItems: "center" as const,
@@ -1446,7 +1446,7 @@ const useStyles = createThemedStyles((c) => ({
   rankMeta: {
     marginTop: 2,
     color: c.muted,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "600" as const,
   },
   signalRow: {
@@ -1508,7 +1508,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   loadingText: {
     color: c.muted,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "600" as const,
   },
   empty: {
@@ -1533,14 +1533,14 @@ const useStyles = createThemedStyles((c) => ({
   emptyTitle: {
     marginTop: 14,
     color: c.text,
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "900" as const,
     letterSpacing: -0.25,
   },
   emptyCopy: {
     marginTop: 6,
     color: c.muted,
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 18,
     fontWeight: "500" as const,
     textAlign: "center" as const,
@@ -1548,7 +1548,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   emptyAction: {
     marginTop: 16,
-    height: 40,
+    minHeight: 40,
     paddingHorizontal: 18,
     borderRadius: 20,
     alignItems: "center" as const,
@@ -1557,7 +1557,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   emptyActionText: {
     color: onColor(c.blue),
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "800" as const,
   },
   inviteCta: {
@@ -1595,14 +1595,14 @@ const useStyles = createThemedStyles((c) => ({
   inviteTitle: {
     marginTop: 3,
     color: c.text,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "900" as const,
     letterSpacing: -0.2,
   },
   inviteSub: {
     marginTop: 4,
     color: c.muted,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 16,
     fontWeight: "600" as const,
   },
@@ -1631,7 +1631,7 @@ const useStyles = createThemedStyles((c) => ({
   boardFootnoteText: {
     flexShrink: 1,
     color: c.muted3,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "600" as const,
     textAlign: "center" as const,
   },
@@ -1669,7 +1669,7 @@ const useStyles = createThemedStyles((c) => ({
   youDockRankValue: {
     marginTop: 2,
     color: c.text,
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "900" as const,
     fontVariant: ["tabular-nums"] as ("tabular-nums")[],
   },
@@ -1686,7 +1686,7 @@ const useStyles = createThemedStyles((c) => ({
   youDockName: {
     flexShrink: 1,
     color: c.text,
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "800" as const,
   },
   youDockPosition: {
@@ -1714,7 +1714,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   youDockScoreValue: {
     color: c.blue,
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "900" as const,
     fontVariant: ["tabular-nums"] as ("tabular-nums")[],
   },
@@ -1776,14 +1776,14 @@ const useStyles = createThemedStyles((c) => ({
   sheetTitle: {
     marginTop: 2,
     color: c.text,
-    fontSize: 19,
+    fontSize: 18,
     fontWeight: "900" as const,
     letterSpacing: -0.4,
   },
   sheetSubtitle: {
     marginTop: 4,
     color: c.muted,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 16,
     fontWeight: "600" as const,
   },
@@ -1829,7 +1829,7 @@ const useStyles = createThemedStyles((c) => ({
   guideDescription: {
     marginTop: 3,
     color: c.muted,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 16,
     fontWeight: "500" as const,
   },
@@ -1850,12 +1850,12 @@ const useStyles = createThemedStyles((c) => ({
   guideActionLabel: {
     flex: 1,
     color: c.text,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "600" as const,
   },
   guideActionPoints: {
     color: c.blue,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "900" as const,
   },
 }));

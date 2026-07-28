@@ -365,7 +365,7 @@ function Field({
 const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   sectionHead: { paddingHorizontal: 16, marginTop: 18, marginBottom: 10 },
-  sectionTitle: { color: colors.text, fontSize: 17, fontWeight: "800" },
+  sectionTitle: { color: colors.text, fontSize: 16, fontWeight: "800" },
   sectionSub: { color: colors.muted, fontSize: 12, marginTop: 2, fontWeight: "600" },
   listCard: {
     marginHorizontal: 14,
@@ -384,7 +384,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderBottomColor: colors.border,
   },
   rowBody: { flex: 1, minWidth: 0 },
-  rowName: { color: colors.text, fontWeight: "800", fontSize: 15 },
+  rowName: { color: colors.text, fontWeight: "800", fontSize: 14 },
   rowMeta: { color: colors.muted, fontSize: 12, marginTop: 2, fontWeight: "600" },
   activity: { color: colors.blue, fontSize: 11, marginTop: 3, fontWeight: "700" },
   joinSm: {
@@ -435,8 +435,8 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: colors.border,
     alignItems: "center",
   },
-  emptyTitle: { color: colors.text, fontWeight: "800", fontSize: 15, textAlign: "center" },
-  emptyCopy: { color: colors.muted, fontSize: 13, textAlign: "center", marginTop: 6, lineHeight: 18 },
+  emptyTitle: { color: colors.text, fontWeight: "800", fontSize: 14, textAlign: "center" },
+  emptyCopy: { color: colors.muted, fontSize: 14, textAlign: "center", marginTop: 6, lineHeight: 18 },
   emptyBtn: {
     marginTop: 14,
     backgroundColor: colors.blue,
@@ -444,7 +444,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 10,
     borderRadius: 999,
   },
-  emptyBtnText: { color: "#fff", fontWeight: "800", fontSize: 13 },
+  emptyBtnText: { color: "#fff", fontWeight: "800", fontSize: 14 },
   modalBackdrop: {
     flex: 1,
     backgroundColor: "rgba(15,23,42,0.45)",
@@ -467,7 +467,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 12,
     color: colors.text,
     backgroundColor: colors.bg,
-    fontSize: 15,
+    fontSize: 14,
   },
   modalActions: { flexDirection: "row", gap: 10, marginTop: 8 },
   modalCancel: {

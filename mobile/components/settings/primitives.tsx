@@ -605,14 +605,14 @@ const usePrim = createThemedStyles((c) => ({
   },
   chromeTitles: { flex: 1, minWidth: 0 },
   chromeTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "900" as const,
     color: c.text,
     letterSpacing: -0.4,
   },
   chromeSub: {
     marginTop: 1,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "500" as const,
     color: c.muted,
   },
@@ -647,7 +647,7 @@ const usePrim = createThemedStyles((c) => ({
     minWidth: 0,
   },
   segText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "700" as const,
     color: c.muted,
     letterSpacing: -0.1,
@@ -708,7 +708,7 @@ const usePrim = createThemedStyles((c) => ({
   },
   heroEmail: {
     marginTop: 2,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "500" as const,
     color: c.muted,
   },
@@ -727,7 +727,7 @@ const usePrim = createThemedStyles((c) => ({
     borderRadius: 999,
   },
   pillText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "800" as const,
   },
   scoreDot: {
@@ -794,21 +794,21 @@ const usePrim = createThemedStyles((c) => ({
   },
   rowBody: { flex: 1, minWidth: 0, gap: 2 },
   rowLabel: {
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: "700" as const,
     color: c.text,
     letterSpacing: -0.15,
   },
   rowDesc: {
     marginTop: 1,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "500" as const,
     color: c.muted,
     lineHeight: 15.5,
   },
   rowValue: {
     maxWidth: 110,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "600" as const,
     color: c.muted,
     textAlign: "right" as const,
@@ -833,13 +833,13 @@ const usePrim = createThemedStyles((c) => ({
     minWidth: "100%",
   },
   choiceLabel: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
   },
   choiceSub: {
     marginTop: 2,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "600" as const,
     color: c.muted,
   },
@@ -860,7 +860,7 @@ const usePrim = createThemedStyles((c) => ({
 
   intro: { marginBottom: 4, gap: 4 },
   introEye: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800" as const,
     letterSpacing: 0.8,
   },
@@ -871,7 +871,7 @@ const usePrim = createThemedStyles((c) => ({
     letterSpacing: -0.5,
   },
   introBody: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.muted,
     lineHeight: 19,
@@ -895,12 +895,12 @@ const usePrim = createThemedStyles((c) => ({
     marginBottom: 4,
   },
   emptyTitle: {
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
   },
   emptyBody: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "500" as const,
     color: c.muted,
     textAlign: "center" as const,

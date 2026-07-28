@@ -14,6 +14,7 @@ import {
   View,
   type ViewToken,
 } from "react-native";
+import { sheet } from "@/lib/sheet";
 import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
@@ -823,7 +824,7 @@ function ViewerVideo({ uri, active }: { uri: string; active: boolean }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet({
   wrap: {
     width: "100%",
     alignSelf: "center",
@@ -957,7 +958,7 @@ const styles = StyleSheet.create({
   },
   countText: {
     color: "#fff",
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
   },
@@ -1018,7 +1019,7 @@ const styles = StyleSheet.create({
   viewerActionsTop: { flexDirection: "row", alignItems: "center", gap: 8 },
   viewerCount: {
     color: "#fff",
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },

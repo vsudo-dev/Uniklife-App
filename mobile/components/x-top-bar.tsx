@@ -8,6 +8,7 @@
  */
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { sheet } from "@/lib/sheet";
 import { LinearGradient } from "expo-linear-gradient";
 import { useMyTier } from "@/lib/tier-tag";
 import { useSearchOverlay } from "@/providers/search-provider";
@@ -166,7 +167,7 @@ export function XTopBar<Id extends string>({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet({
   row1: {
     height: X_BAR_ROW1,
     flexDirection: "row",
@@ -200,7 +201,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   logo: {
-    fontSize: 19,
+    fontSize: 18,
     fontWeight: "900",
     letterSpacing: -0.8,
   },
@@ -221,14 +222,14 @@ const styles = StyleSheet.create({
     top: 3,
     right: 2,
     minWidth: 17,
-    height: 17,
+    minHeight: 17,
     paddingHorizontal: 4,
     borderRadius: 9,
     alignItems: "center",
     justifyContent: "center",
   },
   badgeText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "900",
     letterSpacing: -0.2,
   },

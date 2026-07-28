@@ -1,6 +1,7 @@
 import "react-native-gesture-handler";
 import { useEffect } from "react";
 import { Stack } from "expo-router";
+import { useFonts, Inter_400Regular, Inter_500Medium } from "@expo-google-fonts/inter";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -63,6 +64,17 @@ function ThemedShell() {
 }
 
 export default function RootLayout() {
+  /**
+   * The two faces the whole type system is built on.
+   *
+   * Deliberately not gated behind a loading screen. useFonts reports false on the
+   * first frame, and blocking on it would trade a font swap for a blank app on
+   * every cold start. Text paints in the system font for that frame and settles
+   * into Inter — Inter's metrics are close enough to Roboto and SF that the
+   * reflow is not noticeable, and the app stays instant.
+   */
+  useFonts({ Inter_400Regular, Inter_500Medium });
+
   // App stays portrait; lesson full-view temporarily locks landscape.
   useEffect(() => {
     void ScreenOrientation.lockAsync(

@@ -273,9 +273,9 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: "center",
     backgroundColor: colors.bg,
   },
-  title: { color: colors.text, fontSize: 13.5, fontWeight: "800", letterSpacing: -0.2 },
+  title: { color: colors.text, fontSize: 14, fontWeight: "800", letterSpacing: -0.2 },
   sub: { color: colors.muted, fontSize: 11, marginTop: 2, fontWeight: "500" },
-  seeAll: { color: colors.blue, fontSize: 11.5, fontWeight: "800" },
+  seeAll: { color: colors.blue, fontSize: 12, fontWeight: "800" },
 
   /* Suppliers grid */
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
@@ -292,8 +292,8 @@ const useStyles = createThemedStyles((colors) => ({
   productImage: { width: "100%", height: "100%" },
   productImageFallback: { alignItems: "center", justifyContent: "center" },
   productBody: { padding: 9, gap: 3 },
-  productTitle: { color: colors.text, fontSize: 12.5, fontWeight: "700", lineHeight: 16 },
-  productPrice: { color: colors.text, fontSize: 13.5, fontWeight: "800", marginTop: 1 },
+  productTitle: { color: colors.text, fontSize: 12, fontWeight: "700", lineHeight: 16 },
+  productPrice: { color: colors.text, fontSize: 14, fontWeight: "800", marginTop: 1 },
   productUnit: { color: colors.muted, fontSize: 11, fontWeight: "600" },
   productSeller: { color: colors.muted, fontSize: 11, fontWeight: "500" },
 
@@ -302,7 +302,7 @@ const useStyles = createThemedStyles((colors) => ({
   personLeft: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 },
   personNameRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   personName: { color: colors.text, fontSize: 14, fontWeight: "800", flexShrink: 1 },
-  personMeta: { color: colors.muted, fontSize: 11.5, marginTop: 1, fontWeight: "500" },
+  personMeta: { color: colors.muted, fontSize: 12, marginTop: 1, fontWeight: "500" },
   connectBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -313,5 +313,5 @@ const useStyles = createThemedStyles((colors) => ({
     borderWidth: 1.5,
   },
   connectBtnDone: { borderColor: colors.border },
-  connectText: { fontSize: 12.5, fontWeight: "800" },
+  connectText: { fontSize: 12, fontWeight: "800" },
 }));

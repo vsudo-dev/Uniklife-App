@@ -214,7 +214,7 @@ const useStyles = createThemedStyles((c) => ({
     borderCurve: "continuous" as const,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.text,
   },
@@ -253,7 +253,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   submitText: {
     color: "#fff",
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "800" as const,
   },
 }));

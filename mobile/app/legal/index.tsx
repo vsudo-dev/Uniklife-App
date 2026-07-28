@@ -107,7 +107,7 @@ export default function LegalHubScreen() {
 const useStyles = createThemedStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
   intro: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.muted,
     lineHeight: 19,
@@ -132,7 +132,7 @@ const useStyles = createThemedStyles((c) => ({
     justifyContent: "center" as const,
   },
   cardTitle: {
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
     letterSpacing: -0.2,
@@ -146,7 +146,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   cardMeta: {
     marginTop: 4,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "600" as const,
     color: c.muted3,
   },
@@ -160,13 +160,13 @@ const useStyles = createThemedStyles((c) => ({
     gap: 4,
   },
   contactTitle: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
     marginBottom: 2,
   },
   contactLine: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "500" as const,
     color: c.muted,
     lineHeight: 18,

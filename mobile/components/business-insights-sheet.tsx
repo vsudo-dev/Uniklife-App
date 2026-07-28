@@ -288,7 +288,7 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: "center",
   },
   title: { color: colors.text, fontSize: 18, fontWeight: "800", letterSpacing: -0.3 },
-  sub: { color: colors.muted, fontSize: 13, marginTop: 1 },
+  sub: { color: colors.muted, fontSize: 14, marginTop: 1 },
   close: {
     width: 36,
     height: 36,
@@ -319,7 +319,7 @@ const useStyles = createThemedStyles((colors) => ({
   ringVal: { fontSize: 22, fontWeight: "900", letterSpacing: -0.6 },
   ringPct: { color: colors.muted, fontSize: 11, fontWeight: "700", marginTop: 5 },
   scoreLabel: { color: colors.text, fontSize: 16, fontWeight: "800" },
-  scoreHint: { color: colors.muted, fontSize: 13, marginTop: 3, lineHeight: 18 },
+  scoreHint: { color: colors.muted, fontSize: 14, marginTop: 3, lineHeight: 18 },
 
   sectionLabel: {
     color: colors.muted,
@@ -365,11 +365,11 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: 11,
     paddingVertical: 10,
   },
-  gapText: { color: colors.text, fontSize: 13, fontWeight: "600", flex: 1 },
+  gapText: { color: colors.text, fontSize: 14, fontWeight: "600", flex: 1 },
   gapWhere: { color: colors.muted3, fontSize: 11 },
 
   aiHead: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
-  provider: { color: colors.muted3, fontSize: 10, marginBottom: 8 },
+  provider: { color: colors.muted3, fontSize: 11, marginBottom: 8 },
   offlineNote: {
     color: colors.muted,
     fontSize: 12,
@@ -393,5 +393,5 @@ const useStyles = createThemedStyles((colors) => ({
     borderCurve: "continuous",
     backgroundColor: colors.ai,
   },
-  aiBtnText: { color: onColor(colors.ai), fontSize: 15, fontWeight: "800" },
+  aiBtnText: { color: onColor(colors.ai), fontSize: 14, fontWeight: "800" },
 }));

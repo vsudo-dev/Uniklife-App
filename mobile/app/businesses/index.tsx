@@ -274,7 +274,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   heroCopy: {
     marginTop: 8,
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.muted,
     lineHeight: 19,
@@ -304,7 +304,7 @@ const useStyles = createThemedStyles((c) => ({
     gap: 6,
   },
   name: {
-    fontSize: 15.5,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
     flexShrink: 1,
@@ -320,7 +320,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   activePillText: {
     color: "#fff",
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800" as const,
   },
   meta: {
@@ -347,7 +347,7 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.border,
   },
   tagText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "700" as const,
     color: c.muted,
   },
@@ -356,7 +356,7 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.green + "33",
   },
   tagMintText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800" as const,
     color: c.green,
   },
@@ -377,7 +377,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.card2,
   },
   secondaryText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "800" as const,
     color: c.text,
   },
@@ -389,7 +389,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.blue,
   },
   workspaceBtnText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "800" as const,
     color: "#fff",
   },
@@ -409,12 +409,12 @@ const useStyles = createThemedStyles((c) => ({
     marginBottom: 4,
   },
   emptyTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "800" as const,
     color: c.text,
   },
   emptyCopy: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.muted,
     textAlign: "center" as const,

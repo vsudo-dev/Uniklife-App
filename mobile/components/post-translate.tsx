@@ -15,6 +15,7 @@ import {
   type TextStyle,
   View,
 } from "react-native";
+import { sheet } from "@/lib/sheet";
 import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -167,7 +168,7 @@ export function PostTranslate({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet({
   byRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -193,6 +194,6 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     alignSelf: "flex-start",
   },
-  btnText: { fontSize: 12.5, fontWeight: "700" },
-  btnSub: { fontSize: 12.5, fontWeight: "500" },
+  btnText: { fontSize: 12, fontWeight: "700" },
+  btnSub: { fontSize: 12, fontWeight: "500" },
 });

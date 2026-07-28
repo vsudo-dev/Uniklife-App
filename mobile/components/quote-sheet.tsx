@@ -264,14 +264,14 @@ const useStyles = createThemedStyles((c) => ({
     borderBottomColor: c.border,
   },
   title: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "800" as const,
     color: c.text,
     letterSpacing: -0.3,
   },
   sub: {
     marginTop: 3,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "500" as const,
     color: c.muted,
   },
@@ -300,7 +300,7 @@ const useStyles = createThemedStyles((c) => ({
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 11,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.text,
   },
@@ -321,7 +321,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   hintText: {
     flex: 1,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 16,
     fontWeight: "500" as const,
     color: c.muted,
@@ -337,7 +337,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   submitText: {
     color: "#fff",
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "800" as const,
   },
 }));

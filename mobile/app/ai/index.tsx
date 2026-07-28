@@ -607,7 +607,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.ai + "22",
   },
   heroEye: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800" as const,
     letterSpacing: 1.2,
     color: c.ai,
@@ -622,7 +622,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   heroSub: {
     marginTop: 8,
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.muted,
     lineHeight: 19,
@@ -679,7 +679,7 @@ const useStyles = createThemedStyles((c) => ({
 
   section: { paddingHorizontal: 14, marginTop: 8, marginBottom: 8 },
   sectionTitle: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "900" as const,
     color: c.text,
     marginBottom: 10,
@@ -713,12 +713,12 @@ const useStyles = createThemedStyles((c) => ({
     marginBottom: 4,
   },
   moduleTitle: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
   },
   moduleDesc: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "500" as const,
     color: c.muted,
     lineHeight: 15,
@@ -751,19 +751,19 @@ const useStyles = createThemedStyles((c) => ({
     marginBottom: 4,
   },
   agentName: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
   },
   agentDesc: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "500" as const,
     color: c.muted,
     lineHeight: 15,
   },
   agentRun: {
     marginTop: 6,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "800" as const,
   },
 
@@ -794,7 +794,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.card2,
   },
   memoryChipText: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "700" as const,
     color: c.muted,
   },
@@ -818,7 +818,7 @@ const useStyles = createThemedStyles((c) => ({
     borderBottomRightRadius: 6,
   },
   userText: {
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: "600" as const,
     color: "#fff",
     lineHeight: 20,
@@ -841,7 +841,7 @@ const useStyles = createThemedStyles((c) => ({
     marginBottom: 6,
   },
   aiLabel: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "800" as const,
     color: c.ai,
     letterSpacing: 0.4,
@@ -867,7 +867,7 @@ const useStyles = createThemedStyles((c) => ({
     marginTop: 7,
   },
   bulletText: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.text,
     lineHeight: 20,
@@ -887,7 +887,7 @@ const useStyles = createThemedStyles((c) => ({
     borderRadius: 999,
     backgroundColor: c.card2,
   },
-  aiActionText: { fontSize: 11.5, fontWeight: "700" as const, color: c.muted },
+  aiActionText: { fontSize: 12, fontWeight: "700" as const, color: c.muted },
   thinking: {
     alignSelf: "flex-start" as const,
     gap: 8,
@@ -924,7 +924,7 @@ const useStyles = createThemedStyles((c) => ({
   composerInput: {
     flex: 1,
     maxHeight: 100,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.text,
     paddingVertical: 8,

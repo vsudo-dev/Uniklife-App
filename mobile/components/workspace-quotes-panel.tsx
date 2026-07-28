@@ -334,7 +334,7 @@ function RoadmapSheet({
 
 const useStyles = createThemedStyles((c) => ({
   center: { alignItems: "center" as const, paddingVertical: 28 },
-  empty: { color: c.muted, fontSize: 13, lineHeight: 19, paddingVertical: 16 },
+  empty: { color: c.muted, fontSize: 14, lineHeight: 19, paddingVertical: 16 },
 
   sideRow: {
     flexDirection: "row" as const,
@@ -368,7 +368,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.bg,
   },
   chipOn: { borderColor: c.blue, backgroundColor: c.blueSoft },
-  chipText: { fontSize: 12.5, fontWeight: "700" as const, color: c.muted },
+  chipText: { fontSize: 12, fontWeight: "700" as const, color: c.muted },
   chipTextOn: { color: c.blue },
 
   card: {
@@ -382,7 +382,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   cardWon: { borderColor: c.green },
   cardTop: { flexDirection: "row" as const, alignItems: "flex-start" as const, gap: 8 },
-  cardTitle: { flex: 1, color: c.text, fontSize: 14.5, fontWeight: "800" as const },
+  cardTitle: { flex: 1, color: c.text, fontSize: 14, fontWeight: "800" as const },
   cardMeta: { color: c.muted, fontSize: 12, flex: 1 },
   buyerRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 7 },
   cardFoot: {
@@ -405,7 +405,7 @@ const useStyles = createThemedStyles((c) => ({
   statusLost: { backgroundColor: c.softOrange },
   statusPending: { backgroundColor: c.blueSoft },
   statusText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "800" as const,
     color: c.text,
     textTransform: "capitalize" as const,
@@ -413,13 +413,13 @@ const useStyles = createThemedStyles((c) => ({
 
   reason: { marginTop: 4, paddingLeft: 9, borderLeftWidth: 3 },
   reasonLabel: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800" as const,
     letterSpacing: 0.4,
     textTransform: "uppercase" as const,
     color: c.muted,
   },
-  reasonText: { color: c.text, fontSize: 12.5, lineHeight: 18, marginTop: 2 },
+  reasonText: { color: c.text, fontSize: 12, lineHeight: 18, marginTop: 2 },
 
   backdrop: { flex: 1, justifyContent: "flex-end" as const },
   scrim: {
@@ -449,7 +449,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   sheetHead: { flexDirection: "row" as const, alignItems: "flex-start" as const, gap: 10, marginBottom: 10 },
   sheetTitle: { color: c.text, fontSize: 18, fontWeight: "800" as const, letterSpacing: -0.3 },
-  sheetSub: { color: c.muted, fontSize: 13, marginTop: 2 },
+  sheetSub: { color: c.muted, fontSize: 14, marginTop: 2 },
   close: {
     width: 36,
     height: 36,

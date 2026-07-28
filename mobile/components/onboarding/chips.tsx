@@ -98,5 +98,5 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.hairline,
     backgroundColor: c.card2,
   },
-  chipText: { fontSize: 13.5, fontWeight: "700", color: c.text, letterSpacing: -0.1 },
+  chipText: { fontSize: 14, fontWeight: "700", color: c.text, letterSpacing: -0.1 },
 }));

@@ -16,12 +16,21 @@ export const light = {
   card: "#FFFFFF",
   /** Nested / muted panels — web --card-2 */
   card2: "#F0F0F3",
-  /** Primary ink — web --ink */
-  text: "#0A0A0B",
-  /** Secondary ink — web --ink-2 */
-  muted: "#52525B",
-  /** Tertiary ink — web --ink-3 */
-  muted3: "#A1A1AA",
+  /**
+   * Primary ink. Pure black, per the UI blueprint — the near-black it replaced
+   * (#0A0A0B) reads slightly soft next to a true #666666 secondary and blunted
+   * the two-step hierarchy the system depends on.
+   */
+  text: "#000000",
+  /** Secondary ink — the blueprint's #666666. 5.74:1 on white. */
+  muted: "#666666",
+  /**
+   * Tertiary. Not in the blueprint, which defines only two levels, but the app
+   * has genuine third-rank text (timestamps, placeholder hints). Kept as the
+   * faintest step that still clears 3:1 for non-body text rather than inventing
+   * a fourth level.
+   */
+  muted3: "#8E8E93",
   /** Hairline — web --line */
   border: "#E8E8ED",
   hairline: "#E8E8ED",
@@ -65,12 +74,20 @@ export const dark = {
   card: "#0C0C0E",
   /** Nested panels / chips — web --card-2 */
   card2: "#16161A",
-  /** Primary ink — web --ink */
-  text: "#FAFAFA",
-  /** Secondary — web --ink-2 */
-  muted: "#A1A1AA",
-  /** Tertiary — web --ink-3 */
-  muted3: "#63636B",
+  /**
+   * Primary ink, dark. The blueprint's #000000/#666666 describes a light surface;
+   * inverting the hex would be meaningless here, so what carries over is the
+   * RELATIONSHIP — primary at full contrast, secondary a clear step below.
+   */
+  text: "#FFFFFF",
+  /**
+   * Secondary, dark. #666666 on white is 5.74:1; #999999 on this page is 5.9:1,
+   * so secondary text sits the same distance below primary in both modes and the
+   * hierarchy reads identically.
+   */
+  muted: "#999999",
+  /** Tertiary — the same third rank as light mode, mirrored. */
+  muted3: "#6B6B70",
   /** Hairline — web --line */
   border: "#222228",
   hairline: "#222228",

@@ -35,6 +35,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { sheet } from "@/lib/sheet";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import * as ScreenOrientation from "expo-screen-orientation";
@@ -1876,7 +1877,7 @@ function EmptyStage({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet({
   stage: {
     width: "100%",
     aspectRatio: 16 / 9,
@@ -1943,7 +1944,7 @@ const styles = StyleSheet.create({
   },
   loadingLabel: {
     color: "rgba(255,255,255,0.75)",
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "700",
   },
 
@@ -1960,13 +1961,13 @@ const styles = StyleSheet.create({
   topMeta: { flex: 1, minWidth: 0 },
   chromeTitle: {
     color: "#fff",
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "800",
     letterSpacing: -0.2,
   },
   chromeSub: {
     color: "rgba(255,255,255,0.72)",
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "600",
     marginTop: 2,
   },
@@ -1990,7 +1991,7 @@ const styles = StyleSheet.create({
   },
   brandMarkText: {
     color: "#fff",
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "800",
     letterSpacing: -0.5,
   },
@@ -1999,7 +2000,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     paddingHorizontal: 11,
-    height: 36,
+    minHeight: 36,
     borderRadius: 18,
     backgroundColor: "rgba(18,18,20,0.5)",
     borderWidth: StyleSheet.hairlineWidth,
@@ -2012,7 +2013,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#FF3040",
   },
   statusDotPaused: { backgroundColor: "rgba(255,255,255,0.5)" },
-  statusText: { color: "#fff", fontSize: 11.5, fontWeight: "700" },
+  statusText: { color: "#fff", fontSize: 12, fontWeight: "700" },
   livePill: {
     flexDirection: "row",
     alignItems: "center",
@@ -2030,7 +2031,7 @@ const styles = StyleSheet.create({
   },
   liveText: {
     color: "#fff",
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "900",
     letterSpacing: 0.8,
   },
@@ -2056,13 +2057,13 @@ const styles = StyleSheet.create({
   seekNumber: {
     position: "absolute",
     color: "#fff",
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "900",
     fontVariant: ["tabular-nums"],
   },
   seekCaption: {
     color: "rgba(255,255,255,0.82)",
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800",
   },
   playOrb: {
@@ -2088,7 +2089,7 @@ const styles = StyleSheet.create({
     fontVariant: ["tabular-nums"],
   },
   activeRate: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "900",
     letterSpacing: 0.15,
   },
@@ -2143,7 +2144,7 @@ const styles = StyleSheet.create({
   },
   remainingPill: {
     minWidth: 52,
-    height: 30,
+    minHeight: 30,
     paddingHorizontal: 8,
     borderRadius: 15,
     alignItems: "center",
@@ -2171,7 +2172,7 @@ const styles = StyleSheet.create({
   rateLabel: { color: "#fff", fontSize: 12, fontWeight: "800" },
   speedButton: {
     minWidth: 48,
-    height: 34,
+    minHeight: 34,
     paddingHorizontal: 10,
     borderRadius: 17,
     alignItems: "center",
@@ -2182,7 +2183,7 @@ const styles = StyleSheet.create({
   },
   speedButtonText: {
     color: "#fff",
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "900",
     fontVariant: ["tabular-nums"],
   },
@@ -2217,7 +2218,7 @@ const styles = StyleSheet.create({
   },
   speedPanelSub: {
     color: "rgba(255,255,255,0.6)",
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "600",
     marginTop: 1,
   },
@@ -2238,7 +2239,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     flexBasis: "20%",
     minWidth: 58,
-    height: 42,
+    minHeight: 42,
     paddingHorizontal: 8,
     borderRadius: 13,
     alignItems: "center",
@@ -2370,7 +2371,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 999,
   },
-  fsPillText: { color: "#0F172A", fontWeight: "900", fontSize: 12.5 },
+  fsPillText: { color: "#0F172A", fontWeight: "900", fontSize: 12 },
   markDoneFsWrap: {
     position: "absolute",
     left: 0,
@@ -2387,7 +2388,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 999,
   },
-  markDoneFsText: { color: "#fff", fontWeight: "800", fontSize: 13 },
+  markDoneFsText: { color: "#fff", fontWeight: "800", fontSize: 14 },
 
   emptyInner: {
     flex: 1,
@@ -2418,5 +2419,5 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     borderRadius: 999,
   },
-  openBtnText: { color: "#0F172A", fontWeight: "900", fontSize: 13.5 },
+  openBtnText: { color: "#0F172A", fontWeight: "900", fontSize: 14 },
 });

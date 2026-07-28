@@ -181,8 +181,8 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: "center",
     backgroundColor: colors.softBlue,
   },
-  title: { color: colors.text, fontWeight: "800", fontSize: 17 },
-  sub: { color: colors.muted, fontSize: 12.5, marginTop: 2, fontWeight: "600" },
+  title: { color: colors.text, fontWeight: "800", fontSize: 16 },
+  sub: { color: colors.muted, fontSize: 12, marginTop: 2, fontWeight: "600" },
   notes: { maxHeight: 200, marginTop: 16 },
   notesLabel: {
     color: colors.muted,
@@ -193,7 +193,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   noteRow: { flexDirection: "row", gap: 9, alignItems: "flex-start" },
   noteDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.blue, marginTop: 6 },
-  noteText: { flex: 1, color: colors.text, fontSize: 13.5, lineHeight: 19 },
+  noteText: { flex: 1, color: colors.text, fontSize: 14, lineHeight: 19 },
   progressBlock: { marginTop: 18, gap: 8 },
   progressTrack: {
     height: 8,
@@ -212,7 +212,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 12,
     padding: 12,
   },
-  launchedText: { flex: 1, color: colors.text, fontSize: 12.5, lineHeight: 18 },
+  launchedText: { flex: 1, color: colors.text, fontSize: 12, lineHeight: 18 },
   actions: { flexDirection: "row", gap: 10, marginTop: 20 },
   later: {
     flex: 1,
@@ -235,5 +235,5 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 14,
   },
   updateText: { color: "#fff", fontWeight: "800", fontSize: 14 },
-  mandatory: { color: colors.muted, fontSize: 11.5, textAlign: "center", marginTop: 12 },
+  mandatory: { color: colors.muted, fontSize: 12, textAlign: "center", marginTop: 12 },
 }));

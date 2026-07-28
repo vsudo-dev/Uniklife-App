@@ -211,8 +211,8 @@ const useStyles = createThemedStyles((colors) => ({
     marginBottom: 10,
   },
   head: { flexDirection: "row", alignItems: "flex-start", gap: 10, marginBottom: 6 },
-  title: { color: colors.text, fontSize: 19, fontWeight: "800", letterSpacing: -0.3 },
-  sub: { color: colors.muted, fontSize: 13, marginTop: 2 },
+  title: { color: colors.text, fontSize: 18, fontWeight: "800", letterSpacing: -0.3 },
+  sub: { color: colors.muted, fontSize: 14, marginTop: 2 },
   close: {
     width: 36,
     height: 36,
@@ -240,7 +240,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: 14,
     paddingVertical: 12,
     color: colors.text,
-    fontSize: 15,
+    fontSize: 14,
   },
   inputMulti: { minHeight: 96 },
   submit: {

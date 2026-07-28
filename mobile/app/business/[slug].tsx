@@ -1503,7 +1503,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  credChipText: { color: colors.text, fontSize: 13, fontWeight: "600" },
+  credChipText: { color: colors.text, fontSize: 14, fontWeight: "600" },
 
   /* "See all" signpost rows */
   seeAllRow: {
@@ -1518,7 +1518,7 @@ const useStyles = createThemedStyles((colors) => ({
 
   /* Real review rows */
   reviewTop: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 6 },
-  reviewStars: { color: colors.gold, fontSize: 13, letterSpacing: 1 },
+  reviewStars: { color: colors.gold, fontSize: 14, letterSpacing: 1 },
 
   page: { flex: 1, backgroundColor: colors.bg },
   center: { alignItems: "center", justifyContent: "center" },
@@ -1530,10 +1530,10 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 26,
     paddingHorizontal: 20,
   },
-  emptyPanelTitle: { color: colors.text, fontSize: 14.5, fontWeight: "800" },
+  emptyPanelTitle: { color: colors.text, fontSize: 14, fontWeight: "800" },
   emptyPanelBody: {
     color: colors.muted,
-    fontSize: 12.5,
+    fontSize: 12,
     lineHeight: 18,
     textAlign: "center",
   },
@@ -1559,7 +1559,7 @@ const useStyles = createThemedStyles((colors) => ({
   hoursToday: {
     flex: 1,
     color: colors.muted,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "600",
     textAlign: "right",
     fontVariant: ["tabular-nums"] as ("tabular-nums")[],
@@ -1570,10 +1570,10 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: "space-between",
     paddingVertical: 6,
   },
-  hoursDay: { color: colors.muted, fontSize: 13, fontWeight: "600" },
+  hoursDay: { color: colors.muted, fontSize: 14, fontWeight: "600" },
   hoursVal: {
     color: colors.muted,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600",
     fontVariant: ["tabular-nums"] as ("tabular-nums")[],
   },
@@ -1584,7 +1584,7 @@ const useStyles = createThemedStyles((colors) => ({
     lineHeight: 17,
     fontStyle: "italic",
   },
-  missing: { color: colors.text, fontWeight: "800", fontSize: 17, marginBottom: 14 },
+  missing: { color: colors.text, fontWeight: "800", fontSize: 16, marginBottom: 14 },
   hero: {
     marginHorizontal: 12,
     backgroundColor: colors.surface,
@@ -1637,7 +1637,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 999,
   },
   ownChipText: { color: colors.blue, fontWeight: "800", fontSize: 11 },
-  subline: { color: colors.muted, marginTop: 4, fontSize: 13, fontWeight: "600" },
+  subline: { color: colors.muted, marginTop: 4, fontSize: 14, fontWeight: "600" },
   updatedLine: { color: colors.blue, fontSize: 11, fontWeight: "700", marginTop: 4 },
   metaRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 8 },
   metaItem: { flexDirection: "row", alignItems: "center", gap: 4 },
@@ -1675,13 +1675,13 @@ const useStyles = createThemedStyles((colors) => ({
     paddingTop: 12,
   },
   stat: { width: "33.33%", paddingVertical: 6 },
-  statVal: { color: colors.text, fontWeight: "800", fontSize: 13 },
-  statLab: { color: colors.muted, fontSize: 10, fontWeight: "700", marginTop: 2 },
+  statVal: { color: colors.text, fontWeight: "800", fontSize: 14 },
+  statLab: { color: colors.muted, fontSize: 11, fontWeight: "700", marginTop: 2 },
   tabBody: { paddingTop: 16 },
   panel: { paddingHorizontal: 14, gap: 12 },
   panelHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   panelTitle: { color: colors.text, fontWeight: "800", fontSize: 16 },
-  link: { color: colors.blue, fontWeight: "800", fontSize: 13 },
+  link: { color: colors.blue, fontWeight: "800", fontSize: 14 },
   card: {
     backgroundColor: colors.surface,
     borderRadius: 16,
@@ -1711,8 +1711,8 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  ringVal: { color: colors.ai, fontWeight: "900", fontSize: 13 },
-  aiTitle: { color: colors.text, fontWeight: "800", fontSize: 13 },
+  ringVal: { color: colors.ai, fontWeight: "900", fontSize: 14 },
+  aiTitle: { color: colors.text, fontWeight: "800", fontSize: 14 },
   aiSub: { color: colors.muted, fontSize: 11, marginTop: 2 },
   aiBtn: {
     backgroundColor: colors.ai,
@@ -1729,15 +1729,15 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 10,
     padding: 10,
   },
-  trustVal: { color: colors.text, fontWeight: "800", fontSize: 13 },
-  trustLab: { color: colors.muted, fontSize: 10, marginTop: 2, fontWeight: "700" },
+  trustVal: { color: colors.text, fontWeight: "800", fontSize: 14 },
+  trustLab: { color: colors.muted, fontSize: 11, marginTop: 2, fontWeight: "700" },
   prodRow: {
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
   prodTitle: { color: colors.text, fontWeight: "800", fontSize: 14 },
-  prodPrice: { color: colors.blue, fontWeight: "800", fontSize: 13, marginTop: 2 },
+  prodPrice: { color: colors.blue, fontWeight: "800", fontSize: 14, marginTop: 2 },
   prodMeta: { color: colors.muted, fontSize: 12, marginTop: 3 },
   prodCard: {
     backgroundColor: colors.surface,
@@ -1774,7 +1774,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   catNew: { color: colors.muted, fontSize: 11, fontWeight: "700" },
   catQuote: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
-  catQuoteText: { color: onColor(colors.blue), fontSize: 11.5, fontWeight: "800" },
+  catQuoteText: { color: onColor(colors.blue), fontSize: 12, fontWeight: "800" },
   featRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1852,10 +1852,10 @@ const useStyles = createThemedStyles((colors) => ({
     borderBottomColor: colors.border,
   },
   contactLab: { color: colors.muted, fontWeight: "700", fontSize: 12 },
-  contactVal: { color: colors.text, fontWeight: "700", fontSize: 13, maxWidth: "60%", textAlign: "right" },
+  contactVal: { color: colors.text, fontWeight: "700", fontSize: 14, maxWidth: "60%", textAlign: "right" },
   ownerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   ownerNameRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-  ownerName: { color: colors.text, fontWeight: "800", fontSize: 15, flexShrink: 1 },
+  ownerName: { color: colors.text, fontWeight: "800", fontSize: 14, flexShrink: 1 },
   ownerMeta: { marginTop: 2, color: colors.muted, fontWeight: "600", fontSize: 12 },
   empty: {
     margin: 14,

@@ -926,7 +926,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   heroLiveText: {
     color: c.muted,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "900" as const,
     letterSpacing: 0.85,
   },
@@ -942,7 +942,7 @@ const useStyles = createThemedStyles((c) => ({
     marginTop: 8,
     maxWidth: 304,
     color: c.muted,
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 18,
     fontWeight: "600" as const,
   },
@@ -966,7 +966,7 @@ const useStyles = createThemedStyles((c) => ({
   heroMetricLabel: {
     marginTop: 2,
     color: c.muted,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "700" as const,
   },
   heroDivider: {
@@ -1029,7 +1029,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   filterText: {
     color: c.muted,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "700" as const,
   },
   filterTextOn: {
@@ -1070,7 +1070,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   cityLeadText: {
     color: c.muted,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "800" as const,
   },
   cityChip: {
@@ -1083,7 +1083,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   cityChipText: {
     color: c.text,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "700" as const,
   },
   resultSummary: {
@@ -1095,7 +1095,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   resultText: {
     color: c.muted,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "600" as const,
   },
   resultValue: {
@@ -1113,7 +1113,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   resetText: {
     color: c.muted,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "700" as const,
   },
   section: {
@@ -1155,7 +1155,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   sectionPillText: {
     color: c.muted,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "800" as const,
   },
   featured: {
@@ -1185,7 +1185,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   featuredDay: {
     color: c.events,
-    fontSize: 19,
+    fontSize: 18,
     fontWeight: "900" as const,
     letterSpacing: -0.5,
   },
@@ -1231,14 +1231,14 @@ const useStyles = createThemedStyles((c) => ({
   featuredTitle: {
     color: "#fff",
     fontSize: 23,
-    lineHeight: 28,
+    lineHeight: 31,
     fontWeight: "900" as const,
     letterSpacing: -0.65,
   },
   featuredHost: {
     marginTop: 6,
     color: "rgba(255,255,255,0.74)",
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "700" as const,
   },
   featuredMeta: {
@@ -1256,7 +1256,7 @@ const useStyles = createThemedStyles((c) => ({
   featuredMetaText: {
     flexShrink: 1,
     color: "rgba(255,255,255,0.84)",
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "600" as const,
   },
   featuredFooter: {
@@ -1272,7 +1272,7 @@ const useStyles = createThemedStyles((c) => ({
   featuredProof: {
     flex: 1,
     color: "rgba(255,255,255,0.76)",
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "700" as const,
   },
   featuredAction: {
@@ -1286,7 +1286,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   featuredActionText: {
     color: c.events,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "900" as const,
   },
   eventList: {
@@ -1324,7 +1324,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   eventDateDay: {
     color: c.events,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "900" as const,
   },
   eventDateMonth: {
@@ -1373,7 +1373,7 @@ const useStyles = createThemedStyles((c) => ({
   eventTitle: {
     marginTop: 4,
     color: c.text,
-    fontSize: 14.5,
+    fontSize: 14,
     lineHeight: 18,
     fontWeight: "800" as const,
     letterSpacing: -0.2,
@@ -1381,7 +1381,7 @@ const useStyles = createThemedStyles((c) => ({
   eventHost: {
     marginTop: 3,
     color: c.muted,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "600" as const,
   },
   eventMetaRow: {
@@ -1411,7 +1411,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   eventPrice: {
     color: c.text,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "900" as const,
   },
   featuredOnly: {
@@ -1430,7 +1430,7 @@ const useStyles = createThemedStyles((c) => ({
   featuredOnlyText: {
     flexShrink: 1,
     color: c.muted,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 16,
     fontWeight: "600" as const,
   },
@@ -1442,7 +1442,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   loadingText: {
     color: c.muted,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "600" as const,
   },
   empty: {
@@ -1468,14 +1468,14 @@ const useStyles = createThemedStyles((c) => ({
   emptyTitle: {
     marginTop: 14,
     color: c.text,
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "900" as const,
   },
   emptyCopy: {
     marginTop: 6,
     maxWidth: 280,
     color: c.muted,
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 18,
     fontWeight: "500" as const,
     textAlign: "center" as const,
@@ -1491,7 +1491,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   emptyButtonText: {
     color: onColor(c.events),
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "800" as const,
   },
   hostCta: {
@@ -1529,13 +1529,13 @@ const useStyles = createThemedStyles((c) => ({
   hostTitle: {
     marginTop: 3,
     color: c.text,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "900" as const,
   },
   hostSub: {
     marginTop: 4,
     color: c.muted,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 16,
     fontWeight: "600" as const,
   },

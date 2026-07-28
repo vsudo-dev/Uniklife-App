@@ -1732,7 +1732,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.bg,
   },
   postAsChipOn: { borderColor: c.blue, backgroundColor: c.blueSoft },
-  postAsChipText: { fontSize: 13, fontWeight: "700" as const, color: c.muted, flexShrink: 1 },
+  postAsChipText: { fontSize: 14, fontWeight: "700" as const, color: c.muted, flexShrink: 1 },
   postAsChipTextOn: { color: c.blue },
   cardBody: {
     paddingHorizontal: 14,
@@ -1759,7 +1759,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.card,
   },
   audienceText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "700" as const,
     color: c.muted,
   },
@@ -1812,7 +1812,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.card2,
   },
   typeChipText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "700" as const,
     color: c.muted,
     letterSpacing: -0.15,
@@ -1820,7 +1820,7 @@ const useStyles = createThemedStyles((c) => ({
 
   headline: {
     marginTop: 8,
-    fontSize: 19,
+    fontSize: 18,
     fontWeight: "800" as const,
     color: c.text,
     letterSpacing: -0.4,
@@ -1829,7 +1829,7 @@ const useStyles = createThemedStyles((c) => ({
   body: {
     marginTop: 4,
     minHeight: 160,
-    fontSize: 17,
+    fontSize: 16,
     lineHeight: 25,
     fontWeight: "400" as const,
     color: c.text,
@@ -1888,14 +1888,14 @@ const useStyles = createThemedStyles((c) => ({
     alignItems: "center" as const,
     justifyContent: "center" as const,
     gap: 5,
-    height: 40,
+    minHeight: 40,
     paddingHorizontal: 13,
     borderRadius: 20,
     backgroundColor: "rgba(0,0,0,0.64)",
   },
   mediaEditText: {
     color: "#fff",
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "800" as const,
   },
   mediaRemove: {
@@ -1974,7 +1974,7 @@ const useStyles = createThemedStyles((c) => ({
   pollInput: {
     flex: 1,
     paddingVertical: 12,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.text,
   },
@@ -2018,7 +2018,7 @@ const useStyles = createThemedStyles((c) => ({
     boxShadow: shadow(0, 1, 4, "#000", 0.07),
   },
   segText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600" as const,
     color: c.muted,
   },
@@ -2041,7 +2041,7 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.blue,
   },
   chipText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "700" as const,
     color: c.muted,
   },
@@ -2154,10 +2154,10 @@ const useStyles = createThemedStyles((c) => ({
     alignItems: "center" as const,
     gap: 6,
     paddingHorizontal: 8,
-    height: 48,
+    minHeight: 48,
   },
   dockHintText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "600" as const,
     color: c.muted3,
   },
@@ -2185,7 +2185,7 @@ const useStyles = createThemedStyles((c) => ({
     justifyContent: "space-between" as const,
   },
   uploadLabel: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "700" as const,
     color: c.blue,
   },
@@ -2195,7 +2195,7 @@ const useStyles = createThemedStyles((c) => ({
     gap: 4,
   },
   uploadPct: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.blue,
     fontVariant: ["tabular-nums"] as ("tabular-nums")[],
@@ -2228,7 +2228,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   errorText: {
     flex: 1,
-    fontSize: 12.5,
+    fontSize: 12,
     lineHeight: 17,
     fontWeight: "600" as const,
     color: c.text,
@@ -2246,7 +2246,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   retryText: {
     color: "#fff",
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "800" as const,
   },
 
@@ -2268,7 +2268,7 @@ const useStyles = createThemedStyles((c) => ({
     gap: 5,
   },
   savedText: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "700" as const,
     color: c.muted,
   },
@@ -2280,7 +2280,7 @@ const useStyles = createThemedStyles((c) => ({
     paddingHorizontal: 10,
   },
   discardText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "700" as const,
     color: c.muted,
   },
@@ -2330,7 +2330,7 @@ const useStyles = createThemedStyles((c) => ({
   toolLabel: {
     color: c.muted,
     fontSize: 9.5,
-    lineHeight: 11,
+    lineHeight: 13,
     fontWeight: "700" as const,
   },
   toolLabelOn: { color: c.blue, fontWeight: "900" as const },
@@ -2359,7 +2359,7 @@ const useStyles = createThemedStyles((c) => ({
   // Stacked like the other tools (icon over label) so "Enhance" never wraps.
   aiBtn: {
     minWidth: 58,
-    height: 48,
+    minHeight: 48,
     paddingHorizontal: 6,
     borderRadius: 14,
     alignItems: "center" as const,
@@ -2385,7 +2385,7 @@ const useStyles = createThemedStyles((c) => ({
     borderWidth: 2.5,
   },
   charCount: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "700" as const,
     color: c.muted3,
     fontVariant: ["tabular-nums"] as ("tabular-nums")[],

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { sheet } from "@/lib/sheet";
 import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import { Link, router } from "expo-router";
@@ -146,7 +147,7 @@ export default function Login() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet({
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -155,8 +156,8 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   remember: { flexDirection: "row", alignItems: "center", gap: 7, minHeight: 34 },
-  rememberText: { fontSize: 13, fontWeight: "600" },
-  forgot: { fontSize: 13, fontWeight: "800" },
+  rememberText: { fontSize: 14, fontWeight: "600" },
+  forgot: { fontSize: 14, fontWeight: "800" },
   divider: { flexDirection: "row", alignItems: "center", gap: 9, marginVertical: 18 },
   line: { height: 1, flex: 1 },
   or: { fontSize: 9, fontWeight: "900", letterSpacing: 0.7 },

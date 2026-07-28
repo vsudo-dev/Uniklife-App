@@ -213,7 +213,7 @@ const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: 16, paddingBottom: 40 },
   box: {
-    height: 53,
+    minHeight: 53,
     backgroundColor: colors.surface,
     borderRadius: 14,
     borderCurve: "continuous" as const,
@@ -227,9 +227,9 @@ const useStyles = createThemedStyles((colors) => ({
   input: { flex: 1, color: colors.text, fontSize: 16 },
   hint: { color: colors.muted, textAlign: "center" as const, marginTop: 45 },
   loading: { alignItems: "center" as const, paddingVertical: 40, gap: 10 },
-  loadingText: { color: colors.muted, fontSize: 12.5, fontWeight: "600" as const },
+  loadingText: { color: colors.muted, fontSize: 12, fontWeight: "600" as const },
   resultCount: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "700" as const,
     color: colors.muted,
     marginBottom: 12,
@@ -270,7 +270,7 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
-  rowTitle: { fontSize: 14.5, fontWeight: "700" as const, color: colors.text },
+  rowTitle: { fontSize: 14, fontWeight: "700" as const, color: colors.text },
   rowSub: { marginTop: 1, fontSize: 12, fontWeight: "500" as const, color: colors.muted },
   empty: { alignItems: "center" as const, paddingVertical: 44, gap: 8 },
   emptyIcon: {
@@ -283,7 +283,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   emptyTitle: { fontSize: 16, fontWeight: "800" as const, color: colors.text },
   emptyCopy: {
-    fontSize: 13,
+    fontSize: 14,
     color: colors.muted,
     textAlign: "center" as const,
     maxWidth: 260,

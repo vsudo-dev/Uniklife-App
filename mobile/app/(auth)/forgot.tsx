@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Keyboard, StyleSheet, Text, TextInput, View } from "react-native";
+import { sheet } from "@/lib/sheet";
 import { Ionicons } from "@expo/vector-icons";
 import { Link, router } from "expo-router";
 import { AuthField } from "@/components/auth-field";
@@ -95,10 +96,10 @@ export default function Forgot() {
   );
 }
 
-const s = StyleSheet.create({
+const s = sheet({
   login: { textAlign: "center", fontWeight: "800", fontSize: 14, marginTop: 18 },
   done: { alignItems: "center", gap: 10, paddingVertical: 6 },
   doneIcon: { width: 52, height: 52, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   doneTitle: { fontSize: 18, fontWeight: "900" },
-  doneCopy: { fontSize: 13.5, lineHeight: 20, textAlign: "center", marginBottom: 8 },
+  doneCopy: { fontSize: 14, lineHeight: 20, textAlign: "center", marginBottom: 8 },
 });

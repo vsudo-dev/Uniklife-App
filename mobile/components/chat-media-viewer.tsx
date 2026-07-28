@@ -26,6 +26,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Modal, StyleSheet, Text, View } from "react-native";
+import { sheet } from "@/lib/sheet";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
@@ -249,7 +250,7 @@ export function ChatMediaViewer({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet({
   root: { flex: 1, backgroundColor: "rgba(0,0,0,0.96)" },
   // flex + absoluteFill rather than a percentage height. The old viewer used
   // height: "82%", which resolves to zero when no ancestor has a definite height —
@@ -258,10 +259,10 @@ const styles = StyleSheet.create({
   fill: { width: "100%", height: "100%" },
   spinner: { position: "absolute" },
   failed: { position: "absolute", alignItems: "center", gap: 10, paddingHorizontal: 30 },
-  failedText: { color: "rgba(255,255,255,0.72)", fontSize: 13, textAlign: "center" },
+  failedText: { color: "rgba(255,255,255,0.72)", fontSize: 14, textAlign: "center" },
   fileCard: { alignItems: "center", gap: 10, paddingHorizontal: 34 },
   fileName: { color: "#fff", fontSize: 16, fontWeight: "800", textAlign: "center" },
-  fileHint: { color: "rgba(255,255,255,0.6)", fontSize: 12.5 },
+  fileHint: { color: "rgba(255,255,255,0.6)", fontSize: 12 },
   bar: {
     position: "absolute",
     left: 0,

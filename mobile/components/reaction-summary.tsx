@@ -297,7 +297,7 @@ const useStyles = createThemedStyles((c) => ({
    */
   summaryCount: {
     color: c.text,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800" as const,
     fontVariant: ["tabular-nums"] as ("tabular-nums")[],
   },
@@ -324,14 +324,14 @@ const useStyles = createThemedStyles((c) => ({
     marginBottom: 10,
   },
   sheetTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "800" as const,
     color: c.text,
     letterSpacing: -0.3,
   },
   sheetSub: {
     marginTop: 2,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "600" as const,
     color: c.muted,
   },
@@ -369,7 +369,7 @@ const useStyles = createThemedStyles((c) => ({
     borderBottomColor: c.border,
   },
   personName: {
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
   },

@@ -934,7 +934,7 @@ const useStyles = createThemedStyles((c) => ({
     borderRadius: 11,
   },
   tabText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "700" as const,
     color: c.muted,
   },
@@ -1082,7 +1082,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   productBodyGrid: { padding: 11, gap: 5 },
   productTitleGrid: { fontSize: 14, letterSpacing: -0.1 },
-  priceGrid: { fontSize: 15 },
+  priceGrid: { fontSize: 14 },
   productHero: {
     height: 128,
     backgroundColor: c.softGold,
@@ -1104,12 +1104,12 @@ const useStyles = createThemedStyles((c) => ({
   },
   verifiedBadgeText: {
     color: "#fff",
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800" as const,
   },
   productBody: { padding: 14, gap: 6 },
   productTitle: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
     letterSpacing: -0.2,
@@ -1152,7 +1152,7 @@ const useStyles = createThemedStyles((c) => ({
     color: c.text,
   },
   tagMuted: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "700" as const,
     color: c.muted,
   },
@@ -1161,7 +1161,7 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.green + "33",
   },
   tagSuccessText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800" as const,
     color: c.green,
   },
@@ -1170,7 +1170,7 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.blue + "33",
   },
   tagBrandText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800" as const,
     color: c.blue,
   },
@@ -1194,7 +1194,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   ctaPrimaryText: {
     color: "#fff",
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800" as const,
   },
   ctaSoft: {
@@ -1208,7 +1208,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   ctaSoftText: {
     color: c.text,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800" as const,
   },
   ctaIcon: {
@@ -1239,7 +1239,7 @@ const useStyles = createThemedStyles((c) => ({
     gap: 4,
   },
   supplierName: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
     flexShrink: 1,
@@ -1251,7 +1251,7 @@ const useStyles = createThemedStyles((c) => ({
     color: c.muted,
   },
   blurb: {
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 18,
     fontWeight: "500" as const,
     color: c.muted,
@@ -1268,7 +1268,7 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.market + "40",
   },
   rfqBannerTitle: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
   },
@@ -1310,7 +1310,7 @@ const useStyles = createThemedStyles((c) => ({
   statusOpen: { backgroundColor: c.softMint },
   statusOther: { backgroundColor: c.card2 },
   statusText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800" as const,
     textTransform: "capitalize" as const,
   },
@@ -1318,13 +1318,13 @@ const useStyles = createThemedStyles((c) => ({
   statusTextOther: { color: c.muted },
   rfqCat: {
     flex: 1,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "600" as const,
     color: c.muted,
   },
   rfqTitle: {
     marginTop: 8,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
     letterSpacing: -0.2,
@@ -1369,10 +1369,10 @@ const useStyles = createThemedStyles((c) => ({
     justifyContent: "space-between" as const,
     gap: 8,
   },
-  rfqDeadline: { fontSize: 11.5, fontWeight: "800" as const },
+  rfqDeadline: { fontSize: 12, fontWeight: "800" as const },
   rfqQuotes: {
     marginTop: 10,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "600" as const,
     color: c.muted,
   },
@@ -1398,7 +1398,7 @@ const useStyles = createThemedStyles((c) => ({
     color: c.text,
   },
   emptyCopy: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.muted,
     textAlign: "center" as const,

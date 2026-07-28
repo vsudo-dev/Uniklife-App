@@ -20,6 +20,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { sheet } from "@/lib/sheet";
 import { Touchable } from "@/components/ui/press";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -173,7 +174,7 @@ function GateScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet({
   wrap: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 32, gap: 14 },
   badge: {
     width: 74,
@@ -189,13 +190,13 @@ const styles = StyleSheet.create({
   primary: {
     marginTop: 10,
     minWidth: 200,
-    height: 50,
+    minHeight: 50,
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 24,
   },
-  primaryText: { color: "#fff", fontSize: 15, fontWeight: "800" },
+  primaryText: { color: "#fff", fontSize: 14, fontWeight: "800" },
   secondary: { marginTop: 4, minHeight: 40, alignItems: "center", justifyContent: "center" },
-  secondaryText: { fontSize: 13, fontWeight: "700" },
+  secondaryText: { fontSize: 14, fontWeight: "700" },
 });

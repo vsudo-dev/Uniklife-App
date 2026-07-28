@@ -249,7 +249,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   triggerMeta: { flex: 1, minWidth: 0 },
   triggerName: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
     letterSpacing: -0.25,
@@ -262,7 +262,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   triggerEmpty: {
     flex: 1,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "700" as const,
     color: c.muted,
   },
@@ -306,7 +306,7 @@ const useStyles = createThemedStyles((c) => ({
     paddingVertical: 10,
   },
   sheetTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "800" as const,
     color: c.text,
     letterSpacing: -0.3,
@@ -340,7 +340,7 @@ const useStyles = createThemedStyles((c) => ({
     gap: 4,
   },
   rowName: {
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
     flexShrink: 1,
@@ -357,12 +357,12 @@ const useStyles = createThemedStyles((c) => ({
     gap: 8,
   },
   emptyTitle: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
   },
   emptyCopy: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.muted,
     textAlign: "center" as const,
@@ -388,7 +388,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.blueSoft,
   },
   manageBtnText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.blue,
   },
@@ -403,7 +403,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.blue,
   },
   createBtnText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: "#fff",
   },

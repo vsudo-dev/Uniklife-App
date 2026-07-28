@@ -7,6 +7,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { sheet } from "@/lib/sheet";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, {
@@ -212,7 +213,7 @@ export function AuthShell({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet({
   page: { flex: 1, overflow: "hidden" },
   scroll: {
     flexGrow: 1,
@@ -297,7 +298,7 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   eyebrow: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "900",
     letterSpacing: 0.75,
     textTransform: "uppercase",
@@ -355,7 +356,7 @@ const styles = StyleSheet.create({
   },
   busyCopyWrap: { flex: 1 },
   busyTitle: { fontSize: 14, fontWeight: "900" },
-  busyCopy: { fontSize: 11.5, marginTop: 3, lineHeight: 16 },
+  busyCopy: { fontSize: 12, marginTop: 3, lineHeight: 16 },
   busyRail: {
     position: "absolute",
     left: 0,

@@ -1984,7 +1984,7 @@ const useStyles = createThemedStyles((c) => ({
     gap: 10,
   },
   loadingCopy: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600" as const,
     color: c.muted,
   },
@@ -2018,7 +2018,7 @@ const useStyles = createThemedStyles((c) => ({
     paddingVertical: 14,
     borderRadius: 14,
   },
-  ctaText: { color: "#fff", fontWeight: "800" as const, fontSize: 15 },
+  ctaText: { color: "#fff", fontWeight: "800" as const, fontSize: 14 },
 
   themePick: {
     flexDirection: "row" as const,
@@ -2050,7 +2050,7 @@ const useStyles = createThemedStyles((c) => ({
     justifyContent: "space-between" as const,
     padding: 10,
   },
-  themeName: { fontSize: 13, fontWeight: "800" as const },
+  themeName: { fontSize: 14, fontWeight: "800" as const },
   themeRadio: {
     width: 16,
     height: 16,
@@ -2060,7 +2060,7 @@ const useStyles = createThemedStyles((c) => ({
   themeHint: {
     paddingHorizontal: 14,
     paddingBottom: 12,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "500" as const,
     color: c.muted3,
   },
@@ -2085,13 +2085,13 @@ const useStyles = createThemedStyles((c) => ({
     justifyContent: "center" as const,
   },
   signOutLabel: {
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: "700" as const,
     color: c.danger,
   },
   signOutSub: {
     marginTop: 2,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "500" as const,
     color: c.muted,
   },
@@ -2126,7 +2126,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   planTag: {
     marginTop: 4,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.muted,
     lineHeight: 18,
@@ -2150,7 +2150,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   planSub: {
     marginTop: 2,
-    fontSize: 10,
+    fontSize: 11,
     color: c.muted3,
     fontWeight: "500" as const,
     textAlign: "right" as const,
@@ -2181,7 +2181,7 @@ const useStyles = createThemedStyles((c) => ({
   btnPrimaryText: {
     color: "#fff",
     fontWeight: "800" as const,
-    fontSize: 13.5,
+    fontSize: 14,
   },
   btnSoft: {
     paddingHorizontal: 14,
@@ -2193,7 +2193,7 @@ const useStyles = createThemedStyles((c) => ({
     justifyContent: "center" as const,
   },
   btnSoftText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "700" as const,
     color: c.text,
   },
@@ -2242,7 +2242,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   highlightText: {
     flex: 1,
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "600" as const,
     color: c.text,
   },
@@ -2265,12 +2265,12 @@ const useStyles = createThemedStyles((c) => ({
   },
   payMeta: {
     marginTop: 2,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "500" as const,
     color: c.muted,
   },
   payAmt: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "900" as const,
     color: c.text,
   },
@@ -2312,7 +2312,7 @@ const useStyles = createThemedStyles((c) => ({
     marginBottom: 4,
   },
   scoreTitle: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
   },
@@ -2349,7 +2349,7 @@ const useStyles = createThemedStyles((c) => ({
     minHeight: 44,
   },
   deleteBtnText: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.danger,
   },
@@ -2360,7 +2360,7 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.border,
     paddingHorizontal: 14,
     paddingVertical: 13,
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: "600" as const,
     color: c.text,
   },
@@ -2389,7 +2389,7 @@ const useStyles = createThemedStyles((c) => ({
     justifyContent: "center" as const,
   },
   sessRevokeText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "800" as const,
     color: c.danger,
   },
@@ -2405,7 +2405,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.softRed,
   },
   sessAllText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.danger,
   },
@@ -2438,7 +2438,7 @@ const useStyles = createThemedStyles((c) => ({
     marginTop: 8,
     marginHorizontal: 14,
     marginBottom: 6,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "800" as const,
     color: c.muted3,
     letterSpacing: 0.5,
@@ -2465,7 +2465,7 @@ const useStyles = createThemedStyles((c) => ({
     color: c.text,
   },
   previewSub: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.muted,
   },

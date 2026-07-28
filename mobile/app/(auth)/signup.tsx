@@ -853,15 +853,15 @@ const useStyles = createThemedStyles((c) => ({
   track: { flex: 1, height: 6, borderRadius: 999, backgroundColor: c.card2, overflow: "hidden" },
   trackFill: { height: "100%", borderRadius: 999, backgroundColor: c.blue },
   skipAll: { paddingHorizontal: 8, height: 36, justifyContent: "center" },
-  skipAllText: { fontSize: 13, fontWeight: "800", color: c.blue },
+  skipAllText: { fontSize: 14, fontWeight: "800", color: c.blue },
 
   scroll: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 28, flexGrow: 1 },
   body: { gap: 16 },
   refNote: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: -4 },
-  refNoteText: { color: c.muted, fontSize: 13, fontWeight: "600" },
+  refNoteText: { color: c.muted, fontSize: 14, fontWeight: "600" },
 
   head2: { gap: 6, marginBottom: 2 },
-  eyebrow: { fontSize: 11.5, fontWeight: "900", letterSpacing: 1, color: c.blue },
+  eyebrow: { fontSize: 12, fontWeight: "900", letterSpacing: 1, color: c.blue },
   title: { fontSize: 26, fontWeight: "900", letterSpacing: -0.6, color: c.text, lineHeight: 31 },
   sub: { fontSize: 14, fontWeight: "500", color: c.muted, lineHeight: 20 },
 
@@ -891,11 +891,11 @@ const useStyles = createThemedStyles((c) => ({
   verifyBusy: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 14 },
   verifyBusyText: { fontSize: 14, fontWeight: "700", color: c.muted },
   verifyActions: { flexDirection: "row", justifyContent: "space-between", marginTop: 4, paddingHorizontal: 2 },
-  verifyLink: { fontSize: 13.5, fontWeight: "800", color: c.blue },
+  verifyLink: { fontSize: 14, fontWeight: "800", color: c.blue },
 
   /* personalization */
-  groupTitle: { fontSize: 12.5, fontWeight: "800", color: c.muted, textTransform: "uppercase", letterSpacing: 0.4 },
-  fieldLabel: { fontSize: 13, fontWeight: "800", color: c.text },
+  groupTitle: { fontSize: 12, fontWeight: "800", color: c.muted, textTransform: "uppercase", letterSpacing: 0.4 },
+  fieldLabel: { fontSize: 14, fontWeight: "800", color: c.text },
   input: {
     minHeight: 52,
     borderRadius: 14,
@@ -904,7 +904,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.card2,
     paddingHorizontal: 14,
     paddingVertical: 13,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "500",
     color: c.text,
   },
@@ -920,7 +920,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.bg,
   },
   skipStep: { alignSelf: "center", paddingVertical: 6, paddingHorizontal: 12 },
-  skipStepText: { fontSize: 13, fontWeight: "700", color: c.muted },
+  skipStepText: { fontSize: 14, fontWeight: "700", color: c.muted },
 
   /* finish */
   finishWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: 18, paddingTop: 40 },
@@ -935,5 +935,5 @@ const useStyles = createThemedStyles((c) => ({
   finishTitle: { fontSize: 20, fontWeight: "900", color: c.text, letterSpacing: -0.4 },
   finishList: { gap: 12, alignSelf: "stretch", paddingHorizontal: 12, marginTop: 6 },
   finishRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  finishRowText: { fontSize: 14.5, fontWeight: "600", color: c.muted, flex: 1 },
+  finishRowText: { fontSize: 14, fontWeight: "600", color: c.muted, flex: 1 },
 }));

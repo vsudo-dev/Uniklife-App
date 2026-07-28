@@ -2181,13 +2181,13 @@ const useStyles = createThemedStyles((c) => ({
     marginBottom: 4,
   },
   emptyTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "800" as const,
     color: c.text,
     letterSpacing: -0.3,
   },
   emptySub: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.muted,
     textAlign: "center" as const,
@@ -2281,7 +2281,7 @@ const useStyles = createThemedStyles((c) => ({
     opacity: 0.78,
   },
   bubbleText: {
-    fontSize: 15.5,
+    fontSize: 14,
     lineHeight: 21.5,
     fontWeight: "400" as const,
     letterSpacing: -0.2,
@@ -2292,7 +2292,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   bubbleTextEmoji: {
     fontSize: 40,
-    lineHeight: 48,
+    lineHeight: 54,
     letterSpacing: 2,
   },
   bubbleMeta: {
@@ -2306,7 +2306,7 @@ const useStyles = createThemedStyles((c) => ({
     marginTop: 6,
   },
   bubbleTime: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "600" as const,
     color: c.muted3,
     fontVariant: ["tabular-nums"] as const,
@@ -2323,7 +2323,7 @@ const useStyles = createThemedStyles((c) => ({
     gap: 4,
   },
   retryText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "800" as const,
     color: "#fff",
     textDecorationLine: "underline" as const,
@@ -2352,7 +2352,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   aiText: {
     marginTop: 8,
-    fontSize: 13.5,
+    fontSize: 14,
     lineHeight: 19,
     fontWeight: "500" as const,
     color: c.text,
@@ -2440,7 +2440,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   bizTitle: {
     marginTop: 8,
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
   },
@@ -2502,7 +2502,7 @@ const useStyles = createThemedStyles((c) => ({
     justifyContent: "center" as const,
   },
   input: {
-    fontSize: 15.5,
+    fontSize: 14,
     fontWeight: "400" as const,
     letterSpacing: -0.15,
     color: c.text,
@@ -2543,7 +2543,7 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.border,
   },
   emojiHint: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "600" as const,
     color: c.muted3,
     textAlign: "center" as const,
@@ -2563,7 +2563,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.blue,
   },
   emojiCatText: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "700" as const,
     color: c.muted,
   },
@@ -2624,7 +2624,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.danger + "CC",
   },
   recLabel: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.danger,
     fontVariant: ["tabular-nums"] as const,
@@ -2693,7 +2693,7 @@ const useStyles = createThemedStyles((c) => ({
     minHeight: 16,
   },
   voiceDur: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "700" as const,
     color: c.muted3,
     fontVariant: ["tabular-nums"] as const,
@@ -2708,7 +2708,7 @@ const useStyles = createThemedStyles((c) => ({
     gap: 3,
   },
   voiceHint: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "600" as const,
     color: c.muted3,
     letterSpacing: 0.1,
@@ -2729,7 +2729,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.blueSoft,
   },
   speedText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "800" as const,
     color: c.blue,
     fontVariant: ["tabular-nums"] as const,
@@ -2773,7 +2773,7 @@ const useStyles = createThemedStyles((c) => ({
     gap: 7,
   },
   tombstoneText: {
-    fontSize: 13,
+    fontSize: 14,
     fontStyle: "italic" as const,
     color: c.muted3,
     fontWeight: "500" as const,
@@ -2817,14 +2817,14 @@ const useStyles = createThemedStyles((c) => ({
     marginBottom: 10,
   },
   attachTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "900" as const,
     color: c.text,
     letterSpacing: -0.3,
   },
   attachSub: {
     marginTop: 2,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "500" as const,
     color: c.muted,
     marginBottom: 14,
@@ -2855,7 +2855,7 @@ const useStyles = createThemedStyles((c) => ({
     justifyContent: "center" as const,
   },
   attachLabel: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
     letterSpacing: -0.2,

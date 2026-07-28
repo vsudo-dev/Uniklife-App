@@ -1183,7 +1183,7 @@ const useStyles = createThemedStyles((c) => ({
     color: c.text,
   },
   loadingCopy: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600" as const,
     color: c.muted,
   },
@@ -1204,7 +1204,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   emptyCopy: {
     maxWidth: 300,
-    fontSize: 13.5,
+    fontSize: 14,
     lineHeight: 20,
     color: c.muted,
     textAlign: "center" as const,
@@ -1296,7 +1296,7 @@ const useStyles = createThemedStyles((c) => ({
   heroTitleAccent: {
     color: "#99F6E4",
     fontSize: 30,
-    lineHeight: 34,
+    lineHeight: 41,
     fontWeight: "900" as const,
     letterSpacing: -1.15,
   },
@@ -1304,7 +1304,7 @@ const useStyles = createThemedStyles((c) => ({
     maxWidth: 330,
     marginTop: 11,
     color: "rgba(255,255,255,0.64)",
-    fontSize: 12.5,
+    fontSize: 12,
     lineHeight: 18,
     fontWeight: "500" as const,
   },
@@ -1398,12 +1398,12 @@ const useStyles = createThemedStyles((c) => ({
   },
   allUnlockedTitle: {
     color: "#FFFFFF",
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "900" as const,
   },
   allUnlockedCopy: {
     color: "rgba(255,255,255,0.58)",
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 17,
   },
   pendingPill: {
@@ -1419,7 +1419,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   pendingPillText: {
     color: "#FDE68A",
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800" as const,
   },
   shareStage: {
@@ -1452,7 +1452,7 @@ const useStyles = createThemedStyles((c) => ({
   shareStageTitle: {
     marginTop: 4,
     color: c.text,
-    fontSize: 19,
+    fontSize: 18,
     fontWeight: "900" as const,
     letterSpacing: -0.55,
   },
@@ -1488,7 +1488,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   linkUrl: {
     color: c.text,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "800" as const,
     fontFamily: process.env.EXPO_OS === "ios" ? "Menlo" : "monospace",
   },
@@ -1615,8 +1615,8 @@ const useStyles = createThemedStyles((c) => ({
   rewardStepValue: {
     minHeight: 28,
     color: c.text,
-    fontSize: 10.5,
-    lineHeight: 13,
+    fontSize: 11,
+    lineHeight: 15,
     fontWeight: "900" as const,
     textAlign: "center" as const,
   },
@@ -1810,13 +1810,13 @@ const useStyles = createThemedStyles((c) => ({
   },
   mileTitle: {
     color: c.text,
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "900" as const,
   },
   mileReward: {
     marginTop: 3,
     color: c.muted,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "600" as const,
   },
   mileCountPill: {
@@ -1827,7 +1827,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   mileCount: {
     color: c.events,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "900" as const,
     fontVariant: ["tabular-nums"] as const,
   },
@@ -1838,7 +1838,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   mileGift: {
     color: c.muted3,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "700" as const,
   },
   emptyBox: {
@@ -1862,7 +1862,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   emptyBoxTitle: {
     color: c.text,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "900" as const,
     textAlign: "center" as const,
   },
@@ -1870,7 +1870,7 @@ const useStyles = createThemedStyles((c) => ({
     maxWidth: 270,
     marginTop: 6,
     color: c.muted,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 17,
     textAlign: "center" as const,
   },
@@ -1899,13 +1899,13 @@ const useStyles = createThemedStyles((c) => ({
   },
   inviteName: {
     color: c.text,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "900" as const,
   },
   inviteMeta: {
     marginTop: 3,
     color: c.muted,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "600" as const,
   },
   statusPill: {
@@ -1993,7 +1993,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   giftChipText: {
     color: c.events,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "800" as const,
   },
   earnRow: {
@@ -2017,7 +2017,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   earnAmount: {
     color: c.events,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "900" as const,
   },
   invitePodium: {
@@ -2063,7 +2063,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   podiumEarn: {
     color: c.events,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "900" as const,
   },
   boardRow: {
@@ -2096,7 +2096,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   boardName: {
     color: c.text,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "900" as const,
   },
   boardMeta: {
@@ -2131,13 +2131,13 @@ const useStyles = createThemedStyles((c) => ({
   },
   reputationLinkText: {
     color: c.text,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "900" as const,
   },
   reputationLinkSub: {
     marginTop: 3,
     color: c.muted,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "600" as const,
   },
 }));

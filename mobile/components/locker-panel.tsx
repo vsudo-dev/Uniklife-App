@@ -651,7 +651,7 @@ function PromptModal({
 
 const useStyles = createThemedStyles((c) => ({
   loadingWrap: { alignItems: "center", justifyContent: "center", paddingVertical: 40, gap: 10 },
-  loadingText: { color: c.muted, fontWeight: "600", fontSize: 13 },
+  loadingText: { color: c.muted, fontWeight: "600", fontSize: 14 },
 
   gateWrap: { paddingTop: 8, alignItems: "center" },
   gateCard: {
@@ -683,8 +683,8 @@ const useStyles = createThemedStyles((c) => ({
   gateTitle: { fontSize: 16, fontWeight: "900", color: c.text, letterSpacing: -0.3 },
   gateSub: { fontSize: 12, fontWeight: "500", color: c.muted, textAlign: "center", lineHeight: 17, maxWidth: 240 },
   gateBody: { padding: 18, gap: 12 },
-  gateLink: { textAlign: "center", fontSize: 12.5, fontWeight: "800", color: c.blue },
-  gateBack: { textAlign: "center", fontSize: 12.5, fontWeight: "700", color: c.muted },
+  gateLink: { textAlign: "center", fontSize: 12, fontWeight: "800", color: c.blue },
+  gateBack: { textAlign: "center", fontSize: 12, fontWeight: "700", color: c.muted },
   gateCooldown: {
     textAlign: "center",
     fontSize: 12,
@@ -732,11 +732,11 @@ const useStyles = createThemedStyles((c) => ({
     borderRadius: 14,
     minHeight: 48,
   },
-  primaryBtnText: { color: "#fff", fontSize: 14.5, fontWeight: "800" },
+  primaryBtnText: { color: "#fff", fontSize: 14, fontWeight: "800" },
 
   filesHead: { flexDirection: "row", alignItems: "center", gap: 10 },
   filesTitleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  filesTitle: { fontSize: 17, fontWeight: "900", color: c.text, letterSpacing: -0.3 },
+  filesTitle: { fontSize: 16, fontWeight: "900", color: c.text, letterSpacing: -0.3 },
   filesSub: { marginTop: 3, fontSize: 12, fontWeight: "600", color: c.muted },
   lockBtn: {
     flexDirection: "row",
@@ -749,7 +749,7 @@ const useStyles = createThemedStyles((c) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
   },
-  lockBtnText: { fontSize: 12.5, fontWeight: "800", color: c.text },
+  lockBtnText: { fontSize: 12, fontWeight: "800", color: c.text },
 
   actionRow: { flexDirection: "row", gap: 10 },
   uploadBtn: {
@@ -776,7 +776,7 @@ const useStyles = createThemedStyles((c) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
   },
-  folderBtnText: { color: c.text, fontSize: 13.5, fontWeight: "800" },
+  folderBtnText: { color: c.text, fontSize: 14, fontWeight: "800" },
 
   folderChips: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
   folderChip: {
@@ -807,7 +807,7 @@ const useStyles = createThemedStyles((c) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  fileName: { fontSize: 13.5, fontWeight: "800", color: c.text },
+  fileName: { fontSize: 14, fontWeight: "800", color: c.text },
   fileMeta: { marginTop: 2, fontSize: 11, fontWeight: "600", color: c.muted },
   fileAct: {
     width: 34,
@@ -830,7 +830,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   emptyTitle: { fontSize: 16, fontWeight: "900", color: c.text },
   emptyCopy: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "500",
     color: c.muted,
     textAlign: "center",
@@ -846,7 +846,7 @@ const useStyles = createThemedStyles((c) => ({
     paddingHorizontal: 12,
     paddingBottom: 10,
   },
-  previewName: { flex: 1, color: "#fff", fontSize: 13.5, fontWeight: "800" },
+  previewName: { flex: 1, color: "#fff", fontSize: 14, fontWeight: "800" },
   previewBtn: {
     width: 38,
     height: 38,
@@ -880,7 +880,7 @@ const useStyles = createThemedStyles((c) => ({
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "600",
     color: c.text,
   },

@@ -1306,10 +1306,10 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.border,
     backgroundColor: c.card,
   },
-  readOnlyTitle: { color: c.text, fontSize: 15, fontWeight: "800" as const },
+  readOnlyTitle: { color: c.text, fontSize: 14, fontWeight: "800" as const },
   readOnlyBody: {
     color: c.muted,
-    fontSize: 13,
+    fontSize: 14,
     lineHeight: 19,
     textAlign: "center" as const,
   },
@@ -1319,7 +1319,7 @@ const useStyles = createThemedStyles((c) => ({
     gap: 10,
     padding: 28,
   },
-  loadingCopy: { fontSize: 13, fontWeight: "600" as const, color: c.muted },
+  loadingCopy: { fontSize: 14, fontWeight: "600" as const, color: c.muted },
 
   pressed: { opacity: 0.88, transform: [{ scale: 0.985 }] },
 
@@ -1355,7 +1355,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   heroCoverChipVal: {
     color: "#fff",
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "900" as const,
     letterSpacing: -0.3,
   },
@@ -1393,7 +1393,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   heroName: {
     fontSize: 20,
-    lineHeight: 24,
+    lineHeight: 27,
     fontWeight: "900" as const,
     color: c.text,
     letterSpacing: -0.5,
@@ -1404,7 +1404,7 @@ const useStyles = createThemedStyles((c) => ({
   heroVerified: { marginTop: 3 },
   heroMeta: {
     marginTop: 3,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "600" as const,
     color: c.muted,
   },
@@ -1424,19 +1424,19 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.card2,
   },
   pillText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "800" as const,
     color: c.muted,
   },
   pillMint: { backgroundColor: c.softMint },
   pillMintText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "800" as const,
     color: c.green,
   },
   pillBrand: { backgroundColor: c.blueSoft },
   pillBrandText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "800" as const,
     color: c.blue,
   },
@@ -1450,7 +1450,7 @@ const useStyles = createThemedStyles((c) => ({
     paddingHorizontal: 14,
     paddingBottom: 14,
     paddingTop: 10,
-    fontSize: 13.5,
+    fontSize: 14,
     lineHeight: 20,
     fontWeight: "500" as const,
     color: c.muted,
@@ -1526,17 +1526,17 @@ const useStyles = createThemedStyles((c) => ({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: c.border,
   },
-  followerName: { color: c.text, fontSize: 14.5, fontWeight: "700" as const },
+  followerName: { color: c.text, fontSize: 14, fontWeight: "700" as const },
   followerMeta: { color: c.muted, fontSize: 12, marginTop: 2 },
   sectionEyebrow: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "800" as const,
     color: c.muted3,
     letterSpacing: 0.8,
     marginBottom: 4,
   },
   sectionLabel: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "900" as const,
     color: c.text,
     letterSpacing: -0.3,
@@ -1563,14 +1563,14 @@ const useStyles = createThemedStyles((c) => ({
     justifyContent: "center" as const,
   },
   actionLabel: {
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
     letterSpacing: -0.2,
   },
   actionSub: {
     marginTop: 1,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "600" as const,
     color: c.muted,
   },
@@ -1592,7 +1592,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   addChipText: {
     color: "#fff",
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800" as const,
   },
   productRow: {
@@ -1615,14 +1615,14 @@ const useStyles = createThemedStyles((c) => ({
     overflow: "hidden" as const,
   },
   productTitle: {
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
     letterSpacing: -0.2,
   },
   productPrice: {
     marginTop: 3,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: c.text,
   },
@@ -1668,7 +1668,7 @@ const useStyles = createThemedStyles((c) => ({
     borderRadius: 4,
   },
   enquiryStatus: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "800" as const,
     textTransform: "capitalize" as const,
   },
@@ -1701,7 +1701,7 @@ const useStyles = createThemedStyles((c) => ({
     borderRadius: 12,
   },
   replyBtnText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800" as const,
     color: "#fff",
   },
@@ -1719,7 +1719,7 @@ const useStyles = createThemedStyles((c) => ({
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "500" as const,
     color: c.text,
   },
@@ -1766,7 +1766,7 @@ const useStyles = createThemedStyles((c) => ({
     paddingVertical: 4,
   },
   dockLabel: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: "700" as const,
     color: c.muted,
   },
@@ -1775,7 +1775,7 @@ const useStyles = createThemedStyles((c) => ({
     top: -5,
     right: -11,
     minWidth: 16,
-    height: 16,
+    minHeight: 16,
     borderRadius: 8,
     backgroundColor: c.danger,
     alignItems: "center" as const,
@@ -1829,7 +1829,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   moreRowText: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "700" as const,
     color: c.text,
   },
@@ -1876,7 +1876,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   primaryBtnText: {
     color: "#fff",
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: "800" as const,
   },
 }));

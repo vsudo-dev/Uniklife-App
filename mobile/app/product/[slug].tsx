@@ -620,7 +620,7 @@ const useStyles = createThemedStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
   centered: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 },
   loadingText: { color: c.muted, fontWeight: "600", marginTop: 8 },
-  emptyTitle: { fontSize: 17, fontWeight: "800", color: c.text },
+  emptyTitle: { fontSize: 16, fontWeight: "800", color: c.text },
   primaryBtn: { marginTop: 8, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 12 },
   primaryBtnText: { color: "#fff", fontWeight: "800" },
 
@@ -632,7 +632,7 @@ const useStyles = createThemedStyles((c) => ({
     overflow: "hidden",
   },
   noPhoto: { alignItems: "center", gap: 8 },
-  noPhotoText: { fontSize: 12.5, fontWeight: "700", color: c.muted },
+  noPhotoText: { fontSize: 12, fontWeight: "700", color: c.muted },
   countBadge: {
     position: "absolute",
     bottom: 12,
@@ -686,11 +686,11 @@ const useStyles = createThemedStyles((c) => ({
   title: { fontSize: 20, fontWeight: "900", color: c.text, letterSpacing: -0.4, lineHeight: 26 },
   priceRow: { flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 8 },
   price: { fontSize: 22, fontWeight: "900", color: c.text, letterSpacing: -0.5 },
-  priceMeta: { fontSize: 13, fontWeight: "600", color: c.muted },
+  priceMeta: { fontSize: 14, fontWeight: "600", color: c.muted },
   statRow: { flexDirection: "row", alignItems: "center", gap: 14 },
   statItem: { flexDirection: "row", alignItems: "center", gap: 4 },
-  statStrong: { fontSize: 13, fontWeight: "800", color: c.text },
-  statMuted: { fontSize: 12.5, fontWeight: "600", color: c.muted },
+  statStrong: { fontSize: 14, fontWeight: "800", color: c.text },
+  statMuted: { fontSize: 12, fontWeight: "600", color: c.muted },
   desc: { fontSize: 14, lineHeight: 21, fontWeight: "500", color: c.muted },
 
   ctaCol: { gap: 8 },
@@ -703,7 +703,7 @@ const useStyles = createThemedStyles((c) => ({
     borderRadius: 14,
     minHeight: 48,
   },
-  primaryCtaText: { color: "#fff", fontSize: 14.5, fontWeight: "800" },
+  primaryCtaText: { color: "#fff", fontSize: 14, fontWeight: "800" },
   ctaSplit: { flexDirection: "row", gap: 8 },
   softCta: {
     flex: 1,
@@ -716,7 +716,7 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.card2,
     minHeight: 42,
   },
-  softCtaText: { color: c.text, fontSize: 13, fontWeight: "800" },
+  softCtaText: { color: c.text, fontSize: 14, fontWeight: "800" },
 
   sellerStrip: {
     flexDirection: "row",
@@ -727,8 +727,8 @@ const useStyles = createThemedStyles((c) => ({
     borderTopColor: c.border,
   },
   sellerNameRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-  sellerName: { fontSize: 13.5, fontWeight: "800", color: c.text, flexShrink: 1 },
-  sellerMeta: { marginTop: 2, fontSize: 11.5, fontWeight: "600", color: c.muted },
+  sellerName: { fontSize: 14, fontWeight: "800", color: c.text, flexShrink: 1 },
+  sellerMeta: { marginTop: 2, fontSize: 12, fontWeight: "600", color: c.muted },
 
   panel: {
     marginHorizontal: 14,
@@ -740,7 +740,7 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.border,
   },
   panelHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  panelTitle: { fontSize: 15.5, fontWeight: "800", color: c.text, letterSpacing: -0.2 },
+  panelTitle: { fontSize: 14, fontWeight: "800", color: c.text, letterSpacing: -0.2 },
 
   specList: { marginTop: 10 },
   specRow: {
@@ -751,8 +751,8 @@ const useStyles = createThemedStyles((c) => ({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: c.border,
   },
-  specKey: { fontSize: 13, fontWeight: "600", color: c.muted, flexShrink: 1 },
-  specVal: { fontSize: 13, fontWeight: "800", color: c.text, textAlign: "right", flexShrink: 1 },
+  specKey: { fontSize: 14, fontWeight: "600", color: c.muted, flexShrink: 1 },
+  specVal: { fontSize: 14, fontWeight: "800", color: c.text, textAlign: "right", flexShrink: 1 },
 
   trustPill: {
     flexDirection: "row",
@@ -765,7 +765,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   trustText: { fontSize: 11, fontWeight: "800", color: c.green },
   sellerBig: { marginTop: 12, flexDirection: "row", alignItems: "center", gap: 12 },
-  sellerBigName: { fontSize: 15, fontWeight: "800", color: c.text, flexShrink: 1 },
+  sellerBigName: { fontSize: 14, fontWeight: "800", color: c.text, flexShrink: 1 },
   sellerActions: { marginTop: 14, flexDirection: "row", gap: 8 },
   outlineBtn: {
     flex: 1,
@@ -777,7 +777,7 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.borderStrong,
     backgroundColor: c.bg,
   },
-  outlineBtnText: { fontSize: 13, fontWeight: "800", color: c.text },
+  outlineBtnText: { fontSize: 14, fontWeight: "800", color: c.text },
   filledBtn: {
     flex: 1,
     alignItems: "center",
@@ -785,7 +785,7 @@ const useStyles = createThemedStyles((c) => ({
     paddingVertical: 12,
     borderRadius: 12,
   },
-  filledBtnText: { fontSize: 13, fontWeight: "800", color: "#fff" },
+  filledBtnText: { fontSize: 14, fontWeight: "800", color: "#fff" },
 
   emptyReviews: {
     marginTop: 12,
@@ -795,7 +795,7 @@ const useStyles = createThemedStyles((c) => ({
     paddingHorizontal: 12,
   },
   emptyReviewsText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "500",
     color: c.muted,
     textAlign: "center",
@@ -811,7 +811,7 @@ const useStyles = createThemedStyles((c) => ({
     marginBottom: 10,
   },
   relatedSub: { marginTop: 2, fontSize: 12, fontWeight: "500", color: c.muted },
-  browseAll: { fontSize: 12.5, fontWeight: "800" },
+  browseAll: { fontSize: 12, fontWeight: "800" },
   relatedRow: { gap: 12, paddingHorizontal: 14 },
   relCard: {
     width: 160,
@@ -823,7 +823,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   relHero: { height: 100, backgroundColor: c.softGold },
   relBody: { padding: 11, gap: 3 },
-  relTitle: { fontSize: 13, fontWeight: "800", color: c.text, lineHeight: 17 },
+  relTitle: { fontSize: 14, fontWeight: "800", color: c.text, lineHeight: 19 },
   relPrice: { fontSize: 14, fontWeight: "900", color: c.text },
   relSeller: { fontSize: 11, fontWeight: "600", color: c.muted },
 
@@ -843,7 +843,7 @@ const useStyles = createThemedStyles((c) => ({
     boxShadow: shadow(0, -4, 12, "#0F172A", 0.08),
   },
   stickyPrice: { fontSize: 16, fontWeight: "900", color: c.text },
-  stickyMeta: { marginTop: 2, fontSize: 11.5, fontWeight: "600", color: c.muted },
+  stickyMeta: { marginTop: 2, fontSize: 12, fontWeight: "600", color: c.muted },
   stickyCta: { paddingHorizontal: 22, paddingVertical: 13, borderRadius: 14 },
   stickyCtaText: { color: "#fff", fontWeight: "900", fontSize: 14 },
 }));

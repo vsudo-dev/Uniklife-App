@@ -488,8 +488,8 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  eyebrow: { color: "rgba(255,255,255,0.78)", fontSize: 10.5, fontWeight: "800", letterSpacing: 1.1 },
-  headerTitle: { color: "#fff", fontSize: 15.5, fontWeight: "800", marginTop: 2 },
+  eyebrow: { color: "rgba(255,255,255,0.78)", fontSize: 11, fontWeight: "800", letterSpacing: 1.1 },
+  headerTitle: { color: "#fff", fontSize: 14, fontWeight: "800", marginTop: 2 },
   headerSub: { color: "rgba(255,255,255,0.72)", fontSize: 12, fontWeight: "600", marginTop: 3 },
   closeBtn: {
     width: 36,
@@ -512,7 +512,7 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: "#fff",
     height: 4,
     boxShadow: shadow(0, 0, 6, "#fff", 0.45), },
-  phaseLabel: { fontSize: 10.5, fontWeight: "600", color: "rgba(255,255,255,0.5)" },
+  phaseLabel: { fontSize: 11, fontWeight: "600", color: "rgba(255,255,255,0.5)" },
   phaseLabelActive: { color: "#fff", fontWeight: "800" },
   phaseLabelDone: { color: "rgba(255,255,255,0.82)", fontWeight: "700" },
   progressMeta: {
@@ -521,7 +521,7 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center",
     marginTop: 12,
   },
-  stepLabel: { color: "rgba(255,255,255,0.8)", fontSize: 11.5, fontWeight: "700" },
+  stepLabel: { color: "rgba(255,255,255,0.8)", fontSize: 12, fontWeight: "700" },
   pctLabel: { color: "#fff", fontSize: 12, fontWeight: "800" },
   progressTrack: {
     height: 4,
@@ -534,7 +534,7 @@ const useStyles = createThemedStyles((colors) => ({
   loadingBox: { paddingVertical: 48, alignItems: "center" },
   body: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 8 },
   title: { fontSize: 20, fontWeight: "800", color: colors.text, letterSpacing: -0.3 },
-  sub: { fontSize: 13, color: colors.muted, marginTop: 4, marginBottom: 16, lineHeight: 19 },
+  sub: { fontSize: 14, color: colors.muted, marginTop: 4, marginBottom: 16, lineHeight: 19 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     flexDirection: "row",
@@ -550,7 +550,7 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.blue,
     borderColor: colors.blue,
     boxShadow: shadow(0, 3, 8, colors.blue, 0.28), },
-  chipText: { fontSize: 13, fontWeight: "600", color: colors.text },
+  chipText: { fontSize: 14, fontWeight: "600", color: colors.text },
   chipTextOn: { color: "#fff", fontWeight: "700" },
   footer: {
     flexDirection: "row",
@@ -564,7 +564,7 @@ const useStyles = createThemedStyles((colors) => ({
   backBtn: { flexDirection: "row", alignItems: "center", paddingVertical: 4, paddingHorizontal: 2 },
   backText: { fontSize: 14, fontWeight: "700", color: colors.text },
   skipStepBtn: { paddingVertical: 4, paddingHorizontal: 2 },
-  skipStepText: { fontSize: 13, fontWeight: "700", color: colors.muted },
+  skipStepText: { fontSize: 14, fontWeight: "700", color: colors.muted },
   nextBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -577,5 +577,5 @@ const useStyles = createThemedStyles((colors) => ({
     minWidth: 150,
     boxShadow: shadow(0, 4, 10, colors.blue, 0.35), },
   nextBtnOff: { opacity: 0.45, boxShadow: "none",},
-  nextText: { color: "#fff", fontSize: 15, fontWeight: "800" },
+  nextText: { color: "#fff", fontSize: 14, fontWeight: "800" },
 }));

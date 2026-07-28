@@ -11,6 +11,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { sheet } from "@/lib/sheet";
 import { Touchable } from "@/components/ui/press";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -438,7 +439,7 @@ export function MediaEditor({ visible, uri, onClose, onDone }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet({
   root: { flex: 1, backgroundColor: "#070B14" },
   header: {
     flexDirection: "row",
@@ -458,7 +459,7 @@ const styles = StyleSheet.create({
   headerTitle: { color: "#F8FAFC", fontSize: 16, fontWeight: "800" },
   doneBtn: {
     minWidth: 72,
-    height: 36,
+    minHeight: 36,
     borderRadius: 999,
     backgroundColor: "#2563EB",
     alignItems: "center",
@@ -528,7 +529,7 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.08)",
   },
   chipOn: { backgroundColor: "#fff", borderColor: "#fff" },
-  chipText: { color: "#CBD5E1", fontWeight: "800", fontSize: 13 },
+  chipText: { color: "#CBD5E1", fontWeight: "800", fontSize: 14 },
   chipTextOn: { color: "#0F172A" },
   zoomBlock: { alignItems: "center", gap: 14, paddingTop: 4 },
   hint: { color: "#94A3B8", fontSize: 12, fontWeight: "600" },

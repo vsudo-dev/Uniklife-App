@@ -1109,9 +1109,9 @@ const useStyles = createThemedStyles((colors) => ({
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: 12,
-    height: 48,
+    minHeight: 48,
   },
-  search: { flex: 1, color: colors.text, fontSize: 15 },
+  search: { flex: 1, color: colors.text, fontSize: 14 },
   filters: { paddingHorizontal: 14, gap: 8, paddingVertical: 12 },
   chip: {
     paddingHorizontal: 12,
@@ -1144,7 +1144,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: colors.border,
   },
   sortChipOn: { backgroundColor: colors.softBlue, borderColor: colors.blue },
-  sortText: { fontSize: 11.5, fontWeight: "800", color: colors.muted },
+  sortText: { fontSize: 12, fontWeight: "800", color: colors.muted },
   catRow: { paddingHorizontal: 14, gap: 7, paddingBottom: 10 },
   catChip: {
     flexDirection: "row",
@@ -1157,7 +1157,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  catChipText: { fontSize: 11.5, fontWeight: "700", color: colors.text },
+  catChipText: { fontSize: 12, fontWeight: "700", color: colors.text },
   count: {
     paddingHorizontal: 16,
     color: colors.muted,
@@ -1185,7 +1185,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: colors.border,
     backgroundColor: colors.bg,
   },
-  actOutlineText: { fontSize: 13, fontWeight: "800", color: colors.text },
+  actOutlineText: { fontSize: 14, fontWeight: "800", color: colors.text },
   actPrimary: {
     flex: 1,
     alignItems: "center",
@@ -1193,7 +1193,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 10,
     borderRadius: 12,
   },
-  actPrimaryText: { fontSize: 13, fontWeight: "800", color: onColor(colors.blue) },
+  actPrimaryText: { fontSize: 14, fontWeight: "800", color: onColor(colors.blue) },
   actIcon: {
     width: 42,
     height: 42,
@@ -1215,19 +1215,19 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 4,
     borderRadius: 999,
   },
-  ownBadgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },
+  ownBadgeText: { color: "#fff", fontSize: 11, fontWeight: "800" },
   cardCover: { height: 88, width: "100%", backgroundColor: colors.softBlue },
   cardCoverFallback: { backgroundColor: colors.softBlue },
   cardBody: { padding: 12, gap: 8 },
   cardTop: { flexDirection: "row", gap: 10, alignItems: "center" },
   nameLine: { flexDirection: "row" as const, alignItems: "center" as const, gap: 4 },
   nameShrink: { flexShrink: 1 },
-  cardName: { color: colors.text, fontWeight: "800", fontSize: 15 },
+  cardName: { color: colors.text, fontWeight: "800", fontSize: 14 },
   cardMeta: { color: colors.muted, fontSize: 12, marginTop: 2, fontWeight: "600" },
   cardStats: { flexDirection: "row", alignItems: "center", marginTop: 3, flexWrap: "wrap" },
   rating: { color: "#D97706", fontWeight: "800", fontSize: 12 },
-  updated: { color: colors.blue, fontSize: 10, fontWeight: "700", marginTop: 3 },
-  blurb: { color: colors.muted, fontSize: 13, lineHeight: 18 },
+  updated: { color: colors.blue, fontSize: 11, fontWeight: "700", marginTop: 3 },
+  blurb: { color: colors.muted, fontSize: 14, lineHeight: 18 },
   badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   miniBadge: {
     backgroundColor: colors.softMint,
@@ -1235,7 +1235,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 4,
     borderRadius: 999,
   },
-  miniBadgeText: { color: colors.green, fontSize: 10, fontWeight: "800" },
+  miniBadgeText: { color: colors.green, fontSize: 11, fontWeight: "800" },
   empty: {
     margin: 14,
     padding: 24,
@@ -1245,8 +1245,8 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: colors.border,
     alignItems: "center",
   },
-  emptyTitle: { color: colors.text, fontWeight: "800", fontSize: 15 },
-  emptyCopy: { color: colors.muted, textAlign: "center", marginTop: 6, lineHeight: 18, fontSize: 13 },
+  emptyTitle: { color: colors.text, fontWeight: "800", fontSize: 14 },
+  emptyCopy: { color: colors.muted, textAlign: "center", marginTop: 6, lineHeight: 18, fontSize: 14 },
   emptyBtn: {
     marginTop: 14,
     backgroundColor: colors.blue,
@@ -1254,7 +1254,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 10,
     borderRadius: 999,
   },
-  emptyBtnText: { color: onColor(colors.blue), fontWeight: "800", fontSize: 13 },
+  emptyBtnText: { color: onColor(colors.blue), fontWeight: "800", fontSize: 14 },
 
   /* ── Map ── */
   mapWrap: { flex: 1 },
@@ -1270,7 +1270,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: 12,
-    height: 46,
+    minHeight: 46,
   },
   industryRow: { paddingHorizontal: 14, gap: 8, paddingVertical: 10 },
   mapChip: {
@@ -1297,7 +1297,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   modeBtn: { paddingHorizontal: 14, paddingVertical: 7 },
   modeBtnOn: { backgroundColor: colors.text },
-  modeText: { fontSize: 11.5, fontWeight: "800", color: colors.muted, textTransform: "capitalize" },
+  modeText: { fontSize: 12, fontWeight: "800", color: colors.muted, textTransform: "capitalize" },
   modeTextOn: { color: colors.bg },
   nearMeBtn: {
     flexDirection: "row",
@@ -1312,7 +1312,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 7,
     boxShadow: shadow(0, 2, 8, "#000", 0.12),
   },
-  nearMeText: { fontSize: 11.5, fontWeight: "800", color: colors.text },
+  nearMeText: { fontSize: 12, fontWeight: "800", color: colors.text },
   pinCount: {
     position: "absolute",
     bottom: 6,
@@ -1340,9 +1340,9 @@ const useStyles = createThemedStyles((colors) => ({
   selTop: { flexDirection: "row", gap: 12, alignItems: "center" },
   selPills: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 2 },
   kindPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
-  kindPillText: { fontSize: 10.5, fontWeight: "800" },
+  kindPillText: { fontSize: 11, fontWeight: "800" },
   selMetaRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 3, flexWrap: "wrap" },
-  openText: { fontSize: 11.5, fontWeight: "700", color: colors.muted },
+  openText: { fontSize: 12, fontWeight: "700", color: colors.muted },
   selActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   selSoft: {
     flexDirection: "row",
@@ -1354,7 +1354,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 12,
     backgroundColor: colors.softBlue,
   },
-  selSoftText: { fontSize: 12.5, fontWeight: "800", color: colors.blue },
+  selSoftText: { fontSize: 12, fontWeight: "800", color: colors.blue },
   selPrimary: {
     flexDirection: "row",
     alignItems: "center",
@@ -1364,7 +1364,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: 14,
     borderRadius: 12,
   },
-  selPrimaryText: { fontSize: 12.5, fontWeight: "800", color: onColor(colors.blue) },
+  selPrimaryText: { fontSize: 12, fontWeight: "800", color: onColor(colors.blue) },
   selGhost: {
     flexDirection: "row",
     alignItems: "center",
@@ -1373,7 +1373,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 9,
     paddingHorizontal: 8,
   },
-  selGhostText: { fontSize: 12.5, fontWeight: "800", color: colors.text },
+  selGhostText: { fontSize: 12, fontWeight: "800", color: colors.text },
 
   nearStrip: { position: "absolute", left: 0, right: 0, bottom: 14, maxHeight: 64 },
   nearCard: {
@@ -1398,8 +1398,8 @@ const useStyles = createThemedStyles((colors) => ({
     overflow: "hidden",
   },
   nearLogo: { width: "100%", height: "100%" },
-  nearName: { color: colors.text, fontWeight: "800", fontSize: 12.5 },
-  nearMeta: { color: colors.muted, fontSize: 10.5, marginTop: 1, fontWeight: "600" },
+  nearName: { color: colors.text, fontWeight: "800", fontSize: 12 },
+  nearMeta: { color: colors.muted, fontSize: 11, marginTop: 1, fontWeight: "600" },
 
   /* ── For You ── */
   signalsCard: {
@@ -1412,7 +1412,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   signalsHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   signalsTitle: { flexDirection: "row", alignItems: "center", gap: 7 },
-  signalsTitleText: { color: colors.text, fontWeight: "800", fontSize: 13.5 },
+  signalsTitleText: { color: colors.text, fontWeight: "800", fontSize: 14 },
   improveBtn: {
     backgroundColor: colors.softBlue,
     paddingHorizontal: 12,
@@ -1429,7 +1429,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 6,
     borderRadius: 999,
   },
-  signalChipText: { color: colors.text, fontWeight: "700", fontSize: 11.5 },
+  signalChipText: { color: colors.text, fontWeight: "700", fontSize: 12 },
 
   catTabs: { gap: 8, paddingVertical: 14 },
   catTab: {
@@ -1441,7 +1441,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: colors.border,
   },
   catTabOn: { backgroundColor: colors.text, borderColor: colors.text },
-  catTabText: { color: colors.muted, fontWeight: "800", fontSize: 13 },
+  catTabText: { color: colors.muted, fontWeight: "800", fontSize: 14 },
   catTabTextOn: { color: colors.bg },
 
   recCard: {
@@ -1462,19 +1462,19 @@ const useStyles = createThemedStyles((colors) => ({
   },
   recBadges: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
   recBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
-  recBadgeText: { fontSize: 10.5, fontWeight: "800" },
+  recBadgeText: { fontSize: 11, fontWeight: "800" },
   matchBadge: {
     backgroundColor: colors.softMint,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
   },
-  matchText: { fontSize: 10.5, fontWeight: "800", color: "#16A34A" },
-  recTitle: { color: colors.text, fontWeight: "800", fontSize: 14.5, marginTop: 5, lineHeight: 19 },
+  matchText: { fontSize: 11, fontWeight: "800", color: "#16A34A" },
+  recTitle: { color: colors.text, fontWeight: "800", fontSize: 14, marginTop: 5, lineHeight: 19 },
   recSub: { color: colors.muted, fontSize: 12, marginTop: 2 },
   recClose: { padding: 2 },
   whyBtn: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 12 },
-  whyText: { color: colors.muted, fontSize: 11.5, fontWeight: "700" },
+  whyText: { color: colors.muted, fontSize: 12, fontWeight: "700" },
   reasons: { marginTop: 8, backgroundColor: colors.bg, borderRadius: 12, padding: 12, gap: 8 },
   reasonRow: { flexDirection: "row", gap: 8, alignItems: "flex-start" },
   reasonDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.ai, marginTop: 6 },
@@ -1488,7 +1488,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 9,
     borderRadius: 999,
   },
-  recActionText: { color: onColor(colors.blue), fontWeight: "800", fontSize: 13 },
+  recActionText: { color: onColor(colors.blue), fontWeight: "800", fontSize: 14 },
   thumb: {
     width: 34,
     height: 34,
@@ -1508,5 +1508,5 @@ const useStyles = createThemedStyles((colors) => ({
     padding: 12,
     marginTop: 4,
   },
-  foryouFootText: { flex: 1, color: colors.muted, fontSize: 11.5, lineHeight: 16 },
+  foryouFootText: { flex: 1, color: colors.muted, fontSize: 12, lineHeight: 16 },
 }));

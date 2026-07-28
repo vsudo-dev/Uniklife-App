@@ -282,13 +282,13 @@ const useStyles = createThemedStyles((colors) => ({
   itemTitle: { color: colors.text, fontWeight: "700", fontSize: 16, flex: 1 },
   itemCopy: {
     color: colors.muted,
-    fontSize: 13,
+    fontSize: 14,
     position: "absolute",
     left: 16,
     right: 45,
     bottom: 13,
   },
   empty: { alignItems: "center", padding: 35 },
-  emptyTitle: { color: colors.text, fontWeight: "800", fontSize: 17, textAlign: "center" },
+  emptyTitle: { color: colors.text, fontWeight: "800", fontSize: 16, textAlign: "center" },
   emptyCopy: { color: colors.muted, textAlign: "center", lineHeight: 20, marginTop: 8 },
 }));
