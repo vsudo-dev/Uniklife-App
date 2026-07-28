@@ -113,6 +113,8 @@ export function closesLabel(closesAt: unknown): string {
 /** Create RFQ row + return id (web persist post to cloud). */
 export async function createRfqRow(input: {
   buyerId: string;
+  /** The business raising it. Requirements are posted from a business workspace. */
+  businessId?: string | null;
   title: string;
   category?: string;
   city?: string;
@@ -125,6 +127,9 @@ export async function createRfqRow(input: {
     .from("rfqs")
     .insert({
       buyer_id: input.buyerId,
+      // buyer_id is the person who tapped the button; a supplier reading the RFQ needs
+      // to know which business they would be quoting.
+      business_id: input.businessId || null,
       title: input.title.trim() || "New requirement",
       category: input.category?.trim() || "General",
       city: input.city?.trim() || null,
@@ -216,14 +221,15 @@ export async function createCatalogueProduct(input: {
   unit?: string;
   moq?: string;
   city?: string;
+  /** Which business's catalogue. Falls back to the user's first when absent. */
+  businessId?: string | null;
 }): Promise<{ productId?: string; error?: string }> {
   if (!supabase) return { error: "Marketplace offline" };
-  const { data: biz } = await supabase
-    .from("businesses")
-    .select("id")
-    .eq("owner_id", input.userId)
-    .limit(1)
-    .maybeSingle();
+  // Honour the business chosen in the composer. Picking the first one owned by the
+  // user silently put the product in the wrong catalogue for anyone running two.
+  let bizQuery = supabase.from("businesses").select("id").eq("owner_id", input.userId);
+  if (input.businessId) bizQuery = bizQuery.eq("id", input.businessId);
+  const { data: biz } = await bizQuery.limit(1).maybeSingle();
   if (!biz?.id) {
     return {
       error: "Add a business profile first to list products in the marketplace",

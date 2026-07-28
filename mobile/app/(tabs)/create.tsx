@@ -72,6 +72,7 @@ import { recomposePost } from "@/lib/ai-recompose";
 import { uploadFileViaGateway } from "@/lib/storage-upload";
 import { haptic } from "@/lib/haptics";
 import { storage } from "@/lib/storage";
+import { createEventRow } from "@/lib/events";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastError, toastInfo, toastWarn } from "@/lib/feedback";
@@ -88,7 +89,16 @@ const QUICK_TYPES: CreateKind[] = ["update", "poll", "question", "achievement"];
 /** Opened for one of these, the screen shows that form and nothing else. */
 const FOCUSED_KINDS = new Set<CreateKind>(["requirement", "product", "community", "event"]);
 
-const VALID_KINDS = new Set<string>(QUICK_TYPES);
+/**
+ * Every kind this screen can be OPENED for — which is not the same as the chips.
+ *
+ * Deriving this from QUICK_TYPES was a bug: trimming the chip row to real post types
+ * also made ?kind=product, ?kind=event and ?kind=community unparseable, so those links
+ * silently fell back to "update" and the marketplace's "List a product" button quietly
+ * produced a status box. The chips are a menu; this is the routing contract, and the two
+ * change for different reasons.
+ */
+const VALID_KINDS = new Set<string>(CREATE_TYPES.map((t) => t.id));
 
 /** Auto-saved draft (text + structured fields; media isn't persisted — local
  *  file URIs go stale). Restored on open so a closed composer never loses work. */
@@ -588,7 +598,30 @@ export default function Create() {
       if (kind === "achievement" && achievementLabel.trim()) {
         body = achievementLabel.trim() + (body ? `\n\n${body}` : "");
       }
+      /*
+       * Events become real events.
+       *
+       * This used to build a string and post it to the feed, and nothing else — the
+       * event never reached the events table, so it did not appear on the events page
+       * and could not be RSVP'd to. The row is created first; the feed post below is
+       * the announcement, not the record.
+       */
       if (kind === "event") {
+        const ev = await createEventRow({
+          hostId: user.id,
+          title: title.trim(),
+          about: text.trim(),
+          category: category.trim(),
+          mode: mode === "Online" ? "Online" : "In-person",
+          date: date.trim(),
+          time: time.trim(),
+          venue: venue.trim(),
+          city: city.trim(),
+          price: price.trim(),
+        });
+        if (ev.error || !ev.eventId) {
+          throw new Error(ev.error || "Could not create the event");
+        }
         body = [
           title.trim(),
           [date, time].filter(Boolean).join(" "),
@@ -605,6 +638,7 @@ export default function Create() {
       if (kind === "product") {
         const cat = await createCatalogueProduct({
           userId: user.id,
+          businessId: postAsBusinessId,
           title: title.trim(),
           price: price.trim(),
           unit: unit.trim() || undefined,
@@ -635,6 +669,7 @@ export default function Create() {
         const rfqTitle = body || "New requirement";
         const created = await createRfqRow({
           buyerId: user.id,
+          businessId: postAsBusinessId,
           title: rfqTitle,
           category: category.trim() || "General",
           city: city.trim() || undefined,

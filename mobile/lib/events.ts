@@ -605,3 +605,72 @@ export async function fetchEventsForCommunity(
   if (error || !data) return [];
   return (data as Row[]).map(mapEventRow).filter((e) => e.adminStatus !== "suspended");
 }
+
+/**
+ * Creates an event.
+ *
+ * The app had no way to do this. "Host an event" built a multi-line string and posted it
+ * to the feed, so the event never reached the events table — it did not appear on the
+ * events page, could not be RSVP'd to, and vanished down the feed like any other post.
+ * The web has had createEventRemote all along; this is its counterpart.
+ */
+export async function createEventRow(input: {
+  hostId: string;
+  title: string;
+  about?: string;
+  category?: string;
+  mode?: EventMode;
+  /** yyyy-mm-dd from the date field. */
+  date?: string;
+  /** HH:mm from the time field. */
+  time?: string;
+  venue?: string;
+  city?: string;
+  price?: string;
+  communityId?: string | null;
+  coverUrl?: string | null;
+}): Promise<{ eventId?: string; slug?: string; error?: string }> {
+  if (!supabase) return { error: "Events are offline right now" };
+
+  const title = input.title.trim();
+  if (!title) return { error: "Give the event a name" };
+
+  // A date with no time means the whole day; treat it as a 10am start rather than
+  // midnight, which reads as "yesterday" in most timezones.
+  const startsAt = (() => {
+    if (!input.date) return null;
+    const t = input.time?.trim() || "10:00";
+    const d = new Date(`${input.date}T${t}`);
+    return Number.isFinite(d.getTime()) ? d.toISOString() : null;
+  })();
+  if (!startsAt) return { error: "Pick a date for the event" };
+
+  const slug = `${title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 48) || "event"}-${Math.random().toString(36).slice(2, 7)}`;
+
+  const { data, error } = await supabase
+    .from("events")
+    .insert({
+      host_id: input.hostId,
+      title,
+      slug,
+      description: input.about?.trim() || null,
+      category: input.category?.trim() || null,
+      mode: input.mode ?? "In-person",
+      starts_at: startsAt,
+      venue: input.venue?.trim() || null,
+      city: input.city?.trim() || null,
+      price: input.price?.trim() || null,
+      community_id: input.communityId || null,
+      cover_url: input.coverUrl || null,
+      admin_status: "active",
+    })
+    .select("id, slug")
+    .single();
+
+  if (error || !data?.id) return { error: error?.message || "Could not create the event" };
+  return { eventId: String(data.id), slug: String(data.slug || slug) };
+}
