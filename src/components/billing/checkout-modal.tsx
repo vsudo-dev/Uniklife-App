@@ -1,9 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, CheckCircle2, Landmark, ShieldCheck, Smartphone, Tag, Wallet, X } from "lucide-react";
+import {
+  Check,
+  CheckCircle2,
+  CreditCard,
+  Landmark,
+  Smartphone,
+  Tag,
+  Wallet,
+  X,
+} from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { btn } from "@/components/ui/button";
+import { AcceptedMethods } from "@/components/billing/payment-marks";
 import {
   completeCheckout,
   dbPlanToUi,
@@ -28,11 +38,18 @@ import {
 } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 
+/**
+ * Payment methods, each with its own colour.
+ *
+ * They were four identical grey glyphs, which reads as a disabled row rather than
+ * a choice. Colour distinguishes them faster than the label does, and matches how
+ * every Indian checkout presents these.
+ */
 const METHODS = [
-  { key: "upi", label: "UPI", icon: Smartphone },
-  { key: "card", label: "Card", icon: ShieldCheck },
-  { key: "netbanking", label: "Net Banking", icon: Landmark },
-  { key: "wallet", label: "Wallets", icon: Wallet },
+  { key: "upi", label: "UPI", icon: Smartphone, tint: "text-[#097A3D]", ring: "border-[#097A3D]/40 bg-[#097A3D]/5" },
+  { key: "card", label: "Card", icon: CreditCard, tint: "text-[#1A1F71]", ring: "border-[#1A1F71]/40 bg-[#1A1F71]/5" },
+  { key: "netbanking", label: "Net Banking", icon: Landmark, tint: "text-[#AE282E]", ring: "border-[#AE282E]/40 bg-[#AE282E]/5" },
+  { key: "wallet", label: "Wallets", icon: Wallet, tint: "text-[#F47216]", ring: "border-[#F47216]/40 bg-[#F47216]/5" },
 ] as const;
 
 export function CheckoutModal({
@@ -278,10 +295,12 @@ export function CheckoutModal({
                     onClick={() => setMethod(i)}
                     className={cn(
                       "flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-[12px] font-semibold transition",
-                      method === i ? "border-brand bg-brand/5 text-brand" : "border-line hover:bg-card-2",
+                      method === i
+                        ? cn(m.ring, m.tint)
+                        : "border-line text-ink-2 hover:bg-card-2",
                     )}
                   >
-                    <Icon className="size-4" /> {m.label}
+                    <Icon className={cn("size-4", m.tint)} /> {m.label}
                   </button>
                 );
               })}
@@ -361,6 +380,9 @@ export function CheckoutModal({
           >
             {paying ? "Processing…" : `Pay ₹${total.toLocaleString("en-IN")}`}
           </button>
+          {/* Reassurance, below the action — the real method is chosen in
+              Razorpay's own sheet, so this must not look like a control. */}
+          <AcceptedMethods />
           <p className="text-center text-[10px] text-ink-3">
             Secure checkout · GST invoice · Cancel anytime from Billing
           </p>
