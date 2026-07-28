@@ -76,16 +76,17 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastError, toastInfo, toastWarn } from "@/lib/feedback";
 
-const QUICK_TYPES: CreateKind[] = [
-  "update",
-  "poll",
-  "requirement",
-  "event",
-  "product",
-  "question",
-  "achievement",
-  "community",
-];
+/**
+ * What the post composer offers on its own.
+ *
+ * Requirement, Product, Community and Event are reached from where they belong — the
+ * marketplace, the communities tab, the events tab — and open this screen focused on
+ * just that one thing. Listing them here as chips would put two doors on the same room.
+ */
+const QUICK_TYPES: CreateKind[] = ["update", "poll", "question", "achievement"];
+
+/** Opened for one of these, the screen shows that form and nothing else. */
+const FOCUSED_KINDS = new Set<CreateKind>(["requirement", "product", "community", "event"]);
 
 const VALID_KINDS = new Set<string>(QUICK_TYPES);
 
@@ -167,6 +168,16 @@ export default function Create() {
   const { session, me } = useSession();
   const userId = session?.user?.id ?? null;
   const params = useLocalSearchParams<{ kind?: string; media?: string }>();
+  /**
+   * Arrived here FOR a requirement, product, community or event.
+   *
+   * Read from the route rather than from state so it survives the screen's own kind
+   * changes: the chips are hidden, so nothing can move you off the thing you came for.
+   */
+  const focusedKind = (() => {
+    const k = parseKind(params.kind);
+    return k && FOCUSED_KINDS.has(k) ? k : null;
+  })();
   const displayName =
     (session?.user?.user_metadata?.name as string | undefined) ||
     session?.user?.email?.split("@")[0] ||
@@ -287,6 +298,23 @@ export default function Create() {
   ]);
 
   const meta = typeMeta(kind);
+
+  /**
+   * Requirements and products are posted from a business workspace.
+   *
+   * Enforced here rather than discovered at save time: without it someone could raise a
+   * requirement as themselves, which is a request no supplier can evaluate.
+   */
+  const needsBusiness = kind === "requirement" || kind === "product";
+  const hasBusiness = postableBusinesses.length > 0;
+
+  useEffect(() => {
+    // Pick the first business automatically so the common case — one business — needs
+    // no decision at all.
+    if (needsBusiness && !postAsBusinessId && postableBusinesses[0]) {
+      setPostAsBusinessId(postableBusinesses[0].id);
+    }
+  }, [needsBusiness, postAsBusinessId, postableBusinesses]);
   const supportsMedia =
     kind === "update" ||
     kind === "question" ||
@@ -302,10 +330,10 @@ export default function Create() {
 
   const canPublish = useMemo(() => {
     if (kind === "poll") return !!(text.trim() && filledOpts.length >= 2);
-    if (kind === "requirement") return !!text.trim();
+    if (kind === "requirement") return !!text.trim() && !!postAsBusinessId;
     if (kind === "achievement") return !!(achievementLabel.trim() || text.trim());
     if (kind === "event") return !!(title.trim() && date.trim());
-    if (kind === "product") return !!(title.trim() && price.trim());
+    if (kind === "product") return !!(title.trim() && price.trim()) && !!postAsBusinessId;
     return !!(text.trim() || media.length);
   }, [kind, text, filledOpts, achievementLabel, title, date, price, media.length]);
 
@@ -1004,6 +1032,29 @@ export default function Create() {
               </Touchable>
             </View>
 
+            {/* No business yet, and this kind needs one. A disabled Post button with
+                no explanation is the worst version of this — say what is missing and
+                give a way to fix it. */}
+            {needsBusiness && !hasBusiness ? (
+              <View style={styles.needBizCard}>
+                <Ionicons name="business-outline" size={22} color={colors.muted} />
+                <Text style={styles.needBizTitle}>A business workspace is needed</Text>
+                <Text style={styles.needBizCopy}>
+                  {kind === "product"
+                    ? "Products live in a business catalogue."
+                    : "Requirements are raised by a business, so suppliers know who they are quoting."}
+                </Text>
+                <Touchable
+                  onPress={() => router.push("/business/new" as never)}
+                  style={styles.needBizBtn}
+                  scaleTo={0.96}
+                  haptics="medium"
+                >
+                  <Text style={styles.needBizBtnText}>Create your business</Text>
+                </Touchable>
+              </View>
+            ) : null}
+
             {/* Post as — only when there is a real choice to make. */}
             {postableBusinesses.length > 0 ? (
               <View style={styles.postAsRow}>
@@ -1013,6 +1064,9 @@ export default function Create() {
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.postAsChips}
                 >
+                  {/* Not offered for a requirement or a product — those are posted by
+                      a business, so a "You" chip would be a choice that cannot be made. */}
+                  {needsBusiness ? null : (
                   <Touchable
                     onPress={() => setPostAsBusinessId(null)}
                     style={[styles.postAsChip, !postAsBusinessId && styles.postAsChipOn]}
@@ -1030,6 +1084,7 @@ export default function Create() {
                       You
                     </Text>
                   </Touchable>
+                  )}
                   {postableBusinesses.map((b) => (
                     <Touchable
                       key={b.id}
@@ -1093,7 +1148,9 @@ export default function Create() {
                 </Animated.View>
               ) : null}
 
-              {/* Type chips — Reddit-style horizontal */}
+              {/* Type chips — hidden when the screen was opened for one specific
+                  thing, so a requirement stays a requirement. */}
+              {focusedKind ? null : (
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -1133,6 +1190,7 @@ export default function Create() {
                   );
                 })}
               </ScrollView>
+              )}
 
               {/* Headlines for structured types */}
               {kind === "achievement" && (
@@ -1704,6 +1762,27 @@ const useStyles = createThemedStyles((c) => ({
   expiryChipText: { fontSize: 14, fontWeight: "700" as const, color: c.muted },
   expiryChipTextOn: { color: c.blue },
   expiryHint: { fontSize: 12, color: c.muted3 },
+  needBizCard: {
+    alignItems: "center",
+    gap: 6,
+    padding: 16,
+    marginBottom: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: c.border,
+    backgroundColor: c.surface,
+  },
+  needBizTitle: { fontSize: 15, fontWeight: "800" as const, color: c.text },
+  needBizCopy: { fontSize: 13, lineHeight: 19, color: c.muted, textAlign: "center" },
+  needBizBtn: {
+    marginTop: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: c.blue,
+  },
+  needBizBtnText: { color: "#fff", fontSize: 14, fontWeight: "800" },
+
   postAsRow: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
