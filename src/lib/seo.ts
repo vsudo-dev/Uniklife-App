@@ -33,6 +33,8 @@ export type SeoSettings = {
   robotsDisallow: string;
   /** Sitemap toggles */
   sitemapBusinesses: boolean;
+  /** Member profile pages. After a large import these outnumber everything else. */
+  sitemapProfiles: boolean;
   sitemapProducts: boolean;
   sitemapPosts: boolean;
   sitemapCommunities: boolean;
@@ -85,6 +87,7 @@ export function defaultSeoSettings(): SeoSettings {
     allowAiCrawlers: true,
     robotsDisallow: "/admin\n/messages\n/settings\n/notifications\n/workspace\n/analytics\n/login\n/signup\n/otp\n/forgot",
     sitemapBusinesses: true,
+    sitemapProfiles: true,
     sitemapProducts: true,
     sitemapPosts: true,
     sitemapCommunities: true,
@@ -164,6 +167,7 @@ export function mergeSeoSettings(raw: unknown): SeoSettings {
     allowAiCrawlers: bool("allowAiCrawlers", base.allowAiCrawlers),
     robotsDisallow: str("robotsDisallow", base.robotsDisallow),
     sitemapBusinesses: bool("sitemapBusinesses", base.sitemapBusinesses),
+    sitemapProfiles: bool("sitemapProfiles", base.sitemapProfiles),
     sitemapProducts: bool("sitemapProducts", base.sitemapProducts),
     sitemapPosts: bool("sitemapPosts", base.sitemapPosts),
     sitemapCommunities: bool("sitemapCommunities", base.sitemapCommunities),
