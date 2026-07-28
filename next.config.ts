@@ -1,8 +1,22 @@
 import type { NextConfig } from "next";
 
-/* Supabase project origin — used for connect-src (REST + Realtime websocket). */
-const SUPABASE_ORIGIN = "https://tbajavepfxxgncnfunvz.supabase.co";
-const SUPABASE_WS = "wss://tbajavepfxxgncnfunvz.supabase.co";
+/* Supabase origins — used for connect-src (REST + Realtime websocket).
+ *
+ * Both the branded host and the project host are allowed, because they are the same
+ * backend reached two ways and either can be in play: NEXT_PUBLIC_SUPABASE_URL selects
+ * which one the client calls, and rolling back to the other must not require a CSP edit
+ * to avoid breaking every request. Pinning this to a literal is how it silently drifts
+ * out of step with the env — the CSP is report-only today, so the drift would show up as
+ * console noise now and as a dead site the day it is promoted to enforcing. */
+const SUPABASE_HOSTS = Array.from(
+  new Set(
+    [process.env.NEXT_PUBLIC_SUPABASE_URL, "https://api.unikbiz.com", "https://tbajavepfxxgncnfunvz.supabase.co"]
+      .filter((u): u is string => typeof u === "string" && u.startsWith("https://"))
+      .map((u) => u.replace(/\/$/, "")),
+  ),
+);
+const SUPABASE_ORIGIN = SUPABASE_HOSTS.join(" ");
+const SUPABASE_WS = SUPABASE_HOSTS.map((u) => u.replace("https://", "wss://")).join(" ");
 
 /* ---------------------------------------------------------------------------
    Content-Security-Policy — shipped as *Report-Only* on purpose.
