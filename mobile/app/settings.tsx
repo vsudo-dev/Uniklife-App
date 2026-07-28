@@ -58,6 +58,10 @@ import {
   getPlan,
   normalizePlanId,
   priceFor,
+  cyclesFor,
+  fetchPlanCatalog,
+  PLANS,
+  type Plan,
   type BillingCycle,
   type PlanId,
 } from "@/lib/plans";
@@ -876,7 +880,16 @@ function BillingPanel() {
   const s = useStyles();
   const [loading, setLoading] = useState(true);
   const [planId, setPlanId] = useState<PlanId>("free");
-  const [cycle, setCycle] = useState<BillingCycle>("monthly");
+  /**
+   * Opens on yearly, not monthly.
+   *
+   * Both paid plans have monthly switched off, so defaulting to monthly showed a
+   * cycle the platform does not sell. Corrected from the live catalogue as soon
+   * as it arrives, and overridden by the user's own subscription if they have one.
+   */
+  const [cycle, setCycle] = useState<BillingCycle>("yearly");
+  /** The catalogue as admin currently has it; PLANS until the fetch lands. */
+  const [catalog, setCatalog] = useState<Plan[]>(PLANS);
   const [status, setStatus] = useState("active");
   const [periodEnd, setPeriodEnd] = useState<string | null>(null);
   const [payments, setPayments] = useState<PaymentRow[]>([]);
@@ -885,13 +898,17 @@ function BillingPanel() {
     let alive = true;
     void (async () => {
       setLoading(true);
-      const [sub, pays] = await Promise.all([
+      const [sub, pays, live] = await Promise.all([
         loadUserSubscription(),
         listMyPayments(30),
+        fetchPlanCatalog(),
       ]);
       if (!alive) return;
+      setCatalog(live);
       if (sub) {
         setPlanId(normalizePlanId(sub.planKey));
+        // Someone already billed monthly must keep seeing monthly, whatever the
+        // catalogue now offers — their actual terms are not a display preference.
         setCycle(sub.cycle === "yearly" ? "yearly" : "monthly");
         setStatus(sub.status);
         setPeriodEnd(sub.periodEnd);
@@ -904,9 +921,26 @@ function BillingPanel() {
     };
   }, []);
 
-  const plan = getPlan(planId);
+  // From the live catalogue, falling back to the bundled copy for an unknown key.
+  const plan = catalog.find((p) => p.id === planId) ?? getPlan(planId);
   const price = priceFor(plan, cycle);
   const paid = (plan.monthly ?? 0) > 0;
+  /** Which cycles this plan may actually be sold on right now. */
+  const cycles = cyclesFor(plan);
+
+  /**
+   * Keep the shown cycle sellable.
+   *
+   * If the catalogue arrives saying monthly is off while monthly is on screen —
+   * possible when the fallback was in use, or if an admin switches it off while
+   * the screen is open — move to yearly rather than leave a dead option up.
+   * Skipped for someone already billed monthly, whose terms are real.
+   */
+  useEffect(() => {
+    if (cycle === "monthly" && !cycles.monthly && status !== "active") {
+      setCycle("yearly");
+    }
+  }, [cycle, cycles.monthly, status]);
 
   if (loading) {
     return (
@@ -969,16 +1003,20 @@ function BillingPanel() {
             <Ionicons name="arrow-up-outline" size={15} color="#fff" />
             <Text style={s.btnPrimaryText}>Change plan</Text>
           </Touchable>
-          <Touchable
-            style={s.btnSoft}
-            onPress={() =>
-              setCycle((c) => (c === "yearly" ? "monthly" : "yearly"))
-            }
-          >
-            <Text style={s.btnSoftText}>
-              Prefer {cycle === "yearly" ? "monthly" : "yearly"}
-            </Text>
-          </Touchable>
+          {/* Only when both cycles are genuinely on sale. Offering monthly when
+              it is switched off led to a checkout the server would refuse. */}
+          {cycles.monthly && cycles.yearly ? (
+            <Touchable
+              style={s.btnSoft}
+              onPress={() =>
+                setCycle((c) => (c === "yearly" ? "monthly" : "yearly"))
+              }
+            >
+              <Text style={s.btnSoftText}>
+                Prefer {cycle === "yearly" ? "monthly" : "yearly"}
+              </Text>
+            </Touchable>
+          ) : null}
         </View>
       </LinearGradient>
 

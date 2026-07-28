@@ -218,10 +218,50 @@ export function dbPlanToUi(p: DbPlan): Plan {
   };
 }
 
+/**
+ * Plans, either raw for admin or as customers should be shown them.
+ *
+ * includeInactive = true is the admin path and returns the columns exactly as
+ * stored, because the editor has to show and change the real values.
+ *
+ * includeInactive = false is every customer-facing surface — the pricing screen
+ * and the checkout modal — and there the answer has to respect the global
+ * "monthly billing on the front end" switch as well as each plan's own flag.
+ *
+ * That switch lives in system_settings, which anon deliberately cannot read; the
+ * pricing page has to work signed out, so the effective value is fetched through
+ * public_plans(), a SECURITY DEFINER RPC that already returns monthly_enabled
+ * ANDed with it. Only that one boolean is overlaid — every other field still comes
+ * from the table, which anon can read and which is what renders the page today.
+ *
+ * If the RPC fails the table's own flags stand. That errs toward showing monthly
+ * when the switch cannot be read, which is the recoverable direction: a customer
+ * sees a cycle they should not have been offered, rather than the pricing page
+ * losing its prices.
+ */
 export async function listPlans(includeInactive = true): Promise<{ data: DbPlan[]; error?: string }> {
   if (!supabase) return { data: [], error: "Supabase not configured" };
   let q = supabase.from("subscription_plans").select("*").order("sort_order");
   if (!includeInactive) q = q.eq("active", true);
+
+  // Only for customer-facing calls; admin must never see a masked value.
+  // Awaited in a try/catch rather than chained: supabase's builder resolves to a
+  // PromiseLike, which has no .catch().
+  let effectiveMonthly: Map<string, boolean> | null = null;
+  if (!includeInactive) {
+    try {
+      const { data: rows, error: e } = await supabase.rpc("public_plans");
+      if (!e && Array.isArray(rows)) {
+        effectiveMonthly = new Map<string, boolean>();
+        for (const r of rows as { key?: string; monthly_enabled?: boolean }[]) {
+          if (r?.key) effectiveMonthly.set(r.key, r.monthly_enabled === true);
+        }
+      }
+    } catch {
+      // Leave null — the table's own flags stand. See the note above.
+    }
+  }
+
   const { data, error } = await q;
   if (error) return { data: [], error: error.message };
   return {
@@ -250,7 +290,14 @@ export async function listPlans(includeInactive = true): Promise<{ data: DbPlan[
         gst_percentage: n(row.gst_percentage) ?? 0,
         // Default true so a plan created before these columns existed keeps selling
         // both cycles rather than silently going off sale.
-        monthly_enabled: b(row.monthly_enabled, true),
+        /**
+         * The effective flag on customer-facing calls, the raw column for admin.
+         * A plan missing from the RPC's answer keeps its own value rather than
+         * being treated as disabled.
+         */
+        monthly_enabled: effectiveMonthly
+          ? (effectiveMonthly.get(s(row.key)) ?? b(row.monthly_enabled, true))
+          : b(row.monthly_enabled, true),
         yearly_enabled: b(row.yearly_enabled, true),
         tier_tag: s(row.tier_tag) || null,
         tier_tag_from: s(row.tier_tag_from) || null,
