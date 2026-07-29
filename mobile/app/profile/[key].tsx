@@ -40,6 +40,7 @@ import {
   glassHeaderHeight,
 } from "@/components/glass-header";
 import { PostCard } from "@/components/post-card";
+import { JourneyRail } from "@/components/journey-rail";
 import {
   acceptConnectionRemote,
   avgBusinessRating,
@@ -583,6 +584,9 @@ export default function PublicProfileScreen() {
           <StatCard value={String(businesses.length)} label="Businesses" />
           <StatCard value={String(trust.score)} label="Trust" />
         </View>
+
+        {/* ── Uniklife journey ── */}
+        <JourneyRail journey={profile.uniklifeJourney} enrolled={profile.uniklifeEnrolled} />
 
         {/* ── Summary ── */}
         {summaryLines.length > 0 && (

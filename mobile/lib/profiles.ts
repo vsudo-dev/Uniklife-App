@@ -4,6 +4,7 @@ import { currentUserId } from "@/lib/auth-cache";
 import { supabase } from "@/lib/supabase";
 import type { FeedPost } from "@/lib/types";
 import { fetchFeedPosts } from "@/lib/feed";
+import { readJourneyState, type JourneyKey } from "@/lib/uniklife";
 
 export type PublicProfile = {
   id: string;
@@ -29,6 +30,9 @@ export type PublicProfile = {
   languages: string[];
   industry?: string;
   joinedAt?: string;
+  /** Uniklife programme reached, null when not enrolled. */
+  uniklifeJourney: JourneyKey | null;
+  uniklifeEnrolled: boolean;
 };
 
 export type ProfileBusiness = {
@@ -147,6 +151,8 @@ function mapProfile(r: Row): PublicProfile {
     languages,
     industry: s(r.industry) || undefined,
     joinedAt: s(r.created_at) || undefined,
+    uniklifeJourney: readJourneyState(r).journey,
+    uniklifeEnrolled: readJourneyState(r).enrolled,
   };
 }
 
@@ -243,6 +249,8 @@ export async function updateMyProfile(
     skills: string[];
     certifications: string[];
     availableForWork: boolean;
+    uniklifeEnrolled: boolean;
+    uniklifeJourney: JourneyKey | null;
   }>,
 ): Promise<{ error?: string }> {
   if (!supabase || !userId) return { error: "Not signed in" };
@@ -269,6 +277,9 @@ export async function updateMyProfile(
   if (patch.availableForWork != null) {
     body.available_for_work = patch.availableForWork;
   }
+  // undefined means "this edit did not touch Uniklife"; null means "clear the stage".
+  if (patch.uniklifeEnrolled !== undefined) body.uniklife_enrolled = !!patch.uniklifeEnrolled;
+  if (patch.uniklifeJourney !== undefined) body.uniklife_journey = patch.uniklifeJourney ?? null;
 
   const { error } = await supabase.from("profiles").update(body).eq("id", userId);
   return error ? { error: error.message } : {};

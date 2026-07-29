@@ -76,12 +76,16 @@ const TEMPLATE_HEADER = [
   "city",
   "district",
   "plan",
+  "uniklife_journey",
 ];
 
+// The sample rows carry one of each Uniklife stage and one blank, so whoever
+// fills the sheet can see both the accepted values and that the column is
+// optional without reading a separate note.
 const TEMPLATE_ROWS = [
-  ["Ravi Kumar", "ravi@example.com", "9876543210", "Kumar Traders", "Wholesale", "Kochi", "Ernakulam", "pro"],
-  ["Asha Nair", "asha@example.com", "9876543211", "", "Retail", "Kollam", "Kollam", "free"],
-  ["Deepak Menon", "deepak@example.com", "9876543212", "Menon Exports, Ltd", "Export", "Kozhikode", "Kozhikode", "max"],
+  ["Ravi Kumar", "ravi@example.com", "9876543210", "Kumar Traders", "Wholesale", "Kochi", "Ernakulam", "pro", "VKM"],
+  ["Asha Nair", "asha@example.com", "9876543211", "", "Retail", "Kollam", "Kollam", "free", "BOSS"],
+  ["Deepak Menon", "deepak@example.com", "9876543212", "Menon Exports, Ltd", "Export", "Kozhikode", "Kozhikode", "max", ""],
 ];
 
 function download(name: string, body: string, type = "text/csv") {
@@ -243,6 +247,7 @@ export function UserImportModal({
       city: at("city"),
       district: at("district"),
       plan: at("plan"),
+      uniklife_journey: at("uniklife_journey"),
     };
   }
 

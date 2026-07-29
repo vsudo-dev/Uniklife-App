@@ -29,6 +29,8 @@ import { Avatar } from "@/components/avatar";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { EdgeFadeRow } from "@/components/ui/edge-fade-row";
 import { PostCard } from "@/components/post-card";
+import { JourneyRail } from "@/components/journey-rail";
+import { JOURNEY_STAGES } from "@/lib/uniklife";
 import { Touchable } from "@/components/ui/press";
 import { clearUserScopedData } from "@/lib/session-teardown";
 import { onColor } from "@/lib/color";
@@ -778,6 +780,13 @@ function OverviewPanel({
 
   return (
     <View style={s.panelStack}>
+      <JourneyRail
+        journey={profile?.uniklifeJourney ?? null}
+        enrolled={!!profile?.uniklifeEnrolled}
+        self
+        onEnrol={onEdit}
+      />
+
       <Section
         title="About"
         action={
@@ -1353,6 +1362,8 @@ function EditProfileModal({
       skills: form.skills,
       certifications: form.certifications,
       availableForWork: !!form.availableForWork,
+      uniklifeEnrolled: !!form.uniklifeEnrolled,
+      uniklifeJourney: form.uniklifeJourney ?? null,
     });
     setSaving(false);
     if (res.error) {
@@ -1531,6 +1542,56 @@ function EditProfileModal({
               trackColor={{ true: colors.blue, false: colors.hairline }}
             />
           </View>
+
+          {/* Uniklife — the switch answers "are you enrolled", the chips answer
+              "how far". Collapsing them would make enrolment unanswerable for
+              anyone who has joined but not finished a stage. */}
+          <View style={s.switchRow}>
+            <Text style={s.fieldLabel}>Enrolled with Uniklife</Text>
+            <Switch
+              value={!!form.uniklifeEnrolled}
+              onValueChange={(v) => {
+                setField("uniklifeEnrolled", v);
+                // Leaving clears the stage — a badge must never outlive the claim.
+                if (!v) setField("uniklifeJourney", null);
+              }}
+              trackColor={{ true: colors.blue, false: colors.hairline }}
+            />
+          </View>
+
+          {form.uniklifeEnrolled ? (
+            <Field label="Stage reached">
+              <View style={s.chipWrap}>
+                {JOURNEY_STAGES.map((stage) => {
+                  const on = form.uniklifeJourney === stage.key;
+                  return (
+                    <Touchable
+                      key={stage.key}
+                      onPress={() => setField("uniklifeJourney", on ? null : stage.key)}
+                      scaleTo={0.96}
+                      style={[
+                        s.journeyChip,
+                        on
+                          ? { backgroundColor: stage.color, borderColor: stage.color }
+                          : { borderColor: colors.hairline },
+                      ]}
+                      accessibilityLabel={`Uniklife ${stage.code}`}
+                    >
+                      <Text
+                        style={[
+                          s.journeyChipText,
+                          { color: on ? "#FFFFFF" : colors.muted },
+                        ]}
+                      >
+                        {stage.code}
+                      </Text>
+                    </Touchable>
+                  );
+                })}
+              </View>
+              <Text style={s.journeyHint}>BOSS is the first stage, VKM the last. Tap again to clear.</Text>
+            </Field>
+          ) : null}
 
           <Field label="Skills">
             <View style={s.chipWrap}>
@@ -2076,6 +2137,14 @@ const useStyles = createThemedStyles((colors) => ({
   },
 
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  journeyChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  journeyChipText: { fontSize: 11, fontWeight: "700", letterSpacing: 1 },
+  journeyHint: { fontSize: 11, color: colors.muted, marginTop: 6 },
   skillChip: {
     backgroundColor: colors.bg,
     paddingHorizontal: 10,

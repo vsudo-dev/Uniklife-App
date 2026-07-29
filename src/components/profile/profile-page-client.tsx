@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip, TrustBadge, TrustScore, Verified } from "@/components/ui/badge";
+import { JourneyRail } from "@/components/profile/journey-rail";
 import { btn } from "@/components/ui/button";
 import { StatTile } from "@/components/ui/stat-tile";
 import { PostCard } from "@/components/feed/post-card";
@@ -428,6 +429,9 @@ function PublicProfileView({
           />
         </div>
       </div>
+
+      {/* ── Uniklife journey ─────────────────────────────────────────────── */}
+      <JourneyRail journey={profile.uniklifeJourney} enrolled={profile.uniklifeEnrolled} />
 
       {/* ── Profile summary ──────────────────────────────────────────────── */}
       {summaryLines.length > 0 && (

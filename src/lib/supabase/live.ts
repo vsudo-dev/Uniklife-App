@@ -1111,7 +1111,7 @@ async function openLiveConnection(): Promise<void> {
       void sb
         .from("profiles")
         .select(
-          "name, handle, role, company, city, bio, email, phone, website, available_for_work, avatar_url, cover_url, verified, trust_score",
+          "name, handle, role, company, city, bio, email, phone, website, available_for_work, avatar_url, cover_url, verified, trust_score, uniklife_enrolled, uniklife_journey",
         )
         .eq("id", u.id)
         .maybeSingle()

@@ -62,6 +62,8 @@ import {
   type MyBusiness,
 } from "@/lib/business-profiles";
 import { checkProfileHandleAvailable, suggestUsername } from "@/lib/usernames";
+import { JourneyRail } from "@/components/profile/journey-rail";
+import { JOURNEY_STAGES, type JourneyKey } from "@/lib/uniklife";
 import { cn } from "@/lib/utils";
 
 /** Business edits live only on Business Profiles / workspace — not on personal profile. */
@@ -1304,6 +1306,13 @@ export function ProfileScreen() {
         </div>
       </div>
 
+      <JourneyRail
+        journey={profile.uniklifeJourney ?? null}
+        enrolled={!!profile.uniklifeEnrolled}
+        self
+        onEnrol={() => setEditProfileOpen(true)}
+      />
+
       <Tabs
         defaultId="overview"
         className="profile-tabs"
@@ -1459,6 +1468,8 @@ function EditProfileModal({ open, onClose }: { open: boolean; onClose: () => voi
         phone: form.phone.trim(),
         email: form.email.trim(),
         website: form.website.trim().replace(/^https?:\/\//, ""),
+        uniklifeEnrolled: !!form.uniklifeEnrolled,
+        uniklifeJourney: form.uniklifeJourney ?? null,
       });
       if (res && typeof res === "object" && "ok" in res && res.ok === false) {
         return;
@@ -1577,6 +1588,58 @@ function EditProfileModal({ open, onClose }: { open: boolean; onClose: () => voi
             on={form.available}
             onToggle={() => set("available", !form.available)}
           />
+        </div>
+
+        {/* Uniklife — the toggle owns the question, the picker owns how far.
+            Asking both at once would make "enrolled" unanswerable for anyone who
+            has joined but not yet finished a stage. */}
+        <div className="rounded-xl border border-line bg-card-2/40 px-3 py-2.5">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-[13px] font-semibold">Enrolled with Uniklife</p>
+              <p className="text-[11px] text-ink-3">Shows your journey on your profile</p>
+            </div>
+            <Switch
+              label="Enrolled with Uniklife"
+              on={!!form.uniklifeEnrolled}
+              onToggle={() => {
+                const next = !form.uniklifeEnrolled;
+                set("uniklifeEnrolled", next);
+                // Leaving the programme clears the stage; keeping a stale one
+                // would put a badge on a profile that no longer claims it.
+                if (!next) set("uniklifeJourney", null);
+              }}
+            />
+          </div>
+
+          {form.uniklifeEnrolled ? (
+            <div className="mt-3">
+              <p className="mb-1.5 text-[11px] font-semibold text-ink-3">Stage reached</p>
+              <div className="flex flex-wrap gap-1.5">
+                {JOURNEY_STAGES.map((stage) => {
+                  const on = form.uniklifeJourney === stage.key;
+                  return (
+                    <button
+                      key={stage.key}
+                      type="button"
+                      onClick={() => set("uniklifeJourney", (on ? null : stage.key) as JourneyKey | null)}
+                      aria-pressed={on}
+                      className={cn(
+                        "rounded-full border px-3 py-1.5 font-mono text-[11px] font-bold tracking-wider transition",
+                        on ? "border-transparent text-white" : "border-line text-ink-2 hover:border-line-strong",
+                      )}
+                      style={on ? { backgroundColor: stage.color } : undefined}
+                    >
+                      {stage.code}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-1.5 text-[11px] text-ink-3">
+                BOSS is the first stage, VKM the last. Tap again to clear.
+              </p>
+            </div>
+          ) : null}
         </div>
 
         <TagEditor

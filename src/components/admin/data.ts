@@ -1,6 +1,8 @@
 /* Admin console data — real-only. No demo users, tickets, or fake metrics.
    Platform staff RBAC lives in platform_staff (see migration 0028). */
 
+import type { JourneyKey } from "@/lib/uniklife";
+
 export type UserStatus = "active" | "suspended" | "pending" | "banned";
 export type AdminUser = {
   id?: string;
@@ -9,6 +11,8 @@ export type AdminUser = {
   role: string;
   status: UserStatus;
   trust: number;
+  /** Uniklife stage reached — null when not enrolled. */
+  uniklifeJourney?: JourneyKey | null;
   joined: string;
   /** ISO created_at when loaded from Supabase */
   createdAt?: string;

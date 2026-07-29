@@ -64,6 +64,19 @@ const lower = (v: unknown) => clean(v).toLowerCase();
    passed to the auth API, which is the real authority on what it will accept. */
 const EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/;
 
+/**
+ * Uniklife stages, lowest to highest. Mirrors src/lib/uniklife.ts and
+ * uniklife_journey_rank() — an edge function cannot import from the app, so the
+ * list is repeated here and the three copies point at each other.
+ */
+const JOURNEY_KEYS = ["boss", "ubm", "msgb", "sip", "vkm"];
+
+/** Null for blank or unrecognised, so a stray cell never becomes a stage. */
+function journeyOf(v: unknown): string | null {
+  const k = lower(v);
+  return JOURNEY_KEYS.includes(k) ? k : null;
+}
+
 /** A password nobody needs to know: sign-in is by email OTP. */
 function randomPassword(): string {
   const bytes = new Uint8Array(24);
@@ -169,6 +182,7 @@ Deno.serve(async (req) => {
 
     /* ---- validate + de-duplicate within the chunk ----------------------- */
     const outcomes: Outcome[] = [];
+    const journeyWrites: { id: string; uniklife_enrolled: boolean; uniklife_journey: string }[] = [];
     const usable: { row: Row; index: number; email: string }[] = [];
     const seen = new Set<string>();
 
@@ -239,6 +253,18 @@ Deno.serve(async (req) => {
             email: u.email,
             status: "failed",
             reason: `unknown plan "${clean(u.row.plan)}" (expected free, pro or max)`,
+          });
+          continue;
+        }
+        // A typo'd stage is reported in the dry run rather than silently dropped
+        // — "SIPP" would otherwise import as "not enrolled" and nobody would know.
+        const rawJourney = clean(u.row.uniklife_journey);
+        if (rawJourney && !journeyOf(rawJourney)) {
+          outcomes.push({
+            row: u.index,
+            email: u.email,
+            status: "failed",
+            reason: `unknown Uniklife journey "${rawJourney}" (expected BOSS, UBM, MSGB, SIP or VKM)`,
           });
           continue;
         }
@@ -331,6 +357,26 @@ Deno.serve(async (req) => {
         status: c.isNew ? "created" : "updated",
         districtUnmatched: r.district_unmatched === true,
       });
+      const stage = journeyOf(c.u.row.uniklife_journey);
+      if (stage) journeyWrites.push({ id: c.userId, uniklife_enrolled: true, uniklife_journey: stage });
+    }
+
+    /* ---- Uniklife stage --------------------------------------------------
+       Written here rather than through p_import_user_row, whose signature is
+       fixed and shared. One upsert for the whole batch, carrying only the two
+       journey columns — PostgREST's merge-duplicates updates exactly the
+       columns present, so nothing else on the profile is touched.
+
+       A blank cell is left alone on purpose: a sheet that omits the column must
+       not un-enrol everyone it mentions.
+    --------------------------------------------------------------------- */
+    if (journeyWrites.length) {
+      const { error: jErr } = await sb
+        .from("profiles")
+        .upsert(journeyWrites, { onConflict: "id" });
+      // A failed stage write must not fail the import — the accounts are real
+      // and the stage is recoverable by re-running the same sheet.
+      if (jErr) console.error("uniklife stage write failed:", jErr.message);
     }
 
     /* ---- record the failures, and only the failures --------------------- */

@@ -3,6 +3,7 @@
 import { slugify } from "@/lib/entities";
 import { supabase } from "@/lib/supabase/client";
 import type { TrustLevel } from "@/lib/trust";
+import { readJourneyState, type JourneyKey } from "@/lib/uniklife";
 
 export type PublicProfile = {
   id: string;
@@ -33,6 +34,9 @@ export type PublicProfile = {
   responseTime?: string;
   /** Member since (ISO). */
   joinedAt?: string;
+  /** Uniklife programme reached, null when not enrolled. */
+  uniklifeJourney: JourneyKey | null;
+  uniklifeEnrolled: boolean;
 };
 
 export type PublicConnectionPeer = {
@@ -128,6 +132,10 @@ function mapProfile(r: Row): PublicProfile {
     industry: s(r.industry) || undefined,
     responseTime: s(r.response_time) || undefined,
     joinedAt: s(r.created_at) || undefined,
+    ...(() => {
+      const j = readJourneyState(r);
+      return { uniklifeJourney: j.journey, uniklifeEnrolled: j.enrolled };
+    })(),
   };
 }
 

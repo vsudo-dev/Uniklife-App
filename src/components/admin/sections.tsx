@@ -101,6 +101,8 @@ import { CommunicationsAdmin } from "./communications-admin";
 import { MonetizationAdmin } from "./monetization-admin";
 import { IntegrationsAdmin } from "./integrations-admin";
 import { PlanFeaturesAdmin } from "./plan-features-admin";
+import { JourneyTag } from "@/components/profile/journey-rail";
+import { parseJourney, type JourneyKey } from "@/lib/uniklife";
 import { ReferralsAdmin } from "./referrals-admin";
 import { SECURITY_LEVELS } from "./data";
 import { LmsAdmin } from "./lms-admin";
@@ -912,7 +914,7 @@ function UsersSection() {
         };
 
         const res = await build(
-          "id, name, email, role, trust_score, created_at, phone, city, district, industry, company, handle, avatar_url, verified, bio, website, account_status",
+          "id, name, email, role, trust_score, created_at, phone, city, district, industry, company, handle, avatar_url, verified, bio, website, account_status, uniklife_enrolled, uniklife_journey",
         );
         data = (res.data as Record<string, unknown>[] | null) ?? null;
         error = res.error;
@@ -997,6 +999,7 @@ function UsersSection() {
           role: (r.role as string) || "Member",
           status: parseAccountStatus(r.account_status),
           trust: typeof r.trust_score === "number" ? r.trust_score : 0,
+          uniklifeJourney: parseJourney(r.uniklife_journey),
           joined: r.created_at
             ? new Date(String(r.created_at)).toLocaleDateString("en-IN", {
                 day: "numeric",
@@ -1412,7 +1415,10 @@ function UsersSection() {
                   <div className="flex items-center gap-2.5">
                     <Avatar name={u.name} src={u.avatarUrl} size={30} />
                     <div className="min-w-0">
-                      <p className="truncate font-semibold">{u.name}</p>
+                      <p className="flex items-center gap-1.5 truncate font-semibold">
+                        {u.name}
+                        <JourneyTag journey={u.uniklifeJourney ?? null} />
+                      </p>
                       <p className="truncate text-[11px] text-ink-3">{u.email || "—"}</p>
                       {u.city || u.company ? (
                         <p className="truncate text-[10px] text-ink-3">

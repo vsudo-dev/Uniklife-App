@@ -26,6 +26,7 @@ import {
   type PlanPrices,
 } from "./plans";
 import { langName, nativeLangName, type LocaleId, type NativeLangId } from "./i18n";
+import { parseJourney, type JourneyKey } from "./uniklife";
 import { haptic } from "./haptics";
 import {
   defaultMobileConfig,
@@ -120,6 +121,10 @@ export type UserProfile = {
   verified?: boolean;
   /** From profiles.trust_score (cloud) */
   trust?: number;
+  /** Enrolled with the Uniklife programme at all. */
+  uniklifeEnrolled?: boolean;
+  /** Stage reached: boss | ubm | msgb | sip | vkm. Null until one is recorded. */
+  uniklifeJourney?: JourneyKey | null;
 };
 
 /** Editable business page owned by the user (catalogue, directory card).
@@ -3215,6 +3220,10 @@ export function applySessionProfile(p: Record<string, unknown>) {
     if (typeof p.verified === "boolean") up.verified = p.verified;
     const trust = num(p.trust_score) ?? num(p.trust);
     if (trust != null && trust > 0) up.trust = trust;
+    if (p.uniklife_journey !== undefined) up.uniklifeJourney = parseJourney(p.uniklife_journey);
+    if (typeof p.uniklife_enrolled === "boolean") up.uniklifeEnrolled = p.uniklife_enrolled;
+    // A recorded stage is proof of enrolment, whatever the flag says.
+    if (up.uniklifeJourney) up.uniklifeEnrolled = true;
     const ub = { ...s.userBusiness };
     // Don't invent a business from profile company — only fill city if empty
     if (!ub.city) ub.city = str(p.city) ?? ub.city;
@@ -3472,6 +3481,11 @@ export async function persistUserProfileRemote(): Promise<{
       avatar_url: p.avatarUrl || null,
       cover_url: p.coverUrl || null,
     };
+    // Written only once the profile has actually loaded them. Before hydration
+    // both are undefined, and sending false/null then would un-enrol someone
+    // whose avatar upload happened to fire first.
+    if (p.uniklifeEnrolled !== undefined) payload.uniklife_enrolled = !!p.uniklifeEnrolled;
+    if (p.uniklifeJourney !== undefined) payload.uniklife_journey = p.uniklifeJourney ?? null;
     // Always write handle when valid so renames stick (old slug must stop working)
     if (handleOk?.ok) payload.handle = handleOk.value;
 
@@ -3479,7 +3493,7 @@ export async function persistUserProfileRemote(): Promise<{
       .from("profiles")
       .update(payload)
       .eq("id", uid)
-      .select("handle, name, role, company, city, bio, phone, email, website, avatar_url, cover_url, available_for_work")
+      .select("handle, name, role, company, city, bio, phone, email, website, avatar_url, cover_url, available_for_work, uniklife_enrolled, uniklife_journey")
       .maybeSingle();
 
     if (error) {

@@ -59,6 +59,7 @@ import { toast } from "@/lib/store";
 import { supabase } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { Kpi, Panel, Pill, Table, type Tone } from "./widgets";
+import { JourneyTag } from "@/components/profile/journey-rail";
 import type { AdminUser, UserStatus } from "./data";
 
 const INR = (n: number) => `₹${(n || 0).toLocaleString("en-IN")}`;
@@ -367,6 +368,11 @@ export function UserDetail({
             </p>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               <span className="pill bg-gold/10 font-semibold text-gold">{plan.name} plan</span>
+              {user.uniklifeJourney ? (
+                <span className="pill inline-flex items-center gap-1 bg-card-2 font-semibold text-ink-2">
+                  Uniklife <JourneyTag journey={user.uniklifeJourney} />
+                </span>
+              ) : null}
               <Pill tone="brand">Trust {user.trust}</Pill>
               <Pill tone={riskTone}>
                 <Gauge className="size-3" /> Risk {risk}

@@ -156,6 +156,12 @@ export const IMPORT_FIELDS = [
     aliases: ["district", "dist", "districtname", "zone", "region"] },
   { key: "plan", label: "Plan", required: false,
     aliases: ["plan", "plankey", "subscription", "membership", "tier", "planname"] },
+  // Uniklife stage. The aliases are deliberately generous because this column
+  // arrives from the old platform's exports under half a dozen names, and a
+  // mis-mapped column here silently un-enrols everyone in the sheet.
+  { key: "uniklife_journey", label: "Uniklife journey", required: false,
+    aliases: ["uniklifejourney", "journey", "uniklife", "uniklifestage", "stage", "level",
+      "program", "programme", "batch", "journeystage", "uniklifelevel", "course"] },
 ] as const;
 
 export type ImportFieldKey = (typeof IMPORT_FIELDS)[number]["key"];
