@@ -3,7 +3,7 @@
     "name": "Unikbiz",
     "slug": "unikbiz",
     "scheme": "unikbiz",
-    "version": "1.1.76",
+    "version": "1.1.77",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "splash": {
@@ -12,30 +12,46 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.unikbiz.app",
-      "associatedDomains": ["applinks:unikbiz.com", "applinks:www.unikbiz.com"],
+      "associatedDomains": [
+        "applinks:unikbiz.com",
+        "applinks:www.unikbiz.com"
+      ],
       "config": {
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "UIBackgroundModes": ["audio"]
+        "UIBackgroundModes": [
+          "audio"
+        ]
       }
     },
     "android": {
       "package": "com.unikbiz.app",
-      "versionCode": 78,
+      "versionCode": 79,
       "adaptiveIcon": {
         "backgroundColor": "#07111f"
       },
       "softwareKeyboardLayoutMode": "resize",
-      "permissions": ["android.permission.REQUEST_INSTALL_PACKAGES"],
+      "permissions": [
+        "android.permission.REQUEST_INSTALL_PACKAGES"
+      ],
       "intentFilters": [
         {
           "action": "VIEW",
           "autoVerify": true,
-          "category": ["BROWSABLE", "DEFAULT"],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ],
           "data": [
-            { "scheme": "https", "host": "unikbiz.com" },
-            { "scheme": "https", "host": "www.unikbiz.com" }
+            {
+              "scheme": "https",
+              "host": "unikbiz.com"
+            },
+            {
+              "scheme": "https",
+              "host": "www.unikbiz.com"
+            }
           ]
         }
       ]
