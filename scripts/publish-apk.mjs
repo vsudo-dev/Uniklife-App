@@ -7,9 +7,13 @@
  *     mobile/android/app/build/outputs/apk/release/app-release.apk 1.1.0 2 \
  *     --notes "• Directory map + For You\n• In-app updates"
  *
- * Reads the Supabase Management API token from SUPABASE_ACCESS_TOKEN (same as
- * scripts/apply-sql.mjs). R2 credentials are read from `storage_settings` via
- * the Management API — nothing is hardcoded. The APK is PUT directly to R2
+ * Authenticates with SUPABASE_ACCESS_TOKEN (Management API PAT, as
+ * scripts/apply-sql.mjs does) or, failing that, SUPABASE_SERVICE_ROLE_KEY over
+ * PostgREST — so a release can be cut without `supabase login` on the machine:
+ *
+ *   node --env-file=.env.local scripts/publish-apk.mjs <apk> <name> <code>
+ *
+ * R2 credentials are read from `storage_settings` — nothing is hardcoded. The APK is PUT directly to R2
  * (S3 SigV4, UNSIGNED-PAYLOAD) so its full size never passes through an Edge
  * Function, then `system_settings.app_update` is upserted with the new manifest.
  */
@@ -19,8 +23,31 @@ import crypto from "node:crypto";
 
 const token = process.env.SUPABASE_ACCESS_TOKEN;
 const ref = process.env.SUPABASE_PROJECT_REF || "tbajavepfxxgncnfunvz";
-if (!token) {
-  console.error("SUPABASE_ACCESS_TOKEN not set (Supabase Management API PAT).");
+
+/*
+ * Two ways in, because the Management API was never the requirement.
+ *
+ * This script does exactly two database things: read one row from
+ * storage_settings, and upsert one row into system_settings. The service role
+ * can do both over PostgREST — the Management API was only ever a convenient
+ * way to run raw SQL. Requiring a Management PAT meant the release could only
+ * be cut on a machine where someone had run `supabase login`, which is a worse
+ * constraint than the job needs.
+ *
+ * Preference order is deliberate: a Management PAT is scoped to a human and is
+ * the better audit trail, so it wins when present. The service role key is the
+ * fallback, and it is already in .env.local for exactly this class of work:
+ *
+ *   node --env-file=.env.local scripts/publish-apk.mjs <apk> <name> <code>
+ */
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const restUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || `https://${ref}.supabase.co`).replace(/\/+$/, "");
+const mode = token ? "management" : serviceKey ? "service-role" : null;
+if (!mode) {
+  console.error(
+    "No credentials. Set SUPABASE_ACCESS_TOKEN (Management API PAT), or\n" +
+      "SUPABASE_SERVICE_ROLE_KEY — e.g. node --env-file=.env.local scripts/publish-apk.mjs …",
+  );
   process.exit(1);
 }
 
@@ -110,6 +137,55 @@ async function sql(query) {
     throw new Error(`SQL failed (HTTP ${res.status}): ${msg}`);
   }
   return text ? JSON.parse(text) : [];
+}
+
+/* ------------------------------ PostgREST ------------------------------
+   The service-role path. Same two operations, expressed as table calls
+   instead of raw SQL — which also removes the hand-rolled quote escaping the
+   manifest upsert needed, since the JSON goes in the body rather than being
+   interpolated into a statement.
+--------------------------------------------------------------------- */
+async function rest(path, init = {}) {
+  const res = await fetch(`${restUrl}/rest/v1/${path}`, {
+    ...init,
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      "Content-Type": "application/json",
+      ...(init.headers ?? {}),
+    },
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`PostgREST ${init.method ?? "GET"} ${path} failed (HTTP ${res.status}): ${text}`);
+  return text ? JSON.parse(text) : [];
+}
+
+/** R2 credentials, by whichever route this run is authenticated for. */
+async function readR2Config() {
+  const cols = "r2_account_id,r2_bucket,r2_access_key_id,r2_secret_access_key,r2_public_base_url";
+  if (mode === "management") {
+    const rows = await sql(`select ${cols.replace(/,/g, ", ")} from storage_settings where id = 'default';`);
+    return Array.isArray(rows) ? rows[0] : null;
+  }
+  const rows = await rest(`storage_settings?id=eq.default&select=${cols}`);
+  return Array.isArray(rows) ? rows[0] : null;
+}
+
+/** Publish the manifest devices poll for. */
+async function writeManifest(manifest) {
+  if (mode === "management") {
+    const json = JSON.stringify(manifest).replace(/'/g, "''"); // SQL-escape single quotes
+    await sql(
+      `insert into system_settings (key, value) values ('app_update', '${json}'::jsonb)
+       on conflict (key) do update set value = excluded.value;`,
+    );
+    return;
+  }
+  await rest("system_settings?on_conflict=key", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates" },
+    body: JSON.stringify({ key: "app_update", value: manifest }),
+  });
 }
 
 function normalizeBaseUrl(v) {
@@ -262,11 +338,9 @@ async function r2Put({ accountId, accessKeyId, secretAccessKey, bucket, key, bod
   const sizeMb = Math.round(size / (1024 * 1024));
   console.log(`APK: ${apkPath} (${sizeMb} MB) → v${versionName} (${versionCode})`);
 
-  // 1) R2 config from storage_settings (service-role table; readable via Mgmt API).
-  const rows = await sql(
-    "select r2_account_id, r2_bucket, r2_access_key_id, r2_secret_access_key, r2_public_base_url from storage_settings where id = 'default';",
-  );
-  const cfg = Array.isArray(rows) ? rows[0] : null;
+  // 1) R2 config from storage_settings (service-role table).
+  console.log(`auth: ${mode}`);
+  const cfg = await readR2Config();
   if (!cfg || !cfg.r2_account_id || !cfg.r2_bucket || !cfg.r2_access_key_id || !cfg.r2_secret_access_key || !cfg.r2_public_base_url) {
     console.error("R2 is not fully configured in storage_settings (need account id, bucket, keys, public base URL).");
     process.exit(2);
@@ -355,11 +429,7 @@ async function r2Put({ accountId, accessKeyId, secretAccessKey, bucket, key, bod
     enabled: true,
     android: { versionCode, versionName, url: publicUrl, notes, mandatory, sizeMb },
   };
-  const json = JSON.stringify(manifest).replace(/'/g, "''"); // SQL-escape single quotes
-  await sql(
-    `insert into system_settings (key, value) values ('app_update', '${json}'::jsonb)
-     on conflict (key) do update set value = excluded.value;`,
-  );
+  await writeManifest(manifest);
 
   console.log(`Published app_update manifest. Devices below versionCode ${versionCode} will now see the update.`);
 })().catch((e) => {
