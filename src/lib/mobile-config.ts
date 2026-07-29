@@ -77,6 +77,7 @@ export type MobileConfig = {
   maintenanceMode: boolean;
   maintenanceMessage: string;
   supportEmail: string;
+  supportPhone: string;
   storeUrlIos: string;
   storeUrlAndroid: string;
   heroAutoplayMs: number;
@@ -167,6 +168,7 @@ export function defaultMobileConfig(): MobileConfig {
     maintenanceMode: false,
     maintenanceMessage: "We're upgrading Unikbiz. Back shortly.",
     supportEmail: "support@unikbiz.com",
+    supportPhone: "",
     storeUrlIos: "https://apps.apple.com/app/unikbiz",
     storeUrlAndroid: "https://play.google.com/store/apps/details?id=com.unikbiz.app",
     heroAutoplayMs: 4500,

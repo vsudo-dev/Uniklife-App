@@ -35,4 +35,27 @@ export const storage = {
   remove(...keys: string[]): void {
     for (const key of keys) localStorage.removeItem(key);
   },
+
+  /**
+   * Every stored key, optionally narrowed to a prefix.
+   *
+   * Needed because sign-out has to clear the persisted cache by FAMILY, not by the
+   * list of keys that happen to be in memory. On a fresh launch the memory tier is
+   * empty until a screen hydrates its key, so a wipe driven by memory alone leaves
+   * every not-yet-visited screen's data sitting on disk under the signed-out
+   * account's id.
+   */
+  keys(prefix?: string): string[] {
+    const out: string[] = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k != null && (!prefix || k.startsWith(prefix))) out.push(k);
+      }
+    } catch {
+      // Polyfill without index access — callers treat this as "none found" and
+      // fall back to whatever they can enumerate themselves.
+    }
+    return out;
+  },
 };

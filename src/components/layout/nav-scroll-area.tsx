@@ -74,6 +74,19 @@ export function NavScrollArea({
     });
   }, []);
 
+  /** Advance most of a viewport, so one tap reveals the next block of items. */
+  const scrollDown = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    el.scrollBy({
+      top: Math.max(140, el.clientHeight * 0.8),
+      behavior: reduced ? "auto" : "smooth",
+    });
+  }, []);
+
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -126,30 +139,43 @@ export function NavScrollArea({
         )}
       />
 
-      {/* Bottom fade + “More” — more nav options below */}
+      {/* Bottom fade — decorative only, and deliberately click-through so the
+          nav rows it covers stay reachable. */}
       <div
         aria-hidden
         className={cn(
-          "pointer-events-none absolute inset-x-0 bottom-0 z-[1] flex h-12 flex-col items-center justify-end",
+          "pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-12",
+          "bg-gradient-to-t from-[var(--rail-bg,var(--card))] via-[var(--rail-bg,var(--card))]/85 to-transparent",
           "transition-opacity duration-200",
           state.canDown ? "opacity-100" : "opacity-0",
         )}
-      >
-        <div className="absolute inset-0 bg-gradient-to-t from-[var(--rail-bg,var(--card))] via-[var(--rail-bg,var(--card))]/85 to-transparent" />
-        {showMoreHint ? (
-          <span
-            className={cn(
-              "relative mb-1.5 inline-flex items-center gap-0.5 rounded-full",
-              "border border-line/90 bg-card/95 px-2 py-0.5",
-              "text-[10px] font-bold tracking-wide text-ink-3 uppercase",
-              "shadow-soft backdrop-blur-sm",
-            )}
-          >
-            <ChevronDown className="size-3 opacity-80" strokeWidth={2.4} />
-            More
-          </span>
-        ) : null}
-      </div>
+      />
+
+      {/* “More” — a real button that scrolls. It used to be a span inside the
+          aria-hidden, pointer-events-none fade, so a click on it went straight
+          through to whichever nav row happened to sit underneath. */}
+      {showMoreHint ? (
+        <button
+          type="button"
+          onClick={scrollDown}
+          aria-label="Show more navigation options"
+          tabIndex={state.canDown ? 0 : -1}
+          aria-hidden={!state.canDown}
+          className={cn(
+            "absolute bottom-1.5 left-1/2 z-[3] -translate-x-1/2",
+            "inline-flex items-center gap-0.5 rounded-full",
+            "border border-line/90 bg-card/95 px-2 py-0.5",
+            "text-[10px] font-bold tracking-wide text-ink-3 uppercase",
+            "shadow-soft backdrop-blur-sm transition-all duration-200",
+            "hover:border-line-strong hover:text-ink active:scale-95",
+            "focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none",
+            state.canDown ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
+          )}
+        >
+          <ChevronDown className="size-3 opacity-80" strokeWidth={2.4} />
+          More
+        </button>
+      ) : null}
 
       {/* Thin position track — always visible when overflow (no OS bar) */}
       {state.overflow ? (

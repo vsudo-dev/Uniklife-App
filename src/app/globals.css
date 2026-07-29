@@ -2490,6 +2490,38 @@ select.ub-auth-input.ub-auth-dial {
   color: var(--color-danger, #ef4444);
 }
 
+/* Cooling-off notice — a security state, not an input error, so it reads amber
+   and explains the wait instead of shouting a red validation message. */
+.ub-login-lock {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--color-warning, #f59e0b) 32%, transparent);
+  background: color-mix(in srgb, var(--color-warning, #f59e0b) 10%, transparent);
+  padding: 0.7rem 0.8rem;
+  color: color-mix(in srgb, var(--color-warning, #f59e0b) 82%, var(--ink));
+}
+.ub-login-lock-title {
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.ub-login-lock-sub {
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+.ub-login-attempts {
+  margin-top: -0.15rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: color-mix(in srgb, var(--color-warning, #f59e0b) 85%, var(--ink));
+}
+
 /* Meta */
 .ub-login-meta {
   display: flex;
@@ -2803,24 +2835,44 @@ select.ub-auth-input.ub-auth-dial {
   background: var(--bg);
 }
 
+/* Desktop-only atmospherics — off on phones, enabled in the lg block below. */
 .ub-auth-seam,
-.ub-auth-main-wash,
-.ub-auth-experience-fade {
+.ub-auth-main-wash {
   display: none;
 }
 
-/* Map stage — full silhouette, ~88% panel height, slow float */
+/* Map stage — Telangana + Andhra Pradesh in full, slow float.
+   The region asset is slightly landscape, so the frame is inset a little more
+   vertically than the old India silhouette needed. */
 .ub-auth-map-frame {
-  /* Centered in left panel; height 85–90% so entire India stays visible */
-  top: 5%;
-  bottom: 7%;
-  left: 8%;
-  right: 2%;
+  top: 2%;
+  bottom: 16%;
+  left: 9%;
+  right: 1%;
   height: auto;
 }
 .ub-auth-map-stage {
   width: 100%;
   height: 100%;
+}
+/*
+  The map dissolves by masking the artwork itself — never by painting a white
+  ramp over it. Overlay ramps stop at the panel's edge and that hard stop is
+  what used to read as a vertical band down the middle of the page.
+*/
+.ub-auth-map-art {
+  --ub-map-fade-x: linear-gradient(90deg, transparent 0%, #000 5%, #000 100%);
+  --ub-map-fade-y: linear-gradient(
+    180deg,
+    #000 0%,
+    #000 52%,
+    rgb(0 0 0 / 0.4) 78%,
+    transparent 98%
+  );
+  -webkit-mask-image: var(--ub-map-fade-x), var(--ub-map-fade-y);
+  mask-image: var(--ub-map-fade-x), var(--ub-map-fade-y);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
 }
 .ub-auth-map-img {
   /* SVG already carries fill ~13% / stroke ~50% — keep full visibility */
@@ -2840,20 +2892,46 @@ select.ub-auth-input.ub-auth-dial {
   }
 }
 
-/* Animated dashed network paths */
+/* Soft halo behind the hero copy so it stays crisp over the district fabric
+   without another opaque band across the map. */
+.ub-auth-copy::before {
+  content: "";
+  position: absolute;
+  inset: -8% -10% -12% -14%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    64% 56% at 30% 54%,
+    color-mix(in srgb, #fcfcfd 88%, transparent) 0%,
+    color-mix(in srgb, #fcfcfd 58%, transparent) 48%,
+    transparent 100%
+  );
+}
+[data-theme="dark"] .ub-auth-copy::before {
+  background: radial-gradient(
+    64% 56% at 30% 54%,
+    color-mix(in srgb, var(--bg) 88%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 58%, transparent) 48%,
+    transparent 100%
+  );
+}
+
+/* Animated dashed network paths.
+   --ub-dash-shift is two dash cycles in the map's own user units, so the flow
+   speed stays constant however far the map is zoomed. */
 .ub-auth-dash {
   animation: ub-auth-dashflow 2.8s linear infinite;
 }
 @keyframes ub-auth-dashflow {
   to {
-    stroke-dashoffset: -24;
+    stroke-dashoffset: var(--ub-dash-shift, -24);
   }
 }
 
-/* Frosted business hub card */
+/* Frosted business hub card — opaque enough to stay legible over the map */
 .ub-auth-glass-card {
   border: 1px solid color-mix(in srgb, #fff 70%, var(--line));
-  background: color-mix(in srgb, #fff 72%, transparent);
+  background: color-mix(in srgb, #fff 93%, transparent);
   -webkit-backdrop-filter: blur(16px) saturate(1.2);
   backdrop-filter: blur(16px) saturate(1.2);
   box-shadow:
@@ -2863,7 +2941,28 @@ select.ub-auth-input.ub-auth-dial {
 }
 [data-theme="dark"] .ub-auth-glass-card {
   border-color: color-mix(in srgb, #fff 10%, transparent);
-  background: color-mix(in srgb, var(--card) 75%, transparent);
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+}
+
+/* Caret pointing back at the district pin (left is set inline after clamping) */
+.ub-auth-card-caret {
+  position: absolute;
+  bottom: -5px;
+  width: 10px;
+  height: 10px;
+  transform: translateX(-50%) rotate(45deg);
+  border-right: 1px solid color-mix(in srgb, #fff 70%, var(--line));
+  border-bottom: 1px solid color-mix(in srgb, #fff 70%, var(--line));
+  background: color-mix(in srgb, #fff 93%, transparent);
+}
+.ub-auth-card-caret--top {
+  top: -5px;
+  bottom: auto;
+  transform: translateX(-50%) rotate(225deg);
+}
+[data-theme="dark"] .ub-auth-card-caret {
+  border-color: color-mix(in srgb, #fff 10%, transparent);
+  background: color-mix(in srgb, var(--card) 94%, transparent);
 }
 
 @media (min-width: 1024px) {
@@ -2877,111 +2976,35 @@ select.ub-auth-input.ub-auth-dial {
     pointer-events: auto;
   }
 
-  /* Right-edge white ramp on map panel (~170px) */
-  .ub-auth-experience::after {
-    content: "";
-    position: absolute;
-    inset: 0 0 0 auto;
-    z-index: 7;
-    width: 10.75rem; /* 172px */
-    pointer-events: none;
-    background: linear-gradient(
-      90deg,
-      transparent 0%,
-      color-mix(in srgb, #fff 5%, transparent) 18%,
-      color-mix(in srgb, #fff 20%, transparent) 40%,
-      color-mix(in srgb, #fff 55%, transparent) 64%,
-      color-mix(in srgb, #fff 90%, transparent) 88%,
-      #fff 100%
-    );
-  }
-  [data-theme="dark"] .ub-auth-experience::after {
-    background: linear-gradient(
-      90deg,
-      transparent 0%,
-      color-mix(in srgb, var(--card) 5%, transparent) 18%,
-      color-mix(in srgb, var(--card) 20%, transparent) 40%,
-      color-mix(in srgb, var(--card) 55%, transparent) 64%,
-      color-mix(in srgb, var(--card) 90%, transparent) 88%,
-      var(--card) 100%
-    );
-  }
-
-  .ub-auth-experience-fade {
-    display: block;
-    position: absolute;
-    inset: 0 0 0 auto;
-    z-index: 6;
-    width: 11rem;
-    pointer-events: none;
-    background: linear-gradient(
-      90deg,
-      transparent 0%,
-      color-mix(in srgb, var(--brand) 4%, transparent) 55%,
-      color-mix(in srgb, #7c3aed 5%, transparent) 100%
-    );
-    opacity: 0.65;
-  }
-
   /*
-    Center seam — 160–180px atmospheric transition
-    Three overlapping radials: blue · purple · white fog
+    ONE transition between map and form — a single wide, blurred glow centred on
+    the boundary. It carries no white and no edge: any band narrower than its
+    own blur radius shows its own seam, which is exactly what stacking a white
+    ramp + a purple tint + a fog strip + the form wash used to produce.
   */
   .ub-auth-seam {
     display: block;
     position: absolute;
-    top: 0;
-    bottom: 0;
-    left: calc(58% - 5.5rem);
-    width: 10.75rem; /* 172px */
-    z-index: 9;
+    top: -12%;
+    bottom: -12%;
+    left: calc(58% - 16rem);
+    width: 32rem;
+    z-index: 2;
     pointer-events: none;
     border: 0;
     box-shadow: none;
-    background:
-      radial-gradient(
-        ellipse 95% 72% at 48% 42%,
-        color-mix(in srgb, var(--brand) 14%, transparent) 0%,
-        transparent 68%
-      ),
-      radial-gradient(
-        ellipse 85% 60% at 55% 48%,
-        color-mix(in srgb, #7c3aed 11%, transparent) 0%,
-        transparent 65%
-      ),
-      radial-gradient(
-        ellipse 100% 80% at 50% 45%,
-        color-mix(in srgb, #fff 70%, transparent) 0%,
-        color-mix(in srgb, #fff 22%, transparent) 45%,
-        transparent 72%
-      ),
-      linear-gradient(
-        90deg,
-        transparent 0%,
-        color-mix(in srgb, #fff 8%, transparent) 20%,
-        color-mix(in srgb, #fff 28%, transparent) 48%,
-        color-mix(in srgb, #fff 14%, transparent) 78%,
-        transparent 100%
-      );
-    -webkit-mask-image: linear-gradient(
-      90deg,
-      transparent 0%,
-      #000 16%,
-      #000 84%,
-      transparent 100%
+    background: radial-gradient(
+      ellipse 46% 58% at 50% 46%,
+      color-mix(in srgb, var(--brand) 7%, transparent) 0%,
+      color-mix(in srgb, #7c3aed 4%, transparent) 46%,
+      transparent 76%
     );
-    mask-image: linear-gradient(
-      90deg,
-      transparent 0%,
-      #000 16%,
-      #000 84%,
-      transparent 100%
-    );
+    filter: blur(22px);
   }
 
   @media (min-width: 1280px) {
     .ub-auth-seam {
-      left: calc(60% - 5.5rem);
+      left: calc(60% - 16rem);
     }
   }
 
@@ -3017,24 +3040,24 @@ select.ub-auth-input.ub-auth-dial {
         color-mix(in srgb, #fff 40%, transparent) 0%,
         transparent 30%
       );
-    /* Soft dissolve from left — no hard edge */
+    /* One long dissolve from the left — the only transition on this side */
     -webkit-mask-image: linear-gradient(
       90deg,
       transparent 0%,
-      rgb(0 0 0 / 0.06) 1.75rem,
-      rgb(0 0 0 / 0.22) 4rem,
-      rgb(0 0 0 / 0.55) 6.5rem,
-      rgb(0 0 0 / 0.88) 9rem,
-      #000 10.75rem /* ~172px */
+      rgb(0 0 0 / 0.04) 2.5rem,
+      rgb(0 0 0 / 0.16) 5.5rem,
+      rgb(0 0 0 / 0.42) 8.5rem,
+      rgb(0 0 0 / 0.74) 11.5rem,
+      #000 15rem
     );
     mask-image: linear-gradient(
       90deg,
       transparent 0%,
-      rgb(0 0 0 / 0.06) 1.75rem,
-      rgb(0 0 0 / 0.22) 4rem,
-      rgb(0 0 0 / 0.55) 6.5rem,
-      rgb(0 0 0 / 0.88) 9rem,
-      #000 10.75rem
+      rgb(0 0 0 / 0.04) 2.5rem,
+      rgb(0 0 0 / 0.16) 5.5rem,
+      rgb(0 0 0 / 0.42) 8.5rem,
+      rgb(0 0 0 / 0.74) 11.5rem,
+      #000 15rem
     );
     -webkit-mask-size: 100% 100%;
     mask-size: 100% 100%;
@@ -3045,19 +3068,10 @@ select.ub-auth-input.ub-auth-dial {
     background-color: color-mix(in srgb, var(--card) 82%, transparent);
   }
 
+  /* No extra white sliver at the form's left edge — the wash mask below is the
+     only dissolve on this side. */
   .ub-auth-main::before {
-    content: "";
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: 11rem;
-    z-index: 0;
-    pointer-events: none;
-    background: linear-gradient(
-      90deg,
-      transparent 0%,
-      color-mix(in srgb, #fff 12%, transparent) 35%,
-      transparent 100%
-    );
+    content: none;
   }
 
   .ub-auth-card {
@@ -4217,3 +4231,4 @@ html {
     animation: none !important;
   }
 }
+

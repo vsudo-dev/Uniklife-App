@@ -74,6 +74,7 @@ import { uploadFileViaGateway } from "@/lib/storage-upload";
 import { haptic } from "@/lib/haptics";
 import { storage } from "@/lib/storage";
 import { createEventRow } from "@/lib/events";
+import { FEATURE, blockedReasonAll } from "@/lib/entitlements";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastError, toastInfo, toastWarn } from "@/lib/feedback";
@@ -89,6 +90,30 @@ const QUICK_TYPES: CreateKind[] = ["update", "poll", "question", "achievement"];
 
 /** Opened for one of these, the screen shows that form and nothing else. */
 const FOCUSED_KINDS = new Set<CreateKind>(["requirement", "product", "community", "event"]);
+
+/**
+ * Which plan feature each kind spends. Mirrors CREATE_FEATURE in the web store —
+ * the two clients must charge the same allowance for the same action, or a user
+ * gets a different answer depending on which one they opened.
+ */
+const CREATE_FEATURE: Partial<Record<CreateKind, string[]>> = {
+  update: [FEATURE.postUpdate, FEATURE.posts],
+  question: [FEATURE.postQuestion, FEATURE.posts],
+  achievement: [FEATURE.postAchievement, FEATURE.posts],
+  poll: [FEATURE.postPoll, FEATURE.posts],
+  requirement: [FEATURE.rfqCreate],
+  event: [FEATURE.eventsCreate],
+  product: [FEATURE.catalogue],
+  community: [FEATURE.communitiesCreate],
+};
+
+/** Attachments are gated by media kind — video and documents are Pro levers. */
+const MEDIA_FEATURE: Record<string, string> = {
+  image: FEATURE.mediaImage,
+  gif: FEATURE.mediaImage,
+  video: FEATURE.mediaVideo,
+  doc: FEATURE.mediaDoc,
+};
 
 /**
  * Every kind this screen can be OPENED for — which is not the same as the chips.
@@ -533,7 +558,17 @@ export default function Create() {
     }
 
     const isVideo = item.kind === "video";
-    const dbKind = isVideo ? "video" : item.kind === "gif" ? "gif" : "image";
+    /*
+     * Two different vocabularies, and they were being conflated.
+     *
+     * The storage gateway's `kind` is a routing folder and accepts "gif";
+     * `post_media.kind` is the `media_kind` enum, which is only
+     * image | video | doc. Sending "gif" to the enum made every GIF post from
+     * this app fail its post_media insert — and because that insert throws, the
+     * whole publish failed rather than degrading. GIFs are images to the enum.
+     */
+    const uploadKind = isVideo ? "video" : item.kind === "gif" ? "gif" : "image";
+    const dbKind = isVideo ? "video" : "image";
     let uploadUri = item.uri;
     let ext = (
       item.fileName?.split(".").pop() ||
@@ -560,7 +595,7 @@ export default function Create() {
     const { url, error: gatewayError } = await uploadFileViaGateway({
       uri: uploadUri,
       type: contentType,
-      kind: dbKind,
+      kind: uploadKind,
     });
     if (!url) throw new Error(gatewayError || "Upload failed");
     const publicUrl = url;
@@ -591,6 +626,31 @@ export default function Create() {
         data: { user },
       } = await client.auth.getUser();
       if (!user) throw new Error("Please sign in again before posting.");
+
+      /*
+       * Plan gate.
+       *
+       * The database triggers are the real enforcement, but this screen writes
+       * several rows per publish — an events row, an RFQ row, a catalogue item,
+       * then the feed post — and a trigger firing on the *last* of them would
+       * leave the earlier ones behind. Asking first keeps the write atomic in
+       * practice. Only a hard denial stops the flow; in warn mode the platform
+       * has chosen not to block yet.
+       */
+      const gateFeatures = [
+        ...(CREATE_FEATURE[kind] ?? []),
+        // Attachments carry their own flags, deduped so three photos ask once.
+        ...new Set(media.map((m) => MEDIA_FEATURE[m.kind === "video" ? "video" : "image"])),
+      ].filter(Boolean);
+      if (gateFeatures.length) {
+        const blocked = await blockedReasonAll(gateFeatures);
+        if (blocked) {
+          setPublishError(blocked);
+          setSaving(false);
+          setProgress(0);
+          return;
+        }
+      }
 
       let body = text.trim();
       if (kind === "achievement" && achievementLabel.trim()) {

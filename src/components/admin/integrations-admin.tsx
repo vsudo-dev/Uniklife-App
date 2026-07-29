@@ -5,6 +5,7 @@ import {
   Activity,
   Blocks,
   Check,
+  ChevronRight,
   Copy,
   KeyRound,
   Loader2,
@@ -12,7 +13,10 @@ import {
   Plus,
   RefreshCw,
   Rocket,
+  Search,
   Send,
+  ShieldAlert,
+  Sparkles,
   Trash2,
   Webhook,
   Workflow,
@@ -25,14 +29,20 @@ import { Tabs } from "@/components/ui/tabs";
 import { toast } from "@/lib/store";
 import {
   API_GATEWAY_URL,
+  API_ROUTES,
+  SCOPE_META,
+  SCOPE_PRESETS,
+  applyIntegrationPlan,
   createKey,
   deleteConnector,
   deleteWebhook,
   emitTestEvent,
   fetchOverview,
+  generateIntegrationPlan,
   listConnectors,
   listKeys,
   listWebhooks,
+  mergeCatalog,
   revokeKey,
   runDispatch,
   saveConnector,
@@ -40,7 +50,9 @@ import {
   testConnector,
   testWebhook,
   type ApiKeyRow,
+  type ApiRoute,
   type ConnectorRow,
+  type IntegrationPlan,
   type IntegrationsCatalog,
   type IntegrationsOverview,
   type WebhookDelivery,
@@ -59,15 +71,18 @@ function copy(text: string, label = "Copied") {
 }
 
 export function IntegrationsAdmin() {
-  const [catalog, setCatalog] = useState<IntegrationsCatalog>(EMPTY_CATALOG);
+  const [catalog, setCatalog] = useState<IntegrationsCatalog>(() => mergeCatalog(EMPTY_CATALOG));
   const [counts, setCounts] = useState<IntegrationsOverview | null>(null);
   const [dispatching, setDispatching] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
 
   const loadOverview = useCallback(async () => {
     const { data, error } = await fetchOverview();
     if (error) return toast(error, "danger");
     if (data) {
-      setCatalog(data.catalog);
+      // Union with the local catalog so new scopes/events are pickable before
+      // the edge functions are redeployed.
+      setCatalog(mergeCatalog(data.catalog));
       setCounts(data.counts);
     }
   }, []);
@@ -94,10 +109,15 @@ export function IntegrationsAdmin() {
         title="API & Integrations"
         sub="API keys, signed webhooks, connectors (n8n, email marketing) and the public REST gateway — all live"
         actions={
-          <button type="button" className={btn("primary", "sm")} disabled={dispatching} onClick={() => void dispatch()}>
-            {dispatching ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
-            Run dispatch
-          </button>
+          <>
+            <button type="button" className={btn("soft", "sm")} onClick={() => setAiOpen(true)}>
+              <Sparkles className="size-3.5" /> AI Generate
+            </button>
+            <button type="button" className={btn("primary", "sm")} disabled={dispatching} onClick={() => void dispatch()}>
+              {dispatching ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+              Run dispatch
+            </button>
+          </>
         }
       />
 
@@ -127,6 +147,8 @@ export function IntegrationsAdmin() {
           { id: "events", label: "Events", content: <EventsTab catalog={catalog} /> },
         ]}
       />
+
+      {aiOpen ? <AiGenerateModal onClose={() => setAiOpen(false)} onCreated={loadOverview} /> : null}
     </div>
   );
 }
@@ -222,17 +244,7 @@ function KeysTab({ catalog, onChange }: { catalog: IntegrationsCatalog; onChange
               <button key={e} type="button" onClick={() => setEnv(e)} className={cn("rounded-full px-3 py-1.5 text-[12px] font-semibold capitalize", env === e ? "bg-brand text-white" : "bg-card-2 text-ink-2")}>{e}</button>
             ))}
           </div>
-          <div>
-            <p className="mb-1.5 text-[11px] font-semibold text-ink-3">Scopes</p>
-            <div className="flex flex-wrap gap-1.5">
-              {scopeList.map((sc) => {
-                const on = scopes.includes(sc);
-                return (
-                  <button key={sc} type="button" onClick={() => setScopes((p) => (on ? p.filter((x) => x !== sc) : [...p, sc]))} className={cn("rounded-full border px-2.5 py-1 font-mono text-[11px]", on ? "border-brand bg-brand/10 text-brand" : "border-line text-ink-3")}>{sc}</button>
-                );
-              })}
-            </div>
-          </div>
+          <ScopePicker all={scopeList} value={scopes} onChange={setScopes} />
           <button type="button" className={btn("primary", "md", "w-full")} disabled={busy} onClick={() => void create()}>
             {busy ? <Loader2 className="size-4 animate-spin" /> : <KeyRound className="size-4" />} Create key
           </button>
@@ -248,6 +260,271 @@ function KeysTab({ catalog, onChange }: { catalog: IntegrationsCatalog; onChange
           <button type="button" className={btn("primary", "md", "w-full")} onClick={() => setRevealed(null)}>Done</button>
         </div>
       </Modal>
+    </div>
+  );
+}
+
+/* ------------------------------ scope picker ------------------------------ */
+
+/** Scopes read as jargon on their own, so every one carries a plain-English
+    label, and presets cover the handful of things admins actually build. */
+function ScopePicker({ all, value, onChange }: { all: string[]; value: string[]; onChange: (v: string[]) => void }) {
+  const groups = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const sc of all) {
+      const group = SCOPE_META[sc]?.group ?? "Other";
+      map.set(group, [...(map.get(group) ?? []), sc]);
+    }
+    // Reserved scopes are not callable yet — keep them last.
+    return [...map.entries()].sort((a, b) => (a[0] === "Reserved" ? 1 : b[0] === "Reserved" ? -1 : 0));
+  }, [all]);
+
+  const toggle = (sc: string) => onChange(value.includes(sc) ? value.filter((x) => x !== sc) : [...value, sc]);
+  const sensitive = value.filter((sc) => SCOPE_META[sc]?.sensitive);
+
+  return (
+    <div className="space-y-2.5">
+      <div>
+        <p className="mb-1.5 text-[11px] font-semibold text-ink-3">Start from a preset</p>
+        <div className="flex flex-wrap gap-1.5">
+          {SCOPE_PRESETS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              title={p.desc}
+              onClick={() => onChange(p.scopes)}
+              className="rounded-full border border-line px-2.5 py-1 text-[11px] font-semibold text-ink-2 hover:border-brand hover:text-brand"
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <p className="text-[11px] font-semibold text-ink-3">Permissions ({value.length} selected)</p>
+          {value.length > 0 ? (
+            <button type="button" className="text-[11px] font-semibold text-brand" onClick={() => onChange([])}>Clear</button>
+          ) : null}
+        </div>
+        {groups.map(([group, scopes]) => (
+          <div key={group}>
+            <p className="mb-1 text-[10px] font-bold tracking-wide text-ink-3 uppercase">{group}</p>
+            <div className="grid gap-1.5">
+              {scopes.map((sc) => {
+                const meta = SCOPE_META[sc];
+                const on = value.includes(sc);
+                return (
+                  <button
+                    key={sc}
+                    type="button"
+                    onClick={() => toggle(sc)}
+                    className={cn(
+                      "flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition",
+                      on ? "border-brand bg-brand/5" : "border-line hover:border-line-strong",
+                    )}
+                  >
+                    <span className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-md border", on ? "border-brand bg-brand text-white" : "border-line-strong")}>
+                      {on ? <Check className="size-3" /> : null}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-1.5 text-[12px] font-semibold">
+                        {meta?.label ?? sc}
+                        {meta?.sensitive ? <Pill tone="warning">sensitive</Pill> : null}
+                      </span>
+                      <span className="block text-[11px] text-ink-3">{meta?.desc ?? "Custom scope"}</span>
+                      <code className="block font-mono text-[10px] text-ink-3">{sc}</code>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {sensitive.length > 0 ? (
+        <p className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/5 p-2.5 text-[11px] text-ink-2">
+          <ShieldAlert className="mt-0.5 size-3.5 shrink-0 text-warning" />
+          This key returns real personal data ({sensitive.map((s) => SCOPE_META[s]?.label ?? s).join(", ")}). Only hand it to a system you control.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/* ============================== AI Generate ================================ */
+
+/** Describe the integration in words; Unik AI turns it into a valid key + webhook
+    plan, which stays fully editable before anything is created. */
+function AiGenerateModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const [goal, setGoal] = useState("");
+  const [thinking, setThinking] = useState(false);
+  const [plan, setPlan] = useState<IntegrationPlan | null>(null);
+  const [provider, setProvider] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [result, setResult] = useState<{ key?: string; webhookSecret?: string } | null>(null);
+
+  const EXAMPLES = [
+    "Sync every new Pro member to my CRM with their email, mobile and plan expiry",
+    "Alert my team in n8n when a requirement is posted in Hyderabad",
+    "Pull AI token usage per member every night for billing",
+    "Show our plan pricing and validity on our marketing site",
+  ];
+
+  async function generate(text: string) {
+    if (!text.trim()) return toast("Describe what you want to build", "info");
+    setThinking(true);
+    setResult(null);
+    const { plan: p, providerLabel, offline: off } = await generateIntegrationPlan(text);
+    setThinking(false);
+    setPlan(p);
+    setProvider(providerLabel ?? null);
+    setOffline(off);
+  }
+
+  async function create() {
+    if (!plan) return;
+    if (!plan.keyName.trim()) return toast("Name the key", "info");
+    if (plan.scopes.length === 0) return toast("Pick at least one permission", "info");
+    setCreating(true);
+    const res = await applyIntegrationPlan(plan);
+    setCreating(false);
+    if (res.error && !res.key) return toast(res.error, "danger");
+    toast(res.error ?? "Integration created", res.error ? "danger" : "success");
+    setResult({ key: res.key, webhookSecret: res.webhookSecret });
+    onCreated();
+  }
+
+  const patch = (p: Partial<IntegrationPlan>) => setPlan((cur) => (cur ? { ...cur, ...p } : cur));
+
+  if (result) {
+    return (
+      <Modal open onClose={onClose} size="lg" title="Integration created" sub="Copy these now — neither is ever shown again.">
+        <div className="space-y-3">
+          <SecretRow label="API key" value={result.key} />
+          {result.webhookSecret ? <SecretRow label="Webhook signing secret" value={result.webhookSecret} /> : null}
+          <button type="button" className={btn("primary", "md", "w-full")} onClick={onClose}>Done</button>
+        </div>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      size="lg"
+      title="AI Generate an integration"
+      sub="Say what you want to connect. Unik AI picks the permissions, events and endpoints — you review, then it creates them."
+    >
+      <div className="space-y-3">
+        <textarea
+          className="input min-h-[76px] w-full resize-y"
+          placeholder="e.g. Sync every new Pro member to my CRM with their email, mobile and plan expiry"
+          value={goal}
+          onChange={(e) => setGoal(e.target.value)}
+        />
+        <div className="flex flex-wrap gap-1.5">
+          {EXAMPLES.map((ex) => (
+            <button key={ex} type="button" onClick={() => { setGoal(ex); void generate(ex); }} className="rounded-full border border-line px-2.5 py-1 text-left text-[11px] text-ink-3 hover:border-brand hover:text-brand">
+              {ex}
+            </button>
+          ))}
+        </div>
+        <button type="button" className={btn("primary", "md", "w-full")} disabled={thinking} onClick={() => void generate(goal)}>
+          {thinking ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+          {plan ? "Regenerate plan" : "Generate plan"}
+        </button>
+
+        {plan ? (
+          <div className="space-y-3 border-t border-line pt-3">
+            <p className="flex items-start gap-2 text-[12px] text-ink-2">
+              <Sparkles className="mt-0.5 size-3.5 shrink-0 text-brand" />
+              <span>
+                {plan.summary}
+                <span className="block text-[11px] text-ink-3">
+                  {offline ? "Suggested offline — the AI gateway was unreachable, so this came from the built-in matcher." : provider ? `Generated by ${provider}` : "Generated by Unik AI"}
+                </span>
+              </span>
+            </p>
+
+            <div>
+              <p className="mb-1.5 text-[11px] font-semibold text-ink-3">Key name</p>
+              <input className="input w-full" value={plan.keyName} onChange={(e) => patch({ keyName: e.target.value })} />
+            </div>
+            <div className="flex gap-2">
+              {(["live", "test"] as const).map((e) => (
+                <button key={e} type="button" onClick={() => patch({ env: e })} className={cn("rounded-full px-3 py-1.5 text-[12px] font-semibold capitalize", plan.env === e ? "bg-brand text-white" : "bg-card-2 text-ink-2")}>{e}</button>
+              ))}
+            </div>
+
+            <ScopePicker all={Object.keys(SCOPE_META)} value={plan.scopes} onChange={(scopes) => patch({ scopes })} />
+
+            <div>
+              <p className="mb-1.5 text-[11px] font-semibold text-ink-3">Webhook URL (optional — created with the key)</p>
+              <input
+                className="input w-full font-mono text-[12px]"
+                placeholder="https://your-endpoint.com/hooks"
+                value={plan.webhookUrl}
+                onChange={(e) => patch({ webhookUrl: e.target.value })}
+              />
+              {plan.events.length > 0 ? (
+                <p className="mt-1.5 flex flex-wrap gap-1.5">
+                  {plan.events.map((ev) => (
+                    <code key={ev} className="rounded-full border border-line px-2 py-0.5 font-mono text-[10px] text-ink-3">{ev}</code>
+                  ))}
+                </p>
+              ) : null}
+            </div>
+
+            {plan.endpoints.length > 0 ? (
+              <div>
+                <p className="mb-1.5 text-[11px] font-semibold text-ink-3">Endpoints to call</p>
+                <div className="space-y-1">
+                  {plan.endpoints.map((ep) => (
+                    <code key={ep} className="block truncate rounded-lg bg-card-2 px-2.5 py-1.5 font-mono text-[11px]">{ep}</code>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {plan.snippet ? (
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <p className="text-[11px] font-semibold text-ink-3">Snippet</p>
+                  <button type="button" className="text-[11px] font-semibold text-brand" onClick={() => copy(plan.snippet, "Snippet copied")}>Copy</button>
+                </div>
+                <pre className="overflow-x-auto rounded-lg bg-card-2 p-2.5 font-mono text-[11px] leading-relaxed">{plan.snippet}</pre>
+              </div>
+            ) : null}
+
+            {plan.notes.map((n) => (
+              <p key={n} className="text-[11px] text-ink-3">· {n}</p>
+            ))}
+
+            <button type="button" className={btn("primary", "md", "w-full")} disabled={creating} onClick={() => void create()}>
+              {creating ? <Loader2 className="size-4 animate-spin" /> : <KeyRound className="size-4" />}
+              Create key{plan.webhookUrl ? " + webhook" : ""}
+            </button>
+          </div>
+        ) : null}
+      </div>
+    </Modal>
+  );
+}
+
+function SecretRow({ label, value }: { label: string; value?: string }) {
+  if (!value) return null;
+  return (
+    <div>
+      <p className="mb-1.5 text-[11px] font-semibold text-ink-3">{label}</p>
+      <div className="flex items-center gap-2 rounded-xl border border-line bg-card-2 p-3">
+        <code className="flex-1 break-all font-mono text-[12px]">{value}</code>
+        <button type="button" className={btn("soft", "sm")} onClick={() => copy(value, `${label} copied`)}><Copy className="size-3.5" /></button>
+      </div>
     </div>
   );
 }
@@ -570,44 +847,131 @@ function EventPicker({ catalog, value, onChange }: { catalog: IntegrationsCatalo
   );
 }
 
-/* =============================== REST docs ================================= */
+/* =============================== REST docs =================================
+   The reference an integrator actually needs: every endpoint, every query
+   parameter, and every variable that comes back — searchable, because "which
+   field carries plan expiry?" is the question this page gets asked.
+========================================================================== */
 
-const ROUTES: { method: string; path: string; scope: string; desc: string }[] = [
-  { method: "GET", path: "/v1/ping", scope: "—", desc: "Key identity + scopes" },
-  { method: "GET", path: "/v1/businesses", scope: "businesses:read", desc: "List businesses (?city=&category=&limit=)" },
-  { method: "GET", path: "/v1/businesses/:slug", scope: "businesses:read", desc: "Single business" },
-  { method: "GET", path: "/v1/products", scope: "products:read", desc: "List products (?business_id=&limit=)" },
-  { method: "GET", path: "/v1/posts", scope: "posts:read", desc: "Public feed posts" },
-  { method: "GET", path: "/v1/rfqs", scope: "rfqs:read", desc: "Requirements (?status=&limit=)" },
-  { method: "POST", path: "/v1/events", scope: "events:write", desc: "Ingest an event: { type, data } → fans out to webhooks/connectors" },
-];
+function curlFor(route: ApiRoute): string {
+  const body = route.method === "POST" ? ` \\\n  -H "Content-Type: application/json" \\\n  -d '{"type":"lead.won","data":{"id":"123"}}'` : "";
+  return `curl -X ${route.method} "${API_GATEWAY_URL}${route.path}" \\\n  -H "Authorization: Bearer $UNIKBIZ_KEY"${body}`;
+}
 
 function EndpointsTab() {
-  const example = useMemo(
-    () => `curl ${API_GATEWAY_URL}/v1/businesses?limit=5 \\\n  -H "Authorization: Bearer ub_live_xxx"`,
-    [],
-  );
+  const [query, setQuery] = useState("");
+  const [openPath, setOpenPath] = useState<string | null>("/v1/users");
+
+  const groups = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const matches = (r: ApiRoute) =>
+      !q ||
+      r.path.toLowerCase().includes(q) ||
+      r.title.toLowerCase().includes(q) ||
+      r.desc.toLowerCase().includes(q) ||
+      r.scope.toLowerCase().includes(q) ||
+      r.variables.some((v) => v.name.toLowerCase().includes(q) || v.desc.toLowerCase().includes(q)) ||
+      (r.params ?? []).some((p) => p.name.toLowerCase().includes(q));
+
+    const map = new Map<string, ApiRoute[]>();
+    for (const r of API_ROUTES.filter(matches)) map.set(r.group, [...(map.get(r.group) ?? []), r]);
+    return [...map.entries()];
+  }, [query]);
+
+  const totalVariables = useMemo(() => API_ROUTES.reduce((a, r) => a + r.variables.length, 0), []);
+
   return (
     <div className="space-y-3">
       <Panel title="Base URL" action={<button type="button" className={btn("soft", "sm")} onClick={() => copy(API_GATEWAY_URL, "Base URL copied")}><Copy className="size-3.5" /> Copy</button>}>
         <code className="block break-all rounded-lg bg-card-2 p-2.5 font-mono text-[12px]">{API_GATEWAY_URL}</code>
-        <p className="mt-2 text-[12px] text-ink-3">Authenticate every request with <code className="text-[11px]">Authorization: Bearer &lt;your API key&gt;</code>. Rate limit 120 req/min per key.</p>
+        <p className="mt-2 text-[12px] text-ink-3">
+          Authenticate every request with <code className="text-[11px]">Authorization: Bearer &lt;your API key&gt;</code>. Rate limit 120 req/min per key.
+          Member email and mobile arrive masked unless the key carries <code className="text-[11px]">users:pii</code>.
+        </p>
       </Panel>
-      <Panel title="Endpoints (v1)">
-        <Table head={["Method", "Path", "Scope", "Description"]}>
-          {ROUTES.map((r) => (
-            <tr key={r.path}>
-              <td className="px-4 py-2.5"><Pill tone="success">{r.method}</Pill></td>
-              <td className="px-4 py-2.5 font-mono text-[12px] font-semibold">{r.path}</td>
-              <td className="px-4 py-2.5 font-mono text-[11px] text-ink-3">{r.scope}</td>
-              <td className="px-4 py-2.5 text-[12px] text-ink-2">{r.desc}</td>
-            </tr>
-          ))}
-        </Table>
-      </Panel>
-      <Panel title="Example" action={<button type="button" className={btn("soft", "sm")} onClick={() => copy(example, "Example copied")}><Copy className="size-3.5" /> Copy</button>}>
-        <pre className="overflow-x-auto rounded-lg bg-card-2 p-3 font-mono text-[11px] leading-relaxed">{example}</pre>
-      </Panel>
+
+      <div className="relative">
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-ink-3" />
+        <input
+          className="input w-full pl-9"
+          placeholder={`Search ${API_ROUTES.length} endpoints and ${totalVariables} variables — try "expiry", "mobile", "tokens"`}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
+
+      {groups.length === 0 ? (
+        <Panel><p className="py-6 text-center text-[13px] text-ink-3">Nothing matches “{query}”.</p></Panel>
+      ) : null}
+
+      {groups.map(([group, routes]) => (
+        <Panel key={group} title={group}>
+          <div className="space-y-2">
+            {routes.map((r) => {
+              const open = openPath === r.path;
+              return (
+                <div key={r.path} className="rounded-xl border border-line">
+                  <button
+                    type="button"
+                    onClick={() => setOpenPath(open ? null : r.path)}
+                    className="flex w-full flex-wrap items-center gap-2.5 p-3 text-left"
+                  >
+                    <ChevronRight className={cn("size-3.5 shrink-0 text-ink-3 transition", open && "rotate-90")} />
+                    <Pill tone={r.method === "POST" ? "warning" : "success"}>{r.method}</Pill>
+                    <code className="font-mono text-[12px] font-bold">{r.path}</code>
+                    <span className="min-w-0 flex-1 truncate text-[12px] text-ink-3">{r.title}</span>
+                    <code className="font-mono text-[10px] text-ink-3">{r.scope}</code>
+                  </button>
+
+                  {open ? (
+                    <div className="space-y-3 border-t border-line p-3">
+                      <p className="text-[12px] text-ink-2">{r.desc}</p>
+
+                      {r.params?.length ? (
+                        <div>
+                          <p className="mb-1.5 text-[10px] font-bold tracking-wide text-ink-3 uppercase">Query parameters</p>
+                          <div className="grid gap-1 sm:grid-cols-2">
+                            {r.params.map((p) => (
+                              <div key={p.name} className="flex gap-2 rounded-lg bg-card-2/60 px-2.5 py-1.5">
+                                <code className="font-mono text-[11px] font-semibold text-brand">{p.name}</code>
+                                <span className="min-w-0 flex-1 text-[11px] text-ink-3">{p.desc}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+
+                      <div>
+                        <p className="mb-1.5 text-[10px] font-bold tracking-wide text-ink-3 uppercase">
+                          Variables returned ({r.variables.length})
+                        </p>
+                        <div className="scrollbar-thin max-h-72 space-y-1 overflow-y-auto pr-1">
+                          {r.variables.map((v) => (
+                            <div key={v.name} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-lg bg-card-2/60 px-2.5 py-1.5">
+                              <code className="font-mono text-[11px] font-semibold">{v.name}</code>
+                              <code className="font-mono text-[10px] text-ink-3">{v.type}</code>
+                              {v.sensitive ? <Pill tone="warning">masked by default</Pill> : null}
+                              <span className="w-full text-[11px] text-ink-3 sm:w-auto sm:flex-1">{v.desc}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between">
+                          <p className="text-[10px] font-bold tracking-wide text-ink-3 uppercase">Try it</p>
+                          <button type="button" className="text-[11px] font-semibold text-brand" onClick={() => copy(curlFor(r), "Command copied")}>Copy curl</button>
+                        </div>
+                        <pre className="overflow-x-auto rounded-lg bg-card-2 p-2.5 font-mono text-[11px] leading-relaxed">{curlFor(r)}</pre>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </Panel>
+      ))}
     </div>
   );
 }

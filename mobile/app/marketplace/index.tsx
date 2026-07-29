@@ -484,13 +484,25 @@ export default function MarketplaceScreen() {
         actions={
           <GlassHeaderAction
             name="add"
-            label="List a product"
+            label={tab === "rfqs" ? "Post a requirement" : "List a product"}
             color={market}
+            /**
+             * The focused create screens, the same ones the business workspace
+             * opens — NOT the post composer.
+             *
+             * Product and requirement stopped being modes of `/(tabs)/create`
+             * when they moved to their own routes (see components/create-sheet),
+             * but this button kept passing `kind` to the composer. It was the
+             * primary way into listing a product, so the composer — status box,
+             * audience picker, "Post" — is what most people got, instead of the
+             * catalogue form with price, MOQ and photos.
+             *
+             * The empty-state and banner CTAs on this screen already route here.
+             */
             onPress={() =>
-              router.navigate({
-                pathname: "/(tabs)/create",
-                params: { kind: tab === "rfqs" ? "requirement" : "product" },
-              } as never)
+              router.navigate(
+                (tab === "rfqs" ? "/create/requirement" : "/create/product") as never,
+              )
             }
           />
         }

@@ -271,6 +271,61 @@ async function callGoogle(
   };
 }
 
+/**
+ * Spend one AI credit for `userId` against the plan's `ai_assistant` allowance.
+ *
+ * The RPC is the same choke point the create triggers use, so the platform's
+ * enforcement mode applies here too: in `warn` it records the denial, returns
+ * allowed, and the request goes through. A failure to reach the RPC never
+ * blocks — losing AI because the meter is down is a worse outcome than an
+ * unmetered request.
+ */
+async function spendAiCredit(userId: string): Promise<{
+  allowed: boolean;
+  reason?: string;
+  plan?: string;
+  limit?: number | null;
+  used?: number | null;
+  message: string;
+}> {
+  try {
+    const { error } = await svc().rpc("consume_entitlement", {
+      p_feature: "ai_assistant",
+      p_amount: 1,
+      p_user_id: userId,
+      p_force: true,
+    });
+
+    // No error means allowed — in warn/off mode the RPC returns the denial in
+    // its payload rather than raising, and the platform has chosen not to block.
+    if (!error) return { allowed: true, message: "" };
+
+    // 42501 is the hard-mode denial raised inside consume_entitlement.
+    if (error.code !== "42501") return { allowed: true, message: "" };
+
+    let detail: Record<string, unknown> = {};
+    try {
+      if (error.details) detail = JSON.parse(error.details) as Record<string, unknown>;
+    } catch {
+      /* the message alone still explains it */
+    }
+    const limit = detail.limit == null ? null : Number(detail.limit);
+    return {
+      allowed: false,
+      reason: String(detail.reason ?? "limit_reached"),
+      plan: String(detail.plan ?? "free"),
+      limit,
+      used: detail.used == null ? null : Number(detail.used),
+      message:
+        detail.reason === "not_in_plan"
+          ? `The AI assistant isn't included on the ${detail.plan ?? "free"} plan.`
+          : `You've used all ${limit ?? "your"} AI credits this month. They reset on the 1st.`,
+    };
+  } catch {
+    return { allowed: true, message: "" };
+  }
+}
+
 async function logUsage(row: Record<string, unknown>) {
   try {
     await svc().from("ai_usage_events").insert(row);
@@ -589,6 +644,26 @@ Deno.serve(async (req) => {
   // Attribute usage/threads to the authenticated caller only — never trust a
   // client-supplied user_id (that would let a user pollute another's history).
   const userId = user.id;
+
+  // ---- AI credits -----------------------------------------------------------
+  // One credit per request, against the plan's `ai_assistant` monthly allowance
+  // (free 0 / pro 100 / max 500, all staff-editable). Spent BEFORE the provider
+  // call: charging after a successful response would let a user fire unlimited
+  // concurrent requests and only be billed for the ones that came back.
+  //
+  // p_force is required — this runs as service_role, which consume_entitlement
+  // otherwise waives, and the point is to meter the end user rather than us.
+  const credit = await spendAiCredit(userId);
+  if (!credit.allowed) {
+    return json({
+      error: credit.message,
+      reason: credit.reason,
+      plan: credit.plan,
+      limit: credit.limit,
+      used: credit.used,
+      upgrade_required: true,
+    }, 402);
+  }
 
   try {
     let result: { text: string; model: string; usage: { input: number; output: number } };

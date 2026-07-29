@@ -273,7 +273,14 @@ export async function saveProduct(input: ProductInput): Promise<{ error?: string
       .insert({ ...row, slug, currency: "INR" })
       .select("id")
       .single();
-    if (error) return { error: error.message };
+    if (error) {
+      // The catalogue cap is enforced by a trigger, which surfaces here as a raw
+      // Postgres 42501. Translate it so the user reads "you've used all 3
+      // catalogue items" rather than a permission error.
+      const { entitlementDenial } = await import("@/lib/entitlements");
+      const denial = entitlementDenial(error);
+      return { error: denial?.message ?? error.message };
+    }
     productId = (data as { id: string }).id;
   }
 

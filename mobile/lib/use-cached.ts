@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DEFAULT_TTL,
   ageOf,
+  cacheGeneration,
   fetchThrough,
   hydrate,
   peek,
@@ -80,11 +81,15 @@ export function useCached<T>(
       const hadData = peek<T>(cacheKey) !== undefined;
       if (hadData) setRevalidating(true);
       else setLoading(true);
+      const startedAt = cacheGeneration();
       try {
         const next = await fetchThrough<T>(cacheKey, () => fetcherRef.current(), {
           persist,
         });
         if (!alive.current) return;
+        // The cache was wiped mid-flight — on sign-out, this result is the departing
+        // account's. It was not cached; it must not be rendered either.
+        if (startedAt !== cacheGeneration()) return;
         setData(next);
         setError(null);
       } catch (e) {

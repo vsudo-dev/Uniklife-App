@@ -55,6 +55,7 @@ export type MobileConfig = {
   maintenanceMode: boolean;
   maintenanceMessage: string;
   supportEmail: string;
+  supportPhone: string;
   storeUrlIos: string;
   storeUrlAndroid: string;
 };
@@ -92,6 +93,7 @@ export function defaultMobileConfig(): MobileConfig {
     maintenanceMode: false,
     maintenanceMessage: "We're upgrading Unikbiz. Back shortly.",
     supportEmail: "support@unikbiz.com",
+    supportPhone: "",
     storeUrlIos: "https://apps.apple.com/app/unikbiz",
     storeUrlAndroid: "https://play.google.com/store/apps/details?id=com.unikbiz.app",
   };
@@ -150,6 +152,7 @@ export function coerceMobileConfig(value: unknown): MobileConfig {
     maintenanceMode: asBool(o.maintenanceMode, base.maintenanceMode),
     maintenanceMessage: asStr(o.maintenanceMessage, base.maintenanceMessage),
     supportEmail: asStr(o.supportEmail, base.supportEmail),
+    supportPhone: asStr(o.supportPhone, base.supportPhone),
     storeUrlIos: asStr(o.storeUrlIos, base.storeUrlIos),
     storeUrlAndroid: asStr(o.storeUrlAndroid, base.storeUrlAndroid),
   };

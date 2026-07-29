@@ -11,11 +11,17 @@ import {
 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { Avatar } from "@/components/ui/avatar";
-import { businessNav, guestNav, growNav, mainNav, youNav, type NavItem } from "@/lib/nav";
+import {
+  guestNav,
+  primaryNav,
+  sidebarGroups,
+  youNav,
+  type NavGroup,
+  type NavItem,
+} from "@/lib/nav";
 import { openCreateMenu, openPalette, toggleSidebar, useStore } from "@/lib/store";
 import { useT } from "@/components/i18n/use-t";
 import { isBusinessWorkspacePath } from "@/lib/business-mode";
-import { BusinessSwitcher } from "@/components/business-profiles/business-switcher";
 import { fetchMyStaffAccess, hasPermission } from "@/lib/platform-rbac";
 import { btn } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -125,31 +131,47 @@ function Item({
   );
 }
 
+/**
+ * One labelled section. `group` carries the icon shown beside the heading —
+ * the divider above it is what separates sections when the rail is collapsed
+ * and headings are gone.
+ */
 function Group({
-  label,
+  group,
   items,
   collapsed,
   unreadMsg,
   unreadNotif,
+  divider,
 }: {
-  label?: string;
+  group?: NavGroup;
   items: NavItem[];
   collapsed: boolean;
   unreadMsg: number;
   unreadNotif: number;
+  /** Rule above the block. Defaults on for labelled groups, off for the first. */
+  divider?: boolean;
 }) {
   const t = useT();
+  const GroupIcon = group?.icon;
+  const label = group ? t(group.label) : undefined;
+  const showDivider = divider ?? !!group;
+
   return (
     <div className="space-y-0.5">
-      {label && !collapsed && (
-        <p className="px-2.5 pt-4 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-ink-3">
-          {t(label)}
+      {showDivider && (
+        <div
+          aria-hidden
+          className={cn("bg-line/70", collapsed ? "mx-auto my-2.5 h-px w-6" : "mx-2.5 mt-3.5 h-px")}
+        />
+      )}
+      {group && !collapsed && (
+        <p className="flex items-center gap-1.5 px-2.5 pt-2.5 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-ink-3">
+          {GroupIcon && <GroupIcon className="size-3 shrink-0" strokeWidth={2.2} aria-hidden />}
+          {label}
         </p>
       )}
-      {label && collapsed && (
-        <div className="mx-auto my-2.5 h-px w-6 bg-line" aria-hidden />
-      )}
-      <nav className="flex flex-col gap-0.5" aria-label={label ? t(label) : "Primary"}>
+      <nav className="flex flex-col gap-0.5" aria-label={label ?? "Primary"}>
         {items.map((item) => (
           <Item
             key={item.href}
@@ -342,37 +364,31 @@ export function Sidebar() {
         <div className="pb-5">
           {signedIn ? (
             <>
+              {/* Home + Explore sit above the first divider, ungrouped. */}
               <Group
-                items={mainNav}
+                items={primaryNav}
                 collapsed={collapsed}
                 unreadMsg={unreadMsg}
                 unreadNotif={unreadNotif}
               />
+              {sidebarGroups.map((group) => (
+                <Group
+                  key={group.id}
+                  group={group}
+                  items={group.items}
+                  collapsed={collapsed}
+                  unreadMsg={unreadMsg}
+                  unreadNotif={unreadNotif}
+                />
+              ))}
+              {/* Business switcher lives in the topbar now — one switcher,
+                  visible from every page including the ones with no sidebar. */}
               <Group
-                label="Business"
-                items={businessNav}
-                collapsed={collapsed}
-                unreadMsg={unreadMsg}
-                unreadNotif={unreadNotif}
-              />
-              {!collapsed && (
-                <div className="mt-1.5 px-0.5">
-                  <BusinessSwitcher />
-                </div>
-              )}
-              <Group
-                label="Grow"
-                items={growNav}
-                collapsed={collapsed}
-                unreadMsg={unreadMsg}
-                unreadNotif={unreadNotif}
-              />
-              <Group
-                label="You"
                 items={youNav}
                 collapsed={collapsed}
                 unreadMsg={unreadMsg}
                 unreadNotif={unreadNotif}
+                divider
               />
             </>
           ) : (

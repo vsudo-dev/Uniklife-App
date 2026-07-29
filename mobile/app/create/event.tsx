@@ -18,6 +18,7 @@ import {
   type LocalPhoto,
 } from "@/components/create-sheet";
 import { createEventRow } from "@/lib/events";
+import { FEATURE, blockedReason } from "@/lib/entitlements";
 import { supabase } from "@/lib/supabase";
 import { toastError, toastSuccess } from "@/lib/feedback";
 import { useSession } from "@/providers/session-provider";
@@ -46,6 +47,13 @@ export default function EventScreen() {
     if (!canSubmit || !userId) return;
     setSaving(true);
     try {
+      // Checked before the cover upload — denying afterwards would have already
+      // spent the user's bandwidth and left an orphan file in storage.
+      const blocked = await blockedReason(FEATURE.eventsCreate);
+      if (blocked) {
+        toastError("Not on your plan", blocked);
+        return;
+      }
       const [coverUrl] = await uploadPhotos(cover);
       const ev = await createEventRow({
         hostId: userId,

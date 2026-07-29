@@ -9,6 +9,7 @@ import { openPalette, useStore } from "@/lib/store";
 import { useMobileScrollChrome } from "@/lib/use-mobile-scroll-chrome";
 import { cn } from "@/lib/utils";
 import { useT } from "@/components/i18n/use-t";
+import { BusinessSwitcher } from "@/components/business-profiles/business-switcher";
 import { AccountMenu } from "./account-menu";
 import { Wordmark } from "./logo";
 import { FastLink } from "./nav-progress";
@@ -136,6 +137,14 @@ export function TopBar() {
           >
             {signedIn && (
               <>
+                {/* Business switcher — in the topbar so the active business is
+                    visible and changeable from every page, including the ones
+                    that render no sidebar. Hidden on phones, where the row has
+                    no width to spare and /workspace carries the businesses. */}
+                <div className="mr-1 hidden max-w-[13rem] min-w-0 md:block">
+                  <BusinessSwitcher />
+                </div>
+
                 <button
                   type="button"
                   onClick={openPalette}

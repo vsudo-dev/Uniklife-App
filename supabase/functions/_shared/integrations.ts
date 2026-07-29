@@ -77,8 +77,34 @@ export const API_SCOPES = [
   "rfqs:read",
   "rfqs:write",
   "users:read",
+  "users:pii",
+  "plans:read",
+  "settings:read",
+  "analytics:read",
   "events:write",
 ] as const;
+
+/** Plain-English scope copy for the admin picker — keeps the UI self-explanatory. */
+export const SCOPE_LABELS: Record<string, { label: string; desc: string; sensitive?: boolean }> = {
+  "businesses:read": { label: "Read businesses", desc: "Directory listings, categories, trust score, ratings" },
+  "businesses:write": { label: "Write businesses", desc: "Reserved for v2 — not yet callable" },
+  "products:read": { label: "Read catalogue", desc: "Products & services with pricing" },
+  "products:write": { label: "Write catalogue", desc: "Reserved for v2 — not yet callable" },
+  "posts:read": { label: "Read feed", desc: "Public posts and engagement counts" },
+  "posts:write": { label: "Write feed", desc: "Reserved for v2 — not yet callable" },
+  "rfqs:read": { label: "Read requirements", desc: "RFQs, budgets, quote counts" },
+  "rfqs:write": { label: "Write requirements", desc: "Reserved for v2 — not yet callable" },
+  "users:read": { label: "Read members", desc: "Name, handle, city, plan, validity and AI token usage" },
+  "users:pii": {
+    label: "Unmask email & mobile",
+    desc: "Without this, contact details come back masked (a•••@mail.com)",
+    sensitive: true,
+  },
+  "plans:read": { label: "Read plans", desc: "Plan catalogue: price, cycle, AI credits, storage, limits" },
+  "settings:read": { label: "Read platform settings", desc: "Platform name, support email/mobile, branding, app gates" },
+  "analytics:read": { label: "Read analytics", desc: "Platform totals and AI token consumption" },
+  "events:write": { label: "Push events", desc: "Ingest external events into the bus (n8n, Zapier, Make)" },
+};
 
 /** Payment webhook emits payment.<gateway_event>; treat any as payment.succeeded. */
 export function normalizeTopic(topic: string): string {

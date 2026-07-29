@@ -125,6 +125,9 @@ export default function Signup() {
   const [code, setCode] = useState("");
   const [resendIn, setResendIn] = useState(0);
   const [busy, setBusy] = useState(false);
+  /** Terms + Privacy consent. Required before an account can be created. */
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [consentError, setConsentError] = useState(false);
 
   // Personalization
   const [draft, setDraft] = useState<OnboardingDraft>(emptyDraft);
@@ -267,6 +270,13 @@ export default function Signup() {
     if (hOk === false) return toastWarn("Username taken", "Try a different username.");
     if (!EMAIL_RE.test(cleanEmail)) return toastWarn("Check your email", "Enter a valid email address.");
     if (password.length < 8) return toastWarn("Stronger password", "Use at least 8 characters.");
+    if (!acceptedTerms) {
+      setConsentError(true);
+      return toastWarn(
+        "One more thing",
+        "Accept the Terms of Service and Privacy Policy to continue.",
+      );
+    }
     if (!supabase) return toastError("Cloud is offline", "Check your connection and try again.");
 
     setBusy(true);
@@ -544,6 +554,50 @@ export default function Signup() {
               value={phone}
               onChangeText={(t) => setPhone(t.replace(/[^\d]/g, ""))}
             />
+
+            {/* Consent gate — an account cannot be created without it. */}
+            <Touchable
+              style={[
+                s.consent,
+                {
+                  borderColor: consentError ? colors.danger : colors.border,
+                  backgroundColor: consentError ? colors.softRed : colors.card2,
+                },
+              ]}
+              onPress={() => {
+                setAcceptedTerms((v) => !v);
+                setConsentError(false);
+              }}
+              accessibilityRole="checkbox"
+              // Touchable does not forward accessibilityState, so the checked
+              // state has to travel in the label to be announced at all.
+              accessibilityLabel={`Agree to the Terms of Service and Privacy Policy. ${
+                acceptedTerms ? "Checked" : "Not checked"
+              }`}
+            >
+              <Ionicons
+                name={acceptedTerms ? "checkbox" : "square-outline"}
+                size={20}
+                color={acceptedTerms ? colors.blue : colors.muted}
+              />
+              <Text style={[s.consentText, { color: colors.muted }]}>
+                I agree to the{" "}
+                <Text
+                  style={[s.consentLink, { color: colors.blue }]}
+                  onPress={() => router.push("/legal/terms")}
+                >
+                  Terms of Service
+                </Text>{" "}
+                and the{" "}
+                <Text
+                  style={[s.consentLink, { color: colors.blue }]}
+                  onPress={() => router.push("/legal/privacy")}
+                >
+                  Privacy Policy
+                </Text>
+                .
+              </Text>
+            </Touchable>
 
             <AuthActionButton
               label={busy ? "Sending code…" : "Continue"}
@@ -920,6 +974,20 @@ const useStyles = createThemedStyles((c) => ({
     borderWidth: 1,
   },
   googleBtnText: { fontSize: 15, fontWeight: "700" as const },
+  consent: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 14,
+    borderCurve: "continuous",
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    marginTop: 4,
+    marginBottom: 12,
+  },
+  consentText: { flex: 1, fontSize: 12.5, fontWeight: "500", lineHeight: 18 },
+  consentLink: { fontWeight: "800", textDecorationLine: "underline" },
   loginLink: { textAlign: "center", fontWeight: "800", fontSize: 14, color: c.blue, marginTop: 6 },
 
   /* OTP */

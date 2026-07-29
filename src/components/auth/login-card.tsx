@@ -27,6 +27,13 @@ import {
   verifyPhoneOtp,
   type PlatformAuthConfig,
 } from "@/lib/auth-security";
+import {
+  attemptsWarning,
+  checkLoginThrottle,
+  formatWait,
+  lockMessage,
+  recordLoginAttempt,
+} from "@/lib/auth-throttle";
 import { supabase } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { GoogleMark } from "./google-mark";
@@ -89,6 +96,10 @@ export function LoginCard() {
   );
   const [resendLeft, setResendLeft] = useState(0);
   const [touched, setTouched] = useState(false);
+  /** Seconds left on a sign-in lockout; 0 when sign-in is open. */
+  const [lockLeft, setLockLeft] = useState(0);
+  /** "2 attempts left…" shown as the budget runs down, before any lock. */
+  const [attemptsNote, setAttemptsNote] = useState<string | null>(null);
 
   useEffect(() => {
     /**
@@ -148,6 +159,20 @@ export function LoginCard() {
     return () => window.clearTimeout(t);
   }, [resendLeft]);
 
+  // Lockout countdown. The server decides when sign-in reopens; this only keeps
+  // the banner honest while the user waits, and re-enables the button at zero.
+  useEffect(() => {
+    if (lockLeft <= 0) return;
+    const t = window.setTimeout(() => {
+      setLockLeft((s) => {
+        const next = s - 1;
+        if (next <= 0) setErrors((e) => ({ ...e, form: undefined }));
+        return next;
+      });
+    }, 1000);
+    return () => window.clearTimeout(t);
+  }, [lockLeft]);
+
   function clearErrors() {
     setErrors({});
   }
@@ -161,6 +186,15 @@ export function LoginCard() {
     }
   }
 
+  /** Put the card into its locked state and start the visible countdown. */
+  function applyLock(retryAfter: number) {
+    setLockLeft(Math.max(1, retryAfter));
+    setAttemptsNote(null);
+    const msg = lockMessage(retryAfter);
+    setErrors({ form: msg });
+    toast(msg, "danger");
+  }
+
   async function submitPassword() {
     setTouched(true);
     const next: typeof errors = {};
@@ -171,17 +205,44 @@ export function LoginCard() {
       setErrors(next);
       return;
     }
+
+    const email = id.trim();
     setLoading(true);
     clearErrors();
-    const error = await signIn(id.trim(), pw);
-    setLoading(false);
+
+    // Ask before spending an attempt, so a locked account never reaches Supabase
+    // and the wait is not restarted by hammering the button.
+    const pre = await checkLoginThrottle(email);
+    if (pre.locked) {
+      setLoading(false);
+      applyLock(pre.retryAfter);
+      return;
+    }
+
+    const error = await signIn(email, pw);
+
     if (error) {
+      const after = await recordLoginAttempt(email, false);
+      setLoading(false);
+      if (after.locked) {
+        applyLock(after.retryAfter);
+        return;
+      }
+      // Same wording whether the address exists or not — the attempt counter is
+      // the only thing that changes, and it does so for unknown emails too.
       const msg = error.includes("Invalid") ? "Invalid email or password" : error;
       setErrors({ form: msg });
+      setAttemptsNote(attemptsWarning(after.attemptsLeft));
       toast(msg, "danger");
       return;
     }
-    persistRememberedEmail(id.trim());
+
+    // Clear the account's failure history — best effort, never blocks sign-in.
+    void recordLoginAttempt(email, true);
+    setLockLeft(0);
+    setAttemptsNote(null);
+    setLoading(false);
+    persistRememberedEmail(email);
     toast("Welcome back 👋", "success");
     router.push(nextPath);
   }
@@ -403,10 +464,28 @@ export function LoginCard() {
             </div>
           )}
 
-          {errors.form ? (
+          {lockLeft > 0 ? (
+            <div role="alert" className="ub-login-lock">
+              <ShieldCheck className="size-4 shrink-0" aria-hidden />
+              <div>
+                <p className="ub-login-lock-title">Sign-in paused</p>
+                <p className="ub-login-lock-sub">
+                  Too many failed attempts. Try again in{" "}
+                  <strong className="tabular-nums">{formatWait(lockLeft)}</strong>, or use an
+                  email code instead.
+                </p>
+              </div>
+            </div>
+          ) : errors.form ? (
             <div role="alert" className="ub-login-alert">
               {errors.form}
             </div>
+          ) : null}
+
+          {lockLeft <= 0 && attemptsNote ? (
+            <p role="status" className="ub-login-attempts">
+              {attemptsNote}
+            </p>
           ) : null}
 
           {/* Password path */}
@@ -644,13 +723,15 @@ export function LoginCard() {
           {mode === "password" && (
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || lockLeft > 0}
               className={cn(btn("primary", "lg", "w-full"), "ub-login-cta")}
             >
               {loading ? (
                 <>
                   <Loader2 className="size-4 animate-spin" /> Signing in…
                 </>
+              ) : lockLeft > 0 ? (
+                <span className="tabular-nums">Try again in {formatWait(lockLeft)}</span>
               ) : (
                 "Sign in"
               )}

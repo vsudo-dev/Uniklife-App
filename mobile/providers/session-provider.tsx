@@ -2,6 +2,7 @@ import type { Session } from "@supabase/supabase-js";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { registerThisDevice } from "@/lib/device-register";
+import { clearUserScopedData } from "@/lib/session-teardown";
 
 /** The signed-in user's live profile chrome — name + DP shown app-wide. */
 export type MeProfile = {
@@ -74,6 +75,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let alive = true;
+    /**
+     * Whose data the caches currently hold.
+     *
+     * Teardown used to be the responsibility of the two screens with a Sign out
+     * button. Every other way a session can end — a revoked session, a refresh
+     * token that no longer works, signing out from another device — left the
+     * previous account's cached screens in memory and on disk. Watching the auth
+     * state instead means the wipe happens once, wherever the session went.
+     */
+    let cachedFor: string | null = null;
 
     // Always clear loading even if cloud hangs or is missing
     const safety = setTimeout(() => {
@@ -92,6 +103,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       .getSession()
       .then(({ data }) => {
         if (!alive) return;
+        cachedFor = data.session?.user?.id ?? null;
         setSession(data.session);
         setLoading(false);
         void loadMe(data.session);
@@ -109,6 +121,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, next) => {
       if (!alive) return;
+      const uid = next?.user?.id ?? null;
+      // Only when the person changes — TOKEN_REFRESHED fires with the same user
+      // and must not wipe the caches out from under a screen that is using them.
+      if (cachedFor && uid !== cachedFor) clearUserScopedData();
+      cachedFor = uid;
       setSession(next);
       void loadMe(next);
       if (next && (event === "SIGNED_IN" || event === "TOKEN_REFRESHED")) {

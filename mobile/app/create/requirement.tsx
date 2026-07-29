@@ -21,6 +21,7 @@ import { useCached } from "@/lib/use-cached";
 import { key } from "@/lib/query-cache";
 import { listMyBusinesses, canEditBusiness } from "@/lib/business-profiles";
 import { createRfqRow } from "@/lib/rfq";
+import { FEATURE, blockedReason } from "@/lib/entitlements";
 import { supabase } from "@/lib/supabase";
 import { toastError, toastSuccess } from "@/lib/feedback";
 import { useSession } from "@/providers/session-provider";
@@ -65,6 +66,13 @@ export default function RequirementScreen() {
     if (!canSubmit || !userId) return;
     setSaving(true);
     try {
+      // Ask before writing: this screen creates an RFQ row and then a feed post,
+      // and a trigger denial on the second would strand the first.
+      const blocked = await blockedReason(FEATURE.rfqCreate);
+      if (blocked) {
+        toastError("Not on your plan", blocked);
+        return;
+      }
       const created = await createRfqRow({
         buyerId: userId,
         businessId,

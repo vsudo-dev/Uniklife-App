@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Edit3, MessageSquarePlus, Search, Trash2 } from "lucide-react";
+import { Building2, Edit3, MessageSquarePlus, Search, Trash2 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import {
@@ -325,9 +325,19 @@ function ConvRow({
             {c.time}
           </span>
         </span>
-        {!compact && company && (
-          <span className="mt-0.5 block truncate text-[11px] text-ink-3">{company}</span>
-        )}
+        {/* On the business side of a thread the counterparty is a person, so the
+            row would otherwise be indistinguishable from a personal DM with that
+            same person — which is exactly how a business enquiry ended up looking
+            like a duplicate. Name the business the enquiry came through. */}
+        {!compact &&
+          (c.iAmBusiness && c.businessName ? (
+            <span className="mt-0.5 flex items-center gap-1 text-[11px] text-market">
+              <Building2 className="size-3 shrink-0" aria-hidden />
+              <span className="truncate font-medium">Enquiry · {c.businessName}</span>
+            </span>
+          ) : company ? (
+            <span className="mt-0.5 block truncate text-[11px] text-ink-3">{company}</span>
+          ) : null)}
         <span className="mt-0.5 flex items-center justify-between gap-2">
           <span
             className={cn(

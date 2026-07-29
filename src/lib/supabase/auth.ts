@@ -24,6 +24,12 @@ export async function signIn(email: string, password: string): Promise<string | 
   return null;
 }
 
+/**
+ * Which legal documents a signup consent covers. Bump when the documents change
+ * materially so old acceptances are distinguishable from new ones.
+ */
+export const LEGAL_CONSENT_VERSION = "2026-07";
+
 export async function signUpUser(opts: {
   email: string;
   password: string;
@@ -32,8 +38,15 @@ export async function signUpUser(opts: {
   handle?: string;
   phone?: string;
   country?: string;
+  /** Whether the member ticked the Terms + Privacy box. */
+  acceptedTerms?: boolean;
 }): Promise<string | null> {
   if (!supabase) return "Service unavailable";
+  // Belt and braces: the UI gates on this, and so does the only function that
+  // can create an account, so a bypassed checkbox still cannot make a user.
+  if (opts.acceptedTerms === false) {
+    return "Accept the Terms of Service and Privacy Policy to create an account";
+  }
   const handle =
     (opts.handle || "").trim().replace(/^@/, "").toLowerCase() || slugify(opts.name);
   const { error } = await supabase.auth.signUp({
@@ -45,6 +58,11 @@ export async function signUpUser(opts: {
         handle,
         phone: opts.phone || "",
         country: opts.country || "IN",
+        // Stored on the auth user so there is a record of what was agreed to
+        // and when, not just a checkbox that vanished with the page.
+        terms_accepted_at: new Date().toISOString(),
+        terms_version: LEGAL_CONSENT_VERSION,
+        privacy_version: LEGAL_CONSENT_VERSION,
       },
     },
   });

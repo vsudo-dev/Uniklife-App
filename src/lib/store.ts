@@ -1595,6 +1595,66 @@ export type CreatePayload = {
   media?: PostMediaItem[];
 };
 
+/**
+ * Which plan features each create type spends.
+ *
+ * Feed posts charge twice on purpose: the monthly `social.posts` allowance, and
+ * the on/off flag for that specific kind — which is what lets a plan say "you
+ * may post, but not polls". Requirements are not in the post-kind set; RFQs are
+ * their own action with their own allowance.
+ */
+const CREATE_FEATURE: Partial<Record<CreateType, string[]>> = {
+  update: ["post.update", "social.posts"],
+  question: ["post.question", "social.posts"],
+  achievement: ["post.achievement", "social.posts"],
+  poll: ["post.poll", "social.posts"],
+  requirement: ["rfq.create"],
+  event: ["events.create"],
+  product: ["business.catalogue"],
+  community: ["communities.create"],
+};
+
+/** Attaching media is gated separately — video and documents cost real money. */
+export const MEDIA_FEATURE: Record<"image" | "video" | "doc", string> = {
+  image: "post.media.image",
+  video: "post.media.video",
+  doc: "post.media.doc",
+};
+
+/**
+ * Ask the server before the optimistic update runs.
+ *
+ * The DB triggers are the real enforcement — this exists because every create
+ * path here writes to local state and toasts success *before* the row reaches
+ * Postgres. Without a pre-flight the user would see "Event created 🎉" and then
+ * have it silently vanish on the next refresh. Only a hard denial stops the
+ * flow; in warn mode the platform has explicitly decided not to block.
+ */
+async function preflightCreate(type: CreateType): Promise<boolean> {
+  const features = CREATE_FEATURE[type];
+  if (!features?.length || !supabase) return true;
+  try {
+    const { checkFeature, featureLabel } = await import("@/lib/entitlements");
+    // Boolean kind flags are checked with amount 0 so the question is "may I?"
+    // rather than "is there one left?" — only the allowance features count down.
+    const results = await Promise.all(
+      features.map(async (f) => ({ feature: f, res: await checkFeature(f, f.startsWith("post.") ? 0 : 1) })),
+    );
+    const blocked = results.find((r) => !r.res.allowed && r.res.mode === "hard");
+    if (!blocked) return true;
+    toast(
+      blocked.res.reason === "not_in_plan"
+        ? `${featureLabel(blocked.feature)} isn't included on your plan — upgrade to continue`
+        : `You've used all ${blocked.res.limit ?? "your"} ${featureLabel(blocked.feature)} this month`,
+      "danger",
+    );
+    return false;
+  } catch {
+    // A failed check must never block a legitimate write; the trigger still guards.
+    return true;
+  }
+}
+
 export async function submitCreate(payload: CreatePayload): Promise<void> {
   haptic("success");
   // Writes require a real Supabase session — RLS ties author_id to auth.uid().
@@ -1604,6 +1664,11 @@ export async function submitCreate(payload: CreatePayload): Promise<void> {
     toast("Sign in to publish — your post won't save otherwise", "danger");
     set((s) => ({ ...s, composer: { ...s.composer, open: false } }), false);
     if (typeof window !== "undefined") window.location.assign("/login");
+    return;
+  }
+  if (!(await preflightCreate(payload.type))) {
+    set((s) => ({ ...s, composer: { ...s.composer, open: false } }), false);
+    closeCreateSheet();
     return;
   }
   const { type } = payload;

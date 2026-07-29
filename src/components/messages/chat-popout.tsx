@@ -306,6 +306,7 @@ export function ChatPopout({ convId, minimized }: Props) {
             <ChatProfilePanel
               person={profilePerson}
               online={online}
+              conversationId={convId}
               mode="inline"
               onClose={() => setProfileOpen(false)}
             />

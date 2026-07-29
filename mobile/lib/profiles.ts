@@ -53,6 +53,8 @@ export type ProfileBusiness = {
 
 export type ProfileProduct = {
   id: string;
+  /** Routing key for /product/[key] — slug preferred, id as fallback. */
+  slug: string;
   title: string;
   price: string;
   unit?: string;
@@ -332,43 +334,101 @@ export async function fetchConnectionCount(userId: string): Promise<number> {
   }
 }
 
-export async function fetchMyProducts(
-  userId: string,
-  businessNames: string[],
+/** Same shape the marketplace shows: "₹1,200" or "On quote", never a bare number. */
+function priceLabel(raw: unknown): string {
+  const price = n(raw);
+  if (price > 0) return `₹${price.toLocaleString("en-IN")}`;
+  const str = s(raw);
+  if (str && /₹|rs/i.test(str)) return str;
+  return "On quote";
+}
+
+/**
+ * The catalogue behind a profile's Products tab.
+ *
+ * WHY THIS WAS EMPTY FOR EVERYONE
+ *
+ * A product belongs to a BUSINESS, not to a person: products.business_id is the
+ * only link, and it reaches a user through businesses.owner_id. This function
+ * instead filtered on `owner_id` and fell back to string-matching a `seller`
+ * column against the business names — and products has neither column, nor
+ * `name`, `image_url`, `cover_url` or `seller_name`, all of which it also
+ * selected. PostgREST rejects a select that names an unknown column, so the
+ * query errored, the fallback selected the same missing columns and errored too,
+ * and the function returned [] every time — for every user, on both the own and
+ * the public profile, however many products the catalogue actually held.
+ *
+ * (It could not have rendered a price either: `s()` returns "" for a number, and
+ * products.price is numeric, so every card would have read "—".)
+ *
+ * Columns below are the real ones. lib/marketplace.ts carries the same warning:
+ * products has title/price/icon; photos live in product_media.
+ */
+export async function fetchProfileProducts(
+  /** The profile's businesses — from fetchProfileBusinesses, which both callers already have. */
+  businesses: { id: string; name?: string }[],
+  opts?: {
+    /**
+     * Your own profile shows paused listings too, so a product you added cannot
+     * appear to have vanished. A visitor sees only what is actually on offer.
+     */
+    includeInactive?: boolean;
+    limit?: number;
+  },
 ): Promise<ProfileProduct[]> {
-  if (!supabase || !userId) return [];
-  // Try owner_id / seller_id first
-  let { data, error } = await supabase
+  if (!supabase) return [];
+  const bizIds = [...new Set(businesses.map((b) => b.id).filter(Boolean))];
+  if (!bizIds.length) return [];
+
+  let q = supabase
     .from("products")
-    .select("id, title, name, price, unit, moq, city, image_url, cover_url, seller, seller_name, rating, owner_id")
+    .select("id, slug, title, price, unit, moq, city, rating, business_id")
+    .in("business_id", bizIds)
     .is("deleted_at", null)
-    .eq("owner_id", userId)
-    .limit(40);
-  if (error || !data?.length) {
-    const bySeller = await supabase
-      .from("products")
-      .select("id, title, name, price, unit, moq, city, image_url, cover_url, seller, seller_name, rating, owner_id")
-      .is("deleted_at", null)
-      .limit(80);
-    data = (bySeller.data ?? []).filter((r) => {
-      const row = r as Row;
-      if (s(row.owner_id) === userId) return true;
-      const seller = s(row.seller) || s(row.seller_name);
-      return businessNames.some((n) => n && n === seller);
-    });
+    .order("created_at", { ascending: false })
+    .limit(opts?.limit ?? 40);
+  if (!opts?.includeInactive) q = q.eq("active", true);
+
+  const { data, error } = await q;
+  if (error) return [];
+  const rows = (data ?? []) as Row[];
+  if (!rows.length) return [];
+
+  // Cover photo per product — there is no image column on the table.
+  const ids = rows.map((r) => s(r.id)).filter(Boolean);
+  const covers = new Map<string, string>();
+  if (ids.length) {
+    const { data: media } = await supabase
+      .from("product_media")
+      .select("product_id, url, kind, position")
+      .in("product_id", ids)
+      .order("position", { ascending: true });
+    for (const m of (media ?? []) as Row[]) {
+      const pid = s(m.product_id);
+      const url = s(m.url);
+      const kind = s(m.kind, "image");
+      // First image wins; a video first in the row order is not a thumbnail.
+      if (!pid || !url || covers.has(pid)) continue;
+      if (kind === "image" || kind === "photo") covers.set(pid, url);
+    }
   }
-  return (data ?? []).map((r) => {
-    const row = r as Row;
+
+  const nameById = new Map(bizIds.map((id) => [id, ""] as [string, string]));
+  for (const b of businesses) if (b.id) nameById.set(b.id, s(b.name));
+
+  return rows.map((r) => {
+    const id = s(r.id);
     return {
-      id: s(row.id),
-      title: s(row.title) || s(row.name, "Product"),
-      price: s(row.price) || "—",
-      unit: s(row.unit) || undefined,
-      moq: s(row.moq) || undefined,
-      city: s(row.city) || undefined,
-      imageUrl: s(row.image_url) || s(row.cover_url) || undefined,
-      seller: s(row.seller) || s(row.seller_name) || undefined,
-      rating: n(row.rating) || undefined,
+      id,
+      slug: s(r.slug) || id,
+      title: s(r.title, "Product"),
+      price: priceLabel(r.price),
+      unit: s(r.unit) || undefined,
+      moq: s(r.moq) || undefined,
+      city: s(r.city) || undefined,
+      imageUrl: covers.get(id) || undefined,
+      seller: nameById.get(s(r.business_id)) || undefined,
+      rating: n(r.rating) || undefined,
     };
   });
 }

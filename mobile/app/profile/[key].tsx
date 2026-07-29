@@ -47,7 +47,7 @@ import {
   ensureDmConversation,
   fetchConnectionStatus,
   fetchMyPosts,
-  fetchMyProducts,
+  fetchProfileProducts,
   fetchProfileBusinesses,
   fetchPublicProfile,
   fetchPublicProfileNetwork,
@@ -134,11 +134,8 @@ export default function PublicProfileScreen() {
         fetchMyPosts(pid, 20),
         myId ? fetchConnectionStatus(myId, pid) : Promise.resolve("none" as ConnState),
       ]);
-      const names = biz
-        .map((b) => b.name)
-        .concat(p.company || "")
-        .filter(Boolean);
-      const prods = await fetchMyProducts(pid, names);
+      // A visitor sees the live catalogue only — paused listings are not on offer.
+      const prods = await fetchProfileProducts(biz);
       return {
         profile: p,
         error: null as string | null,

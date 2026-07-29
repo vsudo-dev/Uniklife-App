@@ -264,6 +264,9 @@ export function SignupCard({
   const [leaderList, setLeaderList] = useState<RecommendLeader[]>([]);
   const [recLoading, setRecLoading] = useState(false);
   const [handleOk, setHandleOk] = useState(false);
+  /** Terms + Privacy consent. Required before an account can be created. */
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [consentError, setConsentError] = useState(false);
   const [stepDir, setStepDir] = useState<"forward" | "back">("forward");
   const [hydrated, setHydrated] = useState(mode !== "personalize");
   const st = strength(draft.password);
@@ -424,6 +427,10 @@ export function SignupCard({
     if (!handleOk) return toast("Wait for username availability check", "info");
     if (!draft.email.includes("@")) return toast("Enter a valid email address", "info");
     if (draft.password.length < 8) return toast("Password needs 8+ characters", "info");
+    if (!acceptedTerms) {
+      setConsentError(true);
+      return toast("Accept the Terms and Privacy Policy to continue", "info");
+    }
     // Phone is optional at signup
     patch({ handle: hv.value });
     go(2);
@@ -447,6 +454,11 @@ export function SignupCard({
     if (!opts?.skipOtp && otpSent && otpCode.trim().length < 4) {
       return toast("Enter the verification code, or resend", "info");
     }
+    if (!acceptedTerms) {
+      setConsentError(true);
+      go(1);
+      return toast("Accept the Terms and Privacy Policy to continue", "info");
+    }
     setLoading(true);
     const error = await signUpUser({
       email: draft.email.trim(),
@@ -457,6 +469,7 @@ export function SignupCard({
         ? `${draft.dial}${draft.phone.replace(/\D/g, "")}`
         : undefined,
       country: draft.country,
+      acceptedTerms,
     });
     if (error) {
       setLoading(false);
@@ -838,6 +851,54 @@ export function SignupCard({
               ))}
             </select>
           </div>
+          {/* Consent gate — an account cannot be created without it. */}
+          <label
+            className={cn(
+              "flex cursor-pointer items-start gap-2.5 rounded-[14px] border p-3 transition",
+              consentError
+                ? "border-danger/50 bg-danger/5"
+                : "border-line bg-card-2/40 hover:border-line-2",
+            )}
+          >
+            <input
+              type="checkbox"
+              checked={acceptedTerms}
+              onChange={(e) => {
+                setAcceptedTerms(e.target.checked);
+                if (e.target.checked) setConsentError(false);
+              }}
+              className="mt-0.5 size-4 shrink-0 accent-brand"
+              aria-describedby="ub-signup-consent-note"
+            />
+            <span id="ub-signup-consent-note" className="text-[12px] leading-snug text-ink-2">
+              I agree to the{" "}
+              <Link
+                href="/terms"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold text-brand underline underline-offset-2"
+                onClick={(e) => e.stopPropagation()}
+              >
+                Terms of Service
+              </Link>{" "}
+              and the{" "}
+              <Link
+                href="/privacy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold text-brand underline underline-offset-2"
+                onClick={(e) => e.stopPropagation()}
+              >
+                Privacy Policy
+              </Link>
+              .
+            </span>
+          </label>
+          {consentError && (
+            <p role="alert" className="-mt-1 text-[11.5px] font-semibold text-danger">
+              Please accept the Terms of Service and Privacy Policy to continue.
+            </p>
+          )}
           <StepNav onBack={() => go(0)} onNext={nextAccount} />
         </ObStep>
       )}

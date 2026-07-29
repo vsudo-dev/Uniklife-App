@@ -73,6 +73,22 @@ function schedulePersist(k: string, entry: Entry): void {
 export const DEFAULT_TTL = 60_000;
 
 /**
+ * Bumped by every full wipe. A request that was already in flight when the cache
+ * was cleared belongs to an era that no longer exists — on sign-out, that means
+ * the previous account's data, or an empty result from a request whose token was
+ * revoked mid-flight. Either way its result must not be written back: doing so
+ * repopulates the cache microseconds after clearUserScopedData() emptied it, and
+ * because these entries persist, the next sign-in hydrates that wreckage from
+ * disk and serves it without refetching.
+ *
+ * Read it before starting a fetch, compare after it resolves.
+ */
+let generation = 0;
+export function cacheGeneration(): number {
+  return generation;
+}
+
+/**
  * Build a cache key. Undefined/null parts are kept as an explicit marker rather
  * than dropped, so key("feed", undefined) and key("feed") cannot collide.
  */
@@ -183,10 +199,13 @@ export async function fetchThrough<T>(
   const existing = inflight.get(k);
   if (existing) return existing as Promise<T>;
 
+  const startedAt = generation;
   const p = (async () => {
     try {
       const data = await fetcher();
-      put(k, data, opts);
+      // Dropped, not cached, if the cache was wiped while this was in flight.
+      // See the note on `generation`.
+      if (startedAt === generation) put(k, data, opts);
       return data;
     } finally {
       inflight.delete(k);
@@ -202,6 +221,11 @@ export async function fetchThrough<T>(
  */
 export function invalidate(prefix?: string): void {
   if (!prefix) {
+    // Invalidate results from requests that are already in flight. Only on the
+    // full wipe: a prefix wipe is a delete, where a late result is merely stale
+    // and self-heals, whereas dropping it would leave the screen it belongs to
+    // with nothing to show.
+    generation++;
     // Drop queued writes FIRST. A pending deferred write would otherwise fire
     // after this and re-persist the signed-out account's data to disk — the exact
     // leak clearUserScopedData() calls this to prevent.
@@ -210,10 +234,14 @@ export function invalidate(prefix?: string): void {
       clearTimeout(flushTimer);
       flushTimer = null;
     }
-    const persisted = [...mem.keys()].map((k) => `${PERSIST_PREFIX}${k}`);
     mem.clear();
     inflight.clear();
     try {
+      // Sweep by prefix rather than from mem.keys(). The memory tier only holds
+      // keys this process has touched, so after a fresh launch it names almost
+      // nothing — and every screen not visited since would keep its persisted
+      // copy of the signed-out account's data.
+      const persisted = storage.keys(PERSIST_PREFIX);
       if (persisted.length) storage.remove(...persisted);
     } catch {
       /* ignore */

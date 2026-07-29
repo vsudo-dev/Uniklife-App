@@ -107,7 +107,7 @@ import { useCached } from "@/lib/use-cached";
 import { gradientFor, onColor } from "@/lib/color";
 import { haptic } from "@/lib/haptics";
 import {
-  fetchMyProducts,
+  fetchProfileProducts,
   fetchMyProfile,
   fetchProfileBusinesses,
   profilePath,
@@ -1138,10 +1138,9 @@ function AttachSheet({
         fetchProfileBusinesses(myId),
         fetchMyProfile(myId),
       ]);
-      const prods = await fetchMyProducts(
-        myId,
-        biz.map((x) => x.name).filter(Boolean),
-      );
+      // Only the first is used below, but the catalogue is small and the cover
+      // lookup is one extra query — not worth a second code path.
+      const prods = await fetchProfileProducts(biz, { includeInactive: true, limit: 5 });
       if (!live) return;
       const b = biz[0];
       const p = prods[0];

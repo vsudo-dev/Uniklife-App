@@ -77,7 +77,6 @@ import { toCsv } from "@/lib/csv";
 import {
   DB_SERVICES,
   DB_TABLES,
-  FEATURE_FLAGS,
   INDEX_KINDS,
   PARTITIONS,
   PERF_GOALS,
@@ -101,6 +100,7 @@ import { SeoAdmin } from "./seo-admin";
 import { CommunicationsAdmin } from "./communications-admin";
 import { MonetizationAdmin } from "./monetization-admin";
 import { IntegrationsAdmin } from "./integrations-admin";
+import { PlanFeaturesAdmin } from "./plan-features-admin";
 import { ReferralsAdmin } from "./referrals-admin";
 import { SECURITY_LEVELS } from "./data";
 import { LmsAdmin } from "./lms-admin";
@@ -178,7 +178,7 @@ export function AdminSection({ slug }: { slug: string }) {
     case "notifications": body = <Notifications />; break;
     case "mobile": body = <MobileConfigSection />; break;
     case "feed-promo": body = <CmsAdmin defaultTab="feed" />; break;
-    case "flags": body = <Flags />; break;
+    case "flags": body = <PlanFeaturesAdmin />; break;
     case "cms": body = <CmsAdmin />; break;
     case "seo": body = <SeoAdmin />; break;
     case "reports": body = <Reports />; break;
@@ -2072,63 +2072,6 @@ function Notifications() {
           <button type="button" onClick={() => toast("No recipients yet — audience is empty", "info")} className={btn("primary", "sm", "ml-auto")}><Send className="size-3.5" /> Schedule</button>
         </div>
       </Panel>
-    </div>
-  );
-}
-
-/* ============================== Feature Flags =========================== */
-
-function Flags() {
-  const [flags, setFlags] = useState(FEATURE_FLAGS);
-  // The demo-data toggle and its force-reset effect are gone — there is no mock
-  // content left to merge, so there is nothing to guard against.
-
-  function toggle(key: string) {
-    setFlags((list) => list.map((f) => (f.key === key ? { ...f, enabled: !f.enabled } : f)));
-    const f = flags.find((x) => x.key === key);
-    toast(`${f?.label} ${f?.enabled ? "disabled" : "enabled"}`, "info");
-  }
-  return (
-    <div className="space-y-4">
-      <SectionHead title="Feature flags" sub="Enable, disable, and roll out features without a deploy" />
-
-      <div className="card flex flex-wrap items-center gap-3 border border-success/30 bg-success/5 p-4">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-success/10 text-success">
-          <Database className="size-5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-2 text-[13px] font-bold">
-            Data source
-            <Pill tone="success">Real data only</Pill>
-          </p>
-          <p className="text-[11px] text-ink-3">
-            Mock and local demo content are disabled. Admin user: unikbizpro@gmail.com only in the console seed.
-          </p>
-        </div>
-      </div>
-      <div className="space-y-2">
-        {flags.map((f) => (
-          <div key={f.key} className="card flex flex-wrap items-center gap-3 p-3.5">
-            <Flag className={cn("size-4 shrink-0", f.enabled ? "text-success" : "text-ink-3")} />
-            <div className="min-w-0 flex-1">
-              <p className="flex items-center gap-2 text-[13px] font-bold">{f.label} <Pill tone={f.env === "GA" ? "success" : f.env === "Dev" ? "muted" : "warning"}>{f.env}</Pill></p>
-              <p className="text-[11px] text-ink-3">{f.desc}</p>
-            </div>
-            <div className="hidden w-40 items-center gap-2 sm:flex">
-              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-card-2"><div className={cn("h-full rounded-full", f.enabled ? "bg-brand" : "bg-ink-3/40")} style={{ width: `${f.rollout}%` }} /></div>
-              <span className="w-9 text-right text-[11px] font-semibold text-ink-3">{f.rollout}%</span>
-            </div>
-            <button
-              onClick={() => toggle(f.key)}
-              role="switch"
-              aria-checked={f.enabled}
-              className={cn("relative h-6 w-11 shrink-0 rounded-full transition", f.enabled ? "bg-brand" : "bg-card-2")}
-            >
-              <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow-soft transition-all", f.enabled ? "left-[22px]" : "left-0.5")} />
-            </button>
-          </div>
-        ))}
-      </div>
     </div>
   );
 }

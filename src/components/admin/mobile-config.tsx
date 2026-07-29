@@ -764,6 +764,9 @@ export function MobileConfigSection() {
                         <Field label="Support email">
                           <input className="input h-9 w-full" value={cfg.supportEmail} onChange={(e) => updateMobileConfig({ supportEmail: e.target.value })} />
                         </Field>
+                        <Field label="Support mobile" hint="Shown in-app and on /v1/platform">
+                          <input className="input h-9 w-full" placeholder="+91 90000 00000" value={cfg.supportPhone} onChange={(e) => updateMobileConfig({ supportPhone: e.target.value })} />
+                        </Field>
                         <Field label="iOS store URL">
                           <input className="input h-9 w-full font-mono text-[11px]" value={cfg.storeUrlIos} onChange={(e) => updateMobileConfig({ storeUrlIos: e.target.value })} />
                         </Field>

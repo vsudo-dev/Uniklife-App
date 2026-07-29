@@ -593,7 +593,12 @@ async function doRefetchAll(): Promise<boolean> {
       mobileCfg,
     ] = await Promise.all([
       sb.from("businesses").select("*").order("created_at", { ascending: true }).limit(INITIAL_LIMITS.businesses),
-      sb.from("products").select("*").is("deleted_at", null).order("created_at", { ascending: true }).limit(INITIAL_LIMITS.products),
+      // Newest first, not oldest. This slice is capped platform-wide, and the
+      // profile's catalogue tab is a filter over it — ordered ascending, the cap
+      // fills with the oldest listings on the platform, so past the limit a
+      // product someone just added is never in the slice their own profile
+      // filters and their catalogue silently stops growing.
+      sb.from("products").select("*").is("deleted_at", null).order("created_at", { ascending: false }).limit(INITIAL_LIMITS.products),
       // Prefer soft-delete filter; fall back if column/query fails
       sb
         .from("communities")

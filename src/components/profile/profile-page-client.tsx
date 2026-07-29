@@ -14,6 +14,7 @@ import {
   Mail,
   MapPin,
   MessageSquare,
+  Package,
   Phone,
   Sparkles,
   Star,
@@ -31,9 +32,11 @@ import { listProfileBusinesses, type MyBusiness } from "@/lib/business-profiles"
 import { slugify } from "@/lib/entities";
 import {
   buildPublicProfileSummary,
+  fetchProfileProducts,
   fetchPublicProfile,
   fetchPublicProfileNetwork,
   profilePath,
+  type ProfileProduct,
   type PublicConnectionPeer,
   type PublicProfile,
 } from "@/lib/profiles";
@@ -145,6 +148,7 @@ function PublicProfileView({
   const [allBiz, setAllBiz] = useState<MyBusiness[]>([]);
   const [connectionCount, setConnectionCount] = useState(0);
   const [peers, setPeers] = useState<PublicConnectionPeer[]>([]);
+  const [products, setProducts] = useState<ProfileProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -191,11 +195,18 @@ function PublicProfileView({
         setConnectionCount(network.connectionCount);
         setPeers(network.peers);
         void trackContentView({ kind: "profile", subjectId: p.id, ownerId: p.id });
+        // Second wave: the catalogue hangs off the businesses, so it can only be
+        // asked for once they are known. Not awaited with the rest — the profile
+        // should not wait on it to paint.
+        void fetchProfileProducts(biz.all).then((list) => {
+          if (active) setProducts(list);
+        });
       } else {
         setPrimaryBiz(null);
         setAllBiz([]);
         setConnectionCount(0);
         setPeers([]);
+        setProducts([]);
         if (!err) {
           setError("Profile not found. The username may have changed.");
         }
@@ -679,6 +690,60 @@ function PublicProfileView({
           </div>
         )}
       </section>
+
+      {/* ── Products ─────────────────────────────────────────────────────── */}
+      {products.length > 0 && (
+        <section className="card overflow-hidden">
+          <div className="flex items-center justify-between gap-2 border-b border-line/70 px-4 py-3">
+            <div>
+              <h2 className="text-[13px] font-bold tracking-tight">Products</h2>
+              <p className="text-[11px] text-ink-3">
+                {products.length} live listing{products.length === 1 ? "" : "s"} in the
+                marketplace
+              </p>
+            </div>
+            <span className="flex size-9 items-center justify-center rounded-xl bg-market/10 text-market">
+              <Package className="size-4" />
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-px bg-line/70 sm:grid-cols-3">
+            {products.map((p) => (
+              <Link
+                key={p.id}
+                href={`/product/${encodeURIComponent(p.slug)}`}
+                className="group bg-card p-3 transition hover:bg-card-2/50 active:bg-card-2"
+              >
+                <div className="relative aspect-square overflow-hidden rounded-xl bg-card-2">
+                  {p.imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={p.imageUrl}
+                      alt={p.title}
+                      loading="lazy"
+                      className="size-full object-cover transition group-hover:scale-[1.03]"
+                    />
+                  ) : (
+                    <span className="flex size-full items-center justify-center text-ink-3">
+                      <Package className="size-6" />
+                    </span>
+                  )}
+                </div>
+                <p className="mt-2 line-clamp-2 text-[12px] font-bold leading-snug">
+                  {p.title}
+                </p>
+                <p className="mt-0.5 text-[12px] font-bold text-market">{p.price}</p>
+                {(p.unit || p.moq) && (
+                  <p className="mt-0.5 truncate text-[11px] text-ink-3">
+                    {[p.unit && `per ${p.unit}`, p.moq && `MOQ ${p.moq}`]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                )}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* ── Network / connections ────────────────────────────────────────── */}
       <section className="card overflow-hidden">

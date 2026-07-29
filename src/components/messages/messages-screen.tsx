@@ -6,6 +6,7 @@ import { ConversationList } from "@/components/messages/conversation-list";
 import { ChatThread } from "@/components/messages/chat-thread";
 import { ChatHeader } from "@/components/messages/chat-header";
 import { ChatProfilePanel } from "@/components/messages/chat-profile-panel";
+import { confirmDialog } from "@/lib/confirm";
 import {
   convPerson,
   removeConversationLocal,
@@ -93,13 +94,15 @@ export function MessagesScreen() {
    */
   const deleteConv = async (id: string) => {
     const who = convPerson[id]?.name || "this chat";
-    const ok = window.confirm(
-      `Delete chat with ${who}?
-
-` +
-        "It disappears from your inbox along with its photos and files. " +
-        "The other person keeps their own copy until they delete it too.",
-    );
+    const ok = await confirmDialog({
+      title: "Delete this chat?",
+      detail: who,
+      description:
+        "It disappears from your inbox along with its photos and files. The other person keeps their own copy until they delete it too.",
+      confirmLabel: "Delete chat",
+      tone: "danger",
+      icon: "trash",
+    });
     if (!ok) return;
 
     const { deleteConversationRemote } = await import("@/lib/chat");
@@ -175,6 +178,7 @@ export function MessagesScreen() {
           <ChatProfilePanel
             person={activePerson}
             online={!!activeMeta?.online}
+            conversationId={activeId}
             mode="rail"
             onClose={() => setProfileRailOpen(false)}
           />
@@ -186,6 +190,7 @@ export function MessagesScreen() {
         <ChatProfilePanel
           person={activePerson}
           online={!!activeMeta?.online}
+          conversationId={activeId}
           mode="drawer"
           onClose={() => setProfileDrawerOpen(false)}
         />

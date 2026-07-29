@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Heart, Loader2, RefreshCw, Ticket, UserMinus, Users } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
+import { confirmDialog } from "@/lib/confirm";
 import {
   fetchEventAttendees,
   removeEventAttendee,
@@ -54,9 +55,15 @@ export function EventAttendeesPanel({
    */
   const remove = useCallback(
     async (attendee: EventAttendee) => {
-      const ok = window.confirm(
-        `Remove ${attendee.name} from this event?\n\nThey lose their place and it leaves their schedule. They can register again if there is room.`,
-      );
+      const ok = await confirmDialog({
+        title: "Remove this attendee?",
+        detail: attendee.name,
+        description:
+          "They lose their place and it leaves their schedule. They can register again if there is room.",
+        confirmLabel: "Remove",
+        tone: "danger",
+        icon: "trash",
+      });
       if (!ok) return;
       setRemoving(attendee.userId);
       const res = await removeEventAttendee(eventId, attendee.userId);

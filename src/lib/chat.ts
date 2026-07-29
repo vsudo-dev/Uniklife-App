@@ -230,7 +230,13 @@ function messageBody(msg: ChatMessage): Record<string, unknown> {
   }
 }
 
-export async function loadMyConversations(): Promise<{
+export async function loadMyConversations(opts?: {
+  /**
+   * Conversation to keep even if nothing has been sent in it yet — the one the
+   * member currently has open, so it does not vanish from under them.
+   */
+  keepId?: string;
+}): Promise<{
   convs: LiveConv[];
   error?: string;
 }> {
@@ -344,13 +350,53 @@ export async function loadMyConversations(): Promise<{
     });
   }
 
-  convs.sort((a, b) => {
+  /**
+   * Drop threads nobody has ever spoken in.
+   *
+   * Both create paths write the conversation row the moment a chat is opened —
+   * tapping "Message this business" is enough — so an enquiry that was opened
+   * and abandoned sat in the inbox forever showing "Start the conversation".
+   * Next to a real thread with the same person it read as a duplicate of it.
+   *
+   * The row is only hidden, never deleted: the first message brings it back,
+   * and the thread stays reachable by id (which is where the opener already is).
+   */
+  const visible = convs.filter((c) => c.lastMessageAt || c.id === opts?.keepId);
+
+  visible.sort((a, b) => {
     const ta = a.lastMessageAt ? new Date(a.lastMessageAt).getTime() : 0;
     const tb = b.lastMessageAt ? new Date(b.lastMessageAt).getTime() : 0;
     return tb - ta;
   });
 
-  return { convs };
+  return { convs: visible };
+}
+
+/**
+ * Phone number for a chat peer, or null.
+ *
+ * Server-gated (migration 0104): a number comes back only when its owner has
+ * switched on "Show phone on profile" and the caller shares a conversation with
+ * them. Never infer a number from the profile row directly — profiles is world
+ * readable, and doing so would turn a private number into a one-tap dial.
+ */
+export async function loadPeerPhone(userId: string): Promise<string | null> {
+  if (!supabase || !userId) return null;
+  try {
+    const { data, error } = await supabase.rpc("peer_contact_phone", {
+      p_user_id: userId,
+    });
+    if (error) return null;
+    const phone = s(data).trim();
+    return phone || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Digits only, for tel: and wa.me links. */
+export function dialDigits(phone: string): string {
+  return phone.replace(/[^\d+]/g, "").replace(/^\+/, "");
 }
 
 export async function loadMessages(

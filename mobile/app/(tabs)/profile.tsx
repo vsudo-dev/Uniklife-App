@@ -19,7 +19,7 @@ import Animated, {
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
-import { key, update } from "@/lib/query-cache";
+import { key, put, update } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { getActiveBusinessId } from "@/lib/business-profiles";
 import { Ionicons } from "@expo/vector-icons";
@@ -46,7 +46,7 @@ import {
   computeProfileMetrics,
   fetchConnectionCount,
   fetchMyPosts,
-  fetchMyProducts,
+  fetchProfileProducts,
   fetchMyProfile,
   fetchProfileBusinesses,
   profileCompletion,
@@ -106,6 +106,9 @@ export default function Profile() {
    * products+posts+connections. Only the product lookup needs the business names,
    * so everything else now goes out together — three waves become two — and a tab
    * switch back paints from cache instead of reloading the whole profile.
+   *
+   * This key holds the BUNDLE. useMe() holds a bare profile under "me-card" — the
+   * two must never share a key again; see the note in lib/me.ts.
    */
   const MY_PROFILE_KEY = userId ? key("my-profile", userId) : null;
   const {
@@ -122,11 +125,13 @@ export default function Profile() {
         fetchMyPosts(userId!),
         fetchConnectionCount(userId!),
       ]);
-      const names = biz
-        .map((b) => b.name)
-        .concat(p?.company || "")
-        .filter(Boolean);
-      const prods = await fetchMyProducts(userId!, names);
+      // Products hang off the businesses, so they need the business rows — which
+      // is why this second wave exists at all.
+      const prods = await fetchProfileProducts(biz, { includeInactive: true });
+      // Same profiles row useMe() reads. Hand it over rather than letting the top
+      // bar issue its own round trip for a row we already have, and so an edit made
+      // here is reflected in the app-wide name/avatar immediately.
+      put(key("me-card", userId!), p, { persist: true });
       return {
         profile: p,
         businesses: biz,
@@ -226,11 +231,21 @@ export default function Profile() {
       return;
     }
     haptic("success");
-    if (MY_PROFILE_KEY) {
+    if (MY_PROFILE_KEY && userId) {
       update<typeof bundle>(MY_PROFILE_KEY, (cur) =>
         cur && cur.profile
           ? { ...cur, profile: { ...cur.profile, avatarUrl: res.url! } }
           : cur,
+      );
+      // The identity entry is a separate key with a 5 minute TTL — without this it
+      // would keep serving the old photo to every other screen until it lapsed.
+      update<PublicProfile | null>(
+        key("me-card", userId),
+        // Cached null means the profile row had not been read yet — there is
+        // nothing to patch, and spreading it would invent a profile with an
+        // avatar and no name.
+        (cur) => (cur ? { ...cur, avatarUrl: res.url! } : cur),
+        { persist: true },
       );
     }
     patchMe({ avatarUrl: res.url }); // instant refresh of home top bar etc.
@@ -580,7 +595,11 @@ export default function Profile() {
               <ProductsPanel
                 products={products}
                 metrics={metrics}
-                onAdd={() => router.push("/businesses" as never)}
+                // The product form, like the workspace and marketplace use. This
+                // used to open the businesses LIST, leaving "Add product" one more
+                // navigation away from adding a product; the form's business
+                // picker already offers "Create your business" when there is none.
+                onAdd={() => router.push("/create/product" as never)}
               />
             )}
             {tab === "reviews" && (
@@ -654,10 +673,13 @@ export default function Profile() {
           emailFallback={session?.user?.email || ""}
           onClose={() => setEditOpen(false)}
           onSaved={(next) => {
-            if (MY_PROFILE_KEY) {
+            if (MY_PROFILE_KEY && userId) {
               update<typeof bundle>(MY_PROFILE_KEY, (cur) =>
                 cur ? { ...cur, profile: next } : cur,
               );
+              // Keep the app-wide identity in step with the edit — the name and
+              // handle just changed, and every other screen reads them from here.
+              put(key("me-card", userId), next, { persist: true });
             }
             setEditOpen(false);
           }}

@@ -60,6 +60,78 @@ async function caller(req: Request) {
   return data.user ?? null;
 }
 
+/** Human bytes, so a 402 says "50 MB" and not "52428800". */
+function humanBytes(n: number): string {
+  if (n >= 1024 ** 3) return `${+(n / 1024 ** 3).toFixed(1)} GB`;
+  if (n >= 1024 ** 2) return `${Math.round(n / 1024 ** 2)} MB`;
+  return `${Math.round(n / 1024)} KB`;
+}
+
+type Allowance = { allowed: boolean; message: string; limit?: number | null; used?: number | null };
+
+/**
+ * Enforce `upload.max_bytes` (this file) and `storage.bytes` (the running total)
+ * for the uploading user.
+ *
+ * Both come from `storage_allowance()`, which resolves them the same way every
+ * other entitlement is resolved — plan ∩ global flag ∩ per-user override. The
+ * running total is then charged through consume_entitlement so it accumulates
+ * in subscription_usage like any other metered feature.
+ *
+ * Reachability failures allow the upload. A storage gateway that starts
+ * rejecting files because the meter is unreachable is a worse outage than an
+ * unmetered upload, and the numbers reconcile on the next successful call.
+ */
+async function checkStorageAllowance(userId: string, size: number): Promise<Allowance> {
+  const open: Allowance = { allowed: true, message: "" };
+  try {
+    const sb = svc();
+    const { data, error } = await sb.rpc("storage_allowance", { p_user_id: userId });
+    if (error || !data) return open;
+
+    const bag = data as Record<string, { enabled?: boolean; limit?: number | null; used?: number | null }>;
+    const mode = (data as Record<string, unknown>).mode;
+    if (mode === "off") return open;
+
+    const perFile = bag.per_file ?? {};
+    const total = bag.total ?? {};
+    const hard = mode === "hard";
+
+    const perFileLimit = perFile.limit == null ? null : Number(perFile.limit);
+    if (hard && perFileLimit != null && perFileLimit >= 0 && size > perFileLimit) {
+      return {
+        allowed: false,
+        limit: perFileLimit,
+        used: size,
+        message: `This file is ${humanBytes(size)}. Your plan allows ${humanBytes(perFileLimit)} per upload.`,
+      };
+    }
+
+    const totalLimit = total.limit == null ? null : Number(total.limit);
+    const used = Number(total.used ?? 0);
+    if (hard && totalLimit != null && totalLimit >= 0 && used + size > totalLimit) {
+      return {
+        allowed: false,
+        limit: totalLimit,
+        used,
+        message: `You've used ${humanBytes(used)} of your ${humanBytes(totalLimit)} storage. Free up space or upgrade.`,
+      };
+    }
+
+    // Charge the bytes. p_force meters the end user even though this runs as
+    // service_role, which consume_entitlement would otherwise waive.
+    await sb.rpc("consume_entitlement", {
+      p_feature: "storage.bytes",
+      p_amount: size,
+      p_user_id: userId,
+      p_force: true,
+    });
+    return open;
+  } catch {
+    return open;
+  }
+}
+
 async function loadConfig(): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; error: string }> {
   const { data, error } = await svc().from("storage_settings").select("*").eq("id", "default").maybeSingle();
   if (error) {
@@ -501,6 +573,18 @@ Deno.serve(async (req) => {
     if (!KINDS.includes(kind)) return json({ error: `Unknown kind "${kind}"` }, 400);
     // `category` is the top-level folder, `user.id` the per-user subfolder.
     const category = categoryFor(kind, String(form.get("category") ?? ""));
+
+    // ---- Plan limits ------------------------------------------------------
+    // `upload.max_bytes` and `storage.bytes` are the only entitlements whose
+    // input lives out here rather than in a table, so this is the one place
+    // that can enforce them. Checked before the body is read into memory —
+    // buffering a 500 MB upload only to reject it would be the expensive way
+    // to say no.
+    const quota = await checkStorageAllowance(user.id, file.size);
+    if (!quota.allowed) {
+      return json({ error: quota.message, upgrade_required: true, limit: quota.limit, used: quota.used }, 402);
+    }
+
     const buf = await file.arrayBuffer();
 
     const loaded = await loadConfig();

@@ -5,34 +5,21 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
-  BarChart3,
   Building2,
-  CalendarDays,
-  CreditCard,
   Eye,
-  Gem,
-  Gift,
-  GraduationCap,
   Handshake,
-  Languages,
-  LifeBuoy,
   Loader2,
   LogOut,
   Package,
-  RefreshCw,
-  Settings,
-  Shield,
   ShieldCheck,
-  Sparkles,
-  Store,
   TrendingUp,
-  User,
-  Users,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip, TrustScore, Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { listMyBusinesses, type MyBusiness } from "@/lib/business-profiles";
+import { workspaceGroups } from "@/lib/nav";
+import { fetchMyStaffAccess, hasPermission } from "@/lib/platform-rbac";
 import { getPlan } from "@/lib/plans";
 import {
   fetchUserAnalytics,
@@ -51,36 +38,23 @@ type Item = {
   cls: string;
 };
 
-const BUSINESS: Item[] = [
-  { icon: User, label: "My Profile", href: "/profile", cls: "bg-brand/10 text-brand" },
-  { icon: Store, label: "Marketplace", href: "/marketplace", cls: "bg-market/10 text-market" },
-  { icon: Building2, label: "Directory", href: "/directory", cls: "bg-brand/10 text-brand" },
-  { icon: BarChart3, label: "Analytics", href: "/analytics", cls: "bg-analytics/10 text-analytics" },
-  { icon: Building2, label: "Businesses", href: "/businesses", cls: "bg-gold/10 text-gold" },
-];
-
-const GROW: Item[] = [
-  { icon: Gem, label: "For You", href: "/directory?view=foryou", cls: "bg-gold/10 text-gold" },
-  { icon: Users, label: "Communities", href: "/communities", cls: "bg-community/10 text-community" },
-  { icon: CalendarDays, label: "Events", href: "/events", cls: "bg-events/10 text-events" },
-  { icon: GraduationCap, label: "Learning", href: "/learning", cls: "bg-learn/10 text-learn" },
-  { icon: Gift, label: "Invite & Earn", href: "/refer", cls: "bg-events/10 text-events" },
-  { icon: Sparkles, label: "Unik AI", href: "/ai", cls: "bg-ai/10 text-ai" },
-];
-
-const ACCOUNT: Item[] = [
-  { icon: CreditCard, label: "Billing & Plan", href: "/settings/billing", cls: "bg-gold/10 text-gold" },
-  { icon: Shield, label: "Security", href: "/settings/security", cls: "bg-success/10 text-success" },
-  { icon: Languages, label: "Language & region", href: "/settings/language", cls: "bg-analytics/10 text-analytics" },
-  { icon: RefreshCw, label: "Sync & Offline", href: "/settings/sync", cls: "bg-community/10 text-community" },
-  { icon: Settings, label: "Settings", href: "/settings", cls: "bg-ink-2/10 text-ink-2" },
-  {
-    icon: LifeBuoy,
-    label: "Support",
-    href: "/settings",
-    cls: "bg-info/10 text-info",
-  },
-];
+/**
+ * Sections come from the shared menu definition (src/lib/nav.ts) so this hub
+ * and the desktop sidebar cannot drift — a destination filed under "Deal" in
+ * one is filed under "Deal" in the other.
+ */
+const SECTIONS: { title: string; icon: LucideIcon; items: Item[] }[] = workspaceGroups.map(
+  (group) => ({
+    title: group.label,
+    icon: group.icon,
+    items: group.items.map((item) => ({
+      icon: item.icon,
+      label: item.label,
+      href: item.href,
+      cls: `${item.tint} ${item.accent}`,
+    })),
+  }),
+);
 
 function fmtStat(n: number): string {
   if (!Number.isFinite(n) || n <= 0) return "0";
@@ -113,10 +87,19 @@ function Tile({ item }: { item: Item }) {
   );
 }
 
-function Section({ title, items }: { title: string; items: Item[] }) {
+function Section({
+  title,
+  icon: Icon,
+  items,
+}: {
+  title: string;
+  icon?: LucideIcon;
+  items: Item[];
+}) {
   return (
     <section>
-      <h2 className="mb-2 px-1 text-[11px] font-bold tracking-[0.14em] text-ink-3 uppercase">
+      <h2 className="mb-2 flex items-center gap-1.5 px-1 text-[11px] font-bold tracking-[0.14em] text-ink-3 uppercase">
+        {Icon && <Icon className="size-3.5 shrink-0" strokeWidth={2.2} aria-hidden />}
         {title}
       </h2>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -143,6 +126,27 @@ export function WorkspaceScreen() {
   const [myBusinesses, setMyBusinesses] = useState<MyBusiness[]>([]);
   const [bizLoading, setBizLoading] = useState(true);
   const [pulse, setPulse] = useState(false);
+  /** Admin console card — platform staff / owners only, never all members. */
+  const [showAdmin, setShowAdmin] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!authUser?.id) {
+      setShowAdmin(false);
+      return;
+    }
+    void fetchMyStaffAccess(authUser.id).then((access) => {
+      if (!active) return;
+      const allowed =
+        access.ok &&
+        (hasPermission(access.permissions, "admin.access") ||
+          hasPermission(access.permissions, "*"));
+      setShowAdmin(!!allowed);
+    });
+    return () => {
+      active = false;
+    };
+  }, [authUser?.id]);
 
   const displayName =
     profile.name?.trim() || authUser?.name?.trim() || authUser?.email?.split("@")[0] || "Member";
@@ -357,20 +361,25 @@ export function WorkspaceScreen() {
         </p>
       </div>
 
-      <Section title="Business" items={BUSINESS} />
-      <Section title="Grow" items={GROW} />
-      <Section title="Account" items={ACCOUNT} />
+      {SECTIONS.map((s) => (
+        <Section key={s.title} title={s.title} icon={s.icon} items={s.items} />
+      ))}
 
       <div className="flex flex-wrap gap-3">
-        <Link href="/admin" className="card card-hover flex flex-1 items-center gap-3 p-3.5">
-          <span className="flex size-9 items-center justify-center rounded-xl bg-danger/10 text-danger">
-            <ShieldCheck className="size-4.5" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-[13px] font-bold">Admin console</p>
-            <p className="text-[11px] text-ink-3">Platform operations</p>
-          </div>
-        </Link>
+        {/* Platform staff only. This card used to render for every signed-in
+            member, advertising an admin console that then refused them — the
+            sidebar has always gated it on the same check. */}
+        {showAdmin && (
+          <Link href="/admin" className="card card-hover flex flex-1 items-center gap-3 p-3.5">
+            <span className="flex size-9 items-center justify-center rounded-xl bg-danger/10 text-danger">
+              <ShieldCheck className="size-4.5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[13px] font-bold">Admin console</p>
+              <p className="text-[11px] text-ink-3">Platform operations</p>
+            </div>
+          </Link>
+        )}
         <button
           type="button"
           onClick={() => {
