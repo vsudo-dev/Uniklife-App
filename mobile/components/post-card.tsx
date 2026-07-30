@@ -25,6 +25,7 @@ import { EditPostSheet } from "@/components/edit-post-sheet";
 import { EnquirySheet } from "@/components/enquiry-sheet";
 import { PostMediaCarousel } from "@/components/post-media";
 import { LinkEmbed } from "@/components/link-embed";
+import { detectEmbed, stripUrl } from "@/lib/link-embed";
 import { VideoReelFeed } from "@/components/video-reel-feed";
 import { PostTranslate } from "@/components/post-translate";
 import { PostPoll } from "@/components/post-poll";
@@ -236,6 +237,17 @@ export function PostCard({
       ? cleanProductBody(rawBody, product.title)
       : rawBody;
   const hasMedia = (post.media?.length ?? 0) > 0;
+
+  /*
+   * The body without the link its own card is already showing.
+   *
+   * Guarded by exactly the condition LinkEmbed renders under — media, a product,
+   * an RFQ or a poll suppresses the card, and stripping the URL in those cases
+   * would delete text nothing else is displaying. Any second link survives.
+   */
+  const embedded =
+    !hasMedia && !product && !rfq && !poll ? detectEmbed(body) : null;
+  const bodyText = embedded ? stripUrl(body, embedded.url) : body;
   const canQuote = !!(rfq?.rfqId && isRealId(rfq.rfqId) && !isOwner);
   const canEnquire = !!(product?.productId && isRealId(product.productId) && !isOwner);
   const isFeed = variant === "feed";
@@ -449,9 +461,9 @@ export function PostCard({
         </Touchable>
       </View>
 
-      {body ? (
+      {bodyText ? (
         <PostTranslate
-          text={body}
+          text={bodyText}
           textStyle={styles.body}
           onLongPress={() => setMenuOpen(true)}
           /* Clamp only when a photo, video, poll or attachment follows — on a

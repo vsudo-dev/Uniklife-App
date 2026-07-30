@@ -4,7 +4,7 @@
  *  - Any other link: favicon + domain card; tap opens the browser.
  * Renders nothing when the text has no URL.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Linking,
   Modal,
@@ -28,7 +28,26 @@ export function LinkEmbed({ text }: { text?: string }) {
   const { colors } = useTheme();
   const s = useStyles();
   const [playing, setPlaying] = useState(false);
+  const [vimeoThumb, setVimeoThumb] = useState<string | null>(null);
   const embed = useMemo(() => detectEmbed(text || ""), [text]);
+
+  // Vimeo is the one provider with no thumbnail at a guessable URL. Its oEmbed
+  // endpoint is public and keyless, so one small fetch buys a real cover; if it
+  // fails the card still works, just without artwork.
+  const oembedUrl = embed?.kind === "vimeo" ? embed.oembedUrl : null;
+  useEffect(() => {
+    if (!oembedUrl) return;
+    let live = true;
+    fetch(oembedUrl)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { thumbnail_url?: string } | null) => {
+        if (live && d?.thumbnail_url) setVimeoThumb(d.thumbnail_url);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [oembedUrl]);
 
   if (!embed) return null;
 
@@ -65,31 +84,30 @@ export function LinkEmbed({ text }: { text?: string }) {
     return (
       <>
         <Touchable
-          style={s.linkCard}
+          style={[s.ytCard, embed.portrait ? s.igCardPortrait : s.igCardSquare]}
           onPress={() => setPlaying(true)}
           haptics="selection"
           scaleTo={0.98}
           accessibilityLabel={`Play Instagram ${label}`}
         >
-          {/* Instagram publishes no thumbnail without an API token, so the card
-              carries the brand gradient instead of guessing at artwork. */}
+          {/* Instagram's cover comes from its own redirect and can fail for a
+              private or deleted post — the brand gradient sits underneath so a
+              failed load never leaves an empty grey box in the feed. */}
           <LinearGradient
             colors={["#FDF497", "#FD5949", "#D6249F", "#285AEB"]}
             start={{ x: 0.1, y: 1 }}
             end={{ x: 0.9, y: 0 }}
-            style={s.igIcon}
-          >
-            <Ionicons name="play" size={20} color="#fff" style={{ marginLeft: 2 }} />
-          </LinearGradient>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={s.linkDomain} numberOfLines={1}>
-              Instagram {label}
-            </Text>
-            <Text style={s.linkLabel} numberOfLines={1}>
-              Tap to play without leaving Unikbiz
-            </Text>
+            style={StyleSheet.absoluteFill}
+          />
+          <Image source={{ uri: embed.thumb }} style={StyleSheet.absoluteFill} contentFit="cover" />
+          <View style={s.ytScrim} />
+          <View style={s.ytPlay}>
+            <Ionicons name="play" size={26} color="#fff" style={{ marginLeft: 3 }} />
           </View>
-          <Ionicons name="open-outline" size={16} color={colors.muted} />
+          <View style={s.ytBadge}>
+            <Ionicons name="logo-instagram" size={13} color="#fff" />
+            <Text style={s.ytBadgeText}>Instagram {label}</Text>
+          </View>
         </Touchable>
 
         <Modal visible={playing} transparent animationType="fade" onRequestClose={() => setPlaying(false)}>
@@ -110,6 +128,10 @@ export function LinkEmbed({ text }: { text?: string }) {
           accessibilityLabel="Play video"
         >
           <View style={[StyleSheet.absoluteFill, { backgroundColor: "#0b2b36" }]} />
+          {vimeoThumb ? (
+            <Image source={{ uri: vimeoThumb }} style={StyleSheet.absoluteFill} contentFit="cover" />
+          ) : null}
+          <View style={s.ytScrim} />
           <View style={s.ytPlay}>
             <Ionicons name="play" size={26} color="#fff" style={{ marginLeft: 3 }} />
           </View>
@@ -294,6 +316,8 @@ const useStyles = createThemedStyles((c) => ({
     overflow: "hidden" as const,
     backgroundColor: "#000",
   },
+  igCardPortrait: { aspectRatio: 4 / 5 },
+  igCardSquare: { aspectRatio: 1 },
   igIcon: {
     width: 40,
     height: 40,

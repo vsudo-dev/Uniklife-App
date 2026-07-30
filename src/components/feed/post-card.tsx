@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -37,6 +37,7 @@ import { EditPostModal } from "@/components/feed/edit-post-modal";
 import { ShareSheet } from "@/components/feed/share-sheet";
 import { PostTranslate } from "@/components/feed/post-translate";
 import { LinkEmbed } from "@/components/feed/link-embed";
+import { detectEmbed, stripUrl } from "@/lib/link-embed";
 import { FeedVideo } from "@/components/feed/feed-video";
 import { confirmDialog } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
@@ -155,6 +156,19 @@ export function PostCard({
       : mediaAttachment
         ? [{ id: `${post.id}-media`, kind: "image", url: "", label: mediaAttachment.label }]
         : [];
+
+  /*
+   * The body without the link its own card is already showing.
+   *
+   * Only under the same condition LinkEmbed renders — a poll or an attachment
+   * suppresses the card, and stripping the URL there would delete the post's
+   * only content. Any second link in the body survives and stays clickable.
+   */
+  const embedded = useMemo(
+    () => (!post.poll && !post.attachment ? detectEmbed(post.text || "") : null),
+    [post.poll, post.attachment, post.text],
+  );
+  const bodyText = embedded ? stripUrl(post.text || "", embedded.url) : post.text || "";
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -385,14 +399,15 @@ export function PostCard({
         newline-only caption, and an empty paragraph still occupies a line box —
         that was the band of dead space sitting between the name and the image.
       */}
-      {post.text?.trim() && (
+      {bodyText.trim() && (
         <PostTranslate
-          text={post.text}
+          text={bodyText}
           collapsible={mediaItems.length > 0 || !!post.poll || !!post.attachment}
         />
       )}
 
-      {/* Rich link embed — YouTube player / link card */}
+      {/* Rich link embed — player / link card. The URL it renders is stripped
+          from the body above, so the post does not print the destination twice. */}
       {!post.poll && !post.attachment ? <LinkEmbed text={post.text} /> : null}
 
       {post.poll && (

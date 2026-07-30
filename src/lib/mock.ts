@@ -467,6 +467,8 @@ export type Community = {
   verified?: boolean;
   /** The district this official community covers, when it is a district community. */
   district?: string;
+  /** State the community belongs to, e.g. "Telangana". Set at creation. */
+  state?: string;
 };
 
 export const communities: Community[] = [];

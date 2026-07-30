@@ -1589,6 +1589,9 @@ export type CreatePayload = {
   // community create
   name?: string;
   blurb?: string;
+  /** Where the community belongs — asked at creation, stored on the row. */
+  state?: string;
+  district?: string;
   /** Which joined communities this post goes to. Empty = network only. */
   communityIds?: string[];
   /** "all" joined communities, or only selected ids */
@@ -1790,6 +1793,9 @@ export async function submitCreate(payload: CreatePayload): Promise<void> {
           blurb: payload.blurb?.trim() || payload.text?.trim() || "",
           ownerId: state.authUser?.id,
           membership: "Public",
+          state: payload.state?.trim() || undefined,
+          district: payload.district?.trim() || undefined,
+          location: payload.district?.trim() || payload.state?.trim() || undefined,
         },
         ...s.communities,
       ],
@@ -2107,6 +2113,12 @@ async function persistCommunityToSupabase(
         blurb: payload.blurb?.trim() || payload.text?.trim() || null,
         membership: "public",
         member_count: 1,
+        // Recorded at creation rather than inferred from the name later — the
+        // member picking "Telangana · Warangal" is the most reliable source
+        // this row will ever have.
+        state: payload.state?.trim() || null,
+        district: payload.district?.trim() || null,
+        location: payload.district?.trim() || payload.state?.trim() || null,
       })
       .select("id, slug")
       .single();

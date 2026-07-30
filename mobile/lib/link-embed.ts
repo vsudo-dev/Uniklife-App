@@ -20,10 +20,19 @@ export type LinkEmbed =
       variant: "reel" | "p" | "tv";
       shortcode: string;
       embedUrl: string;
+      /** Cover image. Redirects to the CDN; <img> follows it, fetch() need not. */
+      thumb: string;
       /** Portrait for reels, closer to square for feed posts. */
       portrait: boolean;
     }
-  | { kind: "vimeo"; url: string; id: string; embedUrl: string }
+  | {
+      kind: "vimeo";
+      url: string;
+      id: string;
+      embedUrl: string;
+      /** Vimeo publishes no thumbnail at a guessable URL; this returns one as JSON. */
+      oembedUrl: string;
+    }
   | { kind: "link"; url: string; domain: string; favicon: string; label: string };
 
 /* Stops at whitespace and at the characters that usually *contain* a URL rather
@@ -77,6 +86,37 @@ export function hasUrl(text: string): boolean {
   return URL_RE.test(text || "");
 }
 
+/**
+ * Remove a URL from a body once its card is rendering it.
+ *
+ * A rich card already shows the destination, so leaving the raw URL above it
+ * says the same thing twice — and a 120-character tracking link is the ugliest
+ * possible way to say it. Only the embedded URL goes; any other link in the post
+ * stays, still clickable.
+ *
+ * Whitespace is tidied rather than collapsed: a post whose link sat on its own
+ * line should not have its remaining paragraphs joined together.
+ */
+export function stripUrl(text: string, url: string): string {
+  if (!text || !url) return text || "";
+  return (
+    text
+      .split(url)
+      .join(" ")
+      // Order matters. The space left where the URL stood has to go BEFORE blank
+      // lines are collapsed — otherwise "para\n\n<url>\n\npara" becomes
+      // "para\n\n \n\npara", the lone space keeps the newlines from being a run
+      // of three, and the paragraph gap doubles instead of closing.
+      .replace(/[^\S\n]+\n/g, "\n")
+      .replace(/\n[^\S\n]+/g, "\n")
+      // Runs of spaces/tabs left mid-line — never newlines.
+      .replace(/[^\S\n]{2,}/g, " ")
+      // The link's own blank line closes; deeper gaps the author made survive.
+      .replace(/\n{3,}/g, "\n\n")
+      .trim()
+  );
+}
+
 /* ------------------------------ providers ------------------------------- */
 
 function youtubeId(url: string): string | null {
@@ -128,6 +168,10 @@ export function classifyUrl(url: string): LinkEmbed | null {
       // a private one shows Instagram's own "unavailable" card, which is the
       // truthful outcome and better than us guessing.
       embedUrl: `https://www.instagram.com/${ig.variant}/${ig.shortcode}/embed/captioned/`,
+      // Always the /p/ path: Instagram serves this redirect for every media type
+      // but 404s on /reel/<code>/media/, so using the post's own variant here
+      // would leave exactly the reels without a cover.
+      thumb: `https://www.instagram.com/p/${ig.shortcode}/media/?size=l`,
       portrait: ig.variant !== "p",
     };
   }
@@ -139,6 +183,7 @@ export function classifyUrl(url: string): LinkEmbed | null {
       url,
       id: vm,
       embedUrl: `https://player.vimeo.com/video/${vm}?autoplay=1&title=0&byline=0`,
+      oembedUrl: `https://vimeo.com/api/oembed.json?url=https://vimeo.com/${vm}`,
     };
   }
 

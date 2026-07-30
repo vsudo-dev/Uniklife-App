@@ -39,6 +39,13 @@ import {
 } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { btn } from "@/components/ui/button";
+import {
+  districtsForState,
+  resolveDistrict,
+  STATE_CODES,
+  STATE_LABEL,
+} from "@/lib/districts";
+import { statesForCountry } from "@/lib/onboarding";
 import { closeCreateSheet, submitCreate, toast, useStore } from "@/lib/store";
 import { uploadPostMediaDrafts, type LocalMediaDraft } from "@/lib/media-upload";
 import { cn } from "@/lib/utils";
@@ -538,11 +545,30 @@ function ProductSheet() {
 
 function CommunitySheet() {
   const router = useRouter();
+  const myCity = useStore((s) => s.userProfile.city);
   const [name, setName] = useState("");
   const [category, setCategory] = useState("Business");
   const [blurb, setBlurb] = useState("");
   const [membership, setMembership] = useState<"public" | "approval_required">("public");
   const [saving, setSaving] = useState(false);
+
+  /* Where it belongs, asked here rather than guessed from the name later.
+     Prefilled from the member's own city — the usual answer — and always
+     editable, including to "not tied to one state" for a national or topic
+     community. */
+  const home = useMemo(() => resolveDistrict(myCity), [myCity]);
+  const [stateName, setStateName] = useState<string>(home ? STATE_LABEL[home.state] : "");
+  const [district, setDistrict] = useState<string>(home?.name ?? "");
+
+  const stateCode = useMemo(
+    () => STATE_CODES.find((c) => STATE_LABEL[c] === stateName) ?? null,
+    [stateName],
+  );
+  /** Districts are only listed for states Unikbiz has a registry for. */
+  const districtOptions = useMemo(
+    () => (stateCode ? districtsForState(stateCode) : []),
+    [stateCode],
+  );
 
   const canCreate = name.trim().length > 1;
 
@@ -555,6 +581,8 @@ function CommunitySheet() {
         name: name.trim(),
         category: category.trim() || "Business",
         text: blurb.trim(),
+        state: stateName || undefined,
+        district: district.trim() || undefined,
         communityScope: "none",
       });
       toast(`${name.trim()} created`, "success");
@@ -587,6 +615,55 @@ function CommunitySheet() {
           placeholder="Business"
         />
       </label>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-semibold text-ink-2">State</span>
+          <select
+            className="input"
+            value={stateName}
+            onChange={(e) => {
+              setStateName(e.target.value);
+              setDistrict("");
+            }}
+          >
+            <option value="">Not tied to one state</option>
+            {statesForCountry("IN").map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-semibold text-ink-2">
+            District <span className="font-medium text-ink-3">· optional</span>
+          </span>
+          {districtOptions.length ? (
+            <select
+              className="input"
+              value={district}
+              onChange={(e) => setDistrict(e.target.value)}
+            >
+              <option value="">All of {stateName}</option>
+              {districtOptions.map((d) => (
+                <option key={d.name} value={d.name}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              className="input"
+              value={district}
+              onChange={(e) => setDistrict(e.target.value)}
+              placeholder={stateName ? "District or city" : "Pick a state first"}
+              disabled={!stateName}
+            />
+          )}
+        </label>
+      </div>
 
       <label className="block">
         <span className="mb-1.5 block text-xs font-semibold text-ink-2">What is it for?</span>
