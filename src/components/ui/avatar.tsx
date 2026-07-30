@@ -27,6 +27,7 @@ export function Avatar({
   className,
   ring,
   online,
+  seed,
 }: {
   name: string;
   /** Optional photo URL — falls back to initials gradient when empty. */
@@ -37,6 +38,16 @@ export function Avatar({
   /** Optional brand/story ring */
   ring?: boolean;
   online?: boolean;
+  /**
+   * What picks the fallback colour, when the name is not distinctive enough.
+   *
+   * The gradient is normally hashed from the name, which is right: the same
+   * person keeps the same colour everywhere. But threads whose counterparty has
+   * no name all render as "Chat", so a list of them became a column of
+   * identical discs. Passing a stable per-row id spreads those across the
+   * palette without touching anyone whose name is real.
+   */
+  seed?: string;
 }) {
   const initials =
     name
@@ -46,7 +57,7 @@ export function Avatar({
       .slice(0, 2)
       .join("")
       .toUpperCase() || "?";
-  const grad = GRADS[hash(name || "?") % GRADS.length];
+  const grad = GRADS[hash(seed || name || "?") % GRADS.length];
   const rawPhoto = typeof src === "string" && src.trim().length > 0 ? src.trim() : null;
   const [photo, setPhoto] = useState<string | null>(rawPhoto);
 

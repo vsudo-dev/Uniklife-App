@@ -87,34 +87,44 @@ export function hasUrl(text: string): boolean {
 }
 
 /**
- * Remove a URL from a body once its card is rendering it.
+ * Remove a URL from a body once its card is rendering it — but only when the URL
+ * stands on its own line.
  *
- * A rich card already shows the destination, so leaving the raw URL above it
- * says the same thing twice — and a 120-character tracking link is the ugliest
- * possible way to say it. Only the embedded URL goes; any other link in the post
- * stays, still clickable.
+ * The rule is line-based on purpose, because the two cases read completely
+ * differently:
  *
- * Whitespace is tidied rather than collapsed: a post whose link sat on its own
- * line should not have its remaining paragraphs joined together.
+ *   "Great reel on exports\n\nhttps://…"   the link is the payload. The card
+ *                                          shows it, so the raw URL above is
+ *                                          the same thing said twice, the
+ *                                          second time as a tracking string.
+ *
+ *   "Watch https://… today."               the link is part of a sentence.
+ *                                          Deleting it leaves "Watch today.",
+ *                                          which reads like a typo. It stays,
+ *                                          clickable, and the card sits below.
+ *
+ * A whole-body URL is the first case with nothing left over: the text block
+ * disappears and only the card remains. Any other link in the post is untouched
+ * either way.
  */
 export function stripUrl(text: string, url: string): string {
   if (!text || !url) return text || "";
-  return (
-    text
-      .split(url)
-      .join(" ")
-      // Order matters. The space left where the URL stood has to go BEFORE blank
-      // lines are collapsed — otherwise "para\n\n<url>\n\npara" becomes
-      // "para\n\n \n\npara", the lone space keeps the newlines from being a run
-      // of three, and the paragraph gap doubles instead of closing.
-      .replace(/[^\S\n]+\n/g, "\n")
-      .replace(/\n[^\S\n]+/g, "\n")
-      // Runs of spaces/tabs left mid-line — never newlines.
-      .replace(/[^\S\n]{2,}/g, " ")
-      // The link's own blank line closes; deeper gaps the author made survive.
-      .replace(/\n{3,}/g, "\n\n")
-      .trim()
-  );
+
+  // Trailing sentence punctuation is not part of the URL we classified, so a
+  // line reading "https://x.test/y." still counts as that URL alone.
+  const bare = (line: string) => line.trim().replace(/[.,;:!?)\]]+$/, "");
+  const lines = text.split("\n");
+  const kept = lines.filter((line) => bare(line) !== url);
+
+  // Nothing removed means the URL was inside a sentence — leave the body exactly
+  // as written rather than reflowing someone's paragraph for no reason.
+  if (kept.length === lines.length) return text;
+
+  return kept
+    .join("\n")
+    // The link's own blank line closes; deeper gaps the author made survive.
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 /* ------------------------------ providers ------------------------------- */
@@ -203,7 +213,27 @@ export function classifyUrl(url: string): LinkEmbed | null {
   };
 }
 
+/** Every http(s) URL in the text, in order, trailing punctuation stripped. */
+export function allUrls(text: string): string[] {
+  return [...(text || "").matchAll(URL_RE_G)].map((m) => trimTrailing(m[0]));
+}
+
+/**
+ * The one link worth building a card around.
+ *
+ * Not simply the first URL. "See our pricing <link>, and here's the walkthrough
+ * <youtube link>" would otherwise render a favicon card for the pricing page and
+ * bury the video — the post's actual payload. A provider we can play always wins
+ * over a generic link, whatever order they appear in; among playable ones the
+ * first still wins.
+ */
 export function detectEmbed(text: string): LinkEmbed | null {
-  const u = firstUrl(text);
-  return u ? classifyUrl(u) : null;
+  const urls = allUrls(text);
+  if (urls.length === 0) return null;
+
+  for (const u of urls) {
+    const e = classifyUrl(u);
+    if (e && e.kind !== "link") return e;
+  }
+  return classifyUrl(urls[0]);
 }

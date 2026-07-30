@@ -54,7 +54,18 @@ function BizCard({ mine, children }: { mine: boolean; children: React.ReactNode 
  * Message bubble with clean hover-delete (desktop) and WhatsApp-style
  * “This message was deleted” tombstone after soft-delete.
  */
-export function MessageBubble({ m, convId }: { m: ChatMessage; convId?: string }) {
+/** Where this bubble sits in a run from the same sender. */
+export type BubbleGroup = "single" | "first" | "mid" | "last";
+
+export function MessageBubble({
+  m,
+  convId,
+  group = "single",
+}: {
+  m: ChatMessage;
+  convId?: string;
+  group?: BubbleGroup;
+}) {
   const activeId = useStore((s) => s.activeConvId);
   const conversationId = convId || activeId;
   const mine = m.from === "me";
@@ -80,7 +91,7 @@ export function MessageBubble({ m, convId }: { m: ChatMessage; convId?: string }
 
   return (
     <div className="group/msg relative">
-      <MessageBubbleBody m={m} convId={convId} />
+      <MessageBubbleBody m={m} convId={convId} group={group} />
       {canDelete ? (
         <button
           type="button"
@@ -132,7 +143,15 @@ function DeletedTombstone({ mine, time }: { mine: boolean; time: string }) {
   );
 }
 
-function MessageBubbleBody({ m, convId }: { m: ChatMessage; convId?: string }) {
+function MessageBubbleBody({
+  m,
+  convId,
+  group = "single",
+}: {
+  m: ChatMessage;
+  convId?: string;
+  group?: BubbleGroup;
+}) {
   const mine = m.from === "me";
   const activeId = useStore((s) => s.activeConvId);
   const conversationId = convId || activeId;
@@ -421,16 +440,15 @@ function MessageBubbleBody({ m, convId }: { m: ChatMessage; convId?: string }) {
       className={cn(
         "max-w-[min(100%,20.5rem)] px-3.5 py-2 text-[14.5px] leading-[1.45] tracking-[-0.011em]",
         mine ? "ub-msg-bubble-mine ml-auto" : "ub-msg-bubble-them",
+        group !== "single" && `ub-msg-${group}`,
         isVoice && "min-w-[13.5rem] px-3 py-2.5",
         m.status === "failed" && mine && "ring-1 ring-danger/40",
       )}
     >
       {isVoice ? (
-        <VoiceNotePlayer
-          src={m.audioUrl!}
-          durationSec={m.durationSec}
-          mine={mine}
-        />
+        <div className="ub-msg-voice px-2.5 py-1.5">
+          <VoiceNotePlayer src={m.audioUrl!} durationSec={m.durationSec} mine={mine} />
+        </div>
       ) : (
         <p className="whitespace-pre-wrap break-words">{m.text}</p>
       )}

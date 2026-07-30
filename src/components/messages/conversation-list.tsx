@@ -286,25 +286,37 @@ function ConvRow({
     <button
       type="button"
       onClick={() => onSelect(id)}
+      aria-current={active ? "true" : undefined}
       className={cn(
-        "group relative flex w-full items-center gap-3 rounded-[14px] text-left transition-all duration-150",
+        "group relative flex w-full items-center gap-3 overflow-hidden rounded-[14px] text-left",
+        "transition-all duration-150",
         compact ? "px-2.5 py-2.5" : "px-2.5 py-2.5",
+        /* The open thread has to be unmistakable. It used to be card-2/90
+           against a card-2/55 hover — two greys a shade apart, which is why
+           the selected row and the one above it looked the same. It now takes
+           the messaging hue and a full-height edge. */
         active
-          ? "bg-card-2/90"
-          : "hover:bg-card-2/55",
+          ? "bg-msg/[0.07] ring-1 ring-msg/20 dark:bg-msg/[0.12]"
+          : "hover:bg-card-2/60",
       )}
     >
-      {/* Active brand edge */}
       <span
         aria-hidden
         className={cn(
-          "absolute left-0 top-1/2 h-7 w-[3px] -translate-y-1/2 rounded-full transition-all duration-150",
-          active ? "bg-brand opacity-100" : "opacity-0",
+          "absolute inset-y-1 left-0 w-[3px] rounded-r-full transition-all duration-150",
+          active ? "bg-msg opacity-100" : "bg-msg opacity-0",
         )}
       />
 
       <span className="relative shrink-0">
-        <Avatar name={personName} src={personAvatar} size={compact ? 40 : 46} />
+        {/* Seeded per conversation so the quotation threads — all named
+            "Chat" until someone replies — don't stack up as one colour. */}
+        <Avatar
+          name={personName}
+          src={personAvatar}
+          size={compact ? 40 : 46}
+          seed={`${personName}-${id}`}
+        />
         {c.online && (
           <span className="absolute right-0 bottom-0 size-2.5 rounded-full bg-success ring-2 ring-[var(--msg-rail-bg,var(--card))]" />
         )}
@@ -312,14 +324,23 @@ function ConvRow({
 
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
-          <span className="flex min-w-0 items-center gap-1 text-[13.5px] font-semibold tracking-tight text-ink">
+          {/* Weight carries the unread state, not colour alone: an unread
+              thread is heavier and darker, a read one steps back to ink-2.
+              Before, every row was the same semibold ink and the only signal
+              was a small pill at the far right. */}
+          <span
+            className={cn(
+              "flex min-w-0 items-center gap-1 text-[13.5px] tracking-tight",
+              c.unread ? "font-bold text-ink" : "font-medium text-ink-2",
+            )}
+          >
             <span className="truncate">{personName}</span>
             {verified && <Verified className="size-3.5 shrink-0" />}
           </span>
           <span
             className={cn(
               "shrink-0 text-[10.5px] tabular-nums",
-              c.unread ? "font-semibold text-msg" : "text-ink-3",
+              c.unread ? "font-bold text-msg" : "text-ink-3",
             )}
           >
             {c.time}
@@ -348,7 +369,7 @@ function ConvRow({
             {c.last}
           </span>
           {c.unread ? (
-            <span className="flex min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white">
+            <span className="flex min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-msg px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white shadow-[0_2px_6px_-2px_color-mix(in_srgb,var(--color-msg)_70%,transparent)]">
               {c.unread > 99 ? "99+" : c.unread}
             </span>
           ) : null}

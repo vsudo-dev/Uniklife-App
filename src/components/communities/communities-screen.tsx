@@ -109,16 +109,26 @@ export function CommunitiesScreen() {
 
   const isJoined = (c: Community) => !!joinedMap[c.id] || !!c.joined;
 
-  /** The member's own district community — the reason most people open this page. */
+  /**
+   * The member's own district community — the reason most people open this page.
+   *
+   * Only official district communities are eligible, and exact matches beat
+   * loose ones. Without both rules a member in Hyderabad was shown "Hyderabad
+   * Hub" — a topic group that merely contains the word — as their district.
+   */
   const mine = useMemo(() => {
     const ref = resolveDistrict(myCity);
     if (!ref) return null;
-    const names = new Set([ref.name.toLowerCase(), ...ref.aliases]);
+    const want = ref.name.toLowerCase();
+    const pool = communities.filter(isDistrict);
+    const key = (c: Community) => (c.district || c.name).trim().toLowerCase();
+
     return (
-      communities.find((c) => {
-        const key = (c.district || c.name).trim().toLowerCase();
-        return names.has(key) || ref.aliases.some((a) => key.includes(a));
-      }) ?? null
+      pool.find((c) => (c.district || "").trim().toLowerCase() === want) ??
+      pool.find((c) => c.name.trim().toLowerCase() === want) ??
+      pool.find((c) => ref.aliases.includes(key(c))) ??
+      pool.find((c) => ref.aliases.some((a) => a.length > 3 && key(c).includes(a))) ??
+      null
     );
   }, [communities, myCity]);
 
@@ -499,7 +509,10 @@ function MyDistrictCard({ community, joined }: { community: Community; joined: b
             <OfficialBadge verified={community.verified} className="size-3.5 shrink-0" />
           </Link>
           <p className="mt-0.5 truncate text-[11.5px] text-ink-3">
-            {[state ? STATE_LABEL[state] : community.location, `${community.members} members`]
+            {[
+              state ? STATE_LABEL[state] : community.location,
+              `${community.members} ${community.members === "1" ? "member" : "members"}`,
+            ]
               .filter(Boolean)
               .join(" · ")}
           </p>

@@ -28,7 +28,8 @@ export function ChatThread({ convId, messages, compact, className, autoFocusComp
       <div
         ref={scrollRef}
         className={cn(
-          "min-h-0 flex-1 space-y-2 overflow-y-auto scrollbar-thin",
+          /* No space-y here — runs set their own gap so a cluster can close up. */
+          "min-h-0 flex-1 overflow-y-auto scrollbar-thin",
           /* Soft wash — no busy multi-stop gradient chrome */
           compact
             ? "bg-bg/25 px-3 py-3"
@@ -53,9 +54,25 @@ export function ChatThread({ convId, messages, compact, className, autoFocusComp
                 Today
               </span>
             </div>
-            {messages.map((m) => (
-              <MessageBubble key={m.id} m={m} convId={convId} />
-            ))}
+            {messages.map((m, i) => {
+              /* Consecutive messages from one sender are drawn as a run: tight
+                 gap, shared corners. Five replies then read as one turn in the
+                 conversation instead of five identical lozenges. */
+              const prevSame = messages[i - 1]?.from === m.from;
+              const nextSame = messages[i + 1]?.from === m.from;
+              const group = prevSame
+                ? nextSame
+                  ? "mid"
+                  : "last"
+                : nextSame
+                  ? "first"
+                  : "single";
+              return (
+                <div key={m.id} className={cn(prevSame ? "mt-0.5" : "mt-2")}>
+                  <MessageBubble m={m} convId={convId} group={group} />
+                </div>
+              );
+            })}
           </>
         )}
       </div>

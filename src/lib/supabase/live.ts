@@ -63,7 +63,17 @@ const GRADS = [
 const INITIAL_LIMITS = {
   businesses: 60,
   products: 60,
-  communities: 40,
+  /**
+   * Communities is a directory, not a sample.
+   *
+   * At 40 the page silently showed 40 of 59 — and because the slice is ordered
+   * oldest-first, the 19 it dropped were whole districts, so Telangana read as
+   * 14 districts instead of 33. A directory that quietly omits rows is worse
+   * than a slow one: nobody can tell their district is missing rather than
+   * absent. These rows are small (a name, a district, counts), so the whole
+   * list is affordable; 1000 covers every district in India with room to spare.
+   */
+  communities: 1000,
   courses: 30,
   events: 30,
   rfqs: 40,

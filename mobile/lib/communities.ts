@@ -126,12 +126,15 @@ export async function fetchCommunities(): Promise<Community[]> {
     .select("*")
     .is("deleted_at", null)
     .order("created_at", { ascending: false })
-    .limit(80);
+    // The directory has to be complete: one row per district, ~700 at full
+    // India coverage. A cap here drops whole districts with nothing on screen
+    // to say so — which is exactly what an 80-row cap was about to do.
+    .limit(1000);
 
   if (error) {
     const plain = await supabase.from("communities")
       .select("*")
-      .is("deleted_at", null).limit(80);
+      .is("deleted_at", null).limit(1000);
     return (plain.data ?? []).map((r, i) =>
       mapCommunity(r as Record<string, unknown>, i, joinedIds),
     );
