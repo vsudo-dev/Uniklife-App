@@ -454,6 +454,11 @@ export function PostCard({
           text={body}
           textStyle={styles.body}
           onLongPress={() => setMenuOpen(true)}
+          /* Clamp only when a photo, video, poll or attachment follows — on a
+             text-only post the words are the post. Mirrors web. */
+          collapsible={hasMedia || !!poll || !!rfq || !!product}
+          /* styles.body's paddingHorizontal — where the text's right edge is. */
+          insetX={11}
         />
       ) : null}
 

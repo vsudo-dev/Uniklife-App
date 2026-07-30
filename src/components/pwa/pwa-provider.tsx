@@ -90,6 +90,26 @@ export function PwaProvider() {
           if (reg.waiting) reg.waiting.postMessage("SKIP_WAITING");
         })
         .catch(() => {});
+    } else if ("serviceWorker" in navigator) {
+      /*
+       * Development: evict any worker left behind on this origin.
+       *
+       * Registration is production-only, but one `next start` on localhost
+       * installs a worker that outlives it and keeps answering the dev server
+       * with its cached chunks. What you see then is Turbopack's "module
+       * factory is not available" — the browser holding half of an older build.
+       * Nothing should be cached while developing, so anything found here goes.
+       */
+      void navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => regs.forEach((r) => void r.unregister()))
+        .catch(() => {});
+      if ("caches" in window) {
+        void caches
+          .keys()
+          .then((keys) => keys.forEach((k) => void caches.delete(k)))
+          .catch(() => {});
+      }
     }
 
     // Install prompt (Chrome/Edge/Android) — delayed, non-blocking

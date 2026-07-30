@@ -5,7 +5,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Plus,
-  Search,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
@@ -19,7 +18,7 @@ import {
   type NavGroup,
   type NavItem,
 } from "@/lib/nav";
-import { openCreateMenu, openPalette, toggleSidebar, useStore } from "@/lib/store";
+import { openCreateMenu, toggleSidebar, useStore } from "@/lib/store";
 import { useT } from "@/components/i18n/use-t";
 import { isBusinessWorkspacePath } from "@/lib/business-mode";
 import { fetchMyStaffAccess, hasPermission } from "@/lib/platform-rbac";
@@ -272,7 +271,8 @@ export function Sidebar() {
         )}
       </div>
 
-      {/* Create + Search — members only */}
+      {/* Create — members only. Search lives in the topbar only, so there is
+          one search entry point rather than two competing ones. */}
       {signedIn ? (
         <div className={cn("shrink-0", collapsed ? "px-2.5 pb-2" : "px-3 pb-2")}>
           {collapsed ? (
@@ -298,47 +298,21 @@ export function Sidebar() {
               >
                 <Plus className="size-[18px]" strokeWidth={2.5} />
               </button>
-              <button
-                type="button"
-                onClick={openPalette}
-                aria-label={t("Search")}
-                title={t("Search")}
-                className="flex size-10 items-center justify-center rounded-[12px] text-ink-3 transition hover:bg-card-2 hover:text-ink"
-              >
-                <Search className="size-[18px]" strokeWidth={1.9} />
-              </button>
             </div>
           ) : (
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={openCreateMenu}
-                className={cn(
-                  "flex h-9 w-full items-center justify-center gap-1.5 rounded-[12px]",
-                  "bg-gradient-to-r from-brand via-brand to-ai",
-                  "text-[13.5px] font-semibold text-white tracking-[-0.01em]",
-                  "shadow-glow transition hover:brightness-110 active:scale-[0.985]",
-                )}
-              >
-                <Plus className="size-4" strokeWidth={2.5} />
-                {t("Create")}
-              </button>
-              <button
-                type="button"
-                onClick={openPalette}
-                className={cn(
-                  "flex h-9 w-full items-center gap-2 rounded-[12px] px-2.5",
-                  "border border-line bg-card/70 text-[13px] font-medium text-ink-3",
-                  "shadow-soft transition hover:border-line-strong hover:bg-card hover:text-ink",
-                )}
-              >
-                <Search className="size-3.5 shrink-0" strokeWidth={2} />
-                <span className="flex-1 text-left">{t("Search")}</span>
-                <kbd className="rounded-md border border-line bg-card-2/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-3">
-                  ⌘K
-                </kbd>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={openCreateMenu}
+              className={cn(
+                "flex h-9 w-full items-center justify-center gap-1.5 rounded-[12px]",
+                "bg-gradient-to-r from-brand via-brand to-ai",
+                "text-[13.5px] font-semibold text-white tracking-[-0.01em]",
+                "shadow-glow transition hover:brightness-110 active:scale-[0.985]",
+              )}
+            >
+              <Plus className="size-4" strokeWidth={2.5} />
+              {t("Create")}
+            </button>
           )}
         </div>
       ) : (

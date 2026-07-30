@@ -1,7 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
   BarChart3,
-  Bell,
   BookOpen,
   Briefcase,
   Building2,
@@ -57,7 +56,6 @@ const HOME: NavItem = { href: "/home", label: "Home", icon: Home, accent: "text-
 const EXPLORE: NavItem = { href: "/explore", label: "Explore", icon: Compass, accent: "text-analytics", tint: "bg-analytics/10" };
 
 const MESSAGES: NavItem = { href: "/messages", label: "Messages", icon: MessageSquare, accent: "text-msg", tint: "bg-msg/10" };
-const NOTIFICATIONS: NavItem = { href: "/notifications", label: "Notifications", short: "Alerts", icon: Bell, accent: "text-events", tint: "bg-events/10" };
 const COMMUNITIES: NavItem = { href: "/communities", label: "Communities", icon: Users, accent: "text-community", tint: "bg-community/10" };
 const EVENTS: NavItem = { href: "/events", label: "Events", icon: CalendarDays, accent: "text-events", tint: "bg-events/10" };
 
@@ -108,7 +106,9 @@ export const sidebarGroups: NavGroup[] = [
     id: "connect",
     label: "Connect",
     icon: Handshake,
-    items: [MESSAGES, NOTIFICATIONS, COMMUNITIES, EVENTS],
+    /* Notifications is not here — the topbar bell is its permanent home, so a
+       sidebar row would only duplicate it. */
+    items: [MESSAGES, COMMUNITIES, EVENTS],
   },
   {
     id: "deal",
@@ -131,8 +131,8 @@ export const sidebarGroups: NavGroup[] = [
     items: [UNIK_AI, ANALYTICS],
   },
   {
-    id: "belong",
-    label: "Belong",
+    id: "rewards",
+    label: "Rewards",
     icon: Trophy,
     items: [LEADERBOARD, REFER],
   },
@@ -173,8 +173,8 @@ export const workspaceGroups: NavGroup[] = [
     items: [ANALYTICS, UNIK_AI],
   },
   {
-    id: "belong",
-    label: "Belong",
+    id: "rewards",
+    label: "Rewards",
     icon: Trophy,
     items: [LEADERBOARD, REFER],
   },

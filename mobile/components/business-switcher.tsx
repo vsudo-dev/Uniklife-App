@@ -23,11 +23,11 @@ import { VerifiedBadge } from "@/components/ui/verified-badge";
 import {
   getActiveBusinessId,
   listMyBusinesses,
-  planLabel,
   roleLabel,
   setActiveBusinessId,
   type MyBusiness,
 } from "@/lib/business-profiles";
+import { useMyPlanLabel } from "@/lib/tier-tag";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
@@ -51,6 +51,8 @@ export function BusinessSwitcher({
   const insets = useSafeAreaInsets();
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
+  // Account-level, not per business — see useMyPlanLabel.
+  const planText = useMyPlanLabel();
 
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<MyBusiness[]>([]);
@@ -118,7 +120,8 @@ export function BusinessSwitcher({
                   {current.name}
                 </Text>
                 <Text style={s.triggerSub} numberOfLines={1}>
-                  {roleLabel(current.role)} · {planLabel(current.planKey)}
+                  {roleLabel(current.role)}
+                  {planText ? ` · ${planText}` : ""}
                 </Text>
               </View>
             ) : null}
@@ -184,7 +187,7 @@ export function BusinessSwitcher({
                       <Text style={s.rowMeta} numberOfLines={1}>
                         {roleLabel(b.role)}
                         {b.city ? ` · ${b.city}` : ""}
-                        {` · ${planLabel(b.planKey)}`}
+                        {planText ? ` · ${planText}` : ""}
                       </Text>
                     </View>
                     {busyId === b.id ? (

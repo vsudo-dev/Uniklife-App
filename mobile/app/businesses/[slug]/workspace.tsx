@@ -54,7 +54,6 @@ import {
 import {
   loadBusinessEnquiries,
   loadBusinessProducts,
-  planLabel,
   resolveMyBusiness,
   canEditBusiness,
   roleLabel,
@@ -63,6 +62,7 @@ import {
   type BusinessEnquiry,
   type MyBusiness,
 } from "@/lib/business-profiles";
+import { useMyPlanLabel } from "@/lib/tier-tag";
 import { LockerPanel } from "@/components/locker-panel";
 import { PhotoField } from "@/components/photo-field";
 import { useSession } from "@/providers/session-provider";
@@ -506,6 +506,8 @@ function Dashboard({
 }) {
   const { colors, isDark } = useTheme();
   const s = useStyles();
+  // Account-level, not per business — see useMyPlanLabel.
+  const planText = useMyPlanLabel();
 
   return (
     <View style={{ gap: 16 }}>
@@ -574,7 +576,8 @@ function Dashboard({
               ) : null}
             </View>
             <Text style={s.heroMeta} numberOfLines={1}>
-              {roleLabel(business.role)} · {planLabel(business.planKey)}
+              {roleLabel(business.role)}
+              {planText ? ` · ${planText}` : ""}
               {business.city ? ` · ${business.city}` : ""}
             </Text>
             <View style={s.heroTags}>

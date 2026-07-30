@@ -65,7 +65,6 @@ import {
 } from "@/lib/store";
 import { ReactionButton } from "@/components/feed/reaction-picker";
 import { ReactionSummary } from "@/components/feed/reaction-summary";
-import { totalFromCounts } from "@/lib/reactions";
 
 const VIS: Record<Visibility, { label: string; icon: LucideIcon }> = {
   public: { label: "Public", icon: Globe },
@@ -73,10 +72,6 @@ const VIS: Record<Visibility, { label: string; icon: LucideIcon }> = {
   communities: { label: "Communities", icon: UsersRound },
   followers: { label: "Followers", icon: UserPlus },
 };
-
-function totalFromCountsSafe(post: FeedPost) {
-  return totalFromCounts(post.reactionCounts);
-}
 
 const KIND_CHIP = {
   requirement: { label: "Requirement", cls: "bg-market/10 text-market", icon: ClipboardList },
@@ -230,8 +225,12 @@ export function PostCard({
   const timeLabel = formatPostTime(post.time);
 
   return (
-    <article className={cn("card overflow-visible p-4 sm:p-[1.125rem]", className)} style={style}>
-      <header className="flex items-start gap-2.5 sm:gap-3">
+    // Spacing follows LinkedIn's feed card: 12px of padding around the text
+    // columns, the photo running edge to edge, and single 8px steps between
+    // header → text → photo → actions. The previous 16–18px padding with a
+    // 12px gap on every block made each post read as a mostly-empty card.
+    <article className={cn("card overflow-visible p-3 sm:p-3.5", className)} style={style}>
+      <header className="flex items-start gap-2 sm:gap-2.5">
         <Link
           href={bylineHref}
           className="mt-0.5 shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
@@ -376,13 +375,28 @@ export function PostCard({
         </div>
       </header>
 
-      {post.text && <PostTranslate text={post.text} />}
+      {/*
+        Two lines + "…more" only when something follows the text — a photo,
+        video, poll or attachment. On a text-only post the words are the post,
+        so clamping them buys nothing and costs the reader a click.
+      */}
+      {/*
+        Trimmed, not just truthy. A photo-only post carries a blank or
+        newline-only caption, and an empty paragraph still occupies a line box —
+        that was the band of dead space sitting between the name and the image.
+      */}
+      {post.text?.trim() && (
+        <PostTranslate
+          text={post.text}
+          collapsible={mediaItems.length > 0 || !!post.poll || !!post.attachment}
+        />
+      )}
 
       {/* Rich link embed — YouTube player / link card */}
       {!post.poll && !post.attachment ? <LinkEmbed text={post.text} /> : null}
 
       {post.poll && (
-        <div className="mt-3 space-y-2">
+        <div className="mt-2 space-y-2">
           {post.poll.question && post.poll.question !== post.text && (
             <p className="text-[13px] font-semibold text-ink">{post.poll.question}</p>
           )}
@@ -515,58 +529,48 @@ export function PostCard({
         </div>
       )}
 
-      <footer className="relative z-10 mt-3 border-t border-line pt-1.5">
-        {/* Compact meta row — IG/X style: icons + number only */}
-        {(post.likes > 0 || totalFromCountsSafe(post) > 0 || commentCount > 0 || post.shares > 0) && (
-          <div className="mb-0.5 flex min-h-[18px] items-center justify-between gap-2 px-0.5 text-[11px] text-ink-3">
-            <div className="min-w-0 shrink">
-              <ReactionSummary post={post} />
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowComments((v) => !v)}
-              className="shrink-0 rounded px-0.5 transition hover:text-ink"
-            >
-              {commentCount > 0 && (
-                <span>
-                  {commentCount} {commentCount === 1 ? "comment" : "comments"}
-                </span>
-              )}
-              {commentCount > 0 && post.shares > 0 && <span> · </span>}
-              {post.shares > 0 && (
-                <span>
-                  {post.shares} {post.shares === 1 ? "share" : "shares"}
-                </span>
-              )}
-            </button>
-          </div>
-        )}
-        {/* min-w-0 on cells keeps 4-col footer from overflowing narrow screens */}
-        <div className="grid grid-cols-4 gap-0.5">
-          <div className="min-w-0">
+      <footer className="relative z-10 mt-2.5 border-t border-line pt-1">
+        {/*
+          One row, not two.
+
+          The reaction tally used to sit on a line of its own above the actions,
+          which cost a full row of height and left an obvious gap in the middle
+          of every card. The tally now leads the same row the buttons are on,
+          and the comment / share totals ride on their own buttons instead of
+          being repeated as sentences — so nothing was lost with the row.
+        */}
+        <div className="flex items-center gap-0.5">
+          <ReactionSummary post={post} className="mr-1 shrink-0" />
+          <div className="min-w-0 flex-1">
             <ReactionButton post={post} compact />
           </div>
           <button
             type="button"
             onClick={() => setShowComments((v) => !v)}
-            className="flex min-w-0 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink sm:text-xs"
+            className="flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink sm:text-xs"
           >
             <MessageCircle className="size-3.5 shrink-0 sm:size-4" />
             <span className="hidden truncate sm:inline">Comment</span>
+            {commentCount > 0 && (
+              <span className="tabular-nums text-ink-3">{commentCount}</span>
+            )}
           </button>
           <button
             type="button"
             onClick={() => setShareOpen(true)}
-            className="flex min-w-0 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink sm:text-xs"
+            className="flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink sm:text-xs"
           >
             <Share2 className="size-3.5 shrink-0 sm:size-4" />
             <span className="hidden truncate sm:inline">Share</span>
+            {post.shares > 0 && (
+              <span className="tabular-nums text-ink-3">{post.shares}</span>
+            )}
           </button>
           <button
             type="button"
             onClick={() => toggleSave(post.id)}
             className={cn(
-              "flex min-w-0 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold transition hover:bg-card-2 sm:text-xs",
+              "flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold transition hover:bg-card-2 sm:text-xs",
               post.saved ? "text-brand" : "text-ink-2 hover:text-ink",
             )}
           >
@@ -738,7 +742,10 @@ function PostMediaCarousel({
 
   return (
     <div
-      className="group/media relative mt-3 overflow-hidden rounded-xl border border-line bg-card-2"
+      /* Full-bleed: the negative margin cancels the card's padding so the photo
+         reaches both edges the way LinkedIn's does. Inset behind a rounded
+         border it read as a picture of a picture. */
+      className="group/media relative mt-2 -mx-3 overflow-hidden bg-card-2 sm:-mx-3.5"
       onMouseEnter={() => setHovering(true)}
       onMouseLeave={() => setHovering(false)}
       onKeyDown={onKeyNav}

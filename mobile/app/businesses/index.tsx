@@ -32,11 +32,11 @@ import { BusinessSwitcher } from "@/components/business-switcher";
 import {
   getActiveBusinessId,
   listMyBusinesses,
-  planLabel,
   roleLabel,
   setActiveBusinessId,
   type MyBusiness,
 } from "@/lib/business-profiles";
+import { useMyPlanLabel } from "@/lib/tier-tag";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
@@ -47,6 +47,8 @@ export default function BusinessesManage() {
   const insets = useSafeAreaInsets();
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
+  // Account-level, not per business — see useMyPlanLabel.
+  const planText = useMyPlanLabel();
 
   const [activeIdOverride, setActiveId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -170,7 +172,7 @@ export default function BusinessesManage() {
                       <Text style={s.meta} numberOfLines={1}>
                         {roleLabel(b.role)}
                         {b.city ? ` · ${b.city}` : ""}
-                        {` · ${planLabel(b.planKey)}`}
+                        {planText ? ` · ${planText}` : ""}
                       </Text>
                       <View style={s.tags}>
                         {b.gst ? (

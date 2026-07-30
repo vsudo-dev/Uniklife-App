@@ -38,12 +38,12 @@ import { confirmDialog } from "@/lib/confirm";
 import {
   deleteBusiness,
   peekMyBusinessFromStore,
-  planLabel,
   resolveMyBusiness,
   roleLabel,
   setActiveBusinessId,
   type MyBusiness,
 } from "@/lib/business-profiles";
+import { useMyPlanLabel } from "@/lib/tier-tag";
 import { defaultBusinessHours } from "@/lib/business-hours";
 import { checkBusinessSlugAvailable, suggestUsername } from "@/lib/usernames";
 import {
@@ -370,6 +370,9 @@ function WorkspacePanel({ tab, business }: { tab: string; business: MyBusiness }
 /* ============================== Dashboard ============================== */
 
 function DashboardPanel({ business }: { business: MyBusiness }) {
+  // Account-level, not per business — see useMyPlanLabel.
+  const planText = useMyPlanLabel();
+  const planShort = planText?.replace(" Plan", "") ?? null;
   const products = useStore((s) => s.products);
   const userBusiness = useStore((s) => s.userBusiness);
   const profile = useStore((s) => s.userProfile);
@@ -426,9 +429,11 @@ function DashboardPanel({ business }: { business: MyBusiness }) {
                   {(business.verified || userBusiness.gst) && (
                     <Verified className="size-5 shrink-0" />
                   )}
-                  <Chip className="bg-brand/10 text-[10px] font-bold text-brand">
-                    {planLabel(business.planKey).replace(" Plan", "")}
-                  </Chip>
+                  {planShort ? (
+                    <Chip className="bg-brand/10 text-[10px] font-bold text-brand">
+                      {planShort}
+                    </Chip>
+                  ) : null}
                 </div>
                 <p className="mt-0.5 truncate text-[13px] font-semibold text-brand">
                   @{business.slug}
@@ -486,8 +491,9 @@ function DashboardPanel({ business }: { business: MyBusiness }) {
           <Metric label="Trust" value={business.trustScore || "—"} hint="Trust score" />
           <Metric
             label="Plan"
-            value={planLabel(business.planKey).replace(" Plan", "")}
-            hint="This business"
+            value={planShort ?? "—"}
+            // Billing is per account; every workspace this person owns is on it.
+            hint="Your account"
           />
         </div>
       </section>
@@ -785,6 +791,8 @@ function EditBusinessPanel() {
  * Delete lives here (not on /businesses list) so owners open the workspace first.
  */
 function BusinessSettingsPanel({ business }: { business: MyBusiness }) {
+  // Account-level, not per business — see useMyPlanLabel.
+  const planText = useMyPlanLabel();
   const router = useRouter();
   const [deleting, setDeleting] = useState(false);
   const canDelete = business.role === "owner" || business.role === "co_owner";
@@ -828,9 +836,9 @@ function BusinessSettingsPanel({ business }: { business: MyBusiness }) {
 
         <div className="mt-4 flex flex-wrap gap-1.5">
           <Chip className="bg-brand/10 font-semibold text-brand">{roleLabel(business.role)}</Chip>
-          <Chip className="bg-card-2 font-semibold text-ink-2">
-            {planLabel(business.planKey || "free")}
-          </Chip>
+          {planText ? (
+            <Chip className="bg-card-2 font-semibold text-ink-2">{planText}</Chip>
+          ) : null}
           {business.verified && (
             <Chip className="bg-success/10 font-semibold text-success">Verified</Chip>
           )}
@@ -936,6 +944,8 @@ function FeedPanel({ business }: { business: MyBusiness }) {
 /* ============================== Other modules ============================== */
 
 function ModulePanel({ tab, business }: { tab: string; business: MyBusiness }) {
+  // Account-level, not per business — see useMyPlanLabel.
+  const planText = useMyPlanLabel();
   const copy: Record<
     string,
     { title: string; body: string; cta?: { label: string; href?: string; action?: () => void } }
@@ -958,7 +968,9 @@ function ModulePanel({ tab, business }: { tab: string; business: MyBusiness }) {
         <div className="flex flex-wrap gap-1.5">
           <Chip className="bg-brand/10 font-semibold text-brand">{business.name}</Chip>
           <Chip className="bg-bg font-semibold text-ink-2">{roleLabel(business.role)}</Chip>
-          <Chip className="bg-bg font-semibold text-ink-2">{planLabel(business.planKey)}</Chip>
+          {planText ? (
+            <Chip className="bg-bg font-semibold text-ink-2">{planText}</Chip>
+          ) : null}
         </div>
         {m.cta && (
           <div className="mt-4">

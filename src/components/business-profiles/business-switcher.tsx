@@ -7,11 +7,11 @@ import { Building2, Check, ChevronDown, Plus, Settings2 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import {
   listMyBusinesses,
-  planLabel,
   roleLabel,
   setActiveBusinessId,
   type MyBusiness,
 } from "@/lib/business-profiles";
+import { useMyPlanLabel } from "@/lib/tier-tag";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -25,16 +25,22 @@ export function BusinessSwitcher({
    * "link" renders a compact text button instead — for placements that
    * already show that identity elsewhere (e.g. the workspace sidebar's own
    * business header), so the current business isn't repeated twice in a row.
+   * "chip" matches the account avatar beside it in the top bar: logo, name,
+   * chevron, nothing else. Role and plan belong on the businesses screen,
+   * where there is room to read them.
    */
   trigger = "full",
 }: {
   compact?: boolean;
   className?: string;
   stayOnManage?: boolean;
-  trigger?: "full" | "link";
+  trigger?: "full" | "link" | "chip";
 }) {
   const router = useRouter();
   const authUser = useStore((s) => s.authUser);
+  // The plan is the account's, the same one the sidebar badges. Every business in
+  // the list shares it — it is not a per-business attribute.
+  const planText = useMyPlanLabel();
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<MyBusiness[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -132,6 +138,45 @@ export function BusinessSwitcher({
           {list.length > 1 ? "Switch business" : "Manage businesses"}
           <ChevronDown className="size-3 shrink-0" />
         </button>
+      ) : trigger === "chip" ? (
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          className={cn(
+            "group flex w-full items-center gap-1.5 rounded-full p-0.5 pr-1 transition",
+            "hover:bg-card-2 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none",
+            open && "bg-card-2 ring-2 ring-brand/20",
+          )}
+          aria-expanded={open}
+          aria-haspopup="listbox"
+          aria-label={
+            current ? `Business: ${current.name || "Business"}. Switch business.` : "Select business"
+          }
+        >
+          {current ? (
+            <Avatar
+              name={current.name || "Business"}
+              src={current.logoUrl || undefined}
+              size={32}
+              shape="squircle"
+            />
+          ) : (
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-card-2 text-ink-3">
+              <Building2 className="size-4" />
+            </span>
+          )}
+          <span className="min-w-0 flex-1 truncate text-left text-[13px] font-semibold tracking-tight text-ink">
+            {current?.name || (list.length ? "Select business" : "Add business")}
+          </span>
+          <ChevronDown
+            className={cn(
+              "size-3.5 shrink-0 text-ink-3 transition",
+              open && "rotate-180 text-ink",
+            )}
+            strokeWidth={2.25}
+          />
+        </button>
       ) : (
         <button
           ref={triggerRef}
@@ -158,7 +203,8 @@ export function BusinessSwitcher({
                     {current.name || "Business"}
                   </span>
                   <span className="block truncate text-[10px] text-ink-3">
-                    {roleLabel(current.role)} · {planLabel(current.planKey || "free")}
+                    {roleLabel(current.role)}
+                    {planText ? ` · ${planText}` : ""}
                   </span>
                 </span>
               )}
@@ -229,7 +275,8 @@ export function BusinessSwitcher({
                         {b.name || "Business"}
                       </span>
                       <span className="block truncate text-[10px] text-ink-3">
-                        {roleLabel(b.role)} · {planLabel(b.planKey || "free")}
+                        {roleLabel(b.role)}
+                        {planText ? ` · ${planText}` : ""}
                         {b.verified ? " · Verified" : ""}
                       </span>
                     </span>

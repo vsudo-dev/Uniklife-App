@@ -1,8 +1,15 @@
 /**
- * Email OTP for signup/login via the `auth-otp` edge function.
+ * Email OTP for signup/login/recovery via the `auth-otp` edge function.
  * verify → server mints a session → setSession() so SessionProvider signs in.
+ *
+ * The purpose is not decoration: the server only creates an account for
+ * "signup". "login", "reset" and "verify" are refused unless the address
+ * already belongs to a member, which is what stops password recovery from
+ * doubling as a way in for someone who never registered.
  */
 import { supabase } from "@/lib/supabase";
+
+export type OtpPurpose = "signup" | "login" | "verify" | "reset";
 
 type VerifyResponse = {
   ok?: boolean;
@@ -16,7 +23,7 @@ type VerifyResponse = {
 
 export async function sendEmailOtp(
   email: string,
-  purpose: "signup" | "login" | "verify" = "signup",
+  purpose: OtpPurpose = "signup",
 ): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) return { ok: false, error: "Cloud is offline" };
   try {
@@ -35,7 +42,7 @@ export async function sendEmailOtp(
 export async function verifyEmailOtp(
   email: string,
   code: string,
-  purpose: "signup" | "login" | "verify" = "signup",
+  purpose: OtpPurpose = "signup",
 ): Promise<{ ok: boolean; userId?: string; error?: string }> {
   if (!supabase) return { ok: false, error: "Cloud is offline" };
   try {

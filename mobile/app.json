@@ -3,7 +3,7 @@
     "name": "Unikbiz",
     "slug": "unikbiz",
     "scheme": "unikbiz",
-    "version": "1.1.77",
+    "version": "1.1.78",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "splash": {
@@ -27,7 +27,7 @@
     },
     "android": {
       "package": "com.unikbiz.app",
-      "versionCode": 79,
+      "versionCode": 80,
       "adaptiveIcon": {
         "backgroundColor": "#07111f"
       },

@@ -110,17 +110,51 @@ export function HomeScreen() {
     [conn],
   );
 
-  // For You — a genuine personalized blend (recency + diminishing engagement +
-  // affinity + relevance), never a fallback to raw order or pure engagement.
-  const forYou = useMemo(() => {
-    const keywords = [profile.company, profile.role, profile.city, profile.headline]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((w) => w.length > 3);
-    return rankForYou(posts, { connectedNames: connected, keywords, seed: shuffleSeed });
-  }, [posts, connected, shuffleSeed, profile.company, profile.role, profile.city, profile.headline]);
+  /**
+   * The order is pinned to WHICH posts are in the feed, not to their contents.
+   *
+   * Both rankings score engagement, so re-ranking on every store change meant
+   * reacting to a post re-sorted the feed around it: the card you just tapped
+   * scored higher, jumped position, and read as having vanished. Reactions,
+   * comments and saves now leave the running order alone — it settles again
+   * when posts actually arrive or leave (refresh, new post, tab switch).
+   */
+  const postIdKey = useMemo(() => posts.map((p) => p.id).join(","), [posts]);
+
+  const keywords = useMemo(
+    () =>
+      [profile.company, profile.role, profile.city, profile.headline]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length > 3),
+    [profile.company, profile.role, profile.city, profile.headline],
+  );
+
+  const byId = useMemo(() => new Map(posts.map((p) => [p.id, p])), [posts]);
+
+  // Ranked once per post-set. `posts` is read but deliberately not a dependency:
+  // it changes on every reaction, which is exactly what must not re-order.
+  const forYouOrder = useMemo(
+    () =>
+      rankForYou(posts, { connectedNames: connected, keywords, seed: shuffleSeed }).map(
+        (p) => p.id,
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on post-set, not post contents
+    [postIdKey, connected, keywords, shuffleSeed],
+  );
+  const trendingOrder = useMemo(
+    () => rankTrending(posts, shuffleSeed).map((p) => p.id),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on post-set, not post contents
+    [postIdKey, shuffleSeed],
+  );
+
+  /** Re-hydrate a frozen order with the live post objects. */
+  const inOrder = (ids: string[]) =>
+    ids.map((id) => byId.get(id)).filter((p): p is FeedPost => !!p);
+
+  const forYou = inOrder(forYouOrder);
 
   let shown = tab === "foryou" ? forYou : posts;
   if (tab === "following") {
@@ -139,7 +173,7 @@ export function HomeScreen() {
         : connected.has(p.author.name),
     );
   }
-  else if (tab === "trending") shown = rankTrending(posts, shuffleSeed);
+  else if (tab === "trending") shown = inOrder(trendingOrder);
   else if (tab === "saved") shown = posts.filter((p) => p.saved);
 
   const savedCount = posts.filter((p) => p.saved).length;

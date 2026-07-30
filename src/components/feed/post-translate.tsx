@@ -22,9 +22,16 @@ import { cn } from "@/lib/utils";
 export function PostTranslate({
   text,
   className,
+  collapsible = false,
 }: {
   text: string;
   className?: string;
+  /**
+   * Feed behaviour: show two lines and an inline "…more". Off everywhere else —
+   * a post opened on its own page or in the media viewer is already the thing
+   * the reader asked for, so hiding its body there would be busywork.
+   */
+  collapsible?: boolean;
 }) {
   const locale = useStore((s) => s.locale) as LocaleId;
   const nativeLang = useStore((s) => s.nativeLang) as NativeLangId;
@@ -38,6 +45,10 @@ export function PostTranslate({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  const bodyRef = useRef<HTMLParagraphElement>(null);
 
   // Reset when post text or native language preference changes
   useEffect(() => {
@@ -81,6 +92,22 @@ export function PostTranslate({
 
   const t = STRINGS[locale] ?? STRINGS.en;
   const display = showTranslated && translated ? translated : text;
+
+  // Whether two lines actually hide anything can only be answered after layout:
+  // it depends on the column width and the text itself. Re-measured on resize
+  // so "more" appears and disappears as the card narrows.
+  useEffect(() => {
+    if (!collapsible || expanded) return;
+    const el = bodyRef.current;
+    if (!el) return;
+    const measure = () => setOverflows(el.scrollHeight - el.clientHeight > 1);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [collapsible, expanded, display]);
+
+  const clamped = collapsible && !expanded;
   const fromLabel =
     source === "unknown" ? "another language" : SOURCE_LANG_LABEL[source as DetectedLang];
   const toNative = nativeLangNative(nativeLang);
@@ -97,8 +124,37 @@ export function PostTranslate({
         : STRINGS.en.translatedBy;
 
   return (
-    <div className={cn("mt-3", className)}>
-      <p className="text-[15px] leading-relaxed whitespace-pre-wrap text-ink">{display}</p>
+    <div className={cn("mt-2.5", className)}>
+      <div className="relative">
+        <p
+          ref={bodyRef}
+          className={cn(
+            // 1.45 rather than leading-relaxed's 1.625 — LinkedIn sets body at
+            // 14/20 (1.43), and the looser leading was part of what made these
+            // cards feel padded out.
+            "text-[15px] leading-[1.45] whitespace-pre-wrap text-ink",
+            clamped && "line-clamp-2",
+          )}
+        >
+          {display}
+        </p>
+        {clamped && overflows && (
+          // Sits on the end of the second line, over a short fade of the card
+          // colour, so the label reads as part of the sentence — LinkedIn's
+          // "…more" rather than a button parked underneath the paragraph.
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            className={cn(
+              "absolute right-0 bottom-0 pl-8",
+              "bg-gradient-to-r from-transparent via-card via-25% to-card",
+              "text-[15px] leading-[1.45] text-ink-3 transition-colors hover:text-ink",
+            )}
+          >
+            …<span className="ml-1">more</span>
+          </button>
+        )}
+      </div>
 
       {showTranslated && translated && (
         <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-semibold text-ai">

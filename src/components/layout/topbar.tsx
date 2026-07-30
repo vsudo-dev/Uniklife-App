@@ -27,6 +27,7 @@ export function TopBar() {
   const msgUnread = useStore((s) =>
     Object.values(s.conv).reduce((n, c) => n + (c.unread || 0), 0),
   );
+  const sidebarCollapsed = useStore((s) => s.sidebarCollapsed);
   const signedIn = !!authUser?.id;
   const { hidden: scrollHidden } = useMobileScrollChrome();
   const [standalone, setStandalone] = useState(false);
@@ -89,50 +90,62 @@ export function TopBar() {
           aria-hidden
         />
 
+        {/* Three sections. The outer two share the leftover width equally
+            (`flex-1 basis-0`), which lands the search on the middle of the bar
+            while keeping everything in flow — the sides can never ride over
+            the field the way absolute centring would on a narrow window. */}
         <div className="relative flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-4 lg:px-5">
-          <FastLink
-            href={signedIn ? "/home" : "/explore"}
-            className="shrink-0 rounded-lg active:opacity-80 lg:hidden"
-            aria-label="Unikbiz home"
-          >
-            <Wordmark />
-          </FastLink>
+          <div className="flex min-w-0 flex-1 basis-0 items-center">
+            <FastLink
+              href={signedIn ? "/home" : "/explore"}
+              className="shrink-0 rounded-lg active:opacity-80 lg:hidden"
+              aria-label="Unikbiz home"
+            >
+              <Wordmark />
+            </FastLink>
+          </div>
 
-          <div className="hidden min-w-0 flex-1 sm:block">
+          {/* From xl up the rail sits beside this bar, so a field centred in
+              the bar reads as pushed right on screen. Nudging it back by half
+              the rail's width (268px open / 72px collapsed) lands it on the
+              middle of the window. Below xl there is no room to spare, so it
+              stays centred in the bar itself. */}
+          <div
+            className={cn(
+              "hidden w-[26rem] max-w-full min-w-0 sm:block",
+              "xl:transition-transform xl:duration-200 xl:ease-[cubic-bezier(0.22,1,0.36,1)]",
+              sidebarCollapsed ? "xl:-translate-x-9" : "xl:-translate-x-[134px]",
+            )}
+          >
             {signedIn ? (
               <button
                 type="button"
                 onClick={openPalette}
                 className={cn(
-                  "group flex w-full max-w-md items-center gap-2.5 rounded-[12px] border border-line",
-                  "bg-card-2 py-2 pr-3 pl-3.5 text-[13px] font-medium tracking-[-0.01em] text-ink-3",
-                  "transition-colors duration-100",
+                  "group flex h-9 w-full items-center gap-2.5 rounded-full border border-line",
+                  "bg-card-2 pr-3 pl-3.5 text-[13px] font-medium tracking-[-0.01em] text-ink-3",
+                  "transition-colors duration-150",
                   "hover:border-line-strong hover:bg-card hover:text-ink-2",
                   "focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:outline-none",
                 )}
               >
-                <Search
-                  className="size-4 shrink-0 text-ink-3 transition group-hover:text-brand"
-                  aria-hidden
-                />
+                <Search className="size-4 shrink-0" aria-hidden />
                 <span className="min-w-0 flex-1 truncate text-left leading-snug">
                   {t("Search")}…
                 </span>
-                <kbd className="hidden shrink-0 rounded-md border border-line bg-card px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ink-3 lg:inline">
+                <kbd className="hidden shrink-0 font-mono text-[10px] font-semibold text-ink-3 lg:inline">
                   ⌘K
                 </kbd>
               </button>
             ) : (
-              <p className="truncate text-[13px] font-medium text-ink-3">
+              <p className="truncate text-center text-[13px] font-medium text-ink-3">
                 Public view · sign in to interact fully
               </p>
             )}
           </div>
 
-          <div className="min-w-0 flex-1 sm:hidden" aria-hidden />
-
           <nav
-            className="flex shrink-0 items-center gap-0.5 sm:gap-1"
+            className="flex min-w-0 flex-1 basis-0 items-center justify-end gap-0.5 sm:gap-1"
             aria-label="Quick actions"
           >
             {signedIn && (
@@ -142,7 +155,7 @@ export function TopBar() {
                     that render no sidebar. Hidden on phones, where the row has
                     no width to spare and /workspace carries the businesses. */}
                 <div className="mr-1 hidden max-w-[13rem] min-w-0 md:block">
-                  <BusinessSwitcher />
+                  <BusinessSwitcher trigger="chip" />
                 </div>
 
                 <button

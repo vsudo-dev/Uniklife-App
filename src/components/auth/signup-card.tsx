@@ -440,10 +440,12 @@ export function SignupCard({
 
   async function sendVerify() {
     setLoading(true);
+    // Signup is the one flow allowed to reach an address with no account yet —
+    // the code goes out before `signUpUser` runs, so it must say so.
     const err =
       otpChannel === "email"
-        ? await sendEmailOtp(draft.email.trim())
-        : await sendPhoneOtp(`${draft.dial}${draft.phone.replace(/\D/g, "")}`, "sms");
+        ? await sendEmailOtp(draft.email.trim(), "signup")
+        : await sendPhoneOtp(`${draft.dial}${draft.phone.replace(/\D/g, "")}`, "sms", "signup");
     setLoading(false);
     if (err) return toast(err, "danger");
     setOtpSent(true);
@@ -479,11 +481,13 @@ export function SignupCard({
       return;
     }
     if (!opts?.skipOtp && otpCode.trim().length >= 4) {
-      if (otpChannel === "email") await verifyEmailOtp(draft.email.trim(), otpCode.trim());
+      if (otpChannel === "email")
+        await verifyEmailOtp(draft.email.trim(), otpCode.trim(), "signup");
       else
         await verifyPhoneOtp(
           `${draft.dial}${draft.phone.replace(/\D/g, "")}`,
           otpCode.trim(),
+          "signup",
         );
     }
     // Reflects what attribution actually did, rather than assuming it worked —

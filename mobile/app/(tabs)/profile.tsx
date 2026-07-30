@@ -29,7 +29,7 @@ import { Avatar } from "@/components/avatar";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { EdgeFadeRow } from "@/components/ui/edge-fade-row";
 import { PostCard } from "@/components/post-card";
-import { JourneyRail } from "@/components/journey-rail";
+import { JourneyIcon, JourneyRail } from "@/components/journey-rail";
 import { JOURNEY_STAGES } from "@/lib/uniklife";
 import { Touchable } from "@/components/ui/press";
 import { clearUserScopedData } from "@/lib/session-teardown";
@@ -1577,10 +1577,15 @@ function EditProfileModal({
                       ]}
                       accessibilityLabel={`Uniklife ${stage.code}`}
                     >
+                      <JourneyIcon
+                        journey={stage.key}
+                        size={13}
+                        color={on ? "#FFFFFF" : stage.color}
+                      />
                       <Text
                         style={[
                           s.journeyChipText,
-                          { color: on ? "#FFFFFF" : colors.muted },
+                          { color: on ? "#FFFFFF" : stage.color },
                         ]}
                       >
                         {stage.code}
@@ -2138,6 +2143,9 @@ const useStyles = createThemedStyles((colors) => ({
 
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   journeyChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 999,

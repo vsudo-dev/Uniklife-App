@@ -25,7 +25,8 @@ import {
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
-import { planLabel, roleLabel, type MyBusiness } from "@/lib/business-profiles";
+import { roleLabel, type MyBusiness } from "@/lib/business-profiles";
+import { useMyPlanLabel } from "@/lib/tier-tag";
 import { cn } from "@/lib/utils";
 import { NavScrollArea } from "@/components/layout/nav-scroll-area";
 import { BusinessSwitcher } from "./business-switcher";
@@ -93,6 +94,8 @@ export function BusinessSidebar({
   open?: boolean;
   onClose?: () => void;
 }) {
+  // Account-level, not per business — see useMyPlanLabel.
+  const planText = useMyPlanLabel();
   const pathname = usePathname();
   const search = useSearchParams();
   const tab = search.get("tab") || "dashboard";
@@ -178,7 +181,8 @@ export function BusinessSidebar({
                   {business.verified && <Verified className="size-3.5 shrink-0" />}
                 </p>
                 <p className="truncate text-[11px] font-medium text-ink-3">
-                  {roleLabel(business.role)} · {planLabel(business.planKey)}
+                  {roleLabel(business.role)}
+                  {planText ? ` · ${planText}` : ""}
                 </p>
               </div>
             </div>

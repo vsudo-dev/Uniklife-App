@@ -33,10 +33,20 @@ export function PostTranslate({
   text,
   textStyle,
   onLongPress,
+  collapsible = false,
+  insetX = 0,
 }: {
   text: string;
   textStyle?: StyleProp<TextStyle>;
   onLongPress?: () => void;
+  /** Feed behaviour: two lines, then an inline "…more" (mirrors web). */
+  collapsible?: boolean;
+  /**
+   * Horizontal padding the caller put on `textStyle`. The "…more" label is
+   * positioned against the text's own right edge, and only the caller knows
+   * where that is.
+   */
+  insetX?: number;
 }) {
   const { nativeLang } = useLocale();
   const t = useT();
@@ -51,6 +61,9 @@ export function PostTranslate({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  const [expanded, setExpanded] = useState(false);
+  const [lineCount, setLineCount] = useState(0);
 
   // Reset when the post text or the target language changes.
   useEffect(() => {
@@ -99,11 +112,48 @@ export function PostTranslate({
       : SOURCE_LANG_LABEL[source as DetectedLang];
   const toLabel = SOURCE_LANG_LABEL[nativeLang as DetectedLang] ?? nativeLang;
 
+  const clamped = collapsible && !expanded;
+
   return (
     <View>
-      <Touchable onLongPress={onLongPress}>
-        <Text style={textStyle}>{display}</Text>
-      </Touchable>
+      {/* Measured off-screen at full length. A Text that already carries
+          numberOfLines reports only the lines it kept, so it can never tell us
+          whether anything was cut — this copy has no limit and answers that. */}
+      {clamped ? (
+        <View
+          style={styles.probe}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <Text
+            style={textStyle}
+            onTextLayout={(e) => setLineCount(e.nativeEvent.lines.length)}
+          >
+            {display}
+          </Text>
+        </View>
+      ) : null}
+
+      <View>
+        <Touchable onLongPress={onLongPress} onPress={clamped ? () => setExpanded(true) : undefined}>
+          <Text style={textStyle} numberOfLines={clamped ? 2 : undefined}>
+            {display}
+          </Text>
+        </Touchable>
+        {clamped && lineCount > 2 ? (
+          <Touchable
+            onPress={() => setExpanded(true)}
+            hitSlop={8}
+            style={[styles.more, { right: insetX, backgroundColor: colors.card }]}
+            accessibilityRole="button"
+            accessibilityLabel={t("See more")}
+          >
+            <Text style={[textStyle, styles.moreText, { color: colors.muted }]}>… </Text>
+            <Text style={[textStyle, styles.moreLabel, { color: colors.muted }]}>more</Text>
+          </Touchable>
+        ) : null}
+      </View>
 
       {showTranslated && translated ? (
         <View style={styles.byRow}>
@@ -169,6 +219,26 @@ export function PostTranslate({
 }
 
 const styles = sheet({
+  probe: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    opacity: 0,
+    zIndex: -1,
+  },
+  more: {
+    position: "absolute",
+    right: 0,
+    bottom: 0,
+    flexDirection: "row",
+    alignItems: "baseline",
+    // Covers the tail of the second line, so "more" always has room to sit on
+    // the end of it instead of colliding with the text underneath.
+    paddingLeft: 14,
+  },
+  moreText: { marginTop: 0, paddingHorizontal: 0 },
+  moreLabel: { marginTop: 0, paddingHorizontal: 0, fontWeight: "700" },
   byRow: {
     flexDirection: "row",
     alignItems: "center",

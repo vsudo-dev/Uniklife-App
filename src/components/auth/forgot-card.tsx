@@ -40,7 +40,10 @@ export function ForgotCard() {
     }
     setLoading(true);
     setError(null);
-    const err = await sendEmailOtp(email.trim());
+    // "reset", not "login": recovery may only reach an address that already
+    // has an account. The server refuses the send otherwise, so a stranger
+    // cannot walk in through this screen.
+    const err = await sendEmailOtp(email.trim(), "reset");
     setLoading(false);
     if (err) {
       setError(err);
@@ -56,7 +59,7 @@ export function ForgotCard() {
   async function verify(code: string) {
     setLoading(true);
     setError(null);
-    const err = await verifyEmailOtp(email.trim(), code);
+    const err = await verifyEmailOtp(email.trim(), code, "reset");
     setLoading(false);
     if (err) {
       setError(err);

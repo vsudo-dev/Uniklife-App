@@ -1,20 +1,28 @@
 /**
  * The Uniklife journey rail — Expo counterpart of the web component.
  *
- * Same design decision, and it matters more here: five labelled circles joined
- * by a line do not survive a 360dp phone, so this is a five-segment track. The
- * proportion of filled to hollow *is* the progress, readable before any label.
- * Only the current stage is allowed to be loud — taller, chipped, glowing —
- * and everything else stays quiet so that one thing lands.
+ * Five programmes as five connected nodes, the shape members already know: an
+ * icon per stage, the connector filling in behind you, a YOU marker on the one
+ * you have reached.
  *
- * Keeps deliberate parity with `src/components/profile/journey-rail.tsx`: the
- * same stage colours, the same "n / 5" readout, the same next-step nudge on
- * your own profile only. A member should not see two different pictures of
+ * Deliberate parity with `src/components/profile/journey-rail.tsx` — same stage
+ * colours, same icons, same "Stage n of 5" readout, same next-step line, and
+ * YOU only on your own profile. A member must not see two different pictures of
  * their own progress depending on which client they opened.
+ *
+ * The connector is a gradient from the previous stage's colour into the next, so
+ * the cool-to-warm climb reads as one ascent rather than five unrelated dots.
+ * Node sizes are chosen to fit five across a 320dp screen with the labels still
+ * legible, which is what broke on the old rail.
  */
 
 import { Pressable, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import Fire from "reicon-react-native/icons/Fire";
+import GemSparkle from "reicon-react-native/icons/GemSparkle";
+import GraduationCap from "reicon-react-native/icons/GraduationCap";
+import Sparkles from "reicon-react-native/icons/Sparkles";
+import User from "reicon-react-native/icons/User";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import {
@@ -26,10 +34,19 @@ import {
   type JourneyKey,
 } from "@/lib/uniklife";
 
+/** Kept beside the component, not in the shared lib: the icon set differs per platform. */
+const STAGE_ICON: Record<JourneyKey, typeof Fire> = {
+  boss: User,
+  ubm: GemSparkle,
+  msgb: Sparkles,
+  sip: Fire,
+  vkm: GraduationCap,
+};
+
 export function JourneyRail({
   journey,
   enrolled,
-  /** Own profile gets the next-step nudge and the enrol prompt. */
+  /** Own profile gets the YOU marker, the next-step nudge and the enrol prompt. */
   self = false,
   onEnrol,
 }: {
@@ -53,7 +70,7 @@ export function JourneyRail({
       <Pressable style={styles.card} onPress={onEnrol} accessibilityRole="button">
         <View style={styles.emptyRow}>
           <View style={[styles.emptyIcon, { backgroundColor: `${colors.blue}1a` }]}>
-            <Ionicons name="sparkles" size={16} color={colors.blue} />
+            <Sparkles size={18} weight="Filled" color={colors.blue} />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.title}>Enrolled with Uniklife?</Text>
@@ -70,67 +87,123 @@ export function JourneyRail({
       <View style={styles.header}>
         <Text style={styles.title}>Uniklife journey</Text>
         <Text style={styles.counter}>
-          {rank} / {JOURNEY_COUNT}
+          Stage {rank} of {JOURNEY_COUNT}
         </Text>
       </View>
 
       <View style={styles.track}>
-        {JOURNEY_STAGES.map((stage) => {
+        {JOURNEY_STAGES.map((stage, i) => {
+          const Icon = STAGE_ICON[stage.key];
           const earned = stage.rank <= rank;
           const isCurrent = stage.rank === rank;
+          const prev = JOURNEY_STAGES[i - 1];
           return (
-            <View key={stage.key} style={styles.segment}>
+            <View key={stage.key} style={styles.node}>
+              {/* Connector into this node, from the previous node's centre.
+                  Behind the circles, vertically centred on them. */}
+              {prev ? (
+                earned ? (
+                  <LinearGradient
+                    colors={[prev.color, stage.color]}
+                    start={{ x: 0, y: 0.5 }}
+                    end={{ x: 1, y: 0.5 }}
+                    style={styles.connector}
+                  />
+                ) : (
+                  <View style={[styles.connector, { backgroundColor: colors.border }]} />
+                )
+              ) : null}
+
+              {/* YOU marker — own profile only. */}
+              {isCurrent && self ? (
+                <View style={[styles.youPill, { backgroundColor: stage.color }]}>
+                  <Text style={styles.youText}>YOU</Text>
+                </View>
+              ) : null}
+
+              {/* A fixed 50dp slot, contents centred. Sizing the slot rather than
+                  the circle keeps every label on one line no matter which node is
+                  enlarged, and gives the halo somewhere to sit without pushing
+                  the row taller. */}
+              <View style={styles.slot}>
+                {isCurrent && earned ? (
+                  <View
+                    style={[styles.halo, { backgroundColor: `${stage.color}38` }]}
+                    pointerEvents="none"
+                  />
+                ) : null}
+                <View
+                  style={[
+                    styles.circle,
+                    isCurrent
+                      ? { width: 42, height: 42, borderRadius: 21 }
+                      : { width: 34, height: 34, borderRadius: 17 },
+                    earned
+                      ? {
+                          backgroundColor: stage.color,
+                          ...(isCurrent
+                            ? {
+                                shadowColor: stage.color,
+                                shadowOpacity: 0.45,
+                                shadowRadius: 8,
+                                shadowOffset: { width: 0, height: 4 },
+                                elevation: 5,
+                              }
+                            : null),
+                        }
+                      : { backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.border },
+                  ]}
+                >
+                  <Icon
+                    size={isCurrent ? 20 : 16}
+                    weight="Filled"
+                    color={earned ? "#FFFFFF" : colors.muted}
+                  />
+                </View>
+              </View>
+
               <Text
                 numberOfLines={1}
                 style={[
                   styles.code,
-                  isCurrent
-                    ? { backgroundColor: stage.color, color: "#FFFFFF", overflow: "hidden" }
-                    : { color: earned ? colors.text : colors.muted, opacity: earned ? 1 : 0.55 },
+                  earned ? { color: stage.color } : { color: colors.muted, opacity: 0.6 },
                 ]}
               >
                 {stage.code}
               </Text>
-              <View
-                style={[
-                  styles.bar,
-                  { height: isCurrent ? 10 : 6 },
-                  earned
-                    ? {
-                        backgroundColor: stage.color,
-                        // Elevation only on the stage reached, so the eye lands there.
-                        ...(isCurrent
-                          ? {
-                              shadowColor: stage.color,
-                              shadowOpacity: 0.5,
-                              shadowRadius: 6,
-                              shadowOffset: { width: 0, height: 2 },
-                              elevation: 3,
-                            }
-                          : null),
-                      }
-                    : { backgroundColor: colors.card2, borderWidth: 1, borderColor: colors.border },
-                ]}
-              />
             </View>
           );
         })}
       </View>
 
       {self && next ? (
-        <View style={styles.nextRow}>
-          <Text style={styles.sub}>Next</Text>
-          <Ionicons name="arrow-forward" size={11} color={colors.muted} />
-          <Text style={[styles.nextCode, { color: next.color }]}>{next.code}</Text>
+        <View style={styles.footer}>
+          <Text style={styles.sub}>
+            Next up <Text style={[styles.nextCode, { color: next.color }]}>{next.code}</Text>
+          </Text>
         </View>
       ) : null}
       {self && !next ? (
-        <Text style={[styles.nextCode, { color: current.color, marginTop: 10 }]}>
-          Every stage complete.
-        </Text>
+        <View style={styles.footer}>
+          <Text style={[styles.nextCode, { color: current.color }]}>Every stage complete.</Text>
+        </View>
       ) : null}
     </View>
   );
+}
+
+/** A stage's icon on its own — for pickers and anywhere the rail is overkill. */
+export function JourneyIcon({
+  journey,
+  size = 14,
+  color,
+}: {
+  journey: JourneyKey;
+  size?: number;
+  color?: string;
+}) {
+  const Icon = STAGE_ICON[journey];
+  return <Icon size={size} weight="Filled" color={color} />;
 }
 
 /** Compact rank beside a name — lists, search results, chat headers. */
@@ -138,10 +211,12 @@ export function JourneyTag({ journey }: { journey: JourneyKey | null }) {
   const styles = useStyles();
   const stage = journeyStage(journey);
   if (!stage) return null;
+  const Icon = STAGE_ICON[stage.key];
   return (
-    <Text style={[styles.tag, { backgroundColor: `${stage.color}1a`, color: stage.color }]}>
-      {stage.code}
-    </Text>
+    <View style={[styles.tag, { backgroundColor: `${stage.color}1a` }]}>
+      <Icon size={11} weight="Filled" color={stage.color} />
+      <Text style={[styles.tagText, { color: stage.color }]}>{stage.code}</Text>
+    </View>
   );
 }
 
@@ -151,41 +226,70 @@ const useStyles = createThemedStyles((c) => ({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: c.border,
-    padding: 14,
+    paddingHorizontal: 12,
+    paddingTop: 18,
+    paddingBottom: 14,
   },
   header: {
     flexDirection: "row",
     alignItems: "baseline",
     justifyContent: "space-between",
-    marginBottom: 12,
+    marginBottom: 16,
+    paddingHorizontal: 2,
   },
   title: { fontSize: 13, fontWeight: "700", color: c.text },
   sub: { fontSize: 11, color: c.muted },
-  counter: { fontSize: 11, fontWeight: "700", color: c.muted, letterSpacing: 0.5 },
-  track: { flexDirection: "row", alignItems: "flex-end", gap: 6 },
-  segment: { flex: 1, minWidth: 0 },
+  counter: { fontSize: 11, fontWeight: "600", color: c.muted },
+  track: { flexDirection: "row", alignItems: "flex-start" },
+  node: { flex: 1, minWidth: 0, alignItems: "center" },
+  // Spans from the previous node's centre to this one's, sitting behind them.
+  slot: { height: 50, alignItems: "center", justifyContent: "center", zIndex: 1 },
+  halo: { position: "absolute", width: 50, height: 50, borderRadius: 25 },
+  // Centred on the 50dp slot (25 − 3/2), so it meets every node at its middle
+  // whatever size that node is.
+  connector: {
+    position: "absolute",
+    top: 23.5,
+    right: "50%",
+    width: "100%",
+    height: 3,
+    borderRadius: 999,
+  },
+  youPill: {
+    position: "absolute",
+    top: -10,
+    zIndex: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 999,
+  },
+  youText: { fontSize: 9, fontWeight: "700", letterSpacing: 1, color: "#FFFFFF" },
+  circle: { alignItems: "center", justifyContent: "center" },
   code: {
+    marginTop: 8,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1,
     textAlign: "center",
-    marginBottom: 6,
-    borderRadius: 6,
-    paddingVertical: 1,
   },
-  bar: { borderRadius: 999, width: "100%" },
-  nextRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 10 },
-  nextCode: { fontSize: 11, fontWeight: "700", letterSpacing: 1 },
+  footer: {
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: c.border,
+    alignItems: "center",
+  },
+  nextCode: { fontSize: 11, fontWeight: "700", letterSpacing: 0.5 },
   emptyRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  emptyIcon: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  emptyIcon: { width: 40, height: 40, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   action: { fontSize: 12, fontWeight: "700" },
   tag: {
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 999,
-    overflow: "hidden",
   },
+  tagText: { fontSize: 10, fontWeight: "700", letterSpacing: 1 },
 }));

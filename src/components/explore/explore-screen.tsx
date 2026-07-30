@@ -620,7 +620,9 @@ export function ExploreScreen() {
                   {shownPeople.map((p) => (
                     <div
                       key={`${p.name}-${p.company}-${p.city}-${p.id ?? ""}`}
-                      className="w-[11.5rem] shrink-0 sm:w-auto"
+                      /* h-full lets the card fill the row/track height, which is
+                         what puts every Connect button on the same line. */
+                      className="h-full w-[11.5rem] shrink-0 sm:w-auto"
                     >
                       <PersonCard person={p} />
                     </div>

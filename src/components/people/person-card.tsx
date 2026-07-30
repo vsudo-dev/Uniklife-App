@@ -47,8 +47,16 @@ export function PersonCard({
     );
   }
 
+  /*
+    A grid of these has to line up, and the thing that varies between members is
+    the subtitle: two lines for "Business Owner, ZUNAX ENERGY PRODUCTS LLP", one
+    for "Founder", none for a member who has filled in neither. So the subtitle
+    gets a fixed two-line slot, the card stretches to the row's height, and the
+    button is pushed to the bottom — Connect then sits on one line across the
+    row whatever each person happens to have on their profile.
+  */
   return (
-    <div className="card card-hover flex flex-col items-center p-4 text-center">
+    <div className="card card-hover flex h-full flex-col items-center p-4 text-center">
       <Link
         href={href}
         aria-label={`View ${person.name}'s profile`}
@@ -56,19 +64,24 @@ export function PersonCard({
       >
         <Avatar name={person.name} src={person.avatarUrl} size={56} />
       </Link>
-      <Link href={href} className="mt-2.5 flex items-center gap-1 text-[13px] font-bold transition hover:text-brand">
-        {person.name}
-        {person.verified && <Verified className="size-3.5" />}
+      <Link
+        href={href}
+        className="mt-2.5 flex max-w-full items-center gap-1 text-[13px] font-bold transition hover:text-brand"
+      >
+        <span className="truncate">{person.name}</span>
+        {person.verified && <Verified className="size-3.5 shrink-0" />}
       </Link>
-      <p className="mt-0.5 text-[11px] leading-snug text-ink-3">
+      <p className="mt-0.5 line-clamp-2 min-h-[1.9rem] text-[11px] leading-snug text-ink-3">
         {person.role}
         {person.role && person.company ? ", " : ""}
         {person.company}
       </p>
       {person.mutuals ? (
-        <p className="mt-0.5 text-[11px] text-ink-3">{person.mutuals} mutual connections</p>
+        <p className="mt-0.5 line-clamp-1 text-[11px] text-ink-3">
+          {person.mutuals} mutual connections
+        </p>
       ) : null}
-      <div className="mt-3.5 w-full">
+      <div className="mt-auto w-full pt-3.5">
         <ConnectButton name={person.name} profileId={person.id} full />
       </div>
     </div>

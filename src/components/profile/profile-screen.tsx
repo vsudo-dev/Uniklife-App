@@ -62,7 +62,7 @@ import {
   type MyBusiness,
 } from "@/lib/business-profiles";
 import { checkProfileHandleAvailable, suggestUsername } from "@/lib/usernames";
-import { JourneyRail } from "@/components/profile/journey-rail";
+import { JourneyIcon, JourneyRail } from "@/components/profile/journey-rail";
 import { JOURNEY_STAGES, type JourneyKey } from "@/lib/uniklife";
 import { cn } from "@/lib/utils";
 
@@ -1625,11 +1625,12 @@ function EditProfileModal({ open, onClose }: { open: boolean; onClose: () => voi
                       onClick={() => set("uniklifeJourney", (on ? null : stage.key) as JourneyKey | null)}
                       aria-pressed={on}
                       className={cn(
-                        "rounded-full border px-3 py-1.5 font-mono text-[11px] font-bold tracking-wider transition",
-                        on ? "border-transparent text-white" : "border-line text-ink-2 hover:border-line-strong",
+                        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-bold tracking-wider transition",
+                        on ? "border-transparent text-white" : "border-line hover:border-line-strong",
                       )}
-                      style={on ? { backgroundColor: stage.color } : undefined}
+                      style={on ? { backgroundColor: stage.color } : { color: stage.color }}
                     >
+                      <JourneyIcon journey={stage.key} size={13} />
                       {stage.code}
                     </button>
                   );

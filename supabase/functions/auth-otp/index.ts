@@ -4,12 +4,20 @@
      channel: "email" | "sms" | "whatsapp",
      identity: string,   // email or phone
      code?: string,      // verify only
-     purpose?: "login" | "signup" | "link" | "verify"
+     purpose?: "login" | "signup" | "link" | "verify" | "reset"
    }
 
    When a default enabled provider exists for the channel, OTP is delivered
    with the auth.otp.* template. API keys stay in comm_providers (Communications).
    Falls back to Supabase Auth OTP if no provider is configured.
+
+   ACCOUNT RULE — the one thing to get right in this file:
+   only `purpose: "signup"` may bring an account into existence. Every other
+   purpose (login, reset, verify, link) must resolve to an account that already
+   exists, at send time and again at verify time. Without that rule this
+   endpoint was a signup bypass wearing a "Forgot password" hat: anyone who
+   could read mail at an address got a real session on a new account, skipping
+   registration, onboarding and terms entirely.
 */
 
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -23,6 +31,67 @@ const svc = () =>
   createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 
 type Channel = "email" | "sms" | "whatsapp";
+type Purpose = "login" | "signup" | "link" | "verify" | "reset";
+
+const PURPOSES: Purpose[] = ["login", "signup", "link", "verify", "reset"];
+
+/** The only purpose allowed to register somebody who is not a member yet. */
+function mayCreateAccount(purpose: string): boolean {
+  return purpose === "signup";
+}
+
+function digitsOf(v: string | null | undefined): string {
+  return String(v ?? "").replace(/\D/g, "");
+}
+
+function noAccountMessage(channel: Channel): string {
+  return channel === "email"
+    ? "No Unikbiz account uses this email. Create an account to get started."
+    : "No Unikbiz account uses this number. Create an account to get started.";
+}
+
+type Lookup = { ok: boolean; userId: string | null };
+
+/**
+ * Does this identity already belong to an account?
+ *
+ * Prefers the `auth_identity_user_id` function (migration 0112), which asks
+ * Postgres directly. The fallback exists for a deployment where that migration
+ * has not landed yet: it pages the whole admin user list rather than reading
+ * one 200-row page as this function used to — that page limit meant member
+ * number 201 looked like a stranger and got a duplicate, empty account.
+ */
+async function lookupAccount(
+  db: ReturnType<typeof svc>,
+  channel: Channel,
+  identity: string,
+): Promise<Lookup> {
+  const { data, error } = await db.rpc("auth_identity_user_id", {
+    p_channel: channel,
+    p_identity: identity,
+  });
+  if (!error) return { ok: true, userId: (data as string | null) ?? null };
+
+  const wanted = digitsOf(identity);
+  for (let page = 1; page <= 20; page++) {
+    const { data: listed, error: listErr } = await db.auth.admin.listUsers({
+      page,
+      perPage: 1000,
+    });
+    // Fail closed: an unreadable user list is not evidence that nobody owns
+    // this address, and treating it as such is how accounts get duplicated.
+    if (listErr) return { ok: false, userId: null };
+    const users = listed?.users ?? [];
+    const hit = users.find((u) =>
+      channel === "email"
+        ? u.email?.toLowerCase() === identity
+        : !!u.phone && digitsOf(u.phone) === wanted,
+    );
+    if (hit) return { ok: true, userId: hit.id };
+    if (users.length < 1000) break;
+  }
+  return { ok: true, userId: null };
+}
 
 function normalizeIdentity(channel: Channel, raw: string): string {
   const t = raw.trim();
@@ -355,7 +424,8 @@ Deno.serve(async (req) => {
   if (!body.identity?.trim()) return json({ error: "identity required" }, 400);
 
   const identity = normalizeIdentity(channel, body.identity);
-  const purpose = body.purpose || "login";
+  const purpose = (body.purpose || "login") as Purpose;
+  if (!PURPOSES.includes(purpose)) return json({ error: "Invalid purpose" }, 400);
   const cfg = await loadAuthConfig();
 
   if (!channelAllowed(cfg, channel)) {
@@ -383,6 +453,19 @@ Deno.serve(async (req) => {
     const lastAt = recentRows[0]?.created_at ? new Date(String(recentRows[0].created_at)).getTime() : 0;
     if (lastAt && Date.now() - lastAt < 45_000) {
       return json({ ok: false, error: "Please wait a moment before requesting another code." }, 429);
+    }
+
+    // Sign-in and recovery only speak to people who already have an account.
+    // Checked after the throttle above, so this cannot be used as a fast
+    // oracle to enumerate which addresses are registered.
+    if (!mayCreateAccount(purpose)) {
+      const lookup = await lookupAccount(db, channel, identity);
+      if (!lookup.ok) {
+        return json({ ok: false, error: "Could not check that account right now. Try again." }, 503);
+      }
+      if (!lookup.userId) {
+        return json({ ok: false, error: noAccountMessage(channel) }, 404);
+      }
     }
 
     const code = String(Math.floor(100000 + Math.random() * 900000));
@@ -446,11 +529,13 @@ Deno.serve(async (req) => {
         meta: { purpose, source: "auth-otp" },
       });
     } else {
-      // Fallback: Supabase Auth native OTP (uses Supabase email/phone config)
+      // Fallback: Supabase Auth native OTP (uses Supabase email/phone config).
+      // shouldCreateUser follows the same account rule as the custom path —
+      // left at `true` it would quietly re-open the signup bypass here.
       if (channel === "email") {
         const { error } = await db.auth.signInWithOtp({
           email: identity,
-          options: { shouldCreateUser: true },
+          options: { shouldCreateUser: mayCreateAccount(purpose) },
         });
         sendResult = error
           ? { ok: false, error: error.message, vendor: "supabase_auth" }
@@ -460,7 +545,7 @@ Deno.serve(async (req) => {
           phone: identity,
           options: {
             channel: channel === "whatsapp" ? "whatsapp" : "sms",
-            shouldCreateUser: true,
+            shouldCreateUser: mayCreateAccount(purpose),
           },
         });
         sendResult = error
@@ -521,6 +606,13 @@ Deno.serve(async (req) => {
     let verifiedCustom = false;
 
     if (challenge) {
+      // A code is bound to the flow that asked for it. Without this, a code
+      // obtained from the one flow allowed to create accounts (signup) could
+      // be presented to a different flow, and the purpose checks below would
+      // be reasoning about the wrong request.
+      if (String(challenge.purpose || "login") !== purpose) {
+        return json({ error: "That code was issued for a different request — start again." }, 400);
+      }
       if (new Date(String(challenge.expires_at)).getTime() < Date.now()) {
         return json({ error: "OTP expired — request a new one" }, 400);
       }
@@ -545,13 +637,22 @@ Deno.serve(async (req) => {
     }
 
     if (verifiedCustom) {
-      // Create or find user and issue a real session via admin generateLink.
+      // The code was right. Whether that earns a session depends on whether an
+      // account is behind this identity — proving you can read a mailbox is
+      // not the same as being a member.
+      const lookup = await lookupAccount(db, channel, identity);
+      if (!lookup.ok) {
+        return json({ error: "Could not check that account right now. Try again." }, 503);
+      }
+      if (!lookup.userId && !mayCreateAccount(purpose)) {
+        return json({ error: noAccountMessage(channel) }, 404);
+      }
+
+      // Find or (signup only) create the user, then issue a real session via
+      // admin generateLink.
       if (channel === "email") {
-        let userId: string | null = null;
-        const { data: usersPage } = await db.auth.admin.listUsers({ page: 1, perPage: 200 });
-        const found = usersPage?.users?.find((u) => u.email?.toLowerCase() === identity);
-        if (found) userId = found.id;
-        else {
+        let userId: string | null = lookup.userId;
+        if (!userId) {
           const { data: created, error: cErr } = await db.auth.admin.createUser({
             email: identity,
             email_confirm: true,
@@ -603,10 +704,7 @@ Deno.serve(async (req) => {
       }
 
       // Phone path
-      const { data: usersPage } = await db.auth.admin.listUsers({ page: 1, perPage: 200 });
-      let userId: string | null =
-        usersPage?.users?.find((u) => u.phone === identity || u.phone === identity.replace("+", ""))?.id ||
-        null;
+      let userId: string | null = lookup.userId;
       if (!userId) {
         const { data: created, error: cErr } = await db.auth.admin.createUser({
           phone: identity,
@@ -620,7 +718,17 @@ Deno.serve(async (req) => {
       return json({ ok: true, verified: true, user_id: userId, phone: identity });
     }
 
-    // Supabase Auth verify fallback
+    // Supabase Auth verify fallback. Same account rule: GoTrue's verifyOtp can
+    // confirm and sign in a user, so it is not allowed to stand in for signup
+    // on a flow that has no business registering anyone.
+    if (!mayCreateAccount(purpose)) {
+      const lookup = await lookupAccount(db, channel, identity);
+      if (!lookup.ok) {
+        return json({ error: "Could not check that account right now. Try again." }, 503);
+      }
+      if (!lookup.userId) return json({ error: noAccountMessage(channel) }, 404);
+    }
+
     if (channel === "email") {
       const { data, error } = await db.auth.verifyOtp({
         email: identity,

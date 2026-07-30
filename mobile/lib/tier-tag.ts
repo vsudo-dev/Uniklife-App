@@ -167,3 +167,22 @@ function bindAuth(): void {
     }
   })();
 }
+
+/**
+ * The account's plan, formatted the way `planLabel()` formats one: "Max Plan".
+ * Null until the lookup resolves, so nothing shows "Free Plan" and then corrects
+ * itself — a label appearing is fine, a label changing reads as a bug.
+ *
+ * USE THIS, NOT `planLabel(business.planKey)`.
+ *
+ * A plan belongs to the ACCOUNT, not to a business. `businesses.plan_key` is a
+ * leftover from migration 0032: it defaults to 'free', 0033 backfilled every row
+ * to 'free', and nothing has written it since — so every business, for every
+ * user, reads "Free Plan" no matter what the owner actually pays for. Even
+ * user_business_quota() ignores it and reads user_subscriptions instead. Billing
+ * is per user (my_plan / resolve_user_access); the business inherits it.
+ */
+export function useMyPlanLabel(): string | null {
+  const tier = useMyTier();
+  return tier ? `${tier.planName} Plan` : null;
+}

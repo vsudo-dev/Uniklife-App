@@ -23,7 +23,6 @@ import {
   getActiveBusinessId,
   listAddonPricing,
   listMyBusinesses,
-  planLabel,
   roleLabel,
   setActiveBusinessId,
   setPrimaryBusinessId,
@@ -32,6 +31,7 @@ import {
   type MyBusiness,
   getBusinessQuota,
 } from "@/lib/business-profiles";
+import { useMyPlanLabel } from "@/lib/tier-tag";
 import { toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { BusinessSwitcher } from "./business-switcher";
@@ -395,6 +395,8 @@ function BusinessCard({
   onSetPrimary: () => void;
   onOpen: () => Promise<void>;
 }) {
+  // Account-level, not per business — see useMyPlanLabel.
+  const planText = useMyPlanLabel();
   const workspaceHref = b.slug
     ? `/businesses/${encodeURIComponent(b.slug)}/workspace`
     : `/businesses/${encodeURIComponent(b.id)}/workspace`;
@@ -474,9 +476,9 @@ function BusinessCard({
         {/* Status chips */}
         <div className="ub-biz-chips">
           <Chip className="bg-brand/10 font-semibold text-brand">{roleLabel(b.role)}</Chip>
-          <Chip className="bg-card-2 font-semibold text-ink-2">
-            {planLabel(b.planKey || "free")}
-          </Chip>
+          {planText ? (
+            <Chip className="bg-card-2 font-semibold text-ink-2">{planText}</Chip>
+          ) : null}
           {b.verified && (
             <Chip className="bg-success/10 font-semibold text-success">
               <ShieldCheck className="size-3" /> Verified

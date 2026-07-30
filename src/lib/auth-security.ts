@@ -236,20 +236,34 @@ async function callAuthOtp(body: Record<string, unknown>): Promise<{
 }
 
 /**
+ * Why every caller passes a purpose.
+ *
+ * The server only lets `signup` create an account; `login`, `reset` and
+ * `verify` must match an existing one. Defaulting to `login` here means a flow
+ * that forgets to say what it is gets the safe answer — refused for strangers —
+ * rather than the permissive one. Signup is the single caller that opts in to
+ * registration, and it does so explicitly.
+ */
+export type OtpPurpose = "login" | "signup" | "verify" | "reset";
+
+/**
  * Send an email OTP via the Communications provider (auth-otp edge function).
  *
  * Deliberately does NOT fall back to `supabase.auth.signInWithOtp` — that path
  * sends Supabase's own magic-link email, which is exactly what we don't want:
  * codes must go through the admin-configured provider (MailerSend/Resend/…).
  */
-export async function sendEmailOtp(email: string): Promise<string | null> {
+export async function sendEmailOtp(
+  email: string,
+  purpose: OtpPurpose = "login",
+): Promise<string | null> {
   if (!supabase) return "Service unavailable";
   try {
     const r = await callAuthOtp({
       action: "send",
       channel: "email",
       identity: email.trim(),
-      purpose: "login",
+      purpose,
     });
     return r.ok ? null : r.error || "Couldn't send the code. Please try again.";
   } catch (e) {
@@ -257,7 +271,11 @@ export async function sendEmailOtp(email: string): Promise<string | null> {
   }
 }
 
-export async function verifyEmailOtp(email: string, token: string): Promise<string | null> {
+export async function verifyEmailOtp(
+  email: string,
+  token: string,
+  purpose: OtpPurpose = "login",
+): Promise<string | null> {
   if (!supabase) return "Service unavailable";
   const em = email.trim();
   const code = token.trim();
@@ -270,7 +288,7 @@ export async function verifyEmailOtp(email: string, token: string): Promise<stri
       channel: "email",
       identity: em,
       code,
-      purpose: "login",
+      purpose,
     });
 
     // Best path — the server minted a real session for us.
@@ -328,34 +346,43 @@ export async function updateAccountPassword(newPassword: string): Promise<string
 export async function sendPhoneOtp(
   phone: string,
   channel: "sms" | "whatsapp" = "sms",
+  purpose: OtpPurpose = "login",
 ): Promise<string | null> {
   if (!supabase) return "Service unavailable";
   const normalized = phone.trim().startsWith("+")
     ? phone.trim()
     : `+91${phone.trim().replace(/\D/g, "")}`;
+  // The browser fallback below talks to GoTrue directly, so it has to honour
+  // the same account rule the edge function enforces — `shouldCreateUser: true`
+  // here would hand back exactly the registration bypass we just closed.
+  const createUser = purpose === "signup";
   try {
     const r = await callAuthOtp({
       action: "send",
       channel: channel === "whatsapp" ? "whatsapp" : "sms",
       identity: normalized,
-      purpose: "login",
+      purpose,
     });
     if (r.ok) return null;
     const { error } = await supabase.auth.signInWithOtp({
       phone: normalized,
-      options: { channel, shouldCreateUser: true },
+      options: { channel, shouldCreateUser: createUser },
     });
     return error ? r.error || error.message : null;
   } catch {
     const { error } = await supabase.auth.signInWithOtp({
       phone: normalized,
-      options: { channel, shouldCreateUser: true },
+      options: { channel, shouldCreateUser: createUser },
     });
     return error ? error.message : null;
   }
 }
 
-export async function verifyPhoneOtp(phone: string, token: string): Promise<string | null> {
+export async function verifyPhoneOtp(
+  phone: string,
+  token: string,
+  purpose: OtpPurpose = "login",
+): Promise<string | null> {
   if (!supabase) return "Service unavailable";
   const normalized = phone.trim().startsWith("+")
     ? phone.trim()
@@ -366,7 +393,7 @@ export async function verifyPhoneOtp(phone: string, token: string): Promise<stri
       channel: "sms",
       identity: normalized,
       code: token.trim(),
-      purpose: "login",
+      purpose,
     });
     if (r.session?.access_token && r.session.refresh_token) {
       await supabase.auth.setSession({
