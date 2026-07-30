@@ -145,29 +145,14 @@ export function MarketplaceScreen() {
           </div>
 
           {/*
-           * Both sides of the marketplace, offered where people already are.
+           * No CTAs in the header.
            *
-           * Someone browsing suppliers is exactly the person who wants to raise a
-           * requirement, and someone browsing products is the one with something to
-           * list — but until now both had to leave, find the composer and pick the
-           * right chip. Each opens its own sheet, which resolves your business first.
+           * Offering both actions here meant the RFQ tab showed "Post a
+           * requirement" three times in one viewport — header, prompt banner and
+           * the row above the results — and the header pair was the one with no
+           * context around it. Each tab now carries the one action that belongs
+           * to it, in the prompt banner directly above its results.
            */}
-          <div className="flex shrink-0 gap-2">
-            <button
-              type="button"
-              className={btn("market", "sm")}
-              onClick={() => openCreateSheet("product")}
-            >
-              <Package className="size-3.5" /> Post a product
-            </button>
-            <button
-              type="button"
-              className={btn("primary", "sm")}
-              onClick={() => openCreateSheet("requirement")}
-            >
-              <ClipboardList className="size-3.5" /> Post a requirement
-            </button>
-          </div>
         </div>
 
         <div
@@ -282,48 +267,71 @@ export function MarketplaceScreen() {
               </span>
             ) : null}
           </p>
-          {tab === "rfqs" ? (
-            <button
-              type="button"
-              onClick={() => openComposer("requirement")}
-              className="text-[11px] font-bold text-market hover:underline"
-            >
-              Post a requirement →
-            </button>
-          ) : (
-            <p className="text-[11px] font-medium text-ink-3">
-              Verified sellers · transparent quotes
-            </p>
-          )}
+          {/* A caption, not a CTA. This row sits directly on top of the prompt
+              banner, so a "Post a requirement →" link here put the same action
+              twice within about 60px of itself. The banner owns the action. */}
+          <p className="text-[11px] font-medium text-ink-3">
+            {tab === "rfqs"
+              ? "Verified suppliers · no spam"
+              : "Verified sellers · transparent quotes"}
+          </p>
         </div>
       </section>
 
       {/* ── Tab content ────────────────────────────────────────── */}
       {tab === "products" ? (
-        shownProducts.length === 0 ? (
-          <EmptyState
-            icon={Package}
-            title="No products found"
-            description={
-              hasFilters
-                ? "Try clearing search or filters to see more listings."
-                : "Products from verified sellers will show up here."
-            }
-            action={
-              hasFilters ? (
-                <button type="button" className={btn("outline", "sm")} onClick={clearFilters}>
-                  Clear filters
-                </button>
-              ) : undefined
-            }
-          />
-        ) : (
-          <div className="grid auto-rows-fr gap-3.5 sm:grid-cols-2">
-            {shownProducts.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
+        <div className="space-y-3.5">
+          {/* The sell-side twin of the RFQ prompt: the person browsing listings is
+              the one with something to list. Same shape, same position. */}
+          <div className="flex flex-col gap-3 rounded-2xl border border-market/25 bg-market/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-[13px] font-extrabold text-ink">Have something to sell?</p>
+              <p className="mt-0.5 text-[12px] leading-snug text-ink-2">
+                List one product — buyers find you and send enquiries straight to your inbox.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => openCreateSheet("product")}
+              className={btn("market", "sm", "shrink-0")}
+            >
+              Post a product
+            </button>
           </div>
-        )
+
+          {shownProducts.length === 0 ? (
+            <EmptyState
+              icon={Package}
+              title="No products found"
+              description={
+                hasFilters
+                  ? "Try clearing search or filters to see more listings."
+                  : "Products from verified sellers will show up here."
+              }
+              action={
+                hasFilters ? (
+                  <button type="button" className={btn("outline", "sm")} onClick={clearFilters}>
+                    Clear filters
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={btn("market", "sm")}
+                    onClick={() => openCreateSheet("product")}
+                  >
+                    Post a product
+                  </button>
+                )
+              }
+            />
+          ) : (
+            <div className="grid auto-rows-fr gap-3.5 sm:grid-cols-2">
+              {shownProducts.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+          )}
+        </div>
       ) : null}
 
       {tab === "suppliers" ? (

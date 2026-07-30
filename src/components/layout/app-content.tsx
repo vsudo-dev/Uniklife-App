@@ -24,9 +24,16 @@ export function AppContent({ children }: { children: React.ReactNode }) {
     return <main className="min-h-0 w-full">{children}</main>;
   }
 
-  // Messages owns the full main column — no max-width, no card padding
+  /* Messages and Unik AI own the full main column — no max-width, no card
+     padding. Both are chat surfaces with their own header, side rail and
+     bottom composer; wrapped in the standard centred column they picked up a
+     gutter on each side, a top pad and a bottom pad, so the composer floated
+     in the middle of the screen with dead space all around it. */
   const fullBleed =
-    pathname === "/messages" || pathname?.startsWith("/messages/");
+    pathname === "/messages" ||
+    pathname?.startsWith("/messages/") ||
+    pathname === "/ai" ||
+    pathname?.startsWith("/ai/");
 
   if (fullBleed) {
     return <main className="min-h-0 w-full flex-1">{children}</main>;

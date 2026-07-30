@@ -731,9 +731,14 @@ Deno.serve(async (req) => {
     const latency = Date.now() - t0;
     const total = result.usage.input + result.usage.output;
 
+    // Declared out here so the response can hand the id back: without it the
+    // client cannot continue a conversation, and every turn opened a new
+    // thread — which is why history filled with one-message threads.
+    let threadId: string | null =
+      typeof body.thread_id === "string" && body.thread_id ? body.thread_id : null;
+
     if (userId) {
       try {
-        let threadId = typeof body.thread_id === "string" ? body.thread_id : null;
         if (!threadId) {
           const { data: t } = await svc()
             .from("ai_threads")
@@ -779,6 +784,8 @@ Deno.serve(async (req) => {
       // Lets the UI say whether the answer was written against the member's
       // real account or against nothing.
       grounded: !!memberContext,
+      /** Continue this conversation by sending it back as `thread_id`. */
+      thread_id: threadId,
       usage: {
         prompt_tokens: result.usage.input,
         completion_tokens: result.usage.output,

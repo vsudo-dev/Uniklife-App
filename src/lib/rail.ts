@@ -29,6 +29,8 @@ export type RailModuleId =
   // communities
   | "communities-yours"
   | "communities-discover"
+  | "community-peers"
+  | "community-events"
   | "community-create"
   // events
   | "events-yours"
@@ -61,12 +63,22 @@ export const RAIL_HIDDEN_PREFIXES = [
 /** Longest-prefix wins, so "/events/create" can differ from "/events" later. */
 const PLANS: { prefix: string; modules: RailModuleId[] }[] = [
   {
+    /* Peers sit above the create CTA: on a page full of communities, the people
+       already inside them are the better next step, and "3 mutual communities"
+       is a reason you can act on. Events here are community events only — a
+       general event listing belongs on /events. */
     prefix: "/communities",
-    modules: ["communities-yours", "communities-discover", "community-create", "events-upcoming"],
+    modules: [
+      "communities-yours",
+      "communities-discover",
+      "community-peers",
+      "community-events",
+      "community-create",
+    ],
   },
   {
     prefix: "/community",
-    modules: ["communities-yours", "communities-discover", "people"],
+    modules: ["community-peers", "communities-yours", "community-events", "communities-discover"],
   },
   {
     prefix: "/events",

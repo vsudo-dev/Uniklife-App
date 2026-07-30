@@ -116,14 +116,14 @@ export function RfqInsightsPanel({
                 </>
               )}
 
-              {/* Half 2 — AI, attributed */}
+              {/* Half 2 — AI. Which vendor and model answered is an operational
+                  detail that belongs in Admin → AI, not on a member's screen:
+                  it tells them nothing they can act on and dates the product
+                  the moment the provider changes. */}
               <div className="mt-4 flex items-end justify-between">
                 <p className="text-[10px] font-extrabold tracking-wide text-ink-3 uppercase">
                   AI assessment
                 </p>
-                {data.providerLabel && (
-                  <span className="text-[10px] text-ink-3">{data.providerLabel}</span>
-                )}
               </div>
               {data.aiOffline ? (
                 <p className="mt-1 text-[12px] leading-relaxed text-ink-3 italic">

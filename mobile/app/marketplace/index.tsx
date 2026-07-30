@@ -351,40 +351,59 @@ export default function MarketplaceScreen() {
         {loading ? (
           <ActivityIndicator color={market} style={{ marginTop: 48 }} />
         ) : tab === "products" ? (
-          shownProducts.length === 0 ? (
-            <Empty
-              icon="cube-outline"
-              title="No products found"
-              copy={
-                hasFilters
-                  ? "Try clearing search or filters."
-                  : "Products from verified sellers will show up here."
-              }
-              action={
-                hasFilters
-                  ? { label: "Clear filters", onPress: clearFilters }
-                  : {
-                      label: "List a product",
-                      onPress: () =>
-                        router.navigate("/create/product" as never),
-                    }
-              }
-            />
-          ) : (
-            <View style={productView === "grid" ? s.gridWrap : s.list}>
-              {shownProducts.map((p) => (
-                <ProductCard
-                  key={p.id}
-                  product={p}
-                  variant={productView}
-                  width={productView === "grid" ? gridCardW : undefined}
-                  onOpen={() => router.push(productPath(p) as never)}
-                  onQuote={() => setEnquiryProduct(p)}
-                  onChat={() => router.push("/(tabs)/messages" as never)}
-                />
-              ))}
+          <View style={s.list}>
+            {/* Sell-side twin of the RFQ banner: whoever is browsing listings is
+                the one with something to list. Same shape, same position. */}
+            <View style={s.rfqBanner}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.rfqBannerTitle}>Have something to sell?</Text>
+                <Text style={s.rfqBannerCopy}>
+                  List one product — buyers find you and send enquiries to your inbox.
+                </Text>
+              </View>
+              <Touchable
+                style={[s.rfqBannerCta, { backgroundColor: market }]}
+                onPress={() => router.navigate("/create/product" as never)}
+              >
+                <Text style={s.rfqBannerCtaText}>List</Text>
+              </Touchable>
             </View>
-          )
+
+            {shownProducts.length === 0 ? (
+              <Empty
+                icon="cube-outline"
+                title="No products found"
+                copy={
+                  hasFilters
+                    ? "Try clearing search or filters."
+                    : "Products from verified sellers will show up here."
+                }
+                action={
+                  hasFilters
+                    ? { label: "Clear filters", onPress: clearFilters }
+                    : {
+                        label: "List a product",
+                        onPress: () =>
+                          router.navigate("/create/product" as never),
+                      }
+                }
+              />
+            ) : (
+              <View style={productView === "grid" ? s.gridWrap : s.list}>
+                {shownProducts.map((p) => (
+                  <ProductCard
+                    key={p.id}
+                    product={p}
+                    variant={productView}
+                    width={productView === "grid" ? gridCardW : undefined}
+                    onOpen={() => router.push(productPath(p) as never)}
+                    onQuote={() => setEnquiryProduct(p)}
+                    onChat={() => router.push("/(tabs)/messages" as never)}
+                  />
+                ))}
+              </View>
+            )}
+          </View>
         ) : tab === "suppliers" ? (
           shownSuppliers.length === 0 ? (
             <Empty

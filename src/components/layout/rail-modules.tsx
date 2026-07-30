@@ -25,10 +25,14 @@ import {
   Users,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
+import { Verified } from "@/components/ui/badge";
+import { ConnectButton } from "@/components/actions/buttons";
 import { EventCard } from "@/components/events/event-card";
 import { PersonCard } from "@/components/people/person-card";
 import { OfficialBadge } from "@/components/communities/official-badge";
 import { btn } from "@/components/ui/button";
+import { fetchCommunityPeers, type CommunityPeer } from "@/lib/community-people";
+import { profilePath } from "@/lib/profiles";
 import { communityPathSlug } from "@/lib/entities";
 import { districtStateCode, resolveDistrict } from "@/lib/districts";
 import { POINT_GUIDE } from "@/lib/leaderboard";
@@ -375,6 +379,117 @@ export function CommunitiesDiscoverModule() {
         </div>
       ) : (
         <EmptyLine text="You're in every community on the platform." />
+      )}
+    </RailCard>
+  );
+}
+
+/**
+ * People from the communities you're already in.
+ *
+ * The mutual count is the whole point: on this page "you're both in Guntur and
+ * 2 more" is a reason to connect, where a generic suggestion is noise. Anyone
+ * already connected is filtered out server-side, so this list is always
+ * something you can act on.
+ */
+export function CommunityPeersModule() {
+  const authId = useStore((s) => s.authUser?.id);
+  const joinedMap = useStore((s) => s.joined);
+  const [peers, setPeers] = useState<CommunityPeer[] | null>(null);
+
+  // Re-runs when memberships change, so joining a community refreshes who it
+  // suggests without a reload.
+  const joinedKey = useMemo(
+    () => Object.keys(joinedMap).filter((k) => joinedMap[k]).sort().join(","),
+    [joinedMap],
+  );
+
+  useEffect(() => {
+    if (!authId) return;
+    let alive = true;
+    void fetchCommunityPeers(6).then((rows) => {
+      if (alive) setPeers(rows);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [authId, joinedKey]);
+
+  // Nothing to suggest yet — say nothing rather than hold an empty card open.
+  if (!authId || (peers && peers.length === 0)) return null;
+
+  return (
+    <RailCard>
+      <RailHeader title="People in your communities" href="/explore" />
+      {peers === null ? (
+        <div className="mt-1 space-y-3" aria-label="Loading suggestions">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex items-center gap-2.5">
+              <span className="size-9 animate-pulse rounded-full bg-card-2" />
+              <span className="flex-1 space-y-1.5">
+                <span className="block h-3 w-24 animate-pulse rounded bg-card-2" />
+                <span className="block h-2.5 w-32 animate-pulse rounded bg-card-2" />
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <ul className="mt-1 space-y-3">
+          {peers.slice(0, 3).map((p) => (
+            <li key={p.id} className="flex items-center gap-2.5">
+              <FastLink
+                href={profilePath({ id: p.id, handle: p.handle, name: p.name })}
+                aria-label={`View ${p.name}'s profile`}
+                className="shrink-0 rounded-full"
+              >
+                <Avatar name={p.name} src={p.avatarUrl} size={38} />
+              </FastLink>
+              <span className="min-w-0 flex-1">
+                <FastLink
+                  href={profilePath({ id: p.id, handle: p.handle, name: p.name })}
+                  className="flex items-center gap-1 text-[13px] font-semibold text-ink transition hover:text-brand"
+                >
+                  <span className="truncate">{p.name}</span>
+                  {p.verified ? <Verified className="size-3.5 shrink-0" /> : null}
+                </FastLink>
+                <span
+                  className="block truncate text-[11px] font-medium text-community"
+                  title={p.sharedNames.join(", ")}
+                >
+                  <span className="tabular-nums">{p.mutual}</span> mutual communit
+                  {p.mutual === 1 ? "y" : "ies"}
+                </span>
+                {p.company ? (
+                  <span className="block truncate text-[11px] text-ink-3">{p.company}</span>
+                ) : null}
+              </span>
+              <ConnectButton name={p.name} profileId={p.id} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </RailCard>
+  );
+}
+
+/** Events that belong to a community — the only ones that fit this page. */
+export function CommunityEventsModule() {
+  const events = useStore((s) => s.events);
+  const communityEvents = events.filter((e) => !!e.communityId);
+
+  return (
+    <RailCard>
+      <RailHeader title="Community events" href="/events" />
+      {communityEvents.length ? (
+        <div className="mt-1 space-y-1">
+          {communityEvents.slice(0, 2).map((e) => (
+            <div key={e.id} className="-mx-1.5 rounded-xl px-1.5 py-2 transition hover:bg-card-2/80">
+              <EventCard event={e} variant="compact" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <EmptyLine text="Events hosted inside a community show up here." />
       )}
     </RailCard>
   );
