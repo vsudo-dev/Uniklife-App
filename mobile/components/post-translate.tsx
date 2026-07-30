@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import { sheet } from "@/lib/sheet";
 import { Touchable } from "@/components/ui/press";
+import { LinkifiedText } from "@/components/linkified-text";
 import { Ionicons } from "@expo/vector-icons";
 import {
   detectLang,
@@ -138,7 +139,7 @@ export function PostTranslate({
       <View>
         <Touchable onLongPress={onLongPress} onPress={clamped ? () => setExpanded(true) : undefined}>
           <Text style={textStyle} numberOfLines={clamped ? 2 : undefined}>
-            {display}
+            <LinkifiedText text={display} linkStyle={{ color: colors.blue }} />
           </Text>
         </Touchable>
         {clamped && lineCount > 2 ? (

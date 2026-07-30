@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import {
   ArrowRight,
@@ -51,75 +52,43 @@ const PROMPTS = [
   "Compare me to competitors in Surat textiles",
 ];
 
-const MEMORY = ["Sourcing & supply chain", "Textiles · packaging · electronics", "English + Telugu", "Concise, business tone"];
-
-function aiReply(prompt: string): string[] {
-  const p = prompt.toLowerCase();
-  if (p.includes("supplier") || p.includes("brass") || p.includes("source") || p.includes("vendor"))
-    return [
-      "3 GST-verified matches near Rajkot: Mehta Precision Works (Trust: Excellent, ~1 hr response), plus 2 more.",
-      "Mehta Precision holds 5-micron tolerance and already lists brass CNC inserts — strongest fit.",
-      "Next step: send a one-tap RFQ for 25k pcs and ask for a quarterly-commitment price.",
-    ];
-  if (p.includes("post") || p.includes("marketing") || p.includes("caption") || p.includes("content") || p.includes("campaign"))
-    return [
-      "Draft: “New export-grade packaging line is live 📦 — 30% lighter, fully recyclable, GST-invoiced. DM for samples.”",
-      "Suggested hashtags: #MSMEExports #Packaging #MakeInIndia.",
-      "Best time to post: Wed 10 AM. Want me to schedule it to your feed?",
-    ];
-  if (p.includes("price") || p.includes("pricing") || p.includes("quote"))
-    return [
-      "Your ₹240/m organic cotton sits just above the ₹236 median — competitive given your 4.9 rating.",
-      "For bulk (>2,000 m) consider ₹228 to win volume buyers without hurting margin.",
-      "I can generate a tiered price list and attach it to your catalogue.",
-    ];
-  if (p.includes("lead") || p.includes("sales") || p.includes("push") || p.includes("quarter"))
-    return [
-      "Push organic cotton and brass components this quarter — both show rising demand and healthy margin.",
-      "5 buyers currently match your catalogue; UrbanKart Retail is the highest-fit open lead.",
-      "Responding within an hour has doubled your win rate — prioritise the 2-day-old RFQ.",
-    ];
-  if (p.includes("competitor"))
-    return [
-      "Top Surat textile competitors cluster on price; your edge is verification + response time.",
-      "You reply ~30 min vs their ~2 hr average — lead with that on your business page.",
-      "Gap to close: add 2 client reviews to move Trust from Excellent (92) toward 95.",
-    ];
-  if (p.includes("growth") || p.includes("plan") || p.includes("export") || p.includes("expand"))
-    return [
-      "90-day export plan: (1) EU-ready certifications, (2) 3 pilot buyers, (3) tiered quarterly pricing.",
-      "Weeks 1–4: certifications + catalogue polish. Weeks 5–8: outreach to matched buyers. Weeks 9–12: close 2 pilots.",
-      "Projected: +23% qualified leads if response time stays under an hour.",
-    ];
-  if (p.includes("cash") || p.includes("finance") || p.includes("funding") || p.includes("invoice"))
-    return [
-      "Cash flow: 3 invoices are past net-15 — send AI follow-ups today to recover ~₹8.6L.",
-      "Offer 2% early-payment discount on large orders to pull receivables forward.",
-      "For growth capital, your profile qualifies for MSME working-capital schemes — want the list?",
-    ];
-  if (p.includes("swot") || p.includes("health") || p.includes("business"))
-    return [
-      "Strengths: verified, fast-responding, strong repeat rate (68%).",
-      "Opportunities: EU exports, D2C packaging demand up 18%.",
-      "Watch: thin margins on new lines; add reviews to lift trust and search rank.",
-    ];
-  return [
-    "Based on your profile, catalogue and recent activity, focus on your highest-fit open lead first.",
-    "Push organic cotton and brass components — rising demand and healthy margins.",
-    "Add 2 client reviews to lift your trust score and win more enquiries.",
-  ];
-}
-
 export function AiScreen() {
   const authUser = useStore((s) => s.authUser);
+  const profile = useStore((s) => s.userProfile);
+  const business = useStore((s) => s.userBusiness);
+  const products = useStore((s) => s.products);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
   const [providerLabel, setProviderLabel] = useState<string | null>(null);
   const idRef = useRef(1);
   const endRef = useRef<HTMLDivElement>(null);
-  const replyTimer = useRef<number | null>(null);
   const mounted = useRef(true);
+
+  /* A plain read of what the account actually carries — the same facts the
+     gateway sends the model. Shown so nobody has to guess why an answer was
+     specific or generic. */
+  const knows = useMemo(() => {
+    const out: string[] = [];
+    if (business.name) out.push(business.name);
+    if (business.category) out.push(business.category);
+    else if (profile.role) out.push(profile.role);
+    if (profile.city) out.push(profile.city);
+    const mine = business.id
+      ? products.filter((p) => p.businessId === business.id).length
+      : 0;
+    if (mine) out.push(`${mine} catalogue item${mine === 1 ? "" : "s"}`);
+    if (profile.trust != null) out.push(`Trust ${profile.trust}`);
+    return out.slice(0, 6);
+  }, [
+    business.id,
+    business.name,
+    business.category,
+    profile.role,
+    profile.city,
+    profile.trust,
+    products,
+  ]);
 
   useEffect(() => {
     mounted.current = true;
@@ -128,7 +97,6 @@ export function AiScreen() {
     });
     return () => {
       mounted.current = false;
-      if (replyTimer.current != null) window.clearTimeout(replyTimer.current);
     };
   }, []);
 
@@ -144,7 +112,11 @@ export function AiScreen() {
     setThinking(true);
     scrollToEnd();
 
-    // Prefer platform default via ai-gateway; fall back to local heuristics.
+    let failure: string | null = null;
+
+    /* The gateway grounds every answer in this member's own account data
+       (ai_member_context) before it reaches the model — nothing to send from
+       here beyond the question itself. */
     if (supabase) {
       try {
         const { data, error } = await supabase.functions.invoke("ai-gateway", {
@@ -179,19 +151,36 @@ export function AiScreen() {
           scrollToEnd();
           return;
         }
-      } catch {
-        /* fall through to offline reply */
+        if (!mounted.current) return;
+        failure = error?.message || (data as { error?: string } | null)?.error || null;
+      } catch (e) {
+        failure = e instanceof Error ? e.message : null;
       }
     }
 
-    if (replyTimer.current != null) window.clearTimeout(replyTimer.current);
-    replyTimer.current = window.setTimeout(() => {
-      replyTimer.current = null;
-      if (!mounted.current) return;
-      setMessages((m) => [...m, { id: idRef.current++, role: "ai", text: "", bullets: aiReply(t) }]);
-      setThinking(false);
-      scrollToEnd();
-    }, 750);
+    /*
+      No canned answer here, on purpose.
+
+      This used to fall back to a local script that replied with invented
+      specifics — "your ₹240/m organic cotton", "3 invoices past net-15" — to
+      members who sell neither. It read like the assistant knew the account
+      when it knew nothing at all. When the real model cannot be reached, say
+      that.
+    */
+    if (!mounted.current) return;
+    setMessages((m) => [
+      ...m,
+      {
+        id: idRef.current++,
+        role: "ai",
+        text:
+          failure && /credit|limit|upgrade|402/i.test(failure)
+            ? `${failure}`
+            : "I couldn't reach the model just now, so I won't guess at your numbers. Try again in a moment.",
+      },
+    ]);
+    setThinking(false);
+    scrollToEnd();
   }
 
   const started = messages.length > 0 || thinking;
@@ -335,14 +324,27 @@ export function AiScreen() {
           </section>
 
           <section className="card p-4">
-            <h2 className="text-sm font-bold">What Unik AI remembers</h2>
-            <p className="mt-0.5 text-xs text-ink-3">You control your AI memory — edit or clear it anytime.</p>
+            <h2 className="text-sm font-bold">What Unik AI knows about you</h2>
+            <p className="mt-0.5 text-xs text-ink-3">
+              Every answer is written against your live account — profile, businesses, catalogue,
+              RFQs, quotes, network and how your posts perform. Message text is never read.
+            </p>
             <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {MEMORY.map((m) => (
-                <Chip key={m} className="bg-card-2 font-semibold text-ink-2">
-                  {m}
-                </Chip>
-              ))}
+              {knows.length ? (
+                knows.map((m) => (
+                  <Chip key={m} className="bg-card-2 font-semibold text-ink-2">
+                    {m}
+                  </Chip>
+                ))
+              ) : (
+                <p className="text-[11px] text-ink-3">
+                  Your profile is nearly empty, so answers will stay general —{" "}
+                  <Link href="/settings" className="font-semibold text-brand">
+                    fill in your business details
+                  </Link>{" "}
+                  and Unik AI gets specific.
+                </p>
+              )}
             </div>
           </section>
 

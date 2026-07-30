@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { ArrowUpRight, Sparkles } from "lucide-react";
 import { PersonCard } from "@/components/people/person-card";
 import { EventCard } from "@/components/events/event-card";
@@ -32,6 +33,9 @@ export function RightRail() {
   const rfqs = useStore((s) => s.rfqs);
   const authUser = useStore((s) => s.authUser);
   const meName = useStore((s) => s.userProfile.name);
+  const myBusinessId = useStore((s) => s.userBusiness.id);
+  const myCategory = useStore((s) => s.userBusiness.category);
+  const products = useStore((s) => s.products);
   const suggestions = useStore((s) =>
     s.suggestions.filter((p) => {
       if (authUser?.id && p.id === authUser.id) return false;
@@ -41,6 +45,42 @@ export function RightRail() {
       return true;
     }),
   );
+
+  /**
+   * The brief states what is true right now, or says there is nothing yet.
+   *
+   * It used to read "N open RFQs match your catalogue" off the count of ALL
+   * open RFQs — matched against nothing — and finish with an invented
+   * statistic about hourly replies doubling win rates. A member with an empty
+   * catalogue was told buyers were waiting for them. Matching is now actually
+   * performed against their own product titles and business category, and when
+   * there is no match the card says what to do instead of inventing demand.
+   */
+  const brief = useMemo(() => {
+    const myTitles = products
+      .filter((p) => myBusinessId && p.businessId === myBusinessId)
+      .map((p) => p.title.toLowerCase());
+    const terms = [...myTitles, myCategory?.toLowerCase() ?? ""]
+      .join(" ")
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 3);
+
+    if (!terms.length) {
+      return "Add your products and business category — Unik AI then matches live buyer requirements to what you actually sell.";
+    }
+
+    const matches = rfqs.filter((r) => {
+      const hay = `${r.title} ${r.category ?? ""}`.toLowerCase();
+      return terms.some((t) => hay.includes(t));
+    });
+
+    if (!matches.length) {
+      return rfqs.length
+        ? `No open requirement matches your catalogue yet — ${rfqs.length} other${rfqs.length === 1 ? " is" : "s are"} live in the marketplace.`
+        : "No open requirements in the marketplace right now. Unik AI will surface them here as buyers post.";
+    }
+    return `${matches.length} open requirement${matches.length === 1 ? "" : "s"} match your catalogue — "${matches[0].title.slice(0, 60)}" is the closest fit.`;
+  }, [products, myBusinessId, myCategory, rfqs]);
 
   return (
     <aside
@@ -76,11 +116,7 @@ export function RightRail() {
                 <p className="text-[10px] font-medium text-ink-3">Daily business brief</p>
               </div>
             </div>
-            <p className="mt-3 text-[12.5px] leading-relaxed text-ink-2">
-              {rfqs.length > 0
-                ? `${rfqs.length} open RFQ${rfqs.length === 1 ? "" : "s"} match your catalogue. Responding within an hour doubles your win rate.`
-                : "Connect your catalogue and Unik AI will surface matching buyers and leads here."}
-            </p>
+            <p className="mt-3 text-[12.5px] leading-relaxed text-ink-2">{brief}</p>
             <FastLink
               href="/ai"
               className="mt-3 inline-flex items-center gap-1 text-[12px] font-bold text-ai transition hover:underline"

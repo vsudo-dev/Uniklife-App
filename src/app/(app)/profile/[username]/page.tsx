@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ProfilePageClient } from "@/components/profile/profile-page-client";
 import { getPublicProfileMeta } from "@/lib/data";
+import { dedupeIdentityLines } from "@/lib/identity-lines";
 import { fetchSeoSettings } from "@/lib/seo";
 import { pageMetadataFromSeo } from "@/lib/seo-metadata";
 
@@ -26,7 +27,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     });
   }
 
-  const sub = [p.headline, p.company, p.city].filter(Boolean).join(" · ");
+  // The headline is auto-composed from role + company + industry at onboarding,
+  // so appending the company again printed it twice in the share card and the
+  // search snippet — the two places nobody sees until it is already public.
+  const sub = dedupeIdentityLines([p.headline, p.company, p.city]).join(" · ");
   return pageMetadataFromSeo(seo, {
     title: p.name,
     description: sub ? `${p.name} — ${sub}` : `${p.name} on Unikbiz`,

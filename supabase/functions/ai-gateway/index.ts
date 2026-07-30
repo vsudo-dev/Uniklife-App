@@ -16,6 +16,50 @@ const DEFAULT_SYSTEM =
   "You are Unik AI, the business copilot inside Unikbiz — India's Business Operating System. " +
   "Answer concisely and practically for Indian MSMEs (₹, GST, UPI, exports). Prefer bullet points and concrete next steps.";
 
+/**
+ * How the assistant is told to treat the member's data.
+ *
+ * The failure mode being designed against is not a wrong answer, it is a
+ * confident invented one: an assistant that says "your organic cotton sits at
+ * ₹240/m" to a member who sells batteries. Grounding only helps if the model is
+ * also told that the snapshot is the boundary of what it knows about them.
+ */
+const GROUNDING_RULES = [
+  "The ACCOUNT SNAPSHOT below is live data from this member's own Unikbiz account, read moments ago.",
+  "Use it as the single source of truth about them: their business, catalogue, RFQs, quotes, network, inbox activity and engagement.",
+  "Quote their real figures when they are relevant, and name the number you used (e.g. \"your 3 open RFQs\", \"your median reply time of 12 min\").",
+  "NEVER invent a product, price, buyer, invoice, competitor, score or metric that is not in the snapshot. Made-up specifics are worse than no answer.",
+  "If the snapshot does not contain what the question needs, say exactly what is missing and which screen in Unikbiz would fill it in.",
+  "Zero is a real answer: an empty catalogue or no connections means say so plainly and give the first step to fix it, do not imagine entries.",
+  "The snapshot holds no message text — you can reason about inbox counts and reply speed, never about what anyone said.",
+  "Prefer the member's own words (business category, product titles, headline) over generic industry language.",
+].join("\n");
+
+/** Compact, factual rendering of the snapshot — JSON, so nothing reads as prose the model might paraphrase loosely. */
+function renderContext(ctx: unknown): string {
+  return [
+    GROUNDING_RULES,
+    "",
+    "ACCOUNT SNAPSHOT (JSON):",
+    JSON.stringify(ctx),
+  ].join("\n");
+}
+
+/**
+ * The member's own data, assembled by `ai_member_context` (migration 0113).
+ * Service-role call, user id taken from the verified JWT and never from the
+ * body — the snapshot must belong to whoever is actually asking.
+ */
+async function loadMemberContext(userId: string): Promise<Record<string, unknown> | null> {
+  try {
+    const { data, error } = await svc().rpc("ai_member_context", { p_user: userId });
+    if (error || !data) return null;
+    return data as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
 const MASK = "••••••••";
 const isMaskLike = (v: string) => !v || v === MASK || /^•+$/.test(v);
 
@@ -607,9 +651,17 @@ Deno.serve(async (req) => {
     return json({ error: "Provide `prompt` or `messages`" }, 400);
   }
 
-  const system = String(body.system ?? DEFAULT_SYSTEM);
   const source = String(body.source ?? "ai-gateway");
   const t0 = Date.now();
+
+  // Grounding is on by default and opt-out, not opt-in: a copilot that answers
+  // from nothing is the bug being fixed here, so a caller has to ask for the
+  // ungrounded model deliberately (admin probes, prompt tooling).
+  const wantsContext = body.grounding !== false;
+  const memberContext = wantsContext ? await loadMemberContext(user.id) : null;
+  const system = memberContext
+    ? `${String(body.system ?? DEFAULT_SYSTEM)}\n\n${renderContext(memberContext)}`
+    : String(body.system ?? DEFAULT_SYSTEM);
 
   let service: ServiceRow | null = null;
   try {
@@ -716,7 +768,7 @@ Deno.serve(async (req) => {
       latency_ms: latency,
       status: "ok",
       source,
-      meta: { vendor: service.vendor },
+      meta: { vendor: service.vendor, grounded: !!memberContext },
     });
 
     return json({
@@ -724,6 +776,9 @@ Deno.serve(async (req) => {
       model: result.model,
       provider: service.key,
       provider_name: service.name,
+      // Lets the UI say whether the answer was written against the member's
+      // real account or against nothing.
+      grounded: !!memberContext,
       usage: {
         prompt_tokens: result.usage.input,
         completion_tokens: result.usage.output,

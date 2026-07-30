@@ -16,6 +16,7 @@ import {
 import { Touchable } from "@/components/ui/press";
 import { Image } from "expo-image";
 import { WebView } from "react-native-webview";
+import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { detectEmbed } from "@/lib/link-embed";
@@ -59,6 +60,71 @@ export function LinkEmbed({ text }: { text?: string }) {
     );
   }
 
+  if (embed.kind === "instagram") {
+    const label = embed.variant === "reel" ? "Reel" : embed.variant === "tv" ? "IGTV" : "Post";
+    return (
+      <>
+        <Touchable
+          style={s.linkCard}
+          onPress={() => setPlaying(true)}
+          haptics="selection"
+          scaleTo={0.98}
+          accessibilityLabel={`Play Instagram ${label}`}
+        >
+          {/* Instagram publishes no thumbnail without an API token, so the card
+              carries the brand gradient instead of guessing at artwork. */}
+          <LinearGradient
+            colors={["#FDF497", "#FD5949", "#D6249F", "#285AEB"]}
+            start={{ x: 0.1, y: 1 }}
+            end={{ x: 0.9, y: 0 }}
+            style={s.igIcon}
+          >
+            <Ionicons name="play" size={20} color="#fff" style={{ marginLeft: 2 }} />
+          </LinearGradient>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={s.linkDomain} numberOfLines={1}>
+              Instagram {label}
+            </Text>
+            <Text style={s.linkLabel} numberOfLines={1}>
+              Tap to play without leaving Unikbiz
+            </Text>
+          </View>
+          <Ionicons name="open-outline" size={16} color={colors.muted} />
+        </Touchable>
+
+        <Modal visible={playing} transparent animationType="fade" onRequestClose={() => setPlaying(false)}>
+          <EmbedPlayer uri={embed.embedUrl} portrait={embed.portrait} onClose={() => setPlaying(false)} />
+        </Modal>
+      </>
+    );
+  }
+
+  if (embed.kind === "vimeo") {
+    return (
+      <>
+        <Touchable
+          style={s.ytCard}
+          onPress={() => setPlaying(true)}
+          haptics="selection"
+          scaleTo={0.98}
+          accessibilityLabel="Play video"
+        >
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: "#0b2b36" }]} />
+          <View style={s.ytPlay}>
+            <Ionicons name="play" size={26} color="#fff" style={{ marginLeft: 3 }} />
+          </View>
+          <View style={s.ytBadge}>
+            <Text style={s.ytBadgeText}>Vimeo</Text>
+          </View>
+        </Touchable>
+
+        <Modal visible={playing} transparent animationType="fade" onRequestClose={() => setPlaying(false)}>
+          <EmbedPlayer uri={embed.embedUrl} onClose={() => setPlaying(false)} />
+        </Modal>
+      </>
+    );
+  }
+
   return (
     <Touchable style={s.linkCard} onPress={() => void Linking.openURL(embed.url)}>
       <View style={s.favWrap}>
@@ -74,6 +140,42 @@ export function LinkEmbed({ text }: { text?: string }) {
       </View>
       <Ionicons name="open-outline" size={16} color={colors.muted} />
     </Touchable>
+  );
+}
+
+/**
+ * One full-screen WebView player for every provider.
+ *
+ * `portrait` widens the frame for Instagram, whose embed ships its own header
+ * and caption — a 16:9 box would crop a reel's caption clean off.
+ */
+function EmbedPlayer({
+  uri,
+  portrait = false,
+  onClose,
+}: {
+  uri: string;
+  portrait?: boolean;
+  onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const s = useStyles();
+  return (
+    <View style={s.playerBackdrop}>
+      <Touchable style={[s.playerClose, { top: insets.top + 8 }]} onPress={onClose} hitSlop={10}>
+        <Ionicons name="close" size={26} color="#fff" />
+      </Touchable>
+      <View style={portrait ? s.playerFramePortrait : s.playerFrame}>
+        <WebView
+          source={{ uri }}
+          style={{ flex: 1, backgroundColor: "#000" }}
+          allowsInlineMediaPlayback
+          mediaPlaybackRequiresUserAction={false}
+          javaScriptEnabled
+          domStorageEnabled
+        />
+      </View>
+    </View>
   );
 }
 
@@ -182,5 +284,21 @@ const useStyles = createThemedStyles((c) => ({
     borderRadius: 14,
     overflow: "hidden" as const,
     backgroundColor: "#000",
+  },
+  // Instagram's embed carries its own header and caption, so it needs height
+  // rather than a video aspect ratio.
+  playerFramePortrait: {
+    marginHorizontal: 10,
+    height: "78%" as const,
+    borderRadius: 14,
+    overflow: "hidden" as const,
+    backgroundColor: "#000",
+  },
+  igIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
   },
 }));

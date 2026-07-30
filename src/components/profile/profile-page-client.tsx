@@ -33,6 +33,7 @@ import { listProfileBusinesses, type MyBusiness } from "@/lib/business-profiles"
 import { slugify } from "@/lib/entities";
 import {
   buildPublicProfileSummary,
+  dedupeIdentityLines,
   fetchProfileProducts,
   fetchPublicProfile,
   fetchPublicProfileNetwork,
@@ -340,14 +341,24 @@ function PublicProfileView({
             )}
           </h1>
 
-          <p className="text-sm text-ink-2">
-            {[profile.role || "Unikbiz member", profile.company].filter(Boolean).join(" · ")}
-          </p>
-          {profile.headline ? (
-            <p className="mt-1.5 text-[13px] font-medium leading-snug text-ink">
-              {profile.headline}
-            </p>
-          ) : null}
+          {/* Role/company and the headline are usually the same sentence — the
+              headline is auto-composed from those fields at onboarding. Keep
+              whichever says more, and only show a second line when it genuinely
+              adds something. */}
+          {(() => {
+            const composed = [profile.role || "Unikbiz member", profile.company]
+              .filter(Boolean)
+              .join(" · ");
+            const [lead, extra] = dedupeIdentityLines([composed, profile.headline]);
+            return (
+              <>
+                <p className="text-sm text-ink-2">{lead}</p>
+                {extra ? (
+                  <p className="mt-1.5 text-[13px] font-medium leading-snug text-ink">{extra}</p>
+                ) : null}
+              </>
+            );
+          })()}
 
           {primaryBiz ? (
             <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[13px] font-bold text-ink">

@@ -46,6 +46,7 @@ import { useSession } from "@/providers/session-provider";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
 import {
   computeProfileMetrics,
+  dedupeIdentityLines,
   fetchConnectionCount,
   fetchMyPosts,
   fetchProfileProducts,
@@ -385,8 +386,11 @@ export default function Profile() {
                   ) : null}
                 </View>
 
+                {/* Joining role and headline printed "Business Owner · Business
+                    Owner · ZUNAX…" for every member whose headline was composed
+                    from their role at onboarding. */}
                 <Text style={s.headline}>
-                  {[profile?.role, profile?.headline].filter(Boolean).join(" · ") ||
+                  {dedupeIdentityLines([profile?.role, profile?.headline]).join(" · ") ||
                     "Add your role and headline"}
                 </Text>
 

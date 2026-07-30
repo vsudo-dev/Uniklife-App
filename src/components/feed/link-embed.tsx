@@ -7,6 +7,7 @@
 import { useMemo, useState } from "react";
 import { ExternalLink, Play } from "lucide-react";
 import { detectEmbed } from "@/lib/link-embed";
+import { cn } from "@/lib/utils";
 
 export function LinkEmbed({ text }: { text?: string }) {
   const embed = useMemo(() => detectEmbed(text || ""), [text]);
@@ -42,6 +43,88 @@ export function LinkEmbed({ text }: { text?: string }) {
               <span className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-bold text-white">
                 <span className="text-[13px] leading-none text-red-500">▶</span>
                 YouTube
+              </span>
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (embed.kind === "instagram") {
+    const label = embed.variant === "reel" ? "Reel" : embed.variant === "tv" ? "IGTV" : "Post";
+    return (
+      <div className="mt-3 overflow-hidden rounded-2xl border border-line">
+        {play ? (
+          // Instagram's embed brings its own chrome (header, caption, actions),
+          // so it gets a generous fixed height rather than a video aspect ratio —
+          // a 9:16 box would crop the caption off every reel.
+          <iframe
+            src={embed.embedUrl}
+            title={`Instagram ${label}`}
+            allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
+            allowFullScreen
+            scrolling="no"
+            className={cn(
+              "w-full border-0 bg-card",
+              embed.portrait ? "h-[680px] max-h-[82vh]" : "h-[560px] max-h-[75vh]",
+            )}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setPlay(true)}
+            className="group flex w-full items-center gap-3 bg-card-2/60 p-3 text-left transition hover:bg-card-2"
+            aria-label={`Play Instagram ${label}`}
+          >
+            <span
+              className="flex size-11 shrink-0 items-center justify-center rounded-xl text-white"
+              style={{
+                background:
+                  "radial-gradient(circle at 30% 107%, #fdf497 0%, #fd5949 45%, #d6249f 60%, #285AEB 90%)",
+              }}
+            >
+              <Play className="ml-0.5 size-5 fill-white text-white" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13.5px] font-extrabold tracking-tight text-ink">
+                Instagram {label}
+              </span>
+              <span className="mt-0.5 block truncate text-[12px] text-ink-3">
+                Tap to play without leaving Unikbiz
+              </span>
+            </span>
+            <ExternalLink className="size-4 shrink-0 text-ink-3" />
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (embed.kind === "vimeo") {
+    return (
+      <div className="mt-3 overflow-hidden rounded-2xl border border-line bg-black">
+        <div className="relative aspect-video w-full">
+          {play ? (
+            <iframe
+              src={embed.embedUrl}
+              title="Vimeo video"
+              allow="autoplay; fullscreen; picture-in-picture"
+              allowFullScreen
+              className="absolute inset-0 size-full"
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setPlay(true)}
+              className="group absolute inset-0 grid size-full place-items-center bg-[#1ab7ea]/10"
+              aria-label="Play video"
+            >
+              <span className="flex size-16 items-center justify-center rounded-full bg-black/60 ring-1 ring-white/30 transition group-hover:scale-105">
+                <Play className="ml-0.5 size-7 fill-white text-white" />
+              </span>
+              <span className="absolute bottom-2.5 left-2.5 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-bold text-white">
+                Vimeo
               </span>
             </button>
           )}

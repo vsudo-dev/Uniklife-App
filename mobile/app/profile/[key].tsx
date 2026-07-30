@@ -45,6 +45,7 @@ import {
   acceptConnectionRemote,
   avgBusinessRating,
   buildPublicProfileSummary,
+  dedupeIdentityLines,
   ensureDmConversation,
   fetchConnectionStatus,
   fetchMyPosts,
@@ -497,10 +498,22 @@ export default function PublicProfileScreen() {
             <Text style={s.handleChip}>@{profile.handle}</Text>
           </View>
 
-          <Text style={s.roleLine}>
-            {[profile.role || "Unikbiz member", profile.company].filter(Boolean).join(" · ")}
-          </Text>
-          {profile.headline ? <Text style={s.headline}>{profile.headline}</Text> : null}
+          {/* Role/company and the headline are usually the same sentence — the
+              headline is auto-composed from those fields at onboarding. Keep
+              whichever says more, and show a second line only when it adds
+              something. */}
+          {(() => {
+            const composed = [profile.role || "Unikbiz member", profile.company]
+              .filter(Boolean)
+              .join(" · ");
+            const [lead, extra] = dedupeIdentityLines([composed, profile.headline]);
+            return (
+              <>
+                <Text style={s.roleLine}>{lead}</Text>
+                {extra ? <Text style={s.headline}>{extra}</Text> : null}
+              </>
+            );
+          })()}
 
           {primary ? (
             <Touchable

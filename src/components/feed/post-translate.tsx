@@ -11,6 +11,7 @@ import {
   type DetectedLang,
 } from "@/lib/translate";
 import { useStore } from "@/lib/store";
+import { LinkifiedText } from "@/components/ui/linkified-text";
 import { cn } from "@/lib/utils";
 
 /**
@@ -136,7 +137,7 @@ export function PostTranslate({
             clamped && "line-clamp-2",
           )}
         >
-          {display}
+          <LinkifiedText text={display} />
         </p>
         {clamped && overflows && (
           // Sits on the end of the second line, over a short fade of the card

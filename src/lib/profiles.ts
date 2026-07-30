@@ -4,6 +4,9 @@ import { slugify } from "@/lib/entities";
 import { supabase } from "@/lib/supabase/client";
 import type { TrustLevel } from "@/lib/trust";
 import { readJourneyState, type JourneyKey } from "@/lib/uniklife";
+import { dedupeIdentityLines } from "@/lib/identity-lines";
+
+export { dedupeIdentityLines };
 
 export type PublicProfile = {
   id: string;
@@ -302,18 +305,15 @@ export function buildPublicProfileSummary(
     connectionCount?: number;
   },
 ): string[] {
-  const lines: string[] = [];
   const role = profile.role || "Business professional";
   const where = [profile.company, profile.industry, profile.city].filter(Boolean);
-  lines.push(
-    where.length
-      ? `${role} · ${where.join(" · ")}`
-      : `${role} on Unikbiz`,
-  );
+  const identity = where.length ? `${role} · ${where.join(" · ")}` : `${role} on Unikbiz`;
 
-  if (profile.headline?.trim()) {
-    lines.push(profile.headline.trim());
-  } else if (profile.about?.trim()) {
+  // The headline only earns a bullet when it adds something the identity line
+  // does not already carry; otherwise the summary opens by repeating itself.
+  const lines: string[] = dedupeIdentityLines([identity, profile.headline]);
+
+  if (lines.length === 1 && profile.about?.trim()) {
     const snippet = profile.about.trim().replace(/\s+/g, " ");
     lines.push(snippet.length > 140 ? `${snippet.slice(0, 137)}…` : snippet);
   }
