@@ -58,8 +58,11 @@ export function AppContent({ children }: { children: React.ReactNode }) {
   return (
     <main
       className={cn(
-        /* Phone: tighter app padding; tab bar clearance. Tablet/desktop unchanged. */
-        "mx-auto w-full px-3 pt-3 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-4 sm:pt-5 sm:pb-28 lg:px-6 lg:pb-16",
+        /* Phone: tighter app padding; tab bar clearance.
+           Desktop top padding came down from 20px to 12px — the shell already
+           has the top bar's border as a separator, so the extra band above the
+           first card was doing nothing but pushing content under the fold. */
+        "mx-auto w-full px-3 pt-3 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-4 sm:pt-3 sm:pb-28 lg:px-5 lg:pb-16",
         "max-md:transition-[padding] max-md:duration-200",
         hideRail
           ? wideLms || wideProduct
@@ -74,7 +77,9 @@ export function AppContent({ children }: { children: React.ReactNode }) {
         className={cn(
           hideRail
             ? "block"
-            : "flex items-start gap-5 xl:gap-6",
+            /* Feed ↔ rail: 20/24px was a corridor between two columns that are
+               already separated by their own card edges. */
+            : "flex items-start gap-3.5 xl:gap-4",
         )}
       >
         <div

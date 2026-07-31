@@ -784,6 +784,15 @@ async function doRefetchAll(): Promise<boolean> {
     let ownBizRow: Row | null = null;
 
     if (userId) {
+      /* Posting gate, read once per refresh so the composer can answer
+         instantly instead of waiting on a round trip at the moment somebody
+         clicks Create. Fire-and-forget: a slow check must never hold up the
+         feed, and until it lands the composer stays open (the trigger is the
+         real gate). */
+      void import("../store")
+        .then((m) => m.refreshPostGate())
+        .catch(() => {});
+
       // Split connections into two eq queries — OR filters 503 under load and
       // leave conn empty → UI flashes "Not connected" after refresh.
       const [cm, er, en, cxReq, cxAdd, activeBizPref, ownBiz] = await Promise.all([

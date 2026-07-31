@@ -45,6 +45,7 @@ import {
 import { confirm, toastError, toastSuccess } from "@/lib/feedback";
 import { haptic } from "@/lib/haptics";
 import { profilePath } from "@/lib/profiles";
+import { isAgentConv, loadAgentConversations } from "@/lib/agent-chat";
 import { key, update } from "@/lib/query-cache";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useCached } from "@/lib/use-cached";
@@ -196,9 +197,19 @@ export default function Messages() {
   // `scoped` is deliberately the dependency. The previous implementation used
   // `convs`, so switching Personal → Business could leave the personal rows on
   // screen until some unrelated search or network change forced recomputation.
+  /* Named agents (Venu Kalyan today) ride at the top of the personal inbox.
+     They are synthetic rows — see lib/agent-chat — but they are LiveConv, so
+     the row renderer, the search filter and the memo comparator below need no
+     idea that an agent exists. */
+  const [agentConvs, setAgentConvs] = useState<LiveConv[]>([]);
+  const loadAgents = useCallback(() => {
+    void loadAgentConversations().then(setAgentConvs);
+  }, []);
+  useEffect(loadAgents, [loadAgents]);
+
   const shown = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    return scoped.filter((conv) => {
+    const matches = (conv: LiveConv) => {
       if (filter === "unread" && conv.unread <= 0) return false;
       if (!normalized) return true;
       return (
@@ -207,8 +218,15 @@ export default function Messages() {
         (conv.business?.name || "").toLowerCase().includes(normalized) ||
         (conv.last || "").toLowerCase().includes(normalized)
       );
-    });
-  }, [scoped, query, filter]);
+    };
+    /* Pinned to the head of the personal inbox regardless of recency — a
+       mentor one tap away is only useful if it is always in the same place.
+       Search and the Unread filter still apply, so a pinned row that does not
+       match the query does not survive it. */
+    const pinned =
+      scope === "business" && hasBusinessInbox ? [] : agentConvs.filter(matches);
+    return [...pinned, ...scoped.filter(matches)];
+  }, [scoped, query, filter, agentConvs, scope, hasBusinessInbox]);
 
   const onScroll = useAnimatedScrollHandler({
     onScroll: (event) => {
@@ -226,8 +244,9 @@ export default function Messages() {
       if (now - lastFocusRefresh.current > 1_500) {
         lastFocusRefresh.current = now;
         void load();
+        loadAgents();
       }
-    }, [load]),
+    }, [load, loadAgents]),
   );
 
   // Incoming messages update this user's participant row. That gives the inbox a
@@ -264,7 +283,9 @@ export default function Messages() {
   }, [myId, load]);
 
   const openChat = useCallback((conversationId: string) => {
-    router.push(`/chat/${conversationId}` as never);
+    /* Encoded because the agent rows use a synthetic id with a colon in it
+       (`agent:venu-kalyan`). A UUID is unchanged by this. */
+    router.push(`/chat/${encodeURIComponent(conversationId)}` as never);
   }, []);
 
   const openProfile = useCallback(
@@ -752,23 +773,28 @@ const ConversationRow = memo(
     const unread = conv.unread > 0;
     const previewIcon = previewIconFor(conv.last);
     const isBusinessIdentity = !!conv.businessId && !conv.iAmBusiness;
+    /* An agent is not a member: no profile to open, and nothing to delete —
+       the row is part of the app, not something the member created. */
+    const isAgent = isAgentConv(conv.id);
 
     return (
       <Touchable
         onPress={() => onOpen(conv.id)}
-        onLongPress={() => onDelete(conv)}
+        onLongPress={isAgent ? undefined : () => onDelete(conv)}
         scaleTo={0.985}
         dimTo={0.72}
         accessibilityLabel={`Conversation with ${conv.peer.name}`}
-        accessibilityHint="Double tap to open. Long press to delete."
+        accessibilityHint={
+          isAgent ? "Double tap to open." : "Double tap to open. Long press to delete."
+        }
         style={[s.row, unread && s.rowUnread]}
       >
         {unread ? <View style={s.unreadStripe} /> : null}
         <Touchable
-          onPress={() => onAvatarPress(conv.peer.id)}
+          onPress={() => (isAgent ? onOpen(conv.id) : onAvatarPress(conv.peer.id))}
           hitSlop={4}
           scaleTo={0.92}
-          accessibilityLabel={`${conv.peer.name} profile`}
+          accessibilityLabel={isAgent ? conv.peer.name : `${conv.peer.name} profile`}
           style={[s.avatarHalo, unread && s.avatarHaloUnread]}
         >
           <Avatar
@@ -782,6 +808,11 @@ const ConversationRow = memo(
               <Ionicons name="storefront" size={10} color="#FFFFFF" />
             </View>
           ) : null}
+          {isAgent ? (
+            <View style={s.rowAgentMarker}>
+              <Ionicons name="sparkles" size={9} color="#FFFFFF" />
+            </View>
+          ) : null}
         </Touchable>
 
         <View style={s.rowBody}>
@@ -792,7 +823,12 @@ const ConversationRow = memo(
               </Text>
               {conv.peer.verified ? <VerifiedBadge size={13} /> : null}
             </View>
-            <Text style={[s.time, unread && s.timeUnread]}>{conv.time}</Text>
+            <View style={s.timeWrap}>
+              {isAgent ? (
+                <Ionicons name="pin" size={11} color={colors.muted} />
+              ) : null}
+              <Text style={[s.time, unread && s.timeUnread]}>{conv.time}</Text>
+            </View>
           </View>
 
           {conv.iAmBusiness && conv.business ? (
@@ -1399,6 +1435,26 @@ const useStyles = createThemedStyles((c) => ({
     borderColor: c.card,
     alignItems: "center" as const,
     justifyContent: "center" as const,
+  },
+  /* Top-left, opposite the storefront marker, so an agent row is legible at a
+     glance without reading the name. */
+  rowAgentMarker: {
+    position: "absolute" as const,
+    left: -1,
+    top: -1,
+    width: 19,
+    height: 19,
+    borderRadius: 10,
+    backgroundColor: c.ai,
+    borderWidth: 2,
+    borderColor: c.card,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  timeWrap: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 3,
   },
   rowBody: {
     flex: 1,

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
+import { MarkdownView } from "@/components/ai/markdown-view";
 import { OpenInMapsMenu } from "@/components/maps/open-in-maps-menu";
 import { VoiceNotePlayer } from "@/components/messages/voice-note";
 import { confirmDialog } from "@/lib/confirm";
@@ -438,7 +439,11 @@ function MessageBubbleBody({
   return (
     <div
       className={cn(
-        "max-w-[min(100%,20.5rem)] px-3.5 py-2 text-[14.5px] leading-[1.45] tracking-[-0.011em]",
+        /* Agent replies carry numbered steps and lists; at the DM width every
+           one of them wraps after three words. cn() is a plain join, so the
+           width is picked here rather than layered as a second max-w. */
+        m.markdown ? "max-w-[min(100%,27rem)]" : "max-w-[min(100%,20.5rem)]",
+        "px-3.5 py-2 text-[14.5px] leading-[1.45] tracking-[-0.011em]",
         mine ? "ub-msg-bubble-mine ml-auto" : "ub-msg-bubble-them",
         group !== "single" && `ub-msg-${group}`,
         isVoice && "min-w-[13.5rem] px-3 py-2.5",
@@ -448,6 +453,12 @@ function MessageBubbleBody({
       {isVoice ? (
         <div className="ub-msg-voice px-2.5 py-1.5">
           <VoiceNotePlayer src={m.audioUrl!} durationSec={m.durationSec} mine={mine} />
+        </div>
+      ) : m.markdown ? (
+        /* Agent replies arrive as Markdown — bold contrast lines, numbered
+           steps. Rendered plain they land full of asterisks and hashes. */
+        <div className="ub-msg-md break-words">
+          <MarkdownView text={m.text ?? ""} />
         </div>
       ) : (
         <p className="whitespace-pre-wrap break-words">{m.text}</p>

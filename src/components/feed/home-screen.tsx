@@ -179,7 +179,15 @@ export function HomeScreen() {
   const savedCount = posts.filter((p) => p.saved).length;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
+    /*
+      Feed rhythm, tightened from 16px to 10px.
+
+      The column is a stack of separate cards — showcase, composer, tabs, then
+      posts — and at space-y-4 each one floated with enough air around it that a
+      1080p window fitted barely two posts. Cards already carry their own border
+      and shadow, so the gap only has to separate them, not frame them.
+    */
+    <div className="mx-auto max-w-2xl space-y-2.5">
       <OnboardingSheet open={sheetOpen} onClose={handleSheetClose} afterPayment={welcomePaid} />
       {showPersonalize ? (
         <div
@@ -286,7 +294,7 @@ export function HomeScreen() {
         <FeedEmpty tab={tab} />
       ) : (
         shown.map((post, i) => (
-          <div key={post.id} className="space-y-4">
+          <div key={post.id} className="space-y-2.5">
             <PostCard
               post={post}
               className="card-hover"

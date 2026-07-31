@@ -998,6 +998,40 @@ html.ub-standalone .ub-bottom-nav {
   background: var(--msg-rail-bg);
 }
 
+/* Unik AI — the pause before the first token.
+   A light sweeps across the label so the wait reads as work in progress
+   rather than a frozen screen. Once tokens arrive the caret takes over and
+   this is gone. */
+@keyframes ub-ai-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+.ub-ai-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--ink-3) 0%,
+    var(--ink-3) 38%,
+    var(--ink) 50%,
+    var(--ink-3) 62%,
+    var(--ink-3) 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ub-ai-shimmer 1.9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ub-ai-shimmer {
+    animation: none;
+    color: var(--ink-2);
+  }
+}
+
 /* Voice note recording bars (composer) */
 @keyframes ub-voice-bar {
   from {
@@ -1137,6 +1171,65 @@ html.ub-standalone .ub-bottom-nav {
 }
 .ub-msg-bubble-them.ub-msg-last {
   border-radius: 6px 18px 18px 5px;
+}
+
+/* "…is typing" — three dots breathing out of phase.
+   The same idiom every messenger uses, so it needs no label. It matters most
+   in the agent threads, where a reply takes real seconds to compose and the
+   screen would otherwise sit empty. */
+.ub-typing-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 42%, transparent);
+  animation: ub-typing 1.15s ease-in-out infinite;
+}
+@keyframes ub-typing {
+  0%,
+  70%,
+  100% {
+    opacity: 0.28;
+    transform: translateY(0) scale(0.82);
+  }
+  35% {
+    opacity: 0.95;
+    transform: translateY(-3px) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Hold them legible rather than still-but-faint — the point is to say
+     "a reply is coming", and that has to survive the motion being off. */
+  .ub-typing-dot {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+/* Markdown inside a chat bubble.
+   MarkdownView is built for the assistant surface, where a heading may own a
+   whole line and paragraphs breathe. In a bubble that spacing turns a four-step
+   answer into a scroll, so the rhythm is tightened here rather than by giving
+   the component a second mode. */
+.ub-msg-md > *:first-child {
+  margin-top: 0;
+}
+.ub-msg-md > *:last-child {
+  margin-bottom: 0;
+}
+.ub-msg-md p,
+.ub-msg-md ul,
+.ub-msg-md ol {
+  margin-block: 0.35rem;
+}
+.ub-msg-md h1,
+.ub-msg-md h2,
+.ub-msg-md h3,
+.ub-msg-md h4 {
+  margin-block: 0.5rem 0.25rem;
+  font-size: 0.95em;
+}
+.ub-msg-md li {
+  margin-block: 0.1rem;
 }
 
 /* Voice notes are not text: the waveform gets a translucent bed inside the

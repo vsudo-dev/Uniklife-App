@@ -40,6 +40,7 @@ import { absoluteInviteUrl, ensureMyReferralCode } from "@/lib/referrals";
 import { copyTextToClipboard } from "@/lib/posts";
 import { openComposer, openCreateSheet, toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { UnikAiBadge } from "@/components/ai/unik-ai-mark";
 import { FastLink } from "./nav-progress";
 
 /* ─── Primitives ───────────────────────────────────────────────────────── */
@@ -208,9 +209,7 @@ export function AiBriefModule() {
       />
       <div className="relative">
         <div className="flex items-center gap-2">
-          <span className="flex size-8 items-center justify-center rounded-xl bg-ai/12 text-ai">
-            <Sparkles className="size-3.5" strokeWidth={2} />
-          </span>
+          <UnikAiBadge size="sm" />
           <div className="min-w-0">
             <h2 className="text-[13px] font-bold tracking-tight">Unik AI</h2>
             <p className="text-[10px] font-medium text-ink-3">Daily business brief</p>

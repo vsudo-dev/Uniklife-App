@@ -135,12 +135,10 @@ export function RfqInsightsCard({
                 </>
               ) : null}
 
-              {/* Half 2 — AI, attributed */}
+              {/* Half 2 — AI. Which vendor and model answered belongs in Admin → AI,
+                  not on a member's screen. */}
               <View style={s.aiHead}>
                 <Text style={s.sectionLabel}>AI assessment</Text>
-                {data.providerLabel ? (
-                  <Text style={s.provider}>{data.providerLabel}</Text>
-                ) : null}
               </View>
               {data.aiOffline ? (
                 <Text style={s.offlineNote}>

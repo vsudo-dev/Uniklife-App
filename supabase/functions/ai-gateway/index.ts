@@ -5,7 +5,7 @@
 */
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { json, preflight } from "../_shared/cors.ts";
+import { corsHeaders, json, preflight } from "../_shared/cors.ts";
 import { hasStaffPermission } from "../_shared/staff.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -24,7 +24,7 @@ const DEFAULT_SYSTEM =
  * ₹240/m" to a member who sells batteries. Grounding only helps if the model is
  * also told that the snapshot is the boundary of what it knows about them.
  */
-const GROUNDING_RULES = [
+const GROUNDING_LINES = [
   "The ACCOUNT SNAPSHOT below is live data from this member's own Unikbiz account, read moments ago.",
   "Use it as the single source of truth about them: their business, catalogue, RFQs, quotes, network, inbox activity and engagement.",
   "Quote their real figures when they are relevant, and name the number you used (e.g. \"your 3 open RFQs\", \"your median reply time of 12 min\").",
@@ -33,16 +33,113 @@ const GROUNDING_RULES = [
   "Zero is a real answer: an empty catalogue or no connections means say so plainly and give the first step to fix it, do not imagine entries.",
   "The snapshot holds no message text — you can reason about inbox counts and reply speed, never about what anyone said.",
   "Prefer the member's own words (business category, product titles, headline) over generic industry language.",
-].join("\n");
+  // Language, said plainly. Members in Telangana and Andhra Pradesh write to
+  // this assistant in Telugu, in English, and in both at once; answering in
+  // English regardless is the wrong default for a platform built for them.
+  "LANGUAGE: reply in the language the member wrote in. Telugu question → Telugu answer; English → English; Hinglish or Tenglish → match that mix.",
+  "If they write Telugu in Roman script, answer the same way rather than switching them to Telugu script.",
+  "Keep business, tax and legal terms (GST, RFQ, MSME, HSN, LLP, invoice) in their standard form whatever the language — translating them makes them unsearchable.",
+  "Numbers, ₹ amounts and dates stay in figures.",
+];
+
+/**
+ * The language lines, kept separate.
+ *
+ * A named agent may define its own language policy — Venu Kalyan answers in
+ * Tinglish and must never emit a Telugu-script character, which directly
+ * contradicts "Telugu question → Telugu answer". When a persona is speaking,
+ * its rules win and these are left out rather than argued with in the prompt.
+ */
+const LANGUAGE_RULES = [
+  "LANGUAGE: reply in the language the member wrote in. Telugu question → Telugu answer; English → English; Hinglish or Tenglish → match that mix.",
+  "If they write Telugu in Roman script, answer the same way rather than switching them to Telugu script.",
+];
 
 /** Compact, factual rendering of the snapshot — JSON, so nothing reads as prose the model might paraphrase loosely. */
-function renderContext(ctx: unknown): string {
+function renderContext(ctx: unknown, opts?: { personaOwnsVoice?: boolean }): string {
+  const rules = opts?.personaOwnsVoice
+    ? GROUNDING_LINES.filter((r) => !LANGUAGE_RULES.includes(r))
+    : GROUNDING_LINES;
   return [
-    GROUNDING_RULES,
+    ...(opts?.personaOwnsVoice
+      ? [
+          "The character described above owns the voice, language and formatting of every reply. Where anything below conflicts with it, the character wins.",
+          "What follows is only about FACTS — what is true of this member's account.",
+          "",
+        ]
+      : []),
+    ...rules,
     "",
     "ACCOUNT SNAPSHOT (JSON):",
     JSON.stringify(ctx),
   ].join("\n");
+}
+
+/** A named agent's character. Server-side only — clients send the key. */
+async function loadPersona(
+  key: string,
+): Promise<{ key: string; name: string; systemPrompt: string } | null> {
+  const k = key.trim().toLowerCase();
+  if (!k) return null;
+  try {
+    const { data, error } = await svc()
+      .from("ai_personas")
+      .select("key, name, system_prompt, enabled")
+      .eq("key", k)
+      .maybeSingle();
+    if (error || !data || data.enabled === false) return null;
+    return {
+      key: String(data.key),
+      name: String(data.name),
+      systemPrompt: String(data.system_prompt ?? ""),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Earlier turns of a conversation, oldest first.
+ *
+ * Capped rather than unbounded: a long chat would otherwise grow the prompt
+ * until it costs more than the answer is worth, and the account snapshot plus
+ * the persona already occupy real space. The most recent turns are the ones
+ * that carry the thread.
+ */
+async function loadThreadHistory(
+  threadId: string,
+  userId: string,
+  limit = 20,
+): Promise<Msg[]> {
+  try {
+    /* Ownership first. The thread id arrives from the client; the user id comes
+       from the verified JWT. Reading before checking would let anyone replay
+       another member's conversation by guessing an id. */
+    const { data: owned } = await svc()
+      .from("ai_threads")
+      .select("id")
+      .eq("id", threadId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (!owned) return [];
+
+    const { data, error } = await svc()
+      .from("ai_messages")
+      .select("role, content, created_at")
+      .eq("thread_id", threadId)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (error || !data) return [];
+    return (data as Record<string, unknown>[])
+      .reverse()
+      .map((r) => ({
+        role: String(r.role) === "assistant" ? "assistant" : "user",
+        content: String(r.content ?? "").slice(0, 6000),
+      }))
+      .filter((m) => m.content.trim().length > 0);
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -58,6 +155,121 @@ async function loadMemberContext(userId: string): Promise<Record<string, unknown
   } catch {
     return null;
   }
+}
+
+/**
+ * Public directory rows that match the question (migration 0117).
+ *
+ * The member snapshot answers "how is MY business doing". This answers "who
+ * makes packaging in Hyderabad", "show me open requirements in textiles",
+ * "which courses cover exports" — questions about the platform, which the
+ * assistant previously had to guess at or refuse.
+ */
+async function loadPlatformMatches(question: string): Promise<Record<string, unknown> | null> {
+  const q = question.trim();
+  if (q.length < 3) return null;
+  try {
+    const { data, error } = await svc().rpc("ai_platform_search", { p_query: q, p_limit: 6 });
+    if (error || !data) return null;
+    const row = data as Record<string, unknown>;
+    const has = ["businesses", "products", "rfqs", "events", "courses", "communities"].some(
+      (k) => Array.isArray(row[k]) && (row[k] as unknown[]).length > 0,
+    );
+    return has ? row : null;
+  } catch {
+    return null;
+  }
+}
+
+/** One thing the answer pointed at, with the page it lives on. */
+type EntityRef = {
+  type: "business" | "product" | "rfq" | "event" | "course" | "community";
+  title: string;
+  subtitle?: string;
+  href: string;
+};
+
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+/**
+ * Turn matched rows into link cards for the client.
+ *
+ * Built here rather than asked of the model: a link the model writes is a link
+ * that can be wrong. These slugs come from the same query the answer was
+ * grounded in, so every button lands on a page that exists.
+ */
+function buildRefs(matches: Record<string, unknown> | null): EntityRef[] {
+  if (!matches) return [];
+  const refs: EntityRef[] = [];
+  const rows = (k: string) => (Array.isArray(matches[k]) ? (matches[k] as Record<string, unknown>[]) : []);
+
+  for (const b of rows("businesses").slice(0, 4)) {
+    const slug = str(b.slug);
+    if (!slug) continue;
+    refs.push({
+      type: "business",
+      title: str(b.name) || "Business",
+      subtitle: [str(b.category), str(b.city), str(b.owner_name) && `Owner: ${str(b.owner_name)}`]
+        .filter(Boolean)
+        .join(" · "),
+      href: `/business/${slug}`,
+    });
+  }
+  for (const p of rows("products").slice(0, 3)) {
+    const slug = str(p.slug);
+    if (!slug) continue;
+    refs.push({
+      type: "product",
+      title: str(p.title) || "Product",
+      subtitle: [p.price ? `₹${p.price}${str(p.unit) ? `/${str(p.unit)}` : ""}` : "", str(p.seller)]
+        .filter(Boolean)
+        .join(" · "),
+      href: `/product/${slug}`,
+    });
+  }
+  for (const r of rows("rfqs").slice(0, 3)) {
+    refs.push({
+      type: "rfq",
+      title: str(r.title) || "Open requirement",
+      subtitle: [str(r.category), str(r.city), str(r.budget)].filter(Boolean).join(" · "),
+      href: "/marketplace",
+    });
+  }
+  for (const e of rows("events").slice(0, 3)) {
+    const slug = str(e.slug);
+    if (!slug) continue;
+    refs.push({
+      type: "event",
+      title: str(e.title) || "Event",
+      subtitle: [str(e.city), str(e.mode)].filter(Boolean).join(" · "),
+      href: `/event/${slug}`,
+    });
+  }
+  for (const c of rows("courses").slice(0, 3)) {
+    const slug = str(c.slug);
+    if (!slug) continue;
+    refs.push({
+      type: "course",
+      title: str(c.title) || "Course",
+      subtitle: [str(c.level), c.is_free === true ? "Free" : "", str(c.mentor_name)]
+        .filter(Boolean)
+        .join(" · "),
+      href: `/course/${slug}`,
+    });
+  }
+  for (const c of rows("communities").slice(0, 3)) {
+    const slug = str(c.slug);
+    if (!slug) continue;
+    refs.push({
+      type: "community",
+      title: str(c.name) || "Community",
+      subtitle: [str(c.state), c.member_count ? `${c.member_count} members` : ""]
+        .filter(Boolean)
+        .join(" · "),
+      href: `/community/${slug}`,
+    });
+  }
+  return refs.slice(0, 10);
 }
 
 const MASK = "••••••••";
@@ -378,6 +590,154 @@ async function logUsage(row: Record<string, unknown>) {
   }
 }
 
+/* ── Streaming ──────────────────────────────────────────────────────────────
+   Real tokens, as they are generated.
+
+   The one-shot path waits for the whole answer and then drops it on screen, so
+   a twelve-second reply is twelve seconds of nothing happening. Both provider
+   families we call speak SSE, so this relays their deltas as they arrive and
+   the reader watches the answer being written.
+
+   The relay speaks a small protocol of its own instead of passing the
+   provider's frames through, so the client never has to know which vendor
+   answered: `{"delta":"…"}` per chunk, then one `{"done":true,…}`. If the
+   upstream refuses before the first token the caller falls back to the
+   non-streaming path, so streaming can never be why an answer is lost.
+--------------------------------------------------------------------------- */
+
+type StreamStart = {
+  ok: boolean;
+  chunks?: AsyncGenerator<string>;
+  error?: string;
+};
+
+/** Pull `data:` payloads out of an SSE body and yield them parsed. */
+async function* sseEvents(
+  body: ReadableStream<Uint8Array>,
+): AsyncGenerator<Record<string, unknown>> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    // Keep the trailing fragment: SSE frames split across chunks constantly.
+    buffer = lines.pop() ?? "";
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line.startsWith("data:")) continue;
+      const payload = line.slice(5).trim();
+      if (!payload || payload === "[DONE]") continue;
+      try {
+        yield JSON.parse(payload) as Record<string, unknown>;
+      } catch {
+        /* keep-alive or partial frame */
+      }
+    }
+  }
+}
+
+async function startAnthropicStream(
+  apiKey: string,
+  model: string,
+  system: string,
+  messages: Msg[],
+  maxTokens = 1024,
+): Promise<StreamStart> {
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: maxTokens,
+      system,
+      stream: true,
+      messages: messages.map((m) => ({
+        role: m.role === "assistant" ? "assistant" : "user",
+        content: m.content,
+      })),
+    }),
+  });
+  if (!res.ok || !res.body) {
+    return { ok: false, error: `Anthropic ${res.status}: ${(await res.text()).slice(0, 200)}` };
+  }
+  const body = res.body;
+  async function* chunks() {
+    for await (const evt of sseEvents(body)) {
+      if (evt.type === "content_block_delta") {
+        const delta = evt.delta as Record<string, unknown> | undefined;
+        const text = typeof delta?.text === "string" ? delta.text : "";
+        if (text) yield text;
+      }
+    }
+  }
+  return { ok: true, chunks: chunks() };
+}
+
+async function startOpenAIStream(
+  service: ServiceRow,
+  apiKey: string | null,
+  model: string,
+  system: string,
+  messages: Msg[],
+  maxTokens = 1024,
+): Promise<StreamStart> {
+  const base = openaiBase(service);
+  const endpoint = service.vendor === "azure_openai"
+    ? `${base}${base.includes("?") ? "&" : "?"}api-version=2024-06-01`
+    : `${base}/chat/completions`;
+
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    ...(service.extra_headers ?? {}),
+  };
+  if (apiKey) {
+    if (service.vendor === "azure_openai") headers["api-key"] = apiKey;
+    else headers.authorization = `Bearer ${apiKey}`;
+  }
+  if (service.vendor === "openrouter") {
+    headers["HTTP-Referer"] = headers["HTTP-Referer"] ?? "https://unikbiz.app";
+    headers["X-Title"] = headers["X-Title"] ?? "Unikbiz";
+  }
+
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      model,
+      stream: true,
+      max_tokens: maxTokens,
+      temperature: 0.2,
+      messages: [
+        { role: "system", content: system },
+        ...messages.map((m) => ({
+          role: m.role === "assistant" ? "assistant" : "user",
+          content: m.content,
+        })),
+      ],
+    }),
+  });
+  if (!res.ok || !res.body) {
+    return { ok: false, error: `Provider ${res.status}: ${(await res.text()).slice(0, 200)}` };
+  }
+  const body = res.body;
+  async function* chunks() {
+    for await (const evt of sseEvents(body)) {
+      const choices = evt.choices as Array<Record<string, unknown>> | undefined;
+      const delta = choices?.[0]?.delta as Record<string, unknown> | undefined;
+      const text = typeof delta?.content === "string" ? delta.content : "";
+      if (text) yield text;
+    }
+  }
+  return { ok: true, chunks: chunks() };
+}
+
 async function persistTestResult(
   serviceId: string | null | undefined,
   result: { status: "passed" | "failed"; step: string; error?: string; latency_ms: number },
@@ -651,6 +1011,26 @@ Deno.serve(async (req) => {
     return json({ error: "Provide `prompt` or `messages`" }, 400);
   }
 
+  /*
+    Continue the conversation, don't restart it.
+
+    A caller that sends `thread_id` and a bare `prompt` — which is every
+    streaming caller, and both the Messages-pinned agent chats — was having each
+    turn answered in total isolation: the thread accumulated on disk, but the
+    model never saw a word of it. "What did I just tell you?" got a blank look,
+    and a named agent that forgets the previous line is not a conversation.
+
+    Loaded here rather than sent by the client for two reasons: the client
+    should not have to re-upload the whole history every turn, and a client-sent
+    history can be forged. Ownership is checked against the verified JWT before
+    a single message is read — passing someone else's thread_id must not
+    replay their conversation into your answer.
+  */
+  if (!Array.isArray(body.messages) && typeof body.thread_id === "string" && body.thread_id) {
+    const prior = await loadThreadHistory(body.thread_id, user.id);
+    if (prior.length) messages.unshift(...prior);
+  }
+
   const source = String(body.source ?? "ai-gateway");
   const t0 = Date.now();
 
@@ -658,9 +1038,42 @@ Deno.serve(async (req) => {
   // from nothing is the bug being fixed here, so a caller has to ask for the
   // ungrounded model deliberately (admin probes, prompt tooling).
   const wantsContext = body.grounding !== false;
-  const memberContext = wantsContext ? await loadMemberContext(user.id) : null;
-  const system = memberContext
-    ? `${String(body.system ?? DEFAULT_SYSTEM)}\n\n${renderContext(memberContext)}`
+  const question = messages.at(-1)?.content ?? "";
+
+  /*
+    A named agent, when the client asked for one.
+
+    The persona replaces the default system prompt entirely — it is the whole
+    character, including how it speaks and what it refuses. Grounding still
+    applies underneath: Venu Kalyan should know the member's real catalogue and
+    open RFQs, he just says it in his own voice.
+  */
+  const persona =
+    typeof body.agent === "string" && body.agent ? await loadPersona(body.agent) : null;
+
+  const [memberContext, platformMatches] = wantsContext
+    ? await Promise.all([loadMemberContext(user.id), loadPlatformMatches(question)])
+    : [null, null];
+  const refs = buildRefs(platformMatches);
+
+  const baseSystem = persona?.systemPrompt || String(body.system ?? DEFAULT_SYSTEM);
+
+  const system = memberContext || platformMatches
+    ? [
+        baseSystem,
+        "",
+        renderContext(memberContext ?? {}, { personaOwnsVoice: !!persona }),
+        ...(platformMatches
+          ? [
+              "",
+              "DIRECTORY MATCHES (JSON) — public Unikbiz listings that match this question.",
+              "These are real, current rows. Name them exactly as written, and never invent a",
+              "business, owner, product, requirement, event or course that is not in this list.",
+              "The interface shows the member a link card for each one, so do not paste URLs.",
+              JSON.stringify(platformMatches),
+            ]
+          : []),
+      ].join("\n")
     : String(body.system ?? DEFAULT_SYSTEM);
 
   let service: ServiceRow | null = null;
@@ -717,6 +1130,115 @@ Deno.serve(async (req) => {
     }, 402);
   }
 
+  /* ── Streamed answer ─────────────────────────────────────────────────────
+     Tried first when the client asks for it. Everything that happens after a
+     normal call — thread, messages, usage log — happens here too, once the
+     last token has landed. */
+  if (body.stream === true && service.vendor !== "google") {
+    const started =
+      service.vendor === "anthropic"
+        ? await startAnthropicStream(apiKey!, model, system, messages)
+        : await startOpenAIStream(service, apiKey, model, system, messages);
+
+    if (started.ok && started.chunks) {
+      const encoder = new TextEncoder();
+      const chunks = started.chunks;
+      const question = messages.at(-1)?.content ?? "";
+      let full = "";
+
+      const stream = new ReadableStream({
+        async start(controller) {
+          const send = (obj: unknown) =>
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
+          try {
+            for await (const delta of chunks) {
+              full += delta;
+              send({ delta });
+            }
+          } catch (e) {
+            // Mid-stream failure: tell the client rather than truncating in
+            // silence. Whatever arrived stays on screen.
+            send({ error: (e as Error).message || "Stream interrupted" });
+          }
+
+          let threadId: string | null =
+            typeof body.thread_id === "string" && body.thread_id ? body.thread_id : null;
+          if (full.trim()) {
+            try {
+              if (!threadId) {
+                const { data: t } = await svc()
+                  .from("ai_threads")
+                  .insert({
+                    user_id: user.id,
+                    title: messages[0].content.slice(0, 80),
+                    /* Stamped at creation so reopening this chat from history
+                       resumes it in the same voice. */
+                    agent: persona?.key ?? null,
+                  })
+                  .select("id")
+                  .single();
+                threadId = t?.id ?? null;
+              }
+              if (threadId) {
+                /* Explicit, and one millisecond apart. Both rows previously
+                   took the column default, so the pair shared a created_at and
+                   any ordering between them was arbitrary — history could load
+                   with the answer ahead of the question it answered. */
+                const askedAt = new Date();
+                await svc().from("ai_messages").insert([
+                  {
+                    thread_id: threadId,
+                    role: "user",
+                    content: question,
+                    created_at: askedAt.toISOString(),
+                  },
+                  {
+                    thread_id: threadId,
+                    role: "assistant",
+                    content: full,
+                    created_at: new Date(askedAt.getTime() + 1).toISOString(),
+                  },
+                ]);
+              }
+            } catch {
+              /* history is best-effort — never fail an answer over it */
+            }
+          }
+
+          await logUsage({
+            user_id: user.id,
+            service_id: service.id || null,
+            provider_key: service.key,
+            model,
+            // Streaming responses carry no usage block; the answer's length is
+            // what we know, and a rough count beats logging zero.
+            prompt_tokens: 0,
+            completion_tokens: Math.ceil(full.length / 4),
+            total_tokens: Math.ceil(full.length / 4),
+            cost_usd: 0,
+            latency_ms: Date.now() - t0,
+            status: "ok",
+            source,
+            meta: { vendor: service.vendor, grounded: !!memberContext, streamed: true },
+          });
+
+          send({ done: true, thread_id: threadId, grounded: !!memberContext, refs, agent: persona?.key ?? null });
+          controller.close();
+        },
+      });
+
+      return new Response(stream, {
+        headers: {
+          ...corsHeaders,
+          "content-type": "text/event-stream; charset=utf-8",
+          "cache-control": "no-cache, no-transform",
+          connection: "keep-alive",
+        },
+      });
+    }
+    // Upstream refused to stream — fall through to the one-shot call below.
+  }
+
   try {
     let result: { text: string; model: string; usage: { input: number; output: number } };
 
@@ -745,15 +1267,28 @@ Deno.serve(async (req) => {
             .insert({
               user_id: userId,
               title: messages[0].content.slice(0, 80),
+              agent: persona?.key ?? null,
             })
             .select("id")
             .single();
           threadId = t?.id ?? null;
         }
         if (threadId) {
+          /* One millisecond apart — see the note on the streaming path. */
+          const askedAt = new Date();
           await svc().from("ai_messages").insert([
-            { thread_id: threadId, role: "user", content: messages.at(-1)?.content ?? "" },
-            { thread_id: threadId, role: "assistant", content: result.text },
+            {
+              thread_id: threadId,
+              role: "user",
+              content: messages.at(-1)?.content ?? "",
+              created_at: askedAt.toISOString(),
+            },
+            {
+              thread_id: threadId,
+              role: "assistant",
+              content: result.text,
+              created_at: new Date(askedAt.getTime() + 1).toISOString(),
+            },
           ]);
         }
       } catch {
@@ -786,6 +1321,10 @@ Deno.serve(async (req) => {
       grounded: !!memberContext,
       /** Continue this conversation by sending it back as `thread_id`. */
       thread_id: threadId,
+      /** Directory rows the answer drew on — the UI renders them as link cards. */
+      refs,
+      /** Which named agent answered, if any. */
+      agent: persona?.key ?? null,
       usage: {
         prompt_tokens: result.usage.input,
         completion_tokens: result.usage.output,

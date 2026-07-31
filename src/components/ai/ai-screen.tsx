@@ -44,7 +44,6 @@ import {
   Rocket,
   Search,
   Send,
-  Sparkles,
   Target,
   Trash2,
   TrendingUp,
@@ -53,6 +52,9 @@ import {
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip } from "@/components/ui/badge";
+import { MarkdownView } from "@/components/ai/markdown-view";
+import { AiRefs } from "@/components/ai/ai-refs";
+import { UnikAiBadge } from "@/components/ai/unik-ai-mark";
 import { btn } from "@/components/ui/button";
 import { confirmDialog } from "@/lib/confirm";
 import {
@@ -60,9 +62,13 @@ import {
   deleteAiThread,
   historyBucket,
   invalidateAiHistory,
+  listAiPersonas,
   listAiThreads,
   loadAiThread,
   renameAiThread,
+  streamAiAnswer,
+  type AiPersona,
+  type AiRef,
   type AiThread,
 } from "@/lib/ai-history";
 import { copyTextToClipboard } from "@/lib/posts";
@@ -70,7 +76,7 @@ import { supabase } from "@/lib/supabase/client";
 import { toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-type Msg = { id: number; role: "user" | "ai"; text: string; bullets?: string[] };
+type Msg = { id: number; role: "user" | "ai"; text: string; refs?: AiRef[] };
 
 const MODULES: { title: string; desc: string; icon: LucideIcon; cls: string; prompt: string }[] = [
   { title: "Business Advisor", desc: "SWOT, pricing, expansion", icon: TrendingUp, cls: "bg-analytics/10 text-analytics", prompt: "Give me a quick SWOT of my business" },
@@ -87,6 +93,26 @@ const AGENTS: { name: string; desc: string; icon: LucideIcon; cls: string; promp
   { name: "Research Agent", desc: "Market & competitor scans", icon: Search, cls: "bg-analytics/10 text-analytics", prompt: "Act as my Research Agent — scan competitors in Surat textiles" },
   { name: "Growth Agent", desc: "90-day growth roadmap", icon: Rocket, cls: "bg-community/10 text-community", prompt: "Act as my Growth Agent — build a 90-day export growth plan" },
 ];
+
+/** Accent tokens a persona row may claim, mapped to the platform's palette. */
+const ACCENT_CLS: Record<string, string> = {
+  ai: "bg-ai/12 text-ai",
+  brand: "bg-brand/12 text-brand",
+  gold: "bg-gold/15 text-gold",
+  market: "bg-market/12 text-market",
+  events: "bg-events/12 text-events",
+  community: "bg-community/12 text-community",
+  learn: "bg-learn/12 text-learn",
+};
+
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("");
+}
 
 const PROMPTS = [
   "Which products should I push this quarter?",
@@ -140,6 +166,18 @@ export function AiScreen() {
   const [threads, setThreads] = useState<AiThread[] | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  /** Tokens arriving right now, before they become a finished message. */
+  const [live, setLive] = useState("");
+  const [streaming, setStreaming] = useState(false);
+  /**
+   * The named agent this conversation is with, if any.
+   *
+   * Held for the whole thread rather than the first turn: a persona that
+   * answers in character once and reverts to the house assistant on the next
+   * message is worse than no persona at all.
+   */
+  const [agent, setAgent] = useState<AiPersona | null>(null);
+  const [personas, setPersonas] = useState<AiPersona[]>([]);
   const idRef = useRef(1);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -148,10 +186,24 @@ export function AiScreen() {
 
   useEffect(() => {
     mounted.current = true;
+    void listAiPersonas().then((rows) => {
+      if (mounted.current) setPersonas(rows);
+    });
     return () => {
       mounted.current = false;
     };
   }, []);
+
+  /** Start a conversation with a named agent — opens on their greeting. */
+  function startAgent(p: AiPersona) {
+    setAgent(p);
+    setThreadId(null);
+    setMessages(
+      p.greeting ? [{ id: idRef.current++, role: "ai", text: p.greeting }] : [],
+    );
+    setHistoryOpen(false);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }
 
   /* A plain read of what the account carries — the same facts the gateway
      sends the model, shown so nobody has to guess why an answer was specific
@@ -207,12 +259,15 @@ export function AiScreen() {
     if (!mounted.current) return;
     setOpeningId(null);
     setThreadId(id);
+    /* Resume in the voice the chat was held in. Without this, a conversation
+       full of Venu's replies would answer the next question as Unik AI. */
+    const saved = threads?.find((t) => t.id === id)?.agent ?? null;
+    setAgent(saved ? (personas.find((p) => p.key === saved) ?? null) : null);
     setMessages(
       rows.map((r) => ({
         id: idRef.current++,
-        role: r.role === "user" ? "user" : "ai",
+        role: (r.role === "user" ? "user" : "ai") as Msg["role"],
         text: r.content,
-        bullets: r.role === "user" ? undefined : toBullets(r.content),
       })),
     );
     setHistoryOpen(false);
@@ -221,6 +276,7 @@ export function AiScreen() {
 
   function newChat() {
     setMessages([]);
+    setAgent(null);
     setThreadId(null);
     setInput("");
     setHistoryOpen(false);
@@ -262,9 +318,48 @@ export function AiScreen() {
     setMessages((m) => [...m, { id: idRef.current++, role: "user", text: t }]);
     setInput("");
     setThinking(true);
+    setLive("");
     scrollToEnd();
 
     let failure: string | null = null;
+
+    /* Streamed first: the answer appears as it is written, the way it does in
+       every assistant people already use. Falls through to the buffered call
+       below if the provider will not stream. */
+    try {
+      let firstToken = true;
+      const { text: answer, threadId: nextThread, refs } = await streamAiAnswer({
+        prompt: t,
+        threadId,
+        agent: agent?.key ?? null,
+        onDelta: (delta) => {
+          if (!mounted.current) return;
+          if (firstToken) {
+            firstToken = false;
+            setStreaming(true);
+          }
+          setLive((prev) => prev + delta);
+          scrollToEnd();
+        },
+      });
+      if (!mounted.current) return;
+      setMessages((m) => [...m, { id: idRef.current++, role: "ai", text: answer, refs }]);
+      if (nextThread && nextThread !== threadId) {
+        setThreadId(nextThread);
+        setThreads(null);
+      }
+      setLive("");
+      setStreaming(false);
+      setThinking(false);
+      scrollToEnd();
+      return;
+    } catch (e) {
+      failure = e instanceof Error ? e.message : null;
+      if (mounted.current) {
+        setLive("");
+        setStreaming(false);
+      }
+    }
 
     /* The gateway grounds every answer in this member's own account data
        (ai_member_context) before it reaches the model — nothing to send from
@@ -276,19 +371,19 @@ export function AiScreen() {
             prompt: t,
             user_id: authUser?.id,
             thread_id: threadId,
+            agent: agent?.key ?? null,
             source: "unik-ai",
           },
         });
         if (!mounted.current) return;
         if (!error && data?.text) {
-          const bullets = toBullets(String(data.text));
           setMessages((m) => [
             ...m,
             {
               id: idRef.current++,
               role: "ai",
-              text: bullets.length > 1 ? "" : String(data.text),
-              bullets: bullets.length > 1 ? bullets : undefined,
+              text: String(data.text),
+              refs: Array.isArray(data.refs) ? (data.refs as AiRef[]) : undefined,
             },
           ]);
           if (typeof data.thread_id === "string" && data.thread_id) {
@@ -328,8 +423,8 @@ export function AiScreen() {
   }
 
   async function copyMessage(m: Msg) {
-    const text = m.bullets?.length ? m.bullets.map((b) => `• ${b}`).join("\n") : m.text;
-    const ok = await copyTextToClipboard(text);
+    // The raw Markdown, not the rendered text — it pastes into a doc intact.
+    const ok = await copyTextToClipboard(m.text);
     if (!ok) {
       toast("Could not copy", "danger");
       return;
@@ -363,16 +458,25 @@ export function AiScreen() {
   }, [threads]);
 
   return (
-    <div className="flex h-[calc(100dvh-3.5rem-2rem)] min-h-[32rem] gap-3">
-      {/* ── History rail ────────────────────────────────────────────────── */}
+    /* Full-bleed, flush panels: the page fills the column between the app nav
+       and the window edge, and the rail meets the conversation on a single
+       hairline instead of floating as a second card. */
+    <div
+      className={cn(
+        "flex w-full overflow-hidden bg-card",
+        "h-[calc(100dvh-3.5rem-4.5rem-env(safe-area-inset-bottom,0px))]",
+        "lg:h-[calc(100dvh-3.5rem)]",
+      )}
+    >
+      {/* ── History + agents rail ───────────────────────────────────────── */}
       <aside
         className={cn(
-          "flex w-[15.5rem] shrink-0 flex-col rounded-2xl border border-line bg-card",
+          "flex w-[16.5rem] shrink-0 flex-col border-r border-line bg-card-2/25",
           historyOpen ? "flex" : "hidden lg:flex",
         )}
         aria-label="Conversation history"
       >
-        <div className="flex items-center gap-2 border-b border-line p-2.5">
+        <div className="flex items-center gap-2 p-2.5">
           <button type="button" onClick={newChat} className={cn(btn("soft", "sm"), "flex-1")}>
             <MessageSquarePlus className="size-3.5" /> New chat
           </button>
@@ -386,7 +490,95 @@ export function AiScreen() {
           </button>
         </div>
 
-        <div className="scroll-panel min-h-0 flex-1 overflow-y-auto p-1.5">
+        {/* Named agents sit above the task shortcuts and are shaped like
+            people, not tiles: a mark, a name, a line about them. Tapping one
+            opens a conversation WITH them — their voice holds for every turn —
+            which is a different thing from the four buttons below, and the UI
+            should not pretend otherwise. */}
+        {personas.length > 0 && (
+          <div className="px-2.5 pb-2">
+            <p className="px-0.5 pb-1.5 text-[10px] font-bold tracking-[0.12em] text-ink-3 uppercase">
+              Talk to
+            </p>
+            <div className="flex flex-col gap-1">
+              {personas.map((p) => {
+                const active = agent?.key === p.key;
+                return (
+                  <button
+                    key={p.key}
+                    type="button"
+                    onClick={() => startAgent(p)}
+                    disabled={thinking}
+                    title={p.tagline}
+                    className={cn(
+                      "flex items-center gap-2 rounded-xl border p-1.5 text-left transition",
+                      "disabled:opacity-50",
+                      active
+                        ? "border-ai/40 bg-ai/5"
+                        : "border-line bg-card hover:border-ai/30 hover:shadow-soft",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-black",
+                        ACCENT_CLS[p.accent] ?? ACCENT_CLS.ai,
+                      )}
+                    >
+                      {initials(p.name)}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[11.5px] font-bold text-ink">
+                        {p.name}
+                      </span>
+                      <span className="block truncate text-[10px] text-ink-3">{p.tagline}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Agents live in the rail, not the empty state: they are a way to
+            start any conversation, so they should still be one click away
+            once a chat is underway — and the rail had the room. */}
+        <div className="px-2.5 pb-2">
+          <p className="px-0.5 pb-1.5 text-[10px] font-bold tracking-[0.12em] text-ink-3 uppercase">
+            AI agents
+          </p>
+          <div className="grid grid-cols-2 gap-1.5">
+            {AGENTS.map((a) => {
+              const Icon = a.icon;
+              return (
+                <button
+                  key={a.name}
+                  type="button"
+                  onClick={() => void send(a.prompt)}
+                  disabled={thinking}
+                  title={a.desc}
+                  className={cn(
+                    "flex flex-col items-start gap-1.5 rounded-xl border border-line bg-card p-2 text-left",
+                    "transition hover:border-ai/30 hover:shadow-soft disabled:opacity-50",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "flex size-6 items-center justify-center rounded-lg",
+                      a.cls,
+                    )}
+                  >
+                    <Icon className="size-3" />
+                  </span>
+                  <span className="w-full truncate text-[11px] font-bold text-ink">
+                    {a.name.replace(" Agent", "")}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="scroll-panel min-h-0 flex-1 overflow-y-auto border-t border-line p-1.5">
           {threads === null ? (
             <button
               type="button"
@@ -453,7 +645,7 @@ export function AiScreen() {
       </aside>
 
       {/* ── Conversation ────────────────────────────────────────────────── */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-card">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-card">
         <header className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2">
           <button
             type="button"
@@ -463,11 +655,24 @@ export function AiScreen() {
           >
             <History className="size-4" />
           </button>
-          <span className="flex size-7 items-center justify-center rounded-[10px] bg-ai/12 text-ai">
-            <Sparkles className="size-3.5" strokeWidth={2} />
-          </span>
+          {/* Who is answering, said once at the top. When a named agent is
+              speaking the header carries their name — otherwise nothing on
+              screen distinguishes their reply from the house assistant's. */}
+          {agent ? (
+            <span
+              className={cn(
+                "flex size-6 shrink-0 items-center justify-center rounded-full text-[10px] font-black",
+                ACCENT_CLS[agent.accent] ?? ACCENT_CLS.ai,
+              )}
+              aria-hidden
+            >
+              {initials(agent.name)}
+            </span>
+          ) : (
+            <UnikAiBadge size="sm" />
+          )}
           <h1 className="min-w-0 flex-1 truncate text-[13.5px] font-bold tracking-tight text-ink">
-            Unik AI
+            {agent?.name ?? "Unik AI"}
           </h1>
           {started ? (
             <>
@@ -513,27 +718,10 @@ export function AiScreen() {
                   </div>
                 ) : (
                   <div key={m.id} className="group/ai flex gap-2.5">
-                    <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-[9px] bg-ai/12 text-ai">
-                      <Sparkles className="size-3.5" strokeWidth={2} />
-                    </span>
+                    <UnikAiBadge size="sm" className="mt-0.5" />
                     <div className="min-w-0 flex-1">
-                      {m.bullets?.length ? (
-                        <ul className="space-y-1.5">
-                          {m.bullets.map((b, i) => (
-                            <li
-                              key={i}
-                              className="flex gap-2 text-[14px] leading-relaxed text-ink"
-                            >
-                              <span className="mt-[0.55em] size-1 shrink-0 rounded-full bg-ai" />
-                              <span className="min-w-0">{b}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p className="text-[14px] leading-relaxed whitespace-pre-wrap text-ink">
-                          {m.text}
-                        </p>
-                      )}
+                      <MarkdownView text={m.text} />
+                      {m.refs?.length ? <AiRefs refs={m.refs} /> : null}
                       <button
                         type="button"
                         onClick={() => void copyMessage(m)}
@@ -556,18 +744,28 @@ export function AiScreen() {
 
               {thinking ? (
                 <div className="flex gap-2.5" aria-live="polite">
-                  <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-[9px] bg-ai/12 text-ai">
-                    <Sparkles className="size-3.5 animate-pulse" strokeWidth={2} />
-                  </span>
+                  <UnikAiBadge size="sm" className="mt-0.5 animate-pulse" />
                   <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-2 text-[13px] font-medium text-ink-2">
-                      Working on it
-                      <span className="tabular-nums text-ai">{progress}%</span>
-                    </p>
-                    <div className="mt-2 space-y-1.5">
-                      <span className="block h-3 w-4/5 animate-pulse rounded bg-card-2" />
-                      <span className="block h-3 w-3/5 animate-pulse rounded bg-card-2" />
-                    </div>
+                    {streaming ? (
+                      /* The answer, as it is being written. A caret on the last
+                         character is the whole trick — it is what tells someone
+                         this is live rather than stalled. */
+                      <div>
+                        <MarkdownView text={live} />
+                        <span className="mt-1 inline-block h-[1.05em] w-[2px] animate-pulse bg-ai align-baseline" />
+                      </div>
+                    ) : (
+                      <>
+                        <p className="flex items-center gap-2 text-[13px] font-medium text-ink-2">
+                          <span className="ub-ai-shimmer">Reading your account…</span>
+                          <span className="tabular-nums text-ai">{progress}%</span>
+                        </p>
+                        <div className="mt-2 space-y-1.5">
+                          <span className="block h-3 w-4/5 animate-pulse rounded bg-card-2" />
+                          <span className="block h-3 w-3/5 animate-pulse rounded bg-card-2" />
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
               ) : null}
@@ -622,9 +820,7 @@ function Launchpad({ knows, onAsk }: { knows: string[]; onAsk: (p: string) => vo
   return (
     <div className="mx-auto max-w-2xl space-y-6 py-2">
       <div className="text-center">
-        <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-ai/20 to-brand/10 text-ai">
-          <Sparkles className="size-6" strokeWidth={1.8} />
-        </span>
+        <UnikAiBadge size="lg" className="mx-auto" />
         <h2 className="mt-3 text-[20px] font-black tracking-tight text-ink">
           What are we working on?
         </h2>
@@ -677,29 +873,8 @@ function Launchpad({ knows, onAsk }: { knows: string[]; onAsk: (p: string) => vo
         </div>
       </section>
 
-      <section>
-        <h3 className="mb-2 text-[11px] font-bold tracking-[0.12em] text-ink-3 uppercase">
-          AI agents
-        </h3>
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-          {AGENTS.map((a) => {
-            const Icon = a.icon;
-            return (
-              <button
-                key={a.name}
-                onClick={() => onAsk(a.prompt)}
-                className="card card-hover p-3 text-left"
-              >
-                <span className={cn("flex size-9 items-center justify-center rounded-xl", a.cls)}>
-                  <Icon className="size-4" />
-                </span>
-                <p className="mt-2 text-[12.5px] font-bold">{a.name}</p>
-                <p className="text-[11px] text-ink-3">{a.desc}</p>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+      {/* Agents are not repeated here — they live in the rail, where they stay
+          reachable after a conversation has started. */}
 
       <section className="card p-3.5">
         <h3 className="text-[13px] font-bold">What Unik AI knows about you</h3>
@@ -729,11 +904,3 @@ function Launchpad({ knows, onAsk }: { knows: string[]; onAsk: (p: string) => vo
   );
 }
 
-/** Split a reply into bullets when it reads as a list; otherwise leave it prose. */
-function toBullets(text: string): string[] {
-  const lines = text
-    .split(/\n+/)
-    .map((l) => l.replace(/^[-*•]\s*/, "").trim())
-    .filter(Boolean);
-  return lines.length > 1 ? lines.slice(0, 12) : [];
-}

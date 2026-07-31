@@ -95,6 +95,19 @@ import {
   type LiveConv,
 } from "@/lib/chat";
 import { Touchable } from "@/components/ui/press";
+import { TypingDots } from "@/components/typing-dots";
+import { AiMarkdown } from "@/components/ai-markdown";
+import {
+  agentKeyOf,
+  isAgentConv,
+  latestAgentThreadId,
+  listAiPersonas,
+  shortTime,
+  MIN_TYPING_MS,
+  type AiPersona,
+} from "@/lib/agent-chat";
+import { askUnikAi } from "@/lib/ai";
+import { loadAiThread } from "@/lib/ai-history";
 import { key, peek, put, update } from "@/lib/query-cache";
 import {
   loadAnchor,
@@ -221,7 +234,17 @@ export default function Chat() {
    * and load() replaces it — the conversation opens on content instead of a
    * spinner, and the realtime path is untouched.
   */
-  const CHAT_KEY = id && id !== "welcome" && myId ? key("chat", String(id), myId) : null;
+  /**
+   * Synthetic threads: the welcome shell, and the named agents.
+   *
+   * Neither has a row in `conversations`, so everything below that talks to the
+   * messaging tables — the cache key, drafts, the realtime channel, read
+   * receipts — has to sit behind this. An agent conversation lives in
+   * `ai_threads` instead (see lib/agent-chat).
+   */
+  const isAgent = isAgentConv(id);
+  const serverThread = !!id && id !== "welcome" && !isAgent;
+  const CHAT_KEY = serverThread && myId ? key("chat", String(id), myId) : null;
   const INBOX_KEY = myId ? key("conversations", myId) : null;
   const cachedThread = CHAT_KEY
     ? peek<{ messages: ChatMsg[]; peer: ChatPeer | null }>(CHAT_KEY)
@@ -236,7 +259,7 @@ export default function Chat() {
    * that round trip silently threw away whatever was being typed.
    */
   const [text, setText] = useState(() =>
-    id && id !== "welcome" ? loadDraft(String(id)) : "",
+    serverThread ? loadDraft(String(id)) : "",
   );
   // Only a genuine cold open shows the spinner. Held in a ref as well as state so
   // load() can consult it without listing it as a dependency — reading
@@ -247,11 +270,17 @@ export default function Chat() {
   // Persist as it changes so the draft survives navigation and a restart.
   // Cheap: the cache batches its disk writes.
   useEffect(() => {
-    if (!id || id === "welcome") return;
+    if (!serverThread) return;
     saveDraft(String(id), text);
   }, [id, text]);
 
   const [sending, setSending] = useState(false);
+  /** The agent behind this thread, when it is one. Names the header. */
+  const [persona, setPersona] = useState<AiPersona | null>(null);
+  /** The ai_threads row this agent conversation is appending to. */
+  const agentThreadRef = useRef<string | null>(null);
+  /** They are composing — drives the dots in the thread and the header. */
+  const [agentTyping, setAgentTyping] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -284,7 +313,7 @@ export default function Chat() {
   const didInitialScroll = useRef(false);
 
   const clearInboxUnread = useCallback(() => {
-    if (!INBOX_KEY || !id || id === "welcome") return;
+    if (!INBOX_KEY || !serverThread) return;
     update<{ convs: LiveConv[] }>(
       INBOX_KEY,
       (current) => ({
@@ -304,7 +333,7 @@ export default function Chat() {
     : 0;
 
   const load = useCallback(async () => {
-    if (!id || id === "welcome" || !myId) {
+    if (!serverThread || !myId) {
       setLoading(false);
       return;
     }
@@ -349,7 +378,7 @@ export default function Chat() {
    * unmount so leaving the thread restores normal banners.
    */
   useEffect(() => {
-    if (!id || id === "welcome") return;
+    if (!serverThread) return;
     setActiveConversation(String(id));
     return () => {
       setActiveConversation(null);
@@ -365,9 +394,68 @@ export default function Chat() {
     void load();
   }, [load]);
 
+  /**
+   * Open an agent thread.
+   *
+   * History comes from `ai_threads` — the same rows the Unik AI screen writes —
+   * so this is one continuous conversation with the agent rather than a second
+   * one that forgets the first. The greeting stands in when there is no history
+   * yet, so the chat is never a blank screen with a stranger's name on it.
+   */
+  useEffect(() => {
+    if (!isAgent) return;
+    let alive = true;
+    const agentKey = agentKeyOf(id);
+    if (!agentKey) return;
+    setLoading(true);
+    void (async () => {
+      const personas = await listAiPersonas();
+      const p = personas.find((x) => x.key === agentKey) ?? null;
+      if (!alive) return;
+      if (p) {
+        setPersona(p);
+        setPeer({ id: "", name: p.name, company: p.tagline, verified: true });
+      }
+      const threadId = await latestAgentThreadId(agentKey);
+      if (!alive) return;
+      agentThreadRef.current = threadId;
+      const rows = threadId ? await loadAiThread(threadId) : [];
+      if (!alive) return;
+      const history: ChatMsg[] = rows.map((r) => ({
+        id: r.id,
+        from: r.role === "user" ? ("me" as const) : ("them" as const),
+        kind: "text" as const,
+        text: r.content,
+        time: r.createdAt ? shortTime(r.createdAt) : "",
+        createdAt: r.createdAt,
+        status: r.role === "user" ? ("read" as const) : undefined,
+        /* Personas answer in Markdown — bold lines, numbered steps. Plain, it
+           arrives full of asterisks and hashes. */
+        markdown: r.role !== "user",
+      }));
+      if (!history.length && p?.greeting) {
+        history.push({
+          id: `${id}_greeting`,
+          from: "them",
+          kind: "text",
+          text: p.greeting,
+          time: "",
+          markdown: true,
+        });
+      }
+      setItems(history);
+      setLoading(false);
+      loadedAt.current = Date.now();
+      requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: false }));
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [id, isAgent]);
+
   useEffect(() => {
     const client = supabase;
-    if (!client || !id || id === "welcome" || !myId) return;
+    if (!client || !serverThread || !myId) return;
 
     const channel = client
       .channel(`chat-${id}-${Date.now()}`)
@@ -495,6 +583,11 @@ export default function Chat() {
       listRef.current?.scrollToEnd({ animated: true }),
     );
 
+    if (isAgent) {
+      await sendToAgent(draft, optimistic.id);
+      return;
+    }
+
     const res = await sendTextMessage(id, draft || "Voice message", {
       audioUrl: audio?.url,
       durationSec: audio?.durationSec,
@@ -515,6 +608,65 @@ export default function Chat() {
       );
       return applyReadReceipts([...without, res.message!], peerLastRead);
     });
+  }
+
+  /**
+   * Ask the agent and let them reply.
+   *
+   * The typing indicator is the point of this path: the answer is fetched whole
+   * rather than streamed, and the dots run for as long as it takes, so the
+   * exchange has the rhythm of a person composing a reply instead of a console
+   * printing one.
+   */
+  async function sendToAgent(draft: string, optimisticId: string) {
+    const agentKey = agentKeyOf(id);
+    if (!agentKey) {
+      setSending(false);
+      return;
+    }
+    const startedAt = Date.now();
+    setItems((prev) =>
+      prev.map((m) => (m.id === optimisticId ? { ...m, status: "read" as const } : m)),
+    );
+    setAgentTyping(true);
+    requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
+
+    const res = await askUnikAi({
+      prompt: draft,
+      userId: myId,
+      threadId: agentThreadRef.current,
+      agent: agentKey,
+    });
+
+    /* Never blink: if the reply beat the indicator, hold the dots long enough
+       to be seen. A floor, not an added wait on a slow answer. */
+    const elapsed = Date.now() - startedAt;
+    if (elapsed < MIN_TYPING_MS) {
+      await new Promise((r) => setTimeout(r, MIN_TYPING_MS - elapsed));
+    }
+
+    if (res.threadId) agentThreadRef.current = res.threadId;
+    setAgentTyping(false);
+    setSending(false);
+
+    const reply = res.message?.text?.trim();
+    if (!reply) {
+      toastError("Could not reach the agent", res.error);
+      return;
+    }
+    setItems((prev) => [
+      ...prev,
+      {
+        id: `agent_${Date.now()}`,
+        from: "them",
+        kind: "text",
+        text: reply,
+        time: "now",
+        createdAt: new Date().toISOString(),
+        markdown: true,
+      },
+    ]);
+    requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
   }
 
   /** Soft-delete for everyone — WhatsApp / Hangouts tombstone. */
@@ -735,9 +887,11 @@ export default function Chat() {
           style={s.identity}
           scaleTo={1}
           dimTo={0.6}
-          accessibilityLabel={`Open ${peer?.name ?? "profile"}`}
+          accessibilityLabel={
+            isAgent ? (peer?.name ?? "Agent") : `Open ${peer?.name ?? "profile"}`
+          }
           onPress={() => {
-            if (!peer?.id) return;
+            if (isAgent || !peer?.id) return;
             router.push(
               profilePath({
                 id: peer.id,
@@ -747,7 +901,14 @@ export default function Chat() {
             );
           }}
         >
-          <Avatar name={title} uri={peer?.avatarUrl} size={40} />
+          <View>
+            <Avatar name={title} uri={peer?.avatarUrl} size={40} />
+            {isAgent ? (
+              <View style={s.headerAgentMarker}>
+                <Ionicons name="sparkles" size={9} color="#FFFFFF" />
+              </View>
+            ) : null}
+          </View>
           <View style={s.identityMeta}>
             <View style={s.nameRow}>
               <Text style={s.headerName} numberOfLines={1}>
@@ -757,31 +918,44 @@ export default function Chat() {
                 <CheckCircle size={14} color={colors.blue as string} weight="Filled" />
               ) : null}
             </View>
-            <Text style={s.headerSub} numberOfLines={1}>
-              {[peer?.role, peer?.company].filter(Boolean).join(" · ") ||
-                "Unikbiz chat"}
-            </Text>
+            {/* Mid-reply the status line says so and nothing else — the same
+                swap every messenger makes. */}
+            {agentTyping ? (
+              <View style={s.headerTyping}>
+                <TypingDots color={colors.blue as string} size={5} />
+                <Text style={s.headerTypingText}>typing…</Text>
+              </View>
+            ) : (
+              <Text style={s.headerSub} numberOfLines={1}>
+                {[peer?.role, peer?.company].filter(Boolean).join(" · ") ||
+                  "Unikbiz chat"}
+              </Text>
+            )}
           </View>
         </Touchable>
 
-        <Touchable
-          style={s.headerBtn}
-          hitSlop={12}
-          scaleTo={0.85}
-          accessibilityLabel="View profile"
-          onPress={() => {
-            if (!peer?.id) return;
-            router.push(
-              profilePath({
-                id: peer.id,
-                handle: undefined,
-                selfId: myId,
-              }) as never,
-            );
-          }}
-        >
-          <InfoCircle size={22} color={colors.muted as string} weight="Outline" />
-        </Touchable>
+        {isAgent ? (
+          <View style={s.headerBtn} />
+        ) : (
+          <Touchable
+            style={s.headerBtn}
+            hitSlop={12}
+            scaleTo={0.85}
+            accessibilityLabel="View profile"
+            onPress={() => {
+              if (!peer?.id) return;
+              router.push(
+                profilePath({
+                  id: peer.id,
+                  handle: undefined,
+                  selfId: myId,
+                }) as never,
+              );
+            }}
+          >
+            <InfoCircle size={22} color={colors.muted as string} weight="Outline" />
+          </Touchable>
+        )}
       </View>
       )}
       </GlassSurface>
@@ -843,6 +1017,18 @@ export default function Chat() {
             }
             if (atBottomRef.current) listRef.current?.scrollToEnd({ animated: false });
           }}
+          /* The dots sit where the reply will appear, shaped as an incoming
+             bubble, so the message grows out of the indicator rather than
+             turning up somewhere else on screen. */
+          ListFooterComponent={
+            agentTyping ? (
+              <Animated.View entering={FadeInUp.duration(160)} style={s.typingRow}>
+                <View style={s.typingBubble}>
+                  <TypingDots color={colors.muted as string} />
+                </View>
+              </Animated.View>
+            ) : null
+          }
           ListEmptyComponent={
             <View style={s.emptyThread}>
               <View style={s.emptyOrb}>
@@ -1775,7 +1961,7 @@ function Bubble({
   const { width } = useWindowDimensions();
   // Numeric cap (not a %) — a percentage maxWidth inside the animated wrapper
   // collapses the bubble to one word per line on some devices.
-  const bubbleMax = Math.round(width * 0.78);
+  const bubbleMax = Math.round(width * (m.markdown ? 0.9 : 0.78));
   const mine = m.from === "me";
   const pressed = useSharedValue(1);
   const swipeRef = useRef<Swipeable | null>(null);
@@ -2066,6 +2252,10 @@ function Bubble({
             durationSec={m.durationSec}
             mine={mine}
           />
+        ) : m.markdown ? (
+          /* Agent replies arrive as Markdown — bold contrast lines, numbered
+             steps. Rendered plain they land full of asterisks and hashes. */
+          <AiMarkdown text={m.text || ""} />
         ) : (
           <Text
             selectable
@@ -2313,6 +2503,45 @@ const useStyles = createThemedStyles((c) => ({
   /** Soft fill only — no hairline border chrome */
   bubbleThem: {
     backgroundColor: c.card2,
+  },
+  /* Same surface and corner as an incoming bubble, so the reply that follows
+     takes exactly this place. */
+  headerAgentMarker: {
+    position: "absolute" as const,
+    left: -2,
+    top: -2,
+    width: 17,
+    height: 17,
+    borderRadius: 9,
+    backgroundColor: c.ai,
+    borderWidth: 2,
+    borderColor: c.card,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  headerTyping: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 6,
+  },
+  headerTypingText: {
+    fontSize: 12,
+    fontWeight: "700" as const,
+    color: c.blue,
+  },
+  typingRow: {
+    flexDirection: "row" as const,
+    marginTop: 6,
+  },
+  typingBubble: {
+    backgroundColor: c.card2,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    borderBottomRightRadius: 20,
+    borderBottomLeftRadius: 6,
+    borderCurve: "continuous" as const,
   },
   bubbleMine: {
     backgroundColor: c.blue,

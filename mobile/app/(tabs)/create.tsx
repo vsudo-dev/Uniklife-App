@@ -37,6 +37,8 @@ import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { GlassSurface } from "@/components/glass-surface";
+import { CompleteProfileSheet } from "@/components/complete-profile-sheet";
+import { EMPTY_GATE, fetchPostGate, isGateError, type PostGate } from "@/lib/post-gate";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
 import { canEditBusiness, listMyBusinesses } from "@/lib/business-profiles";
@@ -223,6 +225,10 @@ export default function Create() {
   const [saving, setSaving] = useState(false);
   // Publish progress (0..1) — drives the reference-style "Post Uploading" bar.
   const [progress, setProgress] = useState(0);
+  /* Posting gate — the database enforces it (migration 0119); this is what
+     turns a rejection into a sheet naming the missing fields. */
+  const [gate, setGate] = useState<PostGate>(EMPTY_GATE);
+  const [gateOpen, setGateOpen] = useState(false);
   const [showGif, setShowGif] = useState(false);
   const [showVis, setShowVis] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
@@ -613,6 +619,16 @@ export default function Create() {
   async function publish() {
     if (!canPublish) return;
     haptic("medium"); // immediate tactile response to the tap
+
+    /* Ask before spending their effort: checking here means someone with an
+       unfinished profile learns before they write, not after they hit Post. */
+    const current = await fetchPostGate();
+    setGate(current);
+    if (current.checked && !current.complete) {
+      haptic("warning");
+      setGateOpen(true);
+      return;
+    }
     const client = supabase;
     if (!client) {
       setPublishError("You're offline right now — we couldn't reach the network. Check your connection and tap Retry.");
@@ -813,8 +829,18 @@ export default function Create() {
       router.replace("/(tabs)/home");
     } catch (error) {
       haptic("error");
-      // Never blame the user: explain gently, keep their draft, offer Retry.
       const reason = error instanceof Error ? error.message : "";
+      // A blocked post is not a failure to retry — it is a form to finish. The
+      // draft is kept either way.
+      if (isGateError(reason)) {
+        const latest = await fetchPostGate();
+        setGate(latest);
+        setGateOpen(true);
+        setSaving(false);
+        setProgress(0);
+        return;
+      }
+      // Never blame the user: explain gently, keep their draft, offer Retry.
       setPublishError(
         reason
           ? `We couldn't post this just now — ${reason.replace(/\.$/, "")}. Your draft is safe. Tap Retry to try again.`
@@ -1250,28 +1276,37 @@ export default function Create() {
                 contentContainerStyle={styles.typeChips}
                 style={styles.typeChipsScroll}
               >
-                {QUICK_TYPES.map((id) => {
+                {QUICK_TYPES.map((id, i) => {
                   const t = typeMeta(id);
                   const on = kind === id;
+                  const prevOn = i > 0 && kind === QUICK_TYPES[i - 1];
                   return (
+                    <View key={id} style={styles.typeSlot}>
+                      {/* Hairline between neighbours, dropped either side of the
+                          selected tab so its wash reads as one unbroken shape —
+                          same segmented treatment as the web composer. */}
+                      {i > 0 && !on && !prevOn ? (
+                        <View style={styles.typeDivider} />
+                      ) : (
+                        i > 0 && <View style={styles.typeDividerGhost} />
+                      )}
                     <Touchable
-                      key={id}
                       onPress={() => selectKind(id)}
                       haptics={on ? null : "selection"}
                       selected={on}
                       scaleTo={0.94}
                       accessibilityLabel={t.label}
+                      /* Selected carries a soft wash of its own accent — no
+                         outline. A border here fought the hairline dividers and
+                         made the row read as separate pills again. */
                       style={[
                         styles.typeChip,
-                        on && {
-                          backgroundColor: isDark ? `${t.accent}22` : t.soft,
-                          borderColor: t.accent,
-                        },
+                        on && { backgroundColor: isDark ? `${t.accent}22` : t.soft },
                       ]}
                     >
                       <Ionicons
                         name={t.icon}
-                        size={13}
+                        size={15}
                         color={on ? t.accent : colors.muted}
                       />
                       <Text
@@ -1280,6 +1315,7 @@ export default function Create() {
                         {t.label}
                       </Text>
                     </Touchable>
+                    </View>
                   );
                 })}
               </ScrollView>
@@ -1682,6 +1718,14 @@ export default function Create() {
           }}
         />
       ) : null}
+
+      {/* Shown when the profile is not complete enough to post — the fields it
+          lists are the ones the database actually enforces. */}
+      <CompleteProfileSheet
+        visible={gateOpen}
+        gate={gate}
+        onClose={() => setGateOpen(false)}
+      />
     </Animated.View>
   );
 }
@@ -1972,19 +2016,32 @@ const useStyles = createThemedStyles((c) => ({
     paddingVertical: 2,
     paddingRight: 8,
   },
+  typeSlot: { flexDirection: "row" as const, alignItems: "center" as const },
+  typeDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 16,
+    backgroundColor: c.border,
+    marginHorizontal: 2,
+  },
+  /* Keeps the row's rhythm where a divider is suppressed next to the selected
+     tab, so chips do not shift as the selection moves. */
+  typeDividerGhost: {
+    width: StyleSheet.hairlineWidth,
+    height: 16,
+    backgroundColor: "transparent",
+    marginHorizontal: 2,
+  },
   typeChip: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 5,
+    gap: 6,
     paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-    backgroundColor: c.card2,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: "transparent",
   },
   typeChipText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: "700" as const,
     color: c.muted,
     letterSpacing: -0.15,

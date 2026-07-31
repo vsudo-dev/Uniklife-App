@@ -28,6 +28,7 @@ import {
 import { langName, nativeLangName, type LocaleId, type NativeLangId } from "./i18n";
 import { parseJourney, type JourneyKey } from "./uniklife";
 import { haptic } from "./haptics";
+import { EMPTY_GATE, fetchPostGate, isGateError, type PostGate } from "./post-gate";
 import {
   defaultMobileConfig,
   mergeMobileConfig,
@@ -40,6 +41,17 @@ import {
   type FeedPromoConfig,
 } from "./feed-promo";
 import { supabase } from "./supabase/client";
+import {
+  agentConvId,
+  askAgent,
+  isAgentConv,
+  latestAgentThreadId,
+  listAiPersonas,
+  previewOf,
+  MIN_TYPING_MS,
+  type AiPersona,
+} from "./agent-chat";
+import { loadAiThread } from "./ai-history";
 import { slugify } from "./entities";
 import { parseBusinessHours, type BusinessHours } from "./business-hours";
 import {
@@ -361,6 +373,16 @@ export type ConvState = {
   businessName?: string | null;
   /** True when I am on the business side of this thread — I manage it. */
   iAmBusiness?: boolean;
+  /**
+   * Held at the top of the rail regardless of recency.
+   *
+   * Used by the named agents (see @/lib/agent-chat): a mentor you can reach in
+   * one tap is only useful if it is always in the same place, and recency would
+   * bury it the moment two people message you.
+   */
+  pinned?: boolean;
+  /** The other side is composing right now — drives the typing indicator. */
+  typing?: boolean;
 };
 
 /** Facebook Messenger–style floating chat window. */
@@ -416,6 +438,10 @@ export type AppState = {
    * audience picker and a GIF button that had nothing to do with listing a product.
    */
   createSheet: { kind: null | "requirement" | "product" | "community" | "event"; communityId?: string };
+  /** Posting gate — whether the business profile is complete enough to post. */
+  postGate: PostGate;
+  /** The 'complete your business profile' dialog. */
+  profileGateOpen: boolean;
   paletteOpen: boolean;
   createMenu: boolean;
   /** Fullscreen media lightbox. `postId` attaches feed post sidebar (FB/LinkedIn style). */
@@ -525,6 +551,8 @@ function buildInitial(): AppState {
     notifications: [],
     composer: { open: false, type: "update" },
     createSheet: { kind: null },
+    postGate: EMPTY_GATE,
+    profileGateOpen: false,
     paletteOpen: false,
     createMenu: false,
     viewer: { open: false, items: [], index: 0, postId: null, post: null },
@@ -647,6 +675,8 @@ export function clearSessionIdentity() {
     // Close private UI surfaces
     composer: { open: false, type: "update" },
     createSheet: { kind: null },
+    postGate: EMPTY_GATE,
+    profileGateOpen: false,
     paletteOpen: false,
     createMenu: false,
     viewer: { open: false, items: [], index: 0, postId: null, post: null },
@@ -1423,6 +1453,13 @@ export function openCreateSheet(
   kind: "requirement" | "product" | "community" | "event",
   opts?: { communityId?: string },
 ) {
+  /* Requirements and products are published as a business too. Creating a
+     community is how somebody with nothing yet gets started, so it is not
+     gated — locking that would leave a new member with no way forward. */
+  if (kind !== "community" && !canPostNow()) {
+    openProfileGate();
+    return;
+  }
   haptic("selection");
   set(
     (s) => ({
@@ -1454,6 +1491,19 @@ export function openComposer(
   type: CreateType = "update",
   opts?: { communityId?: string },
 ) {
+  /*
+    One gate, checked at the door.
+
+    Every way into the composer — sidebar Create, the topbar, the feed box, a
+    rail CTA, a community page — comes through here, so the check belongs here
+    rather than repeated at each button. The database enforces the rule either
+    way (migration 0119); this is what turns a rejected insert into a dialog
+    that says which field is missing and links to it.
+  */
+  if (!canPostNow()) {
+    openProfileGate();
+    return;
+  }
   if (SHEET_TYPES.has(type)) {
     openCreateSheet(type as "requirement" | "product" | "community" | "event", opts);
     return;
@@ -1474,6 +1524,34 @@ export function closeComposer() {
 }
 
 /* App Shell — command palette (⌘K) and the create quick-menu. */
+/**
+ * May this member post right now?
+ *
+ * Optimistic until the check has run: a member should never be stopped because
+ * a background call has not returned yet. The database is the real gate, so
+ * the cost of guessing wrong here is a dialog a moment later, not a bad post.
+ */
+export function canPostNow(): boolean {
+  const g = state.postGate;
+  return !g.checked || g.complete;
+}
+
+export function openProfileGate() {
+  haptic("warning");
+  set((s) => ({ ...s, profileGateOpen: true }), false);
+}
+
+export function closeProfileGate() {
+  set((s) => ({ ...s, profileGateOpen: false }), false);
+}
+
+/** Re-read the gate — after saving the business, or on sign-in. */
+export async function refreshPostGate(): Promise<PostGate> {
+  const gate = await fetchPostGate();
+  set((s) => ({ ...s, postGate: gate }), false);
+  return gate;
+}
+
 export function openPalette() {
   set((s) => ({ ...s, paletteOpen: true }), false);
 }
@@ -2229,6 +2307,20 @@ async function persistPostToSupabase(
       .single();
 
     if (error || !row?.id) {
+      /*
+        The gate again, this time on the way back.
+
+        The client checks before opening the composer, but the database is what
+        actually decides — a tab left open since before the profile lapsed, or
+        a post written on a stale build, lands here. Rolling the optimistic
+        post back and opening the dialog turns "new row violates…" into the
+        list of fields to fill in.
+      */
+      if (isGateError(error?.message)) {
+        set((s) => ({ ...s, posts: s.posts.filter((p) => p.id !== localPost.id) }));
+        void refreshPostGate().then(() => openProfileGate());
+        return;
+      }
       if (localPost.kind === "requirement") {
         toast(error?.message || "Requirement saved partially — try again", "danger");
       }
@@ -4180,6 +4272,14 @@ export function selectConversation(id: string) {
     activeConvId: id,
     conv: { ...s.conv, [id]: { ...s.conv[id], unread: 0 } },
   }));
+
+  /* Agent threads live in ai_threads, not conversations — different store,
+     same screen. Everything below this point talks to the messaging tables. */
+  if (isAgentConv(id)) {
+    void loadAgentConversation(id);
+    return;
+  }
+
   // Load history + mark read + peer read receipts
   void import("./chat").then(async ({
     loadMessages,
@@ -4388,6 +4488,13 @@ export function sendMessage(
       replyStats: { ...s.replyStats, replied, pending },
     };
   });
+
+  // An agent answers here rather than a member — the reply comes back from the
+  // gateway, with the typing indicator running while it does.
+  if (isAgentConv(id)) {
+    void sendToAgent(id, t, tempId);
+    return;
+  }
 
   // Chat shell not yet linked to a real Supabase conversation — keep "sending"
   // and flush when startChatWith / ensureDm finishes (never fake success).
@@ -4807,6 +4914,252 @@ async function refreshConversationListOnly() {
   });
 }
 
+/* ── Named agents as pinned conversations ────────────────────────────────────
+   Venu Kalyan and anyone added after him appear at the top of the rail as an
+   ordinary thread. The rows are synthetic (id `agent:<key>`) — see
+   @/lib/agent-chat for why they are not rows in `conversations` — but from
+   here down they move through the same conv / convPerson / threads maps as
+   every real chat, so the list, the header, the composer and the bubbles all
+   work without knowing an agent exists. */
+
+/** Which `ai_threads` row each agent conversation is currently appending to. */
+const agentThreadId: Record<string, string | null> = {};
+/** Personas by conversation id, so the header and bubbles can name them. */
+export const agentPersona: Record<string, AiPersona> = {};
+
+let agentChatsReady: Promise<void> | null = null;
+
+/**
+ * Register the agent rows and give each one its last line.
+ *
+ * Runs once per session alongside the conversation hydrate. Only the preview
+ * is fetched here — the full history waits until the thread is opened, exactly
+ * like a real conversation.
+ */
+export function ensureAgentChats(): Promise<void> {
+  if (agentChatsReady) return agentChatsReady;
+  agentChatsReady = (async () => {
+    const personas = await listAiPersonas();
+    if (!personas.length) return;
+
+    const ids: string[] = [];
+    for (const p of personas) {
+      const id = agentConvId(p.key);
+      ids.push(id);
+      agentPersona[id] = p;
+      convPerson[id] = {
+        name: p.name,
+        role: p.tagline,
+        company: p.tagline,
+        city: "",
+        verified: true,
+      };
+    }
+
+    set((s) => {
+      const conv = { ...s.conv };
+      for (const p of personas) {
+        const id = agentConvId(p.key);
+        /* Re-registering must not wipe a row that already carries a real last
+           line — the greeting is only a stand-in until the first exchange. */
+        const prev = conv[id];
+        conv[id] = prev
+          ? { ...prev, online: true, pinned: true }
+          : {
+              unread: 0,
+              last: previewOf(p.greeting) || "Tap to start",
+              time: "",
+              /* Always reachable — there is no "last seen" to be honest about. */
+              online: true,
+              pinned: true,
+            };
+      }
+      return {
+        ...s,
+        conv,
+        convOrder: [...ids, ...s.convOrder.filter((x) => !ids.includes(x))],
+      };
+    });
+
+    /* Refine each row's preview from the conversation already under way, so
+       the rail shows where you left off rather than the greeting forever. */
+    await Promise.all(
+      personas.map(async (p) => {
+        const id = agentConvId(p.key);
+        const threadId = await latestAgentThreadId(p.key);
+        agentThreadId[id] = threadId;
+        if (!threadId) return;
+        const rows = await loadAiThread(threadId);
+        const last = rows.at(-1);
+        if (!last) return;
+        set((s) => ({
+          ...s,
+          conv: {
+            ...s.conv,
+            [id]: {
+              ...s.conv[id],
+              last:
+                (last.role === "user" ? "You: " : "") + previewOf(last.content),
+              time: last.createdAt ? shortTime(last.createdAt) : "",
+            },
+          },
+        }));
+      }),
+    );
+  })();
+  return agentChatsReady;
+}
+
+/** "14:05" for today, "12 Jul" before that — the rail's own clock format. */
+function shortTime(iso: string): string {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return "";
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  return sameDay
+    ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : d.toLocaleDateString([], { day: "numeric", month: "short" });
+}
+
+/**
+ * Open an agent thread: pull its history from `ai_threads` into the normal
+ * message map. The greeting stands in as the opening message when there is no
+ * history yet, so the chat is never a blank screen with a stranger's name on
+ * it.
+ */
+async function loadAgentConversation(id: string) {
+  await ensureAgentChats();
+  const persona = agentPersona[id];
+  if (!persona) return;
+
+  let threadId = agentThreadId[id];
+  if (threadId === undefined) {
+    threadId = await latestAgentThreadId(persona.key);
+    agentThreadId[id] = threadId;
+  }
+
+  const history: ChatMessage[] = [];
+  if (threadId) {
+    const rows = await loadAiThread(threadId);
+    for (const r of rows) {
+      history.push({
+        id: r.id,
+        from: r.role === "user" ? "me" : "them",
+        kind: "text",
+        text: r.content,
+        time: r.createdAt ? shortTime(r.createdAt) : "",
+        createdAt: r.createdAt,
+        status: r.role === "user" ? "read" : undefined,
+        /* Personas answer in Markdown — bold lines, numbered steps. Rendered
+           as plain text it arrives full of asterisks and hashes. */
+        markdown: r.role !== "user",
+      });
+    }
+  }
+
+  if (!history.length && persona.greeting) {
+    history.push({
+      id: `${id}_greeting`,
+      from: "them",
+      kind: "text",
+      text: persona.greeting,
+      time: "",
+      markdown: true,
+    });
+  }
+
+  set((s) => {
+    /* Anything still in flight stays — a question asked a second ago must not
+       vanish because the history finished loading after it. */
+    const pending = (s.threads[id] || []).filter(
+      (m) => m.status === "sending" || m.status === "failed",
+    );
+    return { ...s, threads: { ...s.threads, [id]: [...history, ...pending] } };
+  });
+}
+
+/**
+ * Send to an agent and let them reply.
+ *
+ * The typing indicator is the whole point of this path: the answer is fetched
+ * whole rather than streamed, and the dots run for as long as it takes, so the
+ * exchange has the rhythm of a person composing a reply instead of a console
+ * printing one.
+ */
+async function sendToAgent(id: string, text: string, tempId: string) {
+  const persona = agentPersona[id];
+  if (!persona) return;
+
+  const startedAt = Date.now();
+  set((s) => ({
+    ...s,
+    threads: {
+      ...s.threads,
+      [id]: (s.threads[id] || []).map((m) =>
+        m.id === tempId ? { ...m, status: "read" as const } : m,
+      ),
+    },
+    conv: { ...s.conv, [id]: { ...s.conv[id], typing: true } },
+  }));
+
+  let threadId = agentThreadId[id];
+  if (threadId === undefined) {
+    threadId = await latestAgentThreadId(persona.key);
+  }
+
+  const res = await askAgent({
+    personaKey: persona.key,
+    threadId: threadId ?? null,
+    prompt: text,
+  });
+
+  /* Never blink: if the reply beat the indicator, hold the dots long enough to
+     be seen. This is a floor, not an added wait on a slow answer. */
+  const elapsed = Date.now() - startedAt;
+  if (elapsed < MIN_TYPING_MS) {
+    await new Promise((r) => setTimeout(r, MIN_TYPING_MS - elapsed));
+  }
+
+  agentThreadId[id] = res.threadId ?? threadId ?? null;
+
+  if (!res.text) {
+    set((s) => ({
+      ...s,
+      conv: { ...s.conv, [id]: { ...s.conv[id], typing: false } },
+    }));
+    toast(res.error || "Could not reach the agent — try again", "danger");
+    return;
+  }
+
+  const reply: ChatMessage = {
+    id: `${id}_${Date.now()}`,
+    from: "them",
+    kind: "text",
+    text: res.text,
+    time: clockTime(),
+    createdAt: new Date().toISOString(),
+    markdown: true,
+  };
+
+  set((s) => ({
+    ...s,
+    threads: { ...s.threads, [id]: [...(s.threads[id] || []), reply] },
+    conv: {
+      ...s.conv,
+      [id]: {
+        ...s.conv[id],
+        typing: false,
+        last: previewOf(res.text),
+        time: "now",
+        unread: s.activeConvId === id ? 0 : (s.conv[id]?.unread || 0) + 1,
+      },
+    },
+  }));
+}
+
 /** Single messaging realtime bus — avoid stacking subscribe() on msgs-all. */
 let messagingLiveTeardown: (() => void) | null = null;
 let messagingHydrateInFlight: Promise<() => void> | null = null;
@@ -4828,6 +5181,9 @@ export async function hydrateMessaging(): Promise<() => void> {
   // Drop any leftover Realtime channels from prior sessions / HMR
   chat.resetMessageSubscriptions();
   await refreshConversationListOnly();
+  /* After the real list, so the agent rows are not overwritten by the refresh
+     that follows them. They do not block it — the rail renders either way. */
+  void ensureAgentChats();
 
   // Global realtime: every new message for conversations I'm in
   const unsubMsg = chat.subscribeToMessages((row) => {

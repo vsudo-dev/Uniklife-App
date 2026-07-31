@@ -55,7 +55,6 @@ export type BusinessInsights = {
   /** AI analysis bullets. Empty when the gateway returned nothing usable. */
   analysis: string[];
   /** e.g. "OpenAI · gpt-4o" or "Offline assistant" — surfaced so the user knows. */
-  providerLabel?: string;
   aiOffline: boolean;
 };
 
@@ -253,7 +252,6 @@ export async function loadBusinessInsights(
     productCount,
     teamCount,
     analysis,
-    providerLabel: res.providerLabel,
     aiOffline: !!res.offline,
   };
 }

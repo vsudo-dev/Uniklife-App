@@ -14,6 +14,7 @@ import {
   toast,
   useStore,
 } from "@/lib/store";
+import { isAgentConv } from "@/lib/agent-chat";
 import { cn } from "@/lib/utils";
 
 /**
@@ -38,6 +39,10 @@ export function MessagesScreen() {
   const activePerson = activeId ? convPerson[activeId] : null;
   const messages = activeId ? (threads[activeId] ?? []) : [];
   const activeMeta = activeId ? conv[activeId] : null;
+  /* The profile rail describes a member — trust score, mutuals, shared files.
+     An agent has none of that, so the column stays closed for those threads
+     rather than rendering a panel full of blanks. */
+  const activeIsAgent = isAgentConv(activeId);
 
   // Conversations we've already kicked off a history load for, so the hydration
   // effect below never double-fetches a chat the user opened via a click.
@@ -173,7 +178,7 @@ export function MessagesScreen() {
       </div>
 
       {/* ── Column 3: profile rail (xl only) — sibling column, never overlays header */}
-      {activePerson && profileRailOpen && (
+      {activePerson && profileRailOpen && !activeIsAgent && (
         <div className="hidden h-full min-h-0 shrink-0 xl:flex">
           <ChatProfilePanel
             person={activePerson}
@@ -186,7 +191,7 @@ export function MessagesScreen() {
       )}
 
       {/* ── Profile drawer (< xl) — full-height sheet, not header overlay ── */}
-      {activePerson && profileDrawerOpen && (
+      {activePerson && profileDrawerOpen && !activeIsAgent && (
         <ChatProfilePanel
           person={activePerson}
           online={!!activeMeta?.online}

@@ -24,6 +24,8 @@ export type AiThread = {
   id: string;
   title: string;
   createdAt: string;
+  /** Persona key this chat is with, or null for the house assistant. */
+  agent: string | null;
 };
 
 export type AiHistoryMessage = {
@@ -32,6 +34,53 @@ export type AiHistoryMessage = {
   content: string;
   createdAt: string;
 };
+
+/** A real Unikbiz listing the answer drew on, with the page it lives on. */
+export type AiRef = {
+  type: "business" | "product" | "rfq" | "event" | "course" | "community";
+  title: string;
+  subtitle?: string;
+  href: string;
+};
+
+/**
+ * A named agent with its own voice — Venu Kalyan and anyone added after.
+ *
+ * Deliberately does NOT carry the system prompt: that lives in `ai_personas`
+ * behind the service role and is read by the gateway per request. A prompt the
+ * browser can read is a prompt the browser can rewrite, and the whole point of
+ * a persona is that its rules are not the caller's to change.
+ */
+export type AiPersona = {
+  key: string;
+  name: string;
+  tagline: string;
+  icon: string;
+  accent: string;
+  greeting: string;
+};
+
+let personaCache: AiPersona[] | null = null;
+
+/** The agents members may talk to, in display order. Cached for the tab. */
+export async function listAiPersonas(): Promise<AiPersona[]> {
+  if (personaCache) return personaCache;
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from("ai_personas_public")
+    .select("key, name, tagline, icon, accent, greeting, sort_order")
+    .order("sort_order", { ascending: true });
+  if (error || !data) return [];
+  personaCache = (data as Record<string, unknown>[]).map((r) => ({
+    key: s(r.key),
+    name: s(r.name),
+    tagline: s(r.tagline),
+    icon: s(r.icon),
+    accent: s(r.accent) || "ai",
+    greeting: s(r.greeting),
+  }));
+  return personaCache;
+}
 
 type Row = Record<string, unknown>;
 const s = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -55,7 +104,7 @@ export async function listAiThreads(opts?: { force?: boolean }): Promise<AiThrea
   if (!supabase) return [];
   const { data, error } = await supabase
     .from("ai_threads")
-    .select("id, title, created_at")
+    .select("id, title, created_at, agent")
     .gte("created_at", since())
     .order("created_at", { ascending: false })
     .limit(100);
@@ -64,6 +113,7 @@ export async function listAiThreads(opts?: { force?: boolean }): Promise<AiThrea
     id: s(r.id),
     title: s(r.title) || "New chat",
     createdAt: s(r.created_at),
+    agent: s(r.agent) || null,
   }));
   return threadCache;
 }
@@ -120,6 +170,120 @@ export async function clearAiHistory(userId: string): Promise<boolean> {
   threadCache = [];
   messageCache.clear();
   return true;
+}
+
+/**
+ * Ask Unik AI and receive the answer as it is written.
+ *
+ * `supabase.functions.invoke` buffers the whole response, which is the one
+ * thing a streamed answer must not do — so this calls the function endpoint
+ * directly and reads the body. The session token is passed explicitly because
+ * the raw fetch does not get the client's auth headers for free.
+ *
+ * `onDelta` fires per token chunk. The promise resolves once the stream closes,
+ * or rejects if the stream never started — the caller then falls back to the
+ * buffered path, so a provider that cannot stream still answers.
+ */
+export async function streamAiAnswer(opts: {
+  prompt: string;
+  threadId: string | null;
+  /** Key of the named agent answering, or null for the house assistant. */
+  agent?: string | null;
+  onDelta: (text: string) => void;
+  signal?: AbortSignal;
+}): Promise<{ text: string; threadId: string | null; refs: AiRef[] }> {
+  if (!supabase) throw new Error("offline");
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key =
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    "";
+  if (!base) throw new Error("no service url");
+
+  const { data: sess } = await supabase.auth.getSession();
+  const token = sess.session?.access_token;
+  if (!token) throw new Error("not signed in");
+
+  const res = await fetch(`${base}/functions/v1/ai-gateway`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      apikey: key,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      prompt: opts.prompt,
+      thread_id: opts.threadId,
+      agent: opts.agent ?? null,
+      stream: true,
+      source: "unik-ai",
+    }),
+    signal: opts.signal,
+  });
+
+  // A non-stream reply here means the gateway fell back (or refused). Surface
+  // the message it sent rather than silently showing nothing.
+  const contentType = res.headers.get("content-type") ?? "";
+  if (!res.ok || !res.body || !contentType.includes("text/event-stream")) {
+    let message = `AI request failed (${res.status})`;
+    try {
+      const body = (await res.json()) as { error?: string; text?: string };
+      if (body?.text) {
+        opts.onDelta(body.text);
+        return { text: body.text, threadId: opts.threadId, refs: [] };
+      }
+      if (body?.error) message = body.error;
+    } catch {
+      /* keep the status message */
+    }
+    throw new Error(message);
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let full = "";
+  let threadId = opts.threadId;
+  let refs: AiRef[] = [];
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line.startsWith("data:")) continue;
+      const payload = line.slice(5).trim();
+      if (!payload) continue;
+      try {
+        const evt = JSON.parse(payload) as {
+          delta?: string;
+          done?: boolean;
+          thread_id?: string | null;
+          refs?: AiRef[];
+          error?: string;
+        };
+        if (evt.delta) {
+          full += evt.delta;
+          opts.onDelta(evt.delta);
+        }
+        if (evt.error && !full) throw new Error(evt.error);
+        if (evt.done) {
+          if (evt.thread_id) threadId = evt.thread_id;
+          if (Array.isArray(evt.refs)) refs = evt.refs;
+          // A new thread means the cached history list is out of date.
+          if (evt.thread_id && evt.thread_id !== opts.threadId) invalidateAiHistory();
+        }
+      } catch (e) {
+        if (!full) throw e;
+      }
+    }
+  }
+
+  if (!full.trim()) throw new Error("empty stream");
+  return { text: full, threadId, refs };
 }
 
 /** "Today" / "Yesterday" / "Previous 7 days" / "Previous 30 days" — ChatGPT's grouping. */

@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { CompleteProfileDialog } from "@/components/business-profiles/complete-profile-dialog";
 
 /* Heavy overlays load after first paint — keeps route clicks snappy.
    `ssr: false` is only allowed inside a Client Component, so these live here
@@ -46,6 +47,9 @@ export function AppOverlays() {
       <CreateSheets />
       <CreateMenu />
       <CommandPalette />
+      {/* Shown when someone tries to post before their business profile is
+          complete — the database blocks it either way (migration 0119). */}
+      <CompleteProfileDialog />
       <MediaViewer />
     </>
   );

@@ -27,7 +27,6 @@ export function TopBar() {
   const msgUnread = useStore((s) =>
     Object.values(s.conv).reduce((n, c) => n + (c.unread || 0), 0),
   );
-  const sidebarCollapsed = useStore((s) => s.sidebarCollapsed);
   const signedIn = !!authUser?.id;
   const { hidden: scrollHidden } = useMobileScrollChrome();
   const [standalone, setStandalone] = useState(false);
@@ -90,33 +89,26 @@ export function TopBar() {
           aria-hidden
         />
 
-        {/* Three sections. The outer two share the leftover width equally
-            (`flex-1 basis-0`), which lands the search on the middle of the bar
-            while keeping everything in flow — the sides can never ride over
-            the field the way absolute centring would on a narrow window. */}
-        <div className="relative flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-4 lg:px-5">
-          <div className="flex min-w-0 flex-1 basis-0 items-center">
-            <FastLink
-              href={signedIn ? "/home" : "/explore"}
-              className="shrink-0 rounded-lg active:opacity-80 lg:hidden"
-              aria-label="Unikbiz home"
-            >
-              <Wordmark />
-            </FastLink>
-          </div>
+        {/*
+          Search starts at the content edge and runs from there.
 
-          {/* From xl up the rail sits beside this bar, so a field centred in
-              the bar reads as pushed right on screen. Nudging it back by half
-              the rail's width (268px open / 72px collapsed) lands it on the
-              middle of the window. Below xl there is no room to spare, so it
-              stays centred in the bar itself. */}
-          <div
-            className={cn(
-              "hidden w-[26rem] max-w-full min-w-0 sm:block",
-              "xl:transition-transform xl:duration-200 xl:ease-[cubic-bezier(0.22,1,0.36,1)]",
-              sidebarCollapsed ? "xl:-translate-x-9" : "xl:-translate-x-[134px]",
-            )}
+          It was centred on the window, which meant its left edge landed at a
+          different place on every screen width and lined up with nothing. Now
+          it begins where the content column begins — flush under the first
+          card, sharing that edge with the feed below it — and grows to a
+          readable maximum instead of stretching across a wide monitor. The
+          actions keep the right end.
+        */}
+        <div className="relative flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-4 lg:px-5">
+          <FastLink
+            href={signedIn ? "/home" : "/explore"}
+            className="shrink-0 rounded-lg active:opacity-80 lg:hidden"
+            aria-label="Unikbiz home"
           >
+            <Wordmark />
+          </FastLink>
+
+          <div className="hidden min-w-0 flex-1 sm:block sm:max-w-[34rem]">
             {signedIn ? (
               <button
                 type="button"
@@ -138,14 +130,14 @@ export function TopBar() {
                 </kbd>
               </button>
             ) : (
-              <p className="truncate text-center text-[13px] font-medium text-ink-3">
+              <p className="truncate text-[13px] font-medium text-ink-3">
                 Public view · sign in to interact fully
               </p>
             )}
           </div>
 
           <nav
-            className="flex min-w-0 flex-1 basis-0 items-center justify-end gap-0.5 sm:gap-1"
+            className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1"
             aria-label="Quick actions"
           >
             {signedIn && (

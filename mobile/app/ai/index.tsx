@@ -41,10 +41,13 @@ import {
 } from "@/components/glass-header";
 import {
   AI_AGENTS,
-  AI_MEMORY_CHIPS,
+  listAiPersonas,
+  type AiPersona,
   AI_MODULES,
   AI_STARTERS,
   askUnikAi,
+  type AiRef,
+  makeAiMessage,
   makeUserMessage,
   type AiAgent,
   type AiMessage,
@@ -52,6 +55,11 @@ import {
 } from "@/lib/ai";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useSession } from "@/providers/session-provider";
+import { AiMarkdown } from "@/components/ai-markdown";
+import { AiRefCards } from "@/components/ai-ref-cards";
+import { AiHistorySheet } from "@/components/ai-history-sheet";
+import { TypingDots } from "@/components/typing-dots";
+import { loadAiThread, streamAiAnswer } from "@/lib/ai-history";
 import { useTheme } from "@/providers/theme-provider";
 import { useT } from "@/providers/locale-provider";
 import { haptic } from "@/lib/haptics";
@@ -65,6 +73,15 @@ type AccentKey =
   | "gold"
   | "ai"
   | "green";
+
+function initialsOf(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("");
+}
 
 function useAccentMap() {
   const { colors } = useTheme();
@@ -109,8 +126,36 @@ export default function UnikAiScreen() {
   const [messages, setMessages] = useState<AiMessage[]>([]);
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
-  const [providerLabel, setProviderLabel] = useState<string | null>(null);
+  /** Tokens arriving right now, before they become a finished message. */
+  const [live, setLive] = useState("");
+  const [streaming, setStreaming] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  /** Conversation the gateway is appending to, so a chat stays one thread. */
+  const [threadId, setThreadId] = useState<string | null>(null);
+  /** Link cards per answer, keyed by message id. */
+  const [refs, setRefs] = useState<Record<string, AiRef[]>>({});
+  const refsFor = (id: string) => refs[id] ?? [];
   const [offline, setOffline] = useState(false);
+  /**
+   * The named agent this conversation is with, if any.
+   *
+   * Held for the whole thread, not just the opening turn: a character that
+   * answers in voice once and reverts to the house assistant on the next
+   * message is worse than no character at all.
+   */
+  const [agent, setAgent] = useState<AiPersona | null>(null);
+  const [personas, setPersonas] = useState<AiPersona[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    void listAiPersonas().then((rows) => {
+      if (alive) setPersonas(rows);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const started = messages.length > 0 || thinking;
 
@@ -144,15 +189,60 @@ export default function UnikAiScreen() {
         (m.bullets?.length ? m.bullets.map((b) => `• ${b}`).join("\n") : ""),
     }));
 
+    /*
+      Streamed first, exactly as on web: the answer appears as it is written.
+      React Native's own fetch cannot read a response body as it arrives, so
+      this path goes through expo/fetch (see lib/ai-history). If the provider
+      or the platform will not stream, it falls through to the buffered call
+      below — an answer is never lost to the attempt.
+    */
+    setLive("");
+    setProgress(0.05);
+    try {
+      let first = true;
+      const streamed = await streamAiAnswer({
+        prompt: text,
+        threadId,
+        agent: agent?.key ?? null,
+        onDelta: (delta) => {
+          if (first) {
+            first = false;
+            setStreaming(true);
+          }
+          setLive((prev) => prev + delta);
+          setProgress((p) => Math.min(0.92, p + 0.02));
+          scrollEnd();
+        },
+      });
+      const msg = makeAiMessage(streamed.text);
+      setMessages((m) => [...m, msg]);
+      if (streamed.threadId) setThreadId(streamed.threadId);
+      if (streamed.refs?.length) setRefs((r) => ({ ...r, [msg.id]: streamed.refs }));
+      setLive("");
+      setStreaming(false);
+      setProgress(0);
+      setThinking(false);
+      setOffline(false);
+      scrollEnd();
+      return;
+    } catch {
+      setLive("");
+      setStreaming(false);
+      setProgress(0);
+    }
+
     const res = await askUnikAi({
       prompt: text,
       userId: myId,
       history,
+      threadId,
+      agent: agent?.key ?? null,
     });
 
     setThinking(false);
     setMessages((m) => [...m, res.message]);
-    if (res.providerLabel) setProviderLabel(res.providerLabel);
+    if (res.threadId) setThreadId(res.threadId);
+    if (res.refs?.length) setRefs((r) => ({ ...r, [res.message.id]: res.refs! }));
     if (res.offline) {
       setOffline(true);
     } else {
@@ -163,10 +253,34 @@ export default function UnikAiScreen() {
 
   function newChat() {
     setMessages([]);
+    setAgent(null);
+    setThreadId(null);
+    setRefs({});
     setThinking(false);
     setInput("");
     scrollY.value = 0;
   }
+
+  /** Open a conversation with a named agent, on their greeting. */
+  function startAgent(p: AiPersona) {
+    haptic("light");
+    setAgent(p);
+    setThreadId(null);
+    setRefs({});
+    setThinking(false);
+    setInput("");
+    setMessages(p.greeting ? [makeAiMessage(p.greeting)] : []);
+    scrollY.value = 0;
+    scrollEnd();
+  }
+
+  /* The mark beside every answer: the persona's own icon and accent when one
+     is speaking, the assistant's sparkles otherwise. */
+  const agentIcon = (agent?.icon ??
+    "sparkles") as keyof typeof Ionicons.glyphMap;
+  const agentColor = agent
+    ? accentOf(agent.accent as AccentKey).fg
+    : colors.ai;
 
   const bubbleToText = (m: AiMessage) =>
     m.bullets?.length ? m.bullets.map((b) => `• ${b}`).join("\n") : m.text;
@@ -195,10 +309,11 @@ export default function UnikAiScreen() {
       role: (m.role === "user" ? "user" : "assistant") as "user" | "assistant",
       content: bubbleToText(m),
     }));
-    const res = await askUnikAi({ prompt, userId: myId, history });
+    const res = await askUnikAi({ prompt, userId: myId, history, threadId });
     setThinking(false);
+    if (res.threadId) setThreadId(res.threadId);
+    if (res.refs?.length) setRefs((r) => ({ ...r, [res.message.id]: res.refs! }));
     setMessages((m) => [...m, res.message]);
-    if (res.providerLabel) setProviderLabel(res.providerLabel);
     setOffline(!!res.offline);
     scrollEnd();
   }
@@ -345,6 +460,49 @@ export default function UnikAiScreen() {
               </View>
             </View>
 
+            {/* Named agents — people you talk to, not prompts you fire.
+                Full-width rows rather than another horizontal card strip: a
+                persona owns the whole conversation once opened, so it should
+                not read as one more shortcut in the same tray. */}
+            {personas.length > 0 && (
+              <View style={s.section}>
+                <Text style={s.sectionTitle}>Talk to</Text>
+                <View style={s.personaList}>
+                  {personas.map((p) => {
+                    const ac = accentOf(p.accent as AccentKey);
+                    return (
+                      <Touchable
+                        key={p.key}
+                        onPress={() => startAgent(p)}
+                        style={s.personaCard}
+                      >
+                        <View
+                          style={[s.personaAvatar, { backgroundColor: ac.bg }]}
+                        >
+                          <Text style={[s.personaInitials, { color: ac.fg }]}>
+                            {initialsOf(p.name)}
+                          </Text>
+                        </View>
+                        <View style={s.personaBody}>
+                          <Text style={s.personaName} numberOfLines={1}>
+                            {p.name}
+                          </Text>
+                          <Text style={s.personaTagline} numberOfLines={1}>
+                            {p.tagline}
+                          </Text>
+                        </View>
+                        <Ionicons
+                          name="chatbubble-ellipses-outline"
+                          size={16}
+                          color={ac.fg}
+                        />
+                      </Touchable>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+
             {/* Agents */}
             <View style={s.section}>
               <Text style={s.sectionTitle}>AI agents</Text>
@@ -387,18 +545,22 @@ export default function UnikAiScreen() {
               </ScrollView>
             </View>
 
-            {/* Memory */}
+            {/* What the assistant actually reads — the same facts the gateway
+                sends the model, not a hardcoded list. */}
             <View style={[s.section, s.memoryCard]}>
-              <Text style={s.sectionTitle}>What Unik AI remembers</Text>
+              <Text style={s.sectionTitle}>What Unik AI knows about you</Text>
               <Text style={s.memorySub}>
-                You control AI memory — edit or clear it anytime in settings.
+                Every answer is written against your live account — profile, business,
+                catalogue, RFQs, network. Message text is never read.
               </Text>
               <View style={s.memoryWrap}>
-                {AI_MEMORY_CHIPS.map((m) => (
-                  <View key={m} style={s.memoryChip}>
-                    <Text style={s.memoryChipText}>{m}</Text>
-                  </View>
-                ))}
+                {["Your profile", "Your business", "Catalogue", "RFQs & quotes", "Network"].map(
+                  (m) => (
+                    <View key={m} style={s.memoryChip}>
+                      <Text style={s.memoryChipText}>{m}</Text>
+                    </View>
+                  ),
+                )}
               </View>
             </View>
 
@@ -428,10 +590,26 @@ export default function UnikAiScreen() {
                 thinking ? (
                   <Animated.View entering={FadeInUp} style={s.thinking}>
                     <View style={s.aiHead}>
-                      <Ionicons name="sparkles" size={12} color={colors.ai} />
-                      <Text style={s.aiLabel}>Unik AI</Text>
+                      <Ionicons
+                        name={agentIcon}
+                        size={12}
+                        color={agentColor}
+                      />
+                      <Text style={s.aiLabel}>{agent?.name ?? "Unik AI"}</Text>
+                      {!streaming ? (
+                        <Text style={[s.aiLabel, { color: colors.ai }]}>
+                          {Math.round(Math.max(progress, 0.05) * 100)}%
+                        </Text>
+                      ) : null}
                     </View>
-                    <TypingDots color={colors.ai} />
+                    {streaming ? (
+                      /* The answer as it is written. Markdown renders live, so a
+                         table or heading takes shape rather than arriving as raw
+                         pipes and hashes. */
+                      <AiMarkdown text={live} />
+                    ) : (
+                      <TypingDots color={colors.ai} />
+                    )}
                   </Animated.View>
                 ) : (
                   <View style={{ height: 8 }} />
@@ -445,22 +623,19 @@ export default function UnikAiScreen() {
                 ) : (
                   <Animated.View entering={FadeIn.duration(160)}>
                     <View style={s.aiBubble}>
+                      {/* Who answered. A persona's reply reads nothing like
+                          the house assistant's, so the label has to say which
+                          of the two is speaking. */}
                       <View style={s.aiHead}>
-                        <Ionicons name="sparkles" size={12} color={colors.ai} />
-                        <Text style={s.aiLabel}>Unik AI</Text>
+                        <Ionicons
+                          name={agentIcon}
+                          size={12}
+                          color={agentColor}
+                        />
+                        <Text style={s.aiLabel}>{agent?.name ?? "Unik AI"}</Text>
                       </View>
-                      {item.bullets?.length ? (
-                        <View style={s.bulletList}>
-                          {item.bullets.map((b, i) => (
-                            <Text key={i} selectable style={s.bulletText}>
-                              {"•  "}
-                              {b}
-                            </Text>
-                          ))}
-                        </View>
-                      ) : (
-                        <Text selectable style={s.aiText}>{item.text}</Text>
-                      )}
+                      <AiMarkdown text={item.text} />
+                      <AiRefCards refs={refsFor(item.id)} />
                     </View>
                     <View style={s.aiActions}>
                       <Touchable onPress={() => void copyMessage(item)} style={s.aiActionBtn} hitSlop={6}>
@@ -535,55 +710,61 @@ export default function UnikAiScreen() {
         subtitle={
           offline
             ? "Offline mode · practical tips"
-            : providerLabel || "Business copilot"
+            : "Business copilot"
         }
         back
         icon={Sparkles}
         tint="violet"
         scrollY={scrollY}
         actions={
-          started ? (
+          <>
             <GlassHeaderAction
-              name="add"
-              onPress={newChat}
-              label="New chat"
+              name="time-outline"
+              onPress={() => setHistoryOpen(true)}
+              label="Chat history"
               color={colors.ai}
             />
-          ) : null
+            {started ? (
+              <GlassHeaderAction
+                name="add"
+                onPress={newChat}
+                label="New chat"
+                color={colors.ai}
+              />
+            ) : null}
+          </>
         }
+      />
+
+      {/* History lives in a sheet on a phone — there is no room for the rail
+          the web uses, and nothing is fetched until it opens. */}
+      <AiHistorySheet
+        visible={historyOpen}
+        activeThreadId={threadId}
+        onClose={() => setHistoryOpen(false)}
+        onNewChat={newChat}
+        onOpenThread={(id, savedAgent) => {
+          void loadAiThread(id).then((rows) => {
+            setThreadId(id);
+            setRefs({});
+            /* Resume in the voice the chat was held in — otherwise a thread
+               full of Venu's replies answers the next question as Unik AI. */
+            setAgent(
+              savedAgent ? (personas.find((p) => p.key === savedAgent) ?? null) : null,
+            );
+            setMessages(
+              rows.map((r) =>
+                r.role === "user" ? makeUserMessage(r.content) : makeAiMessage(r.content),
+              ),
+            );
+            scrollEnd();
+          });
+        }}
       />
     </View>
   );
 }
 
-function TypingDots({ color }: { color: string }) {
-  return (
-    <View style={{ flexDirection: "row", gap: 5, alignItems: "center", height: 14 }}>
-      {[0, 1, 2].map((i) => (
-        <TypingDot key={i} delay={i * 160} color={color} />
-      ))}
-    </View>
-  );
-}
-
-function TypingDot({ delay, color }: { delay: number; color: string }) {
-  const v = useSharedValue(0.3);
-  useEffect(() => {
-    v.value = withDelay(
-      delay,
-      withRepeat(withTiming(1, { duration: 480, easing: Easing.inOut(Easing.quad) }), -1, true),
-    );
-  }, [v, delay]);
-  const style = useAnimatedStyle(() => ({
-    opacity: v.value,
-    transform: [{ scale: 0.7 + v.value * 0.5 }],
-  }));
-  return (
-    <Animated.View
-      style={[{ width: 7, height: 7, borderRadius: 4, backgroundColor: color }, style]}
-    />
-  );
-}
 
 const useStyles = createThemedStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
@@ -731,6 +912,29 @@ const useStyles = createThemedStyles((c) => ({
     marginTop: 4,
   },
   moduleGoText: { fontSize: 12, fontWeight: "800" as const },
+
+  personaList: { gap: 8 },
+  personaCard: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 12,
+    backgroundColor: c.card,
+    borderRadius: 18,
+    padding: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+  },
+  personaAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  personaInitials: { fontSize: 14, fontWeight: "900" as const },
+  personaBody: { flex: 1, gap: 2 },
+  personaName: { fontSize: 14.5, fontWeight: "800" as const, color: c.text },
+  personaTagline: { fontSize: 12, fontWeight: "500" as const, color: c.muted },
 
   agentRow: { gap: 10, paddingRight: 8 },
   agentCard: {

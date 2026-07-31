@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Building2, Edit3, MessageSquarePlus, Search, Trash2 } from "lucide-react";
+import { Building2, Edit3, MessageSquarePlus, Pin, Search, Sparkles, Trash2 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import {
@@ -12,6 +12,8 @@ import {
 import { cn } from "@/lib/utils";
 import { NavScrollArea } from "@/components/layout/nav-scroll-area";
 import { NewMessageDialog } from "@/components/messages/new-message-dialog";
+import { TypingDots } from "@/components/messages/typing-dots";
+import { isAgentConv } from "@/lib/agent-chat";
 
 export type ConvFilter = "all" | "unread" | "online";
 
@@ -64,7 +66,7 @@ export function ConversationList({
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return convOrder.filter((id) => {
+    const matching = convOrder.filter((id) => {
       const p = convPerson[id];
       const c = conv[id];
       if (!p || !c) return false;
@@ -80,6 +82,15 @@ export function ConversationList({
         (c.last || "").toLowerCase().includes(q)
       );
     });
+    /* Pinned threads hold the top. Recency governs everything else, which is
+       right for people and wrong for the agents — a mentor you can reach in one
+       tap is only useful if it is always in the same place, and two incoming
+       messages would otherwise bury it. Filters and search still apply: a
+       pinned row that does not match the query does not survive it. */
+    return [
+      ...matching.filter((id) => conv[id]?.pinned),
+      ...matching.filter((id) => !conv[id]?.pinned),
+    ];
   }, [convOrder, conv, query, filter, scope, hasBusinessInbox]);
 
   const unreadTotal = Object.values(conv).reduce((n, c) => n + (c.unread || 0), 0);
@@ -241,7 +252,9 @@ export function ConversationList({
                   active={id === activeId}
                   compact={compact}
                   onSelect={onSelect}
-                  onDelete={onDelete ? () => onDelete(id) : undefined}
+                  onDelete={
+                    onDelete && !conv[id]?.pinned ? () => onDelete(id) : undefined
+                  }
                 />
               );
             })}
@@ -277,6 +290,7 @@ function ConvRow({
   onSelect: (id: string) => void;
   onDelete?: () => void;
 }) {
+  const isAgent = isAgentConv(id);
   return (
     /* The row is a <button>, so the delete control cannot be nested inside it —
        nested interactive elements are invalid and the click would be ambiguous.
@@ -320,6 +334,16 @@ function ConvRow({
         {c.online && (
           <span className="absolute right-0 bottom-0 size-2.5 rounded-full bg-success ring-2 ring-[var(--msg-rail-bg,var(--card))]" />
         )}
+        {/* An agent is not a member, and the row should not pretend otherwise
+            — one small mark is enough to say so without a second label. */}
+        {isAgent && (
+          <span
+            className="absolute -top-0.5 -left-0.5 flex size-4 items-center justify-center rounded-full bg-ai text-white ring-2 ring-[var(--msg-rail-bg,var(--card))]"
+            title="Unik AI agent"
+          >
+            <Sparkles className="size-2.5" strokeWidth={2.4} />
+          </span>
+        )}
       </span>
 
       <span className="min-w-0 flex-1">
@@ -339,10 +363,11 @@ function ConvRow({
           </span>
           <span
             className={cn(
-              "shrink-0 text-[10.5px] tabular-nums",
+              "flex shrink-0 items-center gap-1 text-[10.5px] tabular-nums",
               c.unread ? "font-bold text-msg" : "text-ink-3",
             )}
           >
+            {c.pinned && <Pin className="size-3 rotate-45 opacity-70" strokeWidth={2} />}
             {c.time}
           </span>
         </span>
@@ -360,14 +385,24 @@ function ConvRow({
             <span className="mt-0.5 block truncate text-[11px] text-ink-3">{company}</span>
           ) : null)}
         <span className="mt-0.5 flex items-center justify-between gap-2">
-          <span
-            className={cn(
-              "truncate text-[12.5px] leading-snug",
-              c.unread ? "font-medium text-ink" : "text-ink-3",
-            )}
-          >
-            {c.last}
-          </span>
+          {/* Mid-reply, the preview says so — same as every messenger. The
+              last line is about to change anyway, so showing the stale one
+              while dots run in the thread would contradict it. */}
+          {c.typing ? (
+            <span className="flex items-center gap-1.5 truncate text-[12.5px] leading-snug font-semibold text-msg">
+              <TypingDots />
+              typing…
+            </span>
+          ) : (
+            <span
+              className={cn(
+                "truncate text-[12.5px] leading-snug",
+                c.unread ? "font-medium text-ink" : "text-ink-3",
+              )}
+            >
+              {c.last}
+            </span>
+          )}
           {c.unread ? (
             <span className="flex min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-msg px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white shadow-[0_2px_6px_-2px_color-mix(in_srgb,var(--color-msg)_70%,transparent)]">
               {c.unread > 99 ? "99+" : c.unread}

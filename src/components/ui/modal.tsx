@@ -14,6 +14,8 @@ export function Modal({
   onClose,
   title,
   sub,
+  icon,
+  iconClass,
   children,
   footer,
   className,
@@ -28,6 +30,10 @@ export function Modal({
   onClose: () => void;
   title?: string;
   sub?: string;
+  /** Small mark shown beside the title — pass an icon element. */
+  icon?: React.ReactNode;
+  /** Tint for that mark; defaults to the brand wash. */
+  iconClass?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
   className?: string;
@@ -93,16 +99,34 @@ export function Modal({
         )}
 
         {!bare && (title || sub) && (
-          <div className="flex items-start justify-between gap-4 border-b border-line px-5 pt-3 pb-4 sm:pt-5">
-            <div className="min-w-0">
-              {title && <h2 className="text-base font-bold tracking-tight">{title}</h2>}
-              {sub && <p className="mt-0.5 text-xs leading-relaxed text-ink-3">{sub}</p>}
+          <div className="flex items-start justify-between gap-3 border-b border-line px-5 pt-3 pb-4 sm:pt-5">
+            <div className="flex min-w-0 items-start gap-3">
+              {/* Optional mark. A dialog that creates something reads better with
+                  the thing it creates shown beside the title — and it gives the
+                  header a left edge for the subtitle to align to. */}
+              {icon && (
+                <span
+                  className={cn(
+                    "mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl",
+                    iconClass ?? "bg-brand/10 text-brand",
+                  )}
+                  aria-hidden
+                >
+                  {icon}
+                </span>
+              )}
+              <div className="min-w-0">
+                {title && (
+                  <h2 className="text-[17px] font-black tracking-tight text-ink">{title}</h2>
+                )}
+                {sub && <p className="mt-0.5 text-xs leading-relaxed text-ink-3">{sub}</p>}
+              </div>
             </div>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="icon-btn-sm -mr-1 -mt-0.5"
+              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-card-2 text-ink-2 transition hover:bg-line hover:text-ink"
             >
               <X className="size-4" />
             </button>

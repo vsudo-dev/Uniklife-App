@@ -77,7 +77,7 @@ export function RightRail() {
           natural heights lets the panel scroll instead.
           pb-20 clears the fixed "Grow my business" pill, which otherwise sat on top
           of the rail's footer links. */}
-      <div className="scroll-panel scroll-panel-nav scroll-panel-fade flex max-h-[calc(100dvh-3.5rem-1.5rem)] flex-col gap-3 pb-20 [&>*]:shrink-0">
+      <div className="scroll-panel scroll-panel-nav scroll-panel-fade flex max-h-[calc(100dvh-3.5rem-1.5rem)] flex-col gap-2.5 pb-20 [&>*]:shrink-0">
         {plan.map((id) => {
           const Module = MODULES[id];
           return Module ? <Module key={id} /> : null;

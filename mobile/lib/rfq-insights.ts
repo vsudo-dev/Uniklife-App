@@ -33,7 +33,6 @@ export type RfqInsights = {
   /** Recurring decline reasons, most common first — the actionable part. */
   declineThemes: { reason: string; count: number }[];
   analysis: string[];
-  providerLabel?: string;
   aiOffline: boolean;
 };
 
@@ -190,7 +189,6 @@ export async function loadRfqInsights(
     metrics,
     declineThemes,
     analysis,
-    providerLabel: res.providerLabel,
     aiOffline: !!res.offline,
   };
 }

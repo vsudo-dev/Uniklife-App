@@ -205,6 +205,14 @@ type ChatMeta = {
   durationSec?: number;
   /** Soft-deleted — show “This message was deleted” (WhatsApp / Hangouts). */
   deleted?: boolean;
+  /**
+   * Body is Markdown and should be rendered as such.
+   *
+   * Only the named agents set this (see @/lib/agent-chat). Member messages are
+   * deliberately plain: someone typing `**urgent**` in a chat means to send
+   * those characters, not to embolden a word.
+   */
+  markdown?: boolean;
 };
 
 export type ChatMessage =

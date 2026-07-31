@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { LucideIcon } from "lucide-react";
 import {
   Award,
   CalendarPlus,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleHelp,
@@ -17,6 +19,7 @@ import {
   Image as ImageIcon,
   Loader2,
   Package,
+  PenSquare,
   Play,
   Plus,
   Smile,
@@ -63,6 +66,26 @@ const VIS_OPTIONS: { id: Visibility; label: string; icon: LucideIcon }[] = [
   { id: "communities", label: "Communities", icon: UsersRound },
   { id: "followers", label: "Followers", icon: UserPlus },
 ];
+
+/** The mark shown beside the dialog title, per type. */
+const TYPE_MARKS: Record<CreateType, { icon: LucideIcon; tint: string }> = {
+  update: { icon: PenSquare, tint: "bg-brand/10 text-brand" },
+  question: { icon: CircleHelp, tint: "bg-learn/10 text-learn" },
+  achievement: { icon: Trophy, tint: "bg-gold/10 text-gold" },
+  poll: { icon: Vote, tint: "bg-analytics/10 text-analytics" },
+  requirement: { icon: ClipboardList, tint: "bg-market/10 text-market" },
+  product: { icon: Package, tint: "bg-market/10 text-market" },
+  event: { icon: CalendarPlus, tint: "bg-events/10 text-events" },
+  community: { icon: UsersRound, tint: "bg-community/10 text-community" },
+};
+
+/** Plain language for each audience — the label alone does not tell anyone what it means. */
+const AUDIENCE_HELP: Record<Visibility, string> = {
+  public: "Anyone on Unikbiz, and search engines",
+  connections: "Only members you are connected with",
+  communities: "Members of the communities you post to",
+  followers: "People and businesses that follow you",
+};
 
 /**
  * What "Create a post" can create.
@@ -452,6 +475,10 @@ export function ComposerModal() {
    */
   const displayName = profile.name || authUser?.name || "You";
   const meta = TITLES[current];
+  /* The mark in the header follows the selected type, so the dialog always
+     shows what it is about to make. */
+  const typeMeta = TYPE_MARKS[current] ?? TYPE_MARKS.update;
+  const TypeIcon = typeMeta.icon;
 
   function onClose() {
     if (submitting) return;
@@ -938,6 +965,11 @@ export function ComposerModal() {
       onClose={onClose}
       title={meta.title}
       sub={meta.sub}
+      /* The thing being made, shown beside the title — and a left edge the
+         subtitle can align to. Colour follows the selected type, so switching
+         to Question or Poll re-tints the mark. */
+      icon={<TypeIcon className="size-[18px]" strokeWidth={2} />}
+      iconClass={typeMeta.tint}
       size="lg"
       footer={
         <div className="flex w-full flex-col gap-3">
@@ -1015,7 +1047,16 @@ export function ComposerModal() {
         onApply={onProductCropApply}
       />
 
-      <div className="-mx-1 mb-4 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {/*
+        A segmented row, not a strip of pills.
+
+        The black-pill-on-grey-pills version gave four competing shapes and made
+        the active tab the heaviest object on screen — heavier than Post. Hairline
+        dividers group them as one control, and the selected tab carries a soft
+        brand wash instead of maximum contrast: it reads as selected without
+        outranking the primary action.
+      */}
+      <div className="-mx-1 mb-3.5 flex items-center gap-0 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {TYPES.map((t) => {
           const Icon = t.icon;
           const active = current === t.id;
@@ -1048,11 +1089,15 @@ export function ComposerModal() {
                 setEventStep(0);
               }}
               className={cn(
-                "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition",
-                active ? "bg-ink text-bg" : "bg-card-2 text-ink-2 hover:text-ink",
+                "relative inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5",
+                "text-[12.5px] font-semibold transition-colors",
+                "not-first:before:absolute not-first:before:top-1/2 not-first:before:-left-px",
+                "not-first:before:h-4 not-first:before:w-px not-first:before:-translate-y-1/2",
+                "not-first:before:bg-line",
+                active ? "bg-brand/10 text-brand before:hidden" : "text-ink-2 hover:bg-card-2 hover:text-ink",
               )}
             >
-              <Icon className={cn("size-3.5", active ? "text-bg" : t.cls)} />
+              <Icon className={cn("size-4", active ? "text-brand" : t.cls)} />
               {t.label}
             </button>
           );
@@ -1078,6 +1123,20 @@ export function ComposerModal() {
               : `${profile.company || profile.role} · Posting to your network`}
           </p>
         </div>
+
+        {/*
+          Audience sits with the byline, not under the box.
+
+          Who a post reaches belongs to the same decision as who it comes from —
+          both answer "how will this appear". Parked below the textarea as four
+          pills, it read as a setting to configure after writing, and on a short
+          modal it competed with Post for the last thing you look at. As a
+          dropdown here it costs one line instead of two and states the current
+          audience without being asked.
+        */}
+        {showVisibility && (
+          <AudienceMenu value={visibility} onChange={setVisibility} />
+        )}
       </div>
 
       {/* Post as — only rendered when there is a real choice to make. */}
@@ -1120,32 +1179,211 @@ export function ComposerModal() {
       )}
 
       {renderBody()}
-
-      {showVisibility && (
-        <div className="mt-4">
-          <p className="mb-1.5 text-xs font-semibold text-ink-2">Who can see this?</p>
-          <div className="flex flex-wrap gap-1.5">
-            {VIS_OPTIONS.map((o) => {
-              const Icon = o.icon;
-              return (
-                <button
-                  key={o.id}
-                  type="button"
-                  onClick={() => setVisibility(o.id)}
-                  className={cn(
-                    "pill gap-1 font-semibold",
-                    visibility === o.id ? "bg-brand text-white" : "bg-card-2 text-ink-2 hover:text-ink",
-                  )}
-                >
-                  <Icon className="size-3.5" />
-                  {o.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
     </Modal>
+  );
+}
+
+/**
+ * Who can see this — a menu, in the byline row.
+ *
+ * Shows the current choice on the trigger, so the answer is visible without
+ * opening anything. Each option carries a line of plain language about who that
+ * actually reaches: "Connections" means nothing on its own, and the difference
+ * between followers and connections is exactly the kind of thing people guess
+ * wrong and then regret.
+ */
+function AudienceMenu({
+  value,
+  onChange,
+}: {
+  value: Visibility;
+  onChange: (v: Visibility) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  /** Row under the pointer/focus — drives the one help line at the foot. */
+  const [hint, setHint] = useState<Visibility | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; up: boolean } | null>(null);
+
+  /*
+    Portaled to <body>, positioned from the trigger's rect.
+
+    The modal body scrolls (`overflow-y-auto`), and an absolutely positioned
+    child of a scrolling box is clipped by it and drifts away from its trigger
+    as the box scrolls — which is exactly what happened: the menu escaped the
+    modal's right edge, grew its own scrollbar and detached from the button.
+    Fixed coordinates take it out of that box entirely; the collision handling
+    below keeps it inside the viewport instead.
+
+    Same approach as the business switcher, for the same reason.
+  */
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const el = triggerRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const width = 208; // matches the fixed width below
+      const height = menuRef.current?.offsetHeight ?? 190;
+      const gap = 6;
+      const margin = 8;
+
+      // Right-aligned to the trigger, then pulled back inside the viewport.
+      let left = r.right - width;
+      if (left + width > window.innerWidth - margin) left = window.innerWidth - margin - width;
+      if (left < margin) left = margin;
+
+      // Flip above when there is no room below and more room above.
+      const below = window.innerHeight - r.bottom - gap;
+      const above = r.top - gap;
+      const up = below < height && above > below;
+
+      setPos({ top: up ? r.top - gap - height : r.bottom + gap, left, up });
+    };
+    place();
+    // Re-place on scroll (the modal body scrolls under it) and on resize.
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    function onDoc(e: MouseEvent) {
+      const t = e.target as Node;
+      if (ref.current?.contains(t) || menuRef.current?.contains(t)) return;
+      setOpen(false);
+    }
+    /*
+      Escape closes the menu, and only the menu.
+
+      The dialog listens for Escape on `document` too, so without this the key
+      would dismiss the whole composer and take the draft with it — the worst
+      possible outcome for a key people press to back out of a menu. Capture
+      phase runs before the dialog's bubble-phase listener, and
+      stopImmediatePropagation keeps it from ever seeing the event.
+    */
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      setOpen(false);
+      triggerRef.current?.focus();
+    }
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
+
+  const current = VIS_OPTIONS.find((o) => o.id === value) ?? VIS_OPTIONS[0];
+  const CurrentIcon = current.icon;
+
+  return (
+    <div ref={ref} className="shrink-0">
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={`Who can see this: ${current.label}`}
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5",
+          "text-[12px] font-semibold transition-colors",
+          "focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:outline-none",
+          open
+            ? "border-brand/40 bg-brand/10 text-brand"
+            : "border-line bg-card text-ink-2 hover:border-line-strong hover:text-ink",
+        )}
+      >
+        <CurrentIcon className="size-3.5 shrink-0" />
+        <span className="hidden sm:inline">{current.label}</span>
+        <ChevronDown
+          className={cn("size-3 shrink-0 transition-transform", open && "rotate-180")}
+        />
+      </button>
+
+      {open && typeof document !== "undefined" &&
+        createPortal(
+        <div
+          ref={menuRef}
+          role="listbox"
+          aria-label="Who can see this"
+          style={{
+            position: "fixed",
+            top: pos?.top ?? -9999,
+            left: pos?.left ?? -9999,
+            width: 208,
+            // Hidden until measured, so it never flashes at the wrong place.
+            visibility: pos ? "visible" : "hidden",
+          }}
+          className={cn(
+            /*
+              Above the modal, not behind it.
+
+              The dialog shell is z-[95] (z-[100] when nested). Portaling to
+              <body> escapes the modal's overflow — which was the point — but it
+              also drops the menu into the page's stacking order, where anything
+              below the dialog's layer is simply covered by it. It opened, it
+              just could not be seen.
+            */
+            "z-[110] overflow-hidden",
+            "rounded-xl border border-line bg-card p-1 shadow-lift",
+            "animate-[rise_0.12s_var(--ease-emphasized)_both]",
+          )}
+        >
+          {/*
+            One line per option, and the explanation only for the one in play.
+
+            Four labels each carrying a description made a 270px panel that read
+            as a settings page. Stripping the descriptions entirely would be
+            worse — "Connections" and "Followers" are exactly what people guess
+            wrong — so the help moved to a single line at the foot, describing
+            whatever the pointer or selection is on. Short menu, no lost meaning.
+          */}
+          {VIS_OPTIONS.map((o) => {
+            const Icon = o.icon;
+            const active = o.id === value;
+            return (
+              <button
+                key={o.id}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onMouseEnter={() => setHint(o.id)}
+                onFocus={() => setHint(o.id)}
+                onMouseLeave={() => setHint(null)}
+                onBlur={() => setHint(null)}
+                onClick={() => {
+                  onChange(o.id);
+                  setOpen(false);
+                }}
+                className={cn(
+                  "flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors",
+                  active ? "text-brand" : "text-ink hover:bg-card-2",
+                )}
+              >
+                <Icon className={cn("size-4 shrink-0", active ? "text-brand" : "text-ink-3")} />
+                <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{o.label}</span>
+                {active && <Check className="size-3.5 shrink-0" strokeWidth={2.5} />}
+              </button>
+            );
+          })}
+          <p className="mt-1 border-t border-line px-2 pt-1.5 pb-0.5 text-[11px] leading-snug text-ink-3">
+            {AUDIENCE_HELP[hint ?? value]}
+          </p>
+        </div>,
+        document.body,
+      )}
+    </div>
   );
 }
 

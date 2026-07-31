@@ -1,0 +1,4398 @@
+﻿@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* ---------------------------------------------------------------------------
+   Semantic surfaces â€” Color System v3.2
+   Light-first, high-contrast product shell (X density Ã— Tesla clarity).
+   Crisp geometry, hairline borders, no skeuomorphic â€œold SaaSâ€ chrome.
+--------------------------------------------------------------------------- */
+:root {
+  --bg: #f5f5f7;
+  --panel: rgba(255, 255, 255, 0.72);
+  --card: #ffffff;
+  --card-2: #f0f0f3;
+  --line: #e8e8ed;
+  --line-strong: #d2d2d7;
+  --ink: #0a0a0b;
+  --ink-2: #52525b;
+  /* Not the original #a1a1aa (~2.6:1 on white — failed AA for the secondary
+     text it's used for everywhere). zinc-500 (#71717a) still landed at
+     4.2-4.4:1 against the app's off-white surfaces (--bg/--card-2 are
+     slightly gray, not pure white), so darkened one step further for margin. */
+  --ink-3: #68686f;
+  /* Events teal, darkened for light-mode text contrast — teal-700 (#0f766e)
+     cleared white-on-teal buttons (~5.5:1) but small badge text on the
+     teal/10 tint still landed at ~4.3:1, so teal-800 for the margin needed
+     there too. Dark mode keeps teal-600 below, which already clears AA
+     against the dark card. */
+  --events: #115e56;
+  /*
+    Indigo ink, not blue-700.
+
+    Every accent in this file used to be a stock Tailwind value — blue-700,
+    violet-600, emerald-500, amber-500, cyan-500. Eight tokens, eight untouched
+    ramp entries: the palette a tool reaches for, which is why the product read
+    as assembled rather than designed.
+
+    The replacements come from the trade this platform serves rather than from
+    a ramp: indigo (the dye India exported for three centuries), brass, peacock
+    enamel, neem, mulberry, stamp-paper red. Deeper and slightly desaturated,
+    so colour carries meaning instead of shouting — and, incidentally, most of
+    them clear WCAG AA as text where the neon originals did not.
+  */
+  --brand: #25417a;
+  --brand-soft: color-mix(in srgb, #25417a 12%, transparent);
+  --ring: color-mix(in srgb, #2f5296 42%, transparent);
+  --overlay: rgb(10 10 11 / 0.5);
+  --glass: blur(20px) saturate(1.6);
+  /*
+    Geometry, tightened.
+
+    These drive the hand-written .card/.btn/.input classes; the utility scale is
+    overridden in @theme below. Everything sat between 12 and 24px — the
+    uniformly pillowy shape language of a generated UI. A trade tool that shows
+    invoices, quantities and quotes should read as precise, so corners came in
+    about a quarter. Still soft to the touch, no longer a bubble.
+  */
+  --radius-sm: 6px;
+  --radius-md: 9px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+  --radius-2xl: 17px;
+  --hit: 44px; /* minimum touch target */
+}
+
+[data-theme="dark"] {
+  --bg: #000000;
+  --panel: rgba(12, 12, 14, 0.78);
+  --card: #0c0c0e;
+  --card-2: #16161a;
+  --line: #222228;
+  --line-strong: #3a3a42;
+  --ink: #fafafa;
+  --ink-2: #a1a1aa;
+  /* Lightened from #63636b (~3.3:1 on the dark card) to clear WCAG AA (4.5:1). */
+  --ink-3: #7c7c84;
+  --events: #0d9488;
+  /* Indigo lifted for dark surfaces. White-on-brand was 3.1:1 with blue-500 —
+     under AA for the button labels it carries — so this is brighter as well as
+     less generic. */
+  --brand: #5c83de;
+  --brand-soft: color-mix(in srgb, #5c83de 16%, transparent);
+  --ring: color-mix(in srgb, #7c9ce8 45%, transparent);
+  --overlay: rgb(0 0 0 / 0.72);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-card: var(--card);
+  --color-card-2: var(--card-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-brand: var(--brand);
+  --color-brand-soft: var(--brand-soft);
+  --color-ring: var(--ring);
+  --color-overlay: var(--overlay);
+  --color-events: var(--events);
+}
+
+/* ---------------------------------------------------------------------------
+   Feature-owned + semantic colors â€” every module owns a color, identical in
+   both themes to keep colour recognition (Color System doc, Final Palette).
+--------------------------------------------------------------------------- */
+@theme {
+  /*
+    Module colours, mixed rather than picked.
+
+    Each one is named for the material it comes from, because that is where the
+    hue was chosen from — a marketplace the colour of brass, an assistant the
+    colour of mulberry ink rather than the violet every AI feature has worn
+    since 2023. Six families, deliberately different in temperature so a glance
+    tells you which part of the product you are in.
+
+    They are also darker than what they replace, which is a fix as much as a
+    look: amber-500 and cyan-500 sat around 2:1 on white and were being used
+    for small text.
+  */
+  --color-market: #9c6208; /* brass — Moradabad, Rajkot */
+  /* Learning — brick, a shade off the old orange-red so it sits beside brass
+     without competing. One token drives the whole module. */
+  --color-learn: #bc3a1f;
+  --color-ai: #7a3b63; /* mulberry ink — deliberately not violet */
+  --color-community: #0f7355; /* neem */
+  /* Events teal is theme-aware — see --events in :root / [data-theme="dark"] above. */
+  --color-msg: #0d6c82; /* peacock enamel */
+  --color-analytics: #17607a;
+  --color-admin: #4a5462;
+  --color-gold: #9a6a12; /* struck brass, for rewards */
+  --color-success: #0f7350;
+  --color-warning: #a9700d;
+  --color-danger: #c7362f; /* stamp-paper red */
+  --color-info: #1a6e9e;
+
+  --font-sans: var(--font-geist-sans), "Inter", ui-sans-serif, system-ui,
+    -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans",
+    sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", "Cascadia Code",
+    Menlo, Consolas, monospace;
+
+  /* Elevation â€” hairline + soft depth (product UI, not material paper). */
+  --shadow-soft: 0 0 0 1px color-mix(in srgb, var(--ink) 4%, transparent),
+    0 1px 2px rgb(0 0 0 / 0.04);
+  --shadow-lift: 0 0 0 1px color-mix(in srgb, var(--ink) 6%, transparent),
+    0 8px 24px -8px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.04);
+  --shadow-glow: 0 0 0 1px color-mix(in srgb, var(--brand) 28%, transparent),
+    0 6px 20px -6px color-mix(in srgb, var(--brand) 40%, transparent);
+}
+
+/* ---------------------------------------------------------------------------
+   Geometry — one scale, tightened.
+
+   The utility classes (rounded-lg, rounded-xl, rounded-2xl …) run on Tailwind's
+   own scale, not on the :root vars above, so overriding it here is what
+   actually changes the product's shape: ~1,100 usages across the app follow
+   these five numbers.
+
+   Every one comes in roughly a quarter. 16px cards become 13, 12px controls
+   become 10. Read side by side the difference is small; felt across a screen it
+   is the difference between a tool and a toy. Pills (rounded-full) are left
+   alone — a chip should still read as a chip.
+--------------------------------------------------------------------------- */
+@theme {
+  --radius-xs: 0.125rem; /* 2px */
+  --radius-sm: 0.1875rem; /* 3px */
+  --radius-md: 0.3125rem; /* 5px */
+  --radius-lg: 0.4375rem; /* 7px */
+  --radius-xl: 0.625rem; /* 10px */
+  --radius-2xl: 0.8125rem; /* 13px */
+  --radius-3xl: 1.125rem; /* 18px */
+  --radius-4xl: 1.5rem; /* 24px */
+}
+
+/* ---------------------------------------------------------------------------
+   Motion â€” communicates, never decorates.
+--------------------------------------------------------------------------- */
+@theme {
+  --ease-emphasized: cubic-bezier(0.22, 1, 0.36, 1);
+  /*
+    Overshoot pulled back from 1.4 to 1.24.
+
+    The bouncier curve made every sheet and popover arrive with a wobble. One
+    element bouncing reads as playful; every element bouncing reads as a
+    template. This still lands with life in it, then settles — closer to a
+    drawer than a spring toy.
+  */
+  --ease-spring: cubic-bezier(0.34, 1.24, 0.5, 1);
+
+  --duration-instant: 75ms;
+  --duration-fast: 120ms;
+  --duration-normal: 180ms;
+  --duration-medium: 240ms;
+  --duration-slow: 320ms;
+  --duration-xslow: 450ms;
+
+  --animate-dialog: dialog-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-sheet: sheet-in 0.26s cubic-bezier(0.34, 1.24, 0.5, 1) both;
+  --animate-overlay: overlay-in 0.15s ease-out both;
+  --animate-drop: drop-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-pop: pop 0.3s cubic-bezier(0.34, 1.5, 0.5, 1) both;
+  --animate-fade: fade-in 0.2s ease-out both;
+}
+
+html {
+  /* Instant scroll â€” smooth scroll feels laggy on feed apps. */
+  scroll-behavior: auto;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Phone-only native shell (< md): hybrid / Capacitor-like chrome
+   Allow vertical overscroll so pull-to-refresh (custom + native) can work. */
+@media (max-width: 767.98px) {
+  html {
+    overscroll-behavior-x: none;
+    overscroll-behavior-y: auto;
+  }
+  body {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: none;
+    overscroll-behavior-y: auto;
+  }
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   PWA / installed app shell — feels native, not a browser tab
+   Vertical overscroll stays enabled for pull-to-refresh.
+--------------------------------------------------------------------------- */
+html.ub-standalone,
+html.ub-standalone body {
+  overscroll-behavior-x: none;
+  overscroll-behavior-y: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+html.ub-standalone input,
+html.ub-standalone textarea,
+html.ub-standalone [contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
+}
+/* Safe-area padding for home indicator / notch when launched from home screen */
+html.ub-standalone body {
+  min-height: 100dvh;
+  min-height: -webkit-fill-available;
+  overflow-x: hidden;
+}
+@media (display-mode: standalone) {
+  html {
+    overscroll-behavior-x: none;
+    overscroll-behavior-y: auto;
+  }
+}
+/* Offline class hook */
+html.ub-offline body {
+  /* Keep interactions; strip only decorative animation noise */
+  cursor: default;
+}
+
+body {
+  @apply bg-bg font-sans text-ink antialiased;
+  font-feature-settings: "cv01", "ss01", "cv11", "ss03";
+  line-height: 1.45;
+  letter-spacing: -0.014em;
+  font-size: 15px;
+  text-rendering: optimizeLegibility;
+}
+
+/* Tight product titles â€” denser, more intentional. */
+h1,
+h2,
+h3 {
+  letter-spacing: -0.032em;
+  line-height: 1.15;
+  font-weight: 700;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--brand) 28%, transparent);
+  color: var(--ink);
+}
+
+/* Global focus ring â€” keyboard first, never remove outline without replacement. */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Form controls use their own rounded ring (.input) â€” never a rectangular outline. */
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+}
+
+/* Inputs/buttons already style their own ring; suppress double outlines. */
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible),
+[role="button"]:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Component classes â€” plain CSS so Tailwind v4 never tries to @apply
+   non-utility markers (group) or other component class names. */
+.card {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+}
+.card-hover {
+  transition:
+    transform 120ms var(--ease-emphasized, ease-out),
+    box-shadow 120ms ease-out,
+    border-color 120ms ease-out,
+    background-color 120ms ease-out;
+}
+.card-hover:hover {
+  transform: translateY(-1px);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-lift);
+}
+.card-interactive {
+  cursor: pointer;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+  transition:
+    transform 120ms var(--ease-emphasized, ease-out),
+    box-shadow 120ms ease-out,
+    border-color 120ms ease-out;
+}
+.card-interactive:hover {
+  transform: translateY(-1px);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-lift);
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 9999px;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+.input {
+  min-height: 2.625rem;
+  width: 100%;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  /* Physical longhands so utilities / .input-search can override one side
+     cleanly (a logical `padding-inline` shorthand does NOT get overridden by a
+     physical `padding-left`, which broke every search field's icon spacing). */
+  padding-top: 0.55rem;
+  padding-bottom: 0.55rem;
+  padding-left: 0.875rem;
+  padding-right: 0.875rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.012em;
+  color: var(--ink);
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease;
+}
+.input::placeholder,
+textarea.input::placeholder {
+  color: var(--ink-3);
+  font-weight: 400;
+  font-family: inherit;
+  letter-spacing: -0.01em;
+  opacity: 1;
+}
+textarea.input {
+  min-height: 4.75rem;
+  height: auto;
+  resize: vertical;
+  padding-top: 0.7rem;
+  padding-bottom: 0.7rem;
+  line-height: 1.45;
+  font-family: inherit;
+}
+/* Leading-icon search fields â€” pair with absolute left icon inside .relative */
+.input-search {
+  padding-left: 2.65rem;
+  padding-right: 0.875rem;
+}
+.input-search-sm {
+  padding-left: 2.25rem;
+  padding-right: 0.75rem;
+}
+/* Trailing action (clear / mic) */
+.input-search-end {
+  padding-right: 2.65rem;
+}
+.input:focus,
+.input:focus-visible {
+  outline: none;
+  border-color: color-mix(in srgb, var(--brand) 55%, transparent);
+  background: var(--card);
+  border-radius: var(--radius-md);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 14%, transparent);
+}
+/* Auth fields â€” same geometry as product inputs */
+.input-auth,
+.input-auth:focus,
+.input-auth:focus-visible {
+  border-radius: var(--radius-md);
+  outline: none !important;
+}
+.input-auth:focus,
+.input-auth:focus-visible {
+  border-color: color-mix(in srgb, var(--brand) 55%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 14%, transparent);
+}
+/* Kill browser/default rectangular outlines on form controls */
+input.input:focus-visible,
+textarea.input:focus-visible,
+select.input:focus-visible {
+  outline: none;
+}
+.icon-btn,
+.icon-btn-sm {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  color: var(--ink-2);
+  transition:
+    background-color 100ms ease,
+    color 100ms ease,
+    transform 100ms ease;
+}
+.icon-btn {
+  width: 2.375rem;
+  height: 2.375rem;
+}
+.icon-btn-sm {
+  width: 2.125rem;
+  height: 2.125rem;
+}
+.icon-btn:hover,
+.icon-btn-sm:hover {
+  background: var(--card-2);
+  color: var(--ink);
+}
+.icon-btn:active,
+.icon-btn-sm:active {
+  transform: scale(0.94);
+}
+.icon-btn:focus-visible,
+.icon-btn-sm:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 40%, transparent);
+}
+.surface-glass {
+  background: var(--panel);
+  backdrop-filter: var(--glass);
+  -webkit-backdrop-filter: var(--glass);
+}
+
+/* ---------------------------------------------------------------------------
+   App chrome — top + bottom nav (theme-aware solid surfaces)
+   Light → white/off-white bars · Dark → pure card black bars
+--------------------------------------------------------------------------- */
+.ub-topbar {
+  background: var(--card);
+  color: var(--ink);
+  /* Subtle separation without looking like browser chrome */
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 6%, transparent);
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+[data-theme="light"] .ub-topbar {
+  background: #ffffff;
+  border-color: #e8e8ed;
+}
+[data-theme="dark"] .ub-topbar {
+  background: #0c0c0e;
+  border-color: #222228;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.04);
+}
+.ub-topbar-status {
+  background: inherit;
+}
+/* Installed PWA: denser native header */
+html.ub-standalone .ub-topbar,
+.ub-topbar--standalone {
+  background: var(--card);
+}
+html.ub-standalone[data-theme="light"] .ub-topbar,
+html.ub-standalone[data-theme="light"] .ub-topbar--standalone {
+  background: #ffffff;
+}
+html.ub-standalone[data-theme="dark"] .ub-topbar,
+html.ub-standalone[data-theme="dark"] .ub-topbar--standalone {
+  background: #0c0c0e;
+}
+
+.ub-bottom-nav {
+  background: var(--card);
+  color: var(--ink);
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+[data-theme="light"] .ub-bottom-nav {
+  background: #ffffff;
+  border-color: #e8e8ed;
+  box-shadow: 0 -6px 24px -12px rgb(0 0 0 / 0.1);
+}
+[data-theme="dark"] .ub-bottom-nav {
+  background: #0c0c0e;
+  border-color: #222228;
+  box-shadow: 0 -8px 28px -12px rgb(0 0 0 / 0.55);
+}
+html.ub-standalone .ub-bottom-nav {
+  /* Tab bar always solid in app mode */
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+/* Segment tabs â€” understated capsule, high contrast when active */
+.seg-tab {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 9999px;
+  padding: 0.4rem 0.9rem;
+  min-height: 2rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    transform 100ms ease;
+}
+.seg-tab-active {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-soft);
+}
+.seg-tab-idle {
+  color: var(--ink-2);
+  background: transparent;
+}
+.seg-tab-idle:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--card) 55%, transparent);
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  border-radius: 12px;
+  padding: 0.55rem 0.7rem;
+  font-size: 0.875rem;
+  font-weight: 550;
+  letter-spacing: -0.014em;
+  color: var(--ink-2);
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
+}
+.nav-item:hover {
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  color: var(--ink);
+}
+.nav-item-active {
+  font-weight: 650;
+  color: var(--ink);
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+}
+
+/* Modern product sidebar â€” glass rail, brand-active */
+.ub-sidebar {
+  --rail-bg: color-mix(in srgb, var(--card) 88%, var(--bg));
+  --rail-hover: var(--card-2);
+  --rail-active: var(--card);
+  background: var(--rail-bg);
+  border-right: 1px solid color-mix(in srgb, var(--line) 90%, transparent);
+  backdrop-filter: var(--glass);
+  -webkit-backdrop-filter: var(--glass);
+}
+[data-theme="dark"] .ub-sidebar {
+  --rail-bg: color-mix(in srgb, var(--card) 92%, #000);
+  --rail-hover: var(--card-2);
+  --rail-active: var(--card);
+  background: var(--rail-bg);
+}
+
+/* Business workspace rail — same fade token for NavScrollArea */
+.ub-biz-sidebar {
+  --rail-bg: var(--card);
+}
+[data-theme="dark"] .ub-biz-sidebar {
+  --rail-bg: var(--card);
+}
+
+/* ---------------------------------------------------------------------------
+   Businesses manage — /businesses (Framer density · B2B community)
+--------------------------------------------------------------------------- */
+.ub-biz-manage {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  padding-bottom: 1.5rem;
+}
+.ub-biz-eyebrow {
+  margin: 0;
+  font-size: 0.625rem;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--brand);
+}
+.ub-biz-title {
+  margin: 0.2rem 0 0;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+  color: var(--ink);
+}
+@media (min-width: 640px) {
+  .ub-biz-title {
+    font-size: 1.5rem;
+  }
+}
+.ub-biz-sub {
+  margin: 0.4rem 0 0;
+  max-width: 40rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+.ub-biz-head {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+@media (min-width: 640px) {
+  .ub-biz-head {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1.25rem;
+  }
+}
+.ub-biz-head-copy {
+  min-width: 0;
+}
+.ub-biz-head-actions {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+@media (min-width: 640px) {
+  .ub-biz-head-actions {
+    width: auto;
+    flex-direction: row;
+    align-items: center;
+  }
+}
+.ub-biz-cta {
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.12) inset,
+    0 8px 20px -10px color-mix(in srgb, var(--brand) 45%, transparent);
+}
+
+/* Guest gate */
+.ub-biz-gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  border-radius: 1.5rem;
+  border: 1px solid var(--line);
+  background: var(--card);
+  padding: 2rem 1.5rem;
+  box-shadow: var(--shadow-soft);
+}
+.ub-biz-gate-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  margin-bottom: 0.85rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+  color: var(--brand);
+}
+.ub-biz-gate-title {
+  margin: 0.35rem 0 0;
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+.ub-biz-gate-copy {
+  margin: 0.5rem 0 0;
+  max-width: 28ch;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+/* Insight chips */
+.ub-biz-insights {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+@media (min-width: 640px) {
+  .ub-biz-insights {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+}
+.ub-biz-insight {
+  border-radius: 0.9rem;
+  border: 1px solid var(--line);
+  background: var(--card);
+  padding: 0.75rem 0.85rem;
+  box-shadow: var(--shadow-soft);
+}
+
+/* Quota */
+.ub-biz-quota {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  border-radius: 1rem;
+  border: 1px solid var(--line);
+  background: var(--card);
+  padding: 0.95rem 1rem;
+  box-shadow: var(--shadow-soft);
+}
+.ub-biz-quota-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+  color: var(--brand);
+}
+.ub-biz-quota-bar {
+  margin-top: 0.55rem;
+  height: 0.35rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--card-2);
+}
+.ub-biz-quota-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    var(--brand),
+    color-mix(in srgb, var(--brand) 55%, #7c3aed)
+  );
+  transition: width 280ms ease;
+}
+
+/* Grid */
+.ub-biz-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+}
+@media (min-width: 640px) {
+  .ub-biz-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.9rem;
+  }
+}
+@media (min-width: 1280px) {
+  .ub-biz-grid:not(.ub-biz-grid--solo) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.ub-biz-skel {
+  min-height: 17rem;
+  border-radius: 1.15rem;
+  border: 1px solid var(--line);
+  background: linear-gradient(
+    110deg,
+    var(--card-2) 25%,
+    color-mix(in srgb, var(--card) 80%, var(--line)) 37%,
+    var(--card-2) 63%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease infinite;
+}
+.ub-biz-empty {
+  border-style: dashed;
+}
+
+/* Create tile */
+.ub-biz-create-tile {
+  display: flex;
+  min-height: 11rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 1.15rem;
+  border: 1.5px dashed color-mix(in srgb, var(--line-strong) 80%, var(--brand) 20%);
+  background: color-mix(in srgb, var(--card) 92%, var(--brand) 2%);
+  padding: 1.35rem 1rem;
+  text-align: center;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    transform 100ms ease;
+}
+.ub-biz-create-tile:hover {
+  border-color: color-mix(in srgb, var(--brand) 40%, transparent);
+  background: color-mix(in srgb, var(--brand) 4%, var(--card));
+}
+.ub-biz-create-tile:active {
+  transform: scale(0.99);
+}
+.ub-biz-create-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-bottom: 0.15rem;
+  border-radius: 0.9rem;
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+  color: var(--brand);
+}
+.ub-biz-create-title {
+  font-size: 0.8125rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.ub-biz-create-copy {
+  max-width: 16rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+
+/* Business card */
+.ub-biz-card {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 1.15rem;
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+  transition:
+    box-shadow 160ms ease,
+    border-color 160ms ease,
+    transform 120ms ease;
+}
+.ub-biz-card:hover {
+  box-shadow: var(--shadow-lift);
+  border-color: color-mix(in srgb, var(--line-strong) 70%, var(--brand) 20%);
+}
+.ub-biz-card--primary {
+  border-color: color-mix(in srgb, var(--brand) 32%, var(--line));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--brand) 18%, transparent),
+    var(--shadow-soft);
+}
+.ub-biz-card--muted {
+  opacity: 0.62;
+}
+.ub-biz-card--danger {
+  border-color: color-mix(in srgb, var(--color-danger, #ef4444) 28%, var(--line));
+}
+.ub-biz-card-cover {
+  position: relative;
+  height: 4.35rem;
+  flex-shrink: 0;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--brand) 22%, transparent) 0%,
+    color-mix(in srgb, var(--brand) 6%, transparent) 45%,
+    color-mix(in srgb, #7c3aed 8%, transparent) 100%
+  );
+}
+@media (min-width: 640px) {
+  .ub-biz-card-cover {
+    height: 4.85rem;
+  }
+}
+.ub-biz-primary-badge {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 999px;
+  background: var(--brand);
+  padding: 0.2rem 0.5rem;
+  font-size: 0.625rem;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  color: #fff;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 35%, transparent);
+}
+.ub-biz-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 0 0.9rem 0.9rem;
+}
+@media (min-width: 640px) {
+  .ub-biz-card-body {
+    padding: 0 1rem 1rem;
+  }
+}
+.ub-biz-card-id {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.65rem;
+}
+.ub-biz-card-avatar {
+  /* Only the logo pokes up over the cover photo — the negative margin lives
+     here, not on the row, so the business name never overlaps the image
+     underneath it (it previously did, making the name unreadable against
+     busy cover photos). */
+  margin-top: -1.45rem;
+}
+.ub-biz-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.75rem;
+}
+.ub-biz-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+  margin: 0.55rem 0 0;
+  font-size: 0.6875rem;
+  font-weight: 550;
+  line-height: 1.4;
+}
+.ub-biz-hint--brand {
+  color: var(--brand);
+}
+.ub-biz-hint--danger {
+  color: var(--color-danger, #ef4444);
+}
+.ub-biz-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.35rem;
+  margin-top: 0.75rem;
+}
+.ub-biz-stat {
+  border-radius: 0.65rem;
+  background: var(--card-2);
+  padding: 0.45rem 0.2rem;
+  text-align: center;
+}
+.ub-biz-card-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 0.9rem;
+}
+
+/* Add-ons */
+.ub-biz-addons {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding-top: 0.25rem;
+}
+.ub-biz-addons-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.ub-biz-addons-rail {
+  display: flex;
+  gap: 0.55rem;
+  overflow-x: auto;
+  padding-bottom: 0.15rem;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.ub-biz-addons-rail::-webkit-scrollbar {
+  display: none;
+}
+@media (min-width: 640px) {
+  .ub-biz-addons-rail {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    overflow: visible;
+  }
+}
+.ub-biz-addon-card {
+  min-width: min(70vw, 11.5rem);
+  flex-shrink: 0;
+  border-radius: 0.9rem;
+  border: 1px solid var(--line);
+  background: var(--card);
+  padding: 0.85rem 0.95rem;
+  box-shadow: var(--shadow-soft);
+}
+@media (min-width: 640px) {
+  .ub-biz-addon-card {
+    min-width: 0;
+  }
+}
+
+/* Messages workspace â€” full-page surface (not an embedded card) */
+.ub-msg-shell {
+  background: var(--card);
+  border-radius: 0;
+  box-shadow: none;
+}
+.ub-msg-rail {
+  --msg-rail-bg: color-mix(in srgb, var(--card) 88%, var(--bg));
+  background: var(--msg-rail-bg);
+}
+[data-theme="dark"] .ub-msg-rail {
+  --msg-rail-bg: color-mix(in srgb, var(--card) 92%, #000);
+  background: var(--msg-rail-bg);
+}
+
+/* Unik AI — the pause before the first token.
+   A light sweeps across the label so the wait reads as work in progress
+   rather than a frozen screen. Once tokens arrive the caret takes over and
+   this is gone. */
+@keyframes ub-ai-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+.ub-ai-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--ink-3) 0%,
+    var(--ink-3) 38%,
+    var(--ink) 50%,
+    var(--ink-3) 62%,
+    var(--ink-3) 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ub-ai-shimmer 1.9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ub-ai-shimmer {
+    animation: none;
+    color: var(--ink-2);
+  }
+}
+
+/* Voice note recording bars (composer) */
+@keyframes ub-voice-bar {
+  from {
+    height: 22%;
+    opacity: 0.55;
+  }
+  to {
+    height: 100%;
+    opacity: 1;
+  }
+}
+
+/* Playback: subtle bounce on played bars, stronger on playhead */
+@keyframes ub-voice-playing {
+  0%,
+  100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scaleY(1.18);
+    opacity: 0.92;
+  }
+}
+
+@keyframes ub-voice-head {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(1.35);
+  }
+}
+
+.ub-voice-playing {
+  transform-origin: bottom center;
+  animation: ub-voice-playing 0.55s ease-in-out infinite;
+}
+
+.ub-voice-head {
+  transform-origin: bottom center;
+  animation: ub-voice-head 0.38s ease-in-out infinite;
+}
+
+/* Composer input — light, borderless chat field (overrides .input weight) */
+.ub-msg-compose-input,
+.ub-msg-compose-input:focus,
+.ub-msg-compose-input:focus-visible {
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+  background: transparent;
+  min-height: 0;
+  border-radius: 0;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  padding-left: 0;
+  padding-right: 0;
+  resize: none;
+  line-height: 1.4;
+  font-size: 0.9375rem;
+  font-weight: 450;
+  letter-spacing: -0.011em;
+}
+.ub-msg-compose-input::placeholder {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+/* ---------------------------------------------------------------------------
+   Message bubbles
+
+   The thread used to be two flat slabs — one brand-blue, one grey — so a voice
+   note, a quote and "Hlo" all arrived as the same rectangle and the column read
+   as one colour. Two changes fix that without adding noise:
+
+   · Mine is a gradient in the messaging hue, not a flat fill. It has a
+     direction and a tinted shadow, so it sits ON the thread rather than in it.
+   · Theirs is the card surface with a hairline ring instead of grey-on-grey.
+     Incoming reads as paper, outgoing as ink — the difference is now material,
+     not just hue, which also survives colour-blindness and greyscale.
+
+   Everything else in a bubble (voice, quote, product) carries its own accent,
+   so the colour in this thread always means something.
+--------------------------------------------------------------------------- */
+.ub-msg-bubble-mine {
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--color-msg) 92%, #fff 8%) 0%,
+    var(--color-msg) 55%,
+    color-mix(in srgb, var(--color-msg) 88%, #000 12%) 100%
+  );
+  color: #fff;
+  border-radius: 18px 18px 5px 18px;
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--color-msg) 22%, transparent),
+    0 6px 16px -8px color-mix(in srgb, var(--color-msg) 55%, transparent);
+}
+.ub-msg-bubble-them {
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 18px 18px 18px 5px;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent),
+    0 1px 2px color-mix(in srgb, var(--ink) 4%, transparent);
+}
+[data-theme="dark"] .ub-msg-bubble-them {
+  background: color-mix(in srgb, var(--card) 92%, #fff 6%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
+    0 1px 2px rgba(0, 0, 0, 0.3);
+}
+[data-theme="dark"] .ub-msg-bubble-mine {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 8px 20px -10px color-mix(in srgb, var(--color-msg) 65%, transparent);
+}
+
+/* A run from the same sender reads as one block: only the first and last
+   bubble keep the outer corners, so five replies are a cluster rather than
+   five identical lozenges. */
+.ub-msg-bubble-mine.ub-msg-mid {
+  border-radius: 18px 6px 6px 18px;
+}
+.ub-msg-bubble-mine.ub-msg-first {
+  border-radius: 18px 18px 6px 18px;
+}
+.ub-msg-bubble-mine.ub-msg-last {
+  border-radius: 18px 6px 5px 18px;
+}
+.ub-msg-bubble-them.ub-msg-mid {
+  border-radius: 6px 18px 18px 6px;
+}
+.ub-msg-bubble-them.ub-msg-first {
+  border-radius: 18px 18px 18px 6px;
+}
+.ub-msg-bubble-them.ub-msg-last {
+  border-radius: 6px 18px 18px 5px;
+}
+
+/* Voice notes are not text: the waveform gets a translucent bed inside the
+   bubble so the two never read as the same slab of colour. */
+.ub-msg-voice {
+  background: color-mix(in srgb, #fff 16%, transparent);
+  border-radius: 14px;
+}
+.ub-msg-bubble-them .ub-msg-voice {
+  background: color-mix(in srgb, var(--color-msg) 8%, transparent);
+}
+.ub-msg-biz {
+  border: none;
+  background: var(--card-2);
+  box-shadow: none;
+  border-radius: 16px 16px 16px 6px;
+}
+.ub-msg-biz-mine {
+  border-radius: 16px 16px 6px 16px;
+}
+
+/* ---------------------------------------------------------------------------
+   Product full view — rail-free, gallery + sticky buy box
+--------------------------------------------------------------------------- */
+.ub-product-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  animation: ub-product-in 280ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+@keyframes ub-product-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ub-product-topbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.35rem 0.15rem;
+}
+
+.ub-product-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  padding: 0.45rem 0.7rem;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+.ub-product-back:hover {
+  color: var(--ink);
+  background: var(--card);
+  border-color: var(--line-strong);
+}
+
+.ub-product-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--card) 90%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  transition: color 140ms ease, background 140ms ease, transform 140ms ease;
+}
+.ub-product-icon-btn:hover {
+  color: var(--ink);
+  background: var(--card-2);
+}
+.ub-product-icon-btn:active {
+  transform: scale(0.96);
+}
+
+/* Hero: gallery | buy box */
+.ub-product-hero {
+  display: grid;
+  gap: 1.25rem;
+}
+@media (min-width: 1024px) {
+  .ub-product-hero {
+    grid-template-columns: minmax(0, 1.15fr) minmax(20rem, 0.85fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+}
+
+.ub-product-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.ub-product-stage {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: clamp(16rem, 42vw, 28rem);
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 1.35rem;
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  background: var(--card-2);
+  box-shadow:
+    0 1px 0 color-mix(in srgb, #fff 40%, transparent) inset,
+    0 12px 40px -24px color-mix(in srgb, var(--ink) 28%, transparent);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+.ub-product-stage:not(:disabled):hover {
+  box-shadow:
+    0 1px 0 color-mix(in srgb, #fff 40%, transparent) inset,
+    0 18px 48px -22px color-mix(in srgb, var(--ink) 32%, transparent);
+}
+.ub-product-stage:disabled {
+  cursor: default;
+}
+[data-theme="dark"] .ub-product-stage {
+  box-shadow: 0 16px 48px -28px rgba(0, 0, 0, 0.65);
+}
+
+.ub-product-count {
+  position: absolute;
+  right: 0.85rem;
+  bottom: 0.85rem;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #fff;
+  background: rgba(10, 10, 11, 0.52);
+  backdrop-filter: blur(10px);
+  font-variant-numeric: tabular-nums;
+}
+
+.ub-product-thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(3.5rem, 1fr));
+  gap: 0.5rem;
+}
+.ub-product-thumb {
+  position: relative;
+  display: flex;
+  height: 3.65rem;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 0.85rem;
+  border: 1.5px solid var(--line);
+  background: var(--card-2);
+  opacity: 0.88;
+  transition: opacity 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.ub-product-thumb:hover {
+  opacity: 1;
+}
+.ub-product-thumb--active {
+  opacity: 1;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent);
+}
+
+/* Sticky buy box */
+.ub-product-buy {
+  min-width: 0;
+}
+@media (min-width: 1024px) {
+  .ub-product-buy {
+    position: sticky;
+    top: calc(3.5rem + 0.85rem);
+  }
+}
+.ub-product-buy-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1.25rem 1.2rem 1.15rem;
+  border-radius: 1.35rem;
+  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  background:
+    linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--market, #f59e0b) 7%, transparent) 0%,
+      transparent 42%
+    ),
+    var(--card);
+  box-shadow:
+    0 1px 0 color-mix(in srgb, #fff 50%, transparent) inset,
+    0 14px 40px -28px color-mix(in srgb, var(--ink) 30%, transparent);
+}
+[data-theme="dark"] .ub-product-buy-inner {
+  box-shadow: 0 16px 48px -30px rgba(0, 0, 0, 0.7);
+}
+
+.ub-product-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--ink-2);
+  background: var(--card-2);
+}
+.ub-product-chip--brand {
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+}
+.ub-product-chip--market {
+  color: var(--market, #b45309);
+  background: color-mix(in srgb, var(--market, #f59e0b) 16%, transparent);
+}
+
+.ub-product-title {
+  margin: 0;
+  font-size: clamp(1.25rem, 2.2vw, 1.55rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.ub-product-price-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.45rem 0.75rem;
+}
+.ub-product-price {
+  margin: 0;
+  font-size: clamp(1.55rem, 2.6vw, 1.9rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.ub-product-meta {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.ub-product-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1rem;
+  font-size: 12px;
+}
+
+.ub-product-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ub-product-cta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding-top: 0.25rem;
+}
+
+.ub-product-seller-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-top: 0.15rem;
+  padding: 0.7rem 0.75rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--card-2) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+
+/* Body panels */
+.ub-product-body {
+  display: grid;
+  gap: 1rem;
+}
+@media (min-width: 900px) {
+  .ub-product-body {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ub-product-body > .ub-product-panel--wide {
+    grid-column: 1 / -1;
+  }
+}
+
+.ub-product-panel {
+  padding: 1.15rem 1.2rem;
+  border-radius: 1.25rem;
+  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  background: var(--card);
+  box-shadow: 0 10px 32px -28px color-mix(in srgb, var(--ink) 25%, transparent);
+}
+
+.ub-product-h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.ub-product-specs {
+  display: grid;
+  gap: 0;
+  margin-top: 0.85rem;
+}
+.ub-product-spec {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
+  font-size: 13.5px;
+}
+.ub-product-spec:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.ub-product-spec dt {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+.ub-product-spec dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+
+.ub-product-empty-reviews {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.55rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border-radius: 1rem;
+  background: var(--card-2);
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ub-product-review {
+  padding: 0.85rem 0.95rem;
+  border-radius: 1rem;
+  background: var(--card-2);
+  border: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
+}
+
+.ub-product-related {
+  padding-top: 0.35rem;
+  padding-bottom: 0.5rem;
+}
+
+/* ---------------------------------------------------------------------------
+   Leaderboard â€” Framer/Figma motion craft
+--------------------------------------------------------------------------- */
+.ub-lb-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-2xl);
+  border: 1px solid color-mix(in srgb, var(--line) 90%, transparent);
+  background:
+    radial-gradient(ellipse 80% 70% at 15% 0%, color-mix(in srgb, #f59e0b 18%, transparent), transparent 55%),
+    radial-gradient(ellipse 60% 50% at 90% 20%, color-mix(in srgb, #3b82f6 14%, transparent), transparent 50%),
+    radial-gradient(ellipse 50% 40% at 50% 100%, color-mix(in srgb, #7c3aed 10%, transparent), transparent 55%),
+    var(--card);
+}
+.ub-lb-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--ink) 4%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--ink) 4%, transparent) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(ellipse 70% 70% at 50% 40%, black, transparent);
+  pointer-events: none;
+  opacity: 0.55;
+}
+.ub-lb-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(40px);
+  pointer-events: none;
+  animation: ub-lb-orb 10s ease-in-out infinite;
+}
+@keyframes ub-lb-orb {
+  0%, 100% { transform: translate(0, 0) scale(1); opacity: 0.55; }
+  50% { transform: translate(12px, -18px) scale(1.08); opacity: 0.85; }
+}
+.ub-lb-rise {
+  animation: ub-lb-rise 0.55s var(--ease-emphasized) both;
+}
+@keyframes ub-lb-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ub-lb-stagger > * {
+  animation: ub-lb-rise 0.45s var(--ease-emphasized) both;
+}
+.ub-lb-stagger > *:nth-child(1) { animation-delay: 0.04s; }
+.ub-lb-stagger > *:nth-child(2) { animation-delay: 0.09s; }
+.ub-lb-stagger > *:nth-child(3) { animation-delay: 0.14s; }
+.ub-lb-stagger > *:nth-child(4) { animation-delay: 0.18s; }
+.ub-lb-stagger > *:nth-child(5) { animation-delay: 0.22s; }
+.ub-lb-stagger > *:nth-child(6) { animation-delay: 0.26s; }
+.ub-lb-stagger > *:nth-child(7) { animation-delay: 0.3s; }
+.ub-lb-stagger > *:nth-child(8) { animation-delay: 0.34s; }
+.ub-lb-stagger > *:nth-child(n + 9) { animation-delay: 0.38s; }
+.ub-lb-float {
+  animation: ub-lb-float 4.5s ease-in-out infinite;
+}
+@keyframes ub-lb-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+.ub-lb-medal {
+  animation: ub-lb-medal 2.8s ease-in-out infinite;
+}
+@keyframes ub-lb-medal {
+  0%, 100% { transform: translateY(0) rotate(-4deg); }
+  50% { transform: translateY(-4px) rotate(4deg); }
+}
+.ub-lb-bar {
+  transform-origin: bottom center;
+  animation: ub-lb-bar 0.7s var(--ease-emphasized) both;
+}
+@keyframes ub-lb-bar {
+  from {
+    opacity: 0;
+    transform: scaleY(0.35);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+.ub-lb-glow-ring {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--gold, #f59e0b) 35%, transparent),
+    0 8px 28px -8px color-mix(in srgb, #f59e0b 45%, transparent);
+}
+.ub-lb-live {
+  animation: ub-lb-live 1.8s ease-in-out infinite;
+}
+@keyframes ub-lb-live {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 color-mix(in srgb, #10b981 45%, transparent); }
+  50% { opacity: 0.75; box-shadow: 0 0 0 6px transparent; }
+}
+.ub-lb-progress {
+  animation: grow 0.9s var(--ease-emphasized) both;
+}
+
+/* Events cards â€” light entrance only */
+.ub-ev-rise {
+  animation: ub-lb-rise 0.4s var(--ease-emphasized) both;
+}
+
+/* ---------------------------------------------------------------------------
+   LMS · TagMango-style learning hub + course player (desktop-first)
+--------------------------------------------------------------------------- */
+.ub-lms-subnav,
+.ub-lms-player-bar {
+  /* Soft separation from feed chrome without a hard shadow wall */
+  isolation: isolate;
+}
+.ub-lms-hero {
+  min-height: 14rem;
+}
+@media (min-width: 640px) {
+  .ub-lms-hero {
+    min-height: 16.5rem;
+  }
+}
+.ub-lms-card {
+  will-change: transform;
+}
+.ub-lms-stage {
+  /* Cinema frame — keeps player from feeling flat on large desktops */
+  aspect-ratio: 16 / 9;
+  max-height: min(62dvh, 640px);
+}
+.ub-lms-stage > * {
+  height: 100%;
+  width: 100%;
+}
+.ub-player {
+  --player-accent: var(--color-learn, #4f46e5);
+}
+@keyframes ub-mini-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ub-lms-mini {
+  touch-action: none;
+  user-select: none;
+}
+.ub-player-play {
+  animation: ub-player-pulse 2.4s ease-in-out infinite;
+}
+@keyframes ub-player-pulse {
+  0%,
+  100% {
+    box-shadow: 0 12px 40px rgb(0 0 0 / 0.4), 0 0 0 0 color-mix(in srgb, var(--color-learn) 35%, transparent);
+  }
+  50% {
+    box-shadow: 0 12px 40px rgb(0 0 0 / 0.4), 0 0 0 12px color-mix(in srgb, var(--color-learn) 0%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ub-player-play {
+    animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Auth motion system — a short brand boot and an honest in-flight auth state.
+   Deliberately CSS-only: no animation bundle or runtime scheduling cost.
+--------------------------------------------------------------------------- */
+.ub-auth-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 0.7rem;
+  overflow: hidden;
+  color: #fff;
+  background:
+    radial-gradient(circle at 50% 42%, rgb(79 70 229 / 0.45), transparent 28rem),
+    radial-gradient(circle at 20% 85%, rgb(29 78 216 / 0.36), transparent 24rem),
+    #09111f;
+  transition: opacity 240ms var(--ease-emphasized), visibility 240ms;
+}
+.ub-auth-splash::before,
+.ub-auth-splash::after {
+  content: "";
+  position: absolute;
+  width: min(62vw, 44rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  animation: ub-auth-splash-orbit 4s linear infinite;
+}
+.ub-auth-splash::before { transform: scale(0.62); opacity: 0.7; }
+.ub-auth-splash::after { transform: scale(1.05); opacity: 0.4; animation-direction: reverse; animation-duration: 6s; }
+.ub-auth-splash.is-leaving { opacity: 0; visibility: hidden; pointer-events: none; }
+.ub-auth-splash-mark { position: relative; z-index: 1; animation: ub-auth-splash-mark 560ms var(--ease-spring) both; }
+.ub-auth-splash-word { position: relative; z-index: 1; margin: 0; font-size: 1.125rem; font-weight: 800; letter-spacing: -0.055em; animation: ub-auth-splash-rise 460ms 90ms var(--ease-emphasized) both; }
+.ub-auth-splash-word span { color: #93c5fd; }
+.ub-auth-splash-status { position: relative; z-index: 1; margin: 0.2rem 0 0; color: rgb(219 234 254 / 0.8); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.03em; animation: ub-auth-splash-rise 460ms 150ms var(--ease-emphasized) both; }
+.ub-auth-splash-track { position: relative; z-index: 1; width: 8rem; height: 2px; overflow: hidden; border-radius: 999px; background: rgb(255 255 255 / 0.16); }
+.ub-auth-splash-track > i,
+.ub-login-progress-track > i { display: block; width: 45%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #60a5fa, #c4b5fd, #60a5fa); animation: ub-auth-progress 900ms ease-in-out infinite; }
+.ub-auth-splash-orbit { position: absolute; inset: 0; pointer-events: none; }
+.ub-auth-splash-orbit i { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 999px; background: #bfdbfe; box-shadow: 0 0 16px #60a5fa; animation: ub-auth-node 2.8s linear infinite; }
+.ub-auth-splash-orbit i:nth-child(2) { animation-delay: -0.9s; background: #ddd6fe; }
+.ub-auth-splash-orbit i:nth-child(3) { animation-delay: -1.8s; background: #a7f3d0; }
+
+.ub-login-progress {
+  position: absolute;
+  inset: -0.5rem;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 1.25rem;
+  border-radius: 1rem;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
+  animation: ub-login-progress-in 180ms var(--ease-emphasized) both;
+}
+.ub-login-progress-mark { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 0.85rem; color: #fff; background: linear-gradient(135deg, var(--brand), #7c3aed); box-shadow: 0 8px 22px -9px color-mix(in srgb, var(--brand) 75%, transparent); }
+.ub-login-progress-u { font-weight: 900; font-size: 1rem; animation: ub-login-progress-pulse 1.15s ease-in-out infinite; }
+.ub-login-progress-copy { min-width: 0; flex: 1; }
+.ub-login-progress-copy p { margin: 0; font-size: 0.88rem; font-weight: 750; letter-spacing: -0.02em; }
+.ub-login-progress-copy span { display: block; margin-top: 0.12rem; color: var(--ink-3); font-size: 0.72rem; font-weight: 550; }
+.ub-login-progress-track { width: 100%; height: 3px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--brand) 12%, var(--card-2)); }
+
+@keyframes ub-auth-splash-mark { from { opacity: 0; transform: scale(0.72) rotate(-12deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
+@keyframes ub-auth-splash-rise { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes ub-auth-splash-orbit { to { rotate: 360deg; } }
+@keyframes ub-auth-node { from { transform: rotate(0deg) translateX(8rem) rotate(0deg); } to { transform: rotate(360deg) translateX(8rem) rotate(-360deg); } }
+@keyframes ub-auth-progress { from { transform: translateX(-120%); } to { transform: translateX(320%); } }
+@keyframes ub-login-progress-in { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+@keyframes ub-login-progress-pulse { 50% { transform: scale(1.12); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ub-auth-splash,
+  .ub-login-progress,
+  .ub-auth-splash::before,
+  .ub-auth-splash::after,
+  .ub-auth-splash-orbit i,
+  .ub-auth-splash-mark,
+  .ub-auth-splash-word,
+  .ub-auth-splash-status,
+  .ub-auth-splash-track > i,
+  .ub-login-progress-track > i,
+  .ub-login-progress-u { animation: none !important; transition: none !important; }
+}
+.ub-lms-curriculum {
+  /* Match stage visual weight on desktop */
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 4%, transparent),
+    0 12px 40px -18px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.ub-lms-search:focus {
+  outline: none;
+}
+
+/* ---------------------------------------------------------------------------
+   Signup / onboarding — clean business craft (readable type first)
+--------------------------------------------------------------------------- */
+.ub-ob-shell {
+  position: relative;
+}
+
+/* Framer-style step change — horizontal slide + fade (direction-aware) */
+.ub-ob-step {
+  animation: ub-ob-step-in 0.38s var(--ease-emphasized, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  will-change: transform, opacity;
+}
+.ub-ob-step--forward {
+  animation-name: ub-ob-step-in;
+}
+.ub-ob-step--back {
+  animation-name: ub-ob-step-in-back;
+}
+@keyframes ub-ob-step-in {
+  from {
+    opacity: 0;
+    transform: translate3d(18px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+@keyframes ub-ob-step-in-back {
+  from {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Phase rail */
+.ub-ob-phase-rail {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+  padding: 0.15rem 0;
+}
+.ub-ob-phase-rail--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ub-ob-phase {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  text-align: center;
+}
+.ub-ob-phase-dot {
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  transition:
+    background 0.45s var(--ease-emphasized, ease),
+    box-shadow 0.45s ease,
+    transform 0.35s var(--ease-emphasized, ease);
+}
+.ub-ob-phase--done .ub-ob-phase-dot {
+  background: color-mix(in srgb, var(--brand) 55%, transparent);
+}
+.ub-ob-phase--active .ub-ob-phase-dot {
+  background: linear-gradient(90deg, var(--brand), color-mix(in srgb, var(--brand) 50%, #7c3aed));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--brand) 40%, transparent);
+  transform: scaleY(1.35);
+  transform-origin: center;
+}
+.ub-ob-phase-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  width: 100%;
+}
+.ub-ob-phase-label {
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--ink-3);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 0.3s ease, font-weight 0.2s ease;
+}
+.ub-ob-phase-hint {
+  display: none;
+}
+.ub-ob-phase--active .ub-ob-phase-label {
+  color: var(--brand);
+  font-weight: 700;
+}
+.ub-ob-phase--done .ub-ob-phase-label {
+  color: var(--ink-2);
+}
+.ub-ob-phase-line {
+  display: none;
+}
+
+/* Dark tone (brand gradient header) */
+.ub-ob-progress-wrap--dark .ub-ob-phase-dot {
+  background: rgba(255, 255, 255, 0.22);
+}
+.ub-ob-progress-wrap--dark .ub-ob-phase--done .ub-ob-phase-dot {
+  background: rgba(255, 255, 255, 0.72);
+}
+.ub-ob-progress-wrap--dark .ub-ob-phase--active .ub-ob-phase-dot {
+  background: linear-gradient(90deg, #fff, rgba(255, 255, 255, 0.75));
+  box-shadow: 0 0 14px rgba(255, 255, 255, 0.45);
+}
+.ub-ob-progress-wrap--dark .ub-ob-phase-label {
+  color: rgba(255, 255, 255, 0.55);
+}
+.ub-ob-progress-wrap--dark .ub-ob-phase--active .ub-ob-phase-label {
+  color: #fff;
+}
+.ub-ob-progress-wrap--dark .ub-ob-phase--done .ub-ob-phase-label {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.ub-ob-progress-wrap {
+  margin-bottom: 0.25rem;
+}
+.ub-ob-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  overflow: hidden;
+}
+.ub-ob-progress > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    var(--brand),
+    color-mix(in srgb, var(--brand) 55%, #7c3aed),
+    var(--brand)
+  );
+  background-size: 200% 100%;
+  transition: width 0.5s var(--ease-emphasized, cubic-bezier(0.22, 1, 0.36, 1));
+  animation: ub-ob-progress-sheen 2.4s linear infinite;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--brand) 35%, transparent);
+}
+.ub-ob-progress--on-dark {
+  background: rgba(255, 255, 255, 0.18);
+}
+.ub-ob-progress--on-dark > i {
+  background: linear-gradient(90deg, #fff, rgba(255, 255, 255, 0.85), #fff);
+  background-size: 200% 100%;
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.4);
+}
+@keyframes ub-ob-progress-sheen {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+/* In-app personalize sheet chrome */
+.ub-ob-sheet {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: inherit;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.ub-ob-sheet-handle {
+  display: flex;
+  justify-content: center;
+  padding: 0.5rem 0 0.15rem;
+}
+.ub-ob-sheet-handle > span {
+  width: 2.5rem;
+  height: 0.25rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.ub-ob-sheet-hero {
+  position: relative;
+  flex-shrink: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 90% 80% at 100% 0%, rgba(255, 255, 255, 0.18), transparent 55%),
+    radial-gradient(ellipse 70% 60% at 0% 100%, rgba(124, 58, 237, 0.35), transparent 50%),
+    linear-gradient(135deg, var(--brand) 0%, color-mix(in srgb, var(--brand) 70%, #7c3aed) 100%);
+  color: #fff;
+  padding: 0.65rem 1.15rem 1rem;
+}
+@media (min-width: 640px) {
+  .ub-ob-sheet-hero {
+    padding: 0.85rem 1.5rem 1.15rem;
+  }
+  .ub-ob-sheet-handle {
+    display: none;
+  }
+}
+.ub-ob-sheet-hero-orb {
+  position: absolute;
+  border-radius: 999px;
+  pointer-events: none;
+  filter: blur(28px);
+  opacity: 0.55;
+  animation: ub-ob-orb-drift 8s ease-in-out infinite alternate;
+}
+.ub-ob-sheet-hero-orb--a {
+  top: -2rem;
+  right: -1.5rem;
+  width: 8rem;
+  height: 8rem;
+  background: rgba(255, 255, 255, 0.35);
+}
+.ub-ob-sheet-hero-orb--b {
+  bottom: -2.5rem;
+  left: 15%;
+  width: 6rem;
+  height: 6rem;
+  background: rgba(124, 58, 237, 0.55);
+  animation-delay: -3s;
+}
+@keyframes ub-ob-orb-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(8px, -6px, 0) scale(1.08);
+  }
+}
+.ub-ob-sheet-title-swap {
+  animation: ub-ob-title-swap 0.32s var(--ease-emphasized, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+@keyframes ub-ob-title-swap {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ub-ob-sheet-body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.1rem 1.15rem 1.35rem;
+  -webkit-overflow-scrolling: touch;
+}
+@media (min-width: 640px) {
+  .ub-ob-sheet-body {
+    padding: 1.25rem 1.5rem 1.5rem;
+  }
+}
+.ub-ob-sheet-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  backdrop-filter: blur(8px);
+  transition:
+    background 0.15s ease,
+    transform 0.15s ease;
+}
+.ub-ob-sheet-close:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+.ub-ob-sheet-close:active {
+  transform: scale(0.94);
+}
+.ub-ob-sheet-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.85rem;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(8px);
+  animation: ub-ob-badge-pop 0.45s var(--ease-emphasized, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+@keyframes ub-ob-badge-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+/* Labels — consistent product type */
+.ub-ob-label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--ink-2);
+  font-family: inherit;
+}
+
+/* Auth inputs — single source of truth for signup forms */
+.ub-auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.ub-auth-input,
+input.ub-auth-input,
+textarea.ub-auth-input,
+select.ub-auth-input {
+  width: 100%;
+  min-height: 2.75rem;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  padding: 0.65rem 0.875rem;
+  font-family: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -0.011em;
+  color: var(--ink);
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease;
+}
+textarea.ub-auth-input {
+  min-height: 5rem;
+  height: auto;
+  resize: vertical;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+  line-height: 1.45;
+}
+.ub-auth-input::placeholder,
+textarea.ub-auth-input::placeholder {
+  color: color-mix(in srgb, var(--ink-3) 92%, transparent);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: inherit;
+  opacity: 1;
+}
+.ub-auth-input:focus,
+.ub-auth-input:focus-visible,
+textarea.ub-auth-input:focus,
+textarea.ub-auth-input:focus-visible,
+select.ub-auth-input:focus,
+select.ub-auth-input:focus-visible {
+  outline: none !important;
+  border-color: color-mix(in srgb, var(--brand) 50%, transparent);
+  background: var(--card);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 12%, transparent);
+}
+select.ub-auth-input {
+  cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%),
+    linear-gradient(135deg, var(--ink-3) 50%, transparent 50%);
+  background-position:
+    calc(100% - 16px) calc(50% - 2px),
+    calc(100% - 11px) calc(50% - 2px);
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 2rem;
+}
+
+/* Dial select — same ub-auth-input look, tighter for +91 / +971 */
+select.ub-auth-input.ub-auth-dial {
+  width: 100%;
+  min-width: 0;
+  padding-left: 0.65rem;
+  padding-right: 1.65rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: left;
+  background-position:
+    calc(100% - 12px) calc(50% - 2px),
+    calc(100% - 8px) calc(50% - 2px);
+}
+
+/* Username control matches auth fields */
+.ub-auth-username {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.75rem;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  padding: 0 0.75rem;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease;
+}
+.ub-auth-username:focus-within {
+  border-color: color-mix(in srgb, var(--brand) 50%, transparent);
+  background: var(--card);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 12%, transparent);
+}
+.ub-auth-username--ok {
+  border-color: color-mix(in srgb, var(--success, #10b981) 45%, transparent);
+}
+.ub-auth-username--err {
+  border-color: color-mix(in srgb, var(--danger, #ef4444) 45%, transparent);
+}
+.ub-auth-username input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  padding: 0.65rem 0.25rem;
+  font-family: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  letter-spacing: -0.011em;
+  color: var(--ink);
+  outline: none;
+}
+.ub-auth-username input::placeholder {
+  color: color-mix(in srgb, var(--ink-3) 92%, transparent);
+  font-weight: 400;
+  opacity: 1;
+}
+
+/* Welcome hero — calmer */
+.ub-ob-hero-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(ellipse 80% 70% at 0% 0%, color-mix(in srgb, var(--brand) 12%, transparent), transparent 55%),
+    var(--card);
+  padding: 1.15rem 1.2rem;
+}
+.ub-ob-float {
+  /* static on form — continuous float fights readable type */
+  animation: none;
+}
+
+.ub-ob-trust {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.ub-ob-trust-item {
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  padding: 0.6rem 0.4rem;
+  text-align: center;
+}
+.ub-ob-trust-k {
+  display: block;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--brand);
+  font-family: inherit;
+}
+.ub-ob-trust-v {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.625rem;
+  font-weight: 500;
+  color: var(--ink-3);
+  line-height: 1.25;
+  font-family: inherit;
+}
+
+/* Chips — readable, no stagger spam */
+.ub-ob-chip {
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition:
+    transform 120ms ease,
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+.ub-ob-chip:hover {
+  transform: translateY(-1px);
+}
+.ub-ob-chip:active {
+  transform: scale(0.98);
+}
+.ub-ob-chip-on {
+  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--brand) 45%, transparent);
+  animation: ub-ob-chip-select 0.28s var(--ease-emphasized, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+@keyframes ub-ob-chip-select {
+  0% {
+    transform: scale(0.96);
+  }
+  55% {
+    transform: scale(1.04);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.ub-ob-chip-enter {
+  animation: none;
+}
+
+.ub-ob-row {
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease,
+    box-shadow 120ms ease;
+}
+.ub-ob-row:hover {
+  border-color: var(--line-strong);
+}
+.ub-ob-ai-line {
+  animation: none;
+}
+
+.ub-ob-nav-next:hover:not(:disabled) {
+  filter: brightness(1.03);
+}
+.ub-ob-skip {
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.ub-ob-skip:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Title — no letter-spacing animation (looks like font glitch) */
+.ub-ob-title,
+.ub-ob-sub {
+  animation: none;
+  font-family: inherit;
+}
+
+/* Legacy class kept for safety */
+.input-auth {
+  border-radius: 12px !important;
+}
+
+/* ---------------------------------------------------------------------------
+   Auth · login form (modern product density · mobile-safe)
+--------------------------------------------------------------------------- */
+
+.ub-login {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+.ub-login-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.ub-login-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+.ub-login-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.ub-login-label {
+  display: block;
+  padding-left: 0.1rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--ink-2);
+}
+
+/* Single-row field shell */
+.ub-login-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 3rem;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    background-color 140ms ease;
+}
+.ub-login-field:hover {
+  border-color: var(--line-strong);
+}
+.ub-login-field:focus-within {
+  border-color: color-mix(in srgb, var(--brand) 55%, transparent);
+  background: var(--card);
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--brand) 13%, transparent);
+}
+.ub-login-field--err {
+  border-color: color-mix(in srgb, var(--color-danger, #ef4444) 50%, transparent);
+  background: color-mix(in srgb, var(--color-danger, #ef4444) 4%, var(--card));
+}
+.ub-login-field--err:focus-within {
+  border-color: color-mix(in srgb, var(--color-danger, #ef4444) 60%, transparent);
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--color-danger, #ef4444) 12%, transparent);
+}
+.ub-login-ico {
+  flex: 0 0 auto;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-left: 0.9rem;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+.ub-login-field:focus-within .ub-login-ico {
+  color: var(--brand);
+}
+.ub-login-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  min-height: 3rem;
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  padding: 0.75rem 0.9rem;
+  font-family: inherit;
+  font-size: 1rem; /* iOS zoom-lock */
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+  color: var(--ink);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.ub-login-input--eye {
+  padding-right: 2.85rem;
+}
+.ub-login-input::placeholder {
+  color: color-mix(in srgb, var(--ink-3) 90%, transparent);
+  font-weight: 400;
+  opacity: 1;
+}
+.ub-login-eye {
+  position: absolute;
+  top: 50%;
+  right: 0.3rem;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  transform: translateY(-50%);
+  border-radius: 10px;
+  color: var(--ink-3);
+  touch-action: manipulation;
+}
+.ub-login-eye:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink);
+}
+.ub-login-eye:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 35%, transparent);
+}
+
+/* Phone composite */
+.ub-login-field--phone {
+  padding-left: 0.1rem;
+}
+.ub-login-dial {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.85rem;
+  padding: 0 0.45rem 0 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.ub-login-sep {
+  flex: 0 0 1px;
+  align-self: stretch;
+  width: 1px;
+  margin: 0.65rem 0;
+  background: var(--line);
+}
+.ub-login-field--phone .ub-login-input {
+  padding-left: 0.75rem;
+}
+.ub-login-field-err {
+  margin: 0;
+  padding-left: 0.1rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--color-danger, #ef4444);
+}
+.ub-login-alert {
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--color-danger, #ef4444) 28%, transparent);
+  background: color-mix(in srgb, var(--color-danger, #ef4444) 9%, transparent);
+  padding: 0.65rem 0.8rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--color-danger, #ef4444);
+}
+
+/* Cooling-off notice — a security state, not an input error, so it reads amber
+   and explains the wait instead of shouting a red validation message. */
+.ub-login-lock {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--color-warning, #f59e0b) 32%, transparent);
+  background: color-mix(in srgb, var(--color-warning, #f59e0b) 10%, transparent);
+  padding: 0.7rem 0.8rem;
+  color: color-mix(in srgb, var(--color-warning, #f59e0b) 82%, var(--ink));
+}
+.ub-login-lock-title {
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.ub-login-lock-sub {
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+.ub-login-attempts {
+  margin-top: -0.15rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: color-mix(in srgb, var(--color-warning, #f59e0b) 85%, var(--ink));
+}
+
+/* Meta */
+.ub-login-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: -0.1rem;
+}
+.ub-login-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--ink-2);
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+}
+.ub-login-check {
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 0.25rem;
+  accent-color: var(--brand);
+  flex-shrink: 0;
+}
+.ub-login-forgot {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  font-size: 0.8rem;
+  font-weight: 750;
+  color: var(--brand);
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+.ub-login-forgot:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Segmented method control */
+.ub-login-seg {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.22rem;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card-2) 92%, transparent);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.03);
+}
+.ub-login-seg--2 {
+  grid-template-columns: 1fr 1fr;
+}
+.ub-login-seg--3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.ub-login-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2.45rem;
+  min-width: 0;
+  border-radius: 11px;
+  padding: 0 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  color: var(--ink-3);
+  touch-action: manipulation;
+  transition:
+    color 120ms ease,
+    background-color 120ms ease,
+    box-shadow 120ms ease;
+}
+.ub-login-seg-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ub-login-seg-btn:hover {
+  color: var(--ink-2);
+}
+.ub-login-seg-btn.is-on {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.06),
+    0 0 0 1px color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.ub-login-seg-btn.is-on svg {
+  color: var(--brand);
+}
+.ub-login-seg-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 40%, transparent);
+}
+
+/* Config loading skeleton for tabs */
+.ub-login-skel {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 0.35rem;
+  padding: 0.25rem;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--card-2);
+}
+.ub-login-skel > span {
+  height: 2.2rem;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+/* Dual channel (SMS + WhatsApp only) */
+.ub-login-channel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+}
+.ub-login-channel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2.55rem;
+  border-radius: 12px;
+  padding: 0 0.65rem;
+  font-size: 0.8rem;
+  font-weight: 750;
+  color: var(--ink-2);
+  background: var(--card-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  touch-action: manipulation;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    box-shadow 120ms ease;
+}
+.ub-login-channel-btn.is-on {
+  color: #fff;
+  background: var(--brand);
+  box-shadow: none;
+}
+.ub-login-channel-btn.is-wa {
+  color: #fff;
+  background: var(--color-community, #10b981);
+  box-shadow: none;
+}
+.ub-login-channel-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 40%, transparent);
+}
+
+/* OTP */
+.ub-login-otp-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--brand) 5%, var(--card));
+}
+.ub-login-otp-title {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 750;
+  color: var(--ink);
+}
+.ub-login-otp-sub {
+  margin: 0.15rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--ink-2);
+  word-break: break-word;
+}
+.ub-login-otp {
+  width: 100%;
+}
+.ub-login-otp .ub-otp-row {
+  gap: 0.4rem;
+}
+.ub-login-otp .ub-otp-cell,
+.ub-login-otp input {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  height: 3rem;
+  border-radius: 12px;
+  font-size: 1.125rem;
+}
+.ub-login-otp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.ub-login-textbtn {
+  min-height: 2rem;
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--ink-3);
+  touch-action: manipulation;
+}
+.ub-login-textbtn:hover {
+  color: var(--ink);
+}
+.ub-login-textbtn--brand {
+  font-weight: 750;
+  color: var(--brand);
+}
+.ub-login-textbtn--brand:hover {
+  text-decoration: underline;
+}
+.ub-login-textbtn:disabled {
+  opacity: 0.45;
+}
+.ub-login-resend-wait {
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
+/* Actions */
+.ub-login-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  margin-top: 1.15rem;
+}
+.ub-login-cta {
+  min-height: 3.05rem !important;
+  border-radius: 14px !important;
+  font-weight: 750 !important;
+  letter-spacing: -0.02em;
+  touch-action: manipulation;
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.14) inset,
+    0 10px 26px -12px color-mix(in srgb, var(--brand) 52%, transparent) !important;
+}
+.ub-login-cta:disabled {
+  box-shadow: none !important;
+}
+.ub-login-google {
+  min-height: 3.05rem !important;
+  border-radius: 14px !important;
+  background: var(--card);
+  touch-action: manipulation;
+}
+.ub-login-or {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.05rem 0;
+}
+.ub-login-or > i {
+  display: block;
+  height: 1px;
+  flex: 1;
+  background: var(--line);
+  font-style: normal;
+}
+.ub-login-or > span {
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.ub-login-signup {
+  margin: 0.15rem 0 0;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: var(--ink-3);
+}
+.ub-login-signup-link {
+  font-weight: 750;
+  color: var(--brand);
+}
+.ub-login-signup-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ub-login-trust {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 0.68rem;
+  font-weight: 550;
+  color: var(--ink-3);
+}
+
+/* ---------------------------------------------------------------------------
+   Auth · premium continuous canvas (Linear / Stripe / Arc / Framer / Apple)
+   Layout unchanged — visual polish only.
+   No border-left/right · no divider box-shadow · layered gradients only.
+--------------------------------------------------------------------------- */
+
+.ub-auth-root {
+  background: linear-gradient(180deg, #fcfcfd 0%, #ffffff 55%, #ffffff 100%);
+}
+[data-theme="dark"] .ub-auth-root {
+  background: var(--bg);
+}
+
+/* Desktop-only atmospherics — off on phones, enabled in the lg block below. */
+.ub-auth-seam,
+.ub-auth-main-wash {
+  display: none;
+}
+
+/* Map stage — Telangana + Andhra Pradesh in full, slow float.
+   The region asset is slightly landscape, so the frame is inset a little more
+   vertically than the old India silhouette needed. */
+.ub-auth-map-frame {
+  top: 2%;
+  bottom: 16%;
+  left: 9%;
+  right: 1%;
+  height: auto;
+}
+.ub-auth-map-stage {
+  width: 100%;
+  height: 100%;
+}
+/*
+  The map dissolves by masking the artwork itself — never by painting a white
+  ramp over it. Overlay ramps stop at the panel's edge and that hard stop is
+  what used to read as a vertical band down the middle of the page.
+*/
+.ub-auth-map-art {
+  --ub-map-fade-x: linear-gradient(90deg, transparent 0%, #000 5%, #000 100%);
+  --ub-map-fade-y: linear-gradient(
+    180deg,
+    #000 0%,
+    #000 52%,
+    rgb(0 0 0 / 0.4) 78%,
+    transparent 98%
+  );
+  -webkit-mask-image: var(--ub-map-fade-x), var(--ub-map-fade-y);
+  mask-image: var(--ub-map-fade-x), var(--ub-map-fade-y);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+.ub-auth-map-img {
+  /* SVG already carries fill ~13% / stroke ~50% — keep full visibility */
+  opacity: 1;
+}
+.ub-auth-map-float {
+  animation: ub-auth-map-float 22s ease-in-out infinite;
+  will-change: transform;
+}
+@keyframes ub-auth-map-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -12px, 0);
+  }
+}
+
+/* Soft halo behind the hero copy so it stays crisp over the district fabric
+   without another opaque band across the map. */
+.ub-auth-copy::before {
+  content: "";
+  position: absolute;
+  inset: -8% -10% -12% -14%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    64% 56% at 30% 54%,
+    color-mix(in srgb, #fcfcfd 88%, transparent) 0%,
+    color-mix(in srgb, #fcfcfd 58%, transparent) 48%,
+    transparent 100%
+  );
+}
+[data-theme="dark"] .ub-auth-copy::before {
+  background: radial-gradient(
+    64% 56% at 30% 54%,
+    color-mix(in srgb, var(--bg) 88%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 58%, transparent) 48%,
+    transparent 100%
+  );
+}
+
+/* Animated dashed network paths.
+   --ub-dash-shift is two dash cycles in the map's own user units, so the flow
+   speed stays constant however far the map is zoomed. */
+.ub-auth-dash {
+  animation: ub-auth-dashflow 2.8s linear infinite;
+}
+@keyframes ub-auth-dashflow {
+  to {
+    stroke-dashoffset: var(--ub-dash-shift, -24);
+  }
+}
+
+/* Frosted business hub card — opaque enough to stay legible over the map */
+.ub-auth-glass-card {
+  border: 1px solid color-mix(in srgb, #fff 70%, var(--line));
+  background: color-mix(in srgb, #fff 93%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 3%, transparent),
+    0 12px 32px -12px color-mix(in srgb, var(--brand) 18%, transparent),
+    0 4px 12px -4px rgb(15 23 42 / 0.08);
+}
+[data-theme="dark"] .ub-auth-glass-card {
+  border-color: color-mix(in srgb, #fff 10%, transparent);
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+}
+
+/* Caret pointing back at the district pin (left is set inline after clamping) */
+.ub-auth-card-caret {
+  position: absolute;
+  bottom: -5px;
+  width: 10px;
+  height: 10px;
+  transform: translateX(-50%) rotate(45deg);
+  border-right: 1px solid color-mix(in srgb, #fff 70%, var(--line));
+  border-bottom: 1px solid color-mix(in srgb, #fff 70%, var(--line));
+  background: color-mix(in srgb, #fff 93%, transparent);
+}
+.ub-auth-card-caret--top {
+  top: -5px;
+  bottom: auto;
+  transform: translateX(-50%) rotate(225deg);
+}
+[data-theme="dark"] .ub-auth-card-caret {
+  border-color: color-mix(in srgb, #fff 10%, transparent);
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+}
+
+@media (min-width: 1024px) {
+  .ub-auth-experience {
+    background: transparent;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .ub-auth-map-frame {
+    pointer-events: auto;
+  }
+
+  /*
+    ONE transition between map and form — a single wide, blurred glow centred on
+    the boundary. It carries no white and no edge: any band narrower than its
+    own blur radius shows its own seam, which is exactly what stacking a white
+    ramp + a purple tint + a fog strip + the form wash used to produce.
+  */
+  .ub-auth-seam {
+    display: block;
+    position: absolute;
+    top: -12%;
+    bottom: -12%;
+    left: calc(58% - 16rem);
+    width: 32rem;
+    z-index: 2;
+    pointer-events: none;
+    border: 0;
+    box-shadow: none;
+    background: radial-gradient(
+      ellipse 46% 58% at 50% 46%,
+      color-mix(in srgb, var(--brand) 7%, transparent) 0%,
+      color-mix(in srgb, #7c3aed 4%, transparent) 46%,
+      transparent 76%
+    );
+    filter: blur(22px);
+  }
+
+  @media (min-width: 1280px) {
+    .ub-auth-seam {
+      left: calc(60% - 16rem);
+    }
+  }
+
+  /* Form column — translucent frosted surface, not a hard card */
+  .ub-auth-main {
+    background: transparent !important;
+    border: 0 !important;
+    border-left: 0 !important;
+    border-right: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .ub-auth-main-wash {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    border: 0;
+    box-shadow: none;
+    /* Frosted white glass */
+    background-color: color-mix(in srgb, #fff 78%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.15);
+    backdrop-filter: blur(18px) saturate(1.15);
+    background-image:
+      radial-gradient(
+        ellipse 55% 45% at 78% 28%,
+        color-mix(in srgb, var(--brand) 5%, transparent) 0%,
+        transparent 70%
+      ),
+      linear-gradient(
+        180deg,
+        color-mix(in srgb, #fff 40%, transparent) 0%,
+        transparent 30%
+      );
+    /* One long dissolve from the left — the only transition on this side */
+    -webkit-mask-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgb(0 0 0 / 0.04) 2.5rem,
+      rgb(0 0 0 / 0.16) 5.5rem,
+      rgb(0 0 0 / 0.42) 8.5rem,
+      rgb(0 0 0 / 0.74) 11.5rem,
+      #000 15rem
+    );
+    mask-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgb(0 0 0 / 0.04) 2.5rem,
+      rgb(0 0 0 / 0.16) 5.5rem,
+      rgb(0 0 0 / 0.42) 8.5rem,
+      rgb(0 0 0 / 0.74) 11.5rem,
+      #000 15rem
+    );
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+  }
+  [data-theme="dark"] .ub-auth-main-wash {
+    background-color: color-mix(in srgb, var(--card) 82%, transparent);
+  }
+
+  /* No extra white sliver at the form's left edge — the wash mask below is the
+     only dissolve on this side. */
+  .ub-auth-main::before {
+    content: none;
+  }
+
+  .ub-auth-card {
+    flex: none;
+  }
+  .ub-login-field,
+  .ub-login-input {
+    min-height: 2.9rem;
+  }
+  .ub-login-input {
+    font-size: 0.9375rem;
+  }
+  .ub-login-cta,
+  .ub-login-google {
+    min-height: 2.9rem !important;
+  }
+  .ub-login-actions {
+    margin-top: 1.25rem;
+    gap: 0.75rem;
+  }
+  .ub-auth-title {
+    text-wrap: balance;
+  }
+  .ub-auth-sub {
+    text-wrap: pretty;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ub-auth-map-float,
+  .ub-auth-dash {
+    animation: none !important;
+  }
+}
+
+/* Mobile / tablet / PWA */
+@media (max-width: 1023.98px) {
+  .ub-auth-root {
+    min-height: 100dvh;
+    min-height: -webkit-fill-available;
+  }
+  .ub-auth-main {
+    -webkit-overflow-scrolling: touch;
+  }
+  .ub-auth-stage {
+    max-width: 28rem;
+    margin-inline: auto;
+  }
+  .ub-auth-card {
+    flex: 0 0 auto;
+    animation: ub-auth-sheet 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .ub-auth-form-slot {
+    flex: 0 0 auto;
+  }
+  .ub-auth-mobile-hero {
+    animation: ub-auth-fade 0.45s ease-out both;
+  }
+  .ub-auth-sub {
+    max-width: 34ch;
+  }
+  @media (max-height: 700px) {
+    .ub-auth-mobile-stats {
+      display: none;
+    }
+    .ub-auth-mobile-hero {
+      margin-bottom: 0.65rem;
+    }
+  }
+  @media (max-height: 560px) {
+    .ub-auth-mobile-hero h2 {
+      font-size: 1.05rem;
+    }
+    .ub-auth-mobile-hero p.line-clamp-2 {
+      display: none;
+    }
+  }
+}
+
+html.ub-standalone .ub-auth-stage {
+  padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+html.ub-standalone .ub-auth-card {
+  border-radius: 24px;
+}
+
+@keyframes ub-auth-sheet {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes ub-auth-fade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ub-ob-step,
+  .ub-ob-step--forward,
+  .ub-ob-step--back,
+  .ub-ob-chip,
+  .ub-ob-chip-on,
+  .ub-ob-sheet-title-swap,
+  .ub-ob-sheet-badge,
+  .ub-ob-sheet-hero-orb,
+  .ub-ob-progress > i {
+    animation: none !important;
+    transition: none !important;
+  }
+  .ub-auth-card,
+  .ub-auth-mobile-hero {
+    animation: none !important;
+  }
+}
+
+.page-title {
+  font-size: 1.375rem;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+@media (min-width: 640px) {
+  .page-title {
+    font-size: 1.625rem;
+  }
+}
+.page-sub {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  color: var(--ink-2);
+}
+.section-label {
+  padding: 0 0.2rem 0.4rem;
+  font-size: 0.625rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.divider {
+  height: 1px;
+  width: 100%;
+  background: var(--line);
+}
+.badge-dot {
+  position: absolute;
+  display: flex;
+  min-width: 1rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  padding: 0 0.25rem;
+  font-size: 9px;
+  font-weight: 700;
+  color: #fff;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.skeleton {
+  border-radius: 0.5rem;
+  background: var(--card-2);
+  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+/* ---------------------------------------------------------------------------
+   Scroll system — Framer / Linear / Figma density
+   - Document: thin soft thumb, no track, no Windows-style chunk
+   - Panels: overlay (invisible at rest, soft on hover)
+   - Horizontal rails: fully hidden (touch / trackpad only)
+--------------------------------------------------------------------------- */
+
+/* Explicit thin bars when you need a visible scroll cue (modals, long forms). */
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink-3) 36%, transparent) transparent;
+}
+.scrollbar-thin::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.scrollbar-thin::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--ink-3) 32%, transparent);
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--ink-3) 52%, transparent);
+}
+.scrollbar-thin::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Fully hide scrollbar (still scrollable) — use on chip rails & carousels. */
+.scroll-hide,
+.scroll-rail {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scroll-hide::-webkit-scrollbar,
+.scroll-rail::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+  background: transparent;
+}
+
+/* Horizontal product rails — swipe / trackpad, no bar chrome. */
+.scroll-rail {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+}
+
+/* Soft side fade so rails feel intentional (Framer-style). */
+.scroll-rail-fade {
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 10px,
+    #000 calc(100% - 14px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 10px,
+    #000 calc(100% - 14px),
+    transparent 100%
+  );
+}
+
+/* Nested panels (sidebar, right rail) — overlay, reveal on hover/focus. */
+.scroll-panel {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 160ms ease;
+}
+.scroll-panel:hover,
+.scroll-panel:focus-within,
+.scroll-panel:active {
+  scrollbar-color: color-mix(in srgb, var(--ink-3) 38%, transparent) transparent;
+}
+.scroll-panel::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+.scroll-panel::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.scroll-panel::-webkit-scrollbar-track {
+  background: transparent;
+  margin-block: 8px;
+}
+.scroll-panel::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+  transition: background-color 160ms ease;
+}
+.scroll-panel:hover::-webkit-scrollbar-thumb,
+.scroll-panel:focus-within::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--ink-3) 34%, transparent);
+}
+.scroll-panel::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--ink-3) 52%, transparent);
+}
+.scroll-panel::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in srgb, var(--ink-2) 62%, transparent);
+}
+.scroll-panel::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/*
+ * Nav sidebars (app + business) — Framer / Linear: no bar chrome at all.
+ * Still scrollable via wheel, trackpad, and touch.
+ */
+.scroll-panel-nav,
+.ub-sidebar .scroll-panel,
+.ub-biz-sidebar .scroll-panel {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  scrollbar-color: transparent transparent;
+}
+.scroll-panel-nav::-webkit-scrollbar,
+.ub-sidebar .scroll-panel::-webkit-scrollbar,
+.ub-biz-sidebar .scroll-panel::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+  background: transparent;
+}
+.scroll-panel-nav:hover,
+.scroll-panel-nav:focus-within,
+.ub-sidebar .scroll-panel:hover,
+.ub-sidebar .scroll-panel:focus-within,
+.ub-biz-sidebar .scroll-panel:hover,
+.ub-biz-sidebar .scroll-panel:focus-within {
+  scrollbar-color: transparent transparent;
+}
+.scroll-panel-nav:hover::-webkit-scrollbar-thumb,
+.scroll-panel-nav:focus-within::-webkit-scrollbar-thumb,
+.ub-sidebar .scroll-panel:hover::-webkit-scrollbar-thumb,
+.ub-sidebar .scroll-panel:focus-within::-webkit-scrollbar-thumb,
+.ub-biz-sidebar .scroll-panel:hover::-webkit-scrollbar-thumb,
+.ub-biz-sidebar .scroll-panel:focus-within::-webkit-scrollbar-thumb {
+  background-color: transparent;
+}
+
+/* Soft top/bottom edge fade while a panel can scroll. */
+/* Bottom-only fade. The rail already starts below the top bar, so a top fade
+   just clipped the first card's rounded header (the Unik AI brief). Keep the
+   soft bottom edge as the "more below" scroll cue. */
+.scroll-panel-fade {
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0,
+    #000 calc(100% - 14px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0,
+    #000 calc(100% - 14px),
+    transparent 100%
+  );
+}
+
+/* Feed cards: fade + slide up 6px, staggered. Never fly in, never bounce. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise {
+  /* Faster entry â€” snappy feed feel (was 240ms). */
+  animation: rise 0.12s var(--ease-emphasized) both;
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes grow {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+.animate-shimmer {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--ink) 6%, transparent) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+
+/* Respect the system Reduce Motion setting â€” replace transitions with instant. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Document + default scrollbars — soft overlay, no track, no arrow buttons */
+html {
+  /* Avoid reserved gutter strip that makes layouts look off-center on Windows */
+  scrollbar-gutter: auto;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink-3) 26%, transparent) transparent;
+}
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--ink-3) 24%, transparent);
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--ink-3) 48%, transparent);
+  background-clip: padding-box;
+  border: 1.5px solid transparent;
+}
+::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in srgb, var(--ink-2) 55%, transparent);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Prefer overlay scrollbars where the platform supports them (macOS-like feel) */
+@supports (scrollbar-width: thin) {
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--ink-3) 28%, transparent) transparent;
+  }
+}
+
+/* ------------------------------ auth motion ------------------------------- */
+@keyframes drift {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(40px, -32px) scale(1.1);
+  }
+}
+@keyframes floaty {
+  0%,
+  100% {
+    transform: translateY(0) rotate(var(--tilt, 0deg));
+  }
+  50% {
+    transform: translateY(-14px) rotate(var(--tilt, 0deg));
+  }
+}
+.animate-drift {
+  animation: drift 14s ease-in-out infinite;
+}
+.animate-floaty {
+  animation: floaty 7s ease-in-out infinite;
+}
+
+@keyframes dashflow {
+  to {
+    stroke-dashoffset: -140;
+  }
+}
+.animate-dashflow {
+  animation: dashflow 7s linear infinite;
+}
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.animate-spin-slow {
+  animation: spin-slow 46s linear infinite;
+}
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.12;
+  }
+  50% {
+    opacity: 0.75;
+  }
+}
+.animate-twinkle {
+  animation: twinkle 4.5s ease-in-out infinite;
+}
+@keyframes sweep {
+  0% {
+    transform: translateX(-70%) skewX(-14deg);
+  }
+  100% {
+    transform: translateX(180%) skewX(-14deg);
+  }
+}
+/* ===========================================================================
+   Reaction tray â€” portaled, viewport-clamped (LinkedIn / FB / X mobile)
+   =========================================================================== */
+.ub-rx-tray {
+  pointer-events: auto;
+  will-change: transform, opacity;
+}
+
+/* First paint off-screen measure â€” invisible, no transition jump */
+.ub-rx-tray--measure {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.ub-rx-tray--in {
+  opacity: 1;
+  visibility: visible;
+  animation: ub-rx-tray-in 0.28s cubic-bezier(0.34, 1.45, 0.4, 1) both;
+}
+
+.ub-rx-tray-inner {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 3%, transparent),
+    0 10px 28px -8px rgb(0 0 0 / 0.22),
+    0 2px 8px -2px rgb(0 0 0 / 0.08);
+}
+
+[data-theme="dark"] .ub-rx-tray-inner {
+  border-color: color-mix(in srgb, #fff 10%, transparent);
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, #fff 6%, transparent),
+    0 14px 36px -10px rgb(0 0 0 / 0.55);
+}
+
+.ub-rx-tray-item {
+  opacity: 0;
+  transform: translateY(6px) scale(0.7);
+}
+
+.ub-rx-tray--in .ub-rx-tray-item {
+  animation: ub-rx-item-in 0.32s cubic-bezier(0.34, 1.55, 0.4, 1) forwards;
+}
+
+@keyframes ub-rx-tray-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ub-rx-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.65);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ub-rx-tray--in,
+  .ub-rx-tray--in .ub-rx-tray-item {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+/* ===========================================================================
+   Status Island toasts — Framer-grade spring motion + glass capsule
+   Placement: top-center. No left accent bar, no progress strip.
+   =========================================================================== */
+.ub-toast-stage {
+  min-height: 3.25rem;
+}
+
+/* Front toast occupies flow; deeper ones park behind as a physical pile */
+.ub-toast-slot {
+  width: 100%;
+}
+
+.ub-toast-slot--stack {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  transform: translateY(var(--stack-y, 8px)) scale(var(--stack-scale, 0.95));
+  opacity: var(--stack-opacity, 0.5);
+  filter: blur(0.35px);
+  pointer-events: none;
+  transition:
+    transform 0.45s cubic-bezier(0.34, 1.25, 0.45, 1),
+    opacity 0.35s ease,
+    filter 0.35s ease;
+}
+
+.ub-toast-island {
+  --toast-glow: rgba(29, 78, 216, 0.4);
+  position: relative;
+  transform-origin: 50% 0%;
+  will-change: transform, opacity, filter;
+}
+
+/* Ambient bloom â€” soft motion-graphic halo behind the capsule */
+.ub-toast-bloom {
+  position: absolute;
+  inset: -22% -10% -28%;
+  border-radius: 999px;
+  background: radial-gradient(
+    58% 72% at 50% 42%,
+    var(--toast-glow) 0%,
+    transparent 74%
+  );
+  opacity: 0;
+  pointer-events: none;
+  filter: blur(3px);
+  z-index: 0;
+}
+
+.ub-toast-shell {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ink) 7%, transparent);
+  background: color-mix(in srgb, var(--card) 84%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.7);
+  backdrop-filter: blur(24px) saturate(1.7);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 3%, transparent),
+    0 1px 0 color-mix(in srgb, #fff 58%, transparent) inset,
+    0 14px 42px -14px rgb(0 0 0 / 0.2),
+    0 4px 12px -4px rgb(0 0 0 / 0.08),
+    0 0 52px -14px var(--toast-glow);
+}
+
+[data-theme="dark"] .ub-toast-shell {
+  border-color: color-mix(in srgb, #fff 10%, transparent);
+  background: color-mix(in srgb, var(--card) 80%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, #fff 5%, transparent),
+    0 1px 0 color-mix(in srgb, #fff 7%, transparent) inset,
+    0 18px 50px -12px rgb(0 0 0 / 0.58),
+    0 4px 14px -4px rgb(0 0 0 / 0.42),
+    0 0 60px -10px var(--toast-glow);
+}
+
+/* One-shot sheen â€” cinematic, not looping spam */
+.ub-toast-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 34%,
+    color-mix(in srgb, #fff 30%, transparent) 48%,
+    transparent 62%
+  );
+  transform: translateX(-130%) skewX(-16deg);
+  opacity: 0;
+}
+
+[data-theme="dark"] .ub-toast-sheen {
+  background: linear-gradient(
+    105deg,
+    transparent 34%,
+    color-mix(in srgb, #fff 14%, transparent) 48%,
+    transparent 62%
+  );
+}
+
+/* Glyph mark: soft disc + icon, springs in as its own layer */
+.ub-toast-mark {
+  position: relative;
+  display: flex;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (min-width: 640px) {
+  .ub-toast-mark {
+    width: 2.125rem;
+    height: 2.125rem;
+  }
+}
+
+.ub-toast-mark-dot {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  opacity: 0.15;
+  transform: scale(0.55);
+}
+
+.ub-toast-glyph {
+  transform: scale(0.4);
+  opacity: 0;
+}
+
+.ub-toast-copy {
+  opacity: 0;
+  transform: translateY(7px);
+}
+
+.ub-toast-dismiss {
+  display: flex;
+  width: 1.875rem;
+  height: 1.875rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--ink-3);
+  opacity: 0.5;
+  transition:
+    opacity 160ms var(--ease-emphasized),
+    background 160ms var(--ease-emphasized),
+    color 160ms var(--ease-emphasized),
+    transform 180ms var(--ease-spring);
+}
+
+.ub-toast-dismiss:hover {
+  opacity: 1;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.ub-toast-dismiss:active {
+  transform: scale(0.88);
+}
+
+/* ----- Enter / shown / leave (spring curves, Framer-like) ----- */
+.ub-toast-enter {
+  opacity: 0;
+  filter: blur(12px);
+  transform: translate3d(0, -22px, 0) scale(0.86);
+}
+
+.ub-toast-enter .ub-toast-bloom {
+  opacity: 0;
+  transform: scale(0.65);
+}
+
+.ub-toast-shown {
+  opacity: 1;
+  filter: blur(0);
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.62s cubic-bezier(0.32, 1.55, 0.42, 1),
+    filter 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ub-toast-shown .ub-toast-bloom {
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1) 30ms,
+    transform 0.7s cubic-bezier(0.34, 1.45, 0.42, 1) 10ms;
+  animation: ub-toast-breathe 2.6s cubic-bezier(0.45, 0, 0.2, 1) 0.35s both;
+}
+
+.ub-toast-shown .ub-toast-mark-dot {
+  transform: scale(1);
+  transition: transform 0.55s cubic-bezier(0.34, 1.65, 0.42, 1) 55ms;
+}
+
+.ub-toast-shown .ub-toast-glyph {
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity 0.3s ease-out 70ms,
+    transform 0.58s cubic-bezier(0.34, 1.7, 0.38, 1) 50ms;
+}
+
+.ub-toast-shown .ub-toast-copy {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 0.38s cubic-bezier(0.16, 1, 0.3, 1) 95ms,
+    transform 0.5s cubic-bezier(0.34, 1.4, 0.42, 1) 80ms;
+}
+
+.ub-toast-shown .ub-toast-sheen {
+  animation: ub-toast-sheen 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
+}
+
+.ub-toast-leave {
+  opacity: 0;
+  filter: blur(9px);
+  transform: translate3d(0, -16px, 0) scale(0.9);
+  pointer-events: none;
+  transition:
+    opacity 0.3s cubic-bezier(0.4, 0, 1, 1),
+    transform 0.34s cubic-bezier(0.4, 0, 0.2, 1),
+    filter 0.28s ease-in;
+}
+
+.ub-toast-leave .ub-toast-bloom {
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity 0.22s ease-in, transform 0.28s ease-in;
+}
+
+@keyframes ub-toast-sheen {
+  0% {
+    opacity: 0;
+    transform: translateX(-130%) skewX(-16deg);
+  }
+  22% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(130%) skewX(-16deg);
+  }
+}
+
+/* Soft bloom pulse once â€” status â€œaliveâ€, not looping neon */
+@keyframes ub-toast-breathe {
+  0% {
+    opacity: 0.5;
+    transform: scale(0.94);
+  }
+  42% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 0.82;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ub-toast-enter,
+  .ub-toast-shown,
+  .ub-toast-leave,
+  .ub-toast-shown .ub-toast-bloom,
+  .ub-toast-shown .ub-toast-mark-dot,
+  .ub-toast-shown .ub-toast-glyph,
+  .ub-toast-shown .ub-toast-copy,
+  .ub-toast-slot--stack {
+    transition: opacity 0.15s ease !important;
+    animation: none !important;
+    filter: none !important;
+    transform: none !important;
+  }
+  .ub-toast-shown .ub-toast-sheen {
+    animation: none !important;
+  }
+  .ub-toast-enter {
+    opacity: 0;
+  }
+  .ub-toast-shown {
+    opacity: 1;
+  }
+  .ub-toast-leave {
+    opacity: 0;
+  }
+}
+
+/* Feed flip-card infinite rail */
+.feed-flip-track {
+  animation: feed-flip-scroll var(--flip-duration, 24s) linear infinite;
+}
+.feed-flip-track.feed-flip-paused {
+  animation-play-state: paused;
+}
+@keyframes feed-flip-scroll {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(var(--flip-distance, -50%), 0, 0);
+  }
+}
+@keyframes feed-flip-enter {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+/* Gentle float â€” subtle so it doesn't fight the horizontal crawl */
+.feed-flip-card {
+  animation: feed-flip-float 6s ease-in-out infinite;
+}
+.feed-flip-card:nth-child(2n) {
+  animation-delay: -1.8s;
+}
+.feed-flip-card:nth-child(3n) {
+  animation-delay: -3.2s;
+}
+@keyframes feed-flip-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+.feed-flip-rail:hover .feed-flip-card {
+  animation-play-state: paused;
+}
+
+.animate-sweep {
+  animation: sweep 16s ease-in-out infinite;
+}
+
+/* Soft radial pulse on India network city nodes */
+@keyframes node-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.15);
+  }
+}
+.animate-node-pulse {
+  animation: node-pulse 3.4s ease-in-out infinite;
+  transform-origin: center;
+  transform-box: fill-box;
+}
+
+/* Safe-area utilities for notched devices */
+.safe-pb {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.safe-pt {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* Facebook-style viewer volume slider — flat track, small white thumb */
+.viewer-volume {
+  -webkit-appearance: none;
+  appearance: none;
+  border-radius: 9999px;
+  outline: none;
+}
+.viewer-volume::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+}
+.viewer-volume::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: none;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+}
+.viewer-volume::-moz-range-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: transparent;
+}
+
+/* ---------------------------------------------------------------------------
+   Reaction motion — fill, spring pop, and a randomised particle burst.
+
+   Adapted from the Transitions.dev like-button formula. Two deliberate changes
+   for this app:
+
+   1. The colour is NOT fixed to one pink. It comes from --ub-react-color, set
+      inline per reaction, so a Like bursts blue, a Love red, a Celebrate amber —
+      matching the five reaction colours the app already uses.
+   2. Keyframes carry the ub- prefix and reduced motion is honoured in the file's
+      existing block, rather than self-injecting a <style> tag at import time.
+
+   The pop scale lives on .ub-react-icon (an HTML span), never on the <svg>:
+   transforming an inline SVG makes Chromium rasterise it at 1x, which looks
+   pixelated on hi-DPI screens. Wrapping keeps the vector crisp.
+--------------------------------------------------------------------------- */
+.ub-react {
+  --ub-react-color: currentColor;
+  --ub-react-fill: 150ms;
+  --ub-react-pop: 350ms;
+  --ub-react-pop-ease: cubic-bezier(0.34, 1.96, 0.64, 1);
+  --ub-react-particle-dur: 600ms;
+  --ub-react-particle-size: 2.5px;
+  --ub-react-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  position: relative;
+}
+
+.ub-react-icon {
+  display: inline-flex;
+  transition: color var(--ub-react-fill) var(--ub-react-ease);
+}
+.ub-react[data-reacted="true"] .ub-react-icon {
+  color: var(--ub-react-color);
+  animation: ub-react-pop var(--ub-react-pop) var(--ub-react-pop-ease);
+}
+
+@keyframes ub-react-pop {
+  0% { transform: scale(1); }
+  30% { transform: scale(0.82); }
+  100% { transform: scale(1); }
+}
+
+/* Burst — 8 dots flung along per-particle vectors seeded in JS. */
+.ub-react-particles {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  color: var(--ub-react-color);
+}
+.ub-react-particles i {
+  position: absolute;
+  left: calc(var(--ub-react-particle-size) * var(--psize, 1) / -2);
+  top: calc(var(--ub-react-particle-size) * var(--psize, 1) / -2);
+  width: calc(var(--ub-react-particle-size) * var(--psize, 1));
+  height: calc(var(--ub-react-particle-size) * var(--psize, 1));
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0;
+}
+@keyframes ub-react-burst {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.4); }
+  20% { opacity: 1; transform: translate(calc(var(--px) * 0.25), calc(var(--py) * 0.25)) scale(1); }
+  100% { opacity: 0; transform: translate(var(--px), var(--py)) scale(var(--p-end-scale, 0.6)); }
+}
+.ub-react.is-bursting .ub-react-particles i {
+  animation: ub-react-burst var(--pdur, var(--ub-react-particle-dur)) ease-out
+    var(--pdelay, 0ms) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ub-react-icon,
+  .ub-react-particles i {
+    animation: none !important;
+  }
+}
+

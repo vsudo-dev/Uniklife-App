@@ -131,13 +131,6 @@ export const AI_STARTERS = [
   "Compare me to competitors in Surat textiles",
 ];
 
-export const AI_MEMORY_CHIPS = [
-  "Sourcing & supply chain",
-  "Textiles · packaging · electronics",
-  "English + Telugu",
-  "Concise, business tone",
-];
-
 function uid() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -159,109 +152,64 @@ export function makeAiMessage(
   };
 }
 
-/** Local heuristic reply when gateway is offline — web parity. */
-export function offlineAiReply(prompt: string): string[] {
-  const p = prompt.toLowerCase();
-  if (
-    p.includes("supplier") ||
-    p.includes("brass") ||
-    p.includes("source") ||
-    p.includes("vendor")
-  ) {
-    return [
-      "3 GST-verified matches near Rajkot: Mehta Precision Works (Trust: Excellent, ~1 hr response), plus 2 more.",
-      "Mehta Precision holds 5-micron tolerance and already lists brass CNC inserts — strongest fit.",
-      "Next step: send a one-tap RFQ for 25k pcs and ask for a quarterly-commitment price.",
-    ];
-  }
-  if (
-    p.includes("post") ||
-    p.includes("marketing") ||
-    p.includes("caption") ||
-    p.includes("content") ||
-    p.includes("campaign")
-  ) {
-    return [
-      "Draft: “New export-grade packaging line is live 📦 — 30% lighter, fully recyclable, GST-invoiced. DM for samples.”",
-      "Suggested hashtags: #MSMEExports #Packaging #MakeInIndia.",
-      "Best time to post: Wed 10 AM. Want me to schedule it to your feed?",
-    ];
-  }
-  if (p.includes("price") || p.includes("pricing") || p.includes("quote")) {
-    return [
-      "Your ₹240/m organic cotton sits just above the ₹236 median — competitive given your 4.9 rating.",
-      "For bulk (>2,000 m) consider ₹228 to win volume buyers without hurting margin.",
-      "I can generate a tiered price list and attach it to your catalogue.",
-    ];
-  }
-  if (
-    p.includes("lead") ||
-    p.includes("sales") ||
-    p.includes("push") ||
-    p.includes("quarter")
-  ) {
-    return [
-      "Push organic cotton and brass components this quarter — both show rising demand and healthy margin.",
-      "5 buyers currently match your catalogue; UrbanKart Retail is the highest-fit open lead.",
-      "Responding within an hour has doubled your win rate — prioritise the 2-day-old RFQ.",
-    ];
-  }
-  if (p.includes("competitor")) {
-    return [
-      "Top Surat textile competitors cluster on price; your edge is verification + response time.",
-      "You reply ~30 min vs their ~2 hr average — lead with that on your business page.",
-      "Gap to close: add 2 client reviews to move Trust from Excellent (92) toward 95.",
-    ];
-  }
-  if (
-    p.includes("growth") ||
-    p.includes("plan") ||
-    p.includes("export") ||
-    p.includes("expand")
-  ) {
-    return [
-      "90-day export plan: (1) EU-ready certifications, (2) 3 pilot buyers, (3) tiered quarterly pricing.",
-      "Weeks 1–4: certifications + catalogue polish. Weeks 5–8: outreach. Weeks 9–12: close 2 pilots.",
-      "Projected: +23% qualified leads if response time stays under an hour.",
-    ];
-  }
-  if (
-    p.includes("cash") ||
-    p.includes("finance") ||
-    p.includes("funding") ||
-    p.includes("invoice")
-  ) {
-    return [
-      "Cash flow: 3 invoices are past net-15 — send AI follow-ups today to recover ~₹8.6L.",
-      "Offer 2% early-payment discount on large orders to pull receivables forward.",
-      "For growth capital, your profile qualifies for MSME working-capital schemes — want the list?",
-    ];
-  }
-  if (p.includes("swot") || p.includes("health") || p.includes("business")) {
-    return [
-      "Strengths: verified, fast-responding, strong repeat rate (68%).",
-      "Opportunities: EU exports, D2C packaging demand up 18%.",
-      "Watch: thin margins on new lines; add reviews to lift trust and search rank.",
-    ];
-  }
-  return [
-    "Based on your profile, catalogue and recent activity, focus on your highest-fit open lead first.",
-    "Push organic cotton and brass components — rising demand and healthy margins.",
-    "Add 2 client reviews to lift your trust score and win more enquiries.",
-  ];
-}
+export type AiRef = {
+  type: "business" | "product" | "rfq" | "event" | "course" | "community";
+  title: string;
+  subtitle?: string;
+  href: string;
+};
 
-function bulletsFromText(text: string): string[] {
-  return text
-    .split(/\n+/)
-    .map((l) => l.replace(/^[-*•\d.)\s]+/, "").trim())
-    .filter(Boolean)
-    .slice(0, 10);
+/**
+ * A named agent with its own voice — Venu Kalyan, and anyone added after.
+ *
+ * The `AiAgent` entries above are prompt shortcuts: tapping one sends a
+ * sentence as the member's own message. A persona is a different thing — it
+ * owns the SYSTEM prompt for every turn of the conversation, so the character
+ * holds instead of evaporating after the first reply. The prompt itself never
+ * reaches the app; the client sends only `key` and the gateway looks it up.
+ */
+export type AiPersona = {
+  key: string;
+  name: string;
+  tagline: string;
+  icon: string;
+  accent: string;
+  greeting: string;
+};
+
+let personaCache: AiPersona[] | null = null;
+
+/** The agents a member can talk to, in display order. Cached for the session. */
+export async function listAiPersonas(): Promise<AiPersona[]> {
+  if (personaCache) return personaCache;
+  if (!supabase) return [];
+  try {
+    const { data, error } = await supabase
+      .from("ai_personas_public")
+      .select("key, name, tagline, icon, accent, greeting, sort_order")
+      .order("sort_order", { ascending: true });
+    if (error || !data) return [];
+    const str = (v: unknown) => (typeof v === "string" ? v : "");
+    personaCache = (data as Record<string, unknown>[]).map((r) => ({
+      key: str(r.key),
+      name: str(r.name),
+      tagline: str(r.tagline),
+      icon: str(r.icon) || "sparkles-outline",
+      accent: str(r.accent) || "ai",
+      greeting: str(r.greeting),
+    }));
+    return personaCache;
+  } catch {
+    return [];
+  }
 }
 
 export type AskAiResult = {
   message: AiMessage;
-  providerLabel?: string;
+  /** Thread to continue on the next turn — returned by the gateway. */
+  threadId?: string | null;
+  /** Real Unikbiz listings behind the answer, rendered as link cards. */
+  refs?: AiRef[];
   offline?: boolean;
   error?: string;
 };
@@ -273,6 +221,10 @@ export async function askUnikAi(input: {
   prompt: string;
   userId?: string | null;
   history?: { role: "user" | "assistant"; content: string }[];
+  /** Continue an existing conversation. The gateway returns the id to reuse. */
+  threadId?: string | null;
+  /** Key of the named agent answering, or null for the house assistant. */
+  agent?: string | null;
 }): Promise<AskAiResult> {
   const prompt = input.prompt.trim();
   if (!prompt) {
@@ -289,6 +241,8 @@ export async function askUnikAi(input: {
           prompt,
           user_id: input.userId ?? undefined,
           source: "unik-ai-mobile",
+          thread_id: input.threadId ?? null,
+          agent: input.agent ?? null,
           messages: input.history,
         },
       });
@@ -301,36 +255,46 @@ export async function askUnikAi(input: {
           (typeof row.content === "string" && row.content) ||
           "";
         if (text.trim()) {
-          const bullets = bulletsFromText(text);
-          const providerName =
-            typeof row.provider_name === "string"
-              ? row.provider_name
-              : typeof row.provider === "string"
-                ? row.provider
-                : null;
-          const model = typeof row.model === "string" ? row.model : null;
-          const providerLabel = providerName
-            ? `${providerName}${model ? ` · ${model}` : ""}`
-            : undefined;
+          /* Kept whole: the answer is Markdown and the screen renders it as
+             such. Splitting it into bullets here is what turned headings and
+             tables into rows of pipes. */
           return {
-            message: makeAiMessage(
-              bullets.length > 1 ? "" : text.trim(),
-              bullets.length > 1 ? bullets : undefined,
-            ),
-            providerLabel,
+            message: makeAiMessage(text.trim()),
+            threadId: typeof row.thread_id === "string" ? row.thread_id : null,
+            refs: Array.isArray(row.refs) ? (row.refs as AiRef[]) : [],
           };
         }
       }
-    } catch {
-      /* fall through */
+      return {
+        message: makeAiMessage(
+          "I couldn't reach the model just now, so I won't guess at your numbers. Try again in a moment.",
+        ),
+        error: error?.message,
+        offline: true,
+      };
+    } catch (e) {
+      return {
+        message: makeAiMessage(
+          "I couldn't reach the model just now, so I won't guess at your numbers. Try again in a moment.",
+        ),
+        error: e instanceof Error ? e.message : undefined,
+        offline: true,
+      };
     }
   }
 
-  // Offline / gateway unavailable
-  await new Promise((r) => setTimeout(r, 500));
+  /*
+    No canned answer.
+
+    This used to reply from a local script full of invented specifics — "your
+    ₹240/m organic cotton", "3 invoices past net-15" — to members who sell
+    neither. It read as though the assistant knew the account when it had not
+    been reached at all.
+  */
   return {
-    message: makeAiMessage("", offlineAiReply(prompt)),
+    message: makeAiMessage(
+      "Unik AI is offline right now. Reconnect and ask again — I won't invent numbers for your business.",
+    ),
     offline: true,
-    providerLabel: "Offline assistant",
   };
 }
