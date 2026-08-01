@@ -28,7 +28,8 @@ export type EnforcementMode = "off" | "warn" | "hard";
 
 export type UserAccess = {
   planCode: "free" | "pro" | "max";
-  source: "free" | "subscription" | "comp" | "override" | "grandfathered" | "system";
+  /** `promo` = a platform-wide free-access campaign, not anything this user bought. */
+  source: "free" | "subscription" | "comp" | "promo" | "override" | "grandfathered" | "system";
   subscriptionStatus: string;
   billingCycle: "monthly" | "yearly";
   autoPayEnabled: boolean;

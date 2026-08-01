@@ -15,6 +15,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { btn } from "@/components/ui/button";
+import { FreeAccessSwitch } from "@/components/admin/free-access-switch";
 import { MonthlyVisibilitySwitch } from "@/components/admin/monthly-visibility-switch";
 import { TierBadge } from "@/components/layout/logo";
 import { Field, Modal } from "@/components/ui/modal";
@@ -254,8 +255,9 @@ function PlansTab({
 }) {
   return (
     <div className="space-y-3">
-      {/* Global, so it sits above the per-plan list rather than inside one plan. */}
+      {/* Global, so they sit above the per-plan list rather than inside one plan. */}
       <MonthlyVisibilitySwitch />
+      <FreeAccessSwitch plans={plans} />
       <div className="flex items-center justify-between gap-2">
         <p className="text-[12px] text-ink-3">Changes publish to /pricing and checkout immediately.</p>
         <button type="button" className={btn("primary", "sm")} onClick={onCreate}>

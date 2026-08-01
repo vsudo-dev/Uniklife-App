@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { Chip } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
+import { useEntitlements } from "@/lib/entitlements";
+import { freeAccessEndsLabel, freeAccessPlanLabel, useFreeAccess } from "@/lib/free-access";
 import { listPlans, loadUserSubscription } from "@/lib/monetization";
 import { getPlan, priceFor, withPrices, type PlanId } from "@/lib/plans";
 import { listMyPayments } from "@/lib/user-settings";
@@ -76,6 +78,29 @@ function Meter({
       <p className="mt-1.5 text-[11px] text-ink-3">
         {unlimited ? "Unlimited on your plan" : `${Math.max(0, 100 - pct)}% remaining this cycle`}
       </p>
+    </div>
+  );
+}
+
+/**
+ * "…plus free Max for everyone until 14 Aug."
+ *
+ * Not dismissible, unlike the app-wide banner: without it the tier badge reads
+ * MAX while this page reads Free, and the only explanation was a strip the user
+ * may already have closed.
+ */
+function PromoLine() {
+  const { config, live } = useFreeAccess();
+  const { access } = useEntitlements();
+  if (!live || access.source !== "promo") return null;
+  const ends = freeAccessEndsLabel(config.expiresAt);
+  return (
+    <div className="flex items-center gap-2 border-b border-line bg-brand/5 px-5 py-2 text-[12px] font-semibold text-brand">
+      <Sparkles className="size-3.5 shrink-0" />
+      <span className="min-w-0">
+        Plus free {freeAccessPlanLabel(config.planKey)} for every member
+        {ends ? ` until ${ends}` : ""} — nothing to pay, and your plan above is unchanged.
+      </span>
     </div>
   );
 }
@@ -213,6 +238,14 @@ export function BillingScreen() {
             )}
           </div>
         </div>
+        {/**
+          * The card above is what this account PAYS for, which is why the
+          * platform-wide giveaway is a separate line rather than a different
+          * plan name: showing "Max" here would make an upgrade look like a
+          * downgrade on /pricing and would price the proration off a
+          * subscription nobody bought. This says both things at once.
+          */}
+        <PromoLine />
         <div className="flex flex-wrap gap-2 p-4">
           <button type="button" onClick={() => router.push("/pricing")} className={btn("primary", "sm")}>
             <ArrowUpRight className="size-3.5" /> Change plan
