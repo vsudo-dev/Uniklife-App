@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ForgotCard } from "@/components/auth/forgot-card";
 
-export const metadata: Metadata = { title: "Reset password · Unikbiz" };
+export const metadata: Metadata = { title: "Reset password" };
 
 export default function ForgotPage() {
   return <ForgotCard />;

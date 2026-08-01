@@ -161,7 +161,11 @@ export const STATIC_PATHS: { path: string; changeFrequency: SitemapSection["chan
   { path: "/learning", changeFrequency: "weekly", priority: 0.8 },
   { path: "/explore", changeFrequency: "daily", priority: 0.75 },
   { path: "/pricing", changeFrequency: "monthly", priority: 0.7 },
-  { path: "/login", changeFrequency: "monthly", priority: 0.4 },
+  /* /login and /signup are NOT listed. robots.txt Disallows both, and a
+     sitemap is a request to crawl — submitting a URL you have blocked is a
+     direct contradiction that Search Console reports as an error, and it
+     spends crawl budget arguing with itself. Sign-in is reachable from the
+     homepage for humans, which is who needs it. */
   { path: "/legal", changeFrequency: "monthly", priority: 0.4 },
   { path: "/terms", changeFrequency: "monthly", priority: 0.4 },
   { path: "/privacy", changeFrequency: "monthly", priority: 0.4 },

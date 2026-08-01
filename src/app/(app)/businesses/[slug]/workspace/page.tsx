@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { BusinessWorkspace } from "@/components/business-profiles/business-workspace";
 
 export const metadata: Metadata = {
-  title: "Business workspace · Unikbiz",
+  title: "Business workspace",
 };
 
 export default async function BusinessWorkspacePage({

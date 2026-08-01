@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { SignupCard } from "@/components/auth/signup-card";
 
-export const metadata: Metadata = { title: "Create account · Unikbiz" };
+export const metadata: Metadata = { title: "Create account" };
 
 export default function SignupPage() {
   return (
