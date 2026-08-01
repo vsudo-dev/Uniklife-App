@@ -4499,3 +4499,249 @@ html {
   }
 }
 
+
+/* ── Landing page: 3D scroll ───────────────────────────────────────────────
+   Scroll-driven animation, done with CSS rather than a scroll listener.
+
+   Where the browser supports `animation-timeline: view()` the whole effect is
+   declarative — the compositor drives it, so it stays smooth on a mid-range
+   Android at 60fps while the main thread is busy hydrating. Where it does not,
+   an IntersectionObserver adds `.is-in` once and the same keyframes play as a
+   normal transition. Both paths use identical start and end states, so the two
+   never disagree about where an element ends up.
+
+   The 3D is deliberately restrained: perspective on the container and a few
+   degrees of rotation on the child. Enough that a card reads as a physical
+   object tilting toward you; not so much that text distorts or the page feels
+   like a screensaver. */
+.lp-3d {
+  perspective: 1400px;
+  perspective-origin: 50% 40%;
+}
+
+/* Rise + settle. The element starts pushed back and below, and comes to rest
+   flat — so the motion resolves rather than merely stopping. */
+@keyframes lp-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 46px, -90px) rotateX(9deg) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotateX(0deg) scale(1);
+  }
+}
+
+.lp-rise {
+  transform-style: preserve-3d;
+  will-change: transform, opacity;
+  opacity: 0;
+}
+
+/* Fallback path: revealed by IntersectionObserver. */
+.lp-rise.is-in {
+  animation: lp-rise 720ms var(--ease-emphasized) both;
+}
+
+/* Preferred path: the scroll position IS the timeline.
+
+   The range ENDS at `entry 100%` — the moment the element is fully on screen —
+   rather than partway through `cover`. That is not a taste decision. Google
+   renders pages before indexing them, and text still at opacity 0 when the
+   renderer looks risks being treated as hidden and discounted. Ending on entry
+   guarantees anything fully in the viewport is fully opaque, which keeps this
+   page's whole reason for existing intact: it has to be readable by a crawler,
+   and an animation is never worth risking that. */
+@supports (animation-timeline: view()) {
+  .lp-rise {
+    animation: lp-rise linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 100%;
+  }
+  .lp-rise.is-in {
+    /* The observer becomes redundant; do not let it double-run. */
+    animation: lp-rise linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 100%;
+  }
+}
+
+/* Stagger inside a group, so a row of cards deals itself out. */
+.lp-rise[data-d="1"] { animation-delay: 70ms; }
+.lp-rise[data-d="2"] { animation-delay: 140ms; }
+.lp-rise[data-d="3"] { animation-delay: 210ms; }
+@supports (animation-timeline: view()) {
+  /* Delays are meaningless on a scroll timeline — the offset does the work. */
+  .lp-rise[data-d] { animation-delay: 0ms; }
+  .lp-rise[data-d="1"] { animation-range: entry 0% entry 100%; }
+  .lp-rise[data-d="2"] { animation-range: entry 5% entry 100%; }
+  .lp-rise[data-d="3"] { animation-range: entry 10% entry 100%; }
+}
+
+/* A product frame that tilts as it passes, like a screen on a desk. */
+@keyframes lp-tilt {
+  from { transform: rotateX(13deg) rotateZ(-1.2deg) translateZ(-60px); }
+  to   { transform: rotateX(0deg)  rotateZ(0deg)    translateZ(0); }
+}
+.lp-tilt {
+  transform-style: preserve-3d;
+  transform: rotateX(13deg) rotateZ(-1.2deg) translateZ(-60px);
+  will-change: transform;
+}
+.lp-tilt.is-in { animation: lp-tilt 900ms var(--ease-emphasized) both; }
+@supports (animation-timeline: view()) {
+  .lp-tilt,
+  .lp-tilt.is-in {
+    animation: lp-tilt linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 100%;
+  }
+}
+
+/* Ambient colour behind a section. Pure decoration — never carries meaning,
+   so switching it off costs nothing. */
+.lp-glow {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(72px);
+  opacity: 0.5;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* The browser/phone chrome around a product frame. */
+.lp-frame {
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--ink) 6%, transparent),
+    0 24px 60px -30px color-mix(in srgb, var(--ink) 55%, transparent);
+  overflow: hidden;
+}
+.lp-frame-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--card-2);
+}
+.lp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Everything still ARRIVES — it just does not fly. Content that only exists
+     after an animation is content some people never get. */
+  .lp-rise,
+  .lp-rise.is-in,
+  .lp-tilt,
+  .lp-tilt.is-in {
+    animation: none !important;
+    opacity: 1;
+    transform: none;
+  }
+  .lp-glow { display: none; }
+}
+
+/* ── Landing: the quotation desk ───────────────────────────────────────────
+   The signature element. A requirement sits on the desk and quotations deal in
+   beneath it as you scroll, one of them ending up stamped.
+
+   This is the product's actual loop — post, receive, compare, award — and it
+   is a ritual these businesses already know from tender and quotation culture.
+   That is why it is the hero rather than a gradient: it says what Unikbiz does
+   in the vernacular of the people it is for.
+
+   Money is set in tabular figures at display size throughout. Numbers are the
+   language of this audience, and ₹6,65,000 grouped the Indian way is more
+   persuasive than any adjective. */
+.lp-ink {
+  background:
+    radial-gradient(120% 90% at 50% -10%, #1e3a8a 0%, transparent 60%),
+    linear-gradient(180deg, #0b1220 0%, #0d1526 100%);
+  color: #eef2ff;
+}
+.lp-ink .lp-muted { color: #a5b4d4; }
+
+/* Indian digit grouping deserves figures that line up in a column. */
+.lp-money {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  font-weight: 800;
+}
+
+.lp-desk { perspective: 1500px; perspective-origin: 50% 30%; }
+
+.lp-paper {
+  border-radius: 14px;
+  background: #fff;
+  color: #0b1220;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.6) inset,
+    0 18px 40px -22px rgba(2, 6, 23, 0.85);
+}
+
+/* Each quotation deals in from below and to the side, settling into a stack.
+   Kept small — a few degrees and a few dozen pixels. Paper does not somersault. */
+@keyframes lp-deal {
+  from { opacity: 0; transform: translate3d(var(--dx, -24px), 54px, -140px) rotate(var(--dr, -4deg)); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0) rotate(var(--rest, -1.2deg)); }
+}
+.lp-quote {
+  --dx: -26px;
+  --dr: -5deg;
+  --rest: -1.4deg;
+  transform: rotate(var(--rest));
+  will-change: transform, opacity;
+}
+.lp-quote:nth-child(2) { --dx: 22px; --dr: 4deg; --rest: 1deg; }
+.lp-quote:nth-child(3) { --dx: -14px; --dr: -2deg; --rest: -0.5deg; }
+.lp-quote.is-in { animation: lp-deal 760ms var(--ease-emphasized) both; }
+.lp-quote:nth-child(2).is-in { animation-delay: 90ms; }
+.lp-quote:nth-child(3).is-in { animation-delay: 180ms; }
+
+@supports (animation-timeline: view()) {
+  .lp-quote,
+  .lp-quote.is-in {
+    animation: lp-deal linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 95%;
+    animation-delay: 0ms;
+  }
+}
+
+/* The award stamp. Rotated, slightly translucent, ink-red — a rubber stamp,
+   not a badge. It is the moment the whole flow is for. */
+.lp-stamp {
+  transform: rotate(-11deg);
+  border: 2px solid currentColor;
+  color: #c2410c;
+  border-radius: 6px;
+  letter-spacing: 0.14em;
+  opacity: 0.92;
+}
+
+/* Step numbers. Used ONLY on the four-step flow, where the order is real
+   information — you cannot award before you receive. Nowhere else on the page
+   is numbered, because nowhere else is a sequence. */
+.lp-step-n {
+  font-variant-numeric: tabular-nums;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  color: color-mix(in srgb, var(--market) 85%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-quote,
+  .lp-quote.is-in {
+    animation: none !important;
+    opacity: 1;
+    transform: rotate(var(--rest));
+  }
+}
