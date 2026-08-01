@@ -172,6 +172,71 @@ export async function setRfqStage(
   return error ? { error: error.message } : {};
 }
 
+/**
+ * Fields a buyer may change on their own open requirement.
+ *
+ * Deliberately narrow, and matched by the whitelist inside `update_my_rfq`
+ * (migration 0123) — the RLS policy on `rfqs` is FOR ALL, so a plain table
+ * update would also let a client rewrite `admin_status`, `quote_count` or
+ * `awarded_quote_id`. Everything goes through the function instead.
+ */
+export type RfqEdit = {
+  title?: string;
+  description?: string;
+  category?: string;
+  city?: string;
+  budget?: string;
+  quantity?: string;
+  closesAt?: string | null;
+};
+
+/**
+ * Edit your own requirement.
+ *
+ * Refused once the RFQ is awarded: at that point the specification is what a
+ * supplier agreed to, and changing it is a renegotiation rather than an edit.
+ * The server returns that as a message rather than a silent no-op.
+ */
+export async function updateMyRfq(
+  rfqId: string,
+  edit: RfqEdit,
+): Promise<{ error?: string; title?: string }> {
+  if (!supabase) return { error: "Marketplace offline" };
+  const { data, error } = await supabase.rpc("update_my_rfq", {
+    p_rfq: rfqId,
+    p_title: edit.title ?? null,
+    p_description: edit.description ?? null,
+    p_category: edit.category ?? null,
+    p_city: edit.city ?? null,
+    p_budget: edit.budget ?? null,
+    p_quantity: edit.quantity ?? null,
+    p_closes_at: edit.closesAt ?? null,
+  });
+  if (error) return { error: error.message };
+  const row = (data ?? {}) as { ok?: boolean; error?: string; title?: string };
+  if (!row.ok) return { error: row.error || "Could not save changes" };
+  return { title: row.title };
+}
+
+/**
+ * Delete your own requirement.
+ *
+ * Soft, and it takes the requirement post in the feed with it — every RFQ has
+ * one, and removing only the RFQ would leave a card pointing at nothing. The
+ * row itself is retained so a supplier who quoted keeps their record of what
+ * they quoted on.
+ */
+export async function deleteMyRfq(
+  rfqId: string,
+): Promise<{ error?: string; postsRemoved?: number }> {
+  if (!supabase) return { error: "Marketplace offline" };
+  const { data, error } = await supabase.rpc("delete_my_rfq", { p_rfq: rfqId });
+  if (error) return { error: error.message };
+  const row = (data ?? {}) as { ok?: boolean; error?: string; posts_removed?: number };
+  if (!row.ok) return { error: row.error || "Could not delete" };
+  return { postsRemoved: row.posts_removed ?? 0 };
+}
+
 /** Buyer rates the supplier after the work is completed (once per requirement). */
 export async function submitRfqReview(
   rfqId: string,
@@ -362,3 +427,58 @@ export const RFQ_STAGE_CLS: Record<RfqStatus, string> = {
   closed: "bg-card-2 text-ink-3",
   cancelled: "bg-danger/10 text-danger",
 };
+
+/* --------------------------- Quotations I sent ---------------------------- */
+
+/** Fields a supplier may revise on their own undecided quotation. */
+export type QuoteRevision = {
+  item?: string;
+  terms?: string;
+  total?: number;
+  leadTime?: string;
+  message?: string;
+  validUntil?: string | null;
+};
+
+/**
+ * Revise a quotation you sent.
+ *
+ * Allowed only while the buyer has not decided. `p_quote_revise_own` already
+ * permitted the update, but it constrains `from_user_id` and `status` and
+ * nothing else — a hand-written request could move the quotation onto a
+ * different RFQ. Everything goes through the whitelist in `revise_my_quote`
+ * (migration 0125).
+ */
+export async function reviseMyQuote(
+  quoteId: string,
+  edit: QuoteRevision,
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Marketplace offline" };
+  const { data, error } = await supabase.rpc("revise_my_quote", {
+    p_quote: quoteId,
+    p_item: edit.item ?? null,
+    p_terms: edit.terms ?? null,
+    p_total: typeof edit.total === "number" ? edit.total : null,
+    p_lead_time: edit.leadTime ?? null,
+    p_message: edit.message ?? null,
+    p_valid_until: edit.validUntil ?? null,
+  });
+  if (error) return { error: error.message };
+  const row = (data ?? {}) as { ok?: boolean; error?: string };
+  return row.ok ? {} : { error: row.error || "Could not save changes" };
+}
+
+/**
+ * Withdraw a quotation you sent.
+ *
+ * Soft, and it decrements the requirement's quote_count — that number is what
+ * the buyer decides from, so leaving it would show "3 quotations" over a list
+ * of two. Refused once accepted: at that point it is not an offer any more.
+ */
+export async function withdrawMyQuote(quoteId: string): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Marketplace offline" };
+  const { data, error } = await supabase.rpc("withdraw_my_quote", { p_quote: quoteId });
+  if (error) return { error: error.message };
+  const row = (data ?? {}) as { ok?: boolean; error?: string };
+  return row.ok ? {} : { error: row.error || "Could not withdraw" };
+}

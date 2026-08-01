@@ -30,8 +30,21 @@ import {
   type RoadmapStage,
 } from "@/components/deal-roadmap";
 import { Touchable } from "@/components/ui/press";
-import { daysUntilClose, loadMyQuotes, loadMyRfqs, postedLabel, type MyQuote, type MyRfq } from "@/lib/rfq";
-import { key } from "@/lib/query-cache";
+import { RfqEditSheet } from "@/components/rfq-edit-sheet";
+import { QuoteReviseSheet } from "@/components/quote-revise-sheet";
+import {
+  daysUntilClose,
+  deleteMyRfq,
+  loadMyQuotes,
+  loadMyRfqs,
+  postedLabel,
+  withdrawMyQuote,
+  type MyQuote,
+  type MyRfq,
+} from "@/lib/rfq";
+import { confirm, toastError, toastSuccess } from "@/lib/feedback";
+import { haptic } from "@/lib/haptics";
+import { key, update } from "@/lib/query-cache";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useCached } from "@/lib/use-cached";
 import { useTheme } from "@/providers/theme-provider";
@@ -56,8 +69,9 @@ export function WorkspaceQuotesPanel({ userId }: { userId: string | null }) {
   const [recvFilter, setRecvFilter] = useState<RecvFilter>("awarded");
   const [open, setOpen] = useState<{ title: string; stages: RoadmapStage[] } | null>(null);
 
+  const cacheKey = userId ? key("workspace-quotes", userId) : null;
   const { data, loading } = useCached(
-    userId ? key("workspace-quotes", userId) : null,
+    cacheKey,
     async () => {
       const [rfqs, quotes] = await Promise.all([
         loadMyRfqs(userId!),
@@ -82,6 +96,88 @@ export function WorkspaceQuotesPanel({ userId }: { userId: string | null }) {
   const openRfqRoadmap = useCallback((r: MyRfq) => {
     setOpen({ title: r.title, stages: stagesForRfq(r) });
   }, []);
+
+  /** The requirement being edited, or null. */
+  const [editing, setEditing] = useState<MyRfq | null>(null);
+
+  /**
+   * Delete a requirement I posted.
+   *
+   * The confirmation names what actually goes: the feed post disappears with
+   * it, and any supplier who already quoted loses the requirement they were
+   * working against — so the copy changes when there are quotes to lose.
+   */
+  const removeRfq = useCallback(
+    async (r: MyRfq) => {
+      const ok = await confirm({
+        title: "Delete this requirement?",
+        message: r.quoteCount
+          ? `“${r.title}” comes off the marketplace and out of the feed. ${r.quoteCount} supplier${
+              r.quoteCount === 1 ? " has" : "s have"
+            } already quoted — they keep their quotation, but lose the requirement it was for.`
+          : `“${r.title}” comes off the marketplace and out of the feed. Suppliers will no longer be able to find or quote on it.`,
+        confirmLabel: "Delete",
+        cancelLabel: "Keep",
+        tone: "danger",
+        icon: "trash-outline",
+      });
+      if (!ok) return;
+      const res = await deleteMyRfq(r.id);
+      if (res.error) {
+        toastError("Could not delete", res.error);
+        return;
+      }
+      haptic("success");
+      /* Patch the cache rather than refetch — the row is gone, and a reload
+         would bounce the list back to the default filter. */
+      if (cacheKey) {
+        update<{ rfqs: MyRfq[]; quotes: MyQuote[] }>(
+          cacheKey,
+          (prev) => ({ ...prev, rfqs: prev.rfqs.filter((x) => x.id !== r.id) }),
+        );
+      }
+      toastSuccess("Requirement deleted");
+    },
+    [cacheKey],
+  );
+
+  /** The quotation being revised, or null. */
+  const [revising, setRevising] = useState<MyQuote | null>(null);
+
+  /**
+   * Withdraw a quotation I sent.
+   *
+   * Names the requirement it was for: the Sent list is the only place a
+   * supplier sees several at once, and "Withdraw quotation?" alone does not
+   * say which one.
+   */
+  const withdrawQuote = useCallback(
+    async (q: MyQuote) => {
+      const ok = await confirm({
+        title: "Withdraw this quotation?",
+        message: `“${q.rfq?.title || q.item || q.ref}” — the buyer stops seeing it and it comes off their count of quotations. You can send a new one while the requirement is still open.`,
+        confirmLabel: "Withdraw",
+        cancelLabel: "Keep",
+        tone: "danger",
+        icon: "trash-outline",
+      });
+      if (!ok) return;
+      const { error } = await withdrawMyQuote(q.id);
+      if (error) {
+        toastError("Could not withdraw", error);
+        return;
+      }
+      haptic("success");
+      if (cacheKey) {
+        update<{ rfqs: MyRfq[]; quotes: MyQuote[] }>(cacheKey, (prev) => ({
+          ...prev,
+          quotes: prev.quotes.filter((x) => x.id !== q.id),
+        }));
+      }
+      toastSuccess("Quotation withdrawn");
+    },
+    [cacheKey],
+  );
 
   const openQuoteRoadmap = useCallback((q: MyQuote) => {
     setOpen({
@@ -201,6 +297,33 @@ export function WorkspaceQuotesPanel({ userId }: { userId: string | null }) {
                   <View style={s.cardFoot}>
                     <Text style={s.roadmapHint}>View roadmap</Text>
                     <Ionicons name="chevron-forward" size={15} color={colors.muted} />
+                    <View style={s.footSpacer} />
+                    {/* Edit only while it is still open — once a supplier has
+                        won it the spec is what they agreed to, and the server
+                        refuses either way. A button that always fails is worse
+                        than no button. */}
+                    {r.status === "open" ? (
+                      <Touchable
+                        onPress={() => setEditing(r)}
+                        hitSlop={8}
+                        scaleTo={0.9}
+                        haptics="selection"
+                        accessibilityLabel={`Edit ${r.title}`}
+                        style={s.footBtn}
+                      >
+                        <Ionicons name="create-outline" size={17} color={colors.muted} />
+                      </Touchable>
+                    ) : null}
+                    <Touchable
+                      onPress={() => void removeRfq(r)}
+                      hitSlop={8}
+                      scaleTo={0.9}
+                      haptics="medium"
+                      accessibilityLabel={`Delete ${r.title}`}
+                      style={s.footBtn}
+                    >
+                      <Ionicons name="trash-outline" size={17} color={colors.muted} />
+                    </Touchable>
                   </View>
                 </Touchable>
               );
@@ -265,6 +388,33 @@ export function WorkspaceQuotesPanel({ userId }: { userId: string | null }) {
             <View style={s.cardFoot}>
               <Text style={s.roadmapHint}>View roadmap</Text>
               <Ionicons name="chevron-forward" size={15} color={colors.muted} />
+              <View style={s.footSpacer} />
+              {/* Revise and withdraw only while the buyer has not decided —
+                  once accepted it is not an offer, it is what you agreed. */}
+              {q.status === "sent" ? (
+                <>
+                  <Touchable
+                    onPress={() => setRevising(q)}
+                    hitSlop={8}
+                    scaleTo={0.9}
+                    haptics="selection"
+                    accessibilityLabel={`Revise quotation ${q.ref}`}
+                    style={s.footBtn}
+                  >
+                    <Ionicons name="create-outline" size={17} color={colors.muted} />
+                  </Touchable>
+                  <Touchable
+                    onPress={() => void withdrawQuote(q)}
+                    hitSlop={8}
+                    scaleTo={0.9}
+                    haptics="medium"
+                    accessibilityLabel={`Withdraw quotation ${q.ref}`}
+                    style={s.footBtn}
+                  >
+                    <Ionicons name="trash-outline" size={17} color={colors.muted} />
+                  </Touchable>
+                </>
+              ) : null}
             </View>
           </Touchable>
         ))
@@ -280,6 +430,33 @@ export function WorkspaceQuotesPanel({ userId }: { userId: string | null }) {
       <RoadmapSheet
         payload={open}
         onClose={() => setOpen(null)}
+      />
+
+      {/* Patched in place rather than refetched: the server already told us
+          what it saved, and a reload would bounce the list back to the
+          default filter. */}
+      <QuoteReviseSheet
+        quote={revising}
+        onClose={() => setRevising(null)}
+        onSaved={(patch) => {
+          if (!revising || !cacheKey) return;
+          update<{ rfqs: MyRfq[]; quotes: MyQuote[] }>(cacheKey, (prev) => ({
+            ...prev,
+            quotes: prev.quotes.map((x) => (x.id === revising.id ? { ...x, ...patch } : x)),
+          }));
+        }}
+      />
+
+      <RfqEditSheet
+        rfq={editing}
+        onClose={() => setEditing(null)}
+        onSaved={(patch) => {
+          if (!editing || !cacheKey) return;
+          update<{ rfqs: MyRfq[]; quotes: MyQuote[] }>(cacheKey, (prev) => ({
+            ...prev,
+            rfqs: prev.rfqs.map((x) => (x.id === editing.id ? { ...x, ...patch } : x)),
+          }));
+        }}
       />
     </View>
   );
@@ -371,6 +548,14 @@ const useStyles = createThemedStyles((c) => ({
   chipText: { fontSize: 12, fontWeight: "700" as const, color: c.muted },
   chipTextOn: { color: c.blue },
 
+  footSpacer: { flex: 1 },
+  footBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   card: {
     borderRadius: 16,
     borderCurve: "continuous" as const,

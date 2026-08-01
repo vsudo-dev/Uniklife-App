@@ -22,8 +22,10 @@ import {
   Inbox,
   Loader2,
   MessageCircle,
+  Pencil,
   Plus,
   Send,
+  Trash2,
   Trophy,
 } from "lucide-react";
 import { Chip } from "@/components/ui/badge";
@@ -33,10 +35,16 @@ import { RfqInsightsPanel } from "@/components/market/rfq-insights-panel";
 import { SegmentTabs } from "@/components/ui/tabs";
 import { StatTile } from "@/components/ui/stat-tile";
 import { RfqQuotesModal } from "@/components/market/rfq-quotes-modal";
+import { RfqEditModal } from "@/components/market/rfq-edit-modal";
+import { QuoteReviseModal } from "@/components/market/quote-revise-modal";
+import { confirmDialog } from "@/lib/confirm";
 import {
+  deleteMyRfq,
   loadMyQuotesWithRfq,
   loadMyRfqs,
   setRfqStage,
+  updateMyRfq,
+  withdrawMyQuote,
   RFQ_STAGE_CLS,
   RFQ_STAGE_LABEL,
   type QuoteWithRfq,
@@ -63,6 +71,42 @@ export function RfqStudio() {
   const [loading, setLoading] = useState(true);
   const [openRfq, setOpenRfq] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  /** The requirement being edited, or null. */
+  const [editing, setEditing] = useState<Rfq | null>(null);
+
+  /**
+   * Delete a requirement I posted.
+   *
+   * The confirmation names what actually goes: the feed post disappears with
+   * it, and if suppliers have already quoted, they lose the requirement they
+   * were working against. Deleting a requirement with five quotations on it
+   * should not feel like the same action as deleting an empty one, so the copy
+   * changes when there are quotes to lose.
+   */
+  async function removeRfq(r: Rfq) {
+    const ok = await confirmDialog({
+      title: "Delete this requirement?",
+      detail: r.title,
+      description: r.quoteCount
+        ? `It comes off the marketplace and out of the feed. ${r.quoteCount} supplier${
+            r.quoteCount === 1 ? " has" : "s have"
+          } already quoted — they keep their quotation, but lose the requirement it was for.`
+        : "It comes off the marketplace and out of the feed. Suppliers will no longer be able to find or quote on it.",
+      confirmLabel: "Delete requirement",
+      tone: "danger",
+      icon: "trash",
+    });
+    if (!ok) return;
+    setBusy(r.id);
+    const res = await deleteMyRfq(r.id);
+    setBusy(null);
+    if (res.error) {
+      toast(res.error, "danger");
+      return;
+    }
+    setRfqs((list) => list.filter((x) => x.id !== r.id));
+    toast("Requirement deleted", "success");
+  }
 
   /**
    * Received defaults to requirements that actually went somewhere.
@@ -125,6 +169,38 @@ export function RfqStudio() {
   const openRfqs = useMemo(() => rfqs.filter((r) => r.status === "open"), [rfqs]);
   const shownRfqs =
     recvFilter === "awarded" ? awardedRfqs : recvFilter === "open" ? openRfqs : rfqs;
+
+  /** The quotation being revised, or null. */
+  const [revising, setRevising] = useState<QuoteWithRfq | null>(null);
+
+  /**
+   * Withdraw a quotation I sent.
+   *
+   * Names the requirement it was for, because the Sent list is the only place
+   * a supplier sees several at once and "Withdraw quotation?" alone does not
+   * say which one.
+   */
+  async function withdrawQuote(q: QuoteWithRfq) {
+    const ok = await confirmDialog({
+      title: "Withdraw this quotation?",
+      detail: q.rfq?.title || q.item || q.ref,
+      description:
+        "The buyer stops seeing it and it comes off their count of quotations. You can send a new one while the requirement is still open.",
+      confirmLabel: "Withdraw",
+      tone: "danger",
+      icon: "trash",
+    });
+    if (!ok) return;
+    setBusy(q.id);
+    const { error } = await withdrawMyQuote(q.id);
+    setBusy(null);
+    if (error) {
+      toast(error, "danger");
+      return;
+    }
+    setQuotes((list) => list.filter((x) => x.id !== q.id));
+    toast("Quotation withdrawn", "success");
+  }
 
   /** Supplier advances the work on a requirement they won. */
   async function advance(q: QuoteWithRfq, next: "in_progress" | "completed") {
@@ -264,6 +340,30 @@ export function RfqStudio() {
                     </Chip>
                   )}
                   <span className="flex-1" />
+                  {/* Edit is offered only while the requirement is still open.
+                      Once a supplier has won it, the spec is what they agreed
+                      to — the server refuses the edit either way, and a button
+                      that always fails is worse than no button. */}
+                  {r.status === "open" ? (
+                    <button
+                      type="button"
+                      onClick={() => setEditing(r)}
+                      className={btn("outline", "sm")}
+                      title="Edit this requirement"
+                    >
+                      <Pencil className="size-3.5" /> Edit
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => void removeRfq(r)}
+                    disabled={busy === r.id}
+                    className={btn("ghost", "sm", "text-ink-3 hover:text-danger")}
+                    title="Delete this requirement"
+                    aria-label={`Delete ${r.title}`}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
                   <button type="button" onClick={openChat} className={btn("outline", "sm")}>
                     <MessageCircle className="size-3.5" /> Messages
                   </button>
@@ -355,6 +455,31 @@ export function RfqStudio() {
                     </Chip>
                   )}
                   <span className="flex-1" />
+                  {/* Revise and withdraw only while the buyer has not decided.
+                      Once accepted it is not an offer any more, it is what both
+                      sides agreed to — and the server refuses either way. */}
+                  {q.status === "sent" ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setRevising(q)}
+                        className={btn("outline", "sm")}
+                        title="Revise this quotation"
+                      >
+                        <Pencil className="size-3.5" /> Revise
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void withdrawQuote(q)}
+                        disabled={busy === q.id}
+                        className={btn("ghost", "sm", "text-ink-3 hover:text-danger")}
+                        title="Withdraw this quotation"
+                        aria-label={`Withdraw quotation ${q.ref}`}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </>
+                  ) : null}
                   <button type="button" onClick={openChat} className={btn("outline", "sm")}>
                     <MessageCircle className="size-3.5" /> Message buyer
                   </button>
@@ -410,6 +535,29 @@ export function RfqStudio() {
           onChanged={() => void load()}
         />
       )}
+
+      {/* Patched in place rather than re-fetched: the server has already told
+          us what it saved, and a full reload would bounce the list back to the
+          top of a filter the reader had set. */}
+      <RfqEditModal
+        rfq={editing}
+        onClose={() => setEditing(null)}
+        onSaved={(patch) =>
+          setRfqs((list) =>
+            list.map((x) => (editing && x.id === editing.id ? { ...x, ...patch } : x)),
+          )
+        }
+      />
+
+      <QuoteReviseModal
+        quote={revising}
+        onClose={() => setRevising(null)}
+        onSaved={(patch) =>
+          setQuotes((list) =>
+            list.map((x) => (revising && x.id === revising.id ? { ...x, ...patch } : x)),
+          )
+        }
+      />
     </div>
   );
 }
