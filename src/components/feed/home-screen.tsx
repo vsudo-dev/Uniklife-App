@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
@@ -18,10 +18,67 @@ import { ProductCard } from "@/components/market/market-cards";
 import { PersonCard } from "@/components/people/person-card";
 import { fetchFollowedBusinessIds } from "@/lib/business-social";
 import type { Product } from "@/lib/mock";
-import { needsPersonalization } from "@/lib/onboarding";
-import { rankForYou, rankTrending } from "@/lib/feed-rank";
+import { loadUserPersonalization, needsPersonalization } from "@/lib/onboarding";
+import { engagedTopicsFrom, rankForYou, rankTrending } from "@/lib/feed-rank";
+import { markPostSeen } from "@/lib/feed-seen";
 import { openComposer, useStore, type FeedPost } from "@/lib/store";
 import { cn } from "@/lib/utils";
+
+/**
+ * Marks a post as seen once it has genuinely been on screen.
+ *
+ * "Rendered" is not "seen" — the feed mounts thirty cards and you read four, so
+ * counting renders would burn the whole feed on one visit and leave nothing to
+ * rotate to. This waits for half the card to be visible for a full second,
+ * which is the difference between reading something and scrolling past it.
+ *
+ * Only the feed uses this. A post opened from a profile or a notification is
+ * not the feed showing it to you, so it should not spend its slot.
+ */
+function SeenTracker({
+  postId,
+  className,
+  children,
+}: {
+  postId: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const obs = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          if (!timer) {
+            timer = setTimeout(() => {
+              markPostSeen(postId);
+              obs.disconnect();
+            }, 1000);
+          }
+        } else if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+      },
+      { threshold: 0.5 },
+    );
+    obs.observe(el);
+    return () => {
+      if (timer) clearTimeout(timer);
+      obs.disconnect();
+    };
+  }, [postId]);
+
+  return (
+    <div ref={ref} className={className}>
+      {children}
+    </div>
+  );
+}
 
 const TABS = [
   { id: "foryou", label: "For You" },
@@ -49,11 +106,25 @@ export function HomeScreen() {
   const [tab, setTab] = useState<TabId>("foryou");
   const [showPersonalize, setShowPersonalize] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
-  // Re-rolled on mount (page re-enter / reload) and on tab change so For You /
-  // Trending gently re-shuffle — same formula, fresh arrangement each visit.
-  const [shuffleSeed, setShuffleSeed] = useState(() => Math.floor(Math.random() * 1e9));
+  /**
+   * One seed per visit, not per tab switch.
+   *
+   * It used to re-roll on every tab change, so flicking For You → Latest → For
+   * You rebuilt the feed under you and lost your place. Rotation between
+   * sessions is the seen-state's job (see @/lib/feed-seen); this seed only
+   * breaks ties between posts that score the same.
+   */
+  const [shuffleSeed] = useState(() => Math.floor(Math.random() * 1e9));
+  /**
+   * How many posts are mounted, not how many exist.
+   *
+   * Every post is in the ranked list; this only controls how much of it is in
+   * the DOM at once. Reset per tab so switching does not drop you halfway down
+   * a feed you have not scrolled.
+   */
+  const [visible, setVisible] = useState(PAGE);
   useEffect(() => {
-    setShuffleSeed(Math.floor(Math.random() * 1e9));
+    setVisible(PAGE);
   }, [tab]);
 
   useEffect(() => {
@@ -132,17 +203,59 @@ export function HomeScreen() {
     [profile.company, profile.role, profile.city, profile.headline],
   );
 
+  /**
+   * The topics the member actually chose.
+   *
+   * This is the input the feed was missing. Personalization has been collected
+   * at onboarding and written to `user_onboarding.personalization` all along,
+   * and For You never read it — it inferred interests by splitting the member's
+   * own headline into words, so choosing "Exports" and "Logistics" on the way
+   * in changed nothing about what they saw.
+   */
+  const [topics, setTopics] = useState<string[]>([]);
+  useEffect(() => {
+    if (!authUser?.id) {
+      setTopics([]);
+      return;
+    }
+    let alive = true;
+    void loadUserPersonalization(authUser.id).then((hints) => {
+      if (!alive || !hints) return;
+      const raw = [
+        ...(hints.feedTopics ?? []),
+        ...(hints.communityTags ?? []),
+        ...(hints.searchBoost ?? []),
+      ];
+      setTopics([...new Set(raw.map((t) => t.trim().toLowerCase()).filter((t) => t.length > 2))]);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [authUser?.id]);
+
+  /* What they engage with, which is not always what they said they wanted.
+     Keyed on the post-set so it settles rather than recomputing per reaction. */
+  const engagedTopics = useMemo(
+    () => engagedTopicsFrom(posts),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on post-set
+    [postIdKey],
+  );
+
   const byId = useMemo(() => new Map(posts.map((p) => [p.id, p])), [posts]);
 
   // Ranked once per post-set. `posts` is read but deliberately not a dependency:
   // it changes on every reaction, which is exactly what must not re-order.
   const forYouOrder = useMemo(
     () =>
-      rankForYou(posts, { connectedNames: connected, keywords, seed: shuffleSeed }).map(
-        (p) => p.id,
-      ),
+      rankForYou(posts, {
+        connectedNames: connected,
+        keywords,
+        topics,
+        engagedTopics,
+        seed: shuffleSeed,
+      }).map((p) => p.id),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on post-set, not post contents
-    [postIdKey, connected, keywords, shuffleSeed],
+    [postIdKey, connected, keywords, topics, engagedTopics, shuffleSeed],
   );
   const trendingOrder = useMemo(
     () => rankTrending(posts, shuffleSeed).map((p) => p.id),
@@ -293,8 +406,8 @@ export function HomeScreen() {
       {shown.length === 0 ? (
         <FeedEmpty tab={tab} />
       ) : (
-        shown.map((post, i) => (
-          <div key={post.id} className="space-y-2.5">
+        shown.slice(0, visible).map((post, i) => (
+          <SeenTracker key={post.id} postId={post.id} className="space-y-2.5">
             <PostCard
               post={post}
               className="card-hover"
@@ -304,9 +417,51 @@ export function HomeScreen() {
               <SuppliersModule products={products.slice(0, 2)} />
             )}
             {tab === "foryou" && i === 3 && <PeopleModule />}
-          </div>
+          </SeenTracker>
         ))
       )}
+
+      {/* Grow the page as you reach the end.
+          The whole ranked feed is already in memory — this is not another
+          query, it is how many cards are MOUNTED. Rendering all of them at
+          once was affordable at a pool of twenty and is not at two hundred:
+          every card carries media, menus and an observer. Nothing is filtered
+          out; the rest is one scroll away. */}
+      {visible < shown.length ? (
+        <FeedTailSentinel onReach={() => setVisible((v) => v + PAGE)} />
+      ) : null}
+    </div>
+  );
+}
+
+/** How many more posts to mount each time the reader reaches the end. */
+const PAGE = 12;
+
+function FeedTailSentinel({ onReach }: { onReach: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      /* No observer (old browser, SSR smoke test): grow immediately rather
+         than stranding the reader at a dead end. */
+      onReach();
+      return;
+    }
+    const obs = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) onReach();
+      },
+      /* Fires before the reader actually hits the bottom, so the next cards
+         are mounted by the time they get there. */
+      { rootMargin: "600px" },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [onReach]);
+
+  return (
+    <div ref={ref} className="flex justify-center py-6" aria-hidden>
+      <span className="size-5 animate-spin rounded-full border-2 border-line border-t-brand" />
     </div>
   );
 }

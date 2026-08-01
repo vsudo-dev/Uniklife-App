@@ -1,22 +1,36 @@
 /* ---------------------------------------------------------------------------
-   Feed ranking — the structure top-tier apps use to keep tabs distinct.
+   Feed ranking — native.
 
-   The incoming `posts` are already newest-first (created_at desc), so array
-   INDEX is the recency signal (0 = newest). Each tab derives a different order
-   from the same pool:
+   The shape every large feed converges on is four stages, and the interesting
+   one is the last:
 
-     • For You  — a personalized BLEND: diminishing engagement + recency +
-                  affinity (people you follow) + relevance, then authors spread
-                  out. Never pure engagement (≠ Trending), never pure recency
-                  (≠ Latest).
-     • Trending — engagement HEAT with a gentle recency decay and no
-                  personalization: what's hot for everyone right now.
-     • Latest   — the array as-is (pure recency).
+     retrieve candidates → score → re-rank for diversity → decay what was seen
+
+   Stage four is what makes a feed feel alive. Randomness does not: reshuffling
+   the same twenty cards produces a different order of the same feed, which
+   reads as noise rather than novelty. Knowing what you were already shown, and
+   letting it sink, is what makes the next visit genuinely different.
+
+   Two rules shape everything here:
+
+   · "Last 7 days first, but show every post." Those pull against each other if
+     you filter, so nothing is filtered. Posts are TIERED — recent ones form the
+     primary pool, older ones are appended behind them. Every post stays
+     reachable; the recent ones simply get the top of the feed.
+
+   · "Changes frequently, based on personalization topics." Personalization was
+     missing entirely: the old ranker greped the member's own company, role and
+     city out of their profile and never looked at the topics they chose.
 
    Kept in sync with src/lib/feed-rank.ts (web).
 --------------------------------------------------------------------------- */
 
 import type { FeedPost } from "@/lib/types";
+import { seenPenalty, seenSnapshot, sessionSeen } from "@/lib/feed-seen";
+
+/** The window that owns the top of the feed. Everything older is backfill. */
+export const FRESH_WINDOW_DAYS = 7;
+const FRESH_WINDOW_MS = FRESH_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 
 export type ForYouContext = {
   /** Author ids the viewer follows/connects with — a strong For-You boost. */
@@ -24,16 +38,24 @@ export type ForYouContext = {
   /** Lowercased interest keywords (industry, city…) for soft relevance. */
   keywords?: string[];
   /**
-   * Changes each refresh / re-enter. Applies a small, deterministic-per-seed
-   * jitter so the SAME formula produces a slightly different order every time —
-   * posts shuffle up/down a little so the feed never feels frozen. Same seed →
-   * same order (stable while scrolling); new seed → gentle reshuffle.
+   * Topics the member explicitly chose during onboarding, lowercased.
+   * Weighted above `keywords`: a stated preference beats an inference.
    */
+  topics?: string[];
+  /** Topics inferred from what they actually engage with, lowercased. */
+  engagedTopics?: string[];
+  /** Changes per visit; breaks ties between equally-scored posts. */
   seed?: number;
+  /** Injectable for tests; defaults to now. */
+  now?: number;
 };
 
-/** How far a post may drift from its formula rank (For You additive score). */
-const FORYOU_JITTER = 1.8;
+/** How far a post may drift from its formula rank (additive score). */
+const FORYOU_JITTER = 1.2;
+
+/** What a full seen-penalty costs — enough to sink a post below unseen peers,
+    not so much that a good post never comes back around. */
+const SEEN_WEIGHT = 6;
 
 function hashStr(str: string): number {
   let h = 2166136261;
@@ -54,56 +76,185 @@ function engagementWeight(p: FeedPost): number {
   return (p.like_count || 0) + 2 * (p.comment_count || 0) + 1.5 * (p.share_count || 0);
 }
 
-function relevance(p: FeedPost, keys: string[]): number {
-  if (!keys.length) return 0;
-  const hay = `${p.text || ""} ${p.author?.company || ""} ${p.author?.city || ""}`.toLowerCase();
-  return keys.reduce((n, k) => n + (hay.includes(k) ? 1 : 0), 0);
+/**
+ * Age in hours from the real timestamp, falling back to array position.
+ *
+ * Optimistic local posts have no created_at yet; treating those as brand new
+ * would let an unsaved draft outrank the whole feed, so position stands in at
+ * roughly an hour per slot.
+ */
+function ageHours(p: FeedPost, index: number, now: number): number {
+  if (p.created_at) {
+    const t = Date.parse(p.created_at);
+    if (Number.isFinite(t)) return Math.max(0, (now - t) / 3600000);
+  }
+  return index;
 }
 
+function haystack(p: FeedPost): string {
+  return `${p.text || ""} ${p.author?.company || ""} ${p.author?.city || ""} ${
+    p.author?.role || ""
+  } ${p.business?.name || ""}`.toLowerCase();
+}
+
+function matchCount(hay: string, keys: string[]): number {
+  if (!keys.length) return 0;
+  let n = 0;
+  for (const k of keys) if (k && hay.includes(k)) n += 1;
+  return n;
+}
+
+const STOPWORDS = new Set([
+  "about", "after", "again", "their", "there", "these", "those", "which", "would",
+  "could", "should", "where", "while", "being", "every", "other", "under", "still",
+  "https", "http", "www", "com", "from", "with", "have", "this", "that", "your",
+  "will", "just", "than", "then", "them", "they", "what", "when", "been", "more",
+  "most", "some", "such", "only", "over", "also", "into", "here", "very", "much",
+]);
+
 /**
- * For You — personalized blend. Engagement is log-scaled so one viral post
- * can't dominate (that's Trending's job); recency, affinity and relevance make
- * it personal; a final pass spreads authors so no one stacks consecutively.
+ * Topics a member demonstrably cares about, read from what they engaged with.
+ * Stated topics say what someone wants to be interested in; this says what they
+ * actually opened.
+ */
+export function engagedTopicsFrom(posts: FeedPost[], limit = 12): string[] {
+  const freq = new Map<string, number>();
+  for (const p of posts) {
+    if (!p.my_reaction) continue;
+    const words = `${p.text || ""} ${p.author?.company || ""}`
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 4 && !STOPWORDS.has(w));
+    for (const w of words) freq.set(w, (freq.get(w) || 0) + 1);
+  }
+  return [...freq.entries()]
+    .filter(([, n]) => n > 1)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .map(([w]) => w);
+}
+
+type Scored = { p: FeedPost; i: number; score: number; fresh: boolean };
+
+/**
+ * For You — a personalized blend, freshest seven days first.
+ *
+ * Engagement is log-scaled so one viral post cannot dominate (that is
+ * Trending's job). Recency, affinity and topical fit make it personal. Anything
+ * already shown is pushed down but never dropped, so the feed rotates through
+ * everything instead of replaying its greatest hits.
  */
 export function rankForYou(posts: FeedPost[], ctx: ForYouContext = {}): FeedPost[] {
   const conns = ctx.connectionIds;
   const keys = ctx.keywords ?? [];
+  const topics = ctx.topics ?? [];
+  const engaged = ctx.engagedTopics ?? [];
   const seed = ctx.seed ?? 0;
-  const scored = posts.map((p, i) => {
-    const engagement = Math.log2(1 + engagementWeight(p)) * 1.4;
-    const recency = Math.exp(-i / 14) * 5;
-    const affinity = conns && p.author_id && conns.has(p.author_id) ? 4 : 0;
-    const rel = relevance(p, keys) * 1.2;
+  const now = ctx.now ?? Date.now();
+  const snapshot = seenSnapshot();
+  const session = sessionSeen();
+
+  const scored: Scored[] = posts.map((p, i) => {
+    const hours = ageHours(p, i, now);
+    const hay = haystack(p);
+
+    /* Log-scaled AND capped. Log scaling alone only slows the growth — it does
+       not stop it, so a post with thousands of reactions still outscored every
+       other signal combined and For You quietly collapsed into Trending. The
+       cap is what actually keeps the tabs different. */
+    const engagement = Math.min(8, Math.log2(1 + engagementWeight(p)) * 1.4);
+    /* Decays over days rather than array slots, so a quiet day does not make a
+       week-old post look current just because nothing was posted after it. */
+    const recency = Math.exp(-hours / 36) * 5;
+    /* Someone you know is worth roughly a very well-engaged post. Deliberately
+       not worth MORE: the Following tab already exists for network-only, so For
+       You stays a blend rather than a second copy of it. */
+    const affinity = conns && p.author_id && conns.has(p.author_id) ? 5.5 : 0;
+    /* Stated topics outrank scraped keywords: one is a choice, the other a
+       guess. Both capped so a post stuffed with matches cannot run away. */
+    const topical = Math.min(3, matchCount(hay, topics)) * 2.2;
+    const rel = Math.min(3, matchCount(hay, keys)) * 1.1;
+    const behaviour = Math.min(3, matchCount(hay, engaged)) * 1.4;
     const trust = (p.author?.verified ? 1 : 0) + Math.min(2, (p.author?.trust_score || 0) / 50);
     const jitter = (seededRand(seed, p.id || String(i)) - 0.5) * FORYOU_JITTER;
-    return { p, i, score: engagement + recency + affinity + rel + trust + jitter };
+    const seenDrop = seenPenalty(p.id, now, snapshot, session) * SEEN_WEIGHT;
+
+    return {
+      p,
+      i,
+      fresh: hours * 3600000 < FRESH_WINDOW_MS,
+      score:
+        engagement + recency + affinity + topical + rel + behaviour + trust + jitter - seenDrop,
+    };
   });
-  scored.sort((a, b) => b.score - a.score || a.i - b.i);
-  return diversifyByAuthor(scored.map((x) => x.p));
+
+  return tierAndDiversify(scored);
 }
 
 /**
- * Trending — engagement heat with a gentle recency decay. High-engagement
- * posts rise regardless of who you follow, but stale ones fade. No affinity or
- * relevance, so it never matches For You.
+ * Trending — what is hot right now, for everyone.
+ *
+ * Velocity, not volume: engagement per hour since posting. Raw totals just rank
+ * the oldest popular posts forever, which is how a Trending tab ends up showing
+ * the same month-old post every day. A three-day-old post with fifty reactions
+ * is genuinely hotter than a month-old one with sixty, and this says so.
  */
-export function rankTrending(posts: FeedPost[], seed = 0): FeedPost[] {
-  return posts
-    .map((p, i) => {
-      const heat = engagementWeight(p) * Math.exp(-i / 40);
-      const r = seededRand(seed, p.id || String(i));
-      // ±20% wobble keeps hot posts on top but swaps near-neighbours; the tiny
-      // additive term randomises otherwise-tied (zero-engagement) posts.
-      return { p, i, key: heat * (0.8 + r * 0.4) + r * 0.01 };
-    })
-    .sort((a, b) => b.key - a.key || a.i - b.i)
-    .map((x) => x.p);
+export function rankTrending(
+  posts: FeedPost[],
+  seed = 0,
+  opts: { now?: number } = {},
+): FeedPost[] {
+  const now = opts.now ?? Date.now();
+  const snapshot = seenSnapshot();
+  const session = sessionSeen();
+
+  const scored: Scored[] = posts.map((p, i) => {
+    const hours = ageHours(p, i, now);
+    /* +6 keeps a minutes-old post with two likes from dividing its way to the
+       top before anyone has had a chance to see it. */
+    const velocity = engagementWeight(p) / (hours + 6);
+    const heat = Math.log2(1 + velocity * 24) * 4;
+    const r = seededRand(seed, p.id || String(i));
+    const wobble = (r - 0.5) * 0.6;
+    const seenDrop = seenPenalty(p.id, now, snapshot, session) * SEEN_WEIGHT;
+    return {
+      p,
+      i,
+      fresh: hours * 3600000 < FRESH_WINDOW_MS,
+      score: heat + wobble - seenDrop,
+    };
+  });
+
+  return tierAndDiversify(scored);
+}
+
+/**
+ * Recent posts first, everything else behind them, authors spread out.
+ *
+ * The tier split is a hard boundary rather than another score term on purpose:
+ * a weight can always be outbid, and "this week's posts come first" is a
+ * promise about the feed, not a preference.
+ */
+function tierAndDiversify(scored: Scored[]): FeedPost[] {
+  const fresh = scored.filter((s) => s.fresh).sort(byScore);
+  const older = scored.filter((s) => !s.fresh).sort(byScore);
+  return [
+    ...diversifyByAuthor(fresh.map((s) => s.p)),
+    ...diversifyByAuthor(older.map((s) => s.p)),
+  ];
+}
+
+function byScore(a: Scored, b: Scored): number {
+  return b.score - a.score || a.i - b.i;
 }
 
 /** Round-robin authors so the same person never appears back-to-back. */
 function diversifyByAuthor(posts: FeedPost[]): FeedPost[] {
   const out: FeedPost[] = [];
-  const pending = posts.map((p, i) => ({ p, key: p.author_id || `__${i}` }));
+  const pending = posts.map((p, i) => ({
+    p,
+    key: p.business?.name || p.author_id || `__${i}`,
+  }));
   let last: string | null = null;
   while (pending.length) {
     let idx = pending.findIndex((x) => x.key !== last);

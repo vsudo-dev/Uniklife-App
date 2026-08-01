@@ -95,7 +95,17 @@ export function relTime(iso: string): string {
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
-export async function fetchFeedPosts(limit = 40): Promise<FeedPost[]> {
+/**
+ * The feed's candidate pool, not a page size.
+ *
+ * Everything downstream inherits this ceiling: For You and Trending can only
+ * rank what they are handed, so a small cap makes "every post gets shown" false
+ * at the data layer no matter what the ranker does. Ordered newest-first, so
+ * the cut always falls on the OLDEST rows — the seven-day window that owns the
+ * top of the feed is never the part truncated. Kept in step with
+ * INITIAL_LIMITS.posts on web.
+ */
+export async function fetchFeedPosts(limit = 200): Promise<FeedPost[]> {
   if (!supabase) return [];
 
   const { data, error } = await supabase

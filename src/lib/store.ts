@@ -341,6 +341,14 @@ export type FeedPost = Post & {
    * When set, UI shows an “Edited” tag next to the post time.
    */
   editedAt?: string | null;
+  /**
+   * ISO timestamp of publication.
+   *
+   * `time` above is a rendered string ("5d ago") and cannot be reasoned about,
+   * so ranking had to treat array position as recency. Feed ranking needs the
+   * real thing to separate the last seven days from everything older.
+   */
+  createdAt?: string;
 };
 
 export type Toast = { id: string; msg: string; tone: "success" | "info" | "ai" | "danger" };

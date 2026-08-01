@@ -33,6 +33,7 @@ import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PostCard } from "@/components/post-card";
 import { FeedFlipRail } from "@/components/feed-flip-rail";
+import { FreeAccessBanner } from "@/components/free-access-banner";
 import { PeopleRail, SuppliersRail } from "@/components/feed-rails";
 import { Avatar } from "@/components/avatar";
 import { SwipeTabPager } from "@/components/swipe-tab-pager";
@@ -45,7 +46,8 @@ import { supabase } from "@/lib/supabase";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { fetchFeedPosts, fetchUpcomingEvents } from "@/lib/feed";
-import { rankForYou, rankTrending } from "@/lib/feed-rank";
+import { engagedTopicsFrom, rankForYou, rankTrending } from "@/lib/feed-rank";
+import { hydrateFeedSeen, markPostSeen } from "@/lib/feed-seen";
 import { haptic } from "@/lib/haptics";
 import { fetchFollowedBusinessIds } from "@/lib/business-social";
 import { fetchConnectionIds, loadSavedPostIds } from "@/lib/profiles";
@@ -156,6 +158,42 @@ export default function Home() {
   }, [userId]);
 
   /**
+   * The topics the member actually chose, plus the seen ledger.
+   *
+   * Personalization has been collected at onboarding and written to
+   * user_onboarding.personalization all along, and the feed never read it —
+   * For You inferred interests from the member's own profile text, so picking
+   * "Exports" and "Logistics" on the way in changed nothing about what they
+   * saw. The seen ledger is read from disk here too; ranking uses whatever is
+   * in memory, so a cold start ranks without history and settles once it lands.
+   */
+  const [topics, setTopics] = useState<string[]>([]);
+  useEffect(() => {
+    void hydrateFeedSeen();
+  }, []);
+  useEffect(() => {
+    if (!userId || !supabase) return;
+    let active = true;
+    void (async () => {
+      const { data } = await supabase
+        .from("user_onboarding")
+        .select("personalization")
+        .eq("user_id", userId)
+        .maybeSingle();
+      const hints = (data?.personalization ?? null) as Record<string, unknown> | null;
+      if (!active || !hints) return;
+      const pick = (k: string) => (Array.isArray(hints[k]) ? (hints[k] as string[]) : []);
+      const raw = [...pick("feedTopics"), ...pick("communityTags"), ...pick("searchBoost")];
+      setTopics([
+        ...new Set(raw.map((t) => String(t).trim().toLowerCase()).filter((t) => t.length > 2)),
+      ]);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  /**
    * The whole feed payload behind one cache key.
    *
    * Previously this ran on every mount behind `loading = true`, so re-entering
@@ -179,7 +217,9 @@ export default function Home() {
     feedKey,
     async () => {
       const [feed, upcoming, saved, conns, followedBiz] = await Promise.all([
-        fetchFeedPosts(40),
+        /* The whole candidate pool — the ranker can only rank what it is
+           given, so a small cap here silently caps the feed itself. */
+        fetchFeedPosts(),
         fetchUpcomingEvents(8),
         loadSavedPostIds(),
         userId ? fetchConnectionIds(userId) : Promise.resolve(new Set<string>()),
@@ -205,6 +245,14 @@ export default function Home() {
   const connectionIds = useMemo(
     () => new Set(bundle?.connectionIds ?? []),
     [bundle?.connectionIds],
+  );
+
+  /* What they engage with, which is not always what they said they wanted.
+     Keyed on the post-set so it settles rather than recomputing per reaction. */
+  const engagedTopics = useMemo(
+    () => engagedTopicsFrom(posts),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on post-set
+    [posts.length, posts[0]?.id],
   );
   /** Businesses I follow — drives the business half of the Following feed. */
   const followedBusinessIds = useMemo(
@@ -271,10 +319,24 @@ export default function Home() {
         return posts.filter((p) => savedIds.has(p.id));
       case "foryou":
       default:
-        // Personalized blend — distinct from Trending/Latest, gently re-shuffled.
-        return rankForYou(posts, { connectionIds, seed: shuffleSeed });
+        // Personalized blend — distinct from Trending/Latest.
+        return rankForYou(posts, {
+          connectionIds,
+          topics,
+          engagedTopics,
+          seed: shuffleSeed,
+        });
     }
-  }, [posts, filter, connectionIds, followedBusinessIds, savedIds, shuffleSeed]);
+  }, [
+    posts,
+    filter,
+    connectionIds,
+    followedBusinessIds,
+    savedIds,
+    shuffleSeed,
+    topics,
+    engagedTopics,
+  ]);
 
   /**
    * The feed's video posts, in the order they appear.
@@ -313,14 +375,52 @@ export default function Home() {
     itemVisiblePercentThreshold: 65,
     minimumViewTime: 180,
   }).current;
+  /**
+   * Which post owns the video surface, and what counts as "seen".
+   *
+   * Dwell, not appearance: the list mounts several cards ahead of the scroll,
+   * and a card flicked past is not a card that was read. Marking on first sight
+   * would spend the whole feed in one visit and leave nothing to rotate to, so
+   * a post only counts once it has held the viewport for a second.
+   */
+  const seenTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>()).current;
   const onFeedViewableItemsChanged = useRef(
     ({ viewableItems }: { viewableItems: ViewToken<FeedPost>[] }) => {
       const next = viewableItems.find(
         (token) => token.isViewable && token.item.media?.some((media) => media.kind === "video"),
       );
       setActivePostId(next?.item.id ?? null);
+
+      const visible = new Set(
+        viewableItems.filter((t) => t.isViewable).map((t) => t.item.id),
+      );
+      for (const [id, timer] of seenTimers) {
+        if (!visible.has(id)) {
+          clearTimeout(timer);
+          seenTimers.delete(id);
+        }
+      }
+      for (const id of visible) {
+        if (seenTimers.has(id)) continue;
+        seenTimers.set(
+          id,
+          setTimeout(() => {
+            markPostSeen(id);
+            seenTimers.delete(id);
+          }, 1000),
+        );
+      }
     },
   ).current;
+
+  // Leaving Home mid-scroll must not mark whatever was on screen a second later.
+  useEffect(
+    () => () => {
+      for (const timer of seenTimers.values()) clearTimeout(timer);
+      seenTimers.clear();
+    },
+    [seenTimers],
+  );
 
   const prevY = useSharedValue(0);
   const barHidden = useSharedValue(0);
@@ -396,8 +496,12 @@ export default function Home() {
         initialNumToRender={4}
         maxToRenderPerBatch={4}
         ListHeaderComponent={
-          filter === "foryou" ? (
-            <>
+          <>
+            {/* Outside the For-you branch: a giveaway the member is already
+                receiving should not be hidden by which tab they left the feed on. */}
+            <FreeAccessBanner />
+            {filter === "foryou" ? (
+              <>
               {/* Feed showcase — flip cards, shared config with web (admin-editable) */}
               <FeedFlipRail />
 
@@ -477,8 +581,9 @@ export default function Home() {
                   onPress={() => router.push("/explore" as never)}
                 />
               </View>
-            </>
-          ) : null
+              </>
+            ) : null}
+          </>
         }
         contentContainerStyle={{
           paddingTop: headerH,

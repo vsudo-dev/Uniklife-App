@@ -77,7 +77,24 @@ const INITIAL_LIMITS = {
   courses: 30,
   events: 30,
   rfqs: 40,
-  posts: 20,
+  /**
+   * The feed's candidate pool, not a page size.
+   *
+   * This was 20, and everything downstream inherited that ceiling: For You and
+   * Trending can only rank what they are handed, so "every post gets shown"
+   * was false at the data layer no matter what the ranker did. With 50 posts
+   * live, members were seeing 20 of them and the other 30 were unreachable
+   * from the feed entirely.
+   *
+   * The order matters as much as the number. Newest-first means the cut always
+   * falls on the OLDEST rows, so the seven-day window that owns the top of the
+   * feed is never the part that gets truncated — only deep backfill is.
+   *
+   * 200 is headroom, not a limit anyone should hit soon. Past that the feed
+   * needs real pagination rather than a bigger constant; see the note in
+   * @/lib/feed-rank about the candidate pool.
+   */
+  posts: 200,
   /** Bookmarks are fetched on top of the feed page, so this can be generous. */
   savedPosts: 100,
   profiles: 24,
@@ -484,6 +501,11 @@ function mapPosts(
         commentList,
         attachment,
         editedAt: s(r.edited_at) || null,
+        /* The raw timestamp, kept alongside the display string.
+           `time` is already lossy ("5d ago"), which left array position as the
+           only recency signal the ranker had — you cannot express "posted in
+           the last 7 days" with an index. */
+        createdAt: s(r.created_at) || undefined,
       };
     });
 }
