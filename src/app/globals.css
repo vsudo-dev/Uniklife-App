@@ -4660,10 +4660,14 @@ html {
    Money is set in tabular figures at display size throughout. Numbers are the
    language of this audience, and ₹6,65,000 grouped the Indian way is more
    persuasive than any adjective. */
+/* Deliberately flat and hueless. The hero used to carry a blue radial HERE as
+   well as the blue aurora above it, and the two pooled in the same place at the
+   same hue — the result read as a muddy smear rather than as light. Colour in
+   the hero now has exactly one source (the aurora), so this is only the dark.
+   It also means `.lp-ink` can be reused as a plain dark card elsewhere without
+   dragging a gradient into a 200px box. */
 .lp-ink {
-  background:
-    radial-gradient(120% 90% at 50% -10%, #1e3a8a 0%, transparent 60%),
-    linear-gradient(180deg, #0b1220 0%, #0d1526 100%);
+  background: linear-gradient(180deg, #0b1220 0%, #0e1729 100%);
   color: #eef2ff;
 }
 .lp-ink .lp-muted { color: #a5b4d4; }
@@ -4743,5 +4747,123 @@ html {
     animation: none !important;
     opacity: 1;
     transform: rotate(var(--rest));
+  }
+}
+
+/* ── Landing: motion & graphics ────────────────────────────────────────────
+   Three effects, each doing a job. Nothing here is decoration for its own
+   sake, because on a page whose purpose is to be crawled and understood,
+   motion that carries no meaning is pure cost.
+
+   All GPU-friendly: transform, opacity and background-position only. No layout
+   properties are animated, so none of this can cause a reflow mid-scroll. */
+
+/* 1. AURORA. Slow drifting colour behind the hero, so the dark band reads as
+      lit rather than flat. 26s and 34s are deliberately coprime — the two
+      layers never resynchronise, so the pattern does not visibly loop. */
+@keyframes lp-aurora-a {
+  0%, 100% { transform: translate3d(-6%, -4%, 0) scale(1.05); }
+  50%      { transform: translate3d(6%, 5%, 0) scale(1.15); }
+}
+@keyframes lp-aurora-b {
+  0%, 100% { transform: translate3d(5%, 6%, 0) scale(1.12); }
+  50%      { transform: translate3d(-5%, -6%, 0) scale(1); }
+}
+/* Both layers are pinned to the RIGHT, behind the quotation desk, and neither
+   crosses the headline. Colour drifting under body copy is a contrast problem
+   wearing a graphic's clothes: the text has to stay readable at every frame of
+   a 26-second loop, and the only way to guarantee that is to keep the colour
+   off it. The palette is the page's own — brand blue and the amber accent.
+   The violet that used to be here appeared nowhere else in the product. */
+.lp-aurora {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 999px;
+  filter: blur(90px);
+}
+.lp-aurora-a {
+  top: -14%;
+  right: -12%;
+  width: 46rem;
+  height: 34rem;
+  background: radial-gradient(closest-side, #1d4ed8, transparent 72%);
+  opacity: 0.5;
+  animation: lp-aurora-a 26s ease-in-out infinite;
+}
+.lp-aurora-b {
+  right: -18%;
+  bottom: -28%;
+  width: 40rem;
+  height: 30rem;
+  background: radial-gradient(closest-side, #b45309, transparent 72%);
+  opacity: 0.26;
+  animation: lp-aurora-b 34s ease-in-out infinite;
+}
+
+/* 2. THE CLAIM. A sheen passes across the positioning line every few seconds —
+      the one piece of ambient motion in the copy, pointing at the sentence the
+      page most wants read. */
+@keyframes lp-sheen {
+  0%        { background-position: 200% 0; }
+  55%, 100% { background-position: -200% 0; }
+}
+.lp-claim {
+  position: relative;
+  background-image: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(255, 255, 255, 0.82) 38%,
+    #fbbf24 48%,
+    #fff 54%,
+    rgba(255, 255, 255, 0.82) 64%,
+    rgba(255, 255, 255, 0.82) 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: lp-sheen 7s ease-in-out infinite;
+}
+
+/* 3. DISTRICT MARQUEE. Real district names, moving. It is a graphic and a
+      fact at once: the reader sees their own district go past, which is the
+      whole argument for a district-organised network. Duplicated inline and
+      translated by exactly -50%, so the loop has no seam. */
+@keyframes lp-marquee {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-50%, 0, 0); }
+}
+.lp-marquee {
+  display: flex;
+  width: max-content;
+  animation: lp-marquee 42s linear infinite;
+}
+.lp-marquee-mask {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+}
+.lp-marquee:hover { animation-play-state: paused; }
+
+/* The desk breathes, very slightly, so the hero is never completely static. */
+@keyframes lp-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50%      { transform: translate3d(0, -8px, 0); }
+}
+.lp-float { animation: lp-float 7s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* The claim keeps its colour rather than losing its text to a transparent
+     fill with no animation to reveal it. */
+  .lp-aurora,
+  .lp-marquee,
+  .lp-float {
+    animation: none;
+  }
+  .lp-claim {
+    animation: none;
+    background: none;
+    -webkit-background-clip: border-box;
+    background-clip: border-box;
+    color: #fbbf24;
   }
 }

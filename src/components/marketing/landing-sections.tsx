@@ -28,9 +28,48 @@ export type FeatureSection = {
   tint: string;
   icon: LucideIcon;
   frame: React.ReactNode;
+  /**
+   * The drill-down: the specifics a buyer wants before committing, laid out
+   * under the section as a spec sheet rather than crammed into the bullets.
+   *
+   * Bullets sell; this proves. The split is deliberate — a reader skimming
+   * gets the four bullets, a reader deciding gets the sheet, and neither has
+   * to read the other's content. Every entry here has to correspond to
+   * something the product actually does today; a spec sheet is the one place
+   * on a marketing page where a reader is entitled to assume nothing is
+   * aspirational.
+   */
+  detail: { h: string; p: string }[];
   /** Flip the frame to the left on wide screens, so the page alternates. */
   mirrored?: boolean;
 };
+
+/**
+ * The spec sheet.
+ *
+ * Set like the specification block of a quotation, which is the document this
+ * whole page is written in the vernacular of: a term on the left of a hairline,
+ * its detail beneath, nothing boxed. Boxing each entry would have made twenty
+ * cards on a page that already has plenty; hairlines carry the same grouping at
+ * a fraction of the visual cost.
+ */
+function SpecSheet({ id, detail }: { id: string; detail: FeatureSection["detail"] }) {
+  return (
+    <div className="lp-rise mt-10 border-t border-line pt-6">
+      <p className="text-[10.5px] font-extrabold tracking-[0.14em] text-ink-3 uppercase">
+        In detail
+      </p>
+      <dl className="mt-4 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+        {detail.map((d) => (
+          <div key={`${id}-${d.h}`} className="border-l-2 border-line pl-3">
+            <dt className="text-[13px] font-bold tracking-tight text-ink">{d.h}</dt>
+            <dd className="mt-1 text-[12.5px] leading-relaxed text-ink-3">{d.p}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
 
 export function FeatureBlock({ s }: { s: FeatureSection }) {
   const Icon = s.icon;
@@ -80,6 +119,10 @@ export function FeatureBlock({ s }: { s: FeatureSection }) {
         </div>
 
         <div className="lp-tilt">{s.frame}</div>
+      </div>
+
+      <div className="relative">
+        <SpecSheet id={s.id} detail={s.detail} />
       </div>
     </section>
   );

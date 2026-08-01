@@ -205,6 +205,73 @@ export function LearningFrame() {
   );
 }
 
+/* ── Workspace ───────────────────────────────────────────────────────────────
+   The six real groups, in the real order, with the real item counts. This one
+   is close to a literal capture because the whole point of the section is that
+   the app has a single index — showing it any other way would undersell it. */
+export function WorkspaceFrame() {
+  return (
+    <Frame label="The workspace index: Connect, Deal, Learn, Grow, Rewards and Account">
+      <div className="grid grid-cols-2 gap-2">
+        {[
+          ["Connect", "Communities · Events", "bg-community/12 text-community"],
+          ["Deal", "Profile · Marketplace · Directory", "bg-market/12 text-market"],
+          ["Learn", "Courses", "bg-learn/12 text-learn"],
+          ["Grow", "Analytics · Unik AI", "bg-ai/12 text-ai"],
+          ["Rewards", "Leaderboard · Invite & earn", "bg-events/12 text-events"],
+          ["Account", "Billing · Security · Language", "bg-brand/12 text-brand"],
+        ].map(([t, items, tint]) => (
+          <div key={t} className="rounded-xl border border-line bg-card-2/60 p-2.5">
+            <span className={`inline-flex rounded-md px-1.5 py-0.5 text-[9px] font-extrabold tracking-[0.08em] uppercase ${tint}`}>
+              {t}
+            </span>
+            <p className="mt-1.5 text-[9.5px] leading-snug text-ink-3">{items}</p>
+          </div>
+        ))}
+      </div>
+    </Frame>
+  );
+}
+
+/* ── Growth ──────────────────────────────────────────────────────────────────
+   A bar series and a rank, because that is what the two screens actually are.
+   The bars are hand-set rather than random: they rise, which is the shape a
+   business owner is looking for when they open this screen. */
+export function GrowthFrame() {
+  const bars = [34, 41, 38, 52, 47, 63, 71];
+  return (
+    <Frame label="Analytics with a 7-day view, and your rank on the leaderboard">
+      <div className="rounded-xl border border-line bg-card-2/60 p-2.5">
+        <div className="flex items-center justify-between">
+          <p className="text-[10px] font-bold text-ink">Profile views</p>
+          <span className="rounded-md bg-community/12 px-1.5 py-0.5 text-[9px] font-extrabold text-community">
+            7D · +38%
+          </span>
+        </div>
+        <div className="mt-2 flex h-16 items-end gap-1.5" aria-hidden>
+          {bars.map((h, i) => (
+            <span
+              key={i}
+              className="flex-1 rounded-t-[3px] bg-brand/70"
+              style={{ height: `${h}%` }}
+            />
+          ))}
+        </div>
+      </div>
+      <div className="mt-2 flex items-center gap-2 rounded-xl border border-line bg-card-2/60 p-2.5">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-events/12 text-[11px] font-extrabold text-events">
+          #7
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[10px] font-bold text-ink">District leaderboard</p>
+          <p className="mt-0.5 text-[9px] text-ink-3">Up 4 places this week · 1,840 pts</p>
+        </div>
+        <Star className="size-3.5 shrink-0 text-events" strokeWidth={2.2} />
+      </div>
+    </Frame>
+  );
+}
+
 /* ── Mobile ──────────────────────────────────────────────────────────────── */
 export function MobileFrame() {
   return (
