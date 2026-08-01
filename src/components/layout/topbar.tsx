@@ -122,12 +122,15 @@ export function TopBar() {
                 )}
               >
                 <Search className="size-4 shrink-0" aria-hidden />
+                {/* No ⌘K badge.
+                    It named a Mac chord to an audience that is overwhelmingly
+                    on Windows, so for most people it was a wrong instruction
+                    sitting inside the search field. The shortcut still works —
+                    the handler already accepts Ctrl or Cmd — it just no longer
+                    advertises the wrong key. */}
                 <span className="min-w-0 flex-1 truncate text-left leading-snug">
                   {t("Search")}…
                 </span>
-                <kbd className="hidden shrink-0 font-mono text-[10px] font-semibold text-ink-3 lg:inline">
-                  ⌘K
-                </kbd>
               </button>
             ) : (
               <p className="truncate text-[13px] font-medium text-ink-3">

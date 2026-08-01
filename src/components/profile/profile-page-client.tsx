@@ -4,6 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  StickyProfileNav,
+  useHeroPassed,
+  useScrollSpy,
+  type ProfileSection,
+} from "@/components/profile/sticky-profile-nav";
+import {
   ArrowLeft,
   Building2,
   CheckCircle2,
@@ -230,6 +236,58 @@ function PublicProfileView({
     );
   }, [storePosts, profile]);
 
+  /**
+   * The section bar.
+   *
+   * `heroRef` drives the mini identity: while the hero is on screen the bar is
+   * just tabs, and once it leaves the avatar and name slide in from the left,
+   * so the identity reads as having collapsed up into the bar.
+   *
+   * Products is conditional on the server data, so the list is built from what
+   * is actually on the page — a tab that scrolls to nothing is worse than a
+   * missing one.
+   */
+  const { ref: heroRef, passed: heroPassed } = useHeroPassed();
+
+  const sections = useMemo<ProfileSection[]>(
+    () =>
+      [
+        { id: "about", label: "About" },
+        { id: "contact", label: "Contact" },
+        { id: "businesses", label: "Businesses", badge: allBiz.length || undefined },
+        products.length
+          ? { id: "products", label: "Products", badge: products.length }
+          : null,
+        { id: "connections", label: "Connections", badge: connectionCount || undefined },
+        { id: "posts", label: "Posts", badge: posts.length || undefined },
+      ].filter((x): x is ProfileSection => !!x),
+    [allBiz.length, products.length, connectionCount, posts.length],
+  );
+
+  const sectionIds = useMemo(() => sections.map((s) => s.id), [sections]);
+  const activeSection = useScrollSpy(sectionIds, !loading && !error);
+
+  /**
+   * Scroll to a section on tap.
+   *
+   * `scrollIntoView` rather than a hash change, so the page does not jump
+   * first and then animate. `scroll-margin-top` on the section (see globals)
+   * is what stops it landing underneath the header and the bar.
+   */
+  const goToSection = (id: string) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    /* Reflect it in the URL without a navigation, so the section is
+       shareable and Back behaves. */
+    if (typeof history !== "undefined") {
+      history.replaceState(null, "", `#${id}`);
+    }
+  };
+
   const { rating: avgRating, reviewCount } = useMemo(
     () => avgBusinessRating(allBiz),
     [allBiz],
@@ -289,7 +347,7 @@ function PublicProfileView({
       </Link>
 
       {/* ── Hero ─────────────────────────────────────────────────────────── */}
-      <div className="card overflow-hidden">
+      <div ref={heroRef} className="card overflow-hidden">
         <div
           className={cn(
             "relative h-28 bg-gradient-to-br from-brand/30 via-ai/20 to-events/25 sm:h-36",
@@ -407,6 +465,17 @@ function PublicProfileView({
         </div>
       </div>
 
+      {/* Section bar — pinned under the app header from here down. */}
+      <StickyProfileNav
+        sections={sections}
+        activeId={activeSection}
+        onSelect={goToSection}
+        name={profile.name}
+        avatarUrl={profile.avatarUrl}
+        subtitle={profile.headline || profile.company || undefined}
+        showIdentity={heroPassed}
+      />
+
       {/* ── Stats ────────────────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div className="card p-3.5">
@@ -468,7 +537,7 @@ function PublicProfileView({
       )}
 
       {/* ── About + skills ───────────────────────────────────────────────── */}
-      <section className="card overflow-hidden">
+      <section id="about" className="ub-profile-section card overflow-hidden">
         <div className="border-b border-line/70 px-4 py-3">
           <h2 className="text-[13px] font-bold tracking-tight">About</h2>
         </div>
@@ -528,7 +597,7 @@ function PublicProfileView({
       </section>
 
       {/* ── Contact (connected only) ─────────────────────────────────────── */}
-      <section className="card overflow-hidden">
+      <section id="contact" className="ub-profile-section card overflow-hidden">
         <div className="flex items-center justify-between gap-2 border-b border-line/70 px-4 py-3">
           <h2 className="text-[13px] font-bold tracking-tight">Contact</h2>
           {!isConnected && (
@@ -629,7 +698,7 @@ function PublicProfileView({
       </section>
 
       {/* ── Businesses ───────────────────────────────────────────────────── */}
-      <section className="card overflow-hidden">
+      <section id="businesses" className="ub-profile-section card overflow-hidden">
         <div className="border-b border-line/70 px-4 py-3">
           <h2 className="text-[13px] font-bold tracking-tight">Businesses</h2>
           <p className="text-[11px] text-ink-3">
@@ -708,7 +777,7 @@ function PublicProfileView({
 
       {/* ── Products ─────────────────────────────────────────────────────── */}
       {products.length > 0 && (
-        <section className="card overflow-hidden">
+        <section id="products" className="ub-profile-section card overflow-hidden">
           <div className="flex items-center justify-between gap-2 border-b border-line/70 px-4 py-3">
             <div>
               <h2 className="text-[13px] font-bold tracking-tight">Products</h2>
@@ -761,7 +830,7 @@ function PublicProfileView({
       )}
 
       {/* ── Network / connections ────────────────────────────────────────── */}
-      <section className="card overflow-hidden">
+      <section id="connections" className="ub-profile-section card overflow-hidden">
         <div className="flex items-center justify-between gap-2 border-b border-line/70 px-4 py-3">
           <div>
             <h2 className="text-[13px] font-bold tracking-tight">Connections</h2>
@@ -814,7 +883,7 @@ function PublicProfileView({
       </section>
 
       {/* ── Posts ────────────────────────────────────────────────────────── */}
-      <div className="space-y-3">
+      <div id="posts" className="ub-profile-section space-y-3">
         <h2 className="px-1 text-sm font-bold">
           Posts
           {posts.length > 0 ? (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -29,9 +29,13 @@ import { Avatar } from "@/components/ui/avatar";
 import { Chip, TrustScore, Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import {
+  StickyProfileNav,
+  useHeroPassed,
+  type ProfileSection,
+} from "@/components/profile/sticky-profile-nav";
 import { ProgressRing } from "@/components/ui/progress-ring";
 import { StatTile } from "@/components/ui/stat-tile";
-import { Tabs } from "@/components/ui/tabs";
 import { OpenInMapsMenu } from "@/components/maps/open-in-maps-menu";
 import {
   fetchFollowState,
@@ -255,6 +259,36 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
     setBusiness((b) => ({ ...b, rating: avg, reviews: count }));
   }
 
+  /**
+   * The section bar.
+   *
+   * Same treatment as the member profile: it pins under the header and the
+   * business identity — logo and name — slides into it once the hero has gone.
+   * Tabs keep swapping content rather than becoming one long page, because the
+   * catalogue and the reviews panel each fetch their own data.
+   */
+  const { ref: heroRef, passed: heroPassed } = useHeroPassed();
+  const [tab, setTab] = useState("overview");
+  const tabsTopRef = useRef<HTMLDivElement>(null);
+
+  const BUSINESS_TABS: ProfileSection[] = [
+    { id: "overview", label: "Overview" },
+    { id: "products", label: "Products", badge: catalogue.length || undefined },
+    { id: "reviews", label: "Reviews", badge: business.reviews || undefined },
+    { id: "certificates", label: "Trust" },
+    { id: "contact", label: "Contact" },
+  ];
+
+  /* Switching panels from halfway down a long one would leave the reader
+     stranded in the middle of the new one. Snap back to the bar. */
+  function selectTab(id: string) {
+    setTab(id);
+    const el = tabsTopRef.current;
+    if (!el || el.getBoundingClientRect().top >= 0) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  }
+
   return (
     <div className="space-y-4">
       <Link href="/directory" className="inline-flex items-center gap-1 text-xs font-semibold text-ink-2 transition hover:text-ink">
@@ -262,7 +296,7 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
       </Link>
 
       {/* Hero */}
-      <div className="card overflow-hidden">
+      <div ref={heroRef} className="card overflow-hidden">
         <div
           className="relative h-32 bg-gradient-to-br from-brand/30 via-analytics/20 to-brand/10 sm:h-40"
           style={
@@ -422,96 +456,94 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
         </div>
       </div>
 
-      <Tabs
-        items={[
-          {
-            id: "overview",
-            label: "Overview",
-            content: (
-              <Overview business={business} catalogue={catalogue} featured={featured} />
-            ),
-          },
-          {
-            id: "products",
-            label: "Products",
-            badge: catalogue.length,
-            content:
-              catalogue.length === 0 ? (
-                <EmptyState title="Catalogue coming soon" description={`${business.name} hasn't listed products yet — send an enquiry to get a quote.`} />
-              ) : (
-                <div className="space-y-4">
-                  {featured.length > 0 && (
-                    <div className="space-y-2.5">
-                      <div className="flex items-center gap-2">
-                        <Star className="size-3.5 fill-current text-gold" />
-                        <p className="text-sm font-bold">Featured</p>
-                        <span className="text-[11px] text-ink-3">
-                          Top picks · up to 2
-                        </span>
-                      </div>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        {featured.map((p) => (
-                          <ProductCard key={p.id} product={p} />
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <p className="text-sm font-bold">
-                        {featured.length > 0 ? "All products" : "Catalogue"}
-                      </p>
-                      <button onClick={() => toast("Catalogue PDF downloaded", "success")} className={btn("soft", "sm")}>
-                        <Download className="size-3.5" /> Download catalogue
-                      </button>
-                    </div>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {catalogue.map((p) => (
-                        <div key={p.id} className="relative">
-                          {p.featured ? (
-                            <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 rounded-full bg-gold/95 px-2 py-0.5 text-[10px] font-bold text-ink shadow-soft">
-                              <Star className="size-2.5 fill-current" /> Featured
-                            </span>
-                          ) : null}
-                          <ProductCard product={p} />
-                        </div>
-                      ))}
-                    </div>
+      {/* Anchor for "snap back to the bar" when a panel is swapped. */}
+      <div ref={tabsTopRef} className="ub-profile-section" />
+
+      <StickyProfileNav
+        sections={BUSINESS_TABS}
+        activeId={tab}
+        onSelect={selectTab}
+        name={business.name}
+        avatarUrl={business.logoUrl}
+        subtitle={[business.category, business.city].filter(Boolean).join(" · ") || undefined}
+        showIdentity={heroPassed}
+      />
+
+      <div key={tab} role="tabpanel" className="animate-fade mt-3.5 sm:mt-4">
+        {tab === "overview" && (
+          <Overview business={business} catalogue={catalogue} featured={featured} />
+        )}
+        {tab === "products" &&
+          (catalogue.length === 0 ? (
+            <EmptyState
+              title="Catalogue coming soon"
+              description={`${business.name} hasn't listed products yet — send an enquiry to get a quote.`}
+            />
+          ) : (
+            <div className="space-y-4">
+              {featured.length > 0 && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <Star className="size-3.5 fill-current text-gold" />
+                    <p className="text-sm font-bold">Featured</p>
+                    <span className="text-[11px] text-ink-3">Top picks · up to 2</span>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {featured.map((prod) => (
+                      <ProductCard key={prod.id} product={prod} />
+                    ))}
                   </div>
                 </div>
-              ),
-          },
-          {
-            id: "reviews",
-            label: "Reviews",
-            badge: business.reviews || undefined,
-            content: (
-              <BusinessReviewsPanel
-                businessId={business.id}
-                businessName={business.name}
-                isOwn={isOwn}
-                seedAverage={business.rating}
-                seedCount={business.reviews}
-                onStatsChange={onRatingChange}
-              />
-            ),
-          },
-          {
-            id: "certificates",
-            label: "Trust",
-            content:
-              badges.length === 0 ? (
-                <EmptyState
-                  title="No verifications yet"
-                  description="GST, exporter status and other trust signals appear here when this business publishes them."
-                />
-              ) : (
-                <Certificates badges={badges} />
-              ),
-          },
-          { id: "contact", label: "Contact", content: <Contact business={business} /> },
-        ]}
-      />
+              )}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-bold">
+                    {featured.length > 0 ? "All products" : "Catalogue"}
+                  </p>
+                  <button
+                    onClick={() => toast("Catalogue PDF downloaded", "success")}
+                    className={btn("soft", "sm")}
+                  >
+                    <Download className="size-3.5" /> Download catalogue
+                  </button>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {catalogue.map((prod) => (
+                    <div key={prod.id} className="relative">
+                      {prod.featured ? (
+                        <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 rounded-full bg-gold/95 px-2 py-0.5 text-[10px] font-bold text-ink shadow-soft">
+                          <Star className="size-2.5 fill-current" /> Featured
+                        </span>
+                      ) : null}
+                      <ProductCard product={prod} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ))}
+        {tab === "reviews" && (
+          <BusinessReviewsPanel
+            businessId={business.id}
+            businessName={business.name}
+            isOwn={isOwn}
+            seedAverage={business.rating}
+            seedCount={business.reviews}
+            onStatsChange={onRatingChange}
+          />
+        )}
+        {tab === "certificates" &&
+          (badges.length === 0 ? (
+            <EmptyState
+              title="No verifications yet"
+              description="GST, exporter status and other trust signals appear here when this business publishes them."
+            />
+          ) : (
+            <Certificates badges={badges} />
+          ))}
+        {tab === "contact" && <Contact business={business} />}
+      </div>
+
 
       <EnquiryModal
         open={quote}

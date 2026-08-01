@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -36,7 +36,11 @@ import { UsernameField } from "@/components/ui/username-field";
 import { PhotoSlot } from "@/components/media/photo-slot";
 import { ProgressRing } from "@/components/ui/progress-ring";
 import { Switch } from "@/components/ui/switch";
-import { Tabs } from "@/components/ui/tabs";
+import {
+  StickyProfileNav,
+  useHeroPassed,
+  type ProfileSection,
+} from "@/components/profile/sticky-profile-nav";
 import { UserAnalyticsDashboard } from "@/components/analytics/user-analytics-dashboard";
 import { PostCard } from "@/components/feed/post-card";
 import { ProductCard } from "@/components/market/market-cards";
@@ -1069,6 +1073,42 @@ export function ProfileScreen() {
   );
   const trustLevel = Math.min(5, Math.max(1, Math.ceil(trustScore / 20))) as 1 | 2 | 3 | 4 | 5;
 
+  /**
+   * The section bar.
+   *
+   * Own profile keeps TAB semantics rather than becoming one long scrolling
+   * page: these seven panels include analytics, learning and the catalogue,
+   * and stacking them would mount every one of their queries on load to
+   * produce a page nobody scrolls to the bottom of. So the bar pins and the
+   * identity still collapses into it — the effect the brief is built around —
+   * while the panel below still swaps.
+   */
+  const { ref: heroRef, passed: heroPassed } = useHeroPassed();
+  const [tab, setTab] = useState("overview");
+  const tabsTopRef = useRef<HTMLDivElement>(null);
+
+  /* Switching panels from halfway down a long one would otherwise leave the
+     reader stranded in the middle of the new panel. Snap back to the bar. */
+  function selectTab(id: string) {
+    setTab(id);
+    const el = tabsTopRef.current;
+    if (!el) return;
+    if (el.getBoundingClientRect().top < 0) {
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    }
+  }
+
+  const PROFILE_TABS: (ProfileSection & { id: string })[] = [
+    { id: "overview", label: "Overview" },
+    { id: "business", label: "Business" },
+    { id: "posts", label: "Posts", badge: allMine.length || undefined },
+    { id: "products", label: "Products", badge: metrics.productCount || undefined },
+    { id: "reviews", label: "Reviews", badge: catalogueReviews.length || undefined },
+    { id: "analytics", label: "Analytics" },
+    { id: "learning", label: "Learning" },
+  ];
+
   const STATS = [
     { label: "Connections", value: String(connections), icon: Users },
     { label: "Posts", value: String(allMine.length), icon: MessageSquare },
@@ -1079,7 +1119,7 @@ export function ProfileScreen() {
   return (
     <div className="space-y-3 sm:space-y-4">
       {/* ─── Profile hero ─── */}
-      <div className="card overflow-hidden">
+      <div ref={heroRef} className="card overflow-hidden">
         {/* Cover */}
         <div className="relative h-[7.5rem] sm:h-40">
           {profile.coverUrl ? (
@@ -1313,87 +1353,71 @@ export function ProfileScreen() {
         onEnrol={() => setEditProfileOpen(true)}
       />
 
-      <Tabs
-        defaultId="overview"
-        className="profile-tabs"
-        items={[
-          {
-            id: "overview",
-            label: "Overview",
-            content: (
-              <Overview
-                profile={profile}
-                business={business}
-                metrics={metrics}
-                otherBusinesses={otherBusinesses}
-                onEditProfile={() => setEditProfileOpen(true)}
-                canEdit={canEdit}
-              />
-            ),
-          },
-          {
-            id: "business",
-            label: "Business",
-            content: (
-              <BusinessTab
-                business={business}
-                metrics={metrics}
-                onAddProduct={() => openComposer("product")}
-              />
-            ),
-          },
-          {
-            id: "posts",
-            label: "Posts",
-            badge: allMine.length || undefined,
-            content: (
-              <div className="space-y-4">
-                <button
-                  type="button"
-                  onClick={() => openComposer("update")}
-                  className="card w-full p-3.5 text-left text-sm text-ink-3 transition hover:bg-card-2"
-                >
-                  Share an update with your network…
-                </button>
-                {allMine.map((p) => (
-                  <PostCard key={p.id} post={p} />
-                ))}
-                {allMine.length === 0 && (
-                  <p className="py-8 text-center text-sm text-ink-3">No posts yet — share your first update.</p>
-                )}
-              </div>
-            ),
-          },
-          {
-            id: "products",
-            label: "Products",
-            badge: metrics.productCount || undefined,
-            content: (
-              <ProductsTab
-                businessName={business.name}
-                companyName={profile.company}
-                onAdd={() => openComposer("product")}
-              />
-            ),
-          },
-          {
-            id: "reviews",
-            label: "Reviews",
-            badge: catalogueReviews.length || undefined,
-            content: <ReviewsTab reviews={catalogueReviews} />,
-          },
-          {
-            id: "analytics",
-            label: "Analytics",
-            content: <AnalyticsTab />,
-          },
-          {
-            id: "learning",
-            label: "Learning",
-            content: <ProfileLearningTab />,
-          },
-        ]}
+      {/* Anchor for "snap back to the bar" when a panel is swapped. */}
+      <div ref={tabsTopRef} className="ub-profile-section" />
+
+      <StickyProfileNav
+        sections={PROFILE_TABS.map((t) => ({
+          id: t.id,
+          label: t.label,
+          badge: t.badge,
+        }))}
+        activeId={tab}
+        onSelect={selectTab}
+        name={profile.name}
+        avatarUrl={profile.avatarUrl}
+        subtitle={profile.headline || profile.company || undefined}
+        showIdentity={heroPassed}
       />
+
+      <div key={tab} role="tabpanel" className="animate-fade mt-3.5 sm:mt-4">
+        {tab === "overview" && (
+          <Overview
+            profile={profile}
+            business={business}
+            metrics={metrics}
+            otherBusinesses={otherBusinesses}
+            onEditProfile={() => setEditProfileOpen(true)}
+            canEdit={canEdit}
+          />
+        )}
+        {tab === "business" && (
+          <BusinessTab
+            business={business}
+            metrics={metrics}
+            onAddProduct={() => openComposer("product")}
+          />
+        )}
+        {tab === "posts" && (
+          <div className="space-y-4">
+            <button
+              type="button"
+              onClick={() => openComposer("update")}
+              className="card w-full p-3.5 text-left text-sm text-ink-3 transition hover:bg-card-2"
+            >
+              Share an update with your network…
+            </button>
+            {allMine.map((post) => (
+              <PostCard key={post.id} post={post} />
+            ))}
+            {allMine.length === 0 && (
+              <p className="py-8 text-center text-sm text-ink-3">
+                No posts yet — share your first update.
+              </p>
+            )}
+          </div>
+        )}
+        {tab === "products" && (
+          <ProductsTab
+            businessName={business.name}
+            companyName={profile.company}
+            onAdd={() => openComposer("product")}
+          />
+        )}
+        {tab === "reviews" && <ReviewsTab reviews={catalogueReviews} />}
+        {tab === "analytics" && <AnalyticsTab />}
+        {tab === "learning" && <ProfileLearningTab />}
+      </div>
 
       <EditProfileModal open={editProfileOpen} onClose={() => setEditProfileOpen(false)} />
     </div>

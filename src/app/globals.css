@@ -1173,6 +1173,120 @@ html.ub-standalone .ub-bottom-nav {
   border-radius: 6px 18px 18px 5px;
 }
 
+/* ── Profile section bar ───────────────────────────────────────────────────
+   Pinned with position: sticky rather than a scroll handler — the browser
+   keeps it under the header for free, at every frame, with none of the jitter
+   a JS-driven translate produces on a fast flick.
+
+   The `top` itself is set inline from PROFILE_HEADER_OFFSET, so the header
+   height is stated once in TypeScript and cannot drift from the value the
+   anchored sections use. */
+/* Where anything pinned under the app header sits.
+   One variable, because the profile section bar and the feed filter bar must
+   agree: two pinned bars that disagree by a few pixels look like a bug on any
+   page that could show both.
+
+   PHONE: the header is `fixed` and slides away on scroll-down, so reserving
+   3.5rem for it leaves a pinned bar hanging in mid-air over the content. Down
+   here a bar pins near the top and takes the header's place as it goes. */
+:root {
+  --ub-sticky-top: calc(0.25rem + env(safe-area-inset-top, 0px));
+}
+@media (min-width: 768px) {
+  /* TABLET AND UP: the header is sticky and always present, so a pinned bar
+     has to clear it. Matches PROFILE_HEADER_OFFSET in TypeScript. */
+  :root {
+    --ub-sticky-top: calc(3.5rem + 0.25rem);
+  }
+}
+
+.ub-profile-nav {
+  position: sticky;
+  top: var(--ub-sticky-top);
+  /* Above the cards it slides over, below the app header and any modal. */
+  isolation: isolate;
+}
+
+/* The profile bar animates only its own pinned styling. */
+.ub-profile-nav {
+  transition:
+    background-color 160ms ease,
+    box-shadow 160ms ease,
+    border-color 160ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ub-profile-nav {
+    transition: none;
+  }
+}
+
+/* The mini identity. Two things animate: the grid column that gives it width,
+   and the content inside it. Animating the column is what lets it push the
+   tabs along instead of appearing over them or shoving them in one frame —
+   0fr → 1fr is the only way to transition to an intrinsic width. */
+.ub-profile-mini {
+  transition: grid-template-columns 250ms var(--ease-emphasized, ease);
+}
+.ub-profile-mini--out {
+  grid-template-columns: 0fr;
+}
+.ub-profile-mini--in {
+  grid-template-columns: 1fr;
+}
+.ub-profile-mini-inner {
+  opacity: 0;
+  transform: translateX(-8px);
+  transition:
+    opacity 250ms ease,
+    transform 250ms ease;
+}
+.ub-profile-mini--in .ub-profile-mini-inner {
+  opacity: 1;
+  transform: translateX(0);
+}
+/* Not reachable by keyboard or screen reader while collapsed — a tab stop on
+   an invisible link is worse than no link. */
+.ub-profile-mini--out .ub-profile-mini-inner {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* The identity still appears and disappears — it carries information about
+     where you are. It simply stops sliding. */
+  .ub-profile-mini,
+  .ub-profile-mini-inner {
+    transition: none;
+  }
+  .ub-profile-mini-inner {
+    transform: none;
+  }
+}
+
+/* Anchored sections stop below the header AND the bar, instead of underneath
+   them. Set on the section rather than globally so only anchor targets pay
+   for it. */
+.ub-profile-section {
+  /* Matches where the bar actually pins at this width — on a phone the header
+     is not holding space, so counting it would drop the heading too far down. */
+  scroll-margin-top: calc(3.25rem + 1rem + env(safe-area-inset-top, 0px));
+}
+@media (min-width: 768px) {
+  .ub-profile-section {
+    scroll-margin-top: calc(3.5rem + 3.25rem + 0.75rem);
+  }
+}
+
+/* The tab rail scrolls on a phone; the scrollbar itself would sit on top of
+   the tabs in a 3.25rem bar. */
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
 /* "…is typing" — three dots breathing out of phase.
    The same idiom every messenger uses, so it needs no label. It matters most
    in the agent threads, where a reply takes real seconds to compose and the
