@@ -72,7 +72,11 @@ export function RailHeader({
 }) {
   return (
     <div className="mb-1.5 flex items-center justify-between gap-2">
-      {/* Big, bold section title — no colored icon chip (X style) */}
+      {/* Big, bold section title — no colored icon chip (X style).
+          One line, always: the rail is ~280px, so a title that needs two lines
+          is a title that is too long. Keep them short at the call site rather
+          than letting this wrap — a two-line heading beside a "See all" link
+          reads as a layout fault. */}
       <h2 className="truncate text-[17px] font-extrabold tracking-tight text-ink">{title}</h2>
       {href ? (
         <FastLink
@@ -419,7 +423,10 @@ export function CommunityPeersModule() {
 
   return (
     <RailCard>
-      <RailHeader title="People in your communities" href="/explore" />
+      {/* Short enough to sit on one line in a 280px rail. The longer phrasing
+          truncated to "People in your communit…"; the community angle is
+          carried by the mutual-communities line under each name anyway. */}
+      <RailHeader title="People you may know" href="/explore" />
       {peers === null ? (
         <div className="mt-1 space-y-3" aria-label="Loading suggestions">
           {[0, 1, 2].map((i) => (
@@ -433,9 +440,24 @@ export function CommunityPeersModule() {
           ))}
         </div>
       ) : (
-        <ul className="mt-1 space-y-3">
+        /*
+          Text owns the column; the action sits under it at its natural width.
+
+          Inline beside the name, the action always won: ConnectButton is not
+          one width — "Connect", "Revoke request", "Checking…", or Accept AND
+          Decline together, depending on where the connection stands. On an
+          incoming request those two left a name rendering as "Ma…" over a
+          company reading "ABC…", which defeats the point of showing a person.
+
+          Full-width buttons fixed the names and broke everything else: three
+          solid blue bars down a narrow rail, with no seam telling you which
+          person each one belonged to. So the button keeps its natural size and
+          sits indented under the text it acts on, and a hairline separates
+          each person from the next.
+        */
+        <ul className="-mb-1 divide-y divide-line/70">
           {peers.slice(0, 3).map((p) => (
-            <li key={p.id} className="flex items-center gap-2.5">
+            <li key={p.id} className="flex gap-2.5 py-3 first:pt-1.5 last:pb-1">
               <FastLink
                 href={profilePath({ id: p.id, handle: p.handle, name: p.name })}
                 aria-label={`View ${p.name}'s profile`}
@@ -443,7 +465,7 @@ export function CommunityPeersModule() {
               >
                 <Avatar name={p.name} src={p.avatarUrl} size={38} />
               </FastLink>
-              <span className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1">
                 <FastLink
                   href={profilePath({ id: p.id, handle: p.handle, name: p.name })}
                   className="flex items-center gap-1 text-[13px] font-semibold text-ink transition hover:text-brand"
@@ -459,10 +481,14 @@ export function CommunityPeersModule() {
                   {p.mutual === 1 ? "y" : "ies"}
                 </span>
                 {p.company ? (
-                  <span className="block truncate text-[11px] text-ink-3">{p.company}</span>
+                  <span className="block truncate text-[11px] text-ink-3" title={p.company}>
+                    {p.company}
+                  </span>
                 ) : null}
-              </span>
-              <ConnectButton name={p.name} profileId={p.id} />
+                <div className="mt-2 flex">
+                  <ConnectButton name={p.name} profileId={p.id} />
+                </div>
+              </div>
             </li>
           ))}
         </ul>

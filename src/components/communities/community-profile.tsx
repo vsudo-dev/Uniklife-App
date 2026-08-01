@@ -7,6 +7,7 @@ import {
   Bookmark,
   CalendarPlus,
   CheckCircle2,
+  ChevronDown,
   Crown,
   Hash,
   Link2,
@@ -1178,8 +1179,20 @@ function MembersTab({
             const RoleIcon =
               m.role === "owner" ? Crown : m.role === "admin" || m.role === "moderator" ? ShieldCheck : Users;
             const isMe = m.userId === myId;
+            const canModerate = canManage && m.role !== "owner" && !isMe;
             return (
-              <div key={m.userId} className="flex flex-wrap items-center gap-2 p-3.5 transition hover:bg-card-2/40 sm:gap-3">
+              /* One line per member.
+                 The row used to wrap: the role picker carried `.input`, which
+                 sets width:100% and beat the `w-[7.5rem]` utility beside it, so
+                 it stretched the full card and pushed Chat and Remove onto a
+                 third line. Every member then cost three times the height of
+                 the owner row directly above them, and the stretched select
+                 read as an empty text field. Identity flexes, the controls are
+                 one shrink-0 group, and nothing wraps. */
+              <div
+                key={m.userId}
+                className="group/member flex items-center gap-2 p-3.5 transition hover:bg-card-2/40 sm:gap-3"
+              >
                 <button
                   type="button"
                   onClick={() => openProfile(m)}
@@ -1196,45 +1209,77 @@ function MembersTab({
                     </p>
                   </div>
                 </button>
-                {canManage && m.role !== "owner" && !isMe ? (
-                  <select
-                    className="input h-8 w-[7.5rem] py-0 text-[11px] font-semibold capitalize"
-                    value={m.role === "admin" || m.role === "moderator" ? m.role : "member"}
-                    onChange={(e) =>
-                      void changeRole(m.userId, m.name, e.target.value as "member" | "moderator" | "admin")
-                    }
-                    title="Change role"
-                  >
-                    <option value="member">Member</option>
-                    <option value="moderator">Moderator</option>
-                    <option value="admin">Admin</option>
-                  </select>
-                ) : (
-                  <Chip className="bg-card-2 font-semibold capitalize text-ink-2">
-                    <RoleIcon className="size-3" /> {m.role}
-                  </Chip>
-                )}
-                {!isMe ? (
-                  <button
-                    type="button"
-                    className={btn("primary", "sm")}
-                    onClick={() => chatWith(m)}
-                    title={`Chat with ${m.name}`}
-                  >
-                    <MessageSquare className="size-3.5" />
-                    <span className="hidden sm:inline">Chat</span>
-                  </button>
-                ) : null}
-                {canManage && m.role !== "owner" && !isMe ? (
-                  <button
-                    type="button"
-                    className={btn("ghost", "sm")}
-                    onClick={() => void remove(m.userId, m.name)}
-                    aria-label={`Remove ${m.name}`}
-                  >
-                    <Trash2 className="size-3.5 text-danger" />
-                  </button>
-                ) : null}
+
+                <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+                  {canModerate ? (
+                    /* Sized like the role chip it replaces, not like a form
+                       field — changing someone's role is a rare admin action
+                       and should not out-shout the member's own name. */
+                    <span className="relative">
+                      <select
+                        className={cn(
+                          "h-8 appearance-none rounded-full border border-line bg-card-2",
+                          "py-0 pr-6 pl-2.5 text-[11px] font-semibold capitalize text-ink-2",
+                          "cursor-pointer transition hover:border-line-strong hover:text-ink",
+                          "focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:outline-none",
+                        )}
+                        value={m.role === "admin" || m.role === "moderator" ? m.role : "member"}
+                        onChange={(e) =>
+                          void changeRole(m.userId, m.name, e.target.value as "member" | "moderator" | "admin")
+                        }
+                        aria-label={`Role for ${m.name}`}
+                        title="Change role"
+                      >
+                        <option value="member">Member</option>
+                        <option value="moderator">Moderator</option>
+                        <option value="admin">Admin</option>
+                      </select>
+                      <ChevronDown
+                        className="pointer-events-none absolute top-1/2 right-2 size-3 -translate-y-1/2 text-ink-3"
+                        aria-hidden
+                      />
+                    </span>
+                  ) : (
+                    <Chip className="bg-card-2 font-semibold text-ink-2 capitalize">
+                      <RoleIcon className="size-3" /> {m.role}
+                    </Chip>
+                  )}
+
+                  {!isMe ? (
+                    /* Soft, not solid: one filled blue button per row turned a
+                       member list into a wall of calls to action. */
+                    <button
+                      type="button"
+                      className={btn("soft", "sm")}
+                      onClick={() => chatWith(m)}
+                      title={`Chat with ${m.name}`}
+                    >
+                      <MessageSquare className="size-3.5" />
+                      <span className="hidden sm:inline">Chat</span>
+                    </button>
+                  ) : null}
+
+                  {canModerate ? (
+                    /* Revealed on hover or keyboard focus — permanently visible
+                       delete icons down the list invite the one mistake that
+                       cannot be undone. Always shown on touch, which has no
+                       hover to reveal it. */
+                    <button
+                      type="button"
+                      className={cn(
+                        "flex size-8 items-center justify-center rounded-full text-ink-3 transition",
+                        "hover:bg-danger/10 hover:text-danger",
+                        "focus-visible:ring-2 focus-visible:ring-danger/30 focus-visible:outline-none",
+                        "sm:opacity-0 sm:group-hover/member:opacity-100 sm:focus-visible:opacity-100",
+                      )}
+                      onClick={() => void remove(m.userId, m.name)}
+                      aria-label={`Remove ${m.name}`}
+                      title={`Remove ${m.name}`}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  ) : null}
+                </div>
               </div>
             );
           })}
