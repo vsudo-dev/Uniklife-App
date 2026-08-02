@@ -622,6 +622,11 @@ export default async function RootPage() {
           aria-label="Company"
           className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 pb-12 text-[12.5px] text-ink-3"
         >
+          {/* About and Contact lead deliberately. Sitelinks are drawn from what
+              the homepage links to, and these two are the pages Google reads to
+              decide who the brand is. */}
+          <Link href="/about" className="hover:text-ink">About</Link>
+          <Link href="/contact" className="hover:text-ink">Contact</Link>
           <Link href="/faq" className="hover:text-ink">FAQ</Link>
           <Link href="/terms" className="hover:text-ink">Terms</Link>
           <Link href="/privacy" className="hover:text-ink">Privacy</Link>

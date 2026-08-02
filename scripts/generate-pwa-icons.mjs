@@ -39,3 +39,48 @@ await sharp(brandSvg(180)).png().toFile(join(dir, "apple-touch-icon.png"));
 await sharp(brandSvg(512, { round: false, pad: true })).png().toFile(join(dir, "maskable-512.png"));
 writeFileSync(join(dir, "icon.svg"), brandSvg(512).toString("utf8"));
 console.log("PWA icons written to public/icons/");
+
+/* ---------------------------------------------------------------------------
+   public/favicon.ico
+
+   The page already declares PNG icons via <link rel="icon">, and Google does
+   read those — but it also probes /favicon.ico directly, and that URL was
+   returning 404. Browsers request it unprompted too, so the 404 was in every
+   access log for no reason.
+
+   An ICO is a small container: a 6-byte ICONDIR, one 16-byte ICONDIRENTRY per
+   image, then the payloads. Since Vista a payload may be a PNG rather than a
+   BMP, which every current browser reads and which keeps the file to a few KB
+   instead of tens.
+
+   48px is present because Google's favicon guidance asks for a square that is a
+   multiple of 48. 32 and 16 are for browser tabs and bookmarks. */
+const ICO_SIZES = [16, 32, 48];
+const icoPngs = [];
+for (const s of ICO_SIZES) {
+  icoPngs.push(await sharp(brandSvg(s)).png({ compressionLevel: 9 }).toBuffer());
+}
+
+const icoHeader = Buffer.alloc(6);
+icoHeader.writeUInt16LE(0, 0); // reserved
+icoHeader.writeUInt16LE(1, 2); // 1 = icon
+icoHeader.writeUInt16LE(icoPngs.length, 4);
+
+let icoOffset = 6 + icoPngs.length * 16;
+const icoEntries = icoPngs.map((buf, i) => {
+  const size = ICO_SIZES[i];
+  const e = Buffer.alloc(16);
+  e.writeUInt8(size, 0); // width  — 0 would mean 256
+  e.writeUInt8(size, 1); // height
+  e.writeUInt8(0, 2); // palette entries (0 = no palette)
+  e.writeUInt8(0, 3); // reserved
+  e.writeUInt16LE(1, 4); // colour planes
+  e.writeUInt16LE(32, 6); // bits per pixel
+  e.writeUInt32LE(buf.length, 8);
+  e.writeUInt32LE(icoOffset, 12);
+  icoOffset += buf.length;
+  return e;
+});
+
+writeFileSync("public/favicon.ico", Buffer.concat([icoHeader, ...icoEntries, ...icoPngs]));
+console.log(`favicon.ico written to public/ (${ICO_SIZES.join(", ")}px)`);

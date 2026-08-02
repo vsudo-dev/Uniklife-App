@@ -123,6 +123,7 @@ export function CinematicHero() {
             <a href="#marketplace">Marketplace</a>
             <a href="#unik-ai">Unik AI</a>
             <Link href="/pricing">Pricing</Link>
+            <Link href="/about">About</Link>
           </nav>
           <div className="lp-nav-actions">
             <Link href="/login" className="lp-nav-login">Sign in</Link>

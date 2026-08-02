@@ -161,6 +161,10 @@ export const STATIC_PATHS: { path: string; changeFrequency: SitemapSection["chan
   { path: "/learning", changeFrequency: "weekly", priority: 0.8 },
   { path: "/explore", changeFrequency: "daily", priority: 0.75 },
   { path: "/pricing", changeFrequency: "monthly", priority: 0.7 },
+  /* High priority for their size: these two are what Google reads to work out
+     WHO the brand is, and both are strong sitelink candidates. */
+  { path: "/about", changeFrequency: "monthly", priority: 0.7 },
+  { path: "/contact", changeFrequency: "monthly", priority: 0.65 },
   /* /login and /signup are NOT listed. robots.txt Disallows both, and a
      sitemap is a request to crawl — submitting a URL you have blocked is a
      direct contradiction that Search Console reports as an error, and it

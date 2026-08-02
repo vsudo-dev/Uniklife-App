@@ -95,6 +95,23 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ["lucide-react", "geist"],
   },
+  /* IndexNow verification at the conventional location.
+
+     The protocol lets you point at any key file via `keyLocation`, and we do —
+     /indexnow-key.txt, served from the DB so the key can rotate without a
+     redeploy. Submitting that way still returned
+     `UserForbiddedToAccessSite`: the verifier looks for the key at
+     https://<host>/<key>.txt first, and that path was a 404.
+
+     So the same route answers there too. The pattern is pinned to 32 hex
+     characters rather than a bare `:key.txt`, because a loose match would
+     shadow every other .txt at the root — robots.txt and llms.txt among them,
+     both of which matter more than this does. */
+  async rewrites() {
+    return [
+      { source: "/:key([0-9a-fA-F]{32}).txt", destination: "/indexnow-key.txt" },
+    ];
+  },
   /* PWA: SW must not be long-cached; icons/manifest can stay sticky */
   async headers() {
     return [

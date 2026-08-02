@@ -103,10 +103,17 @@ export function defaultSeoSettings(): SeoSettings {
     sitemapCourses: true,
     orgName: "Unikbiz",
     orgLegalName: "Unikbiz",
-    orgLogo: "/og-default.png",
+    /* A square mark, not the 1200x630 social banner this used to point at.
+       Google's logo guidance wants a logo; a wide OG image will not render as
+       one, so the field was effectively unset. */
+    orgLogo: "/icons/icon-512.png",
     orgEmail: "hello@unikbiz.com",
     orgPhone: "",
-    orgAddress: "India",
+    /* Left blank on purpose — see postalAddressFrom(). Fill in from the admin
+       SEO settings with the real registered address; a knowledge panel needs a
+       verifiable one, and the placeholder that used to live here ("India" as a
+       street) was worse than nothing. */
+    orgAddress: "",
     orgSameAs: "",
     llmsTxt: defaultLlmsTxt(site.replace(/\/$/, "")),
     ga4Id: "",
@@ -254,22 +261,94 @@ export {
 
 /* ----------------------------- JSON-LD helpers ---------------------------- */
 
+/**
+ * Stable identifiers for the two nodes every page refers back to.
+ *
+ * WHY `@id` MATTERS HERE. Searching "unikbiz" returned an AI Overview claiming
+ * Unikbiz is K-UNIK, a French design company that closed in 2022, and Google
+ * offered "Did you mean: unibiz". Both are the same failure: Google had no
+ * confident entity for the name, so it reached for the nearest string match.
+ *
+ * An entity is established by giving it one stable identifier that every other
+ * node points at, and by linking it out to profiles Google already trusts
+ * (`sameAs`). Repeating an anonymous Organization blob on each page creates a
+ * new unlinked node every time and establishes nothing.
+ */
+export const ORG_ID = (siteUrl: string) => `${siteUrl}/#organization`;
+export const SITE_ID = (siteUrl: string) => `${siteUrl}/#website`;
+
 export function organizationJsonLd(seo: SeoSettings) {
   const sameAs = lines(seo.orgSameAs);
+  const address = postalAddressFrom(seo.orgAddress);
   return {
     "@context": "https://schema.org",
     "@type": "Organization",
+    "@id": ORG_ID(seo.siteUrl),
     name: seo.orgName || seo.siteName,
     legalName: seo.orgLegalName || seo.orgName,
+    /* Spelling variants Google is currently mis-resolving. "unibiz" is the
+       correction it suggests, which is precisely why it is worth claiming. */
+    alternateName: ["Unik Biz", "Unikbiz India"],
     url: seo.siteUrl,
-    logo: absoluteFromSeo(seo, seo.orgLogo || seo.ogImage),
+    logo: {
+      "@type": "ImageObject",
+      url: absoluteFromSeo(seo, seo.orgLogo || seo.ogImage),
+    },
+    image: absoluteFromSeo(seo, seo.ogImage),
     description: seo.description,
     email: seo.orgEmail || undefined,
     telephone: seo.orgPhone || undefined,
-    address: seo.orgAddress
-      ? { "@type": "PostalAddress", addressCountry: "IN", streetAddress: seo.orgAddress }
+    address,
+    /* The About page is the canonical "who we are" URL. Without one there is
+       nothing for the entity to be *about*, which is half of why the name was
+       resolving to an unrelated company. */
+    mainEntityOfPage: `${seo.siteUrl}/about`,
+    contactPoint: seo.orgEmail
+      ? [
+          {
+            "@type": "ContactPoint",
+            contactType: "customer support",
+            email: seo.orgEmail,
+            telephone: seo.orgPhone || undefined,
+            areaServed: "IN",
+            availableLanguage: ["en", "te"],
+          },
+        ]
       : undefined,
+    /* Empty until the real profiles are confirmed. Deliberately not guessed:
+       a sameAs pointing at an account somebody else owns is worse than none,
+       because it hands Google a confident wrong answer instead of no answer. */
     sameAs: sameAs.length ? sameAs : undefined,
+  };
+}
+
+/**
+ * Build a PostalAddress, or nothing.
+ *
+ * The default used to be the literal string "India" in `streetAddress`, which
+ * is not a street and told Google nothing it could verify. A missing address is
+ * a gap; a wrong one is a contradiction, and contradictions are what stop a
+ * knowledge panel forming. Free text is split on commas, last part treated as
+ * the region, and a trailing 6-digit PIN is lifted out.
+ */
+function postalAddressFrom(raw: string) {
+  const text = (raw || "").trim();
+  if (!text || /^india$/i.test(text)) return { "@type": "PostalAddress", addressCountry: "IN" };
+
+  const parts = text.split(",").map((p) => p.trim()).filter(Boolean);
+  const pin = text.match(/\b(\d{6})\b/)?.[1];
+  const withoutPin = parts.filter((p) => p !== pin && !/^\d{6}$/.test(p));
+  const region = withoutPin.length > 1 ? withoutPin[withoutPin.length - 1] : undefined;
+  const locality = withoutPin.length > 2 ? withoutPin[withoutPin.length - 2] : undefined;
+  const street = withoutPin.slice(0, Math.max(1, withoutPin.length - 2)).join(", ");
+
+  return {
+    "@type": "PostalAddress",
+    streetAddress: street || undefined,
+    addressLocality: locality,
+    addressRegion: region,
+    postalCode: pin,
+    addressCountry: "IN",
   };
 }
 
@@ -277,15 +356,40 @@ export function websiteJsonLd(seo: SeoSettings) {
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
+    "@id": SITE_ID(seo.siteUrl),
     name: seo.siteName,
+    alternateName: "Unikbiz",
     url: seo.siteUrl,
     description: seo.description,
     inLanguage: seo.locale?.replace("_", "-") || "en-IN",
+    /* Ties the site to the organisation instead of leaving two unrelated
+       nodes on the page. */
+    publisher: { "@id": ORG_ID(seo.siteUrl) },
     potentialAction: {
       "@type": "SearchAction",
       target: `${seo.siteUrl}/directory?q={search_term_string}`,
       "query-input": "required name=search_term_string",
     },
+  };
+}
+
+/**
+ * Breadcrumbs.
+ *
+ * Google reads these to render the path shown above a result — the
+ * "unikbiz.com › business › abc-solar-panels" line — and they are one of the
+ * inputs to whether a site earns sitelinks at all.
+ */
+export function breadcrumbJsonLd(seo: SeoSettings, trail: { name: string; path: string }[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: trail.map((t, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: t.name,
+      item: absoluteFromSeo(seo, t.path),
+    })),
   };
 }
 
