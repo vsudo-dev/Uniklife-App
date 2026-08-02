@@ -1,39 +1,57 @@
 /**
- * Publish the landing page's photography to R2.
+ * Publish the landing page's photography to R2, content-addressed.
  *
- * WHY THIS EXISTS. The redesign added four PNGs to `public/marketing/` totalling
- * 8.1 MB. Two problems, and the second is the serious one:
+ * WHY THIS EXISTS. The landing redesign added four PNGs to `public/marketing/`
+ * totalling 8.1 MB and served them through `next/image`. That looks like
+ * optimisation and on this deployment it is not: OpenNext's image handler
+ * resizes only when `env.IMAGES` is bound, and wrangler.jsonc binds `ASSETS`
+ * and nothing else. With no IMAGES binding it logs a warning and streams the
+ * ORIGINAL bytes back. So a 2 MB PNG went to a phone as the LCP element, on
+ * the one page whose entire purpose is to rank.
  *
- * 1. They ship inside the Worker's asset bundle. Every deploy uploads them
- *    again, and they count against the bundle for a page that has no need to
- *    serve its own photography.
+ * The resizing therefore happens here, at publish time, instead of never.
  *
- * 2. `next/image` DOES NOT RESIZE ANYTHING ON THIS DEPLOYMENT. OpenNext's image
- *    handler reads `env.IMAGES`, and wrangler.jsonc binds only `ASSETS` — with
- *    no IMAGES binding it logs "env.IMAGES binding is not defined" and returns
- *    the original bytes untouched. So `<Image fill sizes="100vw">` on a 2 MB
- *    PNG serves 2 MB to a phone on a 3G connection in Kakinada, as the LCP
- *    element, on the one page whose entire purpose is to rank.
+ * ── Reproducibility ────────────────────────────────────────────────────────
+ * Sources live in `assets/marketing-sources/`, NOT in `public/`. That is the
+ * whole trick: anything under `public/` is copied into the Worker's asset
+ * bundle and shipped to every visitor, and anything outside it is not. So the
+ * originals stay in version control — where a build step's inputs belong — and
+ * still never reach the edge. An earlier version of this script read from
+ * `public/marketing/` and then that directory was deleted, which left the
+ * script unrunnable and the published objects unreproducible. Sources must be
+ * committed or this file is decoration.
  *
- * The fix is to do the resizing at publish time instead of at request time, and
- * to serve from R2 like every other user-facing asset on this platform.
+ * ── Cache safety ───────────────────────────────────────────────────────────
+ * Every object is uploaded `immutable` with a one-year max-age, which is only
+ * safe if a changed image cannot reuse a key. So keys carry a hash OF THE
+ * ENCODED BYTES: `msme-networking-hero-640.a1b2c3d4.webp`.
  *
- * WHAT IT PRODUCES. For each source image, a WebP at each width the layout can
- * actually ask for. WebP because it is ~30% smaller than JPEG at the same
- * quality and has had universal browser support for years; AVIF would be
- * smaller still but encodes slowly and the marginal gain over WebP at these
- * dimensions does not pay for the extra format in the srcset.
+ * A previous version keyed on width alone and claimed in a comment that this
+ * was sufficient because "a changed image gets a new key". It is not: width is
+ * not content. Replacing the photograph and re-running would have written new
+ * bytes to the same key, and every browser and CDN edge holding the old copy
+ * would have kept serving it for a year with no way to purge short of renaming
+ * by hand.
  *
- * Credentials come from `storage_settings` exactly as scripts/publish-apk.mjs
- * reads them, so there is one place where R2 is configured and no second copy
- * to drift.
+ * Because the hash comes from the output, re-running with unchanged sources
+ * produces identical keys — the upload is idempotent and the manifest does not
+ * churn.
+ *
+ * ── No drift between code and bucket ───────────────────────────────────────
+ * The script writes `src/components/marketing/photo-manifest.ts` and the
+ * components import it. Nothing hand-writes a URL, so a srcset entry cannot
+ * point at an object that was never uploaded — which would 404 at exactly one
+ * viewport width and be close to undebuggable from a bug report.
+ *
+ * Credentials come from `storage_settings`, exactly as scripts/publish-apk.mjs
+ * reads them, so R2 is configured in one place.
  *
  * Usage:
  *   node --env-file=.env.local scripts/publish-marketing-images.mjs
  */
 
 import { createHash, createHmac } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
 
 const token = process.env.SUPABASE_ACCESS_TOKEN;
@@ -50,15 +68,16 @@ if (!mode) {
   process.exit(1);
 }
 
+const SOURCE_DIR = "assets/marketing-sources";
+const MANIFEST_PATH = "src/components/marketing/photo-manifest.ts";
+
 /**
  * The widths each image is actually requested at, derived from its `sizes`.
  *
  * Not a generic ladder: generating widths the layout can never ask for is dead
- * weight in the bucket and a longer srcset for the browser to evaluate.
- *
- * The hero is full-bleed (100vw), so it needs to cover a 3x phone through a
- * desktop. The editorial image is 54vw above 1024px and 100vw below it, so it
- * never needs to exceed roughly 1100 CSS pixels.
+ * weight in the bucket and a longer srcset for the browser to evaluate. The
+ * hero is full-bleed, so it covers a 3x phone through a desktop; the editorial
+ * image is 54vw above 1024px, so it never needs much past 1100 CSS pixels.
  */
 const SOURCES = [
   { name: "msme-networking-hero", widths: [640, 960, 1280, 1672] },
@@ -88,31 +107,98 @@ async function main() {
     bucket: String(cfg.r2_bucket),
   };
 
+  const manifest = {};
   let originalBytes = 0;
   let publishedBytes = 0;
 
   for (const src of SOURCES) {
-    const input = readFileSync(`public/marketing/${src.name}.png`);
+    const path = `${SOURCE_DIR}/${src.name}.png`;
+    let input;
+    try {
+      input = readFileSync(path);
+    } catch {
+      console.error(
+        `Missing source: ${path}\n` +
+          "Sources are committed under assets/marketing-sources/ so this script stays runnable.",
+      );
+      process.exit(1);
+    }
+    const meta = await sharp(input).metadata();
     originalBytes += input.length;
-    console.log(`\n${src.name}.png  (${mb(input.length)})`);
+    console.log(`\n${src.name}.png  ${meta.width}x${meta.height}  (${mb(input.length)})`);
 
+    const entries = [];
     for (const w of src.widths) {
       const body = await sharp(input)
         .resize({ width: w, withoutEnlargement: true })
         .webp({ quality: QUALITY, effort: 6 })
         .toBuffer();
 
-      const key = `marketing/${src.name}-${w}.webp`;
+      /* Hash the ENCODED OUTPUT, not the source. Two different sources that
+         happen to encode identically should share a key, and one source
+         re-encoded at a different quality should not. */
+      const hash = createHash("sha256").update(body).digest("hex").slice(0, 8);
+      const key = `marketing/${src.name}-${w}.${hash}.webp`;
+
       await r2Put({ ...creds, key, body, contentType: "image/webp" });
       publishedBytes += body.length;
+      entries.push({ w, url: `${base}/${key}` });
       console.log(`  → ${key}  ${mb(body.length)}`);
     }
+
+    manifest[src.name] = {
+      width: meta.width,
+      height: meta.height,
+      sources: entries,
+    };
   }
 
-  console.log(
-    `\nSource ${mb(originalBytes)} → published ${mb(publishedBytes)} across all widths.`,
-  );
-  console.log(`Public base: ${base}/marketing/`);
+  writeManifest(manifest);
+  console.log(`\nSource ${mb(originalBytes)} → published ${mb(publishedBytes)} across all widths.`);
+  console.log(`Wrote ${MANIFEST_PATH}`);
+}
+
+/** Emit the typed manifest the components import. */
+function writeManifest(manifest) {
+  const body = Object.entries(manifest)
+    .map(([name, m]) => {
+      const srcset = m.sources.map((s) => `${s.url} ${s.w}w`).join(", ");
+      const largest = m.sources[m.sources.length - 1].url;
+      return (
+        `  "${name}": {\n` +
+        `    width: ${m.width},\n` +
+        `    height: ${m.height},\n` +
+        `    src: "${largest}",\n` +
+        `    srcSet:\n      "${srcset}",\n` +
+        `  },`
+      );
+    })
+    .join("\n");
+
+  const out = `/**
+ * GENERATED — do not edit by hand.
+ *
+ * Written by scripts/publish-marketing-images.mjs. Regenerate with:
+ *   node --env-file=.env.local scripts/publish-marketing-images.mjs
+ *
+ * URLs are content-addressed: the hash is of the encoded WebP, so replacing a
+ * photograph produces new URLs and the year-long immutable cache on the old
+ * ones can never serve stale bytes. Hand-editing this file would break that
+ * guarantee — and point a srcset entry at an object nobody uploaded.
+ */
+
+export type MarketingPhoto = {
+  width: number;
+  height: number;
+  src: string;
+  srcSet: string;
+};
+
+export const MARKETING_PHOTOS = {
+${body}
+} satisfies Record<string, MarketingPhoto>;
+`;
+  writeFileSync(MANIFEST_PATH, out);
 }
 
 function mb(n) {
@@ -181,15 +267,7 @@ async function r2Put({ accountId, accessKeyId, secretAccessKey, bucket, key, bod
     `x-amz-date:${amzdate}\n`;
   const signedHeaders = "content-type;host;x-amz-content-sha256;x-amz-date";
 
-  const canonicalRequest = [
-    "PUT",
-    canonicalUri,
-    "",
-    canonicalHeaders,
-    signedHeaders,
-    payloadHash,
-  ].join("\n");
-
+  const canonicalRequest = ["PUT", canonicalUri, "", canonicalHeaders, signedHeaders, payloadHash].join("\n");
   const scope = `${datestamp}/${region}/${service}/aws4_request`;
   const stringToSign = [
     "AWS4-HMAC-SHA256",
@@ -207,8 +285,7 @@ async function r2Put({ accountId, accessKeyId, secretAccessKey, bucket, key, bod
       "Content-Type": contentType,
       "x-amz-content-sha256": payloadHash,
       "x-amz-date": amzdate,
-      /* Immutable: every key carries its width, so a changed image gets a new
-         key rather than a stale cache. */
+      /* Safe only because the key is content-addressed. See the header note. */
       "Cache-Control": "public, max-age=31536000, immutable",
       Authorization:
         `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${scope}, ` +

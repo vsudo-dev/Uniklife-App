@@ -11,9 +11,10 @@ import {
   Users,
 } from "lucide-react";
 import { Wordmark } from "@/components/layout/logo";
+import { MARKETING_PHOTOS } from "@/components/marketing/photo-manifest";
 
 /**
- * The landing photography, served from R2 as pre-sized WebP.
+ * The landing photography, served from R2 as pre-sized, content-addressed WebP.
  *
  * IT IS NOT `next/image`, DELIBERATELY. OpenNext's image handler resizes only
  * when `env.IMAGES` is bound, and wrangler.jsonc binds `ASSETS` and nothing
@@ -22,30 +23,19 @@ import { Wordmark } from "@/components/layout/logo";
  * to a phone, as the LCP element, on the page whose entire job is to rank. The
  * component looked like it was optimising and was doing nothing at all.
  *
- * So the resizing happens at publish time instead:
- * `node --env-file=.env.local scripts/publish-marketing-images.mjs` writes a
- * WebP per width the layout can actually request. The hero went from 1.95 MB to
- * 20 KB at phone width. Adding an IMAGES binding later would be a fine
- * alternative, but it would not be free and this costs nothing per request.
+ * Resizing happens at publish time instead, and the URLs come from a GENERATED
+ * manifest rather than from string concatenation here. That is not ceremony:
+ * hand-built URLs and a separate upload script drift, and the failure mode is a
+ * srcset entry pointing at an object nobody uploaded — a 404 the browser picks
+ * silently, at exactly one viewport width, which is close to undebuggable from
+ * a bug report. The manifest is written by the same run that does the upload,
+ * so the two cannot disagree.
  *
- * Widths must stay in step with SOURCES in that script — a srcset entry with no
- * object behind it is a 404 the browser picks silently, at exactly one
- * viewport size, which is close to undebuggable from a bug report.
+ * Regenerate both with:
+ *   node --env-file=.env.local scripts/publish-marketing-images.mjs
  */
-const PHOTO_BASE = "https://storage.unikbiz.com/marketing";
-
-function srcSet(name: string, widths: number[]) {
-  return widths.map((w) => `${PHOTO_BASE}/${name}-${w}.webp ${w}w`).join(", ");
-}
-
-const HERO_PHOTO = {
-  widths: [640, 960, 1280, 1672],
-  name: "msme-networking-hero",
-};
-const EDITORIAL_PHOTO = {
-  widths: [640, 960, 1448],
-  name: "msme-community-network",
-};
+const HERO_PHOTO = MARKETING_PHOTOS["msme-networking-hero"];
+const EDITORIAL_PHOTO = MARKETING_PHOTOS["msme-community-network"];
 
 function NetworkPreview() {
   return (
@@ -108,13 +98,13 @@ export function CinematicHero() {
             below, and a backdrop a sighted reader never consciously registers
             should not be announced twice. */}
         <img
-          src={`${PHOTO_BASE}/${HERO_PHOTO.name}-1672.webp`}
-          srcSet={srcSet(HERO_PHOTO.name, HERO_PHOTO.widths)}
+          src={HERO_PHOTO.src}
+          srcSet={HERO_PHOTO.srcSet}
           sizes="100vw"
           alt=""
           aria-hidden
-          width={1672}
-          height={941}
+          width={HERO_PHOTO.width}
+          height={HERO_PHOTO.height}
           fetchPriority="high"
           decoding="async"
           className="lp-photo lp-cinema-image"
@@ -162,12 +152,12 @@ export function CinematicHero() {
                   downloads. On mobile that is the 640, on desktop the 1672 the
                   backdrop already fetched. Zero extra bytes either way. */}
               <img
-                src={`${PHOTO_BASE}/${HERO_PHOTO.name}-1672.webp`}
-                srcSet={srcSet(HERO_PHOTO.name, HERO_PHOTO.widths)}
+                src={HERO_PHOTO.src}
+                srcSet={HERO_PHOTO.srcSet}
                 sizes="100vw"
                 alt="Indian MSME owners networking across different trades at a regional business-community meet"
-                width={1672}
-                height={941}
+                width={HERO_PHOTO.width}
+                height={HERO_PHOTO.height}
                 decoding="async"
                 className="lp-photo"
               />
@@ -262,12 +252,12 @@ export function EditorialBand() {
     <section className="lp-editorial lp-3d" aria-labelledby="editorial-title">
       <div className="lp-editorial-image lp-tilt">
         <img
-          src={`${PHOTO_BASE}/${EDITORIAL_PHOTO.name}-960.webp`}
-          srcSet={srcSet(EDITORIAL_PHOTO.name, EDITORIAL_PHOTO.widths)}
+          src={EDITORIAL_PHOTO.src}
+          srcSet={EDITORIAL_PHOTO.srcSet}
           sizes="(min-width: 1024px) 54vw, 100vw"
           alt="Indian MSME owners from different trades networking at a district business community session"
-          width={1448}
-          height={1086}
+          width={EDITORIAL_PHOTO.width}
+          height={EDITORIAL_PHOTO.height}
           loading="lazy"
           decoding="async"
           className="lp-photo"
