@@ -38,6 +38,7 @@ import {
 } from "@/components/marketing/cinematic-sections";
 import { DistrictMarquee } from "@/components/marketing/district-marquee";
 import { StoreBadges } from "@/components/marketing/store-badges";
+import { WhyUnikbiz } from "@/components/marketing/why-unikbiz";
 import { fetchSeoSettings } from "@/lib/seo";
 
 /**
@@ -428,6 +429,8 @@ export default async function RootPage() {
       <Reveal />
 
       <CinematicHero />
+
+      <WhyUnikbiz />
 
       {/* Real district names, moving. A graphic and a fact at once. */}
       <DistrictMarquee />

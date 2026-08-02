@@ -6307,3 +6307,297 @@ html {
     color: #fbbf24;
   }
 }
+
+/* ── Landing: why Unikbiz exists ───────────────────────────────────────────
+   A dark editorial bridge directly after the hero. The cards keep the
+   landing page's hairlines, restrained glass and product-accent vocabulary;
+   every visual is CSS or inline SVG so the Worker needs no image binding. */
+.lp-why {
+  isolation: isolate;
+  position: relative;
+  overflow: clip;
+  border-top: 1px solid rgba(255,255,255,.08);
+  border-bottom: 1px solid rgba(255,255,255,.08);
+  background:
+    radial-gradient(circle at 86% 8%, rgba(37,99,235,.16), transparent 29rem),
+    radial-gradient(circle at 8% 88%, rgba(124,58,237,.12), transparent 31rem),
+    linear-gradient(180deg, #080d18 0%, #090f1c 52%, #070c16 100%);
+  color: #f8fafc;
+}
+.lp-why-grid {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background-image:
+    linear-gradient(rgba(255,255,255,.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.055) 1px, transparent 1px);
+  background-size: 64px 64px;
+  opacity: .16;
+  -webkit-mask-image: linear-gradient(180deg, #000, rgba(0,0,0,.7) 52%, transparent);
+  mask-image: linear-gradient(180deg, #000, rgba(0,0,0,.7) 52%, transparent);
+  pointer-events: none;
+}
+.lp-why-glow {
+  position: absolute;
+  z-index: -1;
+  width: 28rem;
+  height: 28rem;
+  border-radius: 999px;
+  filter: blur(90px);
+  opacity: .13;
+  pointer-events: none;
+}
+.lp-why-glow-blue { top: 10%; right: -15rem; background: #2563eb; }
+.lp-why-glow-violet { bottom: 3%; left: -18rem; background: #7c3aed; }
+.lp-why-inner {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 72rem;
+  margin-inline: auto;
+  padding: clamp(4.5rem, 8vw, 7.5rem) clamp(1rem, 3vw, 1.5rem);
+  container-type: inline-size;
+}
+.lp-why-header {
+  max-width: 55rem;
+  container-type: inline-size;
+}
+.lp-why-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  color: #60a5fa;
+  font-size: clamp(.6rem, 3cqi, .7rem);
+  font-weight: 850;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+.lp-why-eyebrow-number,
+.lp-why-number {
+  font-variant-numeric: tabular-nums;
+}
+.lp-why-eyebrow-number { color: #a7f3d0; }
+.lp-why-eyebrow-rule {
+  width: 1.8rem;
+  height: 1px;
+  background: linear-gradient(90deg, #60a5fa, transparent);
+  box-shadow: 0 0 10px rgba(96,165,250,.7);
+}
+.lp-why-header h2 {
+  max-width: 14ch;
+  margin-top: 1rem;
+  color: #fff;
+  font-size: clamp(2.65rem, 7.6cqi, 4.4rem);
+  font-weight: 680;
+  line-height: .98;
+  letter-spacing: -.06em;
+  text-wrap: balance;
+}
+.lp-why-subhead {
+  max-width: 43rem;
+  margin-top: 1.25rem;
+  color: #9eabc0;
+  font-size: clamp(.84rem, 2.1cqi, 1rem);
+  line-height: 1.7;
+}
+.lp-why-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .85rem;
+  margin-top: clamp(2.5rem, 5vw, 4rem);
+}
+.lp-why-card {
+  --why-accent: #60a5fa;
+  isolation: isolate;
+  position: relative;
+  min-width: 0;
+  /* No min-height. A 27rem floor left every card with roughly 180px of empty
+     space below its last line, because the copy is shorter than the floor.
+     Grid rows already equalise the cards that sit beside each other, which is
+     the only alignment that was actually wanted. */
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 1.4rem;
+  background:
+    linear-gradient(145deg, rgba(255,255,255,.075), rgba(255,255,255,.025)),
+    rgba(8,14,26,.72);
+  padding: clamp(1.25rem, 6cqi, 1.65rem);
+  box-shadow: 0 24px 58px -42px rgba(0,0,0,.95), inset 0 1px rgba(255,255,255,.08);
+  backdrop-filter: blur(16px);
+  container-type: inline-size;
+  transition: transform 280ms var(--ease-emphasized), border-color 280ms ease, background 280ms ease;
+}
+.lp-why-card::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -5rem;
+  right: -5rem;
+  width: 12rem;
+  height: 12rem;
+  border-radius: 999px;
+  background: var(--why-accent);
+  filter: blur(65px);
+  opacity: .12;
+  pointer-events: none;
+}
+.lp-why-card:hover {
+  transform: translateY(-5px);
+  border-color: color-mix(in srgb, var(--why-accent) 42%, transparent);
+  background:
+    linear-gradient(145deg, rgba(255,255,255,.09), rgba(255,255,255,.035)),
+    rgba(8,14,26,.78);
+}
+.lp-why-card-blue { --why-accent: #60a5fa; }
+.lp-why-card-green { --why-accent: #34d399; }
+.lp-why-card-violet { --why-accent: #a78bfa; }
+.lp-why-card-amber { --why-accent: #fbbf24; }
+.lp-why-card-cyan { --why-accent: #22d3ee; }
+.lp-why-card-rose { --why-accent: #fb7185; }
+.lp-why-card-top {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+/* The card mark: an accent tile carrying the icon, with the emoji as a small
+   badge on its corner. Previously these were two tiles side by side, which
+   read as two icons — and on four of the six cards it literally was the same
+   symbol twice. */
+.lp-why-mark {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.lp-why-icon {
+  display: inline-flex;
+  width: 2.8rem;
+  height: 2.8rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--why-accent) 26%, transparent);
+  border-radius: .9rem;
+  background: color-mix(in srgb, var(--why-accent) 10%, rgba(255,255,255,.035));
+  color: var(--why-accent);
+  box-shadow: 0 0 28px -16px var(--why-accent);
+}
+.lp-why-icon svg {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+.lp-why-emoji {
+  position: absolute;
+  right: -.42rem;
+  bottom: -.42rem;
+  display: inline-flex;
+  width: 1.45rem;
+  height: 1.45rem;
+  align-items: center;
+  justify-content: center;
+  /* Sits on the card's own background so it reads as a badge rather than as a
+     sticker floating over the tile. */
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 999px;
+  background: #0b1220;
+  font-size: .82rem;
+  line-height: 1;
+}
+.lp-why-icon svg { width: .9rem; height: .9rem; stroke-width: 1.9; }
+.lp-why-number {
+  margin-left: auto;
+  color: color-mix(in srgb, var(--why-accent) 72%, rgba(255,255,255,.3));
+  font-size: clamp(.62rem, 3cqi, .72rem);
+  font-weight: 850;
+  letter-spacing: .16em;
+}
+.lp-why-card h3 {
+  max-width: 18ch;
+  margin-top: clamp(1.5rem, 7cqi, 2rem);
+  color: #f8fafc;
+  font-size: clamp(1.25rem, 6.2cqi, 1.5rem);
+  font-weight: 680;
+  line-height: 1.08;
+  letter-spacing: -.04em;
+  text-wrap: balance;
+}
+.lp-why-body {
+  margin-top: 1rem;
+  color: #9aa7bb;
+  font-size: clamp(.88rem, 4.1cqi, .96rem);
+  line-height: 1.68;
+}
+.lp-why-card-line {
+  position: absolute;
+  right: 1.4rem;
+  bottom: 0;
+  left: 1.4rem;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--why-accent), transparent);
+  opacity: .72;
+  box-shadow: 0 0 20px -2px var(--why-accent);
+}
+.lp-why-closing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  margin-top: 1rem;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 1rem;
+  background: rgba(255,255,255,.035);
+  padding: 1rem 1.15rem;
+}
+.lp-why-closing p {
+  color: #a9b5c8;
+  font-size: clamp(.82rem, 1.35cqi, .96rem);
+  line-height: 1.55;
+}
+.lp-why-link {
+  display: inline-flex;
+  min-height: 2.6rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  border: 1px solid rgba(96,165,250,.25);
+  border-radius: .78rem;
+  background: rgba(37,99,235,.13);
+  padding-inline: .9rem;
+  color: #dbeafe;
+  font-size: clamp(.72rem, 1.05cqi, .8rem);
+  font-weight: 750;
+  transition: transform 200ms ease, border-color 200ms ease, background 200ms ease;
+}
+.lp-why-link svg {
+  width: .9rem;
+  height: .9rem;
+  color: #60a5fa;
+  transition: transform 200ms ease;
+}
+.lp-why-link:hover {
+  transform: translateY(-2px);
+  border-color: rgba(96,165,250,.45);
+  background: rgba(37,99,235,.2);
+}
+.lp-why-link:hover svg { transform: translateX(3px); }
+
+@media (max-width: 900px) {
+  .lp-why-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 600px) {
+  .lp-why-inner { padding-block: 4rem; }
+  .lp-why-cards { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .lp-why-card { min-height: 0; }
+  .lp-why-closing { align-items: flex-start; flex-direction: column; }
+  .lp-why-link { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-why-card,
+  .lp-why-link,
+  .lp-why-link svg { transition: none; }
+  .lp-why-card:hover,
+  .lp-why-link:hover,
+  .lp-why-link:hover svg { transform: none; }
+}
