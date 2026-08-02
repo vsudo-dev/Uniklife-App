@@ -90,6 +90,15 @@ function NetworkPreview() {
   );
 }
 
+/**
+ * The photo hero, and nothing else.
+ *
+ * This used to return a fragment containing BOTH this section and the
+ * network-flow block below it, which meant anything placed "after the hero"
+ * actually landed two sections down — there was no seam to insert at. They are
+ * separate exports now so the page can order them, which is the page's job
+ * rather than this file's.
+ */
 export function CinematicHero() {
   return (
     <>
@@ -206,7 +215,18 @@ export function CinematicHero() {
           </span>
         </div>
       </section>
+    </>
+  );
+}
 
+/**
+ * How discovery turns into a deal.
+ *
+ * The hero's scroll cue points at `#network-flow`, so this keeps that id.
+ */
+export function NetworkFlow() {
+  return (
+    <>
       <section id="network-flow" className="lp-deal-stage" aria-labelledby="flow-title">
         <span aria-hidden className="lp-deal-grid" />
         <span aria-hidden className="lp-aurora lp-aurora-a" />

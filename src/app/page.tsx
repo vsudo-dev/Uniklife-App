@@ -34,6 +34,7 @@ import {
 import {
   CinematicHero,
   EditorialBand,
+  NetworkFlow,
   OwnerNeeds,
 } from "@/components/marketing/cinematic-sections";
 import { DistrictMarquee } from "@/components/marketing/district-marquee";
@@ -430,7 +431,12 @@ export default async function RootPage() {
 
       <CinematicHero />
 
+      {/* Directly under the hero on purpose. A visitor who has just read
+          "Meet the people. Build the trust." should get the reason this
+          exists before being shown how any of it works. */}
       <WhyUnikbiz />
+
+      <NetworkFlow />
 
       {/* Real district names, moving. A graphic and a fact at once. */}
       <DistrictMarquee />
