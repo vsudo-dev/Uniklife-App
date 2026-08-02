@@ -16,6 +16,8 @@
  * prefers-reduced-motion.
  */
 
+import { MapPin } from "lucide-react";
+
 const DISTRICTS = [
   "Hyderabad", "Visakhapatnam", "Warangal", "Vijayawada", "Karimnagar",
   "Guntur", "Nizamabad", "Kakinada", "Khammam", "Rajahmundry",
@@ -26,6 +28,7 @@ const DISTRICTS = [
 function Track({ hidden }: { hidden?: boolean }) {
   return (
     <span className="flex shrink-0 items-center" aria-hidden={hidden || undefined}>
+      <span className="lp-marquee-label"><MapPin /> Local business communities</span>
       {DISTRICTS.map((d) => (
         <span key={d} className="flex items-center">
           <span className="px-4 text-[13px] font-semibold whitespace-nowrap text-ink-2">
@@ -41,7 +44,7 @@ function Track({ hidden }: { hidden?: boolean }) {
 export function DistrictMarquee() {
   return (
     <section
-      className="lp-marquee-mask border-y border-line bg-card-2/40 py-3"
+      className="lp-marquee-mask overflow-hidden border-y border-line bg-card-2/40 py-3"
       aria-label="Districts with active communities"
     >
       <div className="lp-marquee">

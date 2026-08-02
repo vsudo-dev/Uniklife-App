@@ -31,10 +31,13 @@ import {
   RfqFrame,
   WorkspaceFrame,
 } from "@/components/marketing/product-frames";
-import { QuoteDesk } from "@/components/marketing/quote-desk";
+import {
+  CinematicHero,
+  EditorialBand,
+  OwnerNeeds,
+} from "@/components/marketing/cinematic-sections";
 import { DistrictMarquee } from "@/components/marketing/district-marquee";
 import { StoreBadges } from "@/components/marketing/store-badges";
-import { Wordmark } from "@/components/layout/logo";
 import { fetchSeoSettings } from "@/lib/seo";
 
 /**
@@ -424,71 +427,7 @@ export default async function RootPage() {
           off the scroll timeline itself. Gates nothing. */}
       <Reveal />
 
-      {/* ── Hero ───────────────────────────────────────────────────────────
-          Full-bleed ink, because the desk needs a surface to sit on and the
-          rest of the page is paper. This is the only dark band on the page —
-          spending the boldness in one place. */}
-      <div className="lp-ink lp-desk relative overflow-hidden">
-        {/* Drifting colour, so the one dark band on the page reads as lit
-            rather than flat. Two layers on coprime durations never resync. */}
-        <span aria-hidden className="lp-aurora lp-aurora-a" />
-        <span aria-hidden className="lp-aurora lp-aurora-b" />
-
-        <div className="relative mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pt-10 pb-16 sm:px-6 sm:pt-14 sm:pb-24 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
-          <div>
-            {/* The wordmark, because this is the one page a visitor may reach
-                without ever seeing the app chrome. */}
-            <Wordmark showTier={false} className="lp-rise mb-7 text-white" />
-
-            {/* The positioning line. The single piece of ambient motion in the
-                copy points at the sentence the page most wants read. */}
-            <p className="lp-rise inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5">
-              <span className="size-1.5 rounded-full bg-amber-400" aria-hidden />
-              <span className="lp-claim text-[12px] font-bold tracking-[0.02em] sm:text-[13px]">
-                India&rsquo;s first business social networking platform
-              </span>
-            </p>
-            <p className="lp-rise mt-3 text-[11.5px] font-bold tracking-[0.16em] text-amber-400/90 uppercase">
-              For businesses in Andhra Pradesh &amp; Telangana
-            </p>
-            <h1 className="lp-rise mt-3 text-[34px] leading-[1.05] font-extrabold tracking-[-0.02em] text-balance text-white sm:text-[52px]">
-              Your next order is
-              <br className="hidden sm:block" /> already being quoted
-            </h1>
-            <p className="lp-rise lp-muted mt-4 max-w-xl text-[15px] leading-relaxed sm:text-[17px]">
-              Unikbiz is where Indian businesses post what they need, receive
-              real quotations from verified suppliers, and award the work —
-              alongside the directory, communities, events and learning that
-              bring the buyers in the first place.
-            </p>
-
-            <div className="lp-rise mt-7 flex flex-wrap items-center gap-2.5">
-              <Link
-                href="/signup"
-                className="inline-flex min-h-12 items-center gap-1.5 rounded-[14px] bg-amber-500 px-6 text-[14.5px] font-bold text-slate-950 transition hover:bg-amber-400"
-              >
-                Create your free account <ArrowRight className="size-4" />
-              </Link>
-              <Link
-                href="/marketplace"
-                className="inline-flex min-h-12 items-center rounded-[14px] border border-white/20 px-5 text-[14px] font-semibold text-white transition hover:bg-white/10"
-              >
-                See open requirements
-              </Link>
-            </div>
-            <p className="lp-rise lp-muted mt-3.5 text-[12.5px]">
-              Free to join ·{" "}
-              <Link href="/login" className="font-semibold text-amber-400 hover:underline">
-                Already a member? Sign in
-              </Link>
-            </p>
-          </div>
-
-          <div className="lp-float">
-            <QuoteDesk />
-          </div>
-        </div>
-      </div>
+      <CinematicHero />
 
       {/* Real district names, moving. A graphic and a fact at once. */}
       <DistrictMarquee />
@@ -496,53 +435,30 @@ export default async function RootPage() {
       <main className="mx-auto w-full max-w-6xl overflow-x-clip px-4 sm:px-6">
         <StatStrip stats={STATS} />
 
-        {/* ── How a deal actually happens ───────────────────────────────
-            Numbered, and numbered nowhere else on this page. These four are a
-            real sequence — you cannot award before you receive — so the digits
-            carry information rather than decoration. */}
-        <section className="lp-3d py-14 sm:py-20" aria-labelledby="flow-title">
-          <h2
-            id="flow-title"
-            className="lp-rise max-w-2xl text-[24px] leading-tight font-extrabold tracking-tight text-balance text-ink sm:text-[32px]"
-          >
-            How a deal actually happens here
-          </h2>
-          <ol className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              ["Post", "Say what you need, how many, your budget and where it ships. Two minutes."],
-              ["Receive", "Verified suppliers send structured quotations — price, lead time, terms."],
-              ["Compare", "Everything in one shape, side by side. No PDFs to open, no forwards to chase."],
-              ["Award", "Pick one. The others decline automatically with a reason, and the work begins."],
-            ].map(([t, b], i) => (
-              <li
-                key={t}
-                data-d={String(Math.min(3, i))}
-                className="lp-rise rounded-2xl border border-line bg-card p-5"
-              >
-                <span className="lp-step-n block text-[30px]">
-                  {String(i + 1).padStart(2, "0")}
-                </span>
-                <h3 className="mt-2 text-[15px] font-bold tracking-tight text-ink">{t}</h3>
-                <p className="mt-1.5 text-[13px] leading-relaxed text-ink-3">{b}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
+        <EditorialBand />
+
+        <OwnerNeeds />
 
         {/* ── Feature sections ─────────────────────────────────────────── */}
-        {SECTIONS.map((s) => (
-          <FeatureBlock key={s.id} s={s} />
+        {SECTIONS.map((s, index) => (
+          <FeatureBlock key={s.id} s={s} index={index} />
         ))}
 
         {/* ── Events + Messaging, paired ───────────────────────────────── */}
-        <section className="lp-3d py-14 sm:py-20" aria-labelledby="more-title">
-          <h2
-            id="more-title"
-            className="lp-rise text-center text-[24px] font-extrabold tracking-tight text-ink sm:text-[32px]"
-          >
-            And the parts that hold it together
-          </h2>
-          <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <section className="lp-support-section lp-3d" aria-labelledby="more-title">
+          <header className="lp-section-head lp-rise">
+            <p className="lp-section-overline">
+              <span className="lp-section-symbol"><ShieldCheck /></span><span /> Always-on infrastructure
+            </p>
+            <h2 id="more-title" className="lp-section-display">
+              The connection does not stop <em>at discovery.</em>
+            </h2>
+            <p>
+              Events, conversations and visible trust signals keep every useful
+              introduction moving toward real business.
+            </p>
+          </header>
+          <div className="lp-support-grid">
             {[
               {
                 icon: CalendarDays,
@@ -587,19 +503,19 @@ export default async function RootPage() {
                   key={c.t}
                   href={c.href}
                   data-d={String(Math.min(3, i))}
-                  className="lp-rise group rounded-2xl border border-line bg-card p-5 transition hover:border-brand/30 hover:shadow-soft"
+                  className="lp-support-card lp-rise group"
                 >
                   <span className={`flex size-9 items-center justify-center rounded-xl ${c.tint}`}>
                     <Icon className="size-[18px]" strokeWidth={1.9} />
                   </span>
-                  <h3 className="mt-3 text-[15px] font-bold tracking-tight text-ink group-hover:text-brand">
+                  <h3>
                     {c.t}
                   </h3>
-                  <p className="mt-1.5 text-[13px] leading-relaxed text-ink-3">{c.b}</p>
-                  <ul className="mt-3 space-y-1.5 border-t border-line pt-3">
+                  <p>{c.b}</p>
+                  <ul>
                     {c.points.map((p) => (
-                      <li key={p} className="flex items-start gap-2 text-[12px] leading-relaxed text-ink-3">
-                        <span className="mt-1.5 size-1 shrink-0 rounded-full bg-ink-3/50" />
+                      <li key={p}>
+                        <span />
                         {p}
                       </li>
                     ))}
@@ -611,77 +527,89 @@ export default async function RootPage() {
         </section>
 
         {/* ── Mobile app ───────────────────────────────────────────────── */}
-        <section className="lp-3d relative py-14 sm:py-20" aria-labelledby="mobile-title">
-          <span aria-hidden className="lp-glow top-16 right-0 size-[20rem] bg-ai/15" />
-          <div className="relative grid items-center gap-10 lg:grid-cols-2 lg:gap-14">
-            <div className="lp-rise">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-ai/10 px-2.5 py-1 text-[10.5px] font-extrabold tracking-[0.1em] text-ai uppercase">
-                <Smartphone className="size-3" strokeWidth={2.2} /> Mobile apps
+        <section className="lp-mobile-showcase lp-3d" aria-labelledby="mobile-title">
+          <span aria-hidden className="lp-mobile-beam lp-mobile-beam-a" />
+          <span aria-hidden className="lp-mobile-beam lp-mobile-beam-b" />
+          <div className="lp-mobile-showcase-grid">
+            <div className="lp-rise lp-mobile-copy">
+              <span className="lp-mobile-kicker">
+                <Smartphone className="size-3" strokeWidth={2.2} /> The network in your pocket
               </span>
-              <h2
-                id="mobile-title"
-                className="mt-3 text-[24px] leading-tight font-extrabold tracking-tight text-balance text-ink sm:text-[32px]"
-              >
-                Launching soon, in your pocket
-              </h2>
-              <p className="mt-3 text-[14.5px] leading-relaxed text-ink-2">
-                Not a wrapper around the website — native apps with the feed,
-                marketplace, communities, messaging and Unik AI, built for one
-                hand and a patchy connection. Android is live today; iPhone and
-                iPad follow in the coming days.
+              <h2 id="mobile-title">Your business network. Always within reach.</h2>
+              {/* Android is live and iOS is not. The badges below say so, but a
+                  reader who only takes in the paragraph should not come away
+                  believing there is an iPhone app to download today. */}
+              <p>
+                Discover MSMEs, follow business updates, join district communities,
+                message new contacts and ask Unik AI—inside a native app designed
+                for one hand and real-world connections. Live on Android today,
+                with iPhone and iPad following in the coming days.
               </p>
-              <ul className="mt-4 space-y-2">
+
+              <ul className="lp-mobile-benefits">
                 {[
-                  "Post requirements and answer quotations from anywhere",
-                  "Messages and notifications in real time",
-                  "Unik AI with streaming answers and chat history",
-                  "Updates delivered in-app, no store wait",
-                ].map((b) => (
-                  <li key={b} className="flex items-start gap-2 text-[13.5px] text-ink-2">
-                    <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-ai" />
-                    {b}
+                  ["01", "Social feed", "Follow the people and businesses that matter."],
+                  ["02", "Instant messaging", "Continue every useful introduction privately."],
+                  ["03", "Local communities", "Stay close to opportunities in your district."],
+                  ["04", "Works on the move", "Fast, native and ready for patchy connections."],
+                ].map(([n, title, body]) => (
+                  <li key={title}>
+                    <span>{n}</span>
+                    <div><strong>{title}</strong><small>{body}</small></div>
                   </li>
                 ))}
               </ul>
 
-              <div className="lp-ink mt-6 rounded-2xl p-4">
-                <p className="mb-3 text-[11px] font-bold tracking-[0.12em] text-white/55 uppercase">
-                  Get the app
-                </p>
+              <div className="lp-mobile-badges">
+                <p>Get the app</p>
                 <StoreBadges />
               </div>
             </div>
-            <div className="lp-tilt">
+
+            <div className="lp-mobile-device-stage lp-tilt">
+              <span aria-hidden className="lp-device-orbit lp-device-orbit-a" />
+              <span aria-hidden className="lp-device-orbit lp-device-orbit-b" />
+              <div className="lp-phone-float lp-phone-float-community">
+                <i /> 59 district communities
+              </div>
               <MobileFrame />
+              <div className="lp-phone-float lp-phone-float-message">
+                <span>RK</span><div><strong>New connection</strong><small>Ravi replied · now</small></div>
+              </div>
+              <div className="lp-phone-float lp-phone-float-ai">
+                <Sparkles /><span>Unik AI is ready</span>
+              </div>
             </div>
           </div>
         </section>
 
         {/* ── Closing CTA ──────────────────────────────────────────────── */}
-        <section className="lp-3d py-14 sm:py-20">
+        <section className="lp-closing-section lp-3d">
           {/* One colour layer, not two. This card used to carry a brand-tinted
               gradient AND a blurred brand glow on top of it, which stacked into
               a patch that read as a rendering fault rather than as light. */}
-          <div className="lp-rise relative overflow-hidden rounded-3xl border border-line bg-gradient-to-br from-brand/[0.10] via-card to-ai/[0.08] p-8 text-center sm:p-14">
+          <div className="lp-closing-card lp-rise">
             <div className="relative">
-              <h2 className="text-[26px] leading-tight font-extrabold tracking-tight text-balance text-ink sm:text-[36px]">
-                Start where your next customer already is
-              </h2>
-              <p className="mx-auto mt-3 max-w-xl text-[14.5px] leading-relaxed text-ink-2">
-                Creating an account is free. Add your business, list what you
-                sell, and start answering the requirements already open on the
-                marketplace.
+              <p className="lp-section-overline">
+                <span className="lp-section-symbol"><TrendingUp /></span><span /> Your network is waiting
               </p>
-              <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+              <h2>
+                Start where your next customer <em>already is.</em>
+              </h2>
+              <p>
+                Create a free profile, show what your business does and start
+                building relationships with verified MSME owners.
+              </p>
+              <div className="lp-closing-actions">
                 <Link
                   href="/signup"
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-[14px] bg-brand px-6 text-[14.5px] font-semibold text-white shadow-soft transition hover:brightness-110"
+                  className="lp-closing-primary"
                 >
                   Create your free account <ArrowRight className="size-4" />
                 </Link>
                 <Link
                   href="/pricing"
-                  className="inline-flex min-h-11 items-center rounded-[14px] border border-line bg-card px-5 text-[14px] font-semibold text-ink transition hover:bg-card-2"
+                  className="lp-closing-secondary"
                 >
                   See pricing
                 </Link>

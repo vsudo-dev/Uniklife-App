@@ -20,7 +20,20 @@
  */
 
 import type { LucideIcon } from "lucide-react";
-import { BadgeCheck, Building2, FileText, MapPin, Sparkles, Star } from "lucide-react";
+import {
+  BadgeCheck,
+  Bell,
+  Building2,
+  FileText,
+  Heart,
+  Home,
+  MapPin,
+  MessageCircle,
+  Search,
+  Sparkles,
+  Star,
+  Users,
+} from "lucide-react";
 
 function Frame({
   children,
@@ -276,29 +289,59 @@ export function GrowthFrame() {
 export function MobileFrame() {
   return (
     <div
-      className="mx-auto w-[186px] rounded-[26px] border-[6px] border-ink/85 bg-card shadow-[0_28px_60px_-30px_rgba(0,0,0,0.6)]"
+      className="lp-phone-shell"
       role="img"
-      aria-label="The Unikbiz Android app showing the feed"
+      aria-label="The Unikbiz mobile app showing an MSME social feed"
     >
-      <div className="flex h-5 items-center justify-center">
-        <span className="h-1 w-10 rounded-full bg-ink/25" />
-      </div>
-      <div className="space-y-1.5 px-2 pb-2">
-        {[Star, Building2, FileText].map((Icon: LucideIcon, i) => (
-          <div key={i} className="rounded-lg border border-line bg-card-2/60 p-2">
-            <div className="flex items-center gap-1.5">
-              <span className="size-5 rounded-full bg-brand/15" />
-              <span className="h-1.5 w-16 rounded-full bg-line" />
-              <Icon className="ml-auto size-3 text-ink-3" />
-            </div>
-            <div className="mt-1.5 h-10 rounded-md bg-gradient-to-br from-brand/15 to-ai/10" />
+      <span className="lp-phone-notch" aria-hidden />
+      <div className="lp-phone-screen">
+        <header className="lp-phone-header">
+          <span className="lp-phone-logo">U</span>
+          <strong>Unik<span>biz</span></strong>
+          <Search />
+          <Bell />
+        </header>
+
+        <div className="lp-phone-stories">
+          {[
+            ["You", "Y", "blue"],
+            ["Textiles", "AT", "violet"],
+            ["Foods", "TF", "green"],
+            ["Fab", "RK", "cyan"],
+          ].map(([label, initials, tone]) => (
+            <span key={label}>
+              <i className={`lp-phone-story lp-phone-story-${tone}`}>{initials}</i>
+              <small>{label}</small>
+            </span>
+          ))}
+        </div>
+
+        <article className="lp-phone-post">
+          <header>
+            <span className="lp-phone-biz-avatar">TF</span>
+            <span><strong>Tanuja Foods</strong><small>Food processing · Guntur</small></span>
+            <BadgeCheck />
+          </header>
+          <p>New retail partners joined us through the Guntur business community.</p>
+          <div className="lp-phone-post-media">
+            <span><Users /> District community</span>
+            <strong>Local connections.<br />Real business.</strong>
           </div>
-        ))}
-      </div>
-      <div className="flex items-center justify-around border-t border-line px-2 py-1.5">
-        {[0, 1, 2, 3].map((i) => (
-          <span key={i} className={`size-1.5 rounded-full ${i === 0 ? "bg-brand" : "bg-line"}`} />
-        ))}
+          <footer><span><Heart /> 128</span><span><MessageCircle /> 24</span><span>Connect</span></footer>
+        </article>
+
+        <div className="lp-phone-community">
+          <span><Users /></span>
+          <span><strong>Hyderabad MSME Circle</strong><small>38 new posts today</small></span>
+          <span>Join</span>
+        </div>
+
+        <nav className="lp-phone-nav" aria-hidden>
+          <span className="is-active"><Home /><small>Home</small></span>
+          <span><Users /><small>Network</small></span>
+          <span><MessageCircle /><small>Messages</small></span>
+          <span><Sparkles /><small>Unik AI</small></span>
+        </nav>
       </div>
     </div>
   );
