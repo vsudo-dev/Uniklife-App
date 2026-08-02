@@ -1042,6 +1042,21 @@ html.ub-standalone .ub-bottom-nav {
   overflow: hidden;
   background: #050913;
   color: #fff;
+
+  /* How far the hero's content sits from the left edge.
+
+     The nav and the headline used to be a 72rem column with `margin: 0 auto`,
+     which is right for the sections below but wrong for a full-bleed hero: the
+     gutter grows without bound, so at 1280 the headline starts 59px in and at
+     1884 it starts 361px in, leaving a dark band beside the photograph with
+     nothing in it. The wider the display, the larger the band.
+
+     This composition is left-anchored by design — copy over the dim side of the
+     room, people on the lit side — so the offset is capped. Below about 1400px
+     the value is the centring gutter and nothing changes; above it the content
+     stays put and the extra width goes to the photograph, which is what the
+     extra width is for. */
+  --lp-edge: max(1rem, min((100% - 72rem) / 2, 7rem));
 }
 
 /* What `next/image fill` used to inline for us.
@@ -1069,12 +1084,38 @@ html.ub-standalone .ub-bottom-nav {
   to { transform: scale(1.065); }
 }
 
+/* The scrim over the hero photograph.
+
+   IT IS ANCHORED TO THE TEXT COLUMN, NOT THE VIEWPORT, and that is the whole
+   point of the arithmetic. The previous version ran
+   `rgba(3,7,18,.98) 0%, rgba(3,7,18,.91) 31%` — barely a gradient at all across
+   the left third, so those pixels rendered as flat #030712. Being a percentage,
+   the dead slab grew with the display: about 400px at 1280, but 565px at 1884,
+   where it reads as a black column beside the photograph rather than as light.
+
+   The region that actually needs to be dark is wherever the headline sits, and
+   the headline sits in a 72rem column that is centred — so on a wide screen it
+   moves RIGHT while a viewport-percentage gradient keeps darkening the left.
+   The two diverge exactly as the screen gets wider, which is why this only
+   looked broken on big monitors.
+
+   So the stops are offset by the gutter the centred column leaves. The photo
+   stays visible out to the left edge, the scrim deepens precisely where the
+   text starts, and it opens up again past the copy so the people are lit. It
+   now behaves the same at 1280 and at 2560. */
 .lp-cinema-shade {
   position: absolute;
   inset: 0;
   z-index: -4;
   background:
-    linear-gradient(90deg, rgba(3, 7, 18, 0.98) 0%, rgba(3, 7, 18, 0.91) 31%, rgba(3, 7, 18, 0.42) 57%, rgba(3, 7, 18, 0.12) 100%),
+    linear-gradient(
+      90deg,
+      rgba(3, 7, 18, 0.93) 0,
+      rgba(3, 7, 18, 0.9) var(--lp-edge),
+      rgba(3, 7, 18, 0.84) calc(var(--lp-edge) + 20rem),
+      rgba(3, 7, 18, 0.44) calc(var(--lp-edge) + 44rem),
+      rgba(3, 7, 18, 0.12) 100%
+    ),
     linear-gradient(180deg, rgba(2, 6, 16, 0.5) 0%, transparent 24%, transparent 82%, rgba(2, 6, 16, 0.7) 100%);
 }
 
@@ -1129,12 +1170,15 @@ html.ub-standalone .ub-bottom-nav {
 .lp-nav {
   position: absolute;
   top: 0;
-  left: 50%;
+  /* Stretched between the same two edges as the headline below it, so the
+     wordmark stays directly above the copy and "Join free" stays near the
+     right edge instead of both drifting inward on a wide display. */
+  left: var(--lp-edge);
+  right: var(--lp-edge);
   z-index: 10;
   display: grid;
-  width: min(100% - 2rem, 72rem);
+  width: auto;
   min-height: 86px;
-  transform: translateX(-50%);
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 2rem;
@@ -1181,9 +1225,10 @@ html.ub-standalone .ub-bottom-nav {
 
 .lp-cinema-inner {
   display: flex;
-  width: min(100% - 2rem, 72rem);
+  width: auto;
   min-height: max(760px, 92svh);
-  margin: 0 auto;
+  /* Anchored to the same edge as the nav, not centred. See --lp-edge. */
+  margin: 0 var(--lp-edge);
   align-items: center;
   padding: 9.5rem 0 9rem;
 }
