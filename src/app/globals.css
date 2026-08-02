@@ -1729,14 +1729,42 @@ html.ub-standalone .ub-bottom-nav {
   letter-spacing: .12em;
   text-transform: uppercase;
 }
+/* The measure has to fit the sentence that is actually here.
+
+   This was `max-width: 10ch` at `clamp(2.5rem, 4.8vw, 4.75rem)`. Ten
+   characters is narrower than the words in "Your business network. Always
+   within reach." once they are set at 60px, so every single word took its own
+   line and the heading rendered as a six-line column two words wide.
+
+   The override chain made it worse rather than better: 10ch here, 13ch below
+   900px, 12ch below 640px — the tightest measure applied to the WIDEST screen,
+   which is backwards, and is the shape you get when a limit is tuned against a
+   shorter headline and never revisited after the copy changed.
+
+   18ch fits two words a line at this size, `text-wrap: balance` keeps the
+   lines even, and the type scale is a little smaller so the column has room to
+   do it. The left grid column is the real constraint above these values, which
+   is why the ceiling can be generous without running long. */
+/* Sized against its OWN column, not the viewport.
+
+   The column here is capped by main's 72rem and sits at about 378px from
+   1024px upward — it does not grow. A `vw`-based type scale does, so the
+   heading kept getting larger inside a box that stayed the same size, and the
+   line count climbed with the display: three lines at 1262, four at 1600 and
+   above. Container units make the type track the box it actually has to fit,
+   which holds the line count steady at every width. */
+.lp-mobile-copy {
+  container-type: inline-size;
+}
 .lp-mobile-copy h2 {
-  max-width: 10ch;
+  max-width: 18ch;
   margin-top: 1.2rem;
   color: #fff;
-  font-size: clamp(2.5rem, 4.8vw, 4.75rem);
+  font-size: clamp(2.25rem, 11cqi, 3.25rem);
   font-weight: 690;
-  line-height: .98;
-  letter-spacing: -.06em;
+  line-height: 1.02;
+  letter-spacing: -.045em;
+  text-wrap: balance;
 }
 .lp-mobile-copy > p {
   max-width: 35rem;
@@ -1910,7 +1938,9 @@ html.ub-standalone .ub-bottom-nav {
   }
   .lp-mobile-copy,
   .lp-mobile-device-stage { min-width: 0; }
-  .lp-mobile-copy h2 { max-width: 13ch; }
+  /* The grid collapses to one column here, so the heading has the full width
+     to work with — no reason to hold it to a narrow measure. */
+  .lp-mobile-copy h2 { max-width: 22ch; }
   .lp-mobile-device-stage { min-height: 36rem; }
 }
 
@@ -1927,7 +1957,9 @@ html.ub-standalone .ub-bottom-nav {
 @media (max-width: 640px) {
   .lp-mobile-showcase { border-radius: 1.5rem; }
   .lp-mobile-showcase-grid { gap: 2rem; padding: 2.1rem 1rem 1.25rem; }
-  .lp-mobile-copy h2 { max-width: 12ch; font-size: 2.65rem; }
+  /* 12ch at 2.65rem was ~276px — narrower than "Your business" set at that
+     size, so the phone got the same one-word-per-line stack. */
+  .lp-mobile-copy h2 { max-width: 18ch; font-size: 2.3rem; }
   .lp-mobile-copy > p { font-size: 12.5px; line-height: 1.65; }
   .lp-mobile-benefits { grid-template-columns: 1fr; }
   .lp-mobile-badges .flex { align-items: stretch; }
