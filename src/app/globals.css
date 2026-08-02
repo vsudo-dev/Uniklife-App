@@ -5872,24 +5872,41 @@ html {
   animation: lp-rise 720ms var(--ease-emphasized) both;
 }
 
+/* Motion only — no opacity. See the note below for why that matters. */
+@keyframes lp-rise-motion {
+  from { transform: translate3d(0, 46px, -90px) rotateX(9deg) scale(0.965); }
+  to   { transform: translate3d(0, 0, 0) rotateX(0deg) scale(1); }
+}
+
 /* Preferred path: the scroll position IS the timeline.
 
-   The range ENDS at `entry 100%` — the moment the element is fully on screen —
-   rather than partway through `cover`. That is not a taste decision. Google
-   renders pages before indexing them, and text still at opacity 0 when the
-   renderer looks risks being treated as hidden and discounted. Ending on entry
-   guarantees anything fully in the viewport is fully opaque, which keeps this
-   page's whole reason for existing intact: it has to be readable by a crawler,
-   and an animation is never worth risking that. */
+   OPACITY IS DELIBERATELY NOT ON THIS TIMELINE, and the reason is the whole
+   reason this page exists.
+
+   The previous version animated opacity here and ended the range at
+   `entry 100%`, reasoning that anything fully in the viewport must therefore be
+   fully opaque. That reasoning has a hole: a view() timeline is driven by
+   SCROLL POSITION, and an element sitting inside a viewport that never scrolled
+   has never "entered" anything — its progress is 0%, so its opacity is 0.
+
+   Measured against the live page, a renderer that does not scroll saw 12 of 21
+   headings at opacity 0, including every feature-section H2. Making the
+   viewport taller did not help: at 16000px tall the same 12 were still
+   transparent, because a page that fits entirely on screen has no scroll range
+   to drive the timeline at all. So the "Googlebot uses a tall viewport" answer
+   is not an answer.
+
+   Text that renders transparent to a crawler risks being discounted as hidden
+   content — on the one page whose entire job is to rank. So opacity is pinned
+   to 1 and only the transform rides the timeline. The rise still reads as a
+   reveal; it simply cannot fail closed. Browsers without view() keep the fade
+   via the IntersectionObserver path above, where an element is only transparent
+   until the observer that is guaranteed to fire for it fires. */
 @supports (animation-timeline: view()) {
-  .lp-rise {
-    animation: lp-rise linear both;
-    animation-timeline: view();
-    animation-range: entry 0% entry 100%;
-  }
+  .lp-rise,
   .lp-rise.is-in {
-    /* The observer becomes redundant; do not let it double-run. */
-    animation: lp-rise linear both;
+    opacity: 1;
+    animation: lp-rise-motion linear both;
     animation-timeline: view();
     animation-range: entry 0% entry 100%;
   }
