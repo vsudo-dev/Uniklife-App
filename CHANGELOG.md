@@ -208,6 +208,22 @@ itself notes they wear both; tabs handle that without a mode to escape from.
   page"; a filled AI button beside it would put two primary-looking actions
   side by side and make the page argue with itself.
 
+### Fixed — the assistant's city was being overwritten
+- The requirement sheet had **two** effects setting *Deliver to*: the prefill,
+  and a separate "default to your profile city". Both run in the same commit, so
+  the default's closure still saw `city` as empty even though the prefill had
+  just set it — and being later, it won. Someone in Guntur who asked the
+  assistant for cotton in Hyderabad got a form addressed to **Guntur**.
+- Wrong in the field that decides which suppliers can serve the requirement, and
+  wrong *silently*, because the form looked correctly filled in — the worst way
+  for this to fail.
+- Collapsed into one effect that states precedence once, in reading order: what
+  you asked for, then where you are. That removes the ordering question rather
+  than answering it, which is the only fix that stays fixed when somebody adds a
+  third source later.
+- Found by a stop-time review. The intent-parser checks could not have caught
+  it: nothing threw, and both cities are valid strings.
+
 ### Changed — plainer recommendation language (A4)
 - "Tuned from your live data" → **"Picked for your business"**. The old line
   described our pipeline rather than the reader's benefit.

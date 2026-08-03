@@ -302,35 +302,49 @@ function RequirementSheet() {
   }, [items, businessId]);
 
   /**
-   * Values handed over by the marketplace assistant.
+   * Opening values: what the assistant was asked for, then where you are.
    *
-   * Applied once, and only into fields the person has not already touched —
-   * re-running it on every render would fight anyone editing the form. If a
-   * budget or quantity came through, the extra fields open too, so nothing
-   * arrives filled in but hidden.
+   * ONE EFFECT, ON PURPOSE. This was two — the prefill, and a separate
+   * "default Deliver-to to your profile city" — and the second quietly beat
+   * the first. Both run in the same commit, so the default's closure still saw
+   * `city` as "" even though the prefill had just set it, and being later it
+   * won. Someone in Guntur who asked the assistant for cotton in Hyderabad got
+   * a form addressed to Guntur: wrong in the field that decides which
+   * suppliers can serve the requirement, and wrong silently, because the form
+   * looked filled in.
+   *
+   * Collapsing them removes the ordering question rather than answering it.
+   * Precedence is stated once, in reading order.
+   *
+   * Runs once per opened sheet (`applied`), so it never fights someone typing.
    */
   const prefill = useStore((st) => st.createSheet.prefill);
-  const prefillDone = useRef(false);
+  const myCity = useStore((st) => st.userProfile.city);
+  const applied = useRef(false);
+
   useEffect(() => {
-    if (prefillDone.current || !prefill) return;
-    prefillDone.current = true;
-    if (prefill.title) setTitle(prefill.title);
-    if (prefill.quantity) setQty(prefill.quantity);
-    if (prefill.budget) setBudget(prefill.budget);
-    if (prefill.city) setCity(prefill.city);
-    if (prefill.details) {
+    if (applied.current) return;
+    /* Wait for whichever source this sheet is going to have. Applying an empty
+       default first and correcting it after would flash the wrong city. */
+    if (!prefill && !myCity) return;
+    applied.current = true;
+
+    if (prefill?.title) setTitle(prefill.title);
+    if (prefill?.quantity) setQty(prefill.quantity);
+    if (prefill?.budget) setBudget(prefill.budget);
+    if (prefill?.details) {
       setDetails(prefill.details);
+      /* Opened, because a field that arrives filled in but hidden is worse
+         than one left empty — you cannot check what you cannot see. */
       setMore(true);
     }
-  }, [prefill]);
 
-  /* Deliver-to defaults to where you are. Most requirements are for your own
-     city, and a prefilled field you can overwrite beats an empty one you have
-     to fill — especially on a phone. */
-  const myCity = useStore((st) => st.userProfile.city);
-  useEffect(() => {
-    if (!city && myCity) setCity(myCity);
-  }, [myCity, city]);
+    /* Named `nextCity`, not `city` — a local shadowing the state of the same
+       name inside the effect that sets it is exactly where the original bug
+       hid. */
+    const nextCity = prefill?.city || myCity;
+    if (nextCity) setCity(nextCity);
+  }, [prefill, myCity]);
 
   const canPost = title.trim().length > 0 && !!businessId;
 
