@@ -190,6 +190,38 @@ itself notes they wear both; tabs handle that without a mode to escape from.
 - Only treated as loading while the lists are genuinely empty, so a slow
   revalidation never blanks out results already on screen.
 
+### Added — "For you" suggestions bubble
+- A proactive, **no-typing** shortcut into matching that already existed inside
+  Unik AI's Lead Generator. Press it, get shown things — no text field.
+- **Named "For you", not "Ask AI".** There is already an Ask AI pill on the
+  search bars doing the opposite job (you type, it filters). Two features
+  sharing a name while behaving differently on one screen is what made
+  Suppliers-vs-Directory confusing, so this has a different name, position,
+  icon, and a popover rather than a drawer.
+- **A shortcut, not a third engine.** Rules live in `src/lib/suggestions.ts`.
+  `RecommendView` still repeats its own version inline and should be migrated
+  onto it — noted in the file, not done here, because rewriting a working
+  recommendation surface to prove an architectural point is a poor trade.
+- Two sections, three cards each, every card carrying **why it was chosen** in
+  the reader's terms. Each section links to the already-filtered tab rather
+  than duplicating listings. Nothing to suggest gives one line and one button,
+  not an empty box.
+- **`scripts/suggestions-check.mjs`, 16 checks.** Two are the point: never
+  suggest a business its own listing, and drop unrelated items rather than
+  padding three slots — a section that fills itself with noise teaches people
+  to stop looking, which is unrecoverable and invisible from a bug report.
+
+### Fixed — "0 products" with the real identity already loaded
+- Not a paint flash. `live: true` is set unconditionally the first time **any**
+  payload lands, but each collection is only merged when that payload happened
+  to include it — so a hydration carrying businesses but not products left
+  `live === true` and `products === []`, which the UI read as "loaded, and
+  there are none".
+- One flag could not tell *arrived and empty* from *not arrived*. The store now
+  records which collections have actually landed, and each surface asks about
+  the one it is showing. Sticky, so a later partial payload cannot make a
+  loaded list look unloaded again.
+
 ### Fixed — dismissing the Ask AI panel no longer submits what it half-heard
 - Closing the panel mid-sentence called `stop()`, and stop() is not cancel: it
   ends the capture and then **finalises** what it heard, firing `onresult` with

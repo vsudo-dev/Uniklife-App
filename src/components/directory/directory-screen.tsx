@@ -165,7 +165,8 @@ export function DirectoryScreen() {
 
   /* Same reasoning as the marketplace: an empty list before the first payload
      is "not loaded yet", not "you have nothing". */
-  const loading = !live && directory.length === 0;
+  /* Businesses specifically — see the note in marketplace-screen. */
+  const loading = !useStore((s) => s.hydrated.businesses);
 
     const hasFilters = filter !== "All" || query.trim().length > 0;
 

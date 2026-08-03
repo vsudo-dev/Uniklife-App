@@ -505,6 +505,20 @@ export type AppState = {
   feedPromo: FeedPromoConfig;
   online: boolean;
   live: boolean;
+  /**
+   * Which collections have actually arrived, as opposed to merely not being
+   * empty.
+   *
+   * `live` is one flag for the whole store and it is set unconditionally the
+   * first time ANY payload lands — but each collection is only merged when the
+   * payload happened to include it. A hydration that carried businesses but not
+   * products therefore left `live === true` and `products === []`, which the UI
+   * read as "loaded, and there are none". That is how the marketplace came to
+   * say "0 · products · in Hyderabad" with the real identity already on screen:
+   * two things resolving at different times behind a single flag that could not
+   * tell them apart.
+   */
+  hydrated: { products?: boolean; businesses?: boolean; rfqs?: boolean };
   authUser: { id: string; email: string; name: string } | null;
   /** Own editable profile + business (persisted in local store). */
   userProfile: UserProfile;
@@ -601,6 +615,7 @@ function buildInitial(): AppState {
     feedPromo: defaultFeedPromo(),
     online: true,
     live: false,
+    hydrated: {},
     authUser: null,
     userProfile: defaultUserProfile(),
     userBusiness: defaultUserBusiness(),
@@ -674,6 +689,7 @@ export function clearLiveContent() {
       suggestions: [],
       notifications: [],
       live: false,
+      hydrated: {},
     }),
     false,
   );
@@ -712,6 +728,7 @@ export function clearSessionIdentity() {
     viewer: { open: false, items: [], index: 0, postId: null, post: null },
     online: true,
     live: false,
+    hydrated: {},
   }), true);
 }
 
@@ -840,6 +857,7 @@ export function hydrate() {
       activeConvId: "",
       messenger: { launcherOpen: false, windows: [] },
       live: false,
+      hydrated: {},
       online: typeof navigator !== "undefined" ? navigator.onLine : true,
     };
     emit(false);
@@ -3208,6 +3226,13 @@ export function applyRemote(
         : s.eventInterested,
     enrolled: merged.enrolled !== undefined ? { ...merged.enrolled } : s.enrolled,
     live: true,
+    /* Sticky: once a collection has arrived it stays marked, so a later partial
+       payload cannot make a loaded list look unloaded again. */
+    hydrated: {
+      products: s.hydrated.products || merged.products !== undefined,
+      businesses: s.hydrated.businesses || merged.businesses !== undefined,
+      rfqs: s.hydrated.rfqs || merged.rfqs !== undefined,
+    },
   }));
 }
 

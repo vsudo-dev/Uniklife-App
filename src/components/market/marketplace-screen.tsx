@@ -274,7 +274,18 @@ export function MarketplaceScreen() {
    * Only treated as loading while the lists are genuinely empty: once anything
    * is on screen, a slow revalidation should not blank it out again.
    */
-  const loading = !live && !products.length && !businesses.length && !rfqs.length;
+  const hydrated = useStore((s) => s.hydrated);
+  /* Per tab, because the collections arrive independently. Asking the global
+     `live` flag meant a payload carrying businesses but not products marked
+     the products tab as loaded-and-empty — the "0 · products · in Hyderabad"
+     a signed-in owner reported seeing with their real identity already on
+     screen. */
+  const loading =
+    tab === "products"
+      ? !hydrated.products
+      : tab === "suppliers"
+        ? !hydrated.businesses
+        : !hydrated.rfqs;
 
   const activeFilter = tab === "products" ? productFilter : tab === "suppliers" ? supplierFilter : "All";
   const hasFilters = activeFilter !== "All" || query.trim().length > 0;
