@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useVoiceInput } from "@/lib/use-voice-input";
@@ -21,7 +21,12 @@ import {
 } from "lucide-react";
 import { AskAiButton, AskAiPanel } from "@/components/market/ask-ai-panel";
 import { SearchSuggest } from "@/components/market/search-suggest";
-import { budgetCeilingOf, type MarketIntent } from "@/lib/market-intent";
+import {
+  budgetCeilingOf,
+  formatRupees,
+  parseMarketIntent,
+  type MarketIntent,
+} from "@/lib/market-intent";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SkeletonGrid } from "@/components/ui/skeleton";
 import { BusinessCard, ProductCard, RfqCard } from "@/components/market/market-cards";
@@ -117,6 +122,47 @@ export function MarketplaceScreen() {
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }
+
+  /**
+   * A sentence that survived a trip through sign-in.
+   *
+   * The suggest dropdown offers "Sign in to post this" when nothing matches,
+   * and sends the typed sentence along as `post`. Coming back to an empty
+   * marketplace would lose precisely what the button promised to use — the
+   * same failure the footer was just fixed for, only spread across a round
+   * trip where it is harder to notice.
+   *
+   * Consumed once and stripped from the URL, so a refresh or a back-navigation
+   * does not reopen the sheet on a requirement the person may have already
+   * decided against.
+   */
+  const signedIn = useStore((s) => !!s.authUser?.id);
+  const postParam = searchParams.get("post");
+  const postConsumed = useRef(false);
+
+  useEffect(() => {
+    if (postConsumed.current || !postParam) return;
+    /* Wait for the session rather than dropping it — on a cold load after
+       sign-in the store fills in a moment later, and acting too early would
+       send them to the profile gate holding nothing. */
+    if (!signedIn) return;
+    postConsumed.current = true;
+
+    const parsed = parseMarketIntent(postParam);
+    openCreateSheet("requirement", {
+      prefill: {
+        title: postParam.trim(),
+        quantity: parsed.quantity,
+        budget: parsed.maxBudget ? formatRupees(parsed.maxBudget) : undefined,
+        city: parsed.city,
+      },
+    });
+
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("post");
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [postParam, signedIn, searchParams, pathname, router]);
 
   const [query, setQuery] = useState("");
   /* The assistant filters the list you are already looking at, so its result

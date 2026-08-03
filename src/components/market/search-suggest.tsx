@@ -333,10 +333,22 @@ export function SearchSuggest({
             <ArrowRight className="size-3" />
           </button>
         ) : (
-          /* Signed out, the sheet lands on "you need a business workspace",
-             which from here reads as the button being broken. */
+          /**
+           * Signed out, the sheet would land on "you need a business
+           * workspace", which from here reads as the button being broken — so
+           * this goes to sign-in instead.
+           *
+           * AND IT TAKES THE SENTENCE WITH IT. Sending them to /login and back
+           * to an empty marketplace loses exactly what the button promised to
+           * use, which is the same failure as the one this footer was just
+           * fixed for — only spread across a round trip, where it is harder to
+           * notice and more annoying to hit. The query rides in `post`, and the
+           * marketplace opens a pre-filled requirement when it sees it.
+           */
           <Link
-            href="/login?next=%2Fmarketplace%3Ftab%3Drfqs"
+            href={`/login?next=${encodeURIComponent(
+              `/marketplace?tab=rfqs&post=${encodeURIComponent(query.trim())}`,
+            )}`}
             onClick={onClose}
             className="ml-auto inline-flex items-center gap-1.5 text-[12px] font-bold text-market hover:underline"
           >

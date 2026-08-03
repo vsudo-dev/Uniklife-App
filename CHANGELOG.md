@@ -230,6 +230,19 @@ itself notes they wear both; tabs handle that without a mode to escape from.
   crowd the space this change was clearing, against the same principle that took
   seven controls to two. The inline prompt is already full-width.
 
+### Fixed — the query survives sign-in
+- The footer fix only held for readers already signed in. Signed out sent them
+  to /login and back to an **empty** marketplace, losing exactly what the button
+  promised to use — the same failure spread across a round trip.
+- The sentence now rides in `post` and the marketplace opens a pre-filled
+  requirement on arrival. Consumed once and stripped from the URL, so a refresh
+  or back-navigation does not reopen the sheet.
+- It waits for the session rather than dropping it: after sign-in the store
+  fills a moment later, and acting early would hit the profile gate with nothing.
+- `safeNext` already returns the whole decoded path, so a nested query survives
+  — checked rather than assumed, since encoding is the part most likely to be
+  quietly wrong.
+
 ### Fixed — the suggest footer discarded the query
 - "Turn this into a requirement" opened an **empty** Ask AI panel, throwing away
   the sentence just typed — a button that loses your work, under a label
