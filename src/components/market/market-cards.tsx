@@ -153,7 +153,7 @@ export function ProductCard({
           "absolute top-2 right-2 flex size-7 items-center justify-center rounded-lg transition sm:top-2.5 sm:right-2.5",
           "before:absolute before:-inset-2 before:content-['']",
           inCompare
-            ? "bg-market text-white shadow-sm"
+            ? "bg-ink text-bg shadow-sm"
             : "bg-black/55 text-white hover:bg-black/70",
         )}
       >
@@ -173,7 +173,7 @@ export function ProductCard({
         <Link
           href={href}
           className={cn(
-            "line-clamp-2 font-extrabold tracking-tight text-ink transition hover:text-market",
+            "line-clamp-2 font-extrabold tracking-tight text-ink transition hover:text-brand",
             list ? "text-[14.5px] sm:text-[15px]" : "text-[13px] leading-snug sm:text-[14px]",
           )}
         >
@@ -339,13 +339,17 @@ export function BusinessCard({ business }: { business: Business }) {
       onClick={openCard}
       className={cn(
         "card card-hover relative flex h-full cursor-pointer flex-col overflow-hidden",
-        business.isOwn && "border-brand/25 bg-brand/[0.02] ring-1 ring-brand/15",
       )}
     >
-      {/* Left brand rail on own listing so it reads as "yours" at a glance. */}
-      {business.isOwn ? (
-        <span className="absolute inset-y-0 left-0 w-1 bg-brand" aria-hidden />
-      ) : null}
+      {/**
+       * "This one is yours" is said in words, not in a coloured edge.
+       *
+       * The border, tint, ring and left rail said it four times over in the
+       * action colour, and a review read the result as a stray focus state —
+       * reasonably, since a blue edge on one card and not its neighbour is
+       * what a focus ring looks like. The "Your business" chip below carries
+       * the whole message and cannot be mistaken for a state.
+       */}
 
       <div className="flex flex-1 flex-col p-3.5 sm:p-4">
         <div className="flex items-start gap-3">
@@ -360,8 +364,10 @@ export function BusinessCard({ business }: { business: Business }) {
                 {(business.gst || business.verified) && <Verified className="shrink-0" />}
               </Link>
               {business.isOwn ? (
-                <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-white">
-                  <Star className="size-2.5 fill-current" /> You
+                /* Neutral, and it says what it means. A filled chip in the
+                   action colour looked like something to press. */
+                <span className="inline-flex shrink-0 items-center rounded-full bg-card-2 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-ink-2 ring-1 ring-line">
+                  Your business
                 </span>
               ) : null}
             </div>
@@ -394,7 +400,7 @@ export function BusinessCard({ business }: { business: Business }) {
                 </span>
               ) : null}
               {business.exporter ? (
-                <span className="rounded-lg bg-brand/10 px-2 py-1 text-[11px] font-bold text-brand">
+                <span className="rounded-lg bg-card-2 px-2 py-1 text-[11px] font-bold text-ink-2">
                   Exporter
                 </span>
               ) : null}
@@ -418,7 +424,7 @@ export function BusinessCard({ business }: { business: Business }) {
             </span>
           ) : null}
           {business.lat !== 0 && business.lng !== 0 ? (
-            <span className="inline-flex items-center gap-0.5 text-brand">
+            <span className="inline-flex items-center gap-0.5">
               <MapPin className="size-3 shrink-0" /> Mapped
             </span>
           ) : null}
@@ -454,7 +460,7 @@ export function BusinessCard({ business }: { business: Business }) {
                   className={btn(
                     "outline",
                     "sm",
-                    "min-h-9 flex-1 whitespace-nowrap !border-[#25D366]/40 !text-[#128C4A] hover:!bg-[#25D366]/10",
+                    "min-h-9 flex-1 whitespace-nowrap",
                   )}
                 >
                   <MessageCircle className="size-3.5" /> WhatsApp
@@ -525,6 +531,17 @@ export function RfqCard({ rfq }: { rfq: Rfq }) {
      requirement that shut in March. */
   const expired = isRfqExpired(rfq.closesAt);
   const quotable = canQuoteRfq(rfq);
+  /**
+   * A status ramp, and the one place amber survives outside the section mark.
+   *
+   * open → green (live), cancelled → red, awarded / in progress → amber,
+   * closed → neutral. The palette rule in globals.css says amber marks the
+   * Marketplace section and nothing else; this is a deliberate exception,
+   * because collapsing "under way" into neutral would make an awarded
+   * requirement indistinguishable from a dead one, and that is information the
+   * badge exists to carry. Do not copy the exception — a tinted badge here is
+   * not licence for a tinted button anywhere.
+   */
   const statusClass =
     quotable
       ? "bg-success/10 text-success"
@@ -539,14 +556,14 @@ export function RfqCard({ rfq }: { rfq: Rfq }) {
     <article
       className={cn(
         "card card-hover relative flex h-full flex-col overflow-hidden",
-        quotable && "ring-1 ring-market/10",
+        quotable && "ring-1 ring-success/10",
       )}
     >
       {/* Status rail — open demand reads live; closed reads neutral. */}
       <span
         className={cn(
           "absolute inset-y-0 left-0 w-1",
-          quotable ? "bg-market" : "bg-line-strong",
+          quotable ? "bg-success" : "bg-line-strong",
         )}
         aria-hidden
       />
@@ -584,7 +601,7 @@ export function RfqCard({ rfq }: { rfq: Rfq }) {
          */}
         <div className="mt-2 min-h-[2.5rem]">
           <h3 className="line-clamp-2 text-[14px] leading-snug font-extrabold tracking-tight">
-            <Link href={href} className="text-ink transition hover:text-market hover:underline">
+            <Link href={href} className="text-ink transition hover:text-brand hover:underline">
               {rfq.title}
             </Link>
           </h3>

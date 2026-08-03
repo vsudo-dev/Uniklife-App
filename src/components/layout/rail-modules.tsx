@@ -651,11 +651,17 @@ export function SuppliersModule() {
                 href={`/product/${p.slug || p.id}`}
                 className="group flex items-center gap-2.5 rounded-xl px-1.5 py-1.5 transition hover:bg-card-2/70"
               >
+                {/**
+                 * Neutral, because these tiles are decoration.
+                 *
+                 * They were per-product gradients — one green, one teal, one
+                 * purple — which put the verification colour on a plain
+                 * product thumbnail. Green has to mean "checked" the instant
+                 * it is seen, and it cannot if it also means "this row has an
+                 * icon". The product name and price carry the row.
+                 */}
                 <span
-                  className={cn(
-                    "flex size-9 shrink-0 items-center justify-center rounded-[11px] bg-gradient-to-br text-white",
-                    p.grad,
-                  )}
+                  className="flex size-9 shrink-0 items-center justify-center rounded-[11px] bg-card-2 text-ink-3 ring-1 ring-line"
                   aria-hidden
                 >
                   <Store className="size-4" strokeWidth={2} />

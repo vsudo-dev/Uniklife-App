@@ -30,13 +30,32 @@ type Size = "sm" | "md" | "lg" | "icon";
  * with it: dimming on hover is what made these feel like they were receding,
  * where every premium control in this product brightens instead.
  */
+/**
+ * ── ONE ACTION COLOUR ─────────────────────────────────────────────────────
+ * `market`, `events`, `learn`, `ai` and `community` all used to fill with
+ * their section's accent, which meant the button colour told you which part of
+ * the product you were in rather than what the button was. A review found the
+ * result on one screen: Create in indigo, List a product in amber, Call and
+ * Connect in blue, Grow my business in purple — four primary buttons in four
+ * colours, so nothing read as THE thing to press.
+ *
+ * Section accents still exist and still mean something; they mark the section
+ * (its icon, its active tab, its status rails). They are no longer button
+ * fills. Every solid button is `--brand`, and the variant name now says which
+ * surface it is on rather than what colour it comes out.
+ *
+ * `danger` keeps its own fill — destructive is not the same action as
+ * primary, and that is a distinction worth a colour.
+ */
+const ACTION = "bg-brand [--btn-tint:var(--brand)]";
+
 const SOLID: Partial<Record<Variant, string>> = {
-  primary: "bg-brand [--btn-tint:var(--brand)]",
-  market: "bg-market [--btn-tint:var(--color-market)]",
-  events: "bg-events [--btn-tint:var(--events)]",
-  learn: "bg-learn [--btn-tint:var(--color-learn)]",
-  ai: "bg-ai [--btn-tint:var(--color-ai)]",
-  community: "bg-community [--btn-tint:var(--color-community)]",
+  primary: ACTION,
+  market: ACTION,
+  events: ACTION,
+  learn: ACTION,
+  ai: ACTION,
+  community: ACTION,
   danger: "bg-danger [--btn-tint:var(--color-danger)]",
 };
 

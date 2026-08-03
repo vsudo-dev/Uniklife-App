@@ -292,7 +292,7 @@ export function Sidebar() {
                 title={t("Create")}
                 className={cn(
                   "flex size-10 items-center justify-center rounded-[12px]",
-                  "bg-gradient-to-br from-brand via-brand to-ai text-white",
+                  "ub-action-grad text-white",
                   "shadow-glow transition hover:brightness-110 active:scale-[0.97]",
                 )}
               >
@@ -305,7 +305,7 @@ export function Sidebar() {
               onClick={openCreateMenu}
               className={cn(
                 "flex h-9 w-full items-center justify-center gap-1.5 rounded-[12px]",
-                "bg-gradient-to-r from-brand via-brand to-ai",
+                "ub-action-grad",
                 "text-[13.5px] font-semibold text-white tracking-[-0.01em]",
                 "shadow-glow transition hover:brightness-110 active:scale-[0.985]",
               )}

@@ -103,14 +103,58 @@
   --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", "Cascadia Code",
     Menlo, Consolas, monospace;
 
-  /* Elevation â€” hairline + soft depth (product UI, not material paper). */
+  /**
+   * Elevation — exactly two levels, and nothing in between.
+   *
+   * A UI review found the page running two shadow systems at once: cards on a
+   * light, tight shadow and the floating pill and chat bubble on a heavier,
+   * brand-tinted one. Two scales read as two products, and a coloured shadow
+   * reads as a glow — a state — on something that is merely floating.
+   *
+   *   1 · Card     resting surfaces: cards, rail panels, the toolbar
+   *   2 · Floating things that sit above the page: the AI pill, the dock,
+   *                dropdowns, dialogs
+   *
+   * Neither is tinted. Colour on this page means something (see the palette
+   * note below) and spending it on depth takes it away from meaning.
+   */
   --shadow-soft: 0 0 0 1px color-mix(in srgb, var(--ink) 4%, transparent),
     0 1px 2px rgb(0 0 0 / 0.04);
   --shadow-lift: 0 0 0 1px color-mix(in srgb, var(--ink) 6%, transparent),
     0 8px 24px -8px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.04);
+  /**
+   * Kept for focus and drag affordances, where a brand-tinted ring IS the
+   * message. Never for resting elevation — that is what the two above are for.
+   */
   --shadow-glow: 0 0 0 1px color-mix(in srgb, var(--brand) 28%, transparent),
     0 6px 20px -6px color-mix(in srgb, var(--brand) 40%, transparent);
 }
+
+/**
+ * ── WHAT EACH COLOUR IS FOR ───────────────────────────────────────────────
+ *
+ * A review of the marketplace found five accents competing at the same visual
+ * weight — indigo, amber, blue, green and the avatar gradients — with no one
+ * of them owning a job. The reader could not tell "press this" from "this is a
+ * status" from "this is decoration", which is the actual complaint behind
+ * "the colours feel off". None of the values changed; what changed is that
+ * each one now does one thing.
+ *
+ *   --brand      THE action colour. Every primary button, everywhere: Create,
+ *                List a product, Send quote, Call, Connect, Grow my business.
+ *                If it is the important thing to press, it is this.
+ *   --success    Verification and live status. GST verified, the Live dot, an
+ *                open requirement's rail. Never decoration — the moment it
+ *                appears on a product tile it stops meaning "checked".
+ *   --color-market  The Marketplace section mark, and only that: the section
+ *                icon and the active tab. Not buttons, not filter chips.
+ *   --color-ai   The assistant, as a glyph and a progress bar. Not a filled
+ *                button — a purple CTA beside a brand CTA is two primaries.
+ *   line/ink     Everything else. Filter chips are neutral by default and
+ *                neutral when active; `axis · value` already says which is on.
+ *
+ * Avatar gradients are exempt. Varied colour there is identity, not action.
+ */
 
 /* ---------------------------------------------------------------------------
    Motion â€” communicates, never decorates.
@@ -987,20 +1031,45 @@ html.ub-standalone .ub-bottom-nav {
    Hero wash is pure CSS gradients (no filter: blur). Sticky toolbar stays
    fully opaque — backdrop-filter on sticky chrome blurs the page body under
    it on Chromium/WebKit and reads as soft text/images across the hub. */
+/**
+ * Flat tint, not a wash.
+ *
+ * Two overlapping radial gradients faded out inside the card's own radius, so
+ * the amber appeared to bleed past the corner — a review read it as a stray
+ * box-shadow rather than a background, which is exactly what a soft edge that
+ * does not follow the border does. One flat colour-mix, and the 1px border on
+ * the header element does the containing.
+ */
 .ub-market-hero-glow {
-  background:
-    radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--color-market) 14%, transparent), transparent 55%),
-    radial-gradient(90% 70% at 100% 10%, color-mix(in srgb, var(--color-market) 7%, transparent), transparent 50%),
-    linear-gradient(180deg, color-mix(in srgb, var(--card) 96%, var(--bg)), var(--card));
-  /* Isolate paint so the wash cannot composite soft with title type. */
+  background: color-mix(in srgb, var(--color-market) 5%, var(--card));
+  /* Isolate paint so the tint cannot composite soft with title type. */
   transform: translateZ(0);
 }
 [data-theme="dark"] .ub-market-hero-glow {
-  background:
-    radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--color-market) 16%, transparent), transparent 55%),
-    radial-gradient(90% 70% at 100% 10%, color-mix(in srgb, var(--color-market) 9%, transparent), transparent 50%),
-    linear-gradient(180deg, color-mix(in srgb, var(--card) 92%, #000), var(--card));
+  background: color-mix(in srgb, var(--color-market) 8%, var(--card));
 }
+/**
+ * The one gradient a primary action is allowed to wear.
+ *
+ * Create used `from-brand via-brand to-ai`; the floating "Grow my business"
+ * pill used `from-ai to-brand` — the same two colours, reversed, so one read
+ * blue and the other read purple and a review counted them as two different
+ * primaries. Defined once here and referenced, so they cannot drift apart
+ * again the next time either is touched.
+ *
+ * Reserved for the small number of standing, always-present actions (Create,
+ * Grow my business). Ordinary buttons take the flat `--brand` fill from
+ * `btn()`; a gradient on every button is no emphasis at all.
+ */
+.ub-action-grad {
+  background-image: linear-gradient(
+    100deg,
+    var(--brand) 0%,
+    var(--brand) 55%,
+    var(--color-ai) 100%
+  );
+}
+
 .ub-marketplace {
   /* Avoid accidental inheritance of glass filters from parent chrome. */
   -webkit-font-smoothing: antialiased;

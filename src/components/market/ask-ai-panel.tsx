@@ -501,7 +501,7 @@ export function AskAiPanel({
                   key={ex}
                   type="button"
                   onClick={() => run(ex)}
-                  className="block w-full rounded-xl border border-line bg-bg px-3 py-2 text-left text-[12.5px] text-ink-2 transition hover:border-ai/30 hover:bg-card-2 hover:text-ink"
+                  className="block w-full rounded-xl border border-line bg-bg px-3 py-2 text-left text-[12.5px] text-ink-2 transition hover:border-line-strong hover:bg-card-2 hover:text-ink"
                 >
                   {ex}
                 </button>
@@ -576,7 +576,7 @@ export function AskAiPanel({
                           onShowAll();
                           onClose();
                         }}
-                        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-line px-3 py-2 text-[12.5px] font-bold text-ink-2 transition hover:border-ai/30 hover:bg-card-2 hover:text-ink"
+                        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-line px-3 py-2 text-[12.5px] font-bold text-ink-2 transition hover:border-line-strong hover:bg-card-2 hover:text-ink"
                       >
                         Show all {matchCount} on the page
                         <ArrowRight className="size-3.5" />
@@ -618,7 +618,7 @@ export function AskAiPanel({
                         onShowAll?.();
                         onClose();
                       }}
-                      className={btn("ai", "sm", "w-full")}
+                      className={btn("primary", "sm", "w-full")}
                     >
                       <Sparkles className="size-3.5" />
                       Filter the page to my trade
@@ -771,7 +771,7 @@ function MatchRow({ match, onClose }: { match: AiMatch; onClose: () => void }) {
     <Link
       href={match.href}
       onClick={onClose}
-      className="flex items-start gap-2.5 rounded-xl border border-line bg-bg px-3 py-2.5 transition hover:border-ai/30 hover:bg-card-2"
+      className="flex items-start gap-2.5 rounded-xl border border-line bg-bg px-3 py-2.5 transition hover:border-line-strong hover:bg-card-2"
     >
       <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-card text-ink-3">
         <Icon className="size-3.5" />
@@ -785,14 +785,14 @@ function MatchRow({ match, onClose }: { match: AiMatch; onClose: () => void }) {
             <BadgeCheck className="size-3.5 shrink-0 text-success" />
           ) : null}
           {match.figure ? (
-            <span className="shrink-0 text-[12.5px] font-extrabold tabular-nums text-market">
+            <span className="shrink-0 text-[12.5px] font-extrabold tabular-nums text-ink">
               {match.figure}
             </span>
           ) : null}
         </span>
         <span className="mt-0.5 block truncate text-[11.5px] text-ink-3">{match.meta}</span>
         {match.why ? (
-          <span className="mt-0.5 block truncate text-[11px] font-medium text-ai">
+          <span className="mt-0.5 block truncate text-[11px] font-medium text-ink-3">
             {match.why}
           </span>
         ) : null}

@@ -7,6 +7,69 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-08-03 — One colour per job, and two shadows
+
+A UI review found the marketplace running five accents at the same visual
+weight — indigo, amber, blue, green and the avatar gradients — with none of
+them owning a job, so a reader could not tell "press this" from "this is a
+status" from "this is decoration". **No colour values changed.** What changed
+is that each one now does one thing, and the rule is written down at the top of
+`globals.css` so the next screen inherits it.
+
+### Changed
+- **Brand is the action colour, everywhere.** `btn()`'s `market`, `events`,
+  `learn`, `ai` and `community` variants filled with their section's accent, so
+  the button colour told you which part of the product you were in rather than
+  what the button was. On one screen that produced four primary buttons in four
+  colours: Create indigo, List a product amber, Call and Connect blue, Grow my
+  business purple. All solid buttons are `--brand` now; `danger` keeps its own
+  fill, because destructive is a genuinely different action.
+- **One gradient for standing actions.** Create used `from-brand … to-ai` and
+  the floating "Grow my business" pill used `from-ai to-brand` — the same two
+  colours reversed, which is why they read as two different primaries. Both,
+  plus the dock pill, now point at a single `.ub-action-grad`.
+- **Amber marks the Marketplace section and nothing else**: the section icon
+  and the active tab. Off the header CTA, the filter chips, the RFQ status
+  rail, the compare toggle and the link hovers. One deliberate exception is
+  documented in the code — awarded / in-progress in the requirement status
+  ramp, where collapsing it to neutral would make an awarded requirement
+  indistinguishable from a dead one.
+- **Green means verified or live, only.** Pulled off the decorative product
+  tiles in "Fresh in the market" (now neutral), off the "Exporter" badge, and
+  off the WhatsApp button's tinted border. It marks GST verification, the Live
+  dot, and an open requirement's rail.
+- **AI purple stays a glyph and a progress bar** — the search sparkle, the
+  dialog's icon, its progress fill — and is no longer a filled button. "Filter
+  the page to my trade" was the one purple CTA in the product and sat inches
+  from brand ones.
+- **Filter chips are neutral on and neutral off.** `Place · Hyderabad` against
+  `Place · Anywhere` already says which is on, in words; a solid amber chip
+  gave that the same weight as the page's real call to action.
+- **"This is your business" is said in words.** The own-listing card carried a
+  brand border, tint, ring and left rail — which a review read as a stray focus
+  state, reasonably, since a coloured edge on one card and not its neighbour is
+  what focus looks like. Replaced with a neutral "Your business" chip.
+
+### Fixed
+- **The marketplace header's amber bled past its own corner.** Two radial
+  gradients faded out inside the card radius, so the tint did not follow the
+  border and read as a stray box-shadow. Now one flat `color-mix` with the
+  existing 1px border containing it.
+- **Two shadow systems collapsed into two levels.** Cards sat on a light, tight
+  shadow while the floating pill used a heavier brand-tinted one. `--shadow-soft`
+  (resting) and `--shadow-lift` (floating) are now the only two, neither
+  tinted; `--shadow-glow` is documented as focus/emphasis only.
+
+### Key files
+- `src/app/globals.css` (palette + elevation rules, `.ub-action-grad`)
+- `src/components/ui/button.tsx`
+- `src/components/market/marketplace-screen.tsx`, `market-cards.tsx`,
+  `ask-ai-panel.tsx`
+- `src/components/layout/floating-ai.tsx`, `floating-dock.tsx`, `sidebar.tsx`,
+  `rail-modules.tsx`
+
+---
+
 ## 2026-08-03 — Ask AI answers, legible filters, and a marketplace that gets out of the way
 
 ### Fixed

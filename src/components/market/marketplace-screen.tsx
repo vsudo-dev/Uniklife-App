@@ -662,15 +662,17 @@ export function MarketplaceScreen() {
               }
               className={cn(
                 "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-bold transition",
+                /* Neutral on and neutral off. A solid amber chip carried the
+                   same weight as the page's real call to action, and colour is
+                   not what tells you this one is on — `Place · Hyderabad`
+                   against `Place · Anywhere` already does, in words. */
                 cityFilterOn
-                  ? "ub-solid border-transparent bg-market text-white [--btn-tint:var(--color-market)]"
+                  ? "border-line-strong bg-card-2 text-ink"
                   : "border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
               )}
             >
               <MapPin className="size-3.5" />
-              <span className={cn("font-semibold", cityFilterOn ? "text-white/70" : "text-ink-3")}>
-                Place ·
-              </span>
+              <span className="font-semibold text-ink-3">Place ·</span>
               {cityFilterOn ? myCity : "Anywhere"}
             </button>
           ) : null}
@@ -683,19 +685,12 @@ export function MarketplaceScreen() {
               className={cn(
                 "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-bold transition",
                 activeFilter !== "All"
-                  ? "border-market/40 bg-market/10 text-market"
+                  ? "border-line-strong bg-card-2 text-ink"
                   : "border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
               )}
             >
               <SlidersHorizontal className="size-3.5" />
-              <span
-                className={cn(
-                  "font-semibold",
-                  activeFilter !== "All" ? "text-market/70" : "text-ink-3",
-                )}
-              >
-                Show ·
-              </span>
+              <span className="font-semibold text-ink-3">Show ·</span>
               {activeFilterLabel}
               <ChevronDown
                 className={cn("size-3.5 transition", filtersOpen && "rotate-180")}
@@ -737,20 +732,20 @@ export function MarketplaceScreen() {
                           }}
                           className={cn(
                             "flex w-full items-start gap-2 rounded-xl px-3 py-2.5 text-left transition",
-                            active ? "bg-market/10" : "hover:bg-card-2",
+                            active ? "bg-card-2" : "hover:bg-card-2/60",
                           )}
                         >
                           <Check
                             className={cn(
                               "mt-0.5 size-4 shrink-0",
-                              active ? "text-market" : "opacity-0",
+                              active ? "text-ink" : "opacity-0",
                             )}
                           />
                           <span className="min-w-0">
                             <span
                               className={cn(
                                 "block text-[13.5px] font-bold",
-                                active ? "text-market" : "text-ink",
+                                active ? "text-ink" : "text-ink-2",
                               )}
                             >
                               {f.label}
@@ -773,7 +768,7 @@ export function MarketplaceScreen() {
             <button
               type="button"
               onClick={() => setIntent(null)}
-              className="inline-flex h-8 items-center gap-1 rounded-full border border-ai/30 bg-ai/[0.06] px-3 text-[12.5px] font-semibold text-ai transition hover:bg-ai/12"
+              className="inline-flex h-8 items-center gap-1 rounded-full border border-line-strong bg-card-2 px-3 text-[12.5px] font-bold text-ink transition hover:bg-line/60"
             >
               <X className="size-3" /> Clear AI filter
             </button>
@@ -802,7 +797,7 @@ export function MarketplaceScreen() {
                   · nothing in {myCity} yet, showing everywhere
                 </span>
               ) : cityFilterOn ? (
-                <span className="text-[11px] font-extrabold text-market">· in {myCity}</span>
+                <span className="text-[11px] font-bold text-ink-2">· in {myCity}</span>
               ) : null
             ) : null}
             {!loading && live ? (

@@ -76,9 +76,10 @@ export function FloatingDock() {
             aria-label="Grow my business with Unik AI"
             className={cn(
               "flex h-11 items-center gap-2 rounded-[14px] px-3.5",
-              "bg-gradient-to-r from-ai to-brand text-white",
+              /* Same gradient as Create — see .ub-action-grad. */
+              "ub-action-grad text-white",
               "transition hover:brightness-110 active:scale-[0.97]",
-              "focus-visible:ring-2 focus-visible:ring-ai/45 focus-visible:outline-none",
+              "focus-visible:ring-2 focus-visible:ring-brand/45 focus-visible:outline-none",
             )}
           >
             <Sparkles className="size-4 shrink-0" strokeWidth={2.25} />
