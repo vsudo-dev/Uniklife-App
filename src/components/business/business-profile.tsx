@@ -55,6 +55,7 @@ import {
   type BusinessOwnerPublic,
 } from "@/lib/businesses";
 import { isOpenNow, openStatusChip } from "@/lib/business-hours";
+import { whatsappHref, whatsappIntro } from "@/lib/contact-links";
 import type { Business, Product } from "@/lib/mock";
 import { profilePath } from "@/lib/profiles";
 import {
@@ -133,6 +134,10 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
   const storeProducts = useStore((s) => s.products);
   const authUser = useStore((s) => s.authUser);
   const [business, setBusiness] = useState(initial);
+  const waHref = whatsappHref(
+    business.phone,
+    whatsappIntro(business.name, business.category || undefined),
+  );
   /**
    * Real follow state.
    *
@@ -403,11 +408,17 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
                 <Phone className="size-3.5" /> Call
               </a>
             ) : null}
-            {business.phone ? (
+            {/* Was `wa.me/91${digits.slice(-10)}`, which is right for a bare
+                Indian mobile and wrong for everything else: a number already
+                stored as +91… became 91 + its own last ten digits, and a
+                non-Indian number was silently relabelled Indian. The shared
+                helper resolves the prefixes properly and returns null when the
+                number cannot be trusted — no button beats a broken one. */}
+            {waHref ? (
               <a
-                href={`https://wa.me/91${business.phone.replace(/\D/g, "").slice(-10)}`}
+                href={waHref}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className={btn("soft", "sm")}
               >
                 <MessageCircle className="size-3.5" /> WhatsApp

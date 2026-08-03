@@ -2,7 +2,838 @@
 
 All notable product and engineering changes for Unikbiz.
 
-Format: newest first. Dates use the project session day.
+Format: **newest first**. Dates use the project session day. Every session adds
+its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
+
+---
+
+## 2026-08-03 — Requirements you can open; the full build report
+
+### Added
+- **`/rfq/[id]` on web and `rfq/[id]` on mobile.** A requirement could not be
+  opened on either platform: `RfqCard` offered one button ("Send quote") and the
+  title was not a link, because there was nothing to link to. A supplier was
+  being asked to price work they could not read, from a buyer they could not
+  identify, posted on a date they could not see. The detail page now carries the
+  full description, quantity, budget, delivery city, category, closing date with
+  days remaining, quote count, real status, and who posted it (avatar, name,
+  company, linked profile).
+- **`Unikbiz-Platform-Build-Report.pdf`** — a 52-page record of the whole
+  platform: product, architecture, database, edge functions, both clients, every
+  feature module, monetization, admin, security, the migration index, and a
+  day-by-day build log.
+- **`CLAUDE.md`** — two standing working agreements, loaded every session:
+  1. **Every change is recorded in this file** before the work is reported done,
+     newest entry at the top, without being asked.
+  2. **Markdown is the record; PDFs are built only when explicitly asked.**
+     Corrections to something already delivered as a PDF go here, in the
+     changelog — the PDF is left alone until a fresh one is requested. Same for
+     docx / pptx / xlsx.
+- **`CHANGELOG.md` backfilled** for 2026-07-17 → 2026-08-03 from git history. The
+  file had stopped at 2026-07-16 while 244 commits landed, so the written history
+  no longer matched the repository. Each day's migrations were mapped by
+  `git log --diff-filter=A -- supabase/migrations` rather than inferred from
+  their numbering, since commit order and file numbering do not always agree
+  (0104 is numbered before 0105–0107 but was committed a day later).
+
+### Corrected
+- **The migration count is 129, not 128.** There are **130 migration files**
+  numbered 0001–0129, with two sharing the number `0113`
+  (`0113_ai_member_context.sql` and
+  `0113_business_quota_reads_real_entitlement.sql`). The build report's first
+  pass said 128 and its index stopped at 0128, having missed `0129`, which was
+  added by today's commit.
+
+### Fixed
+- **The data was already there and was being dropped.** Web carried two `Rfq`
+  types — the real DB shape in `src/lib/rfq.ts` (with `buyerId`, `description`,
+  `status`, `createdAt`) and an impoverished UI shape in `src/lib/mock.ts` with
+  none of them. `mapRfqs()` discarded those four fields on the way from row to
+  screen, which is also why the card hard-coded an "Open" badge on every
+  requirement including cancelled ones. Mobile had already solved half of it:
+  `mobile/lib/rfq.ts` carried `buyer` and `postedAt` and a `postedLabel` helper,
+  all unused because there was no screen to show them on.
+- Both platforms now share **one row mapper and one select shape**
+  (`src/lib/marketplace-rfq.ts`), so they cannot drift apart again. The buyer
+  join falls back to plain attribution when the named relationship is missing —
+  a join quirk should not turn a readable requirement into a 404.
+
+### Database
+- `supabase/migrations/0129_rfq_close_enforcement.sql` — **expired requirements
+  must stop accepting quotations.** `send_quote` checked `status <> 'open'` and
+  nothing else, and nothing moves a row out of `open` when its closing date
+  passes (no job, no trigger, no cron) — so an RFQ that closed in March was still
+  `open` in August and still taking quotes. That breaks the promise in both
+  directions: the buyer keeps receiving quotations they have stopped reading, and
+  the supplier prices work that was awarded months ago and is never told why
+  nobody replied. Enforced in the RPC rather than in the apps, because it is a
+  `SECURITY DEFINER` function callable by anyone with a session — client-side
+  gating is a courtesy to the person using the UI, not a rule, and with two
+  clients plus a public API, "every caller remembers to check" is an assumption
+  that fails.
+
+### Key files
+- `src/lib/marketplace-rfq.ts` (new), `src/lib/rfq.ts`, `src/lib/mock.ts`
+- `src/app/(app)/rfq/[id]/page.tsx` (new), `src/components/market/rfq-detail.tsx` (new)
+- `src/components/market/market-cards.tsx`, `marketplace-screen.tsx`
+- `mobile/app/rfq/[id].tsx` (new), `mobile/lib/rfq.ts`, `mobile/lib/marketplace.ts`,
+  `mobile/lib/navigation.ts`, `mobile/app/+native-intent.ts`
+
+---
+
+## 2026-08-02 — The site gets a homepage; data retention
+
+### Added
+- **A real public homepage.** `/` had been `redirect("/login")` — and robots.txt
+  disallows `/login`, so the sitemap submitted the most important URL on the
+  domain and Googlebot followed it into a blocked page. Google was left with
+  nothing describing what Unikbiz is; only `/faq` and `/terms` had been indexed,
+  because they were the only reachable pages with prose. The new page is
+  server-rendered marketing content with `HomeGate` moving members to the feed as
+  soon as a session is confirmed, so login-first behaviour is preserved for
+  everyone who has an account.
+- Built up across the day: the **quotation desk** section, a **cinematic
+  redesign**, the **district marquee**, **store badges**, and a **"Why we built
+  Unikbiz"** section (written, then moved to where it was asked to go).
+- **Structured data and metadata** telling Google what Unikbiz is.
+
+### Changed
+- **Marketing images**: the pipeline made reproducible and cache-safe
+  (`scripts/publish-marketing-images.mjs`), which also stopped the page shipping
+  ~8 MB of photographs.
+
+### Fixed
+- **The reveal animation was hiding the page from crawlers.** The 3D scroll is
+  now CSS layered on top of content that is already in the HTML, never a
+  condition of it appearing.
+- The hero's dark band on wide displays; the mobile section heading breaking one
+  word per line; colour stacking on the landing sections.
+
+### Database
+- `0126_retention.sql` · `0127_retention_schedule.sql` · `0128_retention_tiers.sql`
+  — **one registry, one sweeper, one schedule.** Entity data grows with member
+  count and is permanent; event and audit data grows with *time* and is
+  disposable. Measured at ~143 rows/day against 29 members. 0126 installed
+  machinery that deleted nothing, so it could be applied and inspected with no
+  consequence; 0127 put it on a nightly timer and adopted the orphans; 0128 split
+  the tiers — **15 days for noise** (view events, request logs, delivery logs),
+  **90 days for evidence** (audit logs, subscription audit, payment records),
+  because "no use" is not a property of the word *log*, it depends on what the row
+  is evidence of.
+
+### Key files
+- `src/app/page.tsx`, `src/components/marketing/*` (cinematic-sections,
+  landing-sections, product-frames, quote-desk, why-unikbiz, district-marquee,
+  store-badges, reveal, home-gate, photo-manifest)
+- `src/lib/seo.ts`, `scripts/publish-marketing-images.mjs`
+
+---
+
+## 2026-08-01 — Free access for everyone; feed ranking; workspace editing
+### Release 1.1.83 (85) · 1.1.84 (86)
+
+### Added
+- **Platform-wide free access campaign** — "everyone gets Max until the 14th" as
+  *one row*, not a complimentary membership per member. Migration 0124 folds
+  `system_settings.free_access` into `effective_entitlement`,
+  `resolve_user_access`, `my_plan` and `entitled_plan_key`, so limits, badges and
+  quotas all move together. Nothing in the client grants anything — it only edits
+  the row and explains what is running and until when.
+- **Edit and delete your own requirements and quotations** from the workspace.
+  A buyer could not correct a wrong quantity or withdraw a requirement already
+  sourced elsewhere; a supplier could not fix a wrong price or pull a quotation
+  back.
+
+### Changed
+- **Feed ranking now ranks the whole pool**, so the same posts stop coming back.
+  Nothing is filtered — posts are tiered, with the last 7 days forming the
+  primary pool and older ones appended behind, and seen-state decaying what has
+  already been shown.
+- **Profiles**: a section bar that pins as you scroll, with the identity
+  shrinking into it.
+- Community members and the people rail fitted to one line each, with names
+  intact rather than truncated.
+
+### Database
+- `0123_rfq_manage.sql` — `rfqs.deleted_at` has existed since the original schema
+  and nothing ever set it, so a requirement posted by mistake stayed on the
+  marketplace permanently.
+- `0124_platform_free_access.sql`
+- `0125_quote_manage.sql` — the other half of 0123, for suppliers.
+
+### Key files
+- `src/lib/free-access.ts`, `mobile/lib/free-access.ts`,
+  `src/components/admin/free-access-switch.tsx`,
+  `src/components/billing/free-access-banner.tsx`
+- `src/lib/feed-rank.ts`, `src/lib/feed-seen.ts`
+- `src/components/profile/sticky-profile-nav.tsx`
+
+---
+
+## 2026-07-31 — Venu Kalyan: an agent you can actually talk to
+### Release 1.1.82 (84)
+
+### Added
+- **Named AI personas.** The four "agents" on the Unik AI screen were prompt
+  shortcuts — tapping one sent a sentence as the member's own message. That works
+  for "plan my week"; it cannot produce a character. A persona has to own the
+  **system** prompt — the voice, the language rule, the guardrails — for every
+  turn of the conversation.
+- The agent is remembered **per conversation**, so reopening a thread a day later
+  still answers in the same voice.
+
+### Fixed
+- The agent introduced himself twice: the screen seeds the conversation from
+  `ai_personas.greeting` the instant you tap the card, and the prompt's
+  "first reply" rule was telling the model to open with the same greeting.
+
+### Database
+- `0117_ai_platform_search.sql` — what Unik AI can see *of the platform*, not just
+  of you. Asked "who makes packaging in Hyderabad", it previously had no rows to
+  answer from and could only speak in generalities, or invent.
+- `0118_ai_search_synonyms.sql` — asked for "software / IT businesses", literal
+  matching found nothing while the businesses sat there categorised
+  "Technology / IT & SaaS". Nobody writes their category the way the platform
+  stores it.
+- `0119_post_requires_business_profile.sql` — a complete business profile is the
+  price of posting. A post from an account with no category, city or description
+  gives a reader nothing to act on.
+- `0120_ai_personas.sql` · `0121_ai_thread_agent.sql` · `0122_venu_greeting_dedupe.sql`
+
+### Key files
+- `src/components/ai/ai-screen.tsx`, `src/lib/agent-chat.ts`, `src/lib/ai-history.ts`
+- `mobile/app/ai/index.tsx`, `mobile/lib/agent-chat.ts`
+- `supabase/functions/ai-gateway/index.ts`
+
+---
+
+## 2026-07-30 — Links that work; the journey rail drawn properly
+
+### Added
+- **Links in posts are clickable, and playable where we can play them** — YouTube,
+  Instagram and Vimeo embeds render inline, with the CSP `frame-src` extended to
+  match.
+- **Link cards with real cover art**, replacing a card that printed the URL twice.
+- **The Uniklife journey rail** drawn as nodes and connectors with Reicon icons,
+  the palette ascending cool-to-warm (slate → blue → teal → amber → violet) so
+  "further along" reads as "hotter" before anyone reads a label.
+
+### Changed
+- The link rule refined: **strip a link only when it stands alone**, and card the
+  one worth carding. A link with a sentence around it is left in the text.
+- **Marketplace: one call to action per tab**, instead of a button that changed
+  shape depending on which tab you were on.
+
+### Database
+- `0112_auth_otp_account_guard.sql` — stops "Forgot password" being a back door
+  into the product. The `auth-otp` function used to create an account for any
+  address that could receive a code, so someone who had never registered could
+  land inside the app on a freshly minted account, skipping signup, onboarding
+  and terms.
+- `0113_ai_member_context.sql` — the facts Unik AI is allowed to know about the
+  member asking. Until now it was a bare LLM with no idea who was asking or what
+  they sell, so every answer was plausible-sounding generic advice.
+- `0113_business_quota_reads_real_entitlement.sql` — a Max member was being given
+  the Free plan's business allowance, because `user_business_quota()` resolved the
+  plan itself instead of asking the same source everything else asks.
+- `0114_community_state.sql` — every district community gets its state as a
+  column. Inference from the name is fine as a fallback and wrong as a
+  foundation: Hanumakonda, Krishna and Jagitial all failed to match the old
+  city-keyed list.
+- `0115_community_peers.sql` — "you're both in 3 communities", computed from
+  shared membership and ranked by overlap.
+- `0116_ai_history_retention.sql` — Unik AI keeps 30 days of conversation, then
+  forgets it. Chat history is where people paste their margins, their buyer names
+  and their problems; keeping it forever because deleting is work is not a
+  decision anyone made.
+
+### Key files
+- `src/lib/link-embed.ts`, `src/components/feed/link-embed.tsx`,
+  `src/components/ui/linkified-text.tsx`, `next.config.ts` (frame-src)
+- `mobile/components/link-embed.tsx`, `mobile/lib/link-embed.ts`
+- `src/components/profile/journey-rail.tsx`, `mobile/components/journey-rail.tsx`,
+  `src/lib/uniklife.ts`, `mobile/lib/uniklife.ts`
+
+---
+
+## 2026-07-29 — Plan limits that actually hold
+### Release 1.1.77 (79)
+
+### Added
+- **The Uniklife journey on every profile** — BOSS → UBM → MSGB → SIP → VKM as a
+  stage on `profiles`. Which programme a member has reached is part of who they
+  are on this platform, and it is the first thing members look for on someone
+  else's page.
+- **A public API that answers real questions** — `/v1/users` gained filters
+  (q, city, plan, status, verified, since), `/v1/plans`, `/v1/platform` and
+  `/v1/stats`, with member email and mobile masked unless the key carries the
+  `users:pii` scope.
+
+### Changed
+- **APK release no longer needs a Management API token** — `publish-apk.mjs`
+  reads its credentials from the environment.
+
+### Database
+- `0108_entitlement_enforcement.sql` — **make the plan matrix actually bite.**
+  0052 built the whole entitlement model and seeded it with a real policy, and
+  none of it had ever been enforced: nothing wrote `subscription_usage`, so
+  `used` and `remaining` came back null for every user. Triggers on every
+  creatable row now call `consume_entitlement`, in `off` / `warn` / `hard` mode.
+- `0109_entitlement_coverage.sql` — every creatable thing gets a flag. 0108 gated
+  the six headline actions; this closes the gaps, splitting post types so
+  "Free can post updates but not polls" is expressible.
+- `0110_login_throttle.sql` — five wrong passwords locks sign-in, with escalating
+  locks (5 → 10 → 20, capped at 30 minutes). The counter lives in Postgres, not
+  in the browser: a lockout kept in `localStorage` is bypassed by clearing site
+  data or opening a private window — it stops an honest user who mistyped and
+  nobody else.
+- `0111_uniklife_journey.sql` · `0104_peer_contact_phone.sql` — the chat panel's
+  one-tap Call and WhatsApp, but only for numbers the other person publishes.
+  `profiles` is `select using (true)`, so building the button straight off that
+  column would quietly turn every member's number into a one-tap action for
+  strangers.
+
+### Key files
+- `src/lib/entitlements.ts`, `src/lib/plan-features.ts`,
+  `src/components/admin/plan-features-admin.tsx`, `src/components/ui/upgrade-gate.tsx`
+- `supabase/functions/api-gateway/index.ts`, `scripts/publish-apk.mjs`
+
+---
+
+## 2026-07-28 — The largest day: design system, auth, billing, import, composer, region
+### Releases 1.1.53 (55) → 1.1.76 (78)
+
+### Added
+- **Google sign-in on both clients**, with the real Google mark. The sign-in tab
+  is kept in the same task, and the callback is caught if it escapes.
+- **Bulk user import — 10,000 rows for real**, each with the business page and
+  district that goes with them, driven from the browser in resumable chunks with
+  a progress bar. It deliberately sends nothing: ten thousand unsolicited emails
+  from a domain with no sending history is how a domain gets blocked.
+- **Official communities** — real verification, districts, and a badge members can
+  trust.
+- **Prorated upgrades** — Pro → Max charges the price *difference* for the days
+  that remain and keeps the renewal date; monthly → yearly credits the unused
+  monthly value against a full new year. The pricing FAQ now says what upgrading
+  actually costs.
+- **Requirement, Product, Event and Community got real mobile screens**, matching
+  the web.
+- **A sitemap index that grows with the platform** and stops hiding member
+  profiles, plus **IndexNow** — announcing new content to Bing, Yandex, Seznam and
+  Naver the moment it publishes instead of waiting to be crawled.
+
+### Changed
+- **The mobile UI blueprint applied as a design system.**
+- **The composer split up.** Requirement, Product and Community left the composer
+  for their own screens; events are hosted from the events page and nowhere else;
+  create-a-post creates posts; the marketplace offers both sides of a trade; the
+  mobile create screen opens focused and business-only kinds require a business.
+- **Yearly-only billing**, with one switch that brings monthly back. The shown
+  cycle is now derived, so a stale persisted preference cannot break the page.
+- **Both clients point at `api.unikbiz.com`** now that it routes to Nagpur — API
+  calls stopped detouring through Amsterdam.
+- Checkout gained brand marks for the payment methods and colour on the selector.
+- The platform stopped showing customers the name of its database vendor.
+
+### Fixed
+- **Glass, four times.** Immersive system UI removed the white band above the
+  feed; real native glass replaced the white bar; `glass-top-bar` was deleted for
+  the same stacked-white defect; then the whole rework was **reverted** and
+  replaced with glass on the safe area only, over the original chrome.
+- **Deleted things stay deleted** — caches purged, reads filtered.
+- The login page no longer strands on a config fetch that never comes back.
+- Sign-in keyboard, status bar and code entry, with password leading; the grey
+  band over the status bar traced to the app-wide glass overlay; keyboard resize
+  set in `app.json` rather than only in the generated manifest.
+- Messages keeps the conversation you were in.
+- Headings got their weight back after the page had flattened to one layer.
+- Google sign-up showed the name the Google account has rather than the one the
+  person chose here.
+- **Community chat and threads** made to work, then made worth using.
+- **Efficiency**: 4 MB of chunks and two N+1 queries — then the bundle finding
+  publicly corrected, because the two big chunks turned out to be lazy, not dead.
+- Razorpay webhook moved onto unikbiz.com.
+
+### Security / Database
+- `0093_soft_deleted_rows_stay_hidden.sql` and `0094_revert_0093_restore_delete.sql`
+  — an attempt to stop `FOR ALL` write policies granting `SELECT`, **reverted the
+  same day** because the two halves together made soft delete impossible on every
+  table they touched.
+- `0095_billing_monthly_visibility.sql` — one switch that removes monthly billing
+  from every front end.
+- `0096_coupon_redeem_atomic.sql` — three code paths redeemed a coupon with the
+  same read-modify-write, and could double-spend a last use.
+- `0097_coupon_check_rpc.sql` — the coupon table's read policy was `true`, so
+  anyone signed in or not could read **every** row: unreleased codes, their
+  discounts, and the email addresses private coupons were issued to.
+- `0098_district_and_verified_communities.sql` — districts as a real column,
+  because `city` cannot stand in (Kochi is a city in Ernakulam district, and
+  several districts contain a city of the same name).
+- `0099_import_user_row.sql` — one imported member as **one transaction**: five
+  writes, all of them or none. With 10,000 rows, "some are half-imported and I
+  don't know which" is the worst outcome available.
+- `0100_official_communities_guard.sql` — only staff can mark a community official
+  or claim a district. The write policy authorised the **row** and said nothing
+  about the **column**, so any signed-in owner could have set the flag.
+- `0101_rewrite_legacy_media_host.sql` — legacy URLs still naming the storage
+  vendor to every visitor who opened dev tools or copied an image address.
+- `0102_community_chat_threads.sql` — three defects, two of which look correct on
+  paper, found by running the app's own queries as a real signed-in member. There
+  was no DELETE policy on `community_messages`, so RLS filtered the row out and
+  PostgREST returned success for zero rows affected.
+- `0103_post_audience_and_business_rfq.sql` — **"Who can see this?" made real.**
+  Two of the four audiences were decoration: *Followers* resolved to
+  `is_connected()`, so it never consulted the `follows` table and behaved
+  identically to *Connections*. Requirements also gained a business owner.
+- `0105`–`0107` — IndexNow submission, public read of the SEO settings row (it had
+  always been blocked, so `fetchSeoSettings()` silently fell back to compiled-in
+  defaults for every anonymous request), and watermarks that only advance once
+  IndexNow has **accepted** the submission — pg_net is asynchronous, so the
+  original code recorded "we tried" while claiming to record "they know".
+
+### Key files
+- `src/components/admin/user-import.tsx`, `supabase/functions/admin-import/index.ts`
+- `src/components/billing/checkout-modal.tsx`, `src/lib/plans.ts`,
+  `supabase/functions/checkout/index.ts`
+- `src/components/feed/composer-modal.tsx`, `mobile/app/(tabs)/create.tsx`,
+  `mobile/app/create/*`
+- `src/app/sitemap/[file]/route.ts`, `src/app/sitemap.xml/route.ts`,
+  `src/app/indexnow-key.txt/route.ts`, `src/lib/sitemap-sections.ts`
+- `mobile/components/glass-*.tsx`, `mobile/lib/design.ts`
+
+---
+
+## 2026-07-27 — App-native rebuilds; notifications that fire
+### Releases → 1.1.52 (54)
+
+### Added
+- **Leaderboard and Events rebuilt app-native** on mobile — the standings screen,
+  then the events list and detail.
+- **Global search overlay** on mobile, reachable from Home and Explore.
+- **Referral screen redesigned** around what you actually land on.
+- Working **chat attachment viewer**, plus live card and location messages.
+
+### Changed
+- One verified badge across the app; a search icon that means search; a hamburger
+  on Profile; scrollable tab strips that show their edges; back navigation that
+  steps through workspace sections.
+- Event reservations can be undone, the schedule stays in step, and hosts can
+  manage the room.
+- `publish-apk` retries the upload instead of needing a manual re-run; R2 keeps
+  one APK.
+
+### Removed
+- A drawn icon set was tried for the tab bar, feed filters and post actions, then
+  **reverted** wholesale.
+
+### Security / Database
+- `0089_notification_triggers.sql` — **notifications for the things that actually
+  happen.** Exactly one database function had ever inserted a notification
+  (`on_connection_changed`), so a connection request was the only event on this
+  platform that ever produced one. Nothing notified you about a message, a new
+  follower, a quote on your RFQ, or an enquiry. Seven triggers added.
+- `0090_advisor_security_fixes.sql` — five Supabase Advisor findings: partitions
+  and views that bypassed RLS and let an **anonymous** caller read protected data.
+  Verified against production before and after, inside a rolled-back transaction.
+- `0091_notify_display_name_fallback.sql` — every one of 0089's triggers built its
+  text by concatenating a display name, so any notification involving a deleted
+  account silently sent nothing at all.
+- `0092_event_host_can_remove_attendees.sql` — a host could see who registered but
+  could not remove anyone.
+
+### Key files
+- `mobile/app/leaderboard/index.tsx`, `mobile/app/events/index.tsx`,
+  `mobile/app/event/[slug].tsx`, `mobile/app/refer/index.tsx`,
+  `mobile/app/(tabs)/messages.tsx`, `mobile/app/search.tsx`
+- `mobile/components/chat-media-viewer.tsx`, `mobile/components/ui/verified-badge.tsx`
+- `public/.well-known/assetlinks.json`, `docs/FRONTEND_APPS.md`
+
+---
+
+## 2026-07-26 — Reactions with weight; admin dashboards that tell the truth
+### Release 1.1.34 (36)
+
+### Added
+- **Reactions got fill, a spring pop and a randomised particle burst** on web and
+  mobile.
+- **Chat**: delete a whole thread, real photo and file attachments, attachments
+  that open in-app; Saved posts and theme moved into the home menu.
+- The **PRO / MAX tier badge** beside the wordmark, with real plan controls.
+
+### Changed
+- **Feed media standardised to a 4:5 frame**, opening to full aspect in the
+  viewer. Tapping the letterbox black now closes the viewer.
+
+### Fixed
+- The 4:5 frame was being clamped back to ~1.17:1.
+- Mobile back navigation; chat flicker; the empty Learning page; the dead Saved
+  posts link.
+- An RLS leak closed in the monetization path.
+
+### Database
+- `0083_admin_overview.sql` — the Platform overview was a **mock**: every KPI was
+  the literal string "0", the growth chart a hardcoded array of zeroes, and
+  "System health" claimed a flat 100% for four services without measuring
+  anything. Four staff-gated aggregate RPCs replace it — necessary because the
+  console holds only the browser publishable key, so a platform-wide
+  `count(*)` from the client is narrowed by RLS to the staff member's own rows
+  and returns a *plausible wrong number* rather than an error.
+- `0084_admin_analytics.sql` — the Analytics page was entirely fabricated: a
+  hardcoded activation funnel reading 100k / 46k / 34k / 21k / 9.1k on a platform
+  with 14 users, and KPIs whose value was an em-dash decorated with invented
+  deltas. Five RPCs replace it with real growth, retention, reach and content.
+- `0085_chat_delete_and_media.sql` — there was no way to delete a conversation at
+  all, so a chat stayed in the list forever and its media stayed on R2 with it.
+- `0086_plan_controls_and_tier_tag.sql` — per-cycle billing switches,
+  admin-editable plan fields, and `my_plan()` behind the badge.
+- `0087_my_plan_comps.sql` — `my_plan()` read `user_subscriptions` only, but paid
+  access has a second source: comps keyed by user id *or* email.
+- `0088_rls_close_any_signed_in_user.sql` — the sidebar said MAX while Billing
+  said "Pro · ₹499/mo" for the same account. The badge was right; the billing page
+  was reading **somebody else's** subscription row, because the policy was
+  `(user_id = auth.uid()) OR (auth.uid() IS NOT NULL)`.
+
+### Key files
+- `src/components/feed/reaction-picker.tsx`, `reaction-summary.tsx`,
+  `src/lib/reaction-burst.ts`, `mobile/components/reaction-*.tsx`
+- `src/lib/admin-overview.ts`, `src/lib/admin-analytics.ts`,
+  `src/components/admin/analytics-admin.tsx`, `widgets.tsx`
+- `src/lib/tier-tag.ts`, `mobile/lib/tier-tag.ts`
+
+---
+
+## 2026-07-25 — The mobile app stops feeling like a port
+### Releases 1.1.16 (18) → 1.1.33 (35) — 18 releases in one day
+
+### Added
+- **Canonical press primitives**, then migrated across the whole app in six
+  passes — home feed and settings, shared chrome, profile and directory (55
+  sites), chat thread (21 of 24), lesson player (18 of 23), composer, community
+  and business detail (62) — finishing at **429 of 460 call sites**.
+- **Instant navigation** — an SWR cache, a cached session and parallel fetches;
+  then extended to every remaining screen.
+- **Reel swipe paging** — the reel pages through the feed's videos, opens on tap,
+  and opens unmuted.
+- **Share links** producing real URLs from the app, with rich preview cards on
+  every shared route; **deep links** with real `/post` and `/i` screens and an
+  honest catch-all fallback.
+- **Notifications** — realtime delivery, an unread badge, OS notifications and
+  real push send.
+- **Businesses as social actors** — real follow, business posts, business inboxes.
+- **Full business-profile editing with a map pin** in the mobile workspace, and
+  the workspace RFQ & quotes screen with a stage roadmap on tap.
+- **Quoting insights** in RFQ Studio and on mobile; **real business insights**.
+- A home top bar with a hamburger account menu and notifications on the right.
+
+### Changed
+- **All remaining mock and local data removed** from web and mobile — the platform
+  became live-data only.
+- The composer's attachment rail moved from the bottom dock to a pinned top rail.
+- Business page cut from **8 tabs to 4**, with real reviews instead of invented
+  ones; Events cut from four shape-shifting tabs to two fixed ones; Marketplace
+  given a real 2-up product grid with a grid/list switch.
+
+### Fixed
+- **Memory leaks, cross-user data leaks and unbounded caches** in the mobile app.
+- **Logged-out visitors were being shown the owner's profile-editing UI.**
+- Dark-mode colour bugs and stale-theme palette reads; the reel comment and share
+  sheets themed; the last hardcoded accents removed.
+- The reaction summary count, which drew emoji on same-hue discs.
+- The menu-sheet flicker; the bottom bar's profile tab now shows the user's photo.
+- A fabricated date on the roadmap's "quotations received" stage.
+
+### Database
+- `0079_referral_attribution.sql` — attribution had **always** been rejected. Web
+  had called `attachReferralOnSignup()` since the programme shipped, but 0040's
+  insert policy is `with check (referrer_id = auth.uid())` and at signup
+  `auth.uid()` is the *invitee*. Two payout holes closed with it.
+- `0080_business_social.sql` — `posts` had only `author_id → profiles`, so "show
+  business posts in the Following feed" had nothing to select, and
+  `conversations` had no business concept at all. `business_followers` had existed
+  since 0032 and nothing read or wrote it — the Follow button was
+  `useState(false)`.
+- `0081_rfq_transparency.sql` — decline reasons, and quotes that cannot be
+  rewritten: the `quotes` UPDATE policy had `USING` and **no** `WITH CHECK`, so
+  Postgres applied `USING` as the check and either party could rewrite a quote
+  after the fact.
+- `0082_rfq_stage_timestamps.sql` — a timestamp for `in_progress`, so the deal
+  roadmap has a date for every stage it draws rather than an empty one that looks
+  like a bug.
+
+### Key files
+- `mobile/components/ui/press.tsx`, `mobile/lib/query-cache.ts`,
+  `mobile/lib/use-cached.ts`, `mobile/components/video-reel-feed.tsx`
+- `mobile/lib/share-links.ts`, `mobile/lib/push.ts`, `mobile/lib/notifications.ts`
+- `src/lib/business-social.ts`, `mobile/lib/business-social.ts`,
+  `src/components/market/rfq-studio.tsx`, `src/lib/rfq-insights.ts`
+
+---
+
+## 2026-07-23 — API & Integrations platform; mobile remote config
+
+### Added
+- **The API & Integrations platform** — hashed API keys (live/test, scoped),
+  signed webhooks with delivery logs and backoff retry, third-party connectors
+  (n8n / email marketing / generic), and a public REST gateway, all riding the
+  `domain_events` outbox.
+- **Admin user profile view** — a member's real posts, products, RFQs, payments,
+  devices, security and activity, with a direct plan grant.
+- **Mobile remote config** — admin Mobile-app settings drive the Expo app live:
+  branding, per-tab visibility, feature flags, maintenance mode, force update.
+- **Mobile edit-post** with a polished confirm sheet, **directory GPS**, and the
+  **app-update channel**; **web** feed video, link embeds and search.
+
+### Database
+- `0076_app_update.sql` · `0077_api_integrations.sql` · `0078_integrations_cron.sql`
+  — all integration tables are service-role only (RLS on, no client policies, no
+  grants); every read and write goes through an edge function that gates on staff
+  permissions. The dispatcher runs every minute via pg_cron + pg_net with a
+  shared secret held in Vault.
+
+### Key files
+- `supabase/functions/integrations/`, `integrations-dispatch/`, `api-gateway/`,
+  `_shared/integrations.ts`
+- `src/lib/integrations.ts`, `src/components/admin/integrations-admin.tsx`,
+  `src/components/admin/user-detail.tsx`, `src/components/admin/mobile-config.tsx`
+- `mobile/lib/mobile-config.ts`, `mobile/providers/mobile-config-provider.tsx`,
+  `mobile/lib/app-update.ts`
+
+---
+
+## 2026-07-22 — LMS restructure; the image pipeline; store compliance
+
+### Added
+- **LMS restructure Phase 1** — a Tutor-style course page with what-you'll-learn,
+  requirements, audience and instructor bio, plus wishlist, certificates and
+  reviews; then the admin side to manage students, reviews, certificates and
+  wishlist.
+- **Legal & session compliance** — Terms, Privacy, Cancellation & Refund (14-day
+  window) and FAQ from one canonical source mirrored into the mobile app;
+  self-service device/session management; in-app account deletion.
+- **Feed showcase** and **mobile video + Learning parity**.
+
+### Changed
+- **Images compressed to downscaled WebP on upload** (video stays MP4), and
+  iPhone **HEIC/HEIF decoded to WebP** in the browser.
+
+### Fixed
+- Broken R2 media URLs — a bare host had been saved as the public base URL, so the
+  browser resolved `<img src="storage.unikbiz.com/…">` **relative to the page**.
+
+### Database
+- `0069_lms_p1.sql` · `0070_storage_base_url_fix.sql` ·
+  `0071_feed_promo_seed_surfaces.sql` (per-surface visibility, plus starter cards
+  seeded because 0009 had seeded `"cards": []` and the rail rendered nothing) ·
+  `0072_legal_pages_cms.sql` · `0073_account_deletion.sql` (Apple 5.1.1(v) and
+  Google Play Data Safety) · `0074_user_sessions.sql` · `0075_user_device_names.sql`
+  (`auth.sessions.user_agent` is useless for native apps — it arrives as
+  "okhttp"/"CFNetwork" — so real device metadata is captured at sign-in).
+
+### Key files
+- `src/lib/lms.ts`, `src/components/learning/course-detail.tsx`,
+  `src/components/admin/lms-admin.tsx`
+- `src/lib/image-compress.ts`, `src/lib/media-upload.ts`,
+  `mobile/lib/image-compress.ts`, `mobile/lib/storage-upload.ts`
+- `src/lib/legal-content.ts`, `mobile/lib/legal-content.ts`,
+  `src/app/(public)/*`, `src/components/security/security-screen.tsx`
+
+---
+
+## 2026-07-21 — Next 16; glass chrome; storage moves to R2
+
+### Changed
+- **Next.js 15.5 → 16.2** upgraded.
+- **Mobile expo-native-ui migration** — app-wide glass chrome and a chat overhaul.
+- **Platform storage routed through the R2-capable gateway**, with category and
+  per-user folders; a private-R2 presigned path added for the Locker; the private
+  bucket exposed in admin Storage Settings.
+
+### Fixed
+- Real **WCAG AA violations on `/events`**, found with axe-core.
+- The clipped, washed-out date badge on the event hero; the hidden badge on the
+  listing; the year removed from the date badge.
+- Business card name overlapping the cover photo; duplicated sidebar identity;
+  the cramped Learning subnav on mobile web.
+- A Cloudflare Turbopack outage worked around.
+
+### Added
+- A **directions picker** for shared locations; **message soft-delete**.
+
+### Database
+- `0066_message_soft_delete.sql` — keep the row, set `deleted_at` and
+  `body.deleted`, so clients show "This message was deleted" instead of removing
+  the bubble.
+- `0068_storage_private_bucket.sql` — a second, **private** R2 bucket with no
+  public access, read only through short-lived presigned GETs minted by the
+  `storage` edge function.
+
+### Key files
+- `supabase/functions/storage/index.ts`, `src/components/admin/storage-settings.tsx`
+- `src/components/maps/open-in-maps-menu.tsx`, `src/components/events/*`
+- `mobile/components/glass-*.tsx`, `mobile/app/chat/[id].tsx`
+
+---
+
+## 2026-07-20 — The Locker; messaging; maps; server-derived learning
+
+### Added
+- **The Locker** — a PIN-locked business file manager in the workspace, with a
+  themed prompt dialog. The PIN is a real access boundary, not a UI curtain: it is
+  bcrypt-hashed, `locker_pins` has RLS on with **no** policies, and both file RLS
+  and the storage-object policies require an active unlock session.
+- **Preview every file type in-app**, in the feed and the Locker.
+- **Community events** — post an event into a community.
+- **Delete for everyone** on chat messages.
+- **Business logos as map pins**, in the nearby list and the detail card.
+
+### Changed
+- **Learning points and streak derived in the database.** `learning_scores` was
+  client-writable with no server derivation, so the browser was the source of
+  truth — every row in production read `points=0, streak=0, lessons_completed=0`
+  even for users with 1,500+ seconds of real watch history, because a client with
+  empty local state simply wrote zeroes. TagMango orange-red theme applied.
+- **Notifications expire after 15 days** — a purge function plus a nightly cron,
+  and a user-scoped purge on load.
+
+### Fixed
+- "New message" made to work; the emoji picker dismisses on outside click; the
+  attachment double-send.
+- Notifications no longer offer "Accept" for a connection that already exists.
+- Saved posts persist across reloads, and old posts stop crashing the feed.
+- The compare sheet's run-together price, blank cells and false "AI pick".
+- Feed carousel affordance, tap targets and FAB clearance.
+- A failed token refresh no longer aborts the whole content refetch.
+- The invisible tab-count badge and the `@`-prefix overlap.
+- The right rail: Unik AI shown from ~1120px rather than only xl, and no longer
+  squished by flex. `SiteBanner` dismissal made permanent via `localStorage`.
+
+### Database
+- `0060_message_delete.sql` · `0061_conversation_preview_trigger.sql` (deleting the
+  newest message left its text sitting in the inbox preview — deleted content must
+  not linger anywhere, and doing it in the DB makes it authoritative for every
+  client) · `0062_community_events.sql` · `0063_notifications_ttl.sql` ·
+  `0064_learning_scores_server_derived.sql` · `0065_locker.sql`
+
+### Key files
+- `src/lib/locker.ts`, `src/components/business-profiles/locker-panel.tsx`,
+  `src/components/media/file-preview.tsx`
+- `src/lib/chat.ts`, `src/components/messages/*`
+- `src/components/maps/map-canvas.tsx`, `src/lib/lms-watch-progress.ts`
+
+---
+
+## 2026-07-19 — Proactive moderation; database performance; the icon system
+
+### Added
+- **Proactive content moderation** — a live queue streaming **every** post,
+  requirement and product, not only reported ones, with media thumbnails, a
+  fast review modal, and enterprise moderation analytics aggregated in the
+  database (content mix, media coverage, top authors, action totals, a 14-day
+  timeline from the audit log).
+- The **reicon icon system** (2,700+ icons) for web and Expo, plus its MCP server.
+- **Product media across the marketplace**, and auth polish.
+
+### Fixed
+- **Silent enquiry loss.** The card carried the wrong id for the RPC write, so
+  enquiries went nowhere. `product.dbId` now flows through live hydration, the
+  compare-bar quote modal was wired up, and the dead entity tree removed.
+- Marketplace cards carry `dbId` through live hydration so enquiries persist.
+- The desktop login panel and form dissolved into one canvas.
+
+### Database
+- `0056_lms_analytics.sql` · `0057_db_performance.sql` (indexes derived from a live
+  audit of every FK without a covering index, cross-referenced against every
+  `.from()`/`.eq()`/`.order()` in `src/`; `is_platform_staff()` split into two
+  indexed `EXISTS` probes after 355k+ sequential scans were observed) ·
+  `0058_content_moderation.sql` · `0059_moderation_analytics.sql`
+
+### Key files
+- `src/lib/moderation-queue.ts`, `src/components/admin/moderation-admin.tsx`,
+  `moderation-review.tsx`
+- `src/components/market/market-cards.tsx`, `src/components/market/compare-bar.tsx`
+
+---
+
+## 2026-07-18 — Subscriptions and the RFQ lifecycle
+
+### Added
+- **Subscription V2** — Free / Pro / Max with a dynamic entitlement engine: the
+  feature registry, plan entitlements, usage tracking and `resolve_user_access`.
+  Built **on** the existing monetization schema, not beside it.
+- **Razorpay Standard Checkout** — real server-side order creation, the client
+  modal and signature verification; then branded, opening on the method chosen in
+  our own UI.
+- **The RFQ lifecycle**, across five commits: the database model (quotation →
+  messages → award → work → complete → rate), the client layer, the seller
+  Enquiries page and the buyer award/track/rate command centre, every enquiry and
+  quote entry point wired to the real backend, and the two-sided **RFQ Studio**
+  with analytics and corrected stage ownership.
+- **Services separated from products** in the business workspace — a product is
+  priced per unit with an MOQ and ships; a service is an engagement with a pricing
+  model, turnaround, delivery mode and deliverables. One table, a `kind`
+  discriminator, so media, specs, enquiries, marketplace and search keep working
+  for both.
+
+### Changed
+- Onboarding personalization moved **in-app over Home**, fixing a redirect loop to
+  login; the same sheet added to mobile for parity.
+- Post-card header decluttered to two clean lines on both clients, with the type
+  shown once.
+- **Edge-caching for prerendered pages** via the OpenNext incremental cache.
+
+### Fixed
+- Dev-server 500s, by isolating the Turbopack dev cache from the production build.
+- Explore category counts not summing to the business total.
+
+### Database
+- `0052_subscription_v2.sql` · `0053_rfq_lifecycle.sql` (quotations are `quotes`
+  rows that **also** post a `kind='quote'` chat message, so the negotiation happens
+  where every other conversation happens) · `0054_business_enquiry.sql` ·
+  `0055_products_services.sql`
+
+### Key files
+- `src/lib/entitlements.ts`, `src/lib/monetization.ts`, `src/lib/plans.ts`
+- `supabase/functions/checkout/`, `verify-payment/`, `payments-webhook/`
+- `src/lib/rfq.ts`, `src/components/market/rfq-studio.tsx`,
+  `src/components/business-profiles/enquiries-panel.tsx`, `src/lib/catalogue.ts`
+
+---
+
+## 2026-07-17 — Repository initialised; security hardening
+
+### Added
+- **Initial commit** — the Next.js web platform, the Expo mobile app and the
+  Supabase backend committed as one tree, with migrations `0001`–`0049` already in
+  place (core schema, RLS, architecture upgrades, LMS, CMS, AI services,
+  communications, monetization, analytics, RBAC v1–v3, business profiles,
+  usernames, events, referrals, user settings, auth config, onboarding,
+  connections and messaging RPCs).
+
+### Security
+- `0050_security_hardening.sql` — RLS lockdown on secret-bearing and sensitive
+  admin tables. Several had been created with the **"any authenticated user =
+  admin"** antipattern (`for all to authenticated using (auth.uid() is not null)`,
+  or `for select using (true)`). Because the public anon key lets anyone sign up
+  and obtain an authenticated JWT, this exposed provider API keys.
+- `0051_lock_client_billing_writes.sql` — **the free-upgrade hole.** 0050 had
+  tightened `payments` and `user_subscriptions` to
+  `user_id = auth.uid() OR is_platform_staff()`, which still let a regular user
+  write **their own** rows — so the browser could insert
+  `payments{status:success}` and upsert `user_subscriptions{status:active}` for
+  itself and grant any paid plan. Both tables are now writable only by staff or
+  the service role, and every grant flows through the server-authoritative
+  `checkout` function.
+- Edge-function authorization, an XSS sanitizer, security headers and leak fixes
+  applied across the app.
+
+### Fixed
+- The business switcher, by portalling the dropdown out of the sidebar's stacking
+  context.
+
+### Key files
+- `next.config.ts` (security headers + report-only CSP), `src/lib/sanitize-html.ts`
+- `supabase/functions/_shared/staff.ts`, `supabase/functions/checkout/index.ts`
+- `src/components/business-profiles/business-switcher.tsx`
 
 ---
 

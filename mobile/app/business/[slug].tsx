@@ -64,6 +64,7 @@ import { useTheme } from "@/providers/theme-provider";
 import { toastError, toastInfo, toastSuccess } from "@/lib/feedback";
 import { alpha, onColor } from "@/lib/color";
 import { sharePayload, shareUrls } from "@/lib/share-links";
+import { whatsappHref, whatsappIntro } from "@/lib/contact-links";
 
 const WEEK: { key: DayKey; label: string }[] = [
   { key: "mon", label: "Monday" },
@@ -144,6 +145,10 @@ export default function BusinessProfileScreen() {
     { ttl: 0 },
   );
   const business = detail?.business ?? null;
+  const waHref = whatsappHref(
+    business?.phone,
+    business ? whatsappIntro(business.name, business.category || undefined) : undefined,
+  );
   const products = detail?.products ?? [];
   const [tab, setTab] = useState<TabId>("about");
   const [catSeg, setCatSeg] = useState<CatalogueSeg>("products");
@@ -444,15 +449,17 @@ export default function BusinessProfileScreen() {
                   onPress={() => void openUrl(`tel:${business.phone!.replace(/\s/g, "")}`)}
                 />
               ) : null}
-              {business.phone ? (
+              {/* `91${digits.slice(-10)}` was right for a bare Indian mobile
+                  and wrong for everything else — a number already stored as
+                  +91… became 91 plus its own last ten digits. The shared
+                  helper resolves the prefixes and returns null when the number
+                  cannot be trusted, so no button appears rather than one that
+                  opens WhatsApp on a contact that does not exist. */}
+              {waHref ? (
                 <Quick
                   icon="logo-whatsapp"
                   label="WhatsApp"
-                  onPress={() =>
-                    void openUrl(
-                      `https://wa.me/91${business.phone!.replace(/\D/g, "").slice(-10)}`,
-                    )
-                  }
+                  onPress={() => void openUrl(waHref)}
                 />
               ) : null}
               {business.email ? (

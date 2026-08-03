@@ -13,6 +13,8 @@ import {
   Lamp,
   Leaf,
   MapPin,
+  MessageCircle,
+  Phone,
   Shirt,
   Star,
   Zap,
@@ -29,6 +31,7 @@ import {
   isRfqExpired,
   postedLabel,
 } from "@/lib/marketplace-rfq";
+import { telHref, whatsappHref, whatsappIntro } from "@/lib/contact-links";
 import { cn } from "@/lib/utils";
 import { slugify } from "@/lib/entities";
 import { profilePath } from "@/lib/profiles";
@@ -55,6 +58,19 @@ const PRODUCT_ICON: Record<ProductIcon, LucideIcon> = {
 function productPath(product: Product): string {
   const key = product.slug || product.dbId || product.id;
   return `/product/${encodeURIComponent(key)}`;
+}
+
+/**
+ * The price unit, or nothing.
+ *
+ * Free-text field, so it arrives as "piece", "kg", "per set", "1", "" and
+ * everything between. A purely numeric unit carries no information and is
+ * actively harmful next to a price — "₹12,344 1" reads as a broken number.
+ */
+function unitLabel(value?: string): string {
+  const clean = (value || "").trim();
+  if (!clean || /^\d+(\.\d+)?$/.test(clean)) return "";
+  return /^per\b/i.test(clean) ? clean : `per ${clean}`;
 }
 
 function moqLabel(value?: string): string {
@@ -137,8 +153,16 @@ export function ProductCard({ product }: { product: Product }) {
 
         <p className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
           <span className="text-[15px] font-extrabold tabular-nums text-ink">{product.price}</span>
-          {product.unit ? (
-            <span className="text-[11px] font-medium text-ink-3">{product.unit}</span>
+          {/* A unit only earns its place when it says something. This field is
+              free text, and sellers routinely leave it as "1", which rendered
+              as a bare digit beside the price — "₹12,344  1  MOQ 100" — where
+              it reads as part of the number rather than as a unit. Anything
+              purely numeric is dropped; "piece", "kg", "set" are kept and
+              prefixed so the relationship to the price is explicit. */}
+          {unitLabel(product.unit) ? (
+            <span className="text-[11px] font-medium text-ink-3">
+              {unitLabel(product.unit)}
+            </span>
           ) : null}
           {product.moq ? (
             <span className="text-[11px] font-semibold text-ink-3">{moqLabel(product.moq)}</span>
@@ -222,9 +246,11 @@ export function BusinessCard({ business }: { business: Business }) {
   const [enquiry, setEnquiry] = useState(false);
   const href = `/business/${business.slug || slugify(business.name)}`;
   const hasRating = business.rating > 0 || business.reviews > 0;
-  const phoneHref = business.phone
-    ? `tel:${business.phone.replace(/\s/g, "")}`
-    : null;
+  const phoneHref = telHref(business.phone);
+  const waHref = whatsappHref(
+    business.phone,
+    whatsappIntro(business.name, business.category || undefined),
+  );
 
   return (
     <article
@@ -255,30 +281,45 @@ export function BusinessCard({ business }: { business: Business }) {
             {business.category || "Business"}
             {business.city ? ` · ${business.city}` : ""}
           </p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            {hasRating ? (
-              <span className="inline-flex items-center gap-0.5 rounded-md border border-line bg-bg px-1.5 py-0.5 text-[11px] font-extrabold text-ink">
-                <Star className="size-2.5 fill-amber-400 text-amber-400" />
-                {business.rating.toFixed(1)}
-                <span className="font-semibold text-ink-3">
-                  ({business.reviews})
-                </span>
+          {/* TRUST FIRST.
+
+              These used to be 10px grey pills in a row with everything else,
+              which is a fair rank for decoration and the wrong one for the
+              single thing a buyer is actually deciding. Sending money to a
+              stranger, or committing a week of production to one, turns on
+              exactly this: has anyone checked them, how long have they been
+              trading, has anyone dealt with them before.
+
+              So GST verification gets a real badge rather than a tag, and
+              years-in-trade moves up here from the footnote row it shared with
+              "Mapped". */}
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {business.gst || business.verified ? (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-success/12 px-2 py-1 text-[11px] font-extrabold text-success">
+                <BadgeCheck className="size-3.5" strokeWidth={2.4} /> GST verified
               </span>
             ) : (
-              <span className="rounded-md border border-line bg-bg px-1.5 py-0.5 text-[10px] font-bold text-ink-3">
-                New
+              <span className="inline-flex items-center gap-1 rounded-lg bg-card-2 px-2 py-1 text-[11px] font-bold text-ink-3">
+                Not yet verified
               </span>
             )}
-            {(business.gst || business.verified) && (
-              <span className="inline-flex items-center gap-0.5 rounded-md bg-success/10 px-1.5 py-0.5 text-[10px] font-bold text-success">
-                <BadgeCheck className="size-2.5" /> GST
+            {business.years > 0 ? (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-card-2 px-2 py-1 text-[11px] font-bold text-ink-2">
+                {business.years} yr{business.years === 1 ? "" : "s"} in business
               </span>
-            )}
-            {business.exporter && (
-              <span className="rounded-md bg-brand/10 px-1.5 py-0.5 text-[10px] font-bold text-brand">
+            ) : null}
+            {hasRating ? (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-card-2 px-2 py-1 text-[11px] font-extrabold text-ink">
+                <Star className="size-3 fill-amber-400 text-amber-400" />
+                {business.rating.toFixed(1)}
+                <span className="font-semibold text-ink-3">({business.reviews})</span>
+              </span>
+            ) : null}
+            {business.exporter ? (
+              <span className="rounded-lg bg-brand/10 px-2 py-1 text-[11px] font-bold text-brand">
                 Exporter
               </span>
-            )}
+            ) : null}
           </div>
         </div>
       </div>
@@ -294,7 +335,7 @@ export function BusinessCard({ business }: { business: Business }) {
             {business.response}
           </span>
         )}
-        {business.years > 0 && <span>{business.years} yrs</span>}
+        {/* years moved up into the trust row */}
         {business.lat !== 0 && business.lng !== 0 && (
           <span className="inline-flex items-center gap-0.5 text-brand">
             <MapPin className="size-3 shrink-0" /> Mapped
@@ -302,34 +343,69 @@ export function BusinessCard({ business }: { business: Business }) {
         )}
       </div>
 
-      {/* Actions — equal height, brand-consistent */}
-      <div className="mt-auto flex items-center gap-2 pt-3.5">
-        <Link href={href} className={btn("outline", "sm", "min-h-9 flex-1")}>
-          View profile
-        </Link>
+      {/* CALL AND WHATSAPP LEAD.
+
+          Call used to be the last element, small and grey, with "Enquire" —
+          our in-app form — as the primary. That ranks the channels by how much
+          we own them rather than by how much this audience uses them. An MSME
+          owner in Guntur will phone or WhatsApp a supplier today; an in-app
+          enquiry to a stranger is the unfamiliar option, not the default one.
+
+          Enquire stays, because it is the right channel when you want a
+          written record. It is just no longer pretending to be the obvious
+          first move. */}
+      <div className="mt-auto space-y-2 pt-3.5">
         {business.isOwn ? (
-          <Link href="/profile" className={btn("primary", "sm", "min-h-9 flex-1")}>
-            Manage
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link href={href} className={btn("outline", "sm", "min-h-9 flex-1")}>
+              View profile
+            </Link>
+            <Link href="/profile" className={btn("primary", "sm", "min-h-9 flex-1")}>
+              Manage
+            </Link>
+          </div>
         ) : (
-          <button
-            type="button"
-            onClick={() => setEnquiry(true)}
-            className={btn("primary", "sm", "min-h-9 flex-1")}
-          >
-            Enquire
-          </button>
+          <>
+            {phoneHref || waHref ? (
+              <div className="flex items-center gap-2">
+                {phoneHref ? (
+                  <a
+                    href={phoneHref}
+                    className={btn("primary", "sm", "min-h-9 flex-1 whitespace-nowrap")}
+                  >
+                    <Phone className="size-3.5" /> Call
+                  </a>
+                ) : null}
+                {waHref ? (
+                  <a
+                    href={waHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={btn(
+                      "soft",
+                      "sm",
+                      "min-h-9 flex-1 whitespace-nowrap !bg-[#25D366]/12 !text-[#128C4A] hover:!bg-[#25D366]/20",
+                    )}
+                  >
+                    <MessageCircle className="size-3.5" /> WhatsApp
+                  </a>
+                ) : null}
+              </div>
+            ) : null}
+            <div className="flex items-center gap-2">
+              <Link href={href} className={btn("outline", "sm", "min-h-9 flex-1")}>
+                View profile
+              </Link>
+              <button
+                type="button"
+                onClick={() => setEnquiry(true)}
+                className={btn("outline", "sm", "min-h-9 flex-1")}
+              >
+                Enquire
+              </button>
+            </div>
+          </>
         )}
-        {!business.isOwn && phoneHref ? (
-          <a
-            href={phoneHref}
-            className={btn("soft", "sm", "min-h-9 shrink-0 px-3")}
-            aria-label="Call"
-            title="Call"
-          >
-            Call
-          </a>
-        ) : null}
       </div>
 
       <EnquiryModal

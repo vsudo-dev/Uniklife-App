@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import {
   ClipboardList,
+  MapPin,
   Package,
   Search,
   Store,
@@ -17,10 +18,23 @@ import { cn } from "@/lib/utils";
 
 type Tab = "products" | "suppliers" | "rfqs";
 
+/**
+ * "Requirements", not "RFQs".
+ *
+ * RFQ is procurement jargon borrowed from global B2B platforms. It is precise
+ * and it is also three letters that mean nothing to a fabricator in Nizamabad
+ * opening this for the first time — and a tab nobody can decode is a tab
+ * nobody presses. "Requirements" is the word these owners already use out
+ * loud, and it costs the platform nothing to speak first.
+ *
+ * The URL, the table, the RPCs and the code all still say rfq. Renaming the
+ * label is a copy change; renaming the schema would be a migration, and the
+ * two are not the same size of decision.
+ */
 const TABS = [
   { id: "products" as const, label: "Products", icon: Package },
   { id: "suppliers" as const, label: "Suppliers", icon: Truck },
-  { id: "rfqs" as const, label: "RFQs", icon: ClipboardList },
+  { id: "rfqs" as const, label: "Requirements", icon: ClipboardList },
 ];
 
 const PRODUCT_FILTERS = [
@@ -36,10 +50,21 @@ const SUPPLIER_FILTERS = [
   { id: "Exporters", label: "Exporters" },
 ] as const;
 
+/**
+ * One plain line under each tab saying what happens here.
+ *
+ * Icons and a one-word label are enough for someone who already knows the
+ * pattern from another platform. For a first-time owner they are a guess, and
+ * the cheapest fix for that is a sentence — cheaper than an onboarding tour,
+ * and it keeps working on the fiftieth visit instead of being dismissed once.
+ *
+ * Each one names the outcome, not the feature: what you get, and who contacts
+ * whom.
+ */
 const SUBTITLE: Record<Tab, string> = {
-  products: "Browse catalogue — request quotes from verified sellers.",
-  suppliers: "Find trusted suppliers by category, city and response time.",
-  rfqs: "Open requirements — send quotes, win business.",
+  products: "What sellers have ready. Ask any of them for a price.",
+  suppliers: "Businesses you can check before you call — GST, years, reviews.",
+  rfqs: "Post what you need. Verified sellers send you quotes.",
 };
 
 export function MarketplaceScreen() {
@@ -53,7 +78,25 @@ export function MarketplaceScreen() {
   const [productFilter, setProductFilter] = useState<string>("All");
   const [supplierFilter, setSupplierFilter] = useState<string>("All");
 
+  /**
+   * Your district first.
+   *
+   * Trade here is local before it is anything else — who in my city makes this,
+   * who can I drive to, who does my neighbour already buy from. A national list
+   * sorted by rating buries the Guntur supplier a Guntur buyer actually wants
+   * under twenty in Hyderabad.
+   *
+   * On by default when we know the viewer's city, because the default is the
+   * setting almost nobody changes and it should therefore be the one that is
+   * usually right.
+   */
+  const myCity = useStore((s) => s.userProfile.city)?.trim() || "";
+  const [nearOnly, setNearOnly] = useState(true);
+  const cityFilterOn = nearOnly && !!myCity;
+
   const q = query.trim().toLowerCase();
+  const inMyCity = (city?: string | null) =>
+    !!city && city.trim().toLowerCase() === myCity.toLowerCase();
 
   const shownProducts = useMemo(() => {
     const list = products.filter((p) => {
@@ -104,6 +147,40 @@ export function MarketplaceScreen() {
     );
   }, [rfqs, q]);
 
+  /**
+   * Narrow to the viewer's city — but never to nothing.
+   *
+   * A district default is only an improvement while the district has stock. On
+   * a platform this young most cities have a handful of listings and some have
+   * none, so a strict filter would hand a brand-new user in Nizamabad an empty
+   * marketplace and no clue that the rest of the state was one toggle away.
+   * Emptiness reads as "this product is dead", not as "your filter is narrow".
+   *
+   * So the narrowing yields, and says so. `widened` drives a line telling the
+   * reader what happened, because a filter that silently ignores itself is its
+   * own kind of confusing.
+   */
+  function narrowToCity<T>(list: T[], cityOf: (item: T) => string | undefined | null) {
+    if (!cityFilterOn) return { list, widened: false };
+    const near = list.filter((item) => inMyCity(cityOf(item)));
+    if (near.length === 0) return { list, widened: list.length > 0 };
+    return { list: near, widened: false };
+  }
+
+  const productsNear = narrowToCity(shownProducts, (p) => p.city);
+  const businessesNear = narrowToCity(shownBusinesses, (b) => b.city);
+  const rfqsNear = narrowToCity(shownRfqs, (r) => r.city);
+
+  const shownProductsFinal = productsNear.list;
+  const shownBusinessesFinal = businessesNear.list;
+  const shownRfqsFinal = rfqsNear.list;
+  const widened =
+    tab === "products"
+      ? productsNear.widened
+      : tab === "suppliers"
+        ? businessesNear.widened
+        : rfqsNear.widened;
+
   const activeFilter = tab === "products" ? productFilter : tab === "suppliers" ? supplierFilter : "All";
   const hasFilters = activeFilter !== "All" || query.trim().length > 0;
 
@@ -115,17 +192,17 @@ export function MarketplaceScreen() {
 
   const resultCount =
     tab === "products"
-      ? shownProducts.length
+      ? shownProductsFinal.length
       : tab === "suppliers"
-        ? shownBusinesses.length
-        : shownRfqs.length;
+        ? shownBusinessesFinal.length
+        : shownRfqsFinal.length;
 
   const resultLabel =
     tab === "products"
       ? `product${resultCount === 1 ? "" : "s"}`
       : tab === "suppliers"
         ? `supplier${resultCount === 1 ? "" : "s"}`
-        : `RFQ${resultCount === 1 ? "" : "s"}`;
+        : `requirement${resultCount === 1 ? "" : "s"}`;
 
   return (
     <div className="ub-marketplace mx-auto max-w-5xl space-y-5">
@@ -222,6 +299,42 @@ export function MarketplaceScreen() {
           ) : null}
         </div>
 
+        {/* The city toggle sits on every tab, including Requirements, because
+            "who near me needs this" is as much the question as "who near me
+            sells this". It leads the filter row: it changes the list more than
+            any other control here. */}
+        {myCity ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setNearOnly((v) => !v)}
+              aria-pressed={cityFilterOn}
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-bold transition",
+                cityFilterOn
+                  ? "border-market bg-market text-white shadow-sm"
+                  : "border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
+              )}
+            >
+              <MapPin className="size-3.5" />
+              {myCity}
+            </button>
+            <button
+              type="button"
+              onClick={() => setNearOnly(false)}
+              aria-pressed={!cityFilterOn}
+              className={cn(
+                "inline-flex h-8 items-center rounded-full border px-3 text-[12px] font-bold transition",
+                !cityFilterOn
+                  ? "border-market bg-market text-white shadow-sm"
+                  : "border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
+              )}
+            >
+              Everywhere
+            </button>
+          </div>
+        ) : null}
+
         {tab === "products" || tab === "suppliers" ? (
           <div className="flex flex-wrap items-center gap-2">
             {(tab === "products" ? PRODUCT_FILTERS : SUPPLIER_FILTERS).map((f) => {
@@ -257,14 +370,28 @@ export function MarketplaceScreen() {
         ) : null}
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3">
-          <p className="text-[12px] font-semibold text-ink-2">
+          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] font-semibold text-ink-2">
             <span className="tabular-nums text-ink">{resultCount}</span>
-            {" · "}
+            {"· "}
             {resultLabel}
             {live ? (
-              <span className="ml-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-success">
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-success">
                 <span className="size-1.5 rounded-full bg-success" /> Live
               </span>
+            ) : null}
+            {/* Says what the list is actually showing right now. A filter that
+                quietly widened itself, unannounced, is how someone concludes
+                the city filter does not work. */}
+            {myCity ? (
+              widened ? (
+                <span className="text-[11px] font-medium text-ink-3">
+                  · nothing in {myCity} yet, showing everywhere
+                </span>
+              ) : cityFilterOn ? (
+                <span className="text-[11px] font-bold text-market">· in {myCity}</span>
+              ) : (
+                <span className="text-[11px] font-medium text-ink-3">· everywhere</span>
+              )
             ) : null}
           </p>
           {/* A caption, not a CTA. This row sits directly on top of the prompt
@@ -299,7 +426,7 @@ export function MarketplaceScreen() {
             </button>
           </div>
 
-          {shownProducts.length === 0 ? (
+          {shownProductsFinal.length === 0 ? (
             <EmptyState
               icon={Package}
               title="No products found"
@@ -326,7 +453,7 @@ export function MarketplaceScreen() {
             />
           ) : (
             <div className="grid auto-rows-fr gap-3.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-              {shownProducts.map((p) => (
+              {shownProductsFinal.map((p) => (
                 <ProductCard key={p.id} product={p} />
               ))}
             </div>
@@ -335,7 +462,7 @@ export function MarketplaceScreen() {
       ) : null}
 
       {tab === "suppliers" ? (
-        shownBusinesses.length === 0 ? (
+        shownBusinessesFinal.length === 0 ? (
           <EmptyState
             icon={Truck}
             title="No suppliers found"
@@ -354,7 +481,7 @@ export function MarketplaceScreen() {
           />
         ) : (
           <div className="grid auto-rows-fr gap-3.5 sm:grid-cols-2">
-            {shownBusinesses.map((b) => (
+            {shownBusinessesFinal.map((b) => (
               <BusinessCard key={b.id || b.slug || b.name} business={b} />
             ))}
           </div>
@@ -379,10 +506,10 @@ export function MarketplaceScreen() {
             </button>
           </div>
 
-          {shownRfqs.length === 0 ? (
+          {shownRfqsFinal.length === 0 ? (
             <EmptyState
               icon={ClipboardList}
-              title={q ? "No matching RFQs" : "No open requirements"}
+              title={q ? "No matching requirements" : "No open requirements"}
               description={
                 q
                   ? "Try a different search term."
@@ -408,7 +535,7 @@ export function MarketplaceScreen() {
                   truncates. A grid showing twelve requirements none of which
                   can be read is worse than one showing six that can. Products
                   are image-led and take four happily; these cannot. */}
-              {shownRfqs.map((r) => (
+              {shownRfqsFinal.map((r) => (
                 <RfqCard key={r.id} rfq={r} />
               ))}
             </div>

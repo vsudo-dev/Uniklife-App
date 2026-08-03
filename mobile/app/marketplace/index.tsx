@@ -47,6 +47,7 @@ import {
   type MarketProduct,
   type MarketRfq,
 } from "@/lib/marketplace";
+import { telHref, whatsappHref, whatsappIntro } from "@/lib/contact-links";
 import {
   canQuoteRfq,
   daysUntilClose,
@@ -82,16 +83,17 @@ const GRID_GUTTER = 12;
 const TABS: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: "products", label: "Products", icon: "cube-outline" },
   { id: "suppliers", label: "Suppliers", icon: "car-outline" },
-  { id: "rfqs", label: "RFQs", icon: "clipboard-outline" },
+  // "Requirements", not "RFQs" — see the note on the web TABS constant.
+  { id: "rfqs", label: "Requirements", icon: "clipboard-outline" },
 ];
 
 const PRODUCT_FILTERS = ["All", "Top rated", "Fast reply"] as const;
 const SUPPLIER_FILTERS = ["All", "Verified", "Top rated", "Exporters"] as const;
 
 const SUBTITLE: Record<Tab, string> = {
-  products: "Browse catalogue — request quotes from verified sellers.",
-  suppliers: "Find trusted suppliers by category, city and response time.",
-  rfqs: "Open requirements — send quotes, win business.",
+  products: "What sellers have ready. Ask any of them for a price.",
+  suppliers: "Businesses you can check before you call — GST, years, reviews.",
+  rfqs: "Post what you need. Verified sellers send you quotes.",
 };
 
 export default function MarketplaceScreen() {
@@ -198,7 +200,7 @@ export default function MarketplaceScreen() {
       ? `product${resultCount === 1 ? "" : "s"}`
       : tab === "suppliers"
         ? `supplier${resultCount === 1 ? "" : "s"}`
-        : `RFQ${resultCount === 1 ? "" : "s"}`;
+        : `requirement${resultCount === 1 ? "" : "s"}`;
 
   const hasFilters =
     query.trim().length > 0 ||
@@ -467,7 +469,7 @@ export default function MarketplaceScreen() {
             {shownRfqs.length === 0 ? (
               <Empty
                 icon="clipboard-outline"
-                title={q ? "No matching RFQs" : "No open requirements"}
+                title={q ? "No matching requirements" : "No open requirements"}
                 copy={
                   q
                     ? "Try a different search term."
@@ -741,6 +743,11 @@ function SupplierCard({
   const { colors } = useTheme();
   const s = useStyles();
   const hasRating = business.rating > 0 || business.reviews > 0;
+  const callHref = telHref(business.phone);
+  const waHref = whatsappHref(
+    business.phone,
+    whatsappIntro(business.name, business.category || undefined),
+  );
 
   return (
     <Touchable style={s.supplierCard} onPress={onOpen}>
@@ -798,14 +805,27 @@ function SupplierCard({
         <Touchable onPress={onOpen} style={s.ctaSoft}>
           <Text style={s.ctaSoftText}>View</Text>
         </Touchable>
-        {business.phone ? (
+        {/* Call and WhatsApp side by side.
+
+            This audience reaches a new supplier by phone or WhatsApp long
+            before they use an in-app form, so both get a real slot rather than
+            a single grey icon tucked in at the end. */}
+        {callHref ? (
           <Touchable
-            onPress={() =>
-              void Linking.openURL(`tel:${business.phone!.replace(/\s/g, "")}`)
-            }
+            onPress={() => void Linking.openURL(callHref)}
             style={s.ctaIcon}
+            accessibilityLabel={`Call ${business.name}`}
           >
             <Ionicons name="call-outline" size={16} color={colors.blue} />
+          </Touchable>
+        ) : null}
+        {waHref ? (
+          <Touchable
+            onPress={() => void Linking.openURL(waHref)}
+            style={s.ctaIcon}
+            accessibilityLabel={`WhatsApp ${business.name}`}
+          >
+            <Ionicons name="logo-whatsapp" size={16} color="#128C4A" />
           </Touchable>
         ) : null}
       </View>
