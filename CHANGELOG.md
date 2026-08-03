@@ -168,6 +168,44 @@ itself notes they wear both; tabs handle that without a mode to escape from.
 - Verified live at all three URLs: correct tab active, correct rail modules, the
   post prompt only on Requirements, and no horizontal overflow.
 
+### Fixed — the third review pass
+- **The "dead" link was never dead — it was underneath a button.** The floating
+  dock is `z-[55]`; the Ask AI panel was `z-50`. The dock sat on top of the
+  panel's footer, covering "Ask Unik AI a full question" and swallowing the
+  click. The order that has to hold is dock (55) < panel (60/65) < toasts (90) <
+  modals (95/100) — below the toasts so confirmations stay readable, and below
+  the modals so the requirement sheet this panel opens appears *over* it.
+- **`/ai` never read `?q=`.** The panel linked there with the question attached
+  and the parameter was dropped, so you arrived at an empty chat having just
+  typed your question. It is now sent on arrival — someone who wrote a question
+  and pressed a link asking for an answer has already made that decision — with
+  the parameter stripped afterwards so a refresh cannot replay it.
+- **The false empty state, which was the identity flash.** Before the first
+  payload the marketplace and directory rendered a complete-looking page saying
+  "0 · products" and "No products found". "My listings disappeared" and "I am
+  in the wrong account" are the two most alarming things this product can say to
+  an MSME owner, and it was saying both, incorrectly, on every cold load.
+  `SkeletonGrid` now holds that window and the count reads "Loading…" — a
+  skeleton asserts nothing about how many, or whose.
+- Only treated as loading while the lists are genuinely empty, so a slow
+  revalidation never blanks out results already on screen.
+
+### Added — the third review pass
+- **Voice input in the Ask AI box.** The one place in the product where the ask
+  is a whole sentence, and the input most tolerant of a rough transcript — the
+  parser only takes words, a city and a number out of it, so a misheard article
+  changes nothing. Web Speech with `en-IN`, because the vocabulary is place
+  names and Indian number words. No fallback service: where it is missing the
+  button is not rendered rather than appearing and failing.
+- **GST badge on the "Posted by" card.** A supplier deciding whether to spend an
+  afternoon pricing a requirement needs the same signal about the buyer that a
+  buyer gets about them. Trust is not a one-way requirement, and a small tick
+  beside a name is not the same claim as the badge every other card carries.
+- **Message and Save on the requirement detail.** A quotation is a commitment —
+  price, lead time, terms — and a supplier one question away from giving one had
+  no way to ask without leaving the page. Buyers here compare a few
+  opportunities before answering any, so shortlisting is part of the work.
+
 ### Added — Ask AI on the marketplace and the directory (B + C)
 - **One assistant, not a fourth.** The platform already had three routes to the
   AI — the Unik AI nav item, the floating "Grow my business" bubble, and the

@@ -37,6 +37,7 @@ import Link from "next/link";
 import {
   ArrowRight,
   ClipboardList,
+  Mic,
   Search,
   Sparkles,
   X,
@@ -49,6 +50,30 @@ import {
   type MarketIntent,
 } from "@/lib/market-intent";
 import { cn } from "@/lib/utils";
+
+/**
+ * Minimal shape of the bits of Web Speech this uses.
+ *
+ * TypeScript's DOM library still does not declare SpeechRecognition, and
+ * pulling in a dependency for one optional button is not a trade worth making.
+ */
+type SpeechResultEvent = {
+  results: { length: number; [i: number]: { 0: { transcript: string }; isFinal: boolean } };
+};
+type SpeechRecognitionLike = {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((e: SpeechResultEvent) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+type WindowWithSpeech = Window & {
+  SpeechRecognition?: new () => SpeechRecognitionLike;
+  webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+};
 
 export type AskAiSurface = "marketplace" | "directory";
 
@@ -84,6 +109,79 @@ export function AskAiPanel({
   const [text, setText] = useState("");
   const [applied, setApplied] = useState<MarketIntent | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  /**
+   * Speak instead of type.
+   *
+   * This box is the one place in the product where the ask is a whole sentence,
+   * and typing "500 metres of cotton fabric under 2 lakh in Hyderabad" on a
+   * phone keyboard is real work for someone who does most of their business by
+   * voice. It is also the input most tolerant of a rough transcript, because
+   * the parser only takes words, a city and a number out of it — a misheard
+   * article changes nothing.
+   *
+   * Web Speech, deliberately, with no fallback service: it costs nothing, sends
+   * no audio anywhere we control, and where it is missing the button simply is
+   * not rendered rather than appearing and failing. Indian English is well
+   * supported on Android Chrome, which is the combination that matters here.
+   */
+  const [listening, setListening] = useState(false);
+  const [micAvailable, setMicAvailable] = useState(false);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+
+  useEffect(() => {
+    const Ctor =
+      typeof window === "undefined"
+        ? undefined
+        : (window as WindowWithSpeech).SpeechRecognition ||
+          (window as WindowWithSpeech).webkitSpeechRecognition;
+    setMicAvailable(!!Ctor);
+  }, []);
+
+  function toggleMic() {
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    const Ctor =
+      (window as WindowWithSpeech).SpeechRecognition ||
+      (window as WindowWithSpeech).webkitSpeechRecognition;
+    if (!Ctor) return;
+
+    const rec = new Ctor();
+    /* en-IN rather than en-US: the vocabulary here is place names and Indian
+       number words, and the difference between the two models on "Vijayawada"
+       and "lakh" is the difference between usable and not. */
+    rec.lang = "en-IN";
+    rec.interimResults = true;
+    rec.continuous = false;
+
+    rec.onresult = (event: SpeechResultEvent) => {
+      let transcript = "";
+      for (let i = 0; i < event.results.length; i++) {
+        transcript += event.results[i][0].transcript;
+      }
+      setText(transcript);
+      /* Only search once they have stopped speaking — running on every interim
+         result would filter the page against half a sentence. */
+      if (event.results[event.results.length - 1].isFinal) {
+        setListening(false);
+        run(transcript);
+      }
+    };
+    rec.onerror = () => setListening(false);
+    rec.onend = () => setListening(false);
+
+    recognitionRef.current = rec;
+    setListening(true);
+    rec.start();
+  }
+
+  /* Stop listening if the panel closes mid-sentence. */
+  useEffect(() => {
+    if (!open) recognitionRef.current?.stop();
+  }, [open]);
 
   useEffect(() => {
     if (open) inputRef.current?.focus();
@@ -122,19 +220,30 @@ export function AskAiPanel({
   return (
     <>
       {/* Dim, not a full modal — the list behind stays visible, because the
-          point is to filter what you are already looking at. */}
+          point is to filter what you are already looking at.
+
+          ── ON THESE Z-INDEXES ──────────────────────────────────────────────
+          This started at z-40/z-50 and the floating dock is z-[55], so the
+          dock sat ON TOP of the panel's footer: it covered "Ask Unik AI a full
+          question" and swallowed the click. The link was reported as dead and
+          it was never dead — it was underneath a button.
+
+          The order that has to hold: dock (55) < this panel < toasts (90) <
+          modals (95/100). Below the toasts so a confirmation is still readable,
+          and below the modals so the requirement sheet this panel opens appears
+          OVER it rather than behind it. */}
       <button
         type="button"
         aria-label="Close"
         onClick={onClose}
-        className="fixed inset-0 z-40 bg-ink/25 backdrop-blur-[1px]"
+        className="fixed inset-0 z-[60] bg-ink/25 backdrop-blur-[1px]"
       />
 
       <aside
         role="dialog"
         aria-label="Ask AI"
         className={cn(
-          "fixed z-50 flex flex-col overflow-hidden bg-card shadow-lift",
+          "fixed z-[65] flex flex-col overflow-hidden bg-card shadow-lift",
           /* Bottom sheet on phones, side drawer from sm up. */
           "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-2xl",
           "sm:inset-y-0 sm:right-0 sm:left-auto sm:w-[26rem] sm:max-h-none sm:rounded-none sm:border-l sm:border-line",
@@ -174,9 +283,25 @@ export function AskAiPanel({
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder="500 metres of cotton under ₹2 lakh in Hyderabad"
-              className="input !pl-9"
+              className={cn("input !pl-9", micAvailable && "!pr-10")}
               aria-label="Describe what you need"
             />
+            {micAvailable ? (
+              <button
+                type="button"
+                onClick={toggleMic}
+                aria-label={listening ? "Stop listening" : "Speak instead of typing"}
+                aria-pressed={listening}
+                className={cn(
+                  "absolute top-1/2 right-2 flex size-7 -translate-y-1/2 items-center justify-center rounded-lg transition",
+                  listening
+                    ? "bg-danger/12 text-danger"
+                    : "text-ink-3 hover:bg-card-2 hover:text-ink",
+                )}
+              >
+                <Mic className={cn("size-4", listening && "animate-pulse")} />
+              </button>
+            ) : null}
           </form>
 
           {!applied ? (

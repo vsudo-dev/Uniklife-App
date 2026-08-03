@@ -4,11 +4,14 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  BadgeCheck,
+  Bookmark,
   CalendarDays,
   ClipboardList,
   FileText,
   IndianRupee,
   MapPin,
+  MessageCircle,
   Package,
   Pencil,
   Send,
@@ -29,7 +32,7 @@ import {
 } from "@/lib/marketplace-rfq";
 import { profilePath } from "@/lib/profiles";
 import { deleteMyRfq, type Rfq as DbRfq } from "@/lib/rfq";
-import { toast, useStore } from "@/lib/store";
+import { startChatWith, toast, toggleEntityBookmark, useStore } from "@/lib/store";
 import type { Rfq } from "@/lib/mock";
 import { cn } from "@/lib/utils";
 
@@ -97,6 +100,7 @@ export function RfqDetail({ initialRfq }: { initialRfq: Rfq }) {
      "Open" badge and a live quote button on something that shut months ago —
      and the RPC would then refuse the quote after the supplier wrote it. */
   const expired = isRfqExpired(rfq.closesAt);
+  const saved = useStore((s) => !!s.bookmarks[`rfq:${rfq.id}`]);
   const quotable = canQuoteRfq(rfq);
   const buyerHref = rfq.buyer
     ? profilePath({
@@ -224,6 +228,22 @@ export function RfqDetail({ initialRfq }: { initialRfq: Rfq }) {
                   <span className="mt-0.5 block truncate text-[12px] font-medium text-ink-3">
                     {rfq.buyer.company || (rfq.buyer.handle ? `@${rfq.buyer.handle}` : "Unikbiz member")}
                   </span>
+                  {/* The same badge the supplier and directory cards carry.
+                      A supplier deciding whether to spend an afternoon pricing
+                      this needs the same signal about the buyer that a buyer
+                      gets about them — trust is not a one-way requirement, and
+                      a small tick beside a name is not the same claim as this. */}
+                  <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    {rfq.buyer.verified ? (
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-success/12 px-2 py-0.5 text-[11px] font-extrabold text-success">
+                        <BadgeCheck className="size-3.5" strokeWidth={2.4} /> GST verified
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center rounded-lg bg-card-2 px-2 py-0.5 text-[11px] font-bold text-ink-3">
+                        Not yet verified
+                      </span>
+                    )}
+                  </span>
                 </span>
               </Link>
             ) : (
@@ -270,13 +290,47 @@ export function RfqDetail({ initialRfq }: { initialRfq: Rfq }) {
                   : `This requirement is ${rfq.status.replace(/_/g, " ")} and is no longer accepting quotes.`}
               </div>
             ) : authUser ? (
-              <button
-                type="button"
-                onClick={() => setQuoteOpen(true)}
-                className={btn("market", "md", "w-full")}
-              >
-                <Send className="size-4" /> Send quote
-              </button>
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => setQuoteOpen(true)}
+                  className={btn("market", "md", "w-full")}
+                >
+                  <Send className="size-4" /> Send quote
+                </button>
+                {/* A quotation is a commitment — price, lead time, terms — and
+                    a supplier who is one question away from being able to give
+                    one had no way to ask it without abandoning the page. And
+                    buyers here compare a few opportunities before answering
+                    any, so shortlisting is a real step in the work rather than
+                    a convenience. */}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      startChatWith(rfq.buyer?.name || "Buyer", {
+                        userId: rfq.buyer?.id,
+                        company: rfq.buyer?.company,
+                      });
+                      router.push("/messages");
+                    }}
+                    className={btn("outline", "md", "flex-1")}
+                  >
+                    <MessageCircle className="size-4" /> Message
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleEntityBookmark(`rfq:${rfq.id}`)}
+                    aria-pressed={saved}
+                    aria-label={saved ? "Remove from saved" : "Save this requirement"}
+                    className={btn("outline", "md", "shrink-0 px-3")}
+                  >
+                    <Bookmark
+                      className={cn("size-4", saved && "fill-current text-market")}
+                    />
+                  </button>
+                </div>
+              </div>
             ) : (
               <div className="space-y-2">
                 <Link href={loginHref} className={btn("market", "md", "w-full")}>

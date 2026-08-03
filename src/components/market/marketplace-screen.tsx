@@ -17,6 +17,7 @@ import {
 import { AskAiButton, AskAiPanel } from "@/components/market/ask-ai-panel";
 import { budgetCeilingOf, type MarketIntent } from "@/lib/market-intent";
 import { EmptyState } from "@/components/ui/empty-state";
+import { SkeletonGrid } from "@/components/ui/skeleton";
 import { BusinessCard, ProductCard, RfqCard } from "@/components/market/market-cards";
 import { btn } from "@/components/ui/button";
 import { openComposer, openCreateSheet, useStore } from "@/lib/store";
@@ -263,6 +264,18 @@ export function MarketplaceScreen() {
         ? businessesNear.widened
         : rfqsNear.widened;
 
+  /**
+   * Has real data arrived?
+   *
+   * `live` flips when the first payload lands. Until then the lists are empty
+   * because nothing has loaded — not because there is nothing — and saying "No
+   * products found" in that window tells an owner their listings are gone.
+   *
+   * Only treated as loading while the lists are genuinely empty: once anything
+   * is on screen, a slow revalidation should not blank it out again.
+   */
+  const loading = !live && !products.length && !businesses.length && !rfqs.length;
+
   const activeFilter = tab === "products" ? productFilter : tab === "suppliers" ? supplierFilter : "All";
   const hasFilters = activeFilter !== "All" || query.trim().length > 0;
 
@@ -468,9 +481,17 @@ export function MarketplaceScreen() {
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3">
           <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] font-semibold text-ink-2">
-            <span className="tabular-nums text-ink">{resultCount}</span>
-            {"· "}
-            {resultLabel}
+            {/* No number at all while loading. "0 · products" is a claim, and
+                it is the wrong one. */}
+            {loading ? (
+              <span className="text-ink-3">Loading…</span>
+            ) : (
+              <>
+                <span className="tabular-nums text-ink">{resultCount}</span>
+                {"· "}
+                {resultLabel}
+              </>
+            )}
             {live ? (
               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-success">
                 <span className="size-1.5 rounded-full bg-success" /> Live
@@ -523,7 +544,9 @@ export function MarketplaceScreen() {
             </button>
           </div>
 
-          {shownProductsFinal.length === 0 ? (
+          {loading ? (
+          <SkeletonGrid className="lg:grid-cols-3 2xl:grid-cols-4" />
+        ) : shownProductsFinal.length === 0 ? (
             <EmptyState
               icon={Package}
               title="No products found"
@@ -583,7 +606,9 @@ export function MarketplaceScreen() {
             </span>
             <ArrowRight className="size-3.5 shrink-0 text-ink-3" />
           </Link>
-          {shownBusinessesFinal.length === 0 ? (
+          {loading ? (
+            <SkeletonGrid />
+          ) : shownBusinessesFinal.length === 0 ? (
           <EmptyState
             icon={Truck}
             title="No suppliers found"
@@ -636,7 +661,9 @@ export function MarketplaceScreen() {
             </button>
           </div>
 
-          {shownRfqsFinal.length === 0 ? (
+          {loading ? (
+            <SkeletonGrid className="2xl:grid-cols-3" />
+          ) : shownRfqsFinal.length === 0 ? (
             <EmptyState
               icon={ClipboardList}
               title={q ? "No matching requirements" : "No open requirements"}

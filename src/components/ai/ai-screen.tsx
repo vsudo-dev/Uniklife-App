@@ -25,6 +25,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -153,6 +154,8 @@ function useAskProgress(active: boolean) {
 }
 
 export function AiScreen() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const authUser = useStore((s) => s.authUser);
   const profile = useStore((s) => s.userProfile);
   const business = useStore((s) => s.userBusiness);
@@ -193,6 +196,34 @@ export function AiScreen() {
       mounted.current = false;
     };
   }, []);
+
+  /**
+   * A question carried in from somewhere else — /ai?q=…
+   *
+   * The marketplace assistant offers "Ask Unik AI a full question" for anything
+   * conversational, and it links here with the sentence attached. Without this
+   * the parameter was simply dropped: you arrived at an empty chat, having just
+   * typed your question, and had to type it again. From the panel that reads as
+   * the link doing nothing at all — which for an audience already wary of AI is
+   * worse than not offering it.
+   *
+   * It SENDS rather than just filling the box. Someone who wrote a question and
+   * pressed a link asking to have it answered has already made that decision;
+   * making them press again is ceremony.
+   *
+   * Guarded by a ref so a re-render cannot re-ask, and the parameter is stripped
+   * afterwards so a refresh or a back-navigation does not replay it.
+   */
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (seeded.current) return;
+    const q = searchParams.get("q")?.trim();
+    if (!q) return;
+    seeded.current = true;
+    router.replace("/ai", { scroll: false });
+    void send(q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   /** Start a conversation with a named agent — opens on their greeting. */
   function startAgent(p: AiPersona) {

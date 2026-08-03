@@ -15,6 +15,7 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { BusinessCard } from "@/components/market/market-cards";
 import { MapView } from "@/components/maps/map-view";
+import { SkeletonGrid } from "@/components/ui/skeleton";
 import { AskAiButton, AskAiPanel } from "@/components/market/ask-ai-panel";
 import { type MarketIntent } from "@/lib/market-intent";
 import { RecommendView } from "@/components/recommend/recommend-screen";
@@ -162,7 +163,11 @@ export function DirectoryScreen() {
      are visible at once rather than one silently replacing the other. */
   const shownFinal = applyIntent(shown);
 
-  const hasFilters = filter !== "All" || query.trim().length > 0;
+  /* Same reasoning as the marketplace: an empty list before the first payload
+     is "not loaded yet", not "you have nothing". */
+  const loading = !live && directory.length === 0;
+
+    const hasFilters = filter !== "All" || query.trim().length > 0;
 
   return (
     <div className="ub-directory mx-auto max-w-5xl space-y-5">
@@ -310,7 +315,7 @@ export function DirectoryScreen() {
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3">
               <p className="text-[12px] font-semibold text-ink-2">
-                <span className="tabular-nums text-ink">{shownFinal.length}</span>
+                <span className="tabular-nums text-ink">{loading ? "—" : shownFinal.length}</span>
                 {" · "}
                 business{shownFinal.length === 1 ? "" : "es"}
                 {live ? (
@@ -335,7 +340,9 @@ export function DirectoryScreen() {
           </section>
 
           {/* ── Results — equal-height B2B grid (not masonry) ──── */}
-          {shownFinal.length === 0 ? (
+          {loading ? (
+            <SkeletonGrid />
+          ) : shownFinal.length === 0 ? (
             <EmptyState
               icon={Building2}
               title="No businesses found"
