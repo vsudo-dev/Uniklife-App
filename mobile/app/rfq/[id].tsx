@@ -23,9 +23,11 @@ import {
 import { backOr } from "@/lib/navigation";
 import { key, update } from "@/lib/query-cache";
 import {
+  canQuoteRfq,
   daysUntilClose,
   deleteMyRfq,
   formatIndianBudget,
+  isRfqExpired,
   postedDetailLabel,
   type MyRfq,
 } from "@/lib/rfq";
@@ -168,7 +170,11 @@ export default function RfqDetailScreen() {
     );
   }
 
-  const statusOpen = rfq.status === "open";
+  /* Quotability, not raw status. An expired requirement keeps `status = 'open'`
+     because nothing sweeps it, so asking status alone offers a quote button the
+     server will refuse (migration 0129). */
+  const statusOpen = canQuoteRfq(rfq);
+  const expired = isRfqExpired(rfq.closesAt);
   const profileKey = rfq.buyer?.handle || rfq.buyer?.id;
   const facts = [
     ["cube-outline", "Quantity", rfq.quantity || "Not specified"],
@@ -192,7 +198,7 @@ export default function RfqDetailScreen() {
           <View style={s.heroMeta}>
             <View style={[s.statusPill, statusOpen ? s.statusOpen : s.statusOther]}>
               <Text style={[s.statusText, statusOpen ? s.statusTextOpen : s.statusTextOther]}>
-                {rfq.status.replace(/_/g, " ")}
+                {expired && rfq.status === "open" ? "closed" : rfq.status.replace(/_/g, " ")}
               </Text>
             </View>
             <Text style={s.heroCategory} numberOfLines={1}>
@@ -272,7 +278,11 @@ export default function RfqDetailScreen() {
               </Touchable>
             </>
           ) : !statusOpen ? (
-            <Text style={s.closedCopy}>This requirement is {rfq.status.replace(/_/g, " ")} and no longer accepts quotes.</Text>
+            <Text style={s.closedCopy}>
+              {expired && rfq.status === "open"
+                ? `This requirement closed on ${absoluteDate(rfq.closesAt)} and no longer accepts quotes.`
+                : `This requirement is ${rfq.status.replace(/_/g, " ")} and no longer accepts quotes.`}
+            </Text>
           ) : !myId && !sessionLoading ? (
             <>
               <Touchable onPress={() => router.push("/(auth)/login" as never)} style={[s.primaryButton, { backgroundColor: colors.market }]}>

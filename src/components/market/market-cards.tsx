@@ -23,7 +23,12 @@ import { btn } from "@/components/ui/button";
 import { EnquiryModal } from "@/components/actions/enquiry-modal";
 import { QuoteModal } from "@/components/market/quote-modal";
 import { createBusinessEnquiry, createProductEnquiry, isRealId } from "@/lib/rfq";
-import { formatIndianBudget, postedLabel } from "@/lib/marketplace-rfq";
+import {
+  canQuoteRfq,
+  formatIndianBudget,
+  isRfqExpired,
+  postedLabel,
+} from "@/lib/marketplace-rfq";
 import { cn } from "@/lib/utils";
 import { slugify } from "@/lib/entities";
 import { profilePath } from "@/lib/profiles";
@@ -354,15 +359,22 @@ export function RfqCard({ rfq }: { rfq: Rfq }) {
   const buyerHref = rfq.buyer
     ? profilePath({ id: rfq.buyer.id, handle: rfq.buyer.handle, name: rfq.buyer.name })
     : null;
+  /* Status alone is not the answer. Nothing sweeps an expired requirement out
+     of 'open', so a closing date in the past still carries status 'open' — the
+     badge has to read the date too or it will show a green "Open" pill on a
+     requirement that shut in March. */
+  const expired = isRfqExpired(rfq.closesAt);
+  const quotable = canQuoteRfq(rfq);
   const statusClass =
-    rfq.status === "open"
+    quotable
       ? "bg-success/10 text-success"
       : rfq.status === "cancelled"
         ? "bg-danger/10 text-danger"
         : rfq.status === "awarded" || rfq.status === "in_progress"
           ? "bg-market/10 text-market"
           : "bg-card-2 text-ink-3";
-  const statusLabel = rfq.status.replace(/_/g, " ");
+  const statusLabel =
+    expired && rfq.status === "open" ? "closed" : rfq.status.replace(/_/g, " ");
   return (
     <article className="card flex h-full flex-col p-4 transition hover:shadow-lift">
       {/* One line, always. This row used to be `flex-wrap`, so a longer
@@ -447,10 +459,10 @@ export function RfqCard({ rfq }: { rfq: Rfq }) {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          disabled={rfq.status !== "open"}
+          disabled={!quotable}
           className={btn("market", "sm", "min-h-9 flex-1 whitespace-nowrap")}
         >
-          {rfq.status === "open" ? "Send quote" : "Quotes closed"}
+          {quotable ? "Send quote" : "Quotes closed"}
         </button>
       </div>
 

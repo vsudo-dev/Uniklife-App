@@ -386,6 +386,34 @@ export function daysUntilClose(closesAt?: string | null): number | null {
 }
 
 /**
+ * Has the closing date passed?
+ *
+ * Kept separate from `status` deliberately. `status` is what the buyer
+ * declared — open, awarded, cancelled — while expiry is a fact derived from
+ * closes_at whenever you ask. Nothing sweeps expired rows to 'closed', so a
+ * requirement that shut in March is still `status = 'open'` today.
+ *
+ * A null closes_at means the buyer left it open-ended, which stays quotable.
+ */
+export function isRfqExpired(closesAt?: string | null): boolean {
+  if (!closesAt) return false;
+  const t = Date.parse(closesAt);
+  if (Number.isNaN(t)) return false;
+  return t < Date.now();
+}
+
+/**
+ * The single question to ask before offering a quote action.
+ *
+ * `send_quote` enforces this server-side (migration 0129) — that is the actual
+ * rule. This exists so the app does not invite an action the database will
+ * refuse, which is worse than never offering it.
+ */
+export function canQuoteRfq(rfq: { status: RfqStatus; closesAt?: string | null }): boolean {
+  return rfq.status === "open" && !isRfqExpired(rfq.closesAt);
+}
+
+/**
  * Parse legacy requirement posts that only embedded fields in body text
  * (mobile used to publish Category/Qty/Budget without rfqs row).
  */

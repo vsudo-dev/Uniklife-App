@@ -53,6 +53,35 @@ export function daysUntilClose(closesAt?: string | null): number | null {
   return Math.ceil((time - Date.now()) / 86_400_000);
 }
 
+/**
+ * Has the closing date passed?
+ *
+ * Separate from `status` on purpose. `status` is what the buyer declared —
+ * open, awarded, cancelled — while expiry is a fact derived from `closes_at`
+ * whenever you ask. Nothing sweeps expired rows to 'closed', so a requirement
+ * that shut in March is still `status = 'open'` today, and asking status alone
+ * whether it takes quotes gets the wrong answer.
+ *
+ * A null `closes_at` means the buyer left it open-ended, which stays quotable.
+ */
+export function isRfqExpired(closesAt?: string | null): boolean {
+  if (!closesAt) return false;
+  const time = Date.parse(closesAt);
+  if (Number.isNaN(time)) return false;
+  return time < Date.now();
+}
+
+/**
+ * The single question the UI should ask before offering a quote button.
+ *
+ * `send_quote` enforces this server-side too (migration 0129) — that is the
+ * rule. This exists so the interface does not invite an action the database
+ * will refuse, which is a worse experience than never offering it.
+ */
+export function canQuoteRfq(rfq: { status: RfqStatus; closesAt?: string | null }): boolean {
+  return rfq.status === "open" && !isRfqExpired(rfq.closesAt);
+}
+
 /** Human relative time without the leading word "Posted". */
 export function postedLabel(iso?: string): string {
   if (!iso) return "";

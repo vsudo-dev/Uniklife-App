@@ -21,8 +21,10 @@ import { Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { confirmDialog } from "@/lib/confirm";
 import {
+  canQuoteRfq,
   daysUntilClose,
   formatIndianBudget,
+  isRfqExpired,
   postedLabel,
 } from "@/lib/marketplace-rfq";
 import { profilePath } from "@/lib/profiles";
@@ -90,6 +92,12 @@ export function RfqDetail({ initialRfq }: { initialRfq: Rfq }) {
   const [withdrawing, setWithdrawing] = useState(false);
 
   const isOwner = !!authUser?.id && authUser.id === rfq.buyer?.id;
+  /* Expiry is derived, never stored: nothing sweeps a requirement out of
+     'open' when its closing date passes, so status alone would show a green
+     "Open" badge and a live quote button on something that shut months ago —
+     and the RPC would then refuse the quote after the supplier wrote it. */
+  const expired = isRfqExpired(rfq.closesAt);
+  const quotable = canQuoteRfq(rfq);
   const buyerHref = rfq.buyer
     ? profilePath({
         id: rfq.buyer.id,
@@ -161,10 +169,10 @@ export function RfqDetail({ initialRfq }: { initialRfq: Rfq }) {
               <span
                 className={cn(
                   "inline-flex rounded-full px-2.5 py-1 text-[11px] font-extrabold capitalize",
-                  statusTone(rfq.status),
+                  quotable ? statusTone(rfq.status) : statusTone("closed"),
                 )}
               >
-                {rfq.status.replace(/_/g, " ")}
+                {expired && rfq.status === "open" ? "closed" : rfq.status.replace(/_/g, " ")}
               </span>
               <span className="text-[12px] font-semibold text-ink-3">
                 {rfq.category || "General"}
@@ -252,9 +260,14 @@ export function RfqDetail({ initialRfq }: { initialRfq: Rfq }) {
                   {withdrawing ? "Withdrawing…" : "Withdraw requirement"}
                 </button>
               </div>
-            ) : rfq.status !== "open" ? (
+            ) : !quotable ? (
+              /* Expiry is checked separately from status: nothing moves a row
+                 out of 'open' when its closing date passes, so status alone
+                 would keep offering a quote button the RPC will reject. */
               <div className="rounded-xl bg-card-2 p-3 text-[13px] leading-relaxed text-ink-2">
-                This requirement is {rfq.status.replace(/_/g, " ")} and is no longer accepting quotes.
+                {rfq.status === "open"
+                  ? `This requirement closed on ${absoluteDate(rfq.closesAt)} and is no longer accepting quotes.`
+                  : `This requirement is ${rfq.status.replace(/_/g, " ")} and is no longer accepting quotes.`}
               </div>
             ) : authUser ? (
               <button

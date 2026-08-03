@@ -47,7 +47,14 @@ import {
   type MarketProduct,
   type MarketRfq,
 } from "@/lib/marketplace";
-import { daysUntilClose, formatIndianBudget, isRealId, postedLabel } from "@/lib/rfq";
+import {
+  canQuoteRfq,
+  daysUntilClose,
+  formatIndianBudget,
+  isRealId,
+  isRfqExpired,
+  postedLabel,
+} from "@/lib/rfq";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastWarn } from "@/lib/feedback";
@@ -817,7 +824,12 @@ function RfqCard({
 }) {
   const { colors } = useTheme();
   const s = useStyles();
-  const open = rfq.status === "open";
+  /* Not `status === "open"`. Nothing moves a requirement out of 'open' when
+     its closing date passes, so the date has to be read too — otherwise a
+     requirement that shut months ago shows a green Open pill and a live quote
+     button, and the server rejects the quote after it is written. */
+  const open = canQuoteRfq(rfq);
+  const expired = isRfqExpired(rfq.closesAt);
 
   return (
     <View style={s.rfqCard}>
@@ -830,7 +842,11 @@ function RfqCard({
       <View style={s.rfqTop}>
         <View style={[s.statusPill, open ? s.statusOpen : s.statusOther]}>
           <Text style={[s.statusText, open ? s.statusTextOpen : s.statusTextOther]}>
-            {open ? "Open" : rfq.status.replace(/_/g, " ")}
+            {open
+              ? "Open"
+              : expired && rfq.status === "open"
+                ? "Closed"
+                : rfq.status.replace(/_/g, " ")}
           </Text>
         </View>
         <Text style={s.rfqCat} numberOfLines={1}>
