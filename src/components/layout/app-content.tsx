@@ -55,6 +55,10 @@ export function AppContent({ children }: { children: React.ReactNode }) {
   const wideProduct =
     pathname === "/product" || pathname?.startsWith("/product/");
 
+  /* The marketplace needs enough main-column width for a real 3/4-up catalogue
+     while retaining its contextual right rail. */
+  const wideMarketplace = pathname === "/marketplace";
+
   return (
     <main
       className={cn(
@@ -70,7 +74,9 @@ export function AppContent({ children }: { children: React.ReactNode }) {
             : wideManage
               ? "max-w-6xl"
               : "max-w-3xl lg:max-w-4xl"
-          : "max-w-[1120px]",
+          : wideMarketplace
+            ? "max-w-[1480px]"
+            : "max-w-[1120px]",
       )}
     >
       <div
@@ -85,7 +91,11 @@ export function AppContent({ children }: { children: React.ReactNode }) {
         <div
           className={cn(
             "min-w-0",
-            hideRail ? "w-full" : "flex-1 xl:max-w-[680px]",
+            hideRail
+              ? "w-full"
+              : wideMarketplace
+                ? "flex-1"
+                : "flex-1 xl:max-w-[680px]",
           )}
         >
           {children}

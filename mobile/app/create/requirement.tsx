@@ -77,6 +77,7 @@ export default function RequirementScreen() {
         buyerId: userId,
         businessId,
         title: title.trim(),
+        description: details.trim() || undefined,
         category,
         city: city.trim() || undefined,
         budget: budget.trim() || undefined,

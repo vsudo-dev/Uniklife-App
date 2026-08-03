@@ -40,6 +40,7 @@ import {
   type FeedPost,
 } from "../store";
 import { loadUserSubscription } from "../monetization";
+import { closesLabel, mapMarketplaceRfqRow } from "../marketplace-rfq";
 import type { PlanId } from "../plans";
 import { supabase } from "./client";
 import { parseBusinessHours } from "../business-hours";
@@ -344,27 +345,8 @@ function mapEvents(rows: Row[]): EventItem[] {
   });
 }
 
-function closesLabel(closesAt: unknown): string {
-  if (!closesAt) return "Open";
-  const closes = new Date(s(closesAt));
-  if (Number.isNaN(closes.getTime())) return "Open";
-  const days = Math.max(0, Math.ceil((closes.getTime() - Date.now()) / 86400000));
-  if (days === 0) return "Closing today";
-  if (days === 1) return "1 day left";
-  return `${days} days left`;
-}
-
 function mapRfqs(rows: Row[]): Rfq[] {
-  return rows.map((r) => ({
-    id: s(r.id),
-    title: s(r.title),
-    category: s(r.category) || "General",
-    city: s(r.city),
-    budget: s(r.budget) || "—",
-    quotes: n(r.quote_count),
-    closes: closesLabel(r.closes_at),
-    quantity: s(r.quantity) || undefined,
-  }));
+  return rows.map(mapMarketplaceRfqRow);
 }
 
 /** Build feed RFQ attachment from a joined rfqs row (or plain fields). */
@@ -659,7 +641,21 @@ async function doRefetchAll(): Promise<boolean> {
             .order("starts_at", { ascending: true })
             .limit(INITIAL_LIMITS.events);
         }),
-      sb.from("rfqs").select("*").order("created_at", { ascending: true }).limit(INITIAL_LIMITS.rfqs),
+      sb
+        .from("rfqs")
+        .select(
+          "*, buyer:profiles!rfqs_buyer_id_fkey(id, name, handle, company, avatar_url, verified)",
+        )
+        .order("created_at", { ascending: false })
+        .limit(INITIAL_LIMITS.rfqs)
+        .then(async (res) => {
+          if (!res.error) return res;
+          return sb
+            .from("rfqs")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .limit(INITIAL_LIMITS.rfqs);
+        }),
       sb
         .from("posts")
         .select(

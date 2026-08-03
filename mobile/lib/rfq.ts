@@ -62,7 +62,14 @@ export type PostRfq = {
    * buyer or the post time, so a supplier could not tell whose requirement it was
    * or whether it was still fresh without opening it.
    */
-  buyer?: { id: string; name: string; handle?: string; company?: string; avatarUrl?: string };
+  buyer?: {
+    id: string;
+    name: string;
+    handle?: string;
+    company?: string;
+    avatarUrl?: string;
+    verified?: boolean;
+  };
   postedAt?: string;
   /** ISO closes_at, so the UI can compute urgency instead of parsing a label. */
   closesAt?: string | null;
@@ -116,6 +123,7 @@ export async function createRfqRow(input: {
   /** The business raising it. Requirements are posted from a business workspace. */
   businessId?: string | null;
   title: string;
+  description?: string;
   category?: string;
   city?: string;
   budget?: string;
@@ -131,6 +139,7 @@ export async function createRfqRow(input: {
       // to know which business they would be quoting.
       business_id: input.businessId || null,
       title: input.title.trim() || "New requirement",
+      description: input.description?.trim() || "",
       category: input.category?.trim() || "General",
       city: input.city?.trim() || null,
       budget: input.budget?.trim() || null,
@@ -301,6 +310,7 @@ export function mapRfqBuyer(
     handle: s(row.handle) || undefined,
     company: s(row.company) || undefined,
     avatarUrl: s(row.avatar_url) || undefined,
+    verified: row.verified === true,
   };
 }
 
@@ -317,6 +327,49 @@ export function postedLabel(iso?: string): string {
   const days = Math.floor(hrs / 24);
   if (days < 7) return days + "d ago";
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+/** Long relative label for detail views; card labels stay intentionally compact. */
+export function postedDetailLabel(iso?: string): string {
+  if (!iso) return "";
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return "";
+  const mins = Math.max(0, Math.floor((Date.now() - t) / 60000));
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} minute${mins === 1 ? "" : "s"} ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} day${days === 1 ? "" : "s"} ago`;
+  const months = Math.floor(days / 30);
+  if (months < 12) return `${months} month${months === 1 ? "" : "s"} ago`;
+  const years = Math.floor(days / 365);
+  return `${years} year${years === 1 ? "" : "s"} ago`;
+}
+
+function indianAmount(value: string): string | null {
+  const amount = Number(value.replace(/,/g, ""));
+  if (!Number.isFinite(amount)) return null;
+  return amount.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+}
+
+export function formatIndianBudget(value?: string | null): string {
+  const raw = (value || "").trim();
+  if (!raw || raw === "—" || raw === "-") return "—";
+  const exact = raw.match(/^(?:₹|rs\.?)?\s*([\d,]+(?:\.\d+)?)$/i);
+  if (exact) {
+    const amount = indianAmount(exact[1]);
+    return amount ? `₹${amount}` : raw;
+  }
+  const range = raw.match(
+    /^(?:₹|rs\.?)?\s*([\d,]+(?:\.\d+)?)\s*(?:-|–|—|to)\s*(?:₹|rs\.?)?\s*([\d,]+(?:\.\d+)?)$/i,
+  );
+  if (range) {
+    const low = indianAmount(range[1]);
+    const high = indianAmount(range[2]);
+    if (low && high) return `₹${low}–₹${high}`;
+  }
+  return raw;
 }
 
 /**

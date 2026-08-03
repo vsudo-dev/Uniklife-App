@@ -23,8 +23,10 @@ import { btn } from "@/components/ui/button";
 import { EnquiryModal } from "@/components/actions/enquiry-modal";
 import { QuoteModal } from "@/components/market/quote-modal";
 import { createBusinessEnquiry, createProductEnquiry, isRealId } from "@/lib/rfq";
+import { formatIndianBudget, postedLabel } from "@/lib/marketplace-rfq";
 import { cn } from "@/lib/utils";
 import { slugify } from "@/lib/entities";
+import { profilePath } from "@/lib/profiles";
 import {
   productLiveRating,
   respondToRfq,
@@ -48,6 +50,12 @@ const PRODUCT_ICON: Record<ProductIcon, LucideIcon> = {
 function productPath(product: Product): string {
   const key = product.slug || product.dbId || product.id;
   return `/product/${encodeURIComponent(key)}`;
+}
+
+function moqLabel(value?: string): string {
+  const clean = (value || "").trim();
+  if (!clean) return "";
+  return /^moq\b/i.test(clean) ? clean : `MOQ ${clean}`;
 }
 
 export function ProductCard({ product }: { product: Product }) {
@@ -75,7 +83,7 @@ export function ProductCard({ product }: { product: Product }) {
       <Link
         href={href}
         className={cn(
-          "relative flex h-[7.25rem] items-center justify-center overflow-hidden bg-gradient-to-br sm:h-32",
+          "relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden bg-card-2 bg-gradient-to-br",
           !cover && product.grad,
         )}
       >
@@ -84,7 +92,7 @@ export function ProductCard({ product }: { product: Product }) {
           <img
             src={cover}
             alt={product.title}
-            className="absolute inset-0 size-full object-cover"
+            className="absolute inset-0 size-full object-contain p-2"
           />
         ) : (
           <Icon className="size-9 text-ink-2 opacity-80" />
@@ -124,10 +132,12 @@ export function ProductCard({ product }: { product: Product }) {
 
         <p className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
           <span className="text-[15px] font-extrabold tabular-nums text-ink">{product.price}</span>
-          <span className="text-[11px] font-medium text-ink-3">
-            {product.unit}
-            {product.moq ? ` · ${product.moq}` : ""}
-          </span>
+          {product.unit ? (
+            <span className="text-[11px] font-medium text-ink-3">{product.unit}</span>
+          ) : null}
+          {product.moq ? (
+            <span className="text-[11px] font-semibold text-ink-3">{moqLabel(product.moq)}</span>
+          ) : null}
         </p>
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -144,7 +154,7 @@ export function ProductCard({ product }: { product: Product }) {
               New
             </span>
           )}
-          {product.response ? (
+          {product.response && product.response !== "—" ? (
             <span className="inline-flex items-center gap-0.5 rounded-md border border-line bg-bg px-1.5 py-0.5 text-[10px] font-bold text-ink-3">
               <Clock className="size-2.5" />
               {product.response}
@@ -340,20 +350,66 @@ export function BusinessCard({ business }: { business: Business }) {
 
 export function RfqCard({ rfq }: { rfq: Rfq }) {
   const [open, setOpen] = useState(false);
+  const href = `/rfq/${encodeURIComponent(rfq.id)}`;
+  const buyerHref = rfq.buyer
+    ? profilePath({ id: rfq.buyer.id, handle: rfq.buyer.handle, name: rfq.buyer.name })
+    : null;
+  const statusClass =
+    rfq.status === "open"
+      ? "bg-success/10 text-success"
+      : rfq.status === "cancelled"
+        ? "bg-danger/10 text-danger"
+        : rfq.status === "awarded" || rfq.status === "in_progress"
+          ? "bg-market/10 text-market"
+          : "bg-card-2 text-ink-3";
+  const statusLabel = rfq.status.replace(/_/g, " ");
   return (
     <article className="card flex h-full flex-col p-4 transition hover:shadow-lift">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-bold text-success">
-          Open
+      {/* One line, always. This row used to be `flex-wrap`, so a longer
+          category pushed itself onto a second line and that card's title
+          started lower than its neighbours' — a grid of cards whose headings
+          do not align reads as broken even when every card is correct. The
+          category truncates instead; the status badge never shrinks. */}
+      <div className="flex items-center gap-2">
+        <span
+          className={cn(
+            "inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-bold capitalize",
+            statusClass,
+          )}
+        >
+          {statusLabel}
         </span>
-        <span className="text-[11px] font-medium text-ink-3">
+        <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-ink-3">
           {[rfq.category, rfq.city].filter(Boolean).join(" · ") || "Requirement"}
         </span>
       </div>
 
-      <h3 className="mt-2 line-clamp-2 text-[14px] leading-snug font-extrabold tracking-tight text-ink">
-        {rfq.title}
+      <h3 className="mt-2 line-clamp-2 text-[14px] leading-snug font-extrabold tracking-tight">
+        <Link href={href} className="text-ink transition hover:text-market hover:underline">
+          {rfq.title}
+        </Link>
       </h3>
+
+      {rfq.buyer || rfq.postedAt ? (
+        <div className="mt-2 flex min-w-0 items-center gap-2">
+          {rfq.buyer ? (
+            <Avatar name={rfq.buyer.name} src={rfq.buyer.avatarUrl} size={22} />
+          ) : null}
+          <p className="min-w-0 flex-1 truncate text-[11px] font-medium text-ink-3">
+            {rfq.buyer ? (
+              buyerHref ? (
+                <Link href={buyerHref} className="font-bold text-ink-2 hover:text-brand hover:underline">
+                  {rfq.buyer.name}
+                </Link>
+              ) : (
+                <span className="font-bold text-ink-2">{rfq.buyer.name}</span>
+              )
+            ) : null}
+            {rfq.buyer?.company ? ` · ${rfq.buyer.company}` : ""}
+            {rfq.postedAt ? ` · Posted ${postedLabel(rfq.postedAt)}` : ""}
+          </p>
+        </div>
+      ) : null}
 
       <div className="mt-3 grid grid-cols-3 gap-2">
         <div className="rounded-xl border border-line/80 bg-bg px-2.5 py-1.5">
@@ -362,7 +418,9 @@ export function RfqCard({ rfq }: { rfq: Rfq }) {
         </div>
         <div className="rounded-xl border border-line/80 bg-bg px-2.5 py-1.5">
           <p className="text-[9px] font-bold tracking-wide text-ink-3 uppercase">Budget</p>
-          <p className="mt-0.5 truncate text-[12px] font-bold text-ink">{rfq.budget || "—"}</p>
+          <p className="mt-0.5 truncate text-[12px] font-bold text-ink">
+            {formatIndianBudget(rfq.budget)}
+          </p>
         </div>
         <div className="rounded-xl border border-line/80 bg-bg px-2.5 py-1.5">
           <p className="text-[9px] font-bold tracking-wide text-ink-3 uppercase">Closes</p>
@@ -376,13 +434,23 @@ export function RfqCard({ rfq }: { rfq: Rfq }) {
           : `${rfq.quotes} quote${rfq.quotes === 1 ? "" : "s"} received`}
       </p>
 
-      <div className="mt-auto pt-3.5">
+      {/* `whitespace-nowrap` so a narrow card never breaks these into two
+          lines — "View / details" stacked over "Send / quote" was most of why
+          the grid looked ragged. */}
+      <div className="mt-auto flex items-center gap-2 pt-3.5">
+        <Link
+          href={href}
+          className={btn("outline", "sm", "min-h-9 flex-1 whitespace-nowrap")}
+        >
+          View details
+        </Link>
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className={btn("market", "sm", "min-h-9 w-full")}
+          disabled={rfq.status !== "open"}
+          className={btn("market", "sm", "min-h-9 flex-1 whitespace-nowrap")}
         >
-          Send quote
+          {rfq.status === "open" ? "Send quote" : "Quotes closed"}
         </button>
       </div>
 

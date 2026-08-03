@@ -57,6 +57,7 @@ const PARENTS: readonly [RegExp, string][] = [
   [/^\/businesses/, tabHref("home")],
   [/^\/business\//, "/directory"],
   [/^\/product\//, "/marketplace"],
+  [/^\/rfq\//, "/marketplace"],
   [/^\/community\//, "/communities"],
   [/^\/event\//, "/events"],
   [/^\/course\//, "/learning"],

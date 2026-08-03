@@ -13,7 +13,8 @@
  * the domain — including web pages the app doesn't implement. Those used to land
  * on the dynamic catch-all and render a placeholder. Where the app has the same
  * content under a different path, PATH_MAP sends it there; the rest fall through
- * to the honest RouteUnavailable screen.
+ * to their matching Expo Router path. That direct pass-through now includes
+ * shared `/rfq/[id]` requirement links.
  */
 const WEB_HOSTS = /(^|\.)unikbiz\.com$/i;
 

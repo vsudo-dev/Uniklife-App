@@ -58,6 +58,7 @@ export const RAIL_HIDDEN_PREFIXES = [
   "/learning",
   "/course",
   "/product",
+  "/rfq",
 ] as const;
 
 /** Longest-prefix wins, so "/events/create" can differ from "/events" later. */

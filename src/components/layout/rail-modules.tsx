@@ -33,6 +33,7 @@ import { OfficialBadge } from "@/components/communities/official-badge";
 import { btn } from "@/components/ui/button";
 import { fetchCommunityPeers, type CommunityPeer } from "@/lib/community-people";
 import { profilePath } from "@/lib/profiles";
+import { formatIndianBudget } from "@/lib/marketplace-rfq";
 import { communityPathSlug } from "@/lib/entities";
 import { districtStateCode, resolveDistrict } from "@/lib/districts";
 import { POINT_GUIDE } from "@/lib/leaderboard";
@@ -241,14 +242,14 @@ export function OpenRfqsModule() {
           {rfqs.slice(0, 3).map((r) => (
             <li key={r.id}>
               <FastLink
-                href="/marketplace"
+                href={`/rfq/${encodeURIComponent(r.id)}`}
                 className="group block rounded-xl px-2 py-2 transition hover:bg-card-2/70"
               >
                 <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-ink group-hover:text-brand">
                   {r.title}
                 </span>
                 <span className="mt-1 block text-[11.5px] text-ink-3">
-                  {r.budget ? `${r.budget} · ` : ""}
+                  {r.budget ? `${formatIndianBudget(r.budget)} · ` : ""}
                   {r.quotes} quote{r.quotes === 1 ? "" : "s"} · {r.closes}
                 </span>
               </FastLink>

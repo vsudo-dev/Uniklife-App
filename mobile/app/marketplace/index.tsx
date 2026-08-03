@@ -47,7 +47,7 @@ import {
   type MarketProduct,
   type MarketRfq,
 } from "@/lib/marketplace";
-import { daysUntilClose, isRealId, postedLabel } from "@/lib/rfq";
+import { daysUntilClose, formatIndianBudget, isRealId, postedLabel } from "@/lib/rfq";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastWarn } from "@/lib/feedback";
@@ -477,6 +477,7 @@ export default function MarketplaceScreen() {
                 <RfqCard
                   key={r.id}
                   rfq={r}
+                  onOpen={() => router.push(`/rfq/${r.id}` as never)}
                   onQuote={() => {
                     if (!isRealId(r.id)) {
                       toastWarn(
@@ -628,7 +629,7 @@ function ProductCard({
           <Image
             source={{ uri: product.imageUrl }}
             style={StyleSheet.absoluteFill}
-            contentFit="cover"
+            contentFit="contain"
           />
         ) : (
           <LinearGradient
@@ -653,11 +654,12 @@ function ProductCard({
         </Text>
         <View style={s.priceRow}>
           <Text style={[s.price, grid && s.priceGrid]}>{product.price}</Text>
-          {(product.unit || product.moq) && (
+          {product.unit ? <Text style={s.unit}>{product.unit}</Text> : null}
+          {product.moq ? (
             <Text style={s.unit}>
-              {[product.unit, product.moq].filter(Boolean).join(" · ")}
+              {/^(?:MOQ)\b/i.test(product.moq) ? product.moq : `MOQ ${product.moq}`}
             </Text>
-          )}
+          ) : null}
         </View>
         <View style={s.tagRow}>
           {hasRating ? (
@@ -806,9 +808,11 @@ function SupplierCard({
 
 function RfqCard({
   rfq,
+  onOpen,
   onQuote,
 }: {
   rfq: MarketRfq;
+  onOpen: () => void;
   onQuote: () => void;
 }) {
   const { colors } = useTheme();
@@ -817,6 +821,12 @@ function RfqCard({
 
   return (
     <View style={s.rfqCard}>
+      <Touchable
+        onPress={onOpen}
+        style={s.rfqTapArea}
+        accessibilityRole="link"
+        accessibilityLabel={`${rfq.title}, view requirement details`}
+      >
       <View style={s.rfqTop}>
         <View style={[s.statusPill, open ? s.statusOpen : s.statusOther]}>
           <Text style={[s.statusText, open ? s.statusTextOpen : s.statusTextOther]}>
@@ -841,7 +851,7 @@ function RfqCard({
             {[
               rfq.buyer?.name,
               rfq.buyer?.company,
-              postedLabel(rfq.postedAt),
+              rfq.postedAt ? `Posted ${postedLabel(rfq.postedAt)}` : "",
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -858,7 +868,7 @@ function RfqCard({
         <View style={s.rfqCell}>
           <Text style={s.rfqCellLabel}>Budget</Text>
           <Text style={s.rfqCellVal} numberOfLines={1}>
-            {rfq.budget}
+            {formatIndianBudget(rfq.budget)}
           </Text>
         </View>
         <View style={s.rfqCell}>
@@ -890,12 +900,23 @@ function RfqCard({
           );
         })()}
       </View>
-      <Touchable
-        onPress={onQuote}
-        style={[s.ctaPrimary, { backgroundColor: colors.market, marginTop: 10 }]}
-      >
-        <Text style={s.ctaPrimaryText}>Send quote</Text>
       </Touchable>
+      <View style={s.rfqActions}>
+        <Touchable onPress={onOpen} style={s.rfqViewBtn} accessibilityRole="link">
+          <Text style={s.rfqViewText}>View details</Text>
+        </Touchable>
+        <Touchable
+          onPress={onQuote}
+          disabled={!open}
+          style={[
+            s.ctaPrimary,
+            { backgroundColor: colors.market },
+            !open && s.rfqActionDisabled,
+          ]}
+        >
+          <Text style={s.ctaPrimaryText}>{open ? "Send quote" : "Quotes closed"}</Text>
+        </Touchable>
+      </View>
     </View>
   );
 }
@@ -1107,7 +1128,7 @@ const useStyles = createThemedStyles((c) => ({
   priceGrid: { fontSize: 14 },
   productHero: {
     height: 128,
-    backgroundColor: c.softGold,
+    backgroundColor: c.card2,
     alignItems: "center" as const,
     justifyContent: "center" as const,
     overflow: "hidden" as const,
@@ -1313,12 +1334,13 @@ const useStyles = createThemedStyles((c) => ({
   },
 
   rfqCard: {
-    padding: 14,
     borderRadius: 18,
+    overflow: "hidden" as const,
     backgroundColor: c.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
   },
+  rfqTapArea: { padding: 14, paddingBottom: 8 },
   rfqTop: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
@@ -1398,6 +1420,25 @@ const useStyles = createThemedStyles((c) => ({
     fontWeight: "600" as const,
     color: c.muted,
   },
+  rfqActions: {
+    flexDirection: "row" as const,
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingBottom: 14,
+    paddingTop: 2,
+  },
+  rfqViewBtn: {
+    flex: 1,
+    minHeight: 40,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    borderRadius: 12,
+    backgroundColor: c.card2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+  },
+  rfqViewText: { color: c.text, fontSize: 13, fontWeight: "800" as const },
+  rfqActionDisabled: { opacity: 0.5 },
 
   empty: {
     alignItems: "center" as const,

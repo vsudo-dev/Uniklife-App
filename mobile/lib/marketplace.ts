@@ -6,7 +6,7 @@ import {
   fetchDirectoryBusinesses,
   type DirectoryBusiness,
 } from "@/lib/businesses";
-import { closesLabel , mapRfqBuyer } from "@/lib/rfq";
+import { closesLabel, mapRfqBuyer, type RfqStatus } from "@/lib/rfq";
 
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
@@ -29,15 +29,23 @@ export type MarketProduct = {
 export type MarketRfq = {
   id: string;
   title: string;
+  description: string;
   category: string;
   city: string;
   budget: string;
   quantity: string;
   quotes: number;
   closes: string;
-  status: string;
+  status: RfqStatus;
   /** Who asked and when — an RFQ with no attribution is not actionable. */
-  buyer?: { id: string; name: string; handle?: string; company?: string; avatarUrl?: string };
+  buyer?: {
+    id: string;
+    name: string;
+    handle?: string;
+    company?: string;
+    avatarUrl?: string;
+    verified?: boolean;
+  };
   postedAt?: string;
   closesAt?: string | null;
 };
@@ -174,7 +182,7 @@ export async function fetchMarketplaceRfqs(limit = 40): Promise<MarketRfq[]> {
   let res = await supabase
     .from("rfqs")
     .select(
-      "id, title, category, city, budget, quantity, quote_count, closes_at, status, created_at, buyer_id, buyer:profiles!rfqs_buyer_id_fkey(id, name, handle, company, avatar_url)",
+      "id, title, description, category, city, budget, quantity, quote_count, closes_at, status, created_at, buyer_id, buyer:profiles!rfqs_buyer_id_fkey(id, name, handle, company, avatar_url, verified)",
     )
     .is("deleted_at", null)
     .order("created_at", { ascending: false })
@@ -189,11 +197,12 @@ export async function fetchMarketplaceRfqs(limit = 40): Promise<MarketRfq[]> {
   const rows = (res.data ?? []) as Record<string, unknown>[];
   return rows
     .map((r) => {
-      const status = s(r.status, "open") || "open";
+      const status = (s(r.status, "open") || "open") as RfqStatus;
       // Prefer open RFQs first in UI; still include others with label
       return {
         id: s(r.id),
         title: s(r.title) || "Requirement",
+        description: s(r.description),
         category: s(r.category) || "General",
         city: s(r.city),
         budget: s(r.budget) || "—",
@@ -213,6 +222,38 @@ export async function fetchMarketplaceRfqs(limit = 40): Promise<MarketRfq[]> {
       const bo = b.status === "open" ? 1 : 0;
       return bo - ao;
     });
+}
+
+/** Full RFQ by id for the detail screen. RLS decides public/owner visibility. */
+export async function fetchRfqDetail(id: string): Promise<MarketRfq | null> {
+  if (!supabase || !id) return null;
+  let res = await supabase
+    .from("rfqs")
+    .select(
+      "id, title, description, category, city, budget, quantity, quote_count, closes_at, status, created_at, buyer_id, buyer:profiles!rfqs_buyer_id_fkey(id, name, handle, company, avatar_url, verified)",
+    )
+    .eq("id", id)
+    .maybeSingle();
+  if (res.error) {
+    res = await supabase.from("rfqs").select("*").eq("id", id).maybeSingle();
+  }
+  if (!res.data) return null;
+  const row = res.data as Record<string, unknown>;
+  return {
+    id: s(row.id),
+    title: s(row.title, "Requirement") || "Requirement",
+    description: s(row.description),
+    category: s(row.category, "General") || "General",
+    city: s(row.city),
+    budget: s(row.budget) || "—",
+    quantity: s(row.quantity) || "—",
+    quotes: n(row.quote_count),
+    closes: closesLabel(row.closes_at),
+    closesAt: s(row.closes_at) || null,
+    postedAt: s(row.created_at) || undefined,
+    buyer: mapRfqBuyer(row.buyer, s(row.buyer_id)),
+    status: (s(row.status, "open") || "open") as RfqStatus,
+  };
 }
 
 type Row = Record<string, unknown>;

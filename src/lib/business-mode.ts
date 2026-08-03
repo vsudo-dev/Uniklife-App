@@ -32,6 +32,7 @@ export const GUEST_ALLOWED_PATH_PREFIXES = [
   "/pricing",
   "/post",
   "/product",
+  "/rfq",
   "/business",
   "/community",
   "/event",

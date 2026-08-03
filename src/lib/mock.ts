@@ -165,14 +165,36 @@ export type Business = {
 /** Empty — directory / detail pages load live Supabase businesses only. */
 export const businesses: Business[] = [];
 
+export type RfqStatus =
+  | "open"
+  | "closed"
+  | "awarded"
+  | "in_progress"
+  | "completed"
+  | "cancelled";
+
+export type RfqBuyer = {
+  id: string;
+  name: string;
+  handle?: string;
+  company?: string;
+  avatarUrl?: string;
+  verified?: boolean;
+};
+
 export type Rfq = {
   id: string;
   title: string;
+  description: string;
   category: string;
   city: string;
   budget: string;
   quotes: number;
   closes: string;
+  closesAt?: string | null;
+  buyer?: RfqBuyer;
+  postedAt?: string;
+  status: RfqStatus;
   /** Quantity / volume when known */
   quantity?: string;
   /** Linked feed post id when created from a requirement post */

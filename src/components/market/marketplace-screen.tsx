@@ -325,7 +325,7 @@ export function MarketplaceScreen() {
               }
             />
           ) : (
-            <div className="grid auto-rows-fr gap-3.5 sm:grid-cols-2">
+            <div className="grid auto-rows-fr gap-3.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
               {shownProducts.map((p) => (
                 <ProductCard key={p.id} product={p} />
               ))}
@@ -399,7 +399,15 @@ export function MarketplaceScreen() {
               }
             />
           ) : (
-            <div className="grid auto-rows-fr gap-3.5 sm:grid-cols-2">
+            <div className="grid auto-rows-fr gap-3.5 sm:grid-cols-2 2xl:grid-cols-3">
+              {/* Two up, three only when there is genuinely room.
+
+                  An RFQ card carries a status, a category, a two-line title, a
+                  poster row, three figure chips and two buttons. At four across
+                  in this column each card is about 200px and every value in it
+                  truncates. A grid showing twelve requirements none of which
+                  can be read is worse than one showing six that can. Products
+                  are image-led and take four happily; these cannot. */}
               {shownRfqs.map((r) => (
                 <RfqCard key={r.id} rfq={r} />
               ))}
