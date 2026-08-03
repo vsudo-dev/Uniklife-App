@@ -72,10 +72,70 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   clients plus a public API, "every caller remembers to check" is an assumption
   that fails.
 
+- **0129 applied to production**, verified before and after:
+  `position('closes_at' in prosrc)` was `0` and is now non-zero, with
+  `SECURITY DEFINER`, the chat-message side effect and the `quote_count`
+  increment all intact. **One requirement was live in the broken state** —
+  `status = 'open'`, closing date already passed, still quotable.
+- Applied with `supabase db query --linked -f`, **not `db push`**, and the
+  difference matters: the CLI's migration ledger stops at **0111** because
+  everything since has gone through the Management API, which does not write to
+  it. `db push` trusts that ledger and would have re-run eighteen already-applied
+  migrations, `create table` and cron scheduling among them. **`db push` is
+  unsafe on this project** until the ledger is backfilled for 0112–0128.
+
+### Changed — marketplace for the people who actually use it
+Acting on a review of the live product against how MSME owners in Andhra Pradesh
+and Telangana work.
+
+- **Trust leads.** GST and Verified were 10px grey pills in a row with
+  everything else — a fair rank for decoration, the wrong one for the single
+  thing a buyer is weighing. GST verification is now a badge, years-in-trade
+  moved up out of the footnote row it shared with "Mapped", and an unverified
+  business says **"Not yet verified"** rather than staying quiet: silence reads
+  as verified to anyone not looking closely.
+- **Call and WhatsApp lead the actions.** Call was last, small and grey, with
+  our in-app "Enquire" as primary — ranking channels by how much we own them
+  rather than how much this audience uses them. Enquire stays for when a written
+  record is wanted; it stops pretending to be the obvious first move.
+- **`contact-links.ts` (web + mobile, new).** The existing WhatsApp links were
+  wrong: `wa.me/91${digits.slice(-10)}` is right for a bare Indian mobile and
+  wrong for everything else — a number already stored as `+91…` became `91` plus
+  its own last ten digits, and a non-Indian number was silently relabelled
+  Indian. Both open WhatsApp on a contact that does not exist, which reads as a
+  broken app rather than a bad record. The helper resolves trunk/country
+  prefixes and **returns null when the number cannot be trusted**. Live: 13
+  suppliers, 12 Call links, 9 WhatsApp, three correctly withheld.
+- **"Requirements", not "RFQs".** Procurement jargon borrowed from global B2B
+  platforms; three letters that mean nothing to a first-time owner, and a tab
+  nobody can decode is a tab nobody presses. Each tab also gained one plain line
+  naming the outcome. Schema, URLs and RPCs still say `rfq` — renaming a label is
+  a copy change, renaming a schema is a migration.
+- **Your district first**, on by default when the city is known, because the
+  default is the setting nobody changes. It **yields rather than emptying the
+  screen**: most cities have a handful of listings and some none, so a strict
+  filter would hand a new user in Nizamabad an empty marketplace with no clue the
+  rest of the state was one toggle away. When the city has nothing the list
+  widens *and says so* — a filter that silently ignores itself is its own kind of
+  confusing.
+- **A price unit of "1" is no unit.** Sellers routinely leave the field at `1`,
+  which rendered as a bare digit beside the price — `₹12,344 1 MOQ 100` — where
+  it reads as part of the number. Numeric units are dropped, real ones prefixed
+  "per".
+
+**Not done, deliberately.** The review also proposed Hindi labels
+("Khareedo-Becho", "Kaam ki Zaroorat") and a Buy/Sell fork on entry. These two
+states are Telugu-speaking and the app already says "EN + తె", so Hindi would
+read as foreign in Vijayawada — the instinct to drop jargon is right, the
+specific words are not. The fork asks owners to pick one hat when the review
+itself notes they wear both; tabs handle that without a mode to escape from.
+
 ### Key files
 - `src/lib/marketplace-rfq.ts` (new), `src/lib/rfq.ts`, `src/lib/mock.ts`
 - `src/app/(app)/rfq/[id]/page.tsx` (new), `src/components/market/rfq-detail.tsx` (new)
 - `src/components/market/market-cards.tsx`, `marketplace-screen.tsx`
+- `src/lib/contact-links.ts` (new), `mobile/lib/contact-links.ts` (new)
+- `src/components/business/business-profile.tsx`, `mobile/app/business/[slug].tsx`
 - `mobile/app/rfq/[id].tsx` (new), `mobile/lib/rfq.ts`, `mobile/lib/marketplace.ts`,
   `mobile/lib/navigation.ts`, `mobile/app/+native-intent.ts`
 
