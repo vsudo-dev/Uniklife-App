@@ -34,6 +34,7 @@ import {
   ImagePlus,
   Loader2,
   Package,
+  Plus,
   UsersRound,
   X,
 } from "lucide-react";
@@ -292,11 +293,21 @@ function RequirementSheet() {
   const [city, setCity] = useState("");
   const [deadline, setDeadline] = useState("");
   const [pics, setPics] = useState<Pic[]>([]);
+  /** Progressive disclosure — see the note on the form body. */
+  const [more, setMore] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!businessId && items.length) setBusinessId(items[0].id);
   }, [items, businessId]);
+
+  /* Deliver-to defaults to where you are. Most requirements are for your own
+     city, and a prefilled field you can overwrite beats an empty one you have
+     to fill — especially on a phone. */
+  const myCity = useStore((st) => st.userProfile.city);
+  useEffect(() => {
+    if (!city && myCity) setCity(myCity);
+  }, [myCity, city]);
 
   const canPost = title.trim().length > 0 && !!businessId;
 
@@ -337,7 +348,31 @@ function RequirementSheet() {
 
   return (
     <div className="space-y-3">
-      <BusinessPicker items={items} value={businessId} onChange={setBusinessId} />
+      {/* FOUR FIELDS, THEN A DOOR.
+
+          This asked for nine at once — business, title, details, category,
+          quantity, budget, city, closing date, photos — which is a form that
+          looks like paperwork before you have typed anything. Owners who are
+          not fast typists on a phone abandon that, and a requirement never
+          posted is worth nothing to either side of this marketplace.
+
+          The four here are the ones a supplier genuinely cannot quote without:
+          what, how many, where, and roughly what budget. Everything else has a
+          working default — category falls back, the closing date has one, the
+          business is picked automatically when you only have one — so it can
+          wait behind a disclosure for the people who want it.
+
+          Nothing was removed. It is the same form; it just stops demanding all
+          of itself up front. */}
+
+      {/* The one exception to hiding things: when you run more than one
+          business, which of them is asking is not a detail. Posting a
+          requirement under the wrong company is an expensive mistake to make
+          silently, so the picker stays up front. With a single business it is
+          just a label, and it can wait with the rest. */}
+      {items.length > 1 ? (
+        <BusinessPicker items={items} value={businessId} onChange={setBusinessId} />
+      ) : null}
 
       <label className="block">
         <span className="mb-1.5 block text-xs font-semibold text-ink-2">What do you need?</span>
@@ -350,45 +385,72 @@ function RequirementSheet() {
         />
       </label>
 
-      <label className="block">
-        <span className="mb-1.5 block text-xs font-semibold text-ink-2">Details</span>
-        <textarea
-          className="input min-h-24 resize-y"
-          value={details}
-          onChange={(e) => setDetails(e.target.value)}
-          placeholder="Specifications, quality expectations, delivery terms…"
-        />
-      </label>
-
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
-          <span className="mb-1.5 block text-xs font-semibold text-ink-2">Category</span>
-          <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
-            {RFQ_CATEGORIES.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </label>
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-semibold text-ink-2">Quantity</span>
+          <span className="mb-1.5 block text-xs font-semibold text-ink-2">How many?</span>
           <input className="input" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="500 m" />
         </label>
         <label className="block">
-          <span className="mb-1.5 block text-xs font-semibold text-ink-2">Budget</span>
-          <input className="input" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="₹2,00,000" />
-        </label>
-        <label className="block">
           <span className="mb-1.5 block text-xs font-semibold text-ink-2">Deliver to</span>
-          <input className="input" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Kochi" />
+          <input className="input" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Vijayawada" />
         </label>
       </div>
 
       <label className="block">
-        <span className="mb-1.5 block text-xs font-semibold text-ink-2">Quotes close</span>
-        <input type="date" className="input" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+        <span className="mb-1.5 block text-xs font-semibold text-ink-2">
+          Budget <span className="font-medium text-ink-3">· optional</span>
+        </span>
+        <input className="input" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="₹2,00,000" />
       </label>
 
-      <ImageRow pics={pics} setPics={setPics} label="Reference photos" />
+      {more ? (
+        <div className="space-y-3 rounded-xl border border-line bg-card-2/40 p-3">
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-semibold text-ink-2">Details</span>
+            <textarea
+              className="input min-h-24 resize-y"
+              value={details}
+              onChange={(e) => setDetails(e.target.value)}
+              placeholder="Specifications, quality expectations, delivery terms…"
+            />
+          </label>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-semibold text-ink-2">Category</span>
+              <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
+                {RFQ_CATEGORIES.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-semibold text-ink-2">Quotes close</span>
+              <input
+                type="date"
+                className="input"
+                value={deadline}
+                onChange={(e) => setDeadline(e.target.value)}
+              />
+            </label>
+          </div>
+
+          {items.length <= 1 ? (
+            <BusinessPicker items={items} value={businessId} onChange={setBusinessId} />
+          ) : null}
+          <ImageRow pics={pics} setPics={setPics} label="Reference photos" />
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setMore(true)}
+          className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-line py-2.5 text-[12.5px] font-bold text-ink-2 transition hover:border-line-strong hover:bg-card-2 hover:text-ink"
+        >
+          <Plus className="size-3.5" />
+          Add more details
+          <span className="font-medium text-ink-3">· specs, photos, closing date</span>
+        </button>
+      )}
 
       <div className="flex justify-end gap-2 border-t border-line pt-3">
         <button type="button" className={btn("soft", "md")} onClick={closeCreateSheet} disabled={saving}>

@@ -130,6 +130,17 @@ read as foreign in Vijayawada — the instinct to drop jargon is right, the
 specific words are not. The fork asks owners to pick one hat when the review
 itself notes they wear both; tabs handle that without a mode to escape from.
 
+- **Posting a requirement asks four questions, not nine.** The sheet demanded
+  business, title, details, category, quantity, budget, city, closing date and
+  photos all at once — paperwork before you have typed anything, and an owner who
+  is not a fast typist on a phone abandons it. A requirement never posted is
+  worth nothing to either side of this marketplace. The four kept are the ones a
+  supplier cannot quote without: what, how many, where, roughly what budget.
+  Everything else has a working default and waits behind **Add more details**.
+  Nothing was removed. Two exceptions: the business picker stays up front when
+  you run more than one, because posting under the wrong company is an expensive
+  mistake to make silently; and *Deliver to* prefills from your profile city.
+
 ### Key files
 - `src/lib/marketplace-rfq.ts` (new), `src/lib/rfq.ts`, `src/lib/mock.ts`
 - `src/app/(app)/rfq/[id]/page.tsx` (new), `src/components/market/rfq-detail.tsx` (new)
