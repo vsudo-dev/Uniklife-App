@@ -253,10 +253,20 @@ export function BusinessCard({ business }: { business: Business }) {
     whatsappIntro(business.name, business.category || undefined),
   );
 
+  const router = useRouter();
+
+  /* The whole card opens the profile, because "View profile" is no longer a
+     button and pressing a card is where a reader already expects that to lead.
+     Kept as an article with a click handler rather than wrapping everything in
+     an anchor: the card contains its own links (the name, Call, WhatsApp) and
+     nesting interactive elements inside an anchor is invalid and unpredictable
+     for keyboard and screen-reader users. The name inside stays a real link, so
+     there is still a proper focusable route to the profile. */
   return (
     <article
+      onClick={() => router.push(href)}
       className={cn(
-        "card flex h-full flex-col p-4 transition hover:shadow-lift",
+        "card flex h-full cursor-pointer flex-col p-4 transition hover:shadow-lift",
         business.isOwn && "border-brand/25 bg-brand/[0.02] ring-1 ring-brand/20",
       )}
     >
@@ -344,67 +354,73 @@ export function BusinessCard({ business }: { business: Business }) {
         )}
       </div>
 
-      {/* CALL AND WHATSAPP LEAD.
+      {/* TWO ACTIONS, NOT FOUR.
 
-          Call used to be the last element, small and grey, with "Enquire" —
-          our in-app form — as the primary. That ranks the channels by how much
-          we own them rather than by how much this audience uses them. An MSME
-          owner in Guntur will phone or WhatsApp a supplier today; an in-app
-          enquiry to a stranger is the unfamiliar option, not the default one.
+          This card carried Call, WhatsApp, View profile and Enquire in two
+          rows. Four buttons competing on one card is four decisions where the
+          reader wanted one, and it made a grid of them read as a control panel.
 
-          Enquire stays, because it is the right channel when you want a
-          written record. It is just no longer pretending to be the obvious
-          first move. */}
-      <div className="mt-auto space-y-2 pt-3.5">
+          The two that stay are the two this audience actually uses to reach a
+          stranger: a phone call and WhatsApp. "View profile" is not a button
+          any more because the whole card is a link to it — which is where a
+          reader already expects to be taken by pressing a card. Enquire lives
+          on the profile, one tap further in, which is the right distance for
+          the slowest and least-used of the three ways to make contact.
+
+          Where there is no usable number the card falls back to View profile
+          and Enquire, so it is never left with nothing to press. */}
+      <div className="mt-auto flex items-center gap-2 pt-3.5">
         {business.isOwn ? (
-          <div className="flex items-center gap-2">
+          <>
             <Link href={href} className={btn("outline", "sm", "min-h-9 flex-1")}>
               View profile
             </Link>
             <Link href="/profile" className={btn("primary", "sm", "min-h-9 flex-1")}>
               Manage
             </Link>
-          </div>
+          </>
+        ) : phoneHref || waHref ? (
+          <>
+            {phoneHref ? (
+              <a
+                href={phoneHref}
+                onClick={(e) => e.stopPropagation()}
+                className={btn("primary", "sm", "min-h-9 flex-1 whitespace-nowrap")}
+              >
+                <Phone className="size-3.5" /> Call
+              </a>
+            ) : null}
+            {waHref ? (
+              <a
+                href={waHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className={btn(
+                  "outline",
+                  "sm",
+                  "min-h-9 flex-1 whitespace-nowrap !border-[#25D366]/40 !text-[#128C4A] hover:!bg-[#25D366]/10",
+                )}
+              >
+                <MessageCircle className="size-3.5" /> WhatsApp
+              </a>
+            ) : null}
+          </>
         ) : (
           <>
-            {phoneHref || waHref ? (
-              <div className="flex items-center gap-2">
-                {phoneHref ? (
-                  <a
-                    href={phoneHref}
-                    className={btn("primary", "sm", "min-h-9 flex-1 whitespace-nowrap")}
-                  >
-                    <Phone className="size-3.5" /> Call
-                  </a>
-                ) : null}
-                {waHref ? (
-                  <a
-                    href={waHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={btn(
-                      "soft",
-                      "sm",
-                      "min-h-9 flex-1 whitespace-nowrap !bg-[#25D366]/12 !text-[#128C4A] hover:!bg-[#25D366]/20",
-                    )}
-                  >
-                    <MessageCircle className="size-3.5" /> WhatsApp
-                  </a>
-                ) : null}
-              </div>
-            ) : null}
-            <div className="flex items-center gap-2">
-              <Link href={href} className={btn("outline", "sm", "min-h-9 flex-1")}>
-                View profile
-              </Link>
-              <button
-                type="button"
-                onClick={() => setEnquiry(true)}
-                className={btn("outline", "sm", "min-h-9 flex-1")}
-              >
-                Enquire
-              </button>
-            </div>
+            <Link href={href} className={btn("outline", "sm", "min-h-9 flex-1")}>
+              View profile
+            </Link>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setEnquiry(true);
+              }}
+              className={btn("primary", "sm", "min-h-9 flex-1")}
+            >
+              Enquire
+            </button>
           </>
         )}
       </div>

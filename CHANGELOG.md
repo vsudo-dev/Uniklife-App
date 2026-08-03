@@ -190,6 +190,34 @@ itself notes they wear both; tabs handle that without a mode to escape from.
 - Only treated as loading while the lists are genuinely empty, so a slow
   revalidation never blanks out results already on screen.
 
+### Changed — marketplace layout: seven controls down to two
+- **One field for search, voice and AI.** They were three stacked entry points
+  implying three different tools; they are three ways of saying the same thing.
+  One 48px field now, with the mic and an icon-only purple sparkle *inside* it.
+  Purple stays AI, orange stays "do the main thing on this page" — which is why
+  the AI control is not an orange button.
+- **One location pill, one Filters button.** Location stays visible because it
+  decides relevance and trust for this audience. The rest moved into Filters
+  with a count — bottom sheet on a phone, dropdown on desktop, full-width rows
+  rather than chips, because a chip small enough to fit seven across is too
+  small to read and too small to hit. Nothing removed.
+- **Two actions per card.** Supplier cards carried Call, WhatsApp, View profile
+  and Enquire across two rows. The two kept are the two this audience uses to
+  reach a stranger; the whole card now opens the profile, and Enquire lives one
+  tap further in. Cards with no usable number fall back so they are never left
+  with nothing to press.
+- The card is an `article` with a click handler, not an anchor wrapping
+  everything: it contains its own links, and nesting interactive elements in an
+  anchor is invalid and unpredictable for keyboard and screen-reader users.
+- **`src/lib/use-voice-input.ts` (new).** The mic now appears twice, and getting
+  it right took a fix invisible from outside — `stop()` finalises rather than
+  cancels. Copying it would have copied the trap somewhere it must be found
+  again. One lifecycle, correct once.
+- **Not done, deliberately:** a persistent bottom-anchored CTA on mobile. Bottom
+  nav, floating dock and the For You bubble already live there; a fourth would
+  crowd the space this change was clearing, against the same principle that took
+  seven controls to two. The inline prompt is already full-width.
+
 ### Added — "For you" suggestions bubble
 - A proactive, **no-typing** shortcut into matching that already existed inside
   Unik AI's Lead Generator. Press it, get shown things — no text field.

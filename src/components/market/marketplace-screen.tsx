@@ -3,13 +3,18 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useVoiceInput } from "@/lib/use-voice-input";
 import {
   ArrowRight,
+  Check,
   ClipboardList,
   Map as MapIcon,
   MapPin,
+  Mic,
   Package,
   Search,
+  SlidersHorizontal,
+  Sparkles,
   Store,
   Truck,
   X,
@@ -116,6 +121,7 @@ export function MarketplaceScreen() {
   /* The assistant filters the list you are already looking at, so its result
      lives beside the ordinary query rather than replacing the page. */
   const [askOpen, setAskOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [intent, setIntent] = useState<MarketIntent | null>(null);
   const [productFilter, setProductFilter] = useState<string>("All");
   const [supplierFilter, setSupplierFilter] = useState<string>("All");
@@ -135,6 +141,13 @@ export function MarketplaceScreen() {
   const myCity = useStore((s) => s.userProfile.city)?.trim() || "";
   const [nearOnly, setNearOnly] = useState(true);
   const cityFilterOn = nearOnly && !!myCity;
+
+  /* One voice implementation, shared with the Ask AI panel — see the note in
+     lib/use-voice-input. */
+  const voice = useVoiceInput({
+    onInterim: setQuery,
+    onFinal: setQuery,
+  });
 
   const q = query.trim().toLowerCase();
   const inMyCity = (city?: string | null) =>
@@ -368,8 +381,21 @@ export function MarketplaceScreen() {
         </div>
       </header>
 
-      {/* ── Search + filters ───────────────────────────────────── */}
-      <section className="space-y-3 rounded-2xl border border-line bg-card p-3.5 shadow-soft sm:p-4">
+      {/* ── One search row, two filter controls ─────────────────
+          Before this there were seven simultaneous controls above the results:
+          Ask AI, Clear AI filter, Hyderabad, Everywhere, All, Top rated, Fast
+          reply. That is seven decisions asked of somebody who came to look at
+          products, and for a first-time owner it reads as a control panel
+          rather than a shop.
+
+          Now: one field that handles typing, speaking and asking; one location
+          pill, because locality is the strongest relevance signal this audience
+          has; and one Filters button carrying the rest with a count when any
+          are on. Two visible controls instead of seven, with nothing removed. */}
+      <section className="sticky top-[3.25rem] z-20 space-y-3 rounded-2xl border border-line bg-card p-3.5 shadow-soft sm:static sm:p-4">
+        {/* Search, voice and AI are one field, not three stacked entry points.
+            Presenting them separately implied three different tools; they are
+            three ways of saying the same thing. */}
         <div className="relative">
           <Search
             className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-3"
@@ -377,123 +403,162 @@ export function MarketplaceScreen() {
           />
           <input
             className={cn(
-              "w-full rounded-xl border border-line bg-bg py-2.5 pr-10 pl-10",
+              "h-12 w-full rounded-xl border border-line bg-bg pl-10",
               "text-[14px] font-medium text-ink outline-none transition",
-              "placeholder:text-ink-3",
-              "focus:border-market/40 focus:ring-4 focus:ring-market/10",
+              "placeholder:text-ink-3 focus:border-market/40 focus:ring-2 focus:ring-market/15",
+              voice.available ? "pr-[5.25rem]" : "pr-[3.25rem]",
             )}
-            placeholder={
-              tab === "products"
-                ? "Search products, sellers or cities…"
-                : tab === "suppliers"
-                  ? "Search suppliers by name, category or city…"
-                  : "Search requirements by title or city…"
-            }
+            placeholder="What are you looking for?"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            aria-label="Search marketplace"
+            aria-label="Search the marketplace"
           />
-          {query ? (
+
+          <div className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1">
+            {query ? (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                className="flex size-8 items-center justify-center rounded-lg text-ink-3 transition hover:bg-card-2 hover:text-ink"
+                aria-label="Clear search"
+              >
+                <X className="size-3.5" />
+              </button>
+            ) : null}
+            {voice.available ? (
+              <button
+                type="button"
+                onClick={voice.toggle}
+                aria-pressed={voice.listening}
+                aria-label={voice.listening ? "Stop listening" : "Search by voice"}
+                className={cn(
+                  "flex size-8 items-center justify-center rounded-lg transition",
+                  voice.listening
+                    ? "bg-danger/12 text-danger"
+                    : "text-ink-3 hover:bg-card-2 hover:text-ink",
+                )}
+              >
+                <Mic className={cn("size-4", voice.listening && "animate-pulse")} />
+              </button>
+            ) : null}
+            {/* Icon-only, purple, inside the field. Purple means AI everywhere
+                in this product; orange means "do the main thing on this page".
+                Keeping them distinct is why this is not an orange button. */}
             <button
               type="button"
-              onClick={() => setQuery("")}
-              className="absolute top-1/2 right-2.5 flex size-7 -translate-y-1/2 items-center justify-center rounded-lg text-ink-3 transition hover:bg-card-2 hover:text-ink"
-              aria-label="Clear search"
+              onClick={() => setAskOpen(true)}
+              aria-label="Ask AI to find this for you"
+              title="Ask AI"
+              className="flex size-8 items-center justify-center rounded-lg text-ai transition hover:bg-ai/10"
             >
-              <X className="size-3.5" />
+              <Sparkles className="size-4" />
             </button>
-          ) : null}
+          </div>
         </div>
 
-        {/* One AI entry point per surface, sitting with the search rather than
-            floating over the content — it filters what is already here. */}
         <div className="flex flex-wrap items-center gap-2">
-          <AskAiButton onClick={() => setAskOpen(true)} />
-          {intent ? (
-            <button
-              type="button"
-              onClick={() => setIntent(null)}
-              className="inline-flex h-8 items-center gap-1 rounded-full border border-ai/30 bg-ai/[0.06] px-3 text-[12px] font-semibold text-ai transition hover:bg-ai/12"
-            >
-              <X className="size-3" /> Clear AI filter
-            </button>
-          ) : null}
-        </div>
-
-        {/* The city toggle sits on every tab, including Requirements, because
-            "who near me needs this" is as much the question as "who near me
-            sells this". It leads the filter row: it changes the list more than
-            any other control here. */}
-        {myCity ? (
-          <div className="flex flex-wrap items-center gap-2">
+          {/* The one filter that stays visible. Locality decides both relevance
+              and trust here, so it is never more than one tap away. */}
+          {myCity ? (
             <button
               type="button"
               onClick={() => setNearOnly((v) => !v)}
               aria-pressed={cityFilterOn}
               className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-bold transition",
+                "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[12.5px] font-bold transition",
                 cityFilterOn
                   ? "border-market bg-market text-white shadow-sm"
                   : "border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
               )}
             >
               <MapPin className="size-3.5" />
-              {myCity}
+              {cityFilterOn ? myCity : "Everywhere"}
             </button>
-            <button
-              type="button"
-              onClick={() => setNearOnly(false)}
-              aria-pressed={!cityFilterOn}
-              className={cn(
-                "inline-flex h-8 items-center rounded-full border px-3 text-[12px] font-bold transition",
-                !cityFilterOn
-                  ? "border-market bg-market text-white shadow-sm"
-                  : "border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
-              )}
-            >
-              Everywhere
-            </button>
-          </div>
-        ) : null}
+          ) : null}
 
-        {tab === "products" || tab === "suppliers" ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {(tab === "products" ? PRODUCT_FILTERS : SUPPLIER_FILTERS).map((f) => {
-              const active = (tab === "products" ? productFilter : supplierFilter) === f.id;
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() =>
-                    tab === "products" ? setProductFilter(f.id) : setSupplierFilter(f.id)
-                  }
-                  className={cn(
-                    "inline-flex h-8 items-center rounded-full border px-3 text-[12px] font-bold transition",
-                    active
-                      ? "border-market bg-market text-white shadow-sm"
-                      : "border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
-                  )}
-                >
-                  {f.label}
-                </button>
-              );
-            })}
-            {hasFilters ? (
+          {tab !== "rfqs" ? (
+            <div className="relative">
               <button
                 type="button"
-                onClick={clearFilters}
-                className="ml-auto inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[12px] font-bold text-ink-3 transition hover:text-ink"
+                onClick={() => setFiltersOpen((v) => !v)}
+                aria-expanded={filtersOpen}
+                className={cn(
+                  "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[12.5px] font-bold transition",
+                  activeFilter !== "All"
+                    ? "border-market/40 bg-market/10 text-market"
+                    : "border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
+                )}
               >
-                <X className="size-3" /> Clear
+                <SlidersHorizontal className="size-3.5" />
+                Filters
+                {activeFilter !== "All" ? <span aria-hidden>· 1</span> : null}
               </button>
-            ) : null}
-          </div>
-        ) : null}
+
+              {filtersOpen ? (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Close filters"
+                    onClick={() => setFiltersOpen(false)}
+                    className="fixed inset-0 z-30 cursor-default sm:bg-transparent"
+                  />
+                  {/* Sheet on a phone, dropdown from sm up. Full-width rows
+                      rather than chips: a chip small enough to fit seven across
+                      is too small to read and too small to hit. */}
+                  <div
+                    role="dialog"
+                    aria-label="Filters"
+                    className={cn(
+                      "z-40 overflow-hidden border border-line bg-card shadow-lift",
+                      "fixed inset-x-0 bottom-0 rounded-t-2xl",
+                      "sm:absolute sm:inset-x-auto sm:top-11 sm:bottom-auto sm:left-0 sm:w-56 sm:rounded-xl",
+                    )}
+                  >
+                    <p className="border-b border-line px-4 py-2.5 text-[11px] font-extrabold tracking-wide text-ink-3 uppercase">
+                      Show
+                    </p>
+                    <div className="p-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:pb-1.5">
+                      {(tab === "products" ? PRODUCT_FILTERS : SUPPLIER_FILTERS).map((f) => {
+                        const active = activeFilter === f.id;
+                        return (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => {
+                              if (tab === "products") setProductFilter(f.id);
+                              else setSupplierFilter(f.id);
+                              setFiltersOpen(false);
+                            }}
+                            className={cn(
+                              "flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-[13.5px] font-semibold transition",
+                              active ? "bg-market/10 text-market" : "text-ink-2 hover:bg-card-2 hover:text-ink",
+                            )}
+                          >
+                            <Check className={cn("size-4 shrink-0", !active && "opacity-0")} />
+                            {f.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </>
+              ) : null}
+            </div>
+          ) : null}
+
+          {intent ? (
+            <button
+              type="button"
+              onClick={() => setIntent(null)}
+              className="inline-flex h-9 items-center gap-1 rounded-full border border-ai/30 bg-ai/[0.06] px-3 text-[12.5px] font-semibold text-ai transition hover:bg-ai/12"
+            >
+              <X className="size-3" /> Clear AI filter
+            </button>
+          ) : null}
+        </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3">
           <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] font-semibold text-ink-2">
-            {/* No number at all while loading. "0 · products" is a claim, and
-                it is the wrong one. */}
             {loading ? (
               <span className="text-ink-3">Loading…</span>
             ) : (
@@ -503,34 +568,25 @@ export function MarketplaceScreen() {
                 {resultLabel}
               </>
             )}
-            {live ? (
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-success">
-                <span className="size-1.5 rounded-full bg-success" /> Live
-              </span>
-            ) : null}
-            {/* Says what the list is actually showing right now. A filter that
-                quietly widened itself, unannounced, is how someone concludes
-                the city filter does not work. */}
-            {myCity ? (
+            {myCity && !loading ? (
               widened ? (
                 <span className="text-[11px] font-medium text-ink-3">
                   · nothing in {myCity} yet, showing everywhere
                 </span>
               ) : cityFilterOn ? (
                 <span className="text-[11px] font-bold text-market">· in {myCity}</span>
-              ) : (
-                <span className="text-[11px] font-medium text-ink-3">· everywhere</span>
-              )
+              ) : null
             ) : null}
           </p>
-          {/* A caption, not a CTA. This row sits directly on top of the prompt
-              banner, so a "Post a requirement →" link here put the same action
-              twice within about 60px of itself. The banner owns the action. */}
-          <p className="text-[11px] font-medium text-ink-3">
-            {tab === "rfqs"
-              ? "Verified suppliers · no spam"
-              : "Verified sellers · transparent quotes"}
-          </p>
+          {hasFilters ? (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="inline-flex items-center gap-1 text-[12px] font-bold text-ink-3 transition hover:text-ink"
+            >
+              <X className="size-3" /> Clear
+            </button>
+          ) : null}
         </div>
       </section>
 
