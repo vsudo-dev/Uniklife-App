@@ -28,8 +28,15 @@ import type { Product, Rfq } from "./mock";
 export type MatchProfile = {
   city: string;
   category: string;
-  /** Business ids that belong to the viewer — never suggest someone their own. */
-  ownIds: Set<string>;
+  /**
+   * BUSINESS ids the viewer owns.
+   *
+   * Named for what it holds, because the first version was called `ownIds` and
+   * was compared against `product.id` — a product's own identifier, not its
+   * owner's. The comparison never matched, so the "never suggest your own
+   * listing" filter silently passed everything through.
+   */
+  ownBusinessIds: Set<string>;
   ownUserId?: string;
   /** Plain-language basis for a suggestion, e.g. "a Manufacturing business in Hyderabad". */
   descriptor: string;
@@ -52,8 +59,8 @@ export function matchProfileFrom(
 ): MatchProfile {
   const city = (userBusiness.city || profile.city || "").trim();
   const category = (userBusiness.category || "").trim();
-  const ownIds = new Set<string>();
-  if (userBusiness.id) ownIds.add(userBusiness.id);
+  const ownBusinessIds = new Set<string>();
+  if (userBusiness.id) ownBusinessIds.add(userBusiness.id);
 
   const parts: string[] = [];
   if (category) parts.push(`a ${category} business`);
@@ -62,13 +69,35 @@ export function matchProfileFrom(
   return {
     city,
     category,
-    ownIds,
+    ownBusinessIds,
     ownUserId: authUserId || undefined,
     descriptor: parts.join(" "),
     /* One field is enough to say something honest. With neither, any ranking
        would be arbitrary dressed up as personal. */
     usable: !!(city || category),
   };
+}
+
+/**
+ * Does this product belong to the viewer?
+ *
+ * Exported so the popover's "have they listed anything" check and the "do not
+ * suggest their own" filter ask the same question. Two callers each writing
+ * their own version of this is how they came to disagree in the first place.
+ */
+export function ownsProduct(
+  product: { businessId?: string },
+  match: MatchProfile,
+): boolean {
+  return !!product.businessId && match.ownBusinessIds.has(product.businessId);
+}
+
+/** Has the viewer listed anything at all? Drives the "add a product" prompt. */
+export function hasOwnProducts(
+  products: { businessId?: string }[],
+  match: MatchProfile,
+): boolean {
+  return products.some((p) => ownsProduct(p, match));
 }
 
 export type Suggestion<T> = {
@@ -98,7 +127,10 @@ export function suggestProducts(
   if (!match.usable) return [];
 
   const scored = products
-    .filter((p) => !match.ownIds.has(p.dbId || p.id))
+    /* `businessId` is the seller. `id`/`dbId` identify the product itself, so
+       the original comparison could never match and every business could be
+       shown its own catalogue back. */
+    .filter((p) => !ownsProduct(p, match))
     .map((p) => {
       const near = sameCity(p.city, match.city);
       const rating = p.rating || 0;

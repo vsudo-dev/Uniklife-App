@@ -28,6 +28,7 @@ import { usePathname } from "next/navigation";
 import { ArrowRight, Compass, Package, ClipboardList, X } from "lucide-react";
 import { useStore } from "@/lib/store";
 import {
+  hasOwnProducts,
   matchProfileFrom,
   suggestProducts,
   suggestRequirements,
@@ -89,7 +90,11 @@ export function ForYouBubble() {
   const match = matchProfileFrom(userBusiness, profile, authUser.id);
   const productPicks = suggestProducts(products, match, 3);
   const rfqPicks = suggestRequirements(rfqs, match, 3);
-  const gap = suggestionGap(match, products.some((p) => match.ownIds.has(p.dbId || p.id)), {
+  /* Was `products.some((p) => match.ownIds.has(p.dbId || p.id))`, comparing a
+     product's own id to a business id — never true, so a business with a full
+     catalogue was still told to "add a product". Same root cause as the filter
+     above, now one shared predicate. */
+  const gap = suggestionGap(match, hasOwnProducts(products, match), {
     products: productPicks.length,
     requirements: rfqPicks.length,
   });

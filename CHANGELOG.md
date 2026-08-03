@@ -211,6 +211,21 @@ itself notes they wear both; tabs handle that without a mode to escape from.
   padding three slots — a section that fills itself with noise teaches people
   to stop looking, which is unrecoverable and invisible from a bug report.
 
+### Fixed — "For you" could suggest a business its own products
+- Ownership compared `product.id` to `userBusiness.id`. Those identify
+  different things — the product, and its seller — so the guard never matched.
+  The same wrong field drove the "add a product" prompt, so a business with a
+  full catalogue was told to create its first one.
+- **The test passed anyway.** The fixture gave the viewer's own product
+  `id: "biz-1"`, the same value as the business id, because that is what the
+  code compared — so sixteen checks went green against broken behaviour. A test
+  written from the same wrong model as the code proves only that the author was
+  consistent.
+- Fixtures now look like real rows, and the fix was verified by reintroducing
+  the old comparison: the new checks fail on it where the old ones passed.
+- Ownership is one exported predicate shared by both callers, and the field is
+  `ownBusinessIds` so it cannot be compared to a product id unnoticed. 22 checks.
+
 ### Fixed — "0 products" with the real identity already loaded
 - Not a paint flash. `live: true` is set unconditionally the first time **any**
   payload lands, but each collection is only merged when that payload happened
