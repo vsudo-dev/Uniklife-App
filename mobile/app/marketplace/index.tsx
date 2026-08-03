@@ -239,25 +239,51 @@ export default function MarketplaceScreen() {
           />
         }
       >
-        {/* Segmented tabs */}
-        <View style={s.tabShell}>
-          {TABS.map((t) => {
-            const on = tab === t.id;
-            return (
-              <Touchable
-                key={t.id}
-                onPress={() => setTab(t.id)}
-                style={[s.tab, on && { backgroundColor: market }]}
-              >
-                <Ionicons
-                  name={t.icon}
-                  size={14}
-                  color={on ? "#fff" : colors.muted}
-                />
-                <Text style={[s.tabText, on && s.tabTextOn]}>{t.label}</Text>
-              </Touchable>
-            );
-          })}
+        {/* Hero strip — matches web: eyebrow, title, outcome copy, full-width tabs. */}
+        <View style={s.heroCard}>
+          <LinearGradient
+            colors={[
+              colors.market + "22",
+              colors.market + "0A",
+              "transparent",
+            ]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={s.heroRow}>
+            <View style={[s.heroIcon, { backgroundColor: colors.market + "22" }]}>
+              <Ionicons name="storefront" size={20} color={market} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[s.heroEyebrow, { color: market }]}>B2B MARKETPLACE</Text>
+              <Text style={s.heroTitle}>Marketplace</Text>
+              <Text style={s.heroSub} numberOfLines={2}>
+                {SUBTITLE[tab]}
+              </Text>
+            </View>
+          </View>
+          <View style={s.tabShell}>
+            {TABS.map((t) => {
+              const on = tab === t.id;
+              return (
+                <Touchable
+                  key={t.id}
+                  onPress={() => setTab(t.id)}
+                  style={[s.tab, on && { backgroundColor: market }]}
+                >
+                  <Ionicons
+                    name={t.icon}
+                    size={14}
+                    color={on ? "#fff" : colors.muted}
+                  />
+                  <Text style={[s.tabText, on && s.tabTextOn]} numberOfLines={1}>
+                    {t.label}
+                  </Text>
+                </Touchable>
+              );
+            })}
+          </View>
         </View>
 
         {/* Search + filters card */}
@@ -364,7 +390,10 @@ export default function MarketplaceScreen() {
             {/* Sell-side twin of the RFQ banner: whoever is browsing listings is
                 the one with something to list. Same shape, same position. */}
             <View style={s.rfqBanner}>
-              <View style={{ flex: 1 }}>
+              <View style={[s.bannerIcon, { backgroundColor: colors.market + "22" }]}>
+                <Ionicons name="cube-outline" size={18} color={market} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={s.rfqBannerTitle}>Have something to sell?</Text>
                 <Text style={s.rfqBannerCopy}>
                   List one product — buyers find you and send enquiries to your inbox.
@@ -450,7 +479,10 @@ export default function MarketplaceScreen() {
           <View style={s.list}>
             {/* RFQ CTA banner */}
             <View style={s.rfqBanner}>
-              <View style={{ flex: 1 }}>
+              <View style={[s.bannerIcon, { backgroundColor: colors.market + "22" }]}>
+                <Ionicons name="clipboard-outline" size={18} color={market} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={s.rfqBannerTitle}>Need something made or moved?</Text>
                 <Text style={s.rfqBannerCopy}>
                   Post one requirement — verified suppliers respond with quotes.
@@ -462,7 +494,7 @@ export default function MarketplaceScreen() {
                   router.navigate("/create/requirement" as never)
                 }
               >
-                <Text style={s.rfqBannerCtaText}>Post RFQ</Text>
+                <Text style={s.rfqBannerCtaText}>Post</Text>
               </Touchable>
             </View>
 
@@ -638,7 +670,7 @@ function ProductCard({
           <Image
             source={{ uri: product.imageUrl }}
             style={StyleSheet.absoluteFill}
-            contentFit="contain"
+            contentFit="cover"
           />
         ) : (
           <LinearGradient
@@ -650,7 +682,13 @@ function ProductCard({
         )}
         {!product.imageUrl ? (
           <Ionicons name="cube" size={32} color={colors.muted} style={{ opacity: 0.55 }} />
-        ) : null}
+        ) : (
+          <LinearGradient
+            colors={["transparent", "rgba(0,0,0,0.22)"]}
+            style={s.heroFade}
+            pointerEvents="none"
+          />
+        )}
         <View style={s.verifiedBadge}>
           <Ionicons name="shield-checkmark" size={10} color="#fff" />
           <Text style={s.verifiedBadgeText}>Verified</Text>
@@ -853,6 +891,10 @@ function RfqCard({
 
   return (
     <View style={s.rfqCard}>
+      <View
+        style={[s.rfqRail, { backgroundColor: open ? colors.market : colors.border }]}
+        pointerEvents="none"
+      />
       <Touchable
         onPress={onOpen}
         style={s.rfqTapArea}
@@ -992,13 +1034,55 @@ function Empty({
 const useStyles = createThemedStyles((c) => ({
   page: { flex: 1, backgroundColor: c.bg },
 
-  tabShell: {
-    flexDirection: "row" as const,
+  heroCard: {
     marginHorizontal: 14,
     marginTop: 12,
+    padding: 14,
+    borderRadius: 20,
+    backgroundColor: c.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    overflow: "hidden" as const,
+    gap: 14,
+    boxShadow: shadow(0, 4, 14, "#000", 0.06),
+  },
+  heroRow: {
+    flexDirection: "row" as const,
+    alignItems: "flex-start" as const,
+    gap: 12,
+  },
+  heroIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  heroEyebrow: {
+    fontSize: 10,
+    fontWeight: "800" as const,
+    letterSpacing: 0.8,
+  },
+  heroTitle: {
+    marginTop: 2,
+    fontSize: 22,
+    fontWeight: "900" as const,
+    color: c.text,
+    letterSpacing: -0.4,
+  },
+  heroSub: {
+    marginTop: 4,
+    fontSize: 13,
+    fontWeight: "500" as const,
+    color: c.muted,
+    lineHeight: 17,
+  },
+
+  tabShell: {
+    flexDirection: "row" as const,
     padding: 4,
     borderRadius: 14,
-    backgroundColor: c.card,
+    backgroundColor: c.bg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
     gap: 4,
@@ -1009,8 +1093,9 @@ const useStyles = createThemedStyles((c) => ({
     alignItems: "center" as const,
     justifyContent: "center" as const,
     gap: 5,
-    paddingVertical: 10,
+    paddingVertical: 11,
     borderRadius: 11,
+    minHeight: 44,
   },
   tabText: {
     fontSize: 12,
@@ -1168,6 +1253,13 @@ const useStyles = createThemedStyles((c) => ({
     alignItems: "center" as const,
     justifyContent: "center" as const,
     overflow: "hidden" as const,
+  },
+  heroFade: {
+    position: "absolute" as const,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 40,
   },
   verifiedBadge: {
     position: "absolute" as const,
@@ -1339,12 +1431,19 @@ const useStyles = createThemedStyles((c) => ({
   rfqBanner: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 12,
+    gap: 10,
     padding: 14,
     borderRadius: 18,
     backgroundColor: c.softOrange,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.market + "40",
+  },
+  bannerIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
   },
   rfqBannerTitle: {
     fontSize: 14,
@@ -1375,8 +1474,16 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
+    position: "relative" as const,
   },
-  rfqTapArea: { padding: 14, paddingBottom: 8 },
+  rfqRail: {
+    position: "absolute" as const,
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 3,
+  },
+  rfqTapArea: { padding: 14, paddingBottom: 8, paddingLeft: 16 },
   rfqTop: {
     flexDirection: "row" as const,
     alignItems: "center" as const,

@@ -7,11 +7,15 @@ import { useVoiceInput } from "@/lib/use-voice-input";
 import {
   ArrowRight,
   Check,
+  ChevronDown,
   ClipboardList,
+  LayoutGrid,
+  List,
   Map as MapIcon,
   MapPin,
   Mic,
   Package,
+  Plus,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -19,14 +23,17 @@ import {
   Truck,
   X,
 } from "lucide-react";
-import { AskAiButton, AskAiPanel } from "@/components/market/ask-ai-panel";
+import { AskAiPanel, type AiMatch } from "@/components/market/ask-ai-panel";
 import { SearchSuggest } from "@/components/market/search-suggest";
 import {
-  budgetCeilingOf,
   formatRupees,
+  matchesIntent,
   parseMarketIntent,
+  type IntentFields,
   type MarketIntent,
 } from "@/lib/market-intent";
+import { canQuoteRfq, daysUntilClose, formatIndianBudget } from "@/lib/marketplace-rfq";
+import { slugify } from "@/lib/entities";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SkeletonGrid } from "@/components/ui/skeleton";
 import { BusinessCard, ProductCard, RfqCard } from "@/components/market/market-cards";
@@ -35,6 +42,7 @@ import { openComposer, openCreateSheet, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 type Tab = "products" | "suppliers" | "rfqs";
+type ProductView = "grid" | "list";
 
 /**
  * "Requirements", not "RFQs".
@@ -55,18 +63,50 @@ const TABS = [
   { id: "rfqs" as const, label: "Requirements", icon: ClipboardList },
 ];
 
-const PRODUCT_FILTERS = [
-  { id: "All", label: "All" },
-  { id: "Top rated", label: "Top rated" },
-  { id: "Fast reply", label: "Fast reply" },
-] as const;
+/**
+ * Every filter says what it does, in the row where it is chosen.
+ *
+ * "Top rated", "Fast reply", "Verified" are the shorthand of someone who
+ * already knows the platform. To an owner opening this the first time they are
+ * guesses — verified by whom, rated by what — and a filter you have to try in
+ * order to understand is a filter you press once and never again.
+ *
+ * The hint is one line, states the actual rule, and is not marketing. Where the
+ * rule has a number in it, the number is in the hint: "4 stars and up" is
+ * checkable, "highly rated" is a claim.
+ */
+type Filter = { id: string; label: string; hint: string };
 
-const SUPPLIER_FILTERS = [
-  { id: "All", label: "All" },
-  { id: "Verified", label: "Verified" },
-  { id: "Top rated", label: "Top rated" },
-  { id: "Exporters", label: "Exporters" },
-] as const;
+const PRODUCT_FILTERS: readonly Filter[] = [
+  { id: "All", label: "Everything", hint: "Every product listed" },
+  { id: "Top rated", label: "Top rated", hint: "Sellers rated 4 stars and up" },
+  { id: "Fast reply", label: "Replies fast", hint: "Usually answers within a day" },
+];
+
+const SUPPLIER_FILTERS: readonly Filter[] = [
+  { id: "All", label: "Everything", hint: "Every supplier listed" },
+  { id: "Verified", label: "GST verified", hint: "GST number on record" },
+  { id: "Top rated", label: "Top rated", hint: "4 stars and up, with reviews" },
+  { id: "Exporters", label: "Exporters", hint: "Ships outside India" },
+];
+
+/**
+ * Requirements had no filters at all — only the city toggle, on a tab where
+ * "which of these can I still quote on" is the whole question. Twenty-four rows
+ * with no way to narrow them is a list, not a marketplace.
+ */
+const RFQ_FILTERS: readonly Filter[] = [
+  { id: "All", label: "Everything", hint: "Every requirement posted" },
+  { id: "Open", label: "Open for quotes", hint: "Still accepting, not closed" },
+  { id: "No quotes", label: "No quotes yet", hint: "Nobody has replied — be first" },
+  { id: "Closing soon", label: "Closing soon", hint: "A week or less left" },
+];
+
+const FILTERS_FOR: Record<Tab, readonly Filter[]> = {
+  products: PRODUCT_FILTERS,
+  suppliers: SUPPLIER_FILTERS,
+  rfqs: RFQ_FILTERS,
+};
 
 /**
  * One plain line under each tab saying what happens here.
@@ -174,6 +214,9 @@ export function MarketplaceScreen() {
   const [intent, setIntent] = useState<MarketIntent | null>(null);
   const [productFilter, setProductFilter] = useState<string>("All");
   const [supplierFilter, setSupplierFilter] = useState<string>("All");
+  const [rfqFilter, setRfqFilter] = useState<string>("All");
+  /** Grid is default for browsing; list for side-by-side price / MOQ compare. */
+  const [productView, setProductView] = useState<ProductView>("grid");
 
   /**
    * Your district first.
@@ -242,14 +285,26 @@ export function MarketplaceScreen() {
   }, [businesses, q, supplierFilter]);
 
   const shownRfqs = useMemo(() => {
-    if (!q) return rfqs;
-    return rfqs.filter(
-      (r) =>
+    return rfqs.filter((r) => {
+      const matchesQuery =
+        !q ||
         r.title.toLowerCase().includes(q) ||
         (r.category || "").toLowerCase().includes(q) ||
-        (r.city || "").toLowerCase().includes(q),
-    );
-  }, [rfqs, q]);
+        (r.city || "").toLowerCase().includes(q);
+      if (!matchesQuery) return false;
+
+      if (rfqFilter === "Open") return canQuoteRfq(r);
+      /* Still-open is part of "no quotes yet": inviting somebody to be the
+         first to reply to a requirement that shut in March is worse than not
+         offering the filter. */
+      if (rfqFilter === "No quotes") return r.quotes === 0 && canQuoteRfq(r);
+      if (rfqFilter === "Closing soon") {
+        const days = daysUntilClose(r.closesAt);
+        return canQuoteRfq(r) && days !== null && days <= 7;
+      }
+      return true;
+    });
+  }, [rfqs, q, rfqFilter]);
 
   /**
    * Narrow to the viewer's city — but never to nothing.
@@ -277,28 +332,13 @@ export function MarketplaceScreen() {
    * Applied here rather than by rewriting the search box so the reader can see
    * both at once — what they typed, and what the assistant made of it.
    */
-  function applyIntent<T>(
-    list: T[],
-    get: (item: T) => { text: string; city?: string | null; budget?: string | null },
-  ) {
+  function applyIntent<T>(list: T[], get: (item: T) => IntentFields) {
     if (!intent) return list;
-    const words = intent.keywords.toLowerCase().split(/\s+/).filter(Boolean);
-    return list.filter((item) => {
-      const f = get(item);
-      const hay = f.text.toLowerCase();
-      if (words.length && !words.some((w) => hay.includes(w))) return false;
-      if (intent.city && (f.city || "").toLowerCase() !== intent.city.toLowerCase()) {
-        return false;
-      }
-      if (intent.maxBudget) {
-        const low = budgetCeilingOf(f.budget);
-        /* A listing with no stated budget is not excluded — absence of a price
-           is not evidence it is too expensive, and dropping it would hide
-           exactly the suppliers worth asking. */
-        if (low !== null && low > intent.maxBudget) return false;
-      }
-      return true;
-    });
+    /* The rule itself lives in lib/market-intent, because the Ask AI dialog now
+       lists the very rows this count describes. Two copies of "does this match"
+       would eventually disagree, and they would disagree in front of a reader
+       being asked to trust the number. */
+    return list.filter((item) => matchesIntent(intent, get(item)));
   }
 
   const productsNear = narrowToCity(shownProducts, (p) => p.city);
@@ -349,13 +389,19 @@ export function MarketplaceScreen() {
         ? !hydrated.businesses
         : !hydrated.rfqs;
 
-  const activeFilter = tab === "products" ? productFilter : tab === "suppliers" ? supplierFilter : "All";
+  const activeFilter =
+    tab === "products" ? productFilter : tab === "suppliers" ? supplierFilter : rfqFilter;
+  /* The chip shows the chosen option's own words, so the row reads
+     "Show · No quotes yet" rather than "Filters · 1". */
+  const activeFilterLabel =
+    FILTERS_FOR[tab].find((f) => f.id === activeFilter)?.label ?? "Everything";
   const hasFilters = activeFilter !== "All" || query.trim().length > 0;
 
   function clearFilters() {
     setQuery("");
     setProductFilter("All");
     setSupplierFilter("All");
+    setRfqFilter("All");
   }
 
   const resultCount =
@@ -365,86 +411,155 @@ export function MarketplaceScreen() {
         ? shownBusinessesFinal.length
         : shownRfqsFinal.length;
 
-  const resultLabel =
+  /**
+   * The first few results, in the shape the assistant can link to.
+   *
+   * Taken from the list the grid is about to render, not recomputed — the
+   * dialog reports a count and then shows the rows behind it, and those two
+   * have to come from the same place or the reader catches the product
+   * contradicting itself.
+   */
+  const aiMatches: AiMatch[] =
     tab === "products"
-      ? `product${resultCount === 1 ? "" : "s"}`
+      ? shownProductsFinal.slice(0, 4).map((p) => ({
+          key: `p-${p.dbId || p.id}`,
+          href: `/product/${encodeURIComponent(p.slug || p.dbId || p.id)}`,
+          kind: "product" as const,
+          title: p.title,
+          figure: p.price,
+          meta: [p.seller, p.city].filter(Boolean).join(" · "),
+          verified: p.sellerVerified,
+        }))
       : tab === "suppliers"
-        ? `supplier${resultCount === 1 ? "" : "s"}`
-        : `requirement${resultCount === 1 ? "" : "s"}`;
+        ? shownBusinessesFinal.slice(0, 4).map((b) => ({
+            key: `b-${b.id || b.slug || b.name}`,
+            href: `/business/${b.slug || slugify(b.name)}`,
+            kind: "supplier" as const,
+            title: b.name,
+            meta: [b.category, b.city].filter(Boolean).join(" · "),
+            verified: b.gst || b.verified,
+          }))
+        : shownRfqsFinal.slice(0, 4).map((r) => ({
+            key: `r-${r.id}`,
+            href: `/rfq/${encodeURIComponent(r.id)}`,
+            kind: "rfq" as const,
+            title: r.title,
+            figure: formatIndianBudget(r.budget),
+            meta: [r.category, r.city].filter(Boolean).join(" · "),
+          }));
+
+  const resultLabelSingular =
+    tab === "products" ? "product" : tab === "suppliers" ? "supplier" : "requirement";
+  const resultLabel = `${resultLabelSingular}${resultCount === 1 ? "" : "s"}`;
 
   return (
-    <div className="ub-marketplace mx-auto max-w-5xl space-y-5">
-      {/* ── Header ─────────────────────────────────────────────── */}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="flex size-9 items-center justify-center rounded-xl bg-market/15 text-market">
-              <Store className="size-5" />
+    <div className="ub-marketplace mx-auto max-w-5xl space-y-4 sm:space-y-5">
+      {/* ── Header ───────────────────────────────────────────────
+          ── WHY THIS SHRANK ──────────────────────────────────────────────
+          Three stacked surfaces stood between opening this page and seeing a
+          single listing: a hero card, a toolbar card, and a section heading —
+          about 470px of chrome on a 940px screen, so half the viewport was the
+          page introducing itself. Worse, they repeated: the tab said
+          "Products 2", the toolbar said "2 · products", the section head said
+          "2 results". Three counts of the same two things.
+
+          What went: the "B2B MARKETPLACE" eyebrow (the H1 under it and the nav
+          item beside it both already say so), the display-sized title, the
+          boxed segmented control, and the section heading entirely.
+
+          Tabs are underlined rather than filled. A filled orange pill is the
+          same treatment as the primary button next to it, which made
+          navigation and action compete for the one thing the eye should land
+          on; an underline is unmistakably "where am I" and costs a third of
+          the height. */}
+      <header className="ub-market-hero relative overflow-hidden rounded-2xl border border-line bg-card shadow-soft">
+        <div className="ub-market-hero-glow pointer-events-none absolute inset-0" aria-hidden />
+        <div className="relative px-3.5 pt-3 sm:px-4">
+          <div className="flex items-center gap-2.5">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-market/15 text-market ring-1 ring-market/20">
+              <Store className="size-[1.05rem]" strokeWidth={2.1} />
             </span>
-            <div className="min-w-0">
-              <h1 className="text-[1.35rem] font-extrabold tracking-tight text-ink sm:text-[1.5rem]">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-[1.05rem] leading-tight font-extrabold tracking-tight text-ink sm:text-[1.15rem]">
                 Marketplace
               </h1>
-              <p className="mt-0.5 text-[12.5px] leading-snug text-ink-3">{SUBTITLE[tab]}</p>
+              <p className="mt-0.5 truncate text-[12px] leading-snug text-ink-3">
+                {SUBTITLE[tab]}
+              </p>
             </div>
+
+            {/* Primary action follows the active tab — one decision, not three
+                competing CTAs. */}
+            <button
+              type="button"
+              onClick={() =>
+                tab === "rfqs" ? openComposer("requirement") : openCreateSheet("product")
+              }
+              className={cn(btn("market", "sm"), "hidden shrink-0 sm:inline-flex")}
+            >
+              <Plus className="size-3.5" />
+              {tab === "rfqs" ? "Post requirement" : "List a product"}
+            </button>
           </div>
 
-          {/*
-           * No CTAs in the header.
-           *
-           * Offering both actions here meant the RFQ tab showed "Post a
-           * requirement" three times in one viewport — header, prompt banner and
-           * the row above the results — and the header pair was the one with no
-           * context around it. Each tab now carries the one action that belongs
-           * to it, in the prompt banner directly above its results.
-           */}
-        </div>
-
-        <div
-          role="tablist"
-          aria-label="Marketplace views"
-          className="inline-flex h-10 shrink-0 items-stretch rounded-xl border border-line bg-card p-1 shadow-soft"
-        >
-          {TABS.map((t) => {
-            const Icon = t.icon;
-            const active = tab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setTab(t.id)}
-                className={cn(
-                  "inline-flex items-center justify-center gap-1.5 rounded-[10px] px-3.5 text-[12.5px] font-bold transition",
-                  active
-                    ? "bg-market text-white shadow-sm"
-                    : "text-ink-2 hover:bg-card-2 hover:text-ink",
-                )}
-              >
-                <Icon className="size-3.5 shrink-0" />
-                <span>{t.label}</span>
-              </button>
-            );
-          })}
+          <div
+            role="tablist"
+            aria-label="Marketplace views"
+            className="mt-2.5 flex gap-0.5 overflow-x-auto border-t border-line"
+          >
+            {TABS.map((t) => {
+              const Icon = t.icon;
+              const active = tab === t.id;
+              const count =
+                t.id === "products"
+                  ? products.length
+                  : t.id === "suppliers"
+                    ? businesses.length
+                    : rfqs.length;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTab(t.id)}
+                  className={cn(
+                    "relative inline-flex min-h-10 shrink-0 items-center gap-1.5 px-2.5 text-[12.5px] font-bold tracking-tight transition sm:px-3 sm:text-[13px]",
+                    active ? "text-market" : "text-ink-3 hover:text-ink",
+                  )}
+                >
+                  <Icon className="size-3.5 shrink-0" strokeWidth={2.2} />
+                  {t.label}
+                  {!loading && count > 0 ? (
+                    <span
+                      className={cn(
+                        "rounded-md px-1.5 py-px text-[11px] font-extrabold tabular-nums",
+                        active ? "bg-market/12 text-market" : "bg-card-2 text-ink-3",
+                      )}
+                    >
+                      {count}
+                    </span>
+                  ) : null}
+                  {active ? (
+                    <span
+                      className="absolute inset-x-1.5 bottom-0 h-[2.5px] rounded-t-full bg-market"
+                      aria-hidden
+                    />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </header>
 
-      {/* ── One search row, two filter controls ─────────────────
-          Before this there were seven simultaneous controls above the results:
-          Ask AI, Clear AI filter, Hyderabad, Everywhere, All, Top rated, Fast
-          reply. That is seven decisions asked of somebody who came to look at
-          products, and for a first-time owner it reads as a control panel
-          rather than a shop.
-
-          Now: one field that handles typing, speaking and asking; one location
-          pill, because locality is the strongest relevance signal this audience
-          has; and one Filters button carrying the rest with a count when any
-          are on. Two visible controls instead of seven, with nothing removed. */}
-      <section className="sticky top-[3.25rem] z-20 space-y-3 rounded-2xl border border-line bg-card p-3.5 shadow-soft sm:static sm:p-4">
-        {/* Search, voice and AI are one field, not three stacked entry points.
-            Presenting them separately implied three different tools; they are
-            three ways of saying the same thing. */}
+      {/* ── Search + filters ─────────────────────────────────────
+          One field (type / speak / ask), one locality pill, one Filters
+          control. Sticky on phone so filters stay reachable while scrolling. */}
+      {/* Solid surface — no backdrop-blur. Sticky glass + blur promotes a
+          compositing layer that softens type and images under/through the
+          toolbar on Chrome and mobile WebKit. Opaque card keeps it sharp. */}
+      <section className="ub-market-toolbar sticky top-[3.25rem] z-20 space-y-2.5 rounded-2xl border border-line bg-card p-3 shadow-soft sm:static sm:p-3.5">
         <div className="relative">
           <Search
             className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-3"
@@ -452,12 +567,18 @@ export function MarketplaceScreen() {
           />
           <input
             className={cn(
-              "h-12 w-full rounded-xl border border-line bg-bg pl-10",
+              "h-11 w-full rounded-xl border border-line bg-bg pl-10",
               "text-[14px] font-medium text-ink outline-none transition",
-              "placeholder:text-ink-3 focus:border-market/40 focus:ring-2 focus:ring-market/15",
+              "placeholder:text-ink-3 focus:border-market/45 focus:ring-4 focus:ring-market/12",
               voice.available ? "pr-[5.25rem]" : "pr-[3.25rem]",
             )}
-            placeholder="What are you looking for?"
+            placeholder={
+              tab === "products"
+                ? "Search products, sellers or cities…"
+                : tab === "suppliers"
+                  ? "Search suppliers by name, category or city…"
+                  : "Search requirements by title or city…"
+            }
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -494,9 +615,6 @@ export function MarketplaceScreen() {
                 <Mic className={cn("size-4", voice.listening && "animate-pulse")} />
               </button>
             ) : null}
-            {/* Icon-only, purple, inside the field. Purple means AI everywhere
-                in this product; orange means "do the main thing on this page".
-                Keeping them distinct is why this is not an orange button. */}
             <button
               type="button"
               onClick={() => setAskOpen(true)}
@@ -508,7 +626,6 @@ export function MarketplaceScreen() {
             </button>
           </div>
 
-          {/* Answers, not just a shorter list. See search-suggest.tsx. */}
           <SearchSuggest
             query={query}
             open={suggestOpen}
@@ -520,115 +637,162 @@ export function MarketplaceScreen() {
           />
         </div>
 
+        {/**
+         * Filters that read as settings, not as buttons.
+         *
+         * The old row was one pill saying "Everywhere" and one saying
+         * "Filters · 1". Neither tells you the state you are in: "Everywhere"
+         * could equally be the place you are looking or the place you are about
+         * to look, and "· 1" names a count of hidden rules rather than the rule.
+         *
+         * Both now read `axis · value`. A field and a value is unmistakably a
+         * setting, so "Place · Anywhere" cannot be misread as a command, and
+         * "Show · Top rated" says what is on without opening anything.
+         */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* The one filter that stays visible. Locality decides both relevance
-              and trust here, so it is never more than one tap away. */}
           {myCity ? (
             <button
               type="button"
               onClick={() => setNearOnly((v) => !v)}
               aria-pressed={cityFilterOn}
-              className={cn(
-                "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[12.5px] font-bold transition",
+              title={
                 cityFilterOn
-                  ? "border-market bg-market text-white shadow-sm"
+                  ? `Showing ${myCity} only — press to search everywhere`
+                  : `Showing everywhere — press to narrow to ${myCity}`
+              }
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-bold transition",
+                cityFilterOn
+                  ? "ub-solid border-transparent bg-market text-white [--btn-tint:var(--color-market)]"
                   : "border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
               )}
             >
               <MapPin className="size-3.5" />
-              {cityFilterOn ? myCity : "Everywhere"}
+              <span className={cn("font-semibold", cityFilterOn ? "text-white/70" : "text-ink-3")}>
+                Place ·
+              </span>
+              {cityFilterOn ? myCity : "Anywhere"}
             </button>
           ) : null}
 
-          {tab !== "rfqs" ? (
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setFiltersOpen((v) => !v)}
-                aria-expanded={filtersOpen}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((v) => !v)}
+              aria-expanded={filtersOpen}
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-bold transition",
+                activeFilter !== "All"
+                  ? "border-market/40 bg-market/10 text-market"
+                  : "border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
+              )}
+            >
+              <SlidersHorizontal className="size-3.5" />
+              <span
                 className={cn(
-                  "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[12.5px] font-bold transition",
-                  activeFilter !== "All"
-                    ? "border-market/40 bg-market/10 text-market"
-                    : "border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
+                  "font-semibold",
+                  activeFilter !== "All" ? "text-market/70" : "text-ink-3",
                 )}
               >
-                <SlidersHorizontal className="size-3.5" />
-                Filters
-                {activeFilter !== "All" ? <span aria-hidden>· 1</span> : null}
-              </button>
+                Show ·
+              </span>
+              {activeFilterLabel}
+              <ChevronDown
+                className={cn("size-3.5 transition", filtersOpen && "rotate-180")}
+              />
+            </button>
 
-              {filtersOpen ? (
-                <>
-                  <button
-                    type="button"
-                    aria-label="Close filters"
-                    onClick={() => setFiltersOpen(false)}
-                    className="fixed inset-0 z-30 cursor-default sm:bg-transparent"
-                  />
-                  {/* Sheet on a phone, dropdown from sm up. Full-width rows
-                      rather than chips: a chip small enough to fit seven across
-                      is too small to read and too small to hit. */}
-                  <div
-                    role="dialog"
-                    aria-label="Filters"
-                    className={cn(
-                      "z-40 overflow-hidden border border-line bg-card shadow-lift",
-                      "fixed inset-x-0 bottom-0 rounded-t-2xl",
-                      "sm:absolute sm:inset-x-auto sm:top-11 sm:bottom-auto sm:left-0 sm:w-56 sm:rounded-xl",
-                    )}
-                  >
-                    <p className="border-b border-line px-4 py-2.5 text-[11px] font-extrabold tracking-wide text-ink-3 uppercase">
-                      Show
-                    </p>
-                    <div className="p-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:pb-1.5">
-                      {(tab === "products" ? PRODUCT_FILTERS : SUPPLIER_FILTERS).map((f) => {
-                        const active = activeFilter === f.id;
-                        return (
-                          <button
-                            key={f.id}
-                            type="button"
-                            onClick={() => {
-                              if (tab === "products") setProductFilter(f.id);
-                              else setSupplierFilter(f.id);
-                              setFiltersOpen(false);
-                            }}
+            {filtersOpen ? (
+              <>
+                <button
+                  type="button"
+                  aria-label="Close filters"
+                  onClick={() => setFiltersOpen(false)}
+                  className="fixed inset-0 z-30 cursor-default sm:bg-transparent"
+                />
+                <div
+                  role="dialog"
+                  aria-label="Filters"
+                  className={cn(
+                    "z-40 overflow-hidden border border-line bg-card shadow-lift",
+                    "fixed inset-x-0 bottom-0 rounded-t-2xl",
+                    "sm:absolute sm:inset-x-auto sm:top-10 sm:bottom-auto sm:left-0 sm:w-72 sm:rounded-xl",
+                  )}
+                >
+                  <p className="border-b border-line px-4 py-2.5 text-[11px] font-extrabold tracking-wide text-ink-3 uppercase">
+                    Show {tab === "products" ? "products" : tab === "suppliers" ? "suppliers" : "requirements"}
+                  </p>
+                  <div className="p-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] sm:pb-1.5">
+                    {FILTERS_FOR[tab].map((f) => {
+                      const active = activeFilter === f.id;
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => {
+                            if (tab === "products") setProductFilter(f.id);
+                            else if (tab === "suppliers") setSupplierFilter(f.id);
+                            else setRfqFilter(f.id);
+                            setFiltersOpen(false);
+                          }}
+                          className={cn(
+                            "flex w-full items-start gap-2 rounded-xl px-3 py-2.5 text-left transition",
+                            active ? "bg-market/10" : "hover:bg-card-2",
+                          )}
+                        >
+                          <Check
                             className={cn(
-                              "flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-[13.5px] font-semibold transition",
-                              active ? "bg-market/10 text-market" : "text-ink-2 hover:bg-card-2 hover:text-ink",
+                              "mt-0.5 size-4 shrink-0",
+                              active ? "text-market" : "opacity-0",
                             )}
-                          >
-                            <Check className={cn("size-4 shrink-0", !active && "opacity-0")} />
-                            {f.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                          />
+                          <span className="min-w-0">
+                            <span
+                              className={cn(
+                                "block text-[13.5px] font-bold",
+                                active ? "text-market" : "text-ink",
+                              )}
+                            >
+                              {f.label}
+                            </span>
+                            {/* The rule, not a tagline. */}
+                            <span className="mt-0.5 block text-[11.5px] leading-snug text-ink-3">
+                              {f.hint}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
-                </>
-              ) : null}
-            </div>
-          ) : null}
+                </div>
+              </>
+            ) : null}
+          </div>
 
           {intent ? (
             <button
               type="button"
               onClick={() => setIntent(null)}
-              className="inline-flex h-9 items-center gap-1 rounded-full border border-ai/30 bg-ai/[0.06] px-3 text-[12.5px] font-semibold text-ai transition hover:bg-ai/12"
+              className="inline-flex h-8 items-center gap-1 rounded-full border border-ai/30 bg-ai/[0.06] px-3 text-[12.5px] font-semibold text-ai transition hover:bg-ai/12"
             >
               <X className="size-3" /> Clear AI filter
             </button>
           ) : null}
-        </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3">
-          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] font-semibold text-ink-2">
+          {/**
+           * The count belongs on the filter row, not on a row of its own.
+           *
+           * It is the answer to the filters beside it — "Show · No quotes yet"
+           * and "3 requirements" are one sentence, and a rule between them made
+           * it two. The separate row also duplicated a section heading further
+           * down that has since gone.
+           */}
+          <p className="ml-auto flex shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] font-semibold text-ink-2">
             {loading ? (
               <span className="text-ink-3">Loading…</span>
             ) : (
               <>
                 <span className="tabular-nums text-ink">{resultCount}</span>
-                {"· "}
                 {resultLabel}
               </>
             )}
@@ -638,46 +802,70 @@ export function MarketplaceScreen() {
                   · nothing in {myCity} yet, showing everywhere
                 </span>
               ) : cityFilterOn ? (
-                <span className="text-[11px] font-bold text-market">· in {myCity}</span>
+                <span className="text-[11px] font-extrabold text-market">· in {myCity}</span>
               ) : null
             ) : null}
+            {!loading && live ? (
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-success">
+                <span className="size-1.5 animate-pulse rounded-full bg-success" />
+                Live
+              </span>
+            ) : null}
+            {hasFilters ? (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="inline-flex items-center gap-1 text-[12px] font-bold text-ink-3 transition hover:text-ink"
+              >
+                <X className="size-3" /> Clear
+              </button>
+            ) : null}
           </p>
-          {hasFilters ? (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="inline-flex items-center gap-1 text-[12px] font-bold text-ink-3 transition hover:text-ink"
-            >
-              <X className="size-3" /> Clear
-            </button>
-          ) : null}
+
+          <div className="flex min-w-0 items-center gap-2">
+            {tab === "products" && !loading && shownProductsFinal.length > 0 ? (
+              <div
+                role="group"
+                aria-label="Product layout"
+                className="inline-flex h-8 items-center rounded-full border border-line bg-bg p-0.5"
+              >
+                {(
+                  [
+                    { id: "grid" as const, icon: LayoutGrid, label: "Grid view" },
+                    { id: "list" as const, icon: List, label: "List view" },
+                  ] as const
+                ).map((v) => {
+                  const Icon = v.icon;
+                  const on = productView === v.id;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      aria-label={v.label}
+                      aria-pressed={on}
+                      onClick={() => setProductView(v.id)}
+                      className={cn(
+                        "flex size-7 items-center justify-center rounded-full transition",
+                        on ? "bg-card text-ink shadow-soft" : "text-ink-3 hover:text-ink",
+                      )}
+                    >
+                      <Icon className="size-3.5" />
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
         </div>
+
       </section>
 
       {/* ── Tab content ────────────────────────────────────────── */}
       {tab === "products" ? (
-        <div className="space-y-3.5">
-          {/* The sell-side twin of the RFQ prompt: the person browsing listings is
-              the one with something to list. Same shape, same position. */}
-          <div className="flex flex-col gap-3 rounded-2xl border border-market/25 bg-market/5 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <p className="text-[13px] font-extrabold text-ink">Have something to sell?</p>
-              <p className="mt-0.5 text-[12px] leading-snug text-ink-2">
-                List one product — buyers find you and send enquiries straight to your inbox.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => openCreateSheet("product")}
-              className={btn("market", "sm", "shrink-0")}
-            >
-              Post a product
-            </button>
-          </div>
-
+        <div id="ub-market-results" className="scroll-mt-20 space-y-3.5">
           {loading ? (
-          <SkeletonGrid className="lg:grid-cols-3 2xl:grid-cols-4" />
-        ) : shownProductsFinal.length === 0 ? (
+            <SkeletonGrid className="lg:grid-cols-3 2xl:grid-cols-4" />
+          ) : shownProductsFinal.length === 0 ? (
             <EmptyState
               icon={Package}
               title="No products found"
@@ -702,10 +890,16 @@ export function MarketplaceScreen() {
                 )
               }
             />
-          ) : (
-            <div className="grid auto-rows-fr gap-3.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+          ) : productView === "list" ? (
+            <div className="flex flex-col gap-3">
               {shownProductsFinal.map((p) => (
-                <ProductCard key={p.id} product={p} />
+                <ProductCard key={p.id} product={p} variant="list" />
+              ))}
+            </div>
+          ) : (
+            <div className="ub-market-product-grid grid auto-rows-fr grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-3 2xl:grid-cols-4">
+              {shownProductsFinal.map((p) => (
+                <ProductCard key={p.id} product={p} variant="grid" />
               ))}
             </div>
           )}
@@ -713,57 +907,53 @@ export function MarketplaceScreen() {
       ) : null}
 
       {tab === "suppliers" ? (
-        <>
-          {/* THE DUPLICATION, NAMED.
-
-              This tab and /directory list the same businesses with the same
-              card, and users reasonably conclude one of them is redundant. It
-              is not quite: the directory is strictly richer — a map with live
-              pins, a For You view, and filters this tab does not carry. This
-              is the shortcut; that is the full thing.
-
-              Rather than let people discover that by accident, the tab says
-              so and links across. If the two should be one page, that is a
-              product decision to take deliberately, not by quietly deleting a
-              tab somebody may be using. */}
+        <div id="ub-market-results" className="scroll-mt-20 space-y-3.5">
+          {/* Directory is the full thing; this tab is the trade shortcut. */}
           <Link
             href="/directory"
-            className="mb-3.5 flex items-center gap-2.5 rounded-xl border border-line bg-card-2/50 px-3.5 py-2.5 transition hover:border-brand/30 hover:bg-card-2"
+            className="group flex items-center gap-3 rounded-2xl border border-line bg-card px-3.5 py-3 shadow-soft transition hover:border-brand/30 hover:shadow-lift"
           >
-            <MapIcon className="size-4 shrink-0 text-brand" />
-            <span className="min-w-0 flex-1 text-[12.5px] leading-snug text-ink-2">
-              <span className="font-bold text-ink">Browse the full directory</span> — map
-              view, For You matches and more filters.
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand ring-1 ring-brand/15 transition group-hover:bg-brand/15">
+              <MapIcon className="size-4" />
             </span>
-            <ArrowRight className="size-3.5 shrink-0 text-ink-3" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] font-extrabold tracking-tight text-ink">
+                Browse the full directory
+              </span>
+              <span className="mt-0.5 block text-[12px] leading-snug text-ink-2">
+                Map view, For You matches and richer filters.
+              </span>
+            </span>
+            <ArrowRight className="size-4 shrink-0 text-ink-3 transition group-hover:translate-x-0.5 group-hover:text-brand" />
           </Link>
+
           {loading ? (
             <SkeletonGrid />
           ) : shownBusinessesFinal.length === 0 ? (
-          <EmptyState
-            icon={Truck}
-            title="No suppliers found"
-            description={
-              hasFilters
-                ? "Try clearing search or filters to see more listings."
-                : "Verified businesses will appear as suppliers here."
-            }
-            action={
-              hasFilters ? (
-                <button type="button" className={btn("outline", "sm")} onClick={clearFilters}>
-                  Clear filters
-                </button>
-              ) : undefined
-            }
-          />
+            <EmptyState
+              icon={Truck}
+              title="No suppliers found"
+              description={
+                hasFilters
+                  ? "Try clearing search or filters to see more listings."
+                  : "Verified businesses will appear as suppliers here."
+              }
+              action={
+                hasFilters ? (
+                  <button type="button" className={btn("outline", "sm")} onClick={clearFilters}>
+                    Clear filters
+                  </button>
+                ) : undefined
+              }
+            />
           ) : (
-            <div className="grid auto-rows-fr gap-3.5 sm:grid-cols-2">
+            <div className="grid auto-rows-fr gap-3 sm:grid-cols-2 sm:gap-3.5">
               {shownBusinessesFinal.map((b) => (
                 <BusinessCard key={b.id || b.slug || b.name} business={b} />
               ))}
             </div>
           )}
-        </>
+        </div>
       ) : null}
 
       <AskAiPanel
@@ -772,58 +962,54 @@ export function MarketplaceScreen() {
         surface="marketplace"
         initialQuery={query}
         matchCount={intent ? resultCount : null}
+        matches={intent ? aiMatches : []}
+        matchNoun={resultLabelSingular}
+        onShowAll={() =>
+          document
+            .getElementById("ub-market-results")
+            ?.scrollIntoView({ behavior: "smooth", block: "start" })
+        }
         onApply={setIntent}
       />
 
       {tab === "rfqs" ? (
-        <div className="space-y-3.5">
-          <div className="flex flex-col gap-3 rounded-2xl border border-market/25 bg-market/5 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <p className="text-[13px] font-extrabold text-ink">Need something made or moved?</p>
-              <p className="mt-0.5 text-[12px] leading-snug text-ink-2">
-                Post one requirement — verified suppliers respond with quotes. No spam.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => openComposer("requirement")}
-              className={btn("market", "sm", "shrink-0")}
-            >
-              Post a requirement
-            </button>
-          </div>
-
+        <div id="ub-market-results" className="scroll-mt-20 space-y-3.5">
           {loading ? (
             <SkeletonGrid className="2xl:grid-cols-3" />
           ) : shownRfqsFinal.length === 0 ? (
             <EmptyState
               icon={ClipboardList}
-              title={q ? "No matching requirements" : "No open requirements"}
+              title={hasFilters ? "No matching requirements" : "No open requirements"}
               description={
-                q
-                  ? "Try a different search term."
-                  : "Post a requirement to get quotes from verified suppliers."
+                /* Name the filter that emptied it. "Try a different search
+                   term" is unhelpful advice when what actually hid everything
+                   was "Closing soon". */
+                rfqFilter !== "All"
+                  ? `Nothing here is ${activeFilterLabel.toLowerCase()}. Clear the filter to see the rest.`
+                  : q
+                    ? "Try a different search term."
+                    : "Post a requirement to get quotes from verified suppliers."
               }
               action={
-                <button
-                  type="button"
-                  className={btn("market", "sm")}
-                  onClick={() => openComposer("requirement")}
-                >
-                  Post a requirement
-                </button>
+                hasFilters ? (
+                  <button type="button" className={btn("outline", "sm")} onClick={clearFilters}>
+                    Clear filters
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={btn("market", "sm")}
+                    onClick={() => openComposer("requirement")}
+                  >
+                    Post a requirement
+                  </button>
+                )
               }
             />
           ) : (
-            <div className="grid auto-rows-fr gap-3.5 sm:grid-cols-2 2xl:grid-cols-3">
-              {/* Two up, three only when there is genuinely room.
-
-                  An RFQ card carries a status, a category, a two-line title, a
-                  poster row, three figure chips and two buttons. At four across
-                  in this column each card is about 200px and every value in it
-                  truncates. A grid showing twelve requirements none of which
-                  can be read is worse than one showing six that can. Products
-                  are image-led and take four happily; these cannot. */}
+            <div className="grid auto-rows-fr gap-3 sm:grid-cols-2 sm:gap-3.5 2xl:grid-cols-3">
+              {/* Two up, three only when there is room. RFQ cards carry too much
+                  structured data to survive four columns without truncating. */}
               {shownRfqsFinal.map((r) => (
                 <RfqCard key={r.id} rfq={r} />
               ))}
@@ -834,3 +1020,5 @@ export function MarketplaceScreen() {
     </div>
   );
 }
+
+

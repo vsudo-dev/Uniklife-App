@@ -71,11 +71,15 @@ export function PersonCard({
         <span className="truncate">{person.name}</span>
         {person.verified && <Verified className="size-3.5 shrink-0" />}
       </Link>
-      <p className="mt-0.5 line-clamp-2 min-h-[1.9rem] text-[11px] leading-snug text-ink-3">
-        {person.role}
-        {person.role && person.company ? ", " : ""}
-        {person.company}
-      </p>
+      {/* Height on the wrapper so the clamp stays a line count. An explicit
+          height on a `-webkit-box` clips mid-line instead of clamping. */}
+      <div className="mt-0.5 min-h-[1.9rem]">
+        <p className="line-clamp-2 text-[11px] leading-snug text-ink-3">
+          {person.role}
+          {person.role && person.company ? ", " : ""}
+          {person.company}
+        </p>
+      </div>
       {person.mutuals ? (
         <p className="mt-0.5 line-clamp-1 text-[11px] text-ink-3">
           {person.mutuals} mutual connections

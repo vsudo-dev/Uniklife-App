@@ -164,6 +164,53 @@ export function parseMarketIntent(input: string): MarketIntent {
 }
 
 /**
+ * The three fields any listing has to offer up to be judged against an intent.
+ *
+ * `text` is the free-text haystack — title, seller, category, whatever the
+ * caller thinks is searchable. `city` and `budget` are the structured parts,
+ * left as the strings they are stored as.
+ */
+export type IntentFields = {
+  text: string;
+  city?: string | null;
+  budget?: string | null;
+};
+
+/**
+ * Does this listing satisfy the intent?
+ *
+ * ── WHY THIS IS SHARED ────────────────────────────────────────────────────
+ * The same rule was written three times: the marketplace grid, the search
+ * dropdown, and now the assistant's own result list. That last one is what
+ * forced this together — the dialog says "2 matches on the page behind this"
+ * and then shows the matches. If its rule drifts from the grid's by a word,
+ * the reader is looking at a count and a list that contradict each other, in
+ * the one place the product is asking to be trusted.
+ *
+ * Free text matches on ANY word, because "cotton twill fabric" should still
+ * find "cotton twill". City is exact. A listing with no stated budget is kept:
+ * absence of a price is not evidence of being too expensive, and dropping it
+ * would hide exactly the suppliers worth asking.
+ */
+export function matchesIntent(
+  intent: MarketIntent | null | undefined,
+  f: IntentFields,
+): boolean {
+  if (!intent) return true;
+  const words = intent.keywords.toLowerCase().split(/\s+/).filter(Boolean);
+  const hay = f.text.toLowerCase();
+  if (words.length && !words.some((w) => hay.includes(w))) return false;
+  if (intent.city && (f.city || "").toLowerCase() !== intent.city.toLowerCase()) {
+    return false;
+  }
+  if (intent.maxBudget) {
+    const low = budgetCeilingOf(f.budget);
+    if (low !== null && low > intent.maxBudget) return false;
+  }
+  return true;
+}
+
+/**
  * Read a stored budget string as a number so it can be compared.
  *
  * Budgets on listings are free text for the same reason the query is: people

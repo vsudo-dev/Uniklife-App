@@ -13,7 +13,11 @@
  * this file was written.
  */
 
-import { parseMarketIntent, budgetCeilingOf } from "../src/lib/market-intent.ts";
+import {
+  parseMarketIntent,
+  budgetCeilingOf,
+  matchesIntent,
+} from "../src/lib/market-intent.ts";
 
 let passed = 0;
 const failures = [];
@@ -59,6 +63,83 @@ check("trailing period noise", budgetCeilingOf("2 lakh / month"), 200_000);
 check("unparseable is null, not zero", budgetCeilingOf("Negotiable"), null);
 check("missing is null", budgetCeilingOf(""), null);
 check("raw digits", budgetCeilingOf("1113000"), 1_113_000);
+
+/* ── The shared match rule ───────────────────────────────────────────────── */
+/* Three surfaces judge a listing now: the marketplace grid, the directory grid
+   and the Ask AI dialog, which prints a count and then lists the rows that
+   count refers to. When those were three copies of the same twenty lines they
+   drifted; these checks are what stops them drifting again. */
+
+const cotton = {
+  text: "Cotton twill fabric roll · Sri Textiles · Hyderabad",
+  city: "Hyderabad",
+  budget: "₹1,80,000",
+};
+
+check("no intent keeps everything", matchesIntent(null, cotton), true);
+
+const q = parseMarketIntent("cotton under 2 lakh in Hyderabad");
+check("all three parts satisfied", matchesIntent(q, cotton), true);
+check(
+  "wrong city is out",
+  matchesIntent(q, { ...cotton, city: "Guntur" }),
+  false,
+);
+check(
+  "over budget is out",
+  matchesIntent(q, { ...cotton, budget: "₹4,50,000" }),
+  false,
+);
+check(
+  "wrong words are out",
+  matchesIntent(q, { ...cotton, text: "Steel rods · Guntur Alloys · Hyderabad" }),
+  false,
+);
+
+/* The rule that makes the filter useful rather than merely correct: a listing
+   that states no price is not evidence of being expensive, and dropping it
+   hides exactly the suppliers worth calling. */
+check(
+  "an unpriced listing survives a budget",
+  matchesIntent(q, { ...cotton, budget: "" }),
+  true,
+);
+check(
+  "so does an unparseable one",
+  matchesIntent(q, { ...cotton, budget: "Negotiable" }),
+  true,
+);
+
+/* A range is judged on its lower bound, through the shared path too. */
+check(
+  "a range within reach survives",
+  matchesIntent(q, { ...cotton, budget: "₹1-3L" }),
+  true,
+);
+
+/* Any word is enough, so "cotton twill fabric" still finds "cotton twill". */
+check(
+  "one word of several is enough",
+  matchesIntent(parseMarketIntent("cotton twill fabric"), cotton),
+  true,
+);
+
+/* Businesses pass no budget at all — that is how the directory opts out of the
+   budget test without a second copy of the rule. */
+check(
+  "no budget field means no budget test",
+  matchesIntent(q, { text: "Sri Textiles Manufacturing Hyderabad cotton", city: "Hyderabad" }),
+  true,
+);
+
+/* A city-only intent must not smuggle in a keyword test. */
+const cityOnly = parseMarketIntent("Hyderabad");
+check("city-only intent matches on city", matchesIntent(cityOnly, cotton), true);
+check(
+  "city-only intent still rejects other cities",
+  matchesIntent(cityOnly, { ...cotton, city: "Guntur" }),
+  false,
+);
 
 if (failures.length) {
   console.error(`\n${failures.length} failed, ${passed} passed\n`);

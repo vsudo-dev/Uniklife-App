@@ -80,7 +80,14 @@ function moqLabel(value?: string): string {
   return /^moq\b/i.test(clean) ? clean : `MOQ ${clean}`;
 }
 
-export function ProductCard({ product }: { product: Product }) {
+export function ProductCard({
+  product,
+  variant = "grid",
+}: {
+  product: Product;
+  /** Grid = catalogue tiles; list = full-width rows for price / MOQ compare. */
+  variant?: "grid" | "list";
+}) {
   const Icon = PRODUCT_ICON[product.icon] || PRODUCT_ICON.box;
   const router = useRouter();
   const [quoteOpen, setQuoteOpen] = useState(false);
@@ -94,85 +101,105 @@ export function ProductCard({ product }: { product: Product }) {
   const cover =
     product.imageUrls?.[0] ||
     product.media?.find((m) => m.url && (m.kind === "image" || !m.kind))?.url;
+  const list = variant === "list";
 
   function chat() {
     startChatWith(product.seller);
     router.push("/messages");
   }
 
-  return (
-    <article className="card flex h-full flex-col overflow-hidden transition hover:shadow-lift">
-      <Link
-        href={href}
+  const media = (
+    <Link
+      href={href}
+      className={cn(
+        "relative flex shrink-0 items-center justify-center overflow-hidden bg-card-2",
+        list
+          ? "aspect-square w-[6.75rem] rounded-xl sm:w-32"
+          : cn("aspect-square w-full bg-gradient-to-br", !cover && product.grad),
+      )}
+    >
+      {cover ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={cover}
+          alt={product.title}
+          className={cn(
+            "absolute inset-0 size-full",
+            /* Cover fills the tile so rows align; contain left letterboxing that
+               made half-empty cards read as unfinished. */
+            "object-cover",
+          )}
+        />
+      ) : (
+        <Icon className={cn("text-ink-2 opacity-70", list ? "size-7" : "size-9")} />
+      )}
+      {!list ? (
+        <span className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/25 to-transparent" />
+      ) : null}
+      <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-1.5 py-0.5 text-[9.5px] font-bold text-white sm:top-2.5 sm:left-2.5 sm:px-2 sm:text-[10px]">
+        <BadgeCheck className="size-2.5 sm:size-3" />
+        Verified
+      </span>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          toggleCompare(compareKey);
+        }}
+        aria-label={inCompare ? "Remove from comparison" : "Add to comparison"}
+        title="Compare"
         className={cn(
-          "relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden bg-card-2 bg-gradient-to-br",
-          !cover && product.grad,
+          "absolute top-2 right-2 flex size-7 items-center justify-center rounded-lg transition sm:top-2.5 sm:right-2.5",
+          "before:absolute before:-inset-2 before:content-['']",
+          inCompare
+            ? "bg-market text-white shadow-sm"
+            : "bg-black/55 text-white hover:bg-black/70",
         )}
       >
-        {cover ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={cover}
-            alt={product.title}
-            className="absolute inset-0 size-full object-contain p-2"
-          />
-        ) : (
-          <Icon className="size-9 text-ink-2 opacity-80" />
-        )}
-        <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
-          <BadgeCheck className="size-3" />
-          Verified
-        </span>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            toggleCompare(compareKey);
-          }}
-          aria-label={inCompare ? "Remove from comparison" : "Add to comparison"}
-          title="Compare"
-          /* 28px visual chip, but a 44px tap target via the negative-inset
-             ::before so it's comfortably clickable on touch. */
-          className={cn(
-            "absolute top-2.5 right-2.5 flex size-7 items-center justify-center rounded-lg backdrop-blur-sm transition",
-            "before:absolute before:-inset-2 before:content-['']",
-            inCompare ? "bg-market text-white shadow-sm" : "bg-black/40 text-white hover:bg-black/60",
-          )}
-        >
-          <GitCompare className="size-3.5" />
-        </button>
-      </Link>
+        <GitCompare className="size-3.5" />
+      </button>
+    </Link>
+  );
 
-      <div className="flex flex-1 flex-col p-4">
+  const body = (
+    <div
+      className={cn(
+        "flex min-w-0 flex-1 flex-col",
+        list ? "justify-between gap-2 py-0.5" : "p-3 sm:p-3.5",
+      )}
+    >
+      <div className="min-w-0">
         <Link
           href={href}
-          className="line-clamp-2 text-[14px] font-extrabold tracking-tight text-ink hover:text-market"
+          className={cn(
+            "line-clamp-2 font-extrabold tracking-tight text-ink transition hover:text-market",
+            list ? "text-[14.5px] sm:text-[15px]" : "text-[13px] leading-snug sm:text-[14px]",
+          )}
         >
           {product.title}
         </Link>
 
-        <p className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-          <span className="text-[15px] font-extrabold tabular-nums text-ink">{product.price}</span>
-          {/* A unit only earns its place when it says something. This field is
-              free text, and sellers routinely leave it as "1", which rendered
-              as a bare digit beside the price — "₹12,344  1  MOQ 100" — where
-              it reads as part of the number rather than as a unit. Anything
-              purely numeric is dropped; "piece", "kg", "set" are kept and
-              prefixed so the relationship to the price is explicit. */}
+        <p className={cn("flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5", list ? "mt-1.5" : "mt-1.5")}>
+          <span
+            className={cn(
+              "font-extrabold tabular-nums tracking-tight text-ink",
+              list ? "text-[16px]" : "text-[14px] sm:text-[15px]",
+            )}
+          >
+            {product.price}
+          </span>
           {unitLabel(product.unit) ? (
-            <span className="text-[11px] font-medium text-ink-3">
-              {unitLabel(product.unit)}
-            </span>
+            <span className="text-[11px] font-medium text-ink-3">{unitLabel(product.unit)}</span>
           ) : null}
           {product.moq ? (
             <span className="text-[11px] font-semibold text-ink-3">{moqLabel(product.moq)}</span>
           ) : null}
         </p>
 
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <div className="mt-1.5 flex flex-wrap items-center gap-1">
           {hasRating ? (
-            <span className="inline-flex items-center gap-0.5 rounded-md border border-line bg-bg px-1.5 py-0.5 text-[11px] font-extrabold text-ink">
+            <span className="inline-flex items-center gap-0.5 rounded-md border border-line bg-bg px-1.5 py-0.5 text-[10.5px] font-extrabold text-ink">
               <Star className="size-2.5 fill-amber-400 text-amber-400" />
               {rating.toFixed(1)}
               {live.count > 0 ? (
@@ -184,7 +211,9 @@ export function ProductCard({ product }: { product: Product }) {
               New
             </span>
           )}
-          {product.response && product.response !== "—" ? (
+          {/* Response time only in list — second chip wraps in 2-up grid and
+              throws equal-height rows off. */}
+          {list && product.response && product.response !== "—" ? (
             <span className="inline-flex items-center gap-0.5 rounded-md border border-line bg-bg px-1.5 py-0.5 text-[10px] font-bold text-ink-3">
               <Clock className="size-2.5" />
               {product.response}
@@ -192,32 +221,55 @@ export function ProductCard({ product }: { product: Product }) {
           ) : null}
         </div>
 
-        <p className="mt-2 flex min-w-0 items-center gap-1.5 truncate text-[11px] font-medium text-ink-3">
+        <p className="mt-1.5 flex min-w-0 items-center gap-1 truncate text-[11px] font-medium text-ink-3">
           <span className="truncate">{product.seller}</span>
           {product.city ? (
             <>
               <span className="text-line-strong">·</span>
               <span className="inline-flex shrink-0 items-center gap-0.5">
-                <MapPin className="size-3" />
+                <MapPin className="size-2.5" />
                 {product.city}
               </span>
             </>
           ) : null}
         </p>
+      </div>
 
-        <div className="mt-auto flex items-center gap-2 pt-3.5">
-          <button
-            type="button"
-            onClick={() => setQuoteOpen(true)}
-            className={btn("market", "sm", "min-h-9 flex-1")}
-          >
-            Get quote
-          </button>
-          <button type="button" onClick={chat} className={btn("soft", "sm", "min-h-9 flex-1")}>
+      <div className={cn("flex items-center gap-1.5", list ? "pt-1" : "mt-auto pt-3")}>
+        <button
+          type="button"
+          onClick={() => setQuoteOpen(true)}
+          className={btn("market", "sm", list ? "min-h-9 flex-1 sm:flex-none sm:px-4" : "min-h-9 min-w-0 flex-1 !px-2 text-[11.5px] sm:text-[12px]")}
+        >
+          Get quote
+        </button>
+        {list ? (
+          <button type="button" onClick={chat} className={btn("soft", "sm", "min-h-9 flex-1 sm:flex-none sm:px-4")}>
             Chat
           </button>
-        </div>
+        ) : (
+          <button
+            type="button"
+            onClick={chat}
+            aria-label={`Message ${product.seller}`}
+            className={btn("soft", "icon", "size-9 shrink-0")}
+          >
+            <MessageCircle className="size-3.5" />
+          </button>
+        )}
       </div>
+    </div>
+  );
+
+  return (
+    <article
+      className={cn(
+        "card card-hover group flex overflow-hidden",
+        list ? "flex-row items-stretch gap-3 p-2.5 sm:gap-4 sm:p-3" : "h-full flex-col",
+      )}
+    >
+      {media}
+      {body}
 
       <EnquiryModal
         open={quoteOpen}
@@ -286,158 +338,144 @@ export function BusinessCard({ business }: { business: Business }) {
     <article
       onClick={openCard}
       className={cn(
-        "card flex h-full cursor-pointer flex-col p-4 transition hover:shadow-lift",
-        business.isOwn && "border-brand/25 bg-brand/[0.02] ring-1 ring-brand/20",
+        "card card-hover relative flex h-full cursor-pointer flex-col overflow-hidden",
+        business.isOwn && "border-brand/25 bg-brand/[0.02] ring-1 ring-brand/15",
       )}
     >
-      {/* Header row */}
-      <div className="flex items-start gap-3">
-        <Avatar name={business.name} src={business.logoUrl} size={48} shape="squircle" />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <Link
-              href={href}
-              className="flex min-w-0 items-center gap-1 text-[14px] font-extrabold tracking-tight text-ink hover:text-brand"
-            >
-              <span className="truncate">{business.name}</span>
-              {(business.gst || business.verified) && <Verified className="shrink-0" />}
-            </Link>
-            {business.isOwn ? (
-              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-white">
-                <Star className="size-2.5 fill-current" /> You
-              </span>
-            ) : null}
-          </div>
-          <p className="mt-0.5 truncate text-[12px] font-medium text-ink-3">
-            {business.category || "Business"}
-            {business.city ? ` · ${business.city}` : ""}
-          </p>
-          {/* TRUST FIRST.
+      {/* Left brand rail on own listing so it reads as "yours" at a glance. */}
+      {business.isOwn ? (
+        <span className="absolute inset-y-0 left-0 w-1 bg-brand" aria-hidden />
+      ) : null}
 
-              These used to be 10px grey pills in a row with everything else,
-              which is a fair rank for decoration and the wrong one for the
-              single thing a buyer is actually deciding. Sending money to a
-              stranger, or committing a week of production to one, turns on
-              exactly this: has anyone checked them, how long have they been
-              trading, has anyone dealt with them before.
-
-              So GST verification gets a real badge rather than a tag, and
-              years-in-trade moves up here from the footnote row it shared with
-              "Mapped". */}
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            {business.gst || business.verified ? (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-success/12 px-2 py-1 text-[11px] font-extrabold text-success">
-                <BadgeCheck className="size-3.5" strokeWidth={2.4} /> GST verified
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-card-2 px-2 py-1 text-[11px] font-bold text-ink-3">
-                Not yet verified
-              </span>
-            )}
-            {business.years > 0 ? (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-card-2 px-2 py-1 text-[11px] font-bold text-ink-2">
-                {business.years} yr{business.years === 1 ? "" : "s"} in business
-              </span>
-            ) : null}
-            {hasRating ? (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-card-2 px-2 py-1 text-[11px] font-extrabold text-ink">
-                <Star className="size-3 fill-amber-400 text-amber-400" />
-                {business.rating.toFixed(1)}
-                <span className="font-semibold text-ink-3">({business.reviews})</span>
-              </span>
-            ) : null}
-            {business.exporter ? (
-              <span className="rounded-lg bg-brand/10 px-2 py-1 text-[11px] font-bold text-brand">
-                Exporter
-              </span>
-            ) : null}
+      <div className="flex flex-1 flex-col p-3.5 sm:p-4">
+        <div className="flex items-start gap-3">
+          <Avatar name={business.name} src={business.logoUrl} size={48} shape="squircle" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              <Link
+                href={href}
+                className="flex min-w-0 items-center gap-1 text-[14px] font-extrabold tracking-tight text-ink hover:text-brand"
+              >
+                <span className="truncate">{business.name}</span>
+                {(business.gst || business.verified) && <Verified className="shrink-0" />}
+              </Link>
+              {business.isOwn ? (
+                <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-white">
+                  <Star className="size-2.5 fill-current" /> You
+                </span>
+              ) : null}
+            </div>
+            <p className="mt-0.5 truncate text-[12px] font-medium text-ink-3">
+              {business.category || "Business"}
+              {business.city ? ` · ${business.city}` : ""}
+            </p>
+            {/* Trust first: GST, tenure, rating, exporter — the signals that
+                decide whether a buyer phones a stranger. */}
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {business.gst || business.verified ? (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-success/12 px-2 py-1 text-[11px] font-extrabold text-success">
+                  <BadgeCheck className="size-3.5" strokeWidth={2.4} /> GST verified
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-card-2 px-2 py-1 text-[11px] font-bold text-ink-3">
+                  Not yet verified
+                </span>
+              )}
+              {business.years > 0 ? (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-card-2 px-2 py-1 text-[11px] font-bold text-ink-2">
+                  {business.years} yr{business.years === 1 ? "" : "s"} in business
+                </span>
+              ) : null}
+              {hasRating ? (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-card-2 px-2 py-1 text-[11px] font-extrabold text-ink">
+                  <Star className="size-3 fill-amber-400 text-amber-400" />
+                  {business.rating.toFixed(1)}
+                  <span className="font-semibold text-ink-3">({business.reviews})</span>
+                </span>
+              ) : null}
+              {business.exporter ? (
+                <span className="rounded-lg bg-brand/10 px-2 py-1 text-[11px] font-bold text-brand">
+                  Exporter
+                </span>
+              ) : null}
+            </div>
           </div>
         </div>
-      </div>
 
-      <p className="mt-3 line-clamp-2 min-h-[2.5rem] text-[12.5px] leading-relaxed text-ink-2">
-        {business.blurb || "No description yet."}
-      </p>
+        {/* Reserved height on the wrapper, clamp on the text — see the note on
+            the RFQ title for what putting both on one element does. */}
+        <div className="mt-3 min-h-[2.5rem]">
+          <p className="line-clamp-2 text-[12.5px] leading-relaxed text-ink-2">
+            {business.blurb || "No description yet."}
+          </p>
+        </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-ink-3">
-        {business.response && business.response !== "—" && (
-          <span className="inline-flex items-center gap-0.5">
-            <Clock className="size-3 shrink-0" />
-            {business.response}
-          </span>
-        )}
-        {/* years moved up into the trust row */}
-        {business.lat !== 0 && business.lng !== 0 && (
-          <span className="inline-flex items-center gap-0.5 text-brand">
-            <MapPin className="size-3 shrink-0" /> Mapped
-          </span>
-        )}
-      </div>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-ink-3">
+          {business.response && business.response !== "—" ? (
+            <span className="inline-flex items-center gap-0.5">
+              <Clock className="size-3 shrink-0" />
+              {business.response}
+            </span>
+          ) : null}
+          {business.lat !== 0 && business.lng !== 0 ? (
+            <span className="inline-flex items-center gap-0.5 text-brand">
+              <MapPin className="size-3 shrink-0" /> Mapped
+            </span>
+          ) : null}
+        </div>
 
-      {/* TWO ACTIONS, NOT FOUR.
-
-          This card carried Call, WhatsApp, View profile and Enquire in two
-          rows. Four buttons competing on one card is four decisions where the
-          reader wanted one, and it made a grid of them read as a control panel.
-
-          The two that stay are the two this audience actually uses to reach a
-          stranger: a phone call and WhatsApp. "View profile" is not a button
-          any more because the whole card is a link to it — which is where a
-          reader already expects to be taken by pressing a card. Enquire lives
-          on the profile, one tap further in, which is the right distance for
-          the slowest and least-used of the three ways to make contact.
-
-          Where there is no usable number the card falls back to View profile
-          and Enquire, so it is never left with nothing to press. */}
-      <div className="mt-auto flex items-center gap-2 pt-3.5">
-        {business.isOwn ? (
-          <>
-            <Link href={href} className={btn("outline", "sm", "min-h-9 flex-1")}>
-              View profile
-            </Link>
-            <Link href="/profile" className={btn("primary", "sm", "min-h-9 flex-1")}>
-              Manage
-            </Link>
-          </>
-        ) : phoneHref || waHref ? (
-          <>
-            {phoneHref ? (
-              <a
-                href={phoneHref}
-                className={btn("primary", "sm", "min-h-9 flex-1 whitespace-nowrap")}
+        {/* Call + WhatsApp are the real B2B first contact. Profile is the card
+            itself; enquire falls back when no number exists. */}
+        <div className="mt-auto flex items-center gap-2 pt-3.5">
+          {business.isOwn ? (
+            <>
+              <Link href={href} className={btn("outline", "sm", "min-h-9 flex-1")}>
+                View profile
+              </Link>
+              <Link href="/profile" className={btn("primary", "sm", "min-h-9 flex-1")}>
+                Manage
+              </Link>
+            </>
+          ) : phoneHref || waHref ? (
+            <>
+              {phoneHref ? (
+                <a
+                  href={phoneHref}
+                  className={btn("primary", "sm", "min-h-9 flex-1 whitespace-nowrap")}
+                >
+                  <Phone className="size-3.5" /> Call
+                </a>
+              ) : null}
+              {waHref ? (
+                <a
+                  href={waHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={btn(
+                    "outline",
+                    "sm",
+                    "min-h-9 flex-1 whitespace-nowrap !border-[#25D366]/40 !text-[#128C4A] hover:!bg-[#25D366]/10",
+                  )}
+                >
+                  <MessageCircle className="size-3.5" /> WhatsApp
+                </a>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <Link href={href} className={btn("outline", "sm", "min-h-9 flex-1")}>
+                View profile
+              </Link>
+              <button
+                type="button"
+                onClick={() => setEnquiry(true)}
+                className={btn("primary", "sm", "min-h-9 flex-1")}
               >
-                <Phone className="size-3.5" /> Call
-              </a>
-            ) : null}
-            {waHref ? (
-              <a
-                href={waHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={btn(
-                  "outline",
-                  "sm",
-                  "min-h-9 flex-1 whitespace-nowrap !border-[#25D366]/40 !text-[#128C4A] hover:!bg-[#25D366]/10",
-                )}
-              >
-                <MessageCircle className="size-3.5" /> WhatsApp
-              </a>
-            ) : null}
-          </>
-        ) : (
-          <>
-            <Link href={href} className={btn("outline", "sm", "min-h-9 flex-1")}>
-              View profile
-            </Link>
-            <button
-              type="button"
-              onClick={() => setEnquiry(true)}
-              className={btn("primary", "sm", "min-h-9 flex-1")}
-            >
-              Enquire
-            </button>
-          </>
-        )}
+                Enquire
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       <EnquiryModal
@@ -498,108 +536,141 @@ export function RfqCard({ rfq }: { rfq: Rfq }) {
   const statusLabel =
     expired && rfq.status === "open" ? "closed" : rfq.status.replace(/_/g, " ");
   return (
-    <article className="card flex h-full flex-col p-4 transition hover:shadow-lift">
-      {/* One line, always. This row used to be `flex-wrap`, so a longer
-          category pushed itself onto a second line and that card's title
-          started lower than its neighbours' — a grid of cards whose headings
-          do not align reads as broken even when every card is correct. The
-          category truncates instead; the status badge never shrinks. */}
-      <div className="flex items-center gap-2">
-        <span
-          className={cn(
-            "inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-bold capitalize",
-            statusClass,
-          )}
-        >
-          {statusLabel}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-ink-3">
-          {[rfq.category, rfq.city].filter(Boolean).join(" · ") || "Requirement"}
-        </span>
-      </div>
-
-      <h3 className="mt-2 line-clamp-2 text-[14px] leading-snug font-extrabold tracking-tight">
-        <Link href={href} className="text-ink transition hover:text-market hover:underline">
-          {rfq.title}
-        </Link>
-      </h3>
-
-      {rfq.buyer || rfq.postedAt ? (
-        <div className="mt-2 flex min-w-0 items-center gap-2">
-          {rfq.buyer ? (
-            <Avatar name={rfq.buyer.name} src={rfq.buyer.avatarUrl} size={22} />
-          ) : null}
-          <p className="min-w-0 flex-1 truncate text-[11px] font-medium text-ink-3">
-            {rfq.buyer ? (
-              buyerHref ? (
-                <Link href={buyerHref} className="font-bold text-ink-2 hover:text-brand hover:underline">
-                  {rfq.buyer.name}
-                </Link>
-              ) : (
-                <span className="font-bold text-ink-2">{rfq.buyer.name}</span>
-              )
-            ) : null}
-            {rfq.buyer?.company ? ` · ${rfq.buyer.company}` : ""}
-            {rfq.postedAt ? ` · Posted ${postedLabel(rfq.postedAt)}` : ""}
-          </p>
-        </div>
-      ) : null}
-
-      <div className="mt-3 grid grid-cols-3 gap-2">
-        <div className="rounded-xl border border-line/80 bg-bg px-2.5 py-1.5">
-          <p className="text-[9px] font-bold tracking-wide text-ink-3 uppercase">Qty</p>
-          <p className="mt-0.5 truncate text-[12px] font-bold text-ink">{rfq.quantity || "—"}</p>
-        </div>
-        <div className="rounded-xl border border-line/80 bg-bg px-2.5 py-1.5">
-          <p className="text-[9px] font-bold tracking-wide text-ink-3 uppercase">Budget</p>
-          <p className="mt-0.5 truncate text-[12px] font-bold text-ink">
-            {formatIndianBudget(rfq.budget)}
-          </p>
-        </div>
-        <div className="rounded-xl border border-line/80 bg-bg px-2.5 py-1.5">
-          <p className="text-[9px] font-bold tracking-wide text-ink-3 uppercase">Closes</p>
-          <p className="mt-0.5 truncate text-[12px] font-bold text-ink">{rfq.closes || "Open"}</p>
-        </div>
-      </div>
-
-      <p className="mt-2.5 text-[11px] font-medium text-ink-3">
-        {rfq.quotes === 0
-          ? isOwner
-            ? "No quotes yet"
-            : "No quotes yet — be first"
-          : `${rfq.quotes} quote${rfq.quotes === 1 ? "" : "s"} received`}
-      </p>
-
-      {/* `whitespace-nowrap` so a narrow card never breaks these into two
-          lines — "View / details" stacked over "Send / quote" was most of why
-          the grid looked ragged. */}
-      <div className="mt-auto flex items-center gap-2 pt-3.5">
-        <Link
-          href={href}
-          className={btn("outline", "sm", "min-h-9 flex-1 whitespace-nowrap")}
-        >
-          View details
-        </Link>
-        {isOwner ? (
-          <button
-            type="button"
-            onClick={() => setQuotesOpen(true)}
-            className={btn("market", "sm", "min-h-9 flex-1 whitespace-nowrap")}
-          >
-            {rfq.quotes > 0
-              ? `View ${rfq.quotes} quote${rfq.quotes === 1 ? "" : "s"}`
-              : "No quotes yet"}
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            disabled={!quotable}
-            className={btn("market", "sm", "min-h-9 flex-1 whitespace-nowrap")}
-          >
-            {quotable ? "Send quote" : "Quotes closed"}
-          </button>
+    <article
+      className={cn(
+        "card card-hover relative flex h-full flex-col overflow-hidden",
+        quotable && "ring-1 ring-market/10",
+      )}
+    >
+      {/* Status rail — open demand reads live; closed reads neutral. */}
+      <span
+        className={cn(
+          "absolute inset-y-0 left-0 w-1",
+          quotable ? "bg-market" : "bg-line-strong",
         )}
+        aria-hidden
+      />
+
+      <div className="flex flex-1 flex-col p-3.5 pl-4 sm:p-4 sm:pl-[1.15rem]">
+        {/* One line always: category truncates; status never wraps so titles
+            align across the grid. */}
+        <div className="flex items-center gap-2">
+          <span
+            className={cn(
+              "inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-bold capitalize",
+              statusClass,
+            )}
+          >
+            {statusLabel}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-ink-3">
+            {[rfq.category, rfq.city].filter(Boolean).join(" · ") || "Requirement"}
+          </span>
+        </div>
+
+        {/**
+         * The height that reserves two lines lives on the wrapper, never on the
+         * clamped element.
+         *
+         * `line-clamp-2` turns the box into a legacy `-webkit-box`, and that
+         * layout mode treats an explicit height as the clamp instead of the line
+         * count — so a three-line title rendered all three lines and had the
+         * third sliced through the middle by the `overflow: hidden` that came
+         * with the utility. No ellipsis, just a row of half-glyphs bleeding into
+         * the poster line underneath.
+         *
+         * Splitting them gives each one thing to do: the wrapper holds the row
+         * open so titles align across the grid, the h3 counts lines.
+         */}
+        <div className="mt-2 min-h-[2.5rem]">
+          <h3 className="line-clamp-2 text-[14px] leading-snug font-extrabold tracking-tight">
+            <Link href={href} className="text-ink transition hover:text-market hover:underline">
+              {rfq.title}
+            </Link>
+          </h3>
+        </div>
+
+        {rfq.buyer || rfq.postedAt ? (
+          <div className="mt-2 flex min-w-0 items-center gap-2">
+            {rfq.buyer ? (
+              <Avatar name={rfq.buyer.name} src={rfq.buyer.avatarUrl} size={22} />
+            ) : null}
+            <p className="min-w-0 flex-1 truncate text-[11px] font-medium text-ink-3">
+              {rfq.buyer ? (
+                buyerHref ? (
+                  <Link
+                    href={buyerHref}
+                    className="font-bold text-ink-2 hover:text-brand hover:underline"
+                  >
+                    {rfq.buyer.name}
+                  </Link>
+                ) : (
+                  <span className="font-bold text-ink-2">{rfq.buyer.name}</span>
+                )
+              ) : null}
+              {rfq.buyer?.company ? ` · ${rfq.buyer.company}` : ""}
+              {rfq.postedAt ? ` · Posted ${postedLabel(rfq.postedAt)}` : ""}
+            </p>
+          </div>
+        ) : null}
+
+        <div className="mt-3 grid grid-cols-3 gap-1.5 sm:gap-2">
+          <div className="rounded-xl border border-line/80 bg-bg px-2 py-1.5 sm:px-2.5">
+            <p className="text-[9px] font-bold tracking-wide text-ink-3 uppercase">Qty</p>
+            <p className="mt-0.5 truncate text-[12px] font-bold text-ink">
+              {rfq.quantity || "—"}
+            </p>
+          </div>
+          <div className="rounded-xl border border-line/80 bg-bg px-2 py-1.5 sm:px-2.5">
+            <p className="text-[9px] font-bold tracking-wide text-ink-3 uppercase">Budget</p>
+            <p className="mt-0.5 truncate text-[12px] font-bold text-ink">
+              {formatIndianBudget(rfq.budget)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-line/80 bg-bg px-2 py-1.5 sm:px-2.5">
+            <p className="text-[9px] font-bold tracking-wide text-ink-3 uppercase">Closes</p>
+            <p className="mt-0.5 truncate text-[12px] font-bold text-ink">
+              {rfq.closes || "Open"}
+            </p>
+          </div>
+        </div>
+
+        <p className="mt-2.5 text-[11px] font-medium text-ink-3">
+          {rfq.quotes === 0
+            ? isOwner
+              ? "No quotes yet"
+              : "No quotes yet — be first"
+            : `${rfq.quotes} quote${rfq.quotes === 1 ? "" : "s"} received`}
+        </p>
+
+        <div className="mt-auto flex items-center gap-2 pt-3.5">
+          <Link
+            href={href}
+            className={btn("outline", "sm", "min-h-9 flex-1 whitespace-nowrap")}
+          >
+            View details
+          </Link>
+          {isOwner ? (
+            <button
+              type="button"
+              onClick={() => setQuotesOpen(true)}
+              className={btn("market", "sm", "min-h-9 flex-1 whitespace-nowrap")}
+            >
+              {rfq.quotes > 0
+                ? `View ${rfq.quotes} quote${rfq.quotes === 1 ? "" : "s"}`
+                : "No quotes yet"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              disabled={!quotable}
+              className={btn("market", "sm", "min-h-9 flex-1 whitespace-nowrap")}
+            >
+              {quotable ? "Send quote" : "Quotes closed"}
+            </button>
+          )}
+        </div>
       </div>
 
       {isOwner ? (
@@ -610,9 +681,6 @@ export function RfqCard({ rfq }: { rfq: Rfq }) {
         />
       ) : null}
 
-      {/* Real requirements get the full quotation form (item, amount, lead time,
-          terms) which lands in the buyer's Messages; seeded demo RFQs keep the
-          lightweight local flow. */}
       {isOwner ? null : isRealId(rfq.id) ? (
         <QuoteModal
           open={open}

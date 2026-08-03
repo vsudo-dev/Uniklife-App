@@ -18,14 +18,26 @@ type Size = "sm" | "md" | "lg" | "icon";
  * Product buttons — geometric, dense, high-contrast.
  * Squircle radii (not old full-pill SaaS). Instant press feedback.
  */
+/**
+ * Solid fills, each carrying its own tint for the glow.
+ *
+ * `--btn-tint` is what lets one CSS rule (`.ub-solid`) give every accent the
+ * same depth — a market button glows amber and an AI button violet without a
+ * gradient defined per colour. See the note on `.ub-solid` in globals.css for
+ * why these stopped being flat.
+ *
+ * The old per-variant hover, which darkened the fill to 92% opacity, came off
+ * with it: dimming on hover is what made these feel like they were receding,
+ * where every premium control in this product brightens instead.
+ */
 const SOLID: Partial<Record<Variant, string>> = {
-  primary: "bg-brand hover:bg-brand/92",
-  market: "bg-market hover:bg-market/92",
-  events: "bg-events hover:bg-events/92",
-  learn: "bg-learn hover:bg-learn/92",
-  ai: "bg-ai hover:bg-ai/92",
-  community: "bg-community hover:bg-community/92",
-  danger: "bg-danger hover:bg-danger/92",
+  primary: "bg-brand [--btn-tint:var(--brand)]",
+  market: "bg-market [--btn-tint:var(--color-market)]",
+  events: "bg-events [--btn-tint:var(--events)]",
+  learn: "bg-learn [--btn-tint:var(--color-learn)]",
+  ai: "bg-ai [--btn-tint:var(--color-ai)]",
+  community: "bg-community [--btn-tint:var(--color-community)]",
+  danger: "bg-danger [--btn-tint:var(--color-danger)]",
 };
 
 export function btn(
@@ -45,11 +57,7 @@ export function btn(
     size === "lg" && "min-h-11 gap-2 px-5 py-2.5 text-[14px] leading-none rounded-[14px]",
     size === "icon" && "size-9 !gap-0 !p-0 rounded-[12px]",
     /* Variants */
-    SOLID[variant] &&
-      cn(
-        SOLID[variant],
-        "text-white shadow-[0_1px_0_rgb(255_255_255/0.12)_inset,0_1px_2px_rgb(0_0_0/0.12)]",
-      ),
+    SOLID[variant] && cn(SOLID[variant], "ub-solid text-white"),
     variant === "soft" &&
       "bg-card-2 text-ink hover:bg-line/80 active:bg-line",
     variant === "outline" &&

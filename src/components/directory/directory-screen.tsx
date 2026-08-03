@@ -16,8 +16,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { BusinessCard } from "@/components/market/market-cards";
 import { MapView } from "@/components/maps/map-view";
 import { SkeletonGrid } from "@/components/ui/skeleton";
-import { AskAiButton, AskAiPanel } from "@/components/market/ask-ai-panel";
-import { type MarketIntent } from "@/lib/market-intent";
+import { AskAiButton, AskAiPanel, supplierMatch } from "@/components/market/ask-ai-panel";
+import { matchesIntent, type MarketIntent } from "@/lib/market-intent";
 import { RecommendView } from "@/components/recommend/recommend-screen";
 import { btn } from "@/components/ui/button";
 import {
@@ -125,13 +125,15 @@ export function DirectoryScreen() {
     list: T[],
   ) {
     if (!intent) return list;
-    const words = intent.keywords.toLowerCase().split(/\s+/).filter(Boolean);
-    return list.filter((b) => {
-      const hay = `${b.name} ${b.category || ""} ${b.city || ""} ${b.blurb || ""}`.toLowerCase();
-      if (words.length && !words.some((w) => hay.includes(w))) return false;
-      if (intent.city && (b.city || "").toLowerCase() !== intent.city.toLowerCase()) return false;
-      return true;
-    });
+    /* Shared rule, and passing no budget is what excludes budget from it — see
+       lib/market-intent. Rewriting the words-and-city test here is how the
+       assistant's own result list came to disagree with this count. */
+    return list.filter((b) =>
+      matchesIntent(intent, {
+        text: `${b.name} ${b.category || ""} ${b.city || ""} ${b.blurb || ""}`,
+        city: b.city,
+      }),
+    );
   }
 
   const shown = useMemo(() => {
@@ -177,6 +179,13 @@ export function DirectoryScreen() {
         onClose={() => setAskOpen(false)}
         surface="directory"
         matchCount={intent ? shownFinal.length : null}
+        matches={intent ? shownFinal.slice(0, 4).map(supplierMatch) : []}
+        matchNoun="supplier"
+        onShowAll={() =>
+          document
+            .getElementById("ub-directory-results")
+            ?.scrollIntoView({ behavior: "smooth", block: "start" })
+        }
         onApply={setIntent}
       />
 
@@ -341,6 +350,7 @@ export function DirectoryScreen() {
           </section>
 
           {/* ── Results — equal-height B2B grid (not masonry) ──── */}
+          <div id="ub-directory-results" className="scroll-mt-20" aria-hidden />
           {loading ? (
             <SkeletonGrid />
           ) : shownFinal.length === 0 ? (

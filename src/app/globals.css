@@ -983,6 +983,56 @@ html.ub-standalone .ub-bottom-nav {
   }
 }
 
+/* Marketplace — product surface.
+   Hero wash is pure CSS gradients (no filter: blur). Sticky toolbar stays
+   fully opaque — backdrop-filter on sticky chrome blurs the page body under
+   it on Chromium/WebKit and reads as soft text/images across the hub. */
+.ub-market-hero-glow {
+  background:
+    radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--color-market) 14%, transparent), transparent 55%),
+    radial-gradient(90% 70% at 100% 10%, color-mix(in srgb, var(--color-market) 7%, transparent), transparent 50%),
+    linear-gradient(180deg, color-mix(in srgb, var(--card) 96%, var(--bg)), var(--card));
+  /* Isolate paint so the wash cannot composite soft with title type. */
+  transform: translateZ(0);
+}
+[data-theme="dark"] .ub-market-hero-glow {
+  background:
+    radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, var(--color-market) 16%, transparent), transparent 55%),
+    radial-gradient(90% 70% at 100% 10%, color-mix(in srgb, var(--color-market) 9%, transparent), transparent 50%),
+    linear-gradient(180deg, color-mix(in srgb, var(--card) 92%, #000), var(--card));
+}
+.ub-marketplace {
+  /* Avoid accidental inheritance of glass filters from parent chrome. */
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+}
+.ub-market-toolbar {
+  /* Force a crisp opaque layer when sticky — no translucent sample of the feed. */
+  background-color: var(--card);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ub-market-product-grid {
+  /* 2-up from the smallest phone so catalogue density matches commerce apps;
+     gutters stay ≥10px so cards never kiss on narrow viewports. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 640px) {
+  .ub-market-product-grid {
+    gap: 0.875rem;
+  }
+}
+@media (min-width: 1024px) {
+  .ub-market-product-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1536px) {
+  .ub-market-product-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 /* Messages workspace â€” full-page surface (not an embedded card) */
 .ub-msg-shell {
   background: var(--card);
@@ -6600,4 +6650,64 @@ html {
   .lp-why-card:hover,
   .lp-why-link:hover,
   .lp-why-link:hover svg { transform: none; }
+}
+
+/* ---------------------------------------------------------------------------
+   Solid buttons — depth, not haze.
+
+   The premium-feeling controls in this product (Create, Grow my business) share
+   three things: a gradient, a colour-tinted glow, and a brightness lift on
+   hover. The solid button variants had none of them — a flat fill plus a 12%
+   white inset line and a 2px grey drop shadow. On a saturated orange that inset
+   reads as a film sitting over the colour, which is why the marketplace buttons
+   were described as blurry and low-grade next to the sidebar.
+
+   The fix is one overlay that works for EVERY accent instead of a gradient per
+   colour: a light-from-above wash over whatever fill is already there, a ring
+   and glow mixed from the button's own colour, and the same brightness lift.
+   `--btn-tint` carries the accent so a market button glows amber and an AI
+   button glows violet, from one rule.
+--------------------------------------------------------------------------- */
+.ub-solid {
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.17) 0%,
+    rgb(255 255 255 / 0.04) 45%,
+    rgb(0 0 0 / 0.04) 100%
+  );
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--btn-tint, var(--brand)) 34%, transparent),
+    0 1px 0 rgb(255 255 255 / 0.22) inset,
+    0 1px 1px rgb(0 0 0 / 0.05),
+    0 6px 18px -8px color-mix(in srgb, var(--btn-tint, var(--brand)) 58%, transparent);
+}
+
+/* Lift on hover, settle on press — the same feedback the Create button gives,
+   so the whole product presses the same way. */
+.ub-solid:hover {
+  filter: brightness(1.06);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--btn-tint, var(--brand)) 44%, transparent),
+    0 1px 0 rgb(255 255 255 / 0.26) inset,
+    0 1px 1px rgb(0 0 0 / 0.05),
+    0 10px 24px -10px color-mix(in srgb, var(--btn-tint, var(--brand)) 68%, transparent);
+}
+.ub-solid:active {
+  filter: brightness(0.99);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--btn-tint, var(--brand)) 40%, transparent),
+    0 1px 2px rgb(0 0 0 / 0.10) inset;
+}
+.ub-solid:disabled,
+.ub-solid[aria-disabled="true"] {
+  filter: none;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ub-solid,
+  .ub-solid:hover,
+  .ub-solid:active {
+    transition: none;
+  }
 }

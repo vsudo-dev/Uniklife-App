@@ -7,6 +7,101 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-08-03 — Ask AI answers, legible filters, and a marketplace that gets out of the way
+
+### Fixed
+- **Card titles were sliced through the middle.** `line-clamp-2` and
+  `min-h-[2.5rem]` sat on the same element. The clamp turns the box into a
+  legacy `-webkit-box`, and that layout mode treats an explicit height as the
+  clamp rather than the line count — so a three-line requirement title rendered
+  all three lines and had the third cut in half by the `overflow: hidden` the
+  utility brought with it. No ellipsis, just half-glyphs bleeding into the
+  poster row below. The reserved height moved to a wrapper in all three places
+  it occurred (requirement titles, supplier blurbs, people cards). Verified
+  live: every clamped box now ends on a whole number of lines.
+
+### Added
+- **Ask AI shows the matches, not a count of them.** It ended on "2 matches on
+  the page behind this" and stopped — a receipt, not an answer. It now lists
+  the matched rows with their price or budget, each a link straight to the
+  listing, plus "Show all N on the page" when there are more.
+- **"For my business" mode in Ask AI.** A second tab answers the question an
+  owner actually opens the marketplace with — is there anything here for me —
+  from their trade and city rather than a sentence they have to compose. Built
+  on `lib/suggestions`, so every row carries the reason it was chosen, and a
+  "Filter the page to my trade" button applies the same match as a page filter.
+- **Filters for Requirements**, which had none: open for quotes, no quotes yet,
+  closing soon. On the tab where "which of these can I still quote on" is the
+  whole question, twenty-four unfilterable rows is a list, not a marketplace.
+- **`matchesIntent` in `lib/market-intent`** — one shared rule for "does this
+  listing match", replacing three copies across the marketplace grid, the
+  directory grid and now the assistant's own result list. The dialog prints a
+  count and then the rows behind it; two rules would eventually disagree in
+  front of a reader being asked to trust the number. 12 new checks.
+
+### Changed
+- **Filter controls read as settings, not commands.** "Everywhere" and
+  "Filters · 1" told you neither the state you were in nor the rule that was
+  on. Both chips now read `axis · value` — "Place · Anywhere", "Show · No
+  quotes yet" — and every option in the dropdown carries the rule underneath
+  it: "Sellers rated 4 stars and up", not "Top rated".
+- **The marketplace header lost about 40% of its height.** Three stacked
+  surfaces stood between opening the page and seeing a listing — hero card,
+  toolbar card, section heading — and all three stated the same count. Gone:
+  the "B2B MARKETPLACE" eyebrow, the display-sized title, the boxed segmented
+  tabs (now underlined, so navigation stops competing with the orange primary
+  action), the section headings, and the duplicate "post a requirement" banners
+  the page header already carried. The result count moved onto the filter row,
+  where it is the answer to the filters beside it.
+- **Empty requirement lists name the filter that emptied them** and offer to
+  clear it, instead of suggesting a different search term.
+
+### Key files
+- `src/components/market/ask-ai-panel.tsx`
+- `src/components/market/marketplace-screen.tsx`
+- `src/components/market/market-cards.tsx`
+- `src/components/directory/directory-screen.tsx`
+- `src/components/people/person-card.tsx`
+- `src/lib/market-intent.ts`, `scripts/market-intent-check.mjs`
+
+---
+
+## 2026-08-03 — Marketplace UI/UX redesign (web + mobile)
+
+### Fixed
+- **Soft / blurry type and images on the marketplace page.** Sticky search used
+  `backdrop-blur` over a translucent card, and the tab shell did the same.
+  That compositing path softens everything scrolling under the toolbar (and
+  often the toolbar itself) on Chrome and mobile Safari. Toolbar and tabs are
+  fully opaque now; card badges dropped the micro-blur; hero wash stays
+  gradient-only with no `filter: blur`.
+
+### Changed
+- **Marketplace screen rebuilt for Framer/Figma product density** on web and
+  mobile. Products, suppliers and requirements now share one visual system:
+  brass-tinted hero, full-width segmented tabs with equal columns, sticky
+  glass search toolbar on phone, section heads above each grid, and prompt
+  banners with icon + single primary CTA.
+- **Product catalogue** defaults to a true 2-up grid on mobile web (4 columns
+  only on wide desktops), with a grid/list toggle for side-by-side price and
+  MOQ compare. Card images use cover crop so tile rows align; chat demotes to
+  an icon button in grid so the quote CTA never truncates.
+- **Supplier and requirement cards** tightened for equal-height grids: trust
+  badges stay first on suppliers; requirements get a status rail, fixed
+  two-line title block and three figure chips that no longer throw neighbour
+  cards out of alignment.
+- **Mobile native marketplace** matches the same hero, tab shell, banner icons,
+  cover product heroes and requirement status rail so web and app do not read
+  as two products.
+
+### Key files
+- `src/components/market/marketplace-screen.tsx`
+- `src/components/market/market-cards.tsx`
+- `src/app/globals.css` (`.ub-market-hero-glow`, `.ub-market-product-grid`)
+- `mobile/app/marketplace/index.tsx`
+
+---
+
 ## 2026-08-03 — Requirements you can open; the full build report
 
 ### Added

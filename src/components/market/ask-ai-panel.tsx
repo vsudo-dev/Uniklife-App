@@ -1,84 +1,118 @@
 "use client";
 
 /**
- * "Ask AI" for the marketplace and the directory.
+ * "Ask AI" — a centred dialog that shows its working and then shows the answer.
+ *
+ * ── WHY A DIALOG AND NOT A DRAWER ─────────────────────────────────────────
+ * This was a drawer pinned to the right edge. On a laptop that reads as a
+ * settings panel — something docked and secondary — when the thing it does is
+ * the opposite: you asked a question and it is answering. A centred dialog
+ * says "this is the task now", which is what pressing it actually meant.
+ *
+ * On a phone it stays a bottom sheet, because a centred box on a 390px screen
+ * is a drawer with worse ergonomics.
+ *
+ * ── IT HAS TO SHOW THE MATCHES, NOT COUNT THEM ────────────────────────────
+ * The first version ended on "2 matches on the page behind this" and stopped.
+ * That is a receipt, not an answer: it names a number and then asks the reader
+ * to close the dialog, find the two rows themselves, and trust that they were
+ * the ones meant. So the matches are listed here, each a link straight to the
+ * thing, with the figure that decides it — price or budget — on the row.
+ *
+ * The rows are handed in by the page rather than recomputed, and both sides
+ * judge a listing with the same `matchesIntent`. A dialog whose list disagreed
+ * with its own count would undermine the one thing it is asking for.
+ *
+ * ── AND IT KNOWS WHO IS ASKING ────────────────────────────────────────────
+ * A second mode answers the question this audience actually opens the
+ * marketplace with — "is there anything here for me?" — from their own trade
+ * and city rather than from a sentence they have to compose. It reuses
+ * `lib/suggestions`, so "relevant to this business" has one definition; every
+ * row carries the reason it was picked, in the reader's terms.
+ *
+ * ── ON SHOWING THE WORK ───────────────────────────────────────────────────
+ * The parse is instant — it is a regex, not a round trip. Revealing it in
+ * stages is therefore a choice, and the honest justification is legibility
+ * rather than theatre: the reader needs to see WHICH filters were applied, and
+ * four constraints appearing at once is a wall they will skip. Arriving one at
+ * a time, each named as it lands, is the difference between "it did something"
+ * and "it looked for cotton, in Hyderabad, under two lakh".
+ *
+ * Kept to about a second in total. Any longer and it stops being an
+ * explanation and starts being a wait.
  *
  * ── ONE ASSISTANT, NOT A FOURTH ───────────────────────────────────────────
- * This platform already has three ways to reach the AI: the Unik AI nav item,
- * the floating "Grow my business" bubble, and the named agents pinned in
- * Messages. A fourth independent one would recreate exactly the duplication
- * the Suppliers-vs-Directory overlap taught us to avoid. So this panel does
- * one narrow job — turning a sourcing sentence into filters — and hands
- * anything conversational to the real assistant at /ai, carrying the question
- * with it.
+ * There are already three ways to reach the AI here: the nav item, the floating
+ * bubble, and the agents pinned in Messages. So this does two narrow jobs —
+ * turning a sourcing sentence into filters, and matching a business to what is
+ * open — and hands anything conversational to /ai with the question attached.
  *
- * ── IT DOES NOT ACT ON YOUR BEHALF ────────────────────────────────────────
- * The most valuable thing here is "nothing matched — post this as a
- * requirement instead", with the form already filled in. It fills the form and
- * stops. A requirement is public and carries the owner's business name; an
- * assistant that publishes one unasked is the "software deciding for me" that
- * this audience is rightly wary of, and one bad surprise costs more trust than
- * the convenience ever earns back.
- *
- * ── IT SHOWS ITS WORKING ──────────────────────────────────────────────────
- * Every interpretation is listed back in plain words — "words: cotton fabric ·
- * city: Hyderabad · budget: up to ₹2,00,000". Because the parsing is
- * deterministic (see lib/market-intent.ts) that list is the truth rather than
- * a claim about it, and a reader who disagrees can see precisely which part to
- * correct.
- *
- * ── AND IT ALWAYS OFFERS THE MANUAL PATH ──────────────────────────────────
- * Some people will trust a form more than an assistant, and they are not
- * wrong. Every state here keeps a plain way to do it yourself visible.
+ * It fills the requirement form and stops. A requirement is public and carries
+ * the owner's business name; an assistant that publishes one unasked is exactly
+ * the software-deciding-for-me this audience is wary of.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  BadgeCheck,
+  Briefcase,
   ClipboardList,
+  Loader2,
   Mic,
+  Package,
   Search,
   Sparkles,
+  Store,
   X,
 } from "lucide-react";
 import { btn } from "@/components/ui/button";
 import { openCreateSheet, useStore } from "@/lib/store";
+import { useVoiceInput } from "@/lib/use-voice-input";
 import {
   formatRupees,
   parseMarketIntent,
   type MarketIntent,
 } from "@/lib/market-intent";
+import { formatIndianBudget } from "@/lib/marketplace-rfq";
+import {
+  matchProfileFrom,
+  suggestProducts,
+  suggestRequirements,
+  suggestionGap,
+  hasOwnProducts,
+} from "@/lib/suggestions";
+import { slugify } from "@/lib/entities";
 import { cn } from "@/lib/utils";
 
+export type AskAiSurface = "marketplace" | "directory";
+
 /**
- * Minimal shape of the bits of Web Speech this uses.
+ * One result the dialog can show and link to.
  *
- * TypeScript's DOM library still does not declare SpeechRecognition, and
- * pulling in a dependency for one optional button is not a trade worth making.
+ * Deliberately flat rather than a `Product | Business | Rfq` union: the page
+ * already knows how to describe its own rows, and a union here would drag three
+ * shapes of formatting into a component whose job is to list them.
  */
-type SpeechResultEvent = {
-  results: { length: number; [i: number]: { 0: { transcript: string }; isFinal: boolean } };
-};
-type SpeechRecognitionLike = {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  onresult: ((e: SpeechResultEvent) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-  /* Distinct from stop(): abort() throws away anything pending instead of
-     finalising it. That difference is the whole fix below. */
-  abort: () => void;
-};
-type WindowWithSpeech = Window & {
-  SpeechRecognition?: new () => SpeechRecognitionLike;
-  webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+export type AiMatch = {
+  key: string;
+  href: string;
+  kind: "product" | "supplier" | "rfq";
+  title: string;
+  /** The number that decides it — price, or budget. Suppliers have none. */
+  figure?: string;
+  meta: string;
+  verified?: boolean;
+  /** Only in "for my business" mode: why this one was chosen. */
+  why?: string;
 };
 
-export type AskAiSurface = "marketplace" | "directory";
+const KIND_ICON = {
+  product: Package,
+  supplier: Store,
+  rfq: ClipboardList,
+} as const;
 
 const EXAMPLES: Record<AskAiSurface, string[]> = {
   marketplace: [
@@ -93,11 +127,30 @@ const EXAMPLES: Record<AskAiSurface, string[]> = {
   ],
 };
 
+/** What the reader watches happen, in order, in each mode. */
+const STEPS = {
+  ask: [
+    { label: "Reading your words", ms: 320 },
+    { label: "Applying filters", ms: 380 },
+    { label: "Matching listings", ms: 340 },
+  ],
+  mine: [
+    { label: "Reading your business", ms: 320 },
+    { label: "Matching your trade and city", ms: 380 },
+    { label: "Ranking what is open now", ms: 340 },
+  ],
+} as const;
+
+type Mode = "ask" | "mine";
+
 export function AskAiPanel({
   open,
   onClose,
   surface,
   matchCount,
+  matches = [],
+  matchNoun = "match",
+  onShowAll,
   onApply,
   initialQuery,
 }: {
@@ -106,168 +159,196 @@ export function AskAiPanel({
   surface: AskAiSurface;
   /** How many results the applied intent produced — drives the next step. */
   matchCount: number | null;
-  /**
-   * A sentence handed over from the search box.
-   *
-   * Without it, "Refine with AI" opened an empty panel and the reader had to
-   * retype what they had just typed — which reads as the button losing their
-   * work rather than passing it on.
-   */
-  initialQuery?: string;
+  /** The first few of those results, so the dialog can hand them over. */
+  matches?: AiMatch[];
+  /** "requirement", "product", "supplier" — for the "show all" line. */
+  matchNoun?: string;
+  /** Close and take the reader to the filtered grid. */
+  onShowAll?: () => void;
   /** Hand the parsed intent back so the page can filter itself. */
   onApply: (intent: MarketIntent | null) => void;
+  /** A sentence handed over from the search box. */
+  initialQuery?: string;
 }) {
   const signedIn = useStore((s) => !!s.authUser?.id);
+  const [mode, setMode] = useState<Mode>("ask");
   const [text, setText] = useState("");
   const [applied, setApplied] = useState<MarketIntent | null>(null);
+  /** -1 idle · 0..2 working · 3 done. */
+  const [step, setStep] = useState(-1);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const runRef = useRef<(value: string) => void>(() => {});
 
-  /**
-   * Speak instead of type.
-   *
-   * This box is the one place in the product where the ask is a whole sentence,
-   * and typing "500 metres of cotton fabric under 2 lakh in Hyderabad" on a
-   * phone keyboard is real work for someone who does most of their business by
-   * voice. It is also the input most tolerant of a rough transcript, because
-   * the parser only takes words, a city and a number out of it — a misheard
-   * article changes nothing.
-   *
-   * Web Speech, deliberately, with no fallback service: it costs nothing, sends
-   * no audio anywhere we control, and where it is missing the button simply is
-   * not rendered rather than appearing and failing. Indian English is well
-   * supported on Android Chrome, which is the combination that matters here.
-   */
-  const [listening, setListening] = useState(false);
-  const [micAvailable, setMicAvailable] = useState(false);
-  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  /* Bumped on every cancel, so a callback from a previous session can tell it
-     is speaking for a listener nobody is waiting on any more. */
-  const generation = useRef(0);
+  const steps = STEPS[mode];
 
-  useEffect(() => {
-    const Ctor =
-      typeof window === "undefined"
-        ? undefined
-        : (window as WindowWithSpeech).SpeechRecognition ||
-          (window as WindowWithSpeech).webkitSpeechRecognition;
-    setMicAvailable(!!Ctor);
-  }, []);
-
-  /**
-   * Cancel listening and throw away anything still in flight.
-   *
-   * THIS IS NOT `stop()`. stop() ends the capture and then FINALISES what it
-   * heard, firing onresult with isFinal — so dismissing the panel mid-sentence
-   * let a late transcript through, which called run() and filtered the page
-   * after the panel was gone. From the user's side the marketplace rearranged
-   * itself for no visible reason, seconds after they closed something. For an
-   * audience already uneasy about software acting on its own, that is close to
-   * the worst possible bug in this feature.
-   *
-   * abort() discards instead of finalising. The detached handlers and the
-   * generation guard are belt and braces: browsers differ on whether a queued
-   * event still arrives after abort, and this must not depend on that.
-   */
-  function cancelListening() {
-    const rec = recognitionRef.current;
-    recognitionRef.current = null;
-    generation.current += 1;
-    setListening(false);
-    if (!rec) return;
-    rec.onresult = null;
-    rec.onerror = null;
-    rec.onend = null;
-    try {
-      rec.abort();
-    } catch {
-      /* Some engines throw if it was never started. Nothing to recover. */
-    }
+  function clearTimers() {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
   }
 
-  function toggleMic() {
-    if (listening) {
-      cancelListening();
-      return;
-    }
-    const Ctor =
-      (window as WindowWithSpeech).SpeechRecognition ||
-      (window as WindowWithSpeech).webkitSpeechRecognition;
-    if (!Ctor) return;
-
-    const rec = new Ctor();
-    /* en-IN rather than en-US: the vocabulary here is place names and Indian
-       number words, and the difference between the two models on "Vijayawada"
-       and "lakh" is the difference between usable and not. */
-    rec.lang = "en-IN";
-    rec.interimResults = true;
-    rec.continuous = false;
-
-    /* Anything from an older session is ignored, whatever the engine does. */
-    const mine = generation.current;
-    const isStale = () => mine !== generation.current;
-
-    rec.onresult = (event: SpeechResultEvent) => {
-      if (isStale()) return;
-      let transcript = "";
-      for (let i = 0; i < event.results.length; i++) {
-        transcript += event.results[i][0].transcript;
-      }
-      setText(transcript);
-      /* Only search once they have stopped speaking — running on every interim
-         result would filter the page against half a sentence. */
-      if (event.results[event.results.length - 1].isFinal) {
-        setListening(false);
-        run(transcript);
-      }
-    };
-    rec.onerror = () => {
-      if (!isStale()) setListening(false);
-    };
-    rec.onend = () => {
-      if (!isStale()) setListening(false);
-    };
-
-    recognitionRef.current = rec;
-    setListening(true);
-    rec.start();
+  /** Walk the named steps, then run `settle`. Shared by both modes. */
+  function march(settle: () => void) {
+    clearTimers();
+    setStep(0);
+    let elapsed = 0;
+    steps.forEach((s, i) => {
+      elapsed += s.ms;
+      timers.current.push(
+        setTimeout(() => {
+          setStep(i + 1);
+          if (i === steps.length - 1) settle();
+        }, elapsed),
+      );
+    });
   }
 
-  /* Dismissing the panel cancels rather than submits — closing something is
-     never a request to act on it. Also covers unmount. */
-  useEffect(() => {
-    if (!open) cancelListening();
-    return () => cancelListening();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  function run(value: string) {
+    const query = value.trim();
+    if (!query) return;
+    setText(query);
 
-  useEffect(() => {
-    if (open) inputRef.current?.focus();
-  }, [open]);
+    const intent = parseMarketIntent(query);
+    setApplied(intent);
+    /* Applied at the END so the list behind does not rearrange itself
+       mid-explanation and pull the eye off the thing being explained. */
+    march(() => onApply(intent));
+  }
+  runRef.current = run;
+
+  /* Shared with the search field — one voice lifecycle, correct once. See the
+     note in lib/use-voice-input on why this is not copied. */
+  const voice = useVoiceInput({
+    onInterim: setText,
+    onFinal: (t) => runRef.current(t),
+  });
+
+  /* ── What this business is placed for ────────────────────────────────── */
+  const userBusiness = useStore((s) => s.userBusiness);
+  const userProfile = useStore((s) => s.userProfile);
+  const authUserId = useStore((s) => s.authUser?.id);
+  const allProducts = useStore((s) => s.products);
+  const allRfqs = useStore((s) => s.rfqs);
+
+  const match = useMemo(
+    () => matchProfileFrom(userBusiness, userProfile, authUserId),
+    [userBusiness, userProfile, authUserId],
+  );
+
+  const mine = useMemo(() => {
+    const requirements: AiMatch[] = suggestRequirements(allRfqs, match, 4).map(
+      ({ item, why }) => ({
+        key: `r-${item.id}`,
+        href: `/rfq/${encodeURIComponent(item.id)}`,
+        kind: "rfq" as const,
+        title: item.title,
+        figure: formatIndianBudget(item.budget),
+        meta: [item.category, item.city].filter(Boolean).join(" · "),
+        why,
+      }),
+    );
+    const products: AiMatch[] = suggestProducts(allProducts, match, 3).map(
+      ({ item, why }) => ({
+        key: `p-${item.dbId || item.id}`,
+        href: `/product/${encodeURIComponent(item.slug || item.dbId || item.id)}`,
+        kind: "product" as const,
+        title: item.title,
+        figure: item.price,
+        meta: [item.seller, item.city].filter(Boolean).join(" · "),
+        verified: item.sellerVerified,
+        why,
+      }),
+    );
+    return {
+      requirements,
+      products,
+      gap: suggestionGap(match, hasOwnProducts(allProducts, match), {
+        products: products.length,
+        requirements: requirements.length,
+      }),
+    };
+  }, [allRfqs, allProducts, match]);
 
   /**
-   * Run a handed-over question once per opening.
+   * The same profile, expressed as a filter the page can run.
    *
-   * Keyed on `open` rather than on the query so re-renders cannot re-run it,
-   * and cleared on close so the next opening starts fresh rather than
-   * resurrecting an old search.
+   * This is what "no filter search for my own business" was asking for: the
+   * rows above answer "what is here for me", and this narrows the whole grid to
+   * the same trade and city so the reader can keep browsing inside it.
    */
+  const mineIntent: MarketIntent | null =
+    match.usable && (match.category || match.city)
+      ? {
+          keywords: match.category.toLowerCase(),
+          city: match.city || undefined,
+          used: [
+            match.category ? `trade: ${match.category}` : null,
+            match.city ? `city: ${match.city}` : null,
+          ].filter((u): u is string => !!u),
+        }
+      : null;
+
+  function runMine() {
+    setApplied(null);
+    march(() => {});
+  }
+
+  function reset() {
+    clearTimers();
+    setText("");
+    setApplied(null);
+    setStep(-1);
+    onApply(null);
+  }
+
+  function switchMode(next: Mode) {
+    if (next === mode) return;
+    clearTimers();
+    setMode(next);
+    setApplied(null);
+    setStep(-1);
+  }
+
+  /* Entering "for my business" runs itself — there is nothing to type, so
+     making the reader press a second button to see what is already known about
+     them would be a step that exists only to have a step. */
+  useEffect(() => {
+    if (!open || mode !== "mine") return;
+    setStep(0);
+    let elapsed = 0;
+    const local: ReturnType<typeof setTimeout>[] = [];
+    STEPS.mine.forEach((s, i) => {
+      elapsed += s.ms;
+      local.push(setTimeout(() => setStep(i + 1), elapsed));
+    });
+    timers.current.push(...local);
+    return () => local.forEach(clearTimeout);
+  }, [open, mode]);
+
+  useEffect(() => {
+    if (open && mode === "ask") inputRef.current?.focus();
+  }, [open, mode]);
+
+  /* A question handed over from the search box, run once per opening. Keyed on
+     `open` so a re-render cannot re-ask, and cleared on close so the next
+     opening starts fresh rather than resurrecting an old search. */
   const seeded = useRef<string | null>(null);
   useEffect(() => {
     if (!open) {
       seeded.current = null;
+      clearTimers();
+      setMode("ask");
       return;
     }
     const q = initialQuery?.trim();
     if (!q || seeded.current === q) return;
     seeded.current = q;
-    setText(q);
-    const parsed = parseMarketIntent(q);
-    setApplied(parsed);
-    onApply(parsed);
+    runRef.current(q);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialQuery]);
 
-  /* Escape closes, like every other dismissible surface in the app. */
+  useEffect(() => () => clearTimers(), []);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -277,56 +358,43 @@ export function AskAiPanel({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  function run(value: string) {
-    const query = value.trim();
-    if (!query) return;
-    setText(query);
-    const intent = parseMarketIntent(query);
-    setApplied(intent);
-    onApply(intent);
-  }
-
-  function reset() {
-    setText("");
-    setApplied(null);
-    onApply(null);
-  }
-
   if (!open) return null;
 
-  const nothingFound = applied && matchCount === 0;
-  const few = applied && matchCount !== null && matchCount > 0 && matchCount <= 2;
+  const working = step >= 0 && step < steps.length;
+  const done = step >= steps.length;
+  const progress = step < 0 ? 0 : Math.round((step / steps.length) * 100);
+  const nothingFound = mode === "ask" && done && matchCount === 0;
+  const few =
+    mode === "ask" && done && matchCount !== null && matchCount > 0 && matchCount <= 2;
+  const more = matchCount !== null ? matchCount - matches.length : 0;
+
+  /* Constraints appear as they are applied, so "Applying filters" is something
+     the reader watches rather than a label taken on trust. */
+  const summary = mode === "mine" ? mineIntent?.used ?? [] : applied?.used ?? [];
+  const chips = done ? summary : summary.slice(0, Math.max(0, step) * 2);
 
   return (
     <>
-      {/* Dim, not a full modal — the list behind stays visible, because the
-          point is to filter what you are already looking at.
-
-          ── ON THESE Z-INDEXES ──────────────────────────────────────────────
-          This started at z-40/z-50 and the floating dock is z-[55], so the
-          dock sat ON TOP of the panel's footer: it covered "Ask Unik AI a full
-          question" and swallowed the click. The link was reported as dead and
-          it was never dead — it was underneath a button.
-
-          The order that has to hold: dock (55) < this panel < toasts (90) <
-          modals (95/100). Below the toasts so a confirmation is still readable,
-          and below the modals so the requirement sheet this panel opens appears
-          OVER it rather than behind it. */}
       <button
         type="button"
         aria-label="Close"
         onClick={onClose}
-        className="fixed inset-0 z-[60] bg-ink/25 backdrop-blur-[1px]"
+        /* Above the floating dock (55), below toasts (90) and modals (95) so
+           the requirement sheet this opens still lands on top of it. */
+        className="fixed inset-0 z-[60] bg-ink/40 backdrop-blur-[2px]"
       />
 
-      <aside
+      <div
         role="dialog"
+        aria-modal="true"
         aria-label="Ask AI"
         className={cn(
           "fixed z-[65] flex flex-col overflow-hidden bg-card shadow-lift",
-          /* Bottom sheet on phones, side drawer from sm up. */
-          "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-2xl",
-          "sm:inset-y-0 sm:right-0 sm:left-auto sm:w-[26rem] sm:max-h-none sm:rounded-none sm:border-l sm:border-line",
+          /* Bottom sheet on a phone. */
+          "inset-x-0 bottom-0 max-h-[88dvh] rounded-t-2xl",
+          /* Centred dialog from sm up — the task, not a side panel. */
+          "sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-h-[80vh] sm:w-[min(34rem,calc(100vw-3rem))]",
+          "sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border sm:border-line",
         )}
       >
         <header className="flex items-center gap-2.5 border-b border-line px-4 py-3">
@@ -336,7 +404,9 @@ export function AskAiPanel({
           <div className="min-w-0 flex-1">
             <p className="text-[14px] font-extrabold tracking-tight text-ink">Ask AI</p>
             <p className="text-[11.5px] text-ink-3">
-              Describe what you need in your own words.
+              {mode === "ask"
+                ? "Describe what you need in your own words."
+                : "Matched to your trade and city."}
             </p>
           </div>
           <button
@@ -349,52 +419,89 @@ export function AskAiPanel({
           </button>
         </header>
 
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              run(text);
-            }}
-            className="relative"
-          >
-            <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-3" />
-            <input
-              ref={inputRef}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="500 metres of cotton under ₹2 lakh in Hyderabad"
-              className={cn("input !pl-9", micAvailable && "!pr-10")}
-              aria-label="Describe what you need"
-            />
-            {micAvailable ? (
+        {/* Two questions, not two products: "find me this" and "what is here
+            for me". The second is the one an owner opens the marketplace with,
+            and it had no way in. */}
+        <div
+          role="tablist"
+          aria-label="What to ask"
+          className="flex gap-1 border-b border-line bg-card-2/40 px-2 py-1.5"
+        >
+          {(
+            [
+              { id: "ask" as const, label: "Find something", icon: Search },
+              { id: "mine" as const, label: "For my business", icon: Briefcase },
+            ] as const
+          ).map((t) => {
+            const Icon = t.icon;
+            const on = mode === t.id;
+            return (
               <button
+                key={t.id}
                 type="button"
-                onClick={toggleMic}
-                aria-label={listening ? "Stop listening" : "Speak instead of typing"}
-                aria-pressed={listening}
+                role="tab"
+                aria-selected={on}
+                onClick={() => switchMode(t.id)}
                 className={cn(
-                  "absolute top-1/2 right-2 flex size-7 -translate-y-1/2 items-center justify-center rounded-lg transition",
-                  listening
-                    ? "bg-danger/12 text-danger"
-                    : "text-ink-3 hover:bg-card-2 hover:text-ink",
+                  "inline-flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-[12.5px] font-bold transition",
+                  on
+                    ? "bg-card text-ai shadow-soft"
+                    : "text-ink-3 hover:bg-card hover:text-ink",
                 )}
               >
-                <Mic className={cn("size-4", listening && "animate-pulse")} />
+                <Icon className="size-3.5" />
+                {t.label}
               </button>
-            ) : null}
-          </form>
+            );
+          })}
+        </div>
 
-          {!applied ? (
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+          {mode === "ask" ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                run(text);
+              }}
+              className="relative"
+            >
+              <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-3" />
+              <input
+                ref={inputRef}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="500 metres of cotton under ₹2 lakh in Hyderabad"
+                className={cn("input !pl-9", voice.available && "!pr-10")}
+                aria-label="Describe what you need"
+              />
+              {voice.available ? (
+                <button
+                  type="button"
+                  onClick={voice.toggle}
+                  aria-pressed={voice.listening}
+                  aria-label={voice.listening ? "Stop listening" : "Speak instead of typing"}
+                  className={cn(
+                    "absolute top-1/2 right-2 flex size-7 -translate-y-1/2 items-center justify-center rounded-lg transition",
+                    voice.listening
+                      ? "bg-danger/12 text-danger"
+                      : "text-ink-3 hover:bg-card-2 hover:text-ink",
+                  )}
+                >
+                  <Mic className={cn("size-4", voice.listening && "animate-pulse")} />
+                </button>
+              ) : null}
+            </form>
+          ) : null}
+
+          {mode === "ask" && step < 0 ? (
             <div className="space-y-1.5">
-              <p className="text-[11px] font-bold tracking-wide text-ink-3 uppercase">
-                Try
-              </p>
+              <p className="text-[11px] font-bold tracking-wide text-ink-3 uppercase">Try</p>
               {EXAMPLES[surface].map((ex) => (
                 <button
                   key={ex}
                   type="button"
                   onClick={() => run(ex)}
-                  className="block w-full rounded-xl border border-line bg-bg px-3 py-2 text-left text-[12.5px] text-ink-2 transition hover:border-brand/30 hover:bg-card-2 hover:text-ink"
+                  className="block w-full rounded-xl border border-line bg-bg px-3 py-2 text-left text-[12.5px] text-ink-2 transition hover:border-ai/30 hover:bg-card-2 hover:text-ink"
                 >
                   {ex}
                 </button>
@@ -402,15 +509,40 @@ export function AskAiPanel({
             </div>
           ) : (
             <>
-              {/* THE WORKING, SHOWN. Not a claim about what it understood —
-                  the actual list of parts it matched. */}
               <div className="rounded-xl border border-line bg-card-2/50 p-3">
-                <p className="text-[11px] font-bold tracking-wide text-ink-3 uppercase">
-                  What I searched for
-                </p>
-                <ul className="mt-1.5 flex flex-wrap gap-1.5">
-                  {applied.used.length ? (
-                    applied.used.map((u) => (
+                {/* Determinate, because the work is: three named steps rather
+                    than an unknowable wait. A spinner alone would say less
+                    than the step names already do. */}
+                <div className="flex items-center gap-2">
+                  {working ? (
+                    <Loader2 className="size-3.5 shrink-0 animate-spin text-ai" />
+                  ) : (
+                    <Sparkles className="size-3.5 shrink-0 text-ai" />
+                  )}
+                  <p className="min-w-0 flex-1 text-[12.5px] font-bold text-ink">
+                    {working
+                      ? steps[step].label
+                      : mode === "mine"
+                        ? match.descriptor
+                          ? `Because you are ${match.descriptor}`
+                          : "What I matched on"
+                        : "What I searched for"}
+                  </p>
+                  <span className="shrink-0 text-[11px] font-bold tabular-nums text-ink-3">
+                    {done ? "100%" : `${progress}%`}
+                  </span>
+                </div>
+
+                <div className="mt-2 h-1 overflow-hidden rounded-full bg-line">
+                  <div
+                    className="h-full rounded-full bg-ai transition-[width] duration-300 ease-out"
+                    style={{ width: `${done ? 100 : Math.max(8, progress)}%` }}
+                  />
+                </div>
+
+                <ul className="mt-2.5 flex flex-wrap gap-1.5">
+                  {chips.length ? (
+                    chips.map((u) => (
                       <li
                         key={u}
                         className="rounded-md bg-bg px-2 py-0.5 text-[11.5px] font-semibold text-ink-2"
@@ -420,36 +552,108 @@ export function AskAiPanel({
                     ))
                   ) : (
                     <li className="text-[12px] text-ink-3">
-                      Nothing specific — showing everything.
+                      {mode === "mine" ? "Reading your profile…" : "Reading…"}
                     </li>
                   )}
                 </ul>
-                {matchCount !== null ? (
-                  <p className="mt-2 text-[12.5px] font-semibold text-ink">
-                    {matchCount} {matchCount === 1 ? "match" : "matches"} on the page behind
-                    this panel.
-                  </p>
-                ) : null}
               </div>
 
-              {/* The high-value move: no match becomes a requirement. */}
+              {/* ── The answer ─────────────────────────────────────────── */}
+              {done && mode === "ask" ? (
+                matches.length ? (
+                  <section className="space-y-1.5">
+                    <p className="text-[11px] font-bold tracking-wide text-ink-3 uppercase">
+                      {matchCount} {matchNoun}
+                      {matchCount === 1 ? "" : "s"} found
+                    </p>
+                    {matches.map((m) => (
+                      <MatchRow key={m.key} match={m} onClose={onClose} />
+                    ))}
+                    {more > 0 && onShowAll ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onShowAll();
+                          onClose();
+                        }}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-line px-3 py-2 text-[12.5px] font-bold text-ink-2 transition hover:border-ai/30 hover:bg-card-2 hover:text-ink"
+                      >
+                        Show all {matchCount} on the page
+                        <ArrowRight className="size-3.5" />
+                      </button>
+                    ) : null}
+                  </section>
+                ) : null
+              ) : null}
+
+              {done && mode === "mine" ? (
+                <>
+                  {mine.requirements.length ? (
+                    <section className="space-y-1.5">
+                      <p className="text-[11px] font-bold tracking-wide text-ink-3 uppercase">
+                        Requirements you can quote on
+                      </p>
+                      {mine.requirements.map((m) => (
+                        <MatchRow key={m.key} match={m} onClose={onClose} />
+                      ))}
+                    </section>
+                  ) : null}
+
+                  {mine.products.length ? (
+                    <section className="space-y-1.5">
+                      <p className="text-[11px] font-bold tracking-wide text-ink-3 uppercase">
+                        Suppliers worth knowing
+                      </p>
+                      {mine.products.map((m) => (
+                        <MatchRow key={m.key} match={m} onClose={onClose} />
+                      ))}
+                    </section>
+                  ) : null}
+
+                  {mineIntent && (mine.requirements.length || mine.products.length) ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onApply(mineIntent);
+                        onShowAll?.();
+                        onClose();
+                      }}
+                      className={btn("ai", "sm", "w-full")}
+                    >
+                      <Sparkles className="size-3.5" />
+                      Filter the page to my trade
+                    </button>
+                  ) : null}
+
+                  {/* Nothing to show is a next step, not a blank box. */}
+                  {mine.gap && !mine.requirements.length && !mine.products.length ? (
+                    <div className="rounded-xl border border-line bg-bg p-3">
+                      <p className="text-[12.5px] leading-relaxed text-ink-2">
+                        {mine.gap.line}
+                      </p>
+                      <Link
+                        href={mine.gap.href}
+                        onClick={onClose}
+                        className={btn("outline", "sm", "mt-2.5 w-full")}
+                      >
+                        {mine.gap.cta}
+                      </Link>
+                    </div>
+                  ) : null}
+                </>
+              ) : null}
+
               {nothingFound || few ? (
                 <div className="rounded-xl border border-market/30 bg-market/5 p-3">
                   <p className="text-[12.5px] font-bold text-ink">
-                    {nothingFound
-                      ? "Nothing listed matches that."
-                      : "Not many matches for that."}
+                    {nothingFound ? "Nothing listed matches that." : "Not many matches."}
                   </p>
                   <p className="mt-1 text-[12px] leading-relaxed text-ink-2">
-                    Post it as a requirement and verified sellers come to you with
-                    quotes.
-                    {applied.maxBudget
+                    Post it as a requirement and verified sellers come to you with quotes.
+                    {applied?.maxBudget
                       ? ` Budget up to ${formatRupees(applied.maxBudget)}.`
                       : ""}
                   </p>
-                  {/* Signed out, opening the sheet lands on "you need a
-                      business workspace", which from here reads as the button
-                      being broken. Say what the next step actually is. */}
                   {signedIn ? (
                     <>
                       <button
@@ -459,11 +663,11 @@ export function AskAiPanel({
                           openCreateSheet("requirement", {
                             prefill: {
                               title: text.trim(),
-                              quantity: applied.quantity,
-                              budget: applied.maxBudget
+                              quantity: applied?.quantity,
+                              budget: applied?.maxBudget
                                 ? formatRupees(applied.maxBudget)
                                 : undefined,
-                              city: applied.city,
+                              city: applied?.city,
                             },
                           });
                           onClose();
@@ -478,8 +682,12 @@ export function AskAiPanel({
                       </p>
                     </>
                   ) : (
+                    /* Carries the sentence through sign-in — coming back to an
+                       empty marketplace would lose what the button promised. */
                     <Link
-                      href="/login?next=%2Fmarketplace%3Ftab%3Drfqs"
+                      href={`/login?next=${encodeURIComponent(
+                        `/marketplace?tab=rfqs&post=${encodeURIComponent(text.trim())}`,
+                      )}`}
                       onClick={onClose}
                       className={btn("market", "sm", "mt-2.5 w-full")}
                     >
@@ -490,18 +698,30 @@ export function AskAiPanel({
                 </div>
               ) : null}
 
-              <button
-                type="button"
-                onClick={reset}
-                className="w-full rounded-xl border border-line px-3 py-2 text-[12.5px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink"
-              >
-                Clear and start again
-              </button>
+              {done && mode === "ask" ? (
+                <button
+                  type="button"
+                  onClick={reset}
+                  className="w-full rounded-xl border border-line px-3 py-2 text-[12.5px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink"
+                >
+                  Clear and start again
+                </button>
+              ) : null}
+
+              {done && mode === "mine" ? (
+                <button
+                  type="button"
+                  onClick={runMine}
+                  className="w-full rounded-xl border border-line px-3 py-2 text-[12.5px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink"
+                >
+                  Match again
+                </button>
+              ) : null}
             </>
           )}
         </div>
 
-        {/* ALWAYS A HUMAN-SHAPED WAY OUT. */}
+        {/* Always a human-shaped way out. */}
         <footer className="space-y-1.5 border-t border-line px-4 py-3">
           <Link
             href={text.trim() ? `/ai?q=${encodeURIComponent(text.trim())}` : "/ai"}
@@ -533,19 +753,61 @@ export function AskAiPanel({
             </Link>
           )}
         </footer>
-      </aside>
+      </div>
     </>
+  );
+}
+
+/**
+ * One result, as a link.
+ *
+ * The figure sits on its own line at the right rather than inside the meta
+ * string, because price and budget are what the reader is scanning for and a
+ * number buried in a middle-dot list is a number nobody finds.
+ */
+function MatchRow({ match, onClose }: { match: AiMatch; onClose: () => void }) {
+  const Icon = KIND_ICON[match.kind];
+  return (
+    <Link
+      href={match.href}
+      onClick={onClose}
+      className="flex items-start gap-2.5 rounded-xl border border-line bg-bg px-3 py-2.5 transition hover:border-ai/30 hover:bg-card-2"
+    >
+      <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-card text-ink-3">
+        <Icon className="size-3.5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1">
+          <span className="min-w-0 flex-1 truncate text-[13px] font-bold text-ink">
+            {match.title}
+          </span>
+          {match.verified ? (
+            <BadgeCheck className="size-3.5 shrink-0 text-success" />
+          ) : null}
+          {match.figure ? (
+            <span className="shrink-0 text-[12.5px] font-extrabold tabular-nums text-market">
+              {match.figure}
+            </span>
+          ) : null}
+        </span>
+        <span className="mt-0.5 block truncate text-[11.5px] text-ink-3">{match.meta}</span>
+        {match.why ? (
+          <span className="mt-0.5 block truncate text-[11px] font-medium text-ai">
+            {match.why}
+          </span>
+        ) : null}
+      </span>
+      <ArrowRight className="mt-1.5 size-3.5 shrink-0 text-ink-3" />
+    </Link>
   );
 }
 
 /**
  * The launcher pill.
  *
- * Outline rather than filled, and deliberately NOT a new signature colour.
- * The marketplace accent is orange and it already means "do the main thing on
- * this page" — Get quote, Post a requirement. Introducing a second filled
- * colour for AI would put two primary-looking actions side by side and make
- * the page argue with itself. Assistance should look like assistance.
+ * Outline rather than filled, and deliberately not a second signature colour.
+ * Orange already means "do the main thing on this page"; a filled AI button
+ * beside it would put two primary-looking actions side by side.
  */
 export function AskAiButton({ onClick }: { onClick: () => void }) {
   return (
@@ -558,4 +820,24 @@ export function AskAiButton({ onClick }: { onClick: () => void }) {
       Ask AI
     </button>
   );
+}
+
+/** Kept for the directory, which builds supplier rows from its own list. */
+export function supplierMatch(b: {
+  id?: string;
+  slug?: string;
+  name: string;
+  category?: string;
+  city?: string;
+  gst?: boolean;
+  verified?: boolean;
+}): AiMatch {
+  return {
+    key: `b-${b.id || b.slug || b.name}`,
+    href: `/business/${b.slug || slugify(b.name)}`,
+    kind: "supplier",
+    title: b.name,
+    meta: [b.category, b.city].filter(Boolean).join(" · "),
+    verified: b.gst || b.verified,
+  };
 }
