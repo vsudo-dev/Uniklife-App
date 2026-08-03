@@ -230,6 +230,23 @@ itself notes they wear both; tabs handle that without a mode to escape from.
   crowd the space this change was clearing, against the same principle that took
   seven controls to two. The inline prompt is already full-width.
 
+### Fixed — the profile gate no longer eats an in-progress create
+- `openCreateSheet` returned early on an incomplete profile and dropped its
+  arguments. With a prefill that destroys work: type a sentence, press the
+  button, complete your profile, come back to a **blank form** and retype it.
+- The request is kept and replayed once the gate clears. `refreshPostGate`
+  already runs on every hydration, so returning from the profile page triggers
+  it — no new plumbing.
+- The two exits mean different things now: **Complete profile** keeps the
+  request, **dismiss** forgets it. A form appearing days later holding a
+  sentence nobody remembers typing is worse than retyping it.
+- `closeProfileGate` deliberately does not clear it — `refreshPostGate` calls
+  that on its way to reopening the sheet.
+- **`scripts/pending-create-check.mjs`, 14 checks.** Models the branch rather
+  than importing the store, because the thing worth protecting is the decision:
+  gated remembers, completed replays, dismissed forgets. The failure is silent —
+  a lost prefill throws nothing and renders a perfectly good empty form.
+
 ### Fixed — the query survives sign-in
 - The footer fix only held for readers already signed in. Signed out sent them
   to /login and back to an **empty** marketplace, losing exactly what the button

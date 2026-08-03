@@ -468,6 +468,23 @@ export type AppState = {
     communityId?: string;
     prefill?: CreatePrefill;
   };
+  /**
+   * What the member was trying to create when the profile gate stopped them.
+   *
+   * `openCreateSheet` used to `return` on an incomplete profile and drop its
+   * arguments on the floor. For an empty sheet that costs nothing; for one
+   * carrying a prefill it silently destroys work — somebody types "cotton under
+   * 2 lakh in Hyderabad", presses the button, completes their profile, and gets
+   * a blank form. They have to remember and retype the sentence the product
+   * already had.
+   *
+   * Held here and replayed once the gate clears.
+   */
+  pendingCreate: {
+    kind: "requirement" | "product" | "community" | "event";
+    communityId?: string;
+    prefill?: CreatePrefill;
+  } | null;
   /** Posting gate — whether the business profile is complete enough to post. */
   postGate: PostGate;
   /** The 'complete your business profile' dialog. */
@@ -595,6 +612,7 @@ function buildInitial(): AppState {
     notifications: [],
     composer: { open: false, type: "update" },
     createSheet: { kind: null },
+    pendingCreate: null,
     postGate: EMPTY_GATE,
     profileGateOpen: false,
     paletteOpen: false,
@@ -721,6 +739,7 @@ export function clearSessionIdentity() {
     // Close private UI surfaces
     composer: { open: false, type: "update" },
     createSheet: { kind: null },
+    pendingCreate: null,
     postGate: EMPTY_GATE,
     profileGateOpen: false,
     paletteOpen: false,
@@ -1505,6 +1524,15 @@ export function openCreateSheet(
      community is how somebody with nothing yet gets started, so it is not
      gated — locking that would leave a new member with no way forward. */
   if (kind !== "community" && !canPostNow()) {
+    /* Keep the request, gate second. Losing it here is invisible until the
+       member comes back from completing their profile to an empty form. */
+    set(
+      (s) => ({
+        ...s,
+        pendingCreate: { kind, communityId: opts?.communityId, prefill: opts?.prefill },
+      }),
+      false,
+    );
     openProfileGate();
     return;
   }
@@ -1590,13 +1618,40 @@ export function openProfileGate() {
 }
 
 export function closeProfileGate() {
+  /* Deliberately does NOT clear pendingCreate — refreshPostGate calls this on
+     its way to reopening the sheet, and clearing here would delete the request
+     it is about to replay. Dismissal is handled by dismissProfileGate. */
   set((s) => ({ ...s, profileGateOpen: false }), false);
+}
+
+/**
+ * Closed without finishing.
+ *
+ * Forgetting the request matters: completing a profile days later and having a
+ * requirement form appear unbidden, holding a sentence you no longer remember
+ * typing, is worse than having to type it again.
+ */
+export function dismissProfileGate() {
+  set((s) => ({ ...s, profileGateOpen: false, pendingCreate: null }), false);
 }
 
 /** Re-read the gate — after saving the business, or on sign-in. */
 export async function refreshPostGate(): Promise<PostGate> {
   const gate = await fetchPostGate();
   set((s) => ({ ...s, postGate: gate }), false);
+
+  /* Profile now complete and something was interrupted — pick it back up,
+     carrying whatever it was holding. */
+  const pending = state.pendingCreate;
+  if (gate.complete && pending) {
+    set((s) => ({ ...s, pendingCreate: null }), false);
+    closeProfileGate();
+    openCreateSheet(pending.kind, {
+      communityId: pending.communityId,
+      prefill: pending.prefill,
+    });
+  }
+
   return gate;
 }
 

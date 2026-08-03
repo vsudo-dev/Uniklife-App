@@ -17,7 +17,12 @@ import { ArrowRight, Check, X } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { btn } from "@/components/ui/button";
 import { GATE_LABELS, gateFixHref, type GateField } from "@/lib/post-gate";
-import { closeProfileGate, refreshPostGate, useStore } from "@/lib/store";
+import {
+  closeProfileGate,
+  dismissProfileGate,
+  refreshPostGate,
+  useStore,
+} from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { FastLink } from "@/components/layout/nav-progress";
 
@@ -42,7 +47,7 @@ export function CompleteProfileDialog() {
   return (
     <Modal
       open={open}
-      onClose={closeProfileGate}
+      onClose={dismissProfileGate}
       title="Complete your business profile"
       sub={
         gate.hasBusiness
@@ -115,9 +120,11 @@ export function CompleteProfileDialog() {
       </ul>
 
       <div className="mt-4 flex gap-2">
+        {/* Abandoning forgets whatever was being created. "Complete profile"
+            below does not, because they are on their way to finishing it. */}
         <button
           type="button"
-          onClick={closeProfileGate}
+          onClick={dismissProfileGate}
           className={cn(btn("soft", "md"), "flex-1")}
         >
           <X className="size-4" /> Not now
