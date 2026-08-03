@@ -32,10 +32,6 @@ const FloatingDock = dynamic(
   () => import("@/components/layout/floating-dock").then((m) => m.FloatingDock),
   { ssr: false },
 );
-const ForYouBubble = dynamic(
-  () => import("@/components/layout/for-you-bubble").then((m) => m.ForYouBubble),
-  { ssr: false },
-);
 const MediaViewer = dynamic(
   () => import("@/components/media/media-viewer").then((m) => m.MediaViewer),
   { ssr: false },
@@ -44,10 +40,6 @@ export function AppOverlays() {
   return (
     <>
       <FloatingDock />
-      {/* Proactive suggestions, stacked under the Grow-my-business bubble.
-          Named "For you" rather than "Ask AI" on purpose — there is already an
-          Ask AI pill on the search bars doing the opposite job. */}
-      <ForYouBubble />
       <CompareBar />
       <ComposerModal />
       {/* Requirement / Product / Create community open here rather than inside the

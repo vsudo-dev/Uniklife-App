@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { AskAiButton, AskAiPanel } from "@/components/market/ask-ai-panel";
+import { SearchSuggest } from "@/components/market/search-suggest";
 import { budgetCeilingOf, type MarketIntent } from "@/lib/market-intent";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SkeletonGrid } from "@/components/ui/skeleton";
@@ -122,6 +123,8 @@ export function MarketplaceScreen() {
      lives beside the ordinary query rather than replacing the page. */
   const [askOpen, setAskOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  /* Opened by typing or focus; closed on pick, Escape or click-away. */
+  const [suggestOpen, setSuggestOpen] = useState(false);
   const [intent, setIntent] = useState<MarketIntent | null>(null);
   const [productFilter, setProductFilter] = useState<string>("All");
   const [supplierFilter, setSupplierFilter] = useState<string>("All");
@@ -410,7 +413,11 @@ export function MarketplaceScreen() {
             )}
             placeholder="What are you looking for?"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSuggestOpen(true);
+            }}
+            onFocus={() => setSuggestOpen(true)}
             aria-label="Search the marketplace"
           />
 
@@ -454,6 +461,17 @@ export function MarketplaceScreen() {
               <Sparkles className="size-4" />
             </button>
           </div>
+
+          {/* Answers, not just a shorter list. See search-suggest.tsx. */}
+          <SearchSuggest
+            query={query}
+            open={suggestOpen}
+            products={products}
+            businesses={businesses}
+            rfqs={rfqs}
+            onClose={() => setSuggestOpen(false)}
+            onAskAi={() => setAskOpen(true)}
+          />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

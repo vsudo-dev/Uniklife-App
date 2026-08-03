@@ -230,6 +230,22 @@ itself notes they wear both; tabs handle that without a mode to escape from.
   crowd the space this change was clearing, against the same principle that took
   seven controls to two. The inline prompt is already full-width.
 
+### Changed — search answers, and the For You bubble is gone
+- **Removed the "For you" floating bubble.** Three AI entry points were already
+  one too many; a second floating button beside the first was the crowding the
+  rest of this work has been clearing.
+- **Search replies with rows, not a shorter list.** Products with their price,
+  suppliers with their trust badge, requirements with their budget — each a link
+  straight to the thing, arrow keys to move, Enter to open. The grid still
+  filters underneath.
+- It reads money, place and quantity via the same `lib/market-intent` the Ask AI
+  panel uses. Two parsers would drift, and the one place a user would notice is
+  where they compare what the box did with what the assistant did.
+- It **says what it understood** above the results, so a reader who disagrees
+  can see which word to change.
+- No match offers to turn the sentence into a requirement, at the point the
+  reader already is, rather than dead-ending.
+
 ### Added — "For you" suggestions bubble
 - A proactive, **no-typing** shortcut into matching that already existed inside
   Unik AI's Lead Generator. Press it, get shown things — no text field.
