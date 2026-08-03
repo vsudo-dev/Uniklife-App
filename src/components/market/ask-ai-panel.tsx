@@ -69,6 +69,9 @@ type SpeechRecognitionLike = {
   onend: (() => void) | null;
   start: () => void;
   stop: () => void;
+  /* Distinct from stop(): abort() throws away anything pending instead of
+     finalising it. That difference is the whole fix below. */
+  abort: () => void;
 };
 type WindowWithSpeech = Window & {
   SpeechRecognition?: new () => SpeechRecognitionLike;
@@ -128,6 +131,9 @@ export function AskAiPanel({
   const [listening, setListening] = useState(false);
   const [micAvailable, setMicAvailable] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  /* Bumped on every cancel, so a callback from a previous session can tell it
+     is speaking for a listener nobody is waiting on any more. */
+  const generation = useRef(0);
 
   useEffect(() => {
     const Ctor =
@@ -138,10 +144,40 @@ export function AskAiPanel({
     setMicAvailable(!!Ctor);
   }, []);
 
+  /**
+   * Cancel listening and throw away anything still in flight.
+   *
+   * THIS IS NOT `stop()`. stop() ends the capture and then FINALISES what it
+   * heard, firing onresult with isFinal — so dismissing the panel mid-sentence
+   * let a late transcript through, which called run() and filtered the page
+   * after the panel was gone. From the user's side the marketplace rearranged
+   * itself for no visible reason, seconds after they closed something. For an
+   * audience already uneasy about software acting on its own, that is close to
+   * the worst possible bug in this feature.
+   *
+   * abort() discards instead of finalising. The detached handlers and the
+   * generation guard are belt and braces: browsers differ on whether a queued
+   * event still arrives after abort, and this must not depend on that.
+   */
+  function cancelListening() {
+    const rec = recognitionRef.current;
+    recognitionRef.current = null;
+    generation.current += 1;
+    setListening(false);
+    if (!rec) return;
+    rec.onresult = null;
+    rec.onerror = null;
+    rec.onend = null;
+    try {
+      rec.abort();
+    } catch {
+      /* Some engines throw if it was never started. Nothing to recover. */
+    }
+  }
+
   function toggleMic() {
     if (listening) {
-      recognitionRef.current?.stop();
-      setListening(false);
+      cancelListening();
       return;
     }
     const Ctor =
@@ -157,7 +193,12 @@ export function AskAiPanel({
     rec.interimResults = true;
     rec.continuous = false;
 
+    /* Anything from an older session is ignored, whatever the engine does. */
+    const mine = generation.current;
+    const isStale = () => mine !== generation.current;
+
     rec.onresult = (event: SpeechResultEvent) => {
+      if (isStale()) return;
       let transcript = "";
       for (let i = 0; i < event.results.length; i++) {
         transcript += event.results[i][0].transcript;
@@ -170,17 +211,24 @@ export function AskAiPanel({
         run(transcript);
       }
     };
-    rec.onerror = () => setListening(false);
-    rec.onend = () => setListening(false);
+    rec.onerror = () => {
+      if (!isStale()) setListening(false);
+    };
+    rec.onend = () => {
+      if (!isStale()) setListening(false);
+    };
 
     recognitionRef.current = rec;
     setListening(true);
     rec.start();
   }
 
-  /* Stop listening if the panel closes mid-sentence. */
+  /* Dismissing the panel cancels rather than submits — closing something is
+     never a request to act on it. Also covers unmount. */
   useEffect(() => {
-    if (!open) recognitionRef.current?.stop();
+    if (!open) cancelListening();
+    return () => cancelListening();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   useEffect(() => {

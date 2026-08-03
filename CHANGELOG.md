@@ -190,6 +190,25 @@ itself notes they wear both; tabs handle that without a mode to escape from.
 - Only treated as loading while the lists are genuinely empty, so a slow
   revalidation never blanks out results already on screen.
 
+### Fixed — dismissing the Ask AI panel no longer submits what it half-heard
+- Closing the panel mid-sentence called `stop()`, and stop() is not cancel: it
+  ends the capture and then **finalises** what it heard, firing `onresult` with
+  `isFinal`. That reached `run()` and filtered the page — seconds after
+  dismissal, the marketplace rearranged itself for no visible reason. For an
+  audience already uneasy about software acting on its own, close to the worst
+  bug this feature could have. Closing something is never a request to act on it.
+- `abort()` discards rather than finalising, so cancel uses that — on dismissal,
+  on unmount, and on a second press of the mic button, which had the same flaw:
+  tapping it to cancel still submitted.
+- Handlers are detached and a generation counter bumped on every cancel, so a
+  callback from an abandoned session can tell it is speaking for a listener
+  nobody is waiting on. Belt and braces on purpose: browsers differ on whether a
+  queued event still arrives after `abort()`, and correctness must not depend on
+  which engine the owner happens to have.
+- Verified against a deliberately hostile recogniser that still delivers a final
+  result 300ms *after* `abort()`. It fired; the page did nothing — no filter, no
+  chip, no search state.
+
 ### Added — the third review pass
 - **Voice input in the Ask AI box.** The one place in the product where the ask
   is a whole sentence, and the input most tolerant of a rough transcript — the
