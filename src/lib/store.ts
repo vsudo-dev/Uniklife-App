@@ -408,6 +408,14 @@ export type MessengerState = {
 
 export const MAX_CHAT_WINDOWS = 3;
 
+export type CreatePrefill = {
+  title?: string;
+  quantity?: string;
+  budget?: string;
+  city?: string;
+  details?: string;
+};
+
 export type AppState = {
   posts: FeedPost[];
   products: Product[];
@@ -445,7 +453,21 @@ export type AppState = {
    * inside the generic composer, someone picking "Product" still saw a status box, an
    * audience picker and a GIF button that had nothing to do with listing a product.
    */
-  createSheet: { kind: null | "requirement" | "product" | "community" | "event"; communityId?: string };
+  /**
+   * `prefill` carries values the sheet should open with — used by the
+   * marketplace assistant to turn "500m cotton under 2 lakh in Hyderabad" into
+   * a part-filled requirement form.
+   *
+   * It PRE-FILLS AND STOPS. Nothing here posts on the owner's behalf: a public
+   * requirement carries their business name, and an assistant that publishes
+   * one unasked is exactly the "deciding for me" the whole design is trying to
+   * avoid. The human presses the button.
+   */
+  createSheet: {
+    kind: null | "requirement" | "product" | "community" | "event";
+    communityId?: string;
+    prefill?: CreatePrefill;
+  };
   /** Posting gate — whether the business profile is complete enough to post. */
   postGate: PostGate;
   /** The 'complete your business profile' dialog. */
@@ -1459,7 +1481,7 @@ export function votePoll(postId: string, optionIndex: number) {
  */
 export function openCreateSheet(
   kind: "requirement" | "product" | "community" | "event",
-  opts?: { communityId?: string },
+  opts?: { communityId?: string; prefill?: CreatePrefill },
 ) {
   /* Requirements and products are published as a business too. Creating a
      community is how somebody with nothing yet gets started, so it is not
@@ -1473,7 +1495,7 @@ export function openCreateSheet(
     (s) => ({
       ...s,
       composer: { ...s.composer, open: false },
-      createSheet: { kind, communityId: opts?.communityId },
+      createSheet: { kind, communityId: opts?.communityId, prefill: opts?.prefill },
       createMenu: false,
     }),
     false,

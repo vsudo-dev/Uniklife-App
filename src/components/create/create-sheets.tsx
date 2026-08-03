@@ -301,6 +301,29 @@ function RequirementSheet() {
     if (!businessId && items.length) setBusinessId(items[0].id);
   }, [items, businessId]);
 
+  /**
+   * Values handed over by the marketplace assistant.
+   *
+   * Applied once, and only into fields the person has not already touched —
+   * re-running it on every render would fight anyone editing the form. If a
+   * budget or quantity came through, the extra fields open too, so nothing
+   * arrives filled in but hidden.
+   */
+  const prefill = useStore((st) => st.createSheet.prefill);
+  const prefillDone = useRef(false);
+  useEffect(() => {
+    if (prefillDone.current || !prefill) return;
+    prefillDone.current = true;
+    if (prefill.title) setTitle(prefill.title);
+    if (prefill.quantity) setQty(prefill.quantity);
+    if (prefill.budget) setBudget(prefill.budget);
+    if (prefill.city) setCity(prefill.city);
+    if (prefill.details) {
+      setDetails(prefill.details);
+      setMore(true);
+    }
+  }, [prefill]);
+
   /* Deliver-to defaults to where you are. Most requirements are for your own
      city, and a prefilled field you can overwrite beats an empty one you have
      to fill — especially on a phone. */

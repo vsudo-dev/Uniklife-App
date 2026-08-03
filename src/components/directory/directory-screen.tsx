@@ -15,6 +15,8 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { BusinessCard } from "@/components/market/market-cards";
 import { MapView } from "@/components/maps/map-view";
+import { AskAiButton, AskAiPanel } from "@/components/market/ask-ai-panel";
+import { type MarketIntent } from "@/lib/market-intent";
 import { RecommendView } from "@/components/recommend/recommend-screen";
 import { btn } from "@/components/ui/button";
 import {
@@ -83,6 +85,11 @@ export function DirectoryScreen() {
   const [view, setView] = useState<View>("list");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<string>("All");
+  /* Same assistant as the marketplace — one component, one behaviour. Here the
+     job is relationship-matching rather than sourcing, so the examples differ
+     but the contract does not: it filters, it shows its working, it never acts. */
+  const [askOpen, setAskOpen] = useState(false);
+  const [intent, setIntent] = useState<MarketIntent | null>(null);
 
   useEffect(() => {
     const v = new URLSearchParams(window.location.search).get("view");
@@ -105,6 +112,27 @@ export function DirectoryScreen() {
   );
 
   const q = query.trim().toLowerCase();
+  /**
+   * The assistant's filter, on top of whatever is already selected.
+   *
+   * Businesses have no budget field, so only words and city apply here — a
+   * budget in a directory query is about what they can supply, which is not
+   * something this data can answer, and pretending otherwise would filter on a
+   * guess.
+   */
+  function applyIntent<T extends { name: string; category?: string; city?: string; blurb?: string }>(
+    list: T[],
+  ) {
+    if (!intent) return list;
+    const words = intent.keywords.toLowerCase().split(/\s+/).filter(Boolean);
+    return list.filter((b) => {
+      const hay = `${b.name} ${b.category || ""} ${b.city || ""} ${b.blurb || ""}`.toLowerCase();
+      if (words.length && !words.some((w) => hay.includes(w))) return false;
+      if (intent.city && (b.city || "").toLowerCase() !== intent.city.toLowerCase()) return false;
+      return true;
+    });
+  }
+
   const shown = useMemo(() => {
     const filtered = directory.filter((b) => {
       const matchesQuery =
@@ -130,10 +158,22 @@ export function DirectoryScreen() {
     });
   }, [q, filter, directory]);
 
+  /* The assistant narrows what the ordinary filters already produced, so both
+     are visible at once rather than one silently replacing the other. */
+  const shownFinal = applyIntent(shown);
+
   const hasFilters = filter !== "All" || query.trim().length > 0;
 
   return (
     <div className="ub-directory mx-auto max-w-5xl space-y-5">
+      <AskAiPanel
+        open={askOpen}
+        onClose={() => setAskOpen(false)}
+        surface="directory"
+        matchCount={intent ? shownFinal.length : null}
+        onApply={setIntent}
+      />
+
       {/* ── Header ─────────────────────────────────────────────── */}
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
@@ -218,6 +258,20 @@ export function DirectoryScreen() {
               ) : null}
             </div>
 
+            {/* One AI entry point, the same component the marketplace uses. */}
+            <div className="flex flex-wrap items-center gap-2">
+              <AskAiButton onClick={() => setAskOpen(true)} />
+              {intent ? (
+                <button
+                  type="button"
+                  onClick={() => setIntent(null)}
+                  className="inline-flex h-8 items-center gap-1 rounded-full border border-ai/30 bg-ai/[0.06] px-3 text-[12px] font-semibold text-ai transition hover:bg-ai/12"
+                >
+                  <X className="size-3" /> Clear AI filter
+                </button>
+              ) : null}
+            </div>
+
             <div className="flex flex-wrap items-center gap-2">
               {FILTERS.map((f) => {
                 const active = filter === f.id;
@@ -256,9 +310,9 @@ export function DirectoryScreen() {
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3">
               <p className="text-[12px] font-semibold text-ink-2">
-                <span className="tabular-nums text-ink">{shown.length}</span>
+                <span className="tabular-nums text-ink">{shownFinal.length}</span>
                 {" · "}
-                business{shown.length === 1 ? "" : "es"}
+                business{shownFinal.length === 1 ? "" : "es"}
                 {live ? (
                   <span className="ml-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-success">
                     <span className="size-1.5 rounded-full bg-success" /> Live
@@ -281,7 +335,7 @@ export function DirectoryScreen() {
           </section>
 
           {/* ── Results — equal-height B2B grid (not masonry) ──── */}
-          {shown.length === 0 ? (
+          {shownFinal.length === 0 ? (
             <EmptyState
               icon={Building2}
               title="No businesses found"
@@ -311,7 +365,7 @@ export function DirectoryScreen() {
             />
           ) : (
             <div className="grid auto-rows-fr gap-3.5 sm:grid-cols-2">
-              {shown.map((b) => (
+              {shownFinal.map((b) => (
                 <BusinessCard key={b.id || b.slug || b.name} business={b} />
               ))}
             </div>

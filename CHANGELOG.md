@@ -168,6 +168,52 @@ itself notes they wear both; tabs handle that without a mode to escape from.
 - Verified live at all three URLs: correct tab active, correct rail modules, the
   post prompt only on Requirements, and no horizontal overflow.
 
+### Added — Ask AI on the marketplace and the directory (B + C)
+- **One assistant, not a fourth.** The platform already had three routes to the
+  AI — the Unik AI nav item, the floating "Grow my business" bubble, and the
+  agents pinned in Messages. This panel does one narrow job (turning a sourcing
+  sentence into filters) and hands anything conversational to `/ai`, carrying
+  the question with it.
+- **It fills the form and stops.** The highest-value move is "nothing matched —
+  post this as a requirement", with title, quantity, budget and city already in
+  place. It never posts. A requirement is public and carries the owner's
+  business name; an assistant that publishes one unasked is exactly the
+  software-deciding-for-me that this audience is wary of, and one bad surprise
+  costs more trust than the convenience earns back. `openCreateSheet` gained a
+  `prefill` argument for this.
+- **`src/lib/market-intent.ts` (new) — deterministic, not a model call.** Three
+  reasons, and the third decides it: latency (filtering a list you are already
+  looking at should be instant), cost (every query, for free users), and
+  *explainability*. The panel promises to show what it used; a regex that found
+  "Hyderabad" can say so with certainty, a model that inferred it can only
+  claim it. When the promise is "no black box", deterministic is not the cheap
+  option — it is the correct one.
+- Handles the money people actually type: `2 lakh`, `2L`, `₹2,00,000`, `5k`,
+  `2 crore`. A quantity is never mistaken for a budget — without a ceiling word
+  ("under", "max", "budget") there is no budget, however many numbers appear.
+- **`scripts/market-intent-check.mjs` (new), 22 checks.** Written because a
+  quiet mistake here is invisible: a budget read as ₹4 instead of ₹4,00,000
+  does not throw and does not look broken — every listing passes, so the
+  feature appears to work while doing nothing. That exact bug existed:
+  `budgetCeilingOf("₹4-6L")` returned `4`, because the scale suffix in a range
+  applies to both numbers and a naive scan read the leading "4" as bare rupees.
+- Listings with no stated budget are **not** excluded by a budget filter.
+  Absence of a price is not evidence of being too expensive, and dropping them
+  would hide exactly the suppliers worth asking.
+- Signed out, the requirement CTA reads **"Sign in to post this"** rather than
+  opening a sheet that immediately lands on "you need a business workspace" —
+  from the panel that reads as the button being broken.
+- The launcher is an outline pill, deliberately **not** a second filled colour.
+  The marketplace accent is orange and already means "do the main thing on this
+  page"; a filled AI button beside it would put two primary-looking actions
+  side by side and make the page argue with itself.
+
+### Changed — plainer recommendation language (A4)
+- "Tuned from your live data" → **"Picked for your business"**. The old line
+  described our pipeline rather than the reader's benefit.
+- "88% match" → **Strong match / Good match / Worth a look**. A percentage
+  nobody can check implies a rigour the score does not have.
+
 ### Key files
 - `src/lib/marketplace-rfq.ts` (new), `src/lib/rfq.ts`, `src/lib/mock.ts`
 - `src/app/(app)/rfq/[id]/page.tsx` (new), `src/components/market/rfq-detail.tsx` (new)

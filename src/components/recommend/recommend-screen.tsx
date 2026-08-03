@@ -305,7 +305,10 @@ export function RecommendView() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Sparkles className="size-4 text-ai" />
-            <p className="text-[13px] font-bold">Tuned from your live data</p>
+            {/* "Tuned from your live data" is our vocabulary, not the
+                reader's — it describes our pipeline rather than their
+                benefit. This says who these are and why they appeared. */}
+            <p className="text-[13px] font-bold">Picked for your business</p>
           </div>
           <Link href="/profile" className={btn("soft", "sm")}>
             Improve profile
@@ -393,7 +396,12 @@ function RecCard({
           <div className="flex flex-wrap items-center gap-2">
             <Chip className={cn("font-semibold", meta.cls)}>{meta.label}</Chip>
             {rec.score != null && (
-              <Chip className="bg-success/10 font-bold text-success">{rec.score}% match</Chip>
+              /* An "88% match" is a number nobody can check and nobody asked
+                 for — precision implying a rigour the score does not have.
+                 Three plain bands say the same useful thing honestly. */
+              <Chip className="bg-success/10 font-bold text-success">
+                {rec.score >= 80 ? "Strong match" : rec.score >= 55 ? "Good match" : "Worth a look"}
+              </Chip>
             )}
           </div>
           <p className="mt-1.5 text-[14px] font-bold leading-snug">{rec.title}</p>

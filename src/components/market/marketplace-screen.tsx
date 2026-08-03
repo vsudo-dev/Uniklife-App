@@ -14,6 +14,8 @@ import {
   Truck,
   X,
 } from "lucide-react";
+import { AskAiButton, AskAiPanel } from "@/components/market/ask-ai-panel";
+import { budgetCeilingOf, type MarketIntent } from "@/lib/market-intent";
 import { EmptyState } from "@/components/ui/empty-state";
 import { BusinessCard, ProductCard, RfqCard } from "@/components/market/market-cards";
 import { btn } from "@/components/ui/button";
@@ -110,6 +112,10 @@ export function MarketplaceScreen() {
   }
 
   const [query, setQuery] = useState("");
+  /* The assistant filters the list you are already looking at, so its result
+     lives beside the ordinary query rather than replacing the page. */
+  const [askOpen, setAskOpen] = useState(false);
+  const [intent, setIntent] = useState<MarketIntent | null>(null);
   const [productFilter, setProductFilter] = useState<string>("All");
   const [supplierFilter, setSupplierFilter] = useState<string>("All");
 
@@ -202,13 +208,54 @@ export function MarketplaceScreen() {
     return { list: near, widened: false };
   }
 
+  /**
+   * The assistant's filter, layered on the ordinary one.
+   *
+   * Applied here rather than by rewriting the search box so the reader can see
+   * both at once — what they typed, and what the assistant made of it.
+   */
+  function applyIntent<T>(
+    list: T[],
+    get: (item: T) => { text: string; city?: string | null; budget?: string | null },
+  ) {
+    if (!intent) return list;
+    const words = intent.keywords.toLowerCase().split(/\s+/).filter(Boolean);
+    return list.filter((item) => {
+      const f = get(item);
+      const hay = f.text.toLowerCase();
+      if (words.length && !words.some((w) => hay.includes(w))) return false;
+      if (intent.city && (f.city || "").toLowerCase() !== intent.city.toLowerCase()) {
+        return false;
+      }
+      if (intent.maxBudget) {
+        const low = budgetCeilingOf(f.budget);
+        /* A listing with no stated budget is not excluded — absence of a price
+           is not evidence it is too expensive, and dropping it would hide
+           exactly the suppliers worth asking. */
+        if (low !== null && low > intent.maxBudget) return false;
+      }
+      return true;
+    });
+  }
+
   const productsNear = narrowToCity(shownProducts, (p) => p.city);
   const businessesNear = narrowToCity(shownBusinesses, (b) => b.city);
   const rfqsNear = narrowToCity(shownRfqs, (r) => r.city);
 
-  const shownProductsFinal = productsNear.list;
-  const shownBusinessesFinal = businessesNear.list;
-  const shownRfqsFinal = rfqsNear.list;
+  const shownProductsFinal = applyIntent(productsNear.list, (p) => ({
+    text: `${p.title} ${p.seller} ${p.city}`,
+    city: p.city,
+    budget: p.price,
+  }));
+  const shownBusinessesFinal = applyIntent(businessesNear.list, (b) => ({
+    text: `${b.name} ${b.category} ${b.city} ${b.blurb}`,
+    city: b.city,
+  }));
+  const shownRfqsFinal = applyIntent(rfqsNear.list, (r) => ({
+    text: `${r.title} ${r.category} ${r.city}`,
+    city: r.city,
+    budget: r.budget,
+  }));
   const widened =
     tab === "products"
       ? productsNear.widened
@@ -330,6 +377,21 @@ export function MarketplaceScreen() {
               aria-label="Clear search"
             >
               <X className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
+
+        {/* One AI entry point per surface, sitting with the search rather than
+            floating over the content — it filters what is already here. */}
+        <div className="flex flex-wrap items-center gap-2">
+          <AskAiButton onClick={() => setAskOpen(true)} />
+          {intent ? (
+            <button
+              type="button"
+              onClick={() => setIntent(null)}
+              className="inline-flex h-8 items-center gap-1 rounded-full border border-ai/30 bg-ai/[0.06] px-3 text-[12px] font-semibold text-ai transition hover:bg-ai/12"
+            >
+              <X className="size-3" /> Clear AI filter
             </button>
           ) : null}
         </div>
@@ -547,6 +609,14 @@ export function MarketplaceScreen() {
           )}
         </>
       ) : null}
+
+      <AskAiPanel
+        open={askOpen}
+        onClose={() => setAskOpen(false)}
+        surface="marketplace"
+        matchCount={intent ? resultCount : null}
+        onApply={setIntent}
+      />
 
       {tab === "rfqs" ? (
         <div className="space-y-3.5">
