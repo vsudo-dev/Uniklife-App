@@ -262,9 +262,29 @@ export function BusinessCard({ business }: { business: Business }) {
      nesting interactive elements inside an anchor is invalid and unpredictable
      for keyboard and screen-reader users. The name inside stays a real link, so
      there is still a proper focusable route to the profile. */
+  /**
+   * The card opens the profile — unless the click was meant for something
+   * inside it.
+   *
+   * This started as `onClick={() => router.push(href)}` with a
+   * `stopPropagation` on each button. Three links did not get one, and
+   * "Manage" was among them: it navigated to /profile while the card pushed to
+   * the business page in the same tick, so the owner's own action landed
+   * somewhere else entirely.
+   *
+   * Per-child guards are the wrong shape for this. They have to be remembered
+   * every time anyone adds a link to the card, and forgetting is silent —
+   * which is exactly what happened. One check at the source covers every child
+   * that exists now and every one added later.
+   */
+  function openCard(event: React.MouseEvent<HTMLElement>) {
+    if ((event.target as HTMLElement).closest("a,button")) return;
+    router.push(href);
+  }
+
   return (
     <article
-      onClick={() => router.push(href)}
+      onClick={openCard}
       className={cn(
         "card flex h-full cursor-pointer flex-col p-4 transition hover:shadow-lift",
         business.isOwn && "border-brand/25 bg-brand/[0.02] ring-1 ring-brand/20",
@@ -384,7 +404,6 @@ export function BusinessCard({ business }: { business: Business }) {
             {phoneHref ? (
               <a
                 href={phoneHref}
-                onClick={(e) => e.stopPropagation()}
                 className={btn("primary", "sm", "min-h-9 flex-1 whitespace-nowrap")}
               >
                 <Phone className="size-3.5" /> Call
@@ -395,7 +414,6 @@ export function BusinessCard({ business }: { business: Business }) {
                 href={waHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={(e) => e.stopPropagation()}
                 className={btn(
                   "outline",
                   "sm",
@@ -413,10 +431,7 @@ export function BusinessCard({ business }: { business: Business }) {
             </Link>
             <button
               type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setEnquiry(true);
-              }}
+              onClick={() => setEnquiry(true)}
               className={btn("primary", "sm", "min-h-9 flex-1")}
             >
               Enquire

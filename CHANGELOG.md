@@ -190,6 +190,18 @@ itself notes they wear both; tabs handle that without a mode to escape from.
 - Only treated as loading while the lists are genuinely empty, so a slow
   revalidation never blanks out results already on screen.
 
+### Fixed — supplier card "Manage" went to the wrong page
+- Making the card clickable meant its handler ran for clicks on everything
+  inside it. Call, WhatsApp and Enquire got a `stopPropagation`; the three
+  `Link`s did not, and **Manage** was one — it navigated to /profile while the
+  card pushed to the business page in the same tick.
+- Per-child guards are the wrong shape: they must be remembered every time
+  anyone adds a link, and forgetting is silent — which is what happened, in the
+  same commit that introduced them. One check at the source now covers every
+  child present and future: `if (event.target.closest("a,button")) return`.
+- Verified by destination rather than markup, because the markup looked fine —
+  both handlers existed and each was correct alone.
+
 ### Changed — marketplace layout: seven controls down to two
 - **One field for search, voice and AI.** They were three stacked entry points
   implying three different tools; they are three ways of saying the same thing.
