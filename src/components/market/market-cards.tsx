@@ -24,6 +24,7 @@ import { Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { EnquiryModal } from "@/components/actions/enquiry-modal";
 import { QuoteModal } from "@/components/market/quote-modal";
+import { RfqQuotesModal } from "@/components/market/rfq-quotes-modal";
 import { createBusinessEnquiry, createProductEnquiry, isRealId } from "@/lib/rfq";
 import {
   canQuoteRfq,
@@ -431,6 +432,20 @@ export function BusinessCard({ business }: { business: Business }) {
 
 export function RfqCard({ rfq }: { rfq: Rfq }) {
   const [open, setOpen] = useState(false);
+  const [quotesOpen, setQuotesOpen] = useState(false);
+  /**
+   * Whose side of this deal are you on?
+   *
+   * Every viewer was shown "Send quote", including the person who posted the
+   * requirement — so a buyer looking at their own listing was invited to quote
+   * on it. The detail page already made this distinction; the card never did,
+   * and the card is what people actually see.
+   *
+   * The buyer's question is not "can I quote" but "has anyone replied yet", so
+   * that is the action they get.
+   */
+  const authUserId = useStore((s) => s.authUser?.id);
+  const isOwner = !!authUserId && authUserId === rfq.buyer?.id;
   const href = `/rfq/${encodeURIComponent(rfq.id)}`;
   const buyerHref = rfq.buyer
     ? profilePath({ id: rfq.buyer.id, handle: rfq.buyer.handle, name: rfq.buyer.name })
@@ -518,7 +533,9 @@ export function RfqCard({ rfq }: { rfq: Rfq }) {
 
       <p className="mt-2.5 text-[11px] font-medium text-ink-3">
         {rfq.quotes === 0
-          ? "No quotes yet — be first"
+          ? isOwner
+            ? "No quotes yet"
+            : "No quotes yet — be first"
           : `${rfq.quotes} quote${rfq.quotes === 1 ? "" : "s"} received`}
       </p>
 
@@ -532,20 +549,40 @@ export function RfqCard({ rfq }: { rfq: Rfq }) {
         >
           View details
         </Link>
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          disabled={!quotable}
-          className={btn("market", "sm", "min-h-9 flex-1 whitespace-nowrap")}
-        >
-          {quotable ? "Send quote" : "Quotes closed"}
-        </button>
+        {isOwner ? (
+          <button
+            type="button"
+            onClick={() => setQuotesOpen(true)}
+            className={btn("market", "sm", "min-h-9 flex-1 whitespace-nowrap")}
+          >
+            {rfq.quotes > 0
+              ? `View ${rfq.quotes} quote${rfq.quotes === 1 ? "" : "s"}`
+              : "No quotes yet"}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            disabled={!quotable}
+            className={btn("market", "sm", "min-h-9 flex-1 whitespace-nowrap")}
+          >
+            {quotable ? "Send quote" : "Quotes closed"}
+          </button>
+        )}
       </div>
+
+      {isOwner ? (
+        <RfqQuotesModal
+          open={quotesOpen}
+          onClose={() => setQuotesOpen(false)}
+          rfqId={rfq.id}
+        />
+      ) : null}
 
       {/* Real requirements get the full quotation form (item, amount, lead time,
           terms) which lands in the buyer's Messages; seeded demo RFQs keep the
           lightweight local flow. */}
-      {isRealId(rfq.id) ? (
+      {isOwner ? null : isRealId(rfq.id) ? (
         <QuoteModal
           open={open}
           onClose={() => setOpen(false)}

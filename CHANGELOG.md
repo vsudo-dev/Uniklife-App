@@ -141,6 +141,33 @@ itself notes they wear both; tabs handle that without a mode to escape from.
   you run more than one, because posting under the wrong company is an expensive
   mistake to make silently; and *Deliver to* prefills from your profile city.
 
+### Changed — the second review pass (A1–A3)
+- **Requirement cards are role-aware.** Every viewer was shown "Send quote",
+  including the person who posted the requirement — a buyer looking at their own
+  listing was invited to quote on it, and told to "be first" while waiting for
+  replies. The detail page already drew this distinction; the card, which is what
+  people actually see, never did. Owners now get "View N quotes", wired to the
+  `RfqQuotesModal` that already existed for the workspace.
+- **Directory vs Suppliers, named rather than merged.** They list the same
+  businesses with the same card, but they are not equals: the directory is
+  strictly richer — map with live pins, For You, and filters the tab lacks. The
+  tab now says it is the shortcut and links across, instead of leaving people to
+  discover the fuller surface by accident. Deleting a tab somebody may be using
+  is a product decision to take deliberately, not a side effect of a cleanup.
+- **The right rail follows the tab.** "Post a requirement" and "Requirements
+  near you" sat beside you while you browsed products — an action from a
+  different job competing with the one you came for. Products and Suppliers get
+  browsing modules; the post prompt appears only on Requirements.
+- **The marketplace tab lives in the URL** (`?tab=suppliers`, `?tab=rfqs`). Two
+  reasons: you could not link anyone to the Requirements tab, so every share of
+  the page landed on Products — odd for a marketplace whose pitch is "post what
+  you need". And the rail is rendered by the layout, not the screen, so tab state
+  in `useState` was invisible to it — that is *why* the rail could not follow the
+  tab. `replace`, not `push`, so back leaves the marketplace rather than walking
+  through every tab glanced at.
+- Verified live at all three URLs: correct tab active, correct rail modules, the
+  post prompt only on Requirements, and no horizontal overflow.
+
 ### Key files
 - `src/lib/marketplace-rfq.ts` (new), `src/lib/rfq.ts`, `src/lib/mock.ts`
 - `src/app/(app)/rfq/[id]/page.tsx` (new), `src/components/market/rfq-detail.tsx` (new)

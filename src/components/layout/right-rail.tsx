@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   AiBriefModule,
   CommunitiesDiscoverModule,
@@ -58,7 +58,11 @@ const MODULES: Record<RailModuleId, () => React.ReactElement | null> = {
  */
 export function RightRail() {
   const pathname = usePathname() || "/";
-  const plan = railPlanFor(pathname);
+  /* The marketplace rail follows the tab, which lives in the URL so it can be
+     linked to and so the rail — rendered by the layout, not the screen — can
+     see it at all. */
+  const tab = useSearchParams().get("tab");
+  const plan = railPlanFor(pathname, tab);
 
   return (
     <aside

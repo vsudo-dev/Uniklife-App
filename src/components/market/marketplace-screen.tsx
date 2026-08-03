@@ -1,8 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
+  ArrowRight,
   ClipboardList,
+  Map as MapIcon,
   MapPin,
   Package,
   Search,
@@ -63,7 +67,7 @@ const SUPPLIER_FILTERS = [
  */
 const SUBTITLE: Record<Tab, string> = {
   products: "What sellers have ready. Ask any of them for a price.",
-  suppliers: "Businesses you can check before you call — GST, years, reviews.",
+  suppliers: "Sellers who can quote you now. To browse the whole network, use the directory.",
   rfqs: "Post what you need. Verified sellers send you quotes.",
 };
 
@@ -73,7 +77,38 @@ export function MarketplaceScreen() {
   const rfqs = useStore((s) => s.rfqs);
   const live = useStore((s) => s.live);
 
-  const [tab, setTab] = useState<Tab>("products");
+  /**
+   * The tab lives in the URL.
+   *
+   * Two reasons, and the second is the one that forced it. You could not link
+   * anyone to the Requirements tab — every share of this page landed on
+   * Products, which for a marketplace whose whole pitch is "post what you
+   * need" is a strange place to always arrive.
+   *
+   * And the right rail is rendered by the layout, not by this screen, so tab
+   * state held in `useState` was invisible to it. That is why the rail showed
+   * "Post a requirement" while you browsed products: it had no way to know
+   * which tab you were on.
+   *
+   * `replace` rather than `push` so switching tabs does not stack history
+   * entries — back should leave the marketplace, not walk you through every
+   * tab you glanced at.
+   */
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const tab: Tab =
+    tabParam === "suppliers" || tabParam === "rfqs" ? tabParam : "products";
+
+  function setTab(next: Tab) {
+    const params = new URLSearchParams(searchParams.toString());
+    if (next === "products") params.delete("tab");
+    else params.set("tab", next);
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }
+
   const [query, setQuery] = useState("");
   const [productFilter, setProductFilter] = useState<string>("All");
   const [supplierFilter, setSupplierFilter] = useState<string>("All");
@@ -462,7 +497,31 @@ export function MarketplaceScreen() {
       ) : null}
 
       {tab === "suppliers" ? (
-        shownBusinessesFinal.length === 0 ? (
+        <>
+          {/* THE DUPLICATION, NAMED.
+
+              This tab and /directory list the same businesses with the same
+              card, and users reasonably conclude one of them is redundant. It
+              is not quite: the directory is strictly richer — a map with live
+              pins, a For You view, and filters this tab does not carry. This
+              is the shortcut; that is the full thing.
+
+              Rather than let people discover that by accident, the tab says
+              so and links across. If the two should be one page, that is a
+              product decision to take deliberately, not by quietly deleting a
+              tab somebody may be using. */}
+          <Link
+            href="/directory"
+            className="mb-3.5 flex items-center gap-2.5 rounded-xl border border-line bg-card-2/50 px-3.5 py-2.5 transition hover:border-brand/30 hover:bg-card-2"
+          >
+            <MapIcon className="size-4 shrink-0 text-brand" />
+            <span className="min-w-0 flex-1 text-[12.5px] leading-snug text-ink-2">
+              <span className="font-bold text-ink">Browse the full directory</span> — map
+              view, For You matches and more filters.
+            </span>
+            <ArrowRight className="size-3.5 shrink-0 text-ink-3" />
+          </Link>
+          {shownBusinessesFinal.length === 0 ? (
           <EmptyState
             icon={Truck}
             title="No suppliers found"
@@ -479,13 +538,14 @@ export function MarketplaceScreen() {
               ) : undefined
             }
           />
-        ) : (
-          <div className="grid auto-rows-fr gap-3.5 sm:grid-cols-2">
-            {shownBusinessesFinal.map((b) => (
-              <BusinessCard key={b.id || b.slug || b.name} business={b} />
-            ))}
-          </div>
-        )
+          ) : (
+            <div className="grid auto-rows-fr gap-3.5 sm:grid-cols-2">
+              {shownBusinessesFinal.map((b) => (
+                <BusinessCard key={b.id || b.slug || b.name} business={b} />
+              ))}
+            </div>
+          )}
+        </>
       ) : null}
 
       {tab === "rfqs" ? (

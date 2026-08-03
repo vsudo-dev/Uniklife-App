@@ -106,8 +106,32 @@ const PLANS: { prefix: string; modules: RailModuleId[] }[] = [
 /** The feed's rail — also the fallback for any page without its own plan. */
 const DEFAULT_PLAN: RailModuleId[] = ["ai-brief", "open-rfqs", "events-upcoming", "people"];
 
-export function railPlanFor(pathname: string): RailModuleId[] {
+/**
+ * The marketplace rail depends on which tab you are on, not just the route.
+ *
+ * One plan for all three tabs meant "Post a requirement" and "Requirements
+ * near you" sat beside you while you browsed products — an action belonging to
+ * a different job, competing for attention with the one you came for. The
+ * rail should answer the question the tab is asking.
+ *
+ * Products and Suppliers are browsing: show who is worth knowing and what is
+ * open, with your own requirements available because they are yours. The
+ * Requirements tab is the only place the post-a-requirement prompt belongs,
+ * where it is the point rather than an interruption.
+ */
+const MARKETPLACE_TAB_PLANS: Record<string, RailModuleId[]> = {
+  products: ["suppliers", "people", "events-upcoming"],
+  suppliers: ["suppliers", "people", "open-rfqs"],
+  rfqs: ["market-post", "rfqs-mine", "open-rfqs", "suppliers"],
+};
+
+export function railPlanFor(pathname: string, tab?: string | null): RailModuleId[] {
   const path = pathname || "/";
+
+  if (path === "/marketplace" || path.startsWith("/marketplace/")) {
+    return MARKETPLACE_TAB_PLANS[tab || "products"] ?? MARKETPLACE_TAB_PLANS.products;
+  }
+
   let best: { prefix: string; modules: RailModuleId[] } | null = null;
   for (const plan of PLANS) {
     if (path === plan.prefix || path.startsWith(`${plan.prefix}/`)) {
