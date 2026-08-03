@@ -30,6 +30,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
@@ -47,6 +48,7 @@ import {
 } from "@/lib/market-intent";
 import { formatIndianBudget } from "@/lib/marketplace-rfq";
 import { slugify } from "@/lib/entities";
+import { openCreateSheet, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import type { Business, Product, Rfq } from "@/lib/mock";
 
@@ -91,6 +93,7 @@ export function SearchSuggest({
   onAskAi: () => void;
 }) {
   const router = useRouter();
+  const signedIn = useStore((s) => !!s.authUser?.id);
   const [active, setActive] = useState(0);
   const boxRef = useRef<HTMLDivElement | null>(null);
 
@@ -284,18 +287,64 @@ export function SearchSuggest({
         <span className="hidden items-center gap-1 text-[11px] text-ink-3 sm:flex">
           <CornerDownLeft className="size-3" /> to open
         </span>
-        <button
-          type="button"
-          onClick={() => {
-            onClose();
-            onAskAi();
-          }}
-          className="ml-auto inline-flex items-center gap-1.5 text-[12px] font-bold text-ai hover:underline"
-        >
-          <Sparkles className="size-3.5" />
-          {rows.length ? "Refine with AI" : "Turn this into a requirement"}
-          <ArrowRight className="size-3" />
-        </button>
+        {/* Two different promises, so two different actions.
+
+            Both used to call the same handler, which opened an empty assistant
+            panel — so "Turn this into a requirement" discarded the sentence the
+            reader had just written and showed them a blank box. A button that
+            loses your work is worse than no button.
+
+            With matches, "Refine with AI" hands the sentence to the assistant.
+            With none, the label promises a requirement, so it fills the
+            requirement form — with what was typed, the budget, the quantity and
+            the city already in place. It still does not post: the human presses
+            the button. */}
+        {rows.length ? (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onAskAi();
+            }}
+            className="ml-auto inline-flex items-center gap-1.5 text-[12px] font-bold text-ai hover:underline"
+          >
+            <Sparkles className="size-3.5" />
+            Refine with AI
+            <ArrowRight className="size-3" />
+          </button>
+        ) : signedIn ? (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              openCreateSheet("requirement", {
+                prefill: {
+                  title: query.trim(),
+                  quantity: intent.quantity,
+                  budget: intent.maxBudget ? formatRupees(intent.maxBudget) : undefined,
+                  city: intent.city,
+                },
+              });
+            }}
+            className="ml-auto inline-flex items-center gap-1.5 text-[12px] font-bold text-market hover:underline"
+          >
+            <ClipboardList className="size-3.5" />
+            Post this as a requirement
+            <ArrowRight className="size-3" />
+          </button>
+        ) : (
+          /* Signed out, the sheet lands on "you need a business workspace",
+             which from here reads as the button being broken. */
+          <Link
+            href="/login?next=%2Fmarketplace%3Ftab%3Drfqs"
+            onClick={onClose}
+            className="ml-auto inline-flex items-center gap-1.5 text-[12px] font-bold text-market hover:underline"
+          >
+            <ClipboardList className="size-3.5" />
+            Sign in to post this
+            <ArrowRight className="size-3" />
+          </Link>
+        )}
       </div>
     </div>
   );

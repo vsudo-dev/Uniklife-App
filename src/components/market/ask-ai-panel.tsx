@@ -99,12 +99,21 @@ export function AskAiPanel({
   surface,
   matchCount,
   onApply,
+  initialQuery,
 }: {
   open: boolean;
   onClose: () => void;
   surface: AskAiSurface;
   /** How many results the applied intent produced — drives the next step. */
   matchCount: number | null;
+  /**
+   * A sentence handed over from the search box.
+   *
+   * Without it, "Refine with AI" opened an empty panel and the reader had to
+   * retype what they had just typed — which reads as the button losing their
+   * work rather than passing it on.
+   */
+  initialQuery?: string;
   /** Hand the parsed intent back so the page can filter itself. */
   onApply: (intent: MarketIntent | null) => void;
 }) {
@@ -234,6 +243,29 @@ export function AskAiPanel({
   useEffect(() => {
     if (open) inputRef.current?.focus();
   }, [open]);
+
+  /**
+   * Run a handed-over question once per opening.
+   *
+   * Keyed on `open` rather than on the query so re-renders cannot re-run it,
+   * and cleared on close so the next opening starts fresh rather than
+   * resurrecting an old search.
+   */
+  const seeded = useRef<string | null>(null);
+  useEffect(() => {
+    if (!open) {
+      seeded.current = null;
+      return;
+    }
+    const q = initialQuery?.trim();
+    if (!q || seeded.current === q) return;
+    seeded.current = q;
+    setText(q);
+    const parsed = parseMarketIntent(q);
+    setApplied(parsed);
+    onApply(parsed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialQuery]);
 
   /* Escape closes, like every other dismissible surface in the app. */
   useEffect(() => {

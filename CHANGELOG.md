@@ -230,6 +230,19 @@ itself notes they wear both; tabs handle that without a mode to escape from.
   crowd the space this change was clearing, against the same principle that took
   seven controls to two. The inline prompt is already full-width.
 
+### Fixed — the suggest footer discarded the query
+- "Turn this into a requirement" opened an **empty** Ask AI panel, throwing away
+  the sentence just typed — a button that loses your work, under a label
+  promising to use it. Both footer cases called the same handler.
+- With matches, **Refine with AI** now opens the panel with the query already in
+  the box and already run.
+- With none, it **fills the requirement form** — sentence as title, plus the
+  budget, quantity and city the parser lifted out. It still does not post.
+  Signed out it offers sign-in, since the sheet would otherwise land on "you
+  need a business workspace".
+- Seeding is keyed on opening, not on the query, so a re-render cannot re-ask,
+  and it clears on close so the next opening starts fresh.
+
 ### Changed — search answers, and the For You bubble is gone
 - **Removed the "For you" floating bubble.** Three AI entry points were already
   one too many; a second floating button beside the first was the crowding the

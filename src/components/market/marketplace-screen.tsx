@@ -724,6 +724,7 @@ export function MarketplaceScreen() {
         open={askOpen}
         onClose={() => setAskOpen(false)}
         surface="marketplace"
+        initialQuery={query}
         matchCount={intent ? resultCount : null}
         onApply={setIntent}
       />
