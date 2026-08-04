@@ -7,6 +7,34 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-08-03 — The changelog rule now enforces itself
+
+### Added
+- **A `pre-commit` hook that refuses any code commit without a CHANGELOG.md
+  change.** The rule has been in `CLAUDE.md` since the project started and was
+  still missed twice in a single session — the Ask AI dialog rewrite and the
+  `.ub-solid` button treatment both shipped without a line, and were only
+  caught on a later read-through. A rule that lives only in a document depends
+  on whoever is committing having read it recently, which is not a mechanism.
+
+  Any commit touching `src/`, `mobile/`, `scripts/`, `supabase/`, `workers/` or
+  `public/` must stage `CHANGELOG.md` alongside it. Docs-only and config-only
+  commits pass untouched. Genuine exceptions — a revert, a merge, a typo in a
+  comment — use `git commit --no-verify`.
+
+  Installed automatically: `npm install` runs a `prepare` script that points
+  `core.hooksPath` at `.githooks`, so it arrives with a fresh clone rather than
+  needing a setup step somebody has to remember. Which was the whole problem.
+
+  Verified all three paths: code without the changelog is blocked, code with it
+  passes, docs-only passes.
+
+### Key files
+- `.githooks/pre-commit`
+- `package.json` (`prepare` script)
+
+---
+
 ## 2026-08-03 — One colour per job, and two shadows
 
 A UI review found the marketplace running five accents at the same visual

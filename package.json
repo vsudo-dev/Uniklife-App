@@ -4,6 +4,7 @@
   "private": true,
   "description": "Unikbiz V3 — India's Business Operating System",
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks",
     "dev": "cross-env NEXT_DIST_DIR=.next-dev next dev --turbopack",
     "dev:webpack": "cross-env NEXT_DIST_DIR=.next-dev next dev",
     "dev:clean": "node -e \"require('fs').rmSync('.next-dev',{recursive:true,force:true})\" && cross-env NEXT_DIST_DIR=.next-dev next dev --turbopack",

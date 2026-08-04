@@ -1,0 +1,52 @@
+#!/bin/sh
+#
+# The changelog is not optional.
+#
+# CLAUDE.md has said so since the project started, and it was still missed
+# twice in one session — a UI rewrite and a button treatment both shipped
+# without a line. A rule that lives only in a document depends on whoever is
+# committing having read it recently, which is not a mechanism.
+#
+# So: any commit that touches code has to carry a CHANGELOG.md change with it.
+# Not a separate follow-up commit, not "I'll write it up at the end" — the two
+# get made together or neither does.
+#
+# Genuine exceptions exist (a revert, a merge, fixing a typo in a comment).
+# For those:  git commit --no-verify
+#
+# Installed by `npm install` (the `prepare` script points core.hooksPath here),
+# or by hand:  git config core.hooksPath .githooks
+
+CODE_PATHS='^(src|mobile|scripts|supabase|workers|public)/'
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+
+# Nothing staged under a code path — docs, config, the changelog alone. Fine.
+code=$(printf '%s\n' "$staged" | grep -E "$CODE_PATHS")
+[ -z "$code" ] && exit 0
+
+# Code changed. Did the record change with it?
+printf '%s\n' "$staged" | grep -qx 'CHANGELOG.md' && exit 0
+
+count=$(printf '%s\n' "$code" | wc -l | tr -d ' ')
+
+cat >&2 <<EOF
+
+  ✗ CHANGELOG.md is not staged.
+
+  These changed:
+$(printf '%s\n' "$code" | sed 's/^/    /' | head -12)
+EOF
+
+[ "$count" -gt 12 ] && echo "    … and $((count - 12)) more" >&2
+
+cat >&2 <<'EOF'
+
+  Every implementation, change or fix goes into CHANGELOG.md before the work
+  is reported as done — newest first, under today's section. See CLAUDE.md.
+
+  Write the entry, stage it, and commit again.
+  Genuine exception (revert, merge, comment typo):  git commit --no-verify
+
+EOF
+exit 1
