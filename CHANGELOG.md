@@ -84,6 +84,19 @@ is that each one now does one thing, and the rule is written down at the top of
   live: every clamped box now ends on a whole number of lines.
 
 ### Added
+- **Ask AI opens as a centred dialog on desktop, and shows its working.** It
+  was a drawer pinned to the right edge, which on a laptop reads as a settings
+  panel — something docked and secondary — when the thing it does is the
+  opposite: you asked a question and it is answering. It is a centred dialog
+  from `sm` up, and stays a bottom sheet on a phone, where a centred box is a
+  drawer with worse ergonomics. Three named steps run while it works —
+  "Reading your words" → "Applying filters" → "Matching listings" — with a
+  determinate bar and the filters appearing one at a time as each lands. The
+  parse is instant (a regex, not a round trip), so the pacing is a deliberate
+  choice for legibility: four constraints appearing at once is a wall people
+  skip. About a second in total; longer and it stops being an explanation and
+  becomes a wait. The intent is handed to the page only at the END, so the list
+  behind does not rearrange itself mid-sentence.
 - **Ask AI shows the matches, not a count of them.** It ended on "2 matches on
   the page behind this" and stopped — a receipt, not an answer. It now lists
   the matched rows with their price or budget, each a link straight to the
@@ -118,6 +131,16 @@ is that each one now does one thing, and the rule is written down at the top of
   where it is the answer to the filters beside it.
 - **Empty requirement lists name the filter that emptied them** and offer to
   clear it, instead of suggesting a different search term.
+- **Solid buttons got the depth the sidebar's Create button already had.** The
+  marketplace buttons read as flat and slightly blurry beside it — flat fill,
+  no edge, and a hover that *darkened* them to 92% opacity, so they appeared to
+  recede exactly when they were being pointed at, while every premium control
+  in the product brightens. A new `.ub-solid` gives every solid button one
+  treatment: a top-light gradient overlay, a hairline ring and a soft drop
+  tinted by `--btn-tint`, `brightness(1.06)` on hover and a settle on press.
+  One rule serves every accent because the tint is a variable rather than a
+  gradient written out per colour. The marketplace tab pill and city pill were
+  put on the same treatment so the row stopped mixing two button qualities.
 
 ### Key files
 - `src/components/market/ask-ai-panel.tsx`
@@ -125,6 +148,7 @@ is that each one now does one thing, and the rule is written down at the top of
 - `src/components/market/market-cards.tsx`
 - `src/components/directory/directory-screen.tsx`
 - `src/components/people/person-card.tsx`
+- `src/components/ui/button.tsx`, `src/app/globals.css` (`.ub-solid`)
 - `src/lib/market-intent.ts`, `scripts/market-intent-check.mjs`
 
 ---
