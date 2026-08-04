@@ -35,12 +35,28 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   months later asking where it went and why. The filter is gone; every staged
   path counts.
 
-  Now verified against nine paths in a throwaway repo rather than by resetting
-  this one: code deleted / modified / added / renamed, each with and without the
-  changelog, plus docs-only and changelog-alone. All nine behave.
+- **And it was blind to code renamed out of the tree.** With git's default
+  rename detection, `--name-only` prints only the *destination* of a rename —
+  so `git mv src/lib/thing.ts docs/thing.ts` reported just `docs/thing.ts`,
+  matched no watched path, and moved code out of `src/` unrecorded. Reading the
+  staged list with `--no-renames` reports a rename as a delete plus an add, so
+  the source is visible again.
+
+- **`scripts/changelog-hook-check.sh`** — the hook now has its own tests, run
+  with `sh scripts/changelog-hook-check.sh`. Both holes above were invisible
+  from outside: the hook did not error, it *approved*. A gate that silently
+  stops gating looks exactly like a gate that works, which is why this one
+  needed something exercising it rather than a reading of the script.
+
+  Thirteen cases in a throwaway repo under the temp dir — code deleted,
+  modified, added, renamed within `src/`, moved out of `src/` and moved into
+  it, each with and without the changelog, plus docs-only, changelog-alone and
+  a docs rename that must never be blocked. Confirmed to fail when either fix
+  is reverted.
 
 ### Key files
 - `.githooks/pre-commit`
+- `scripts/changelog-hook-check.sh`
 - `package.json` (`prepare` script)
 
 ---

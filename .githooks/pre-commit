@@ -19,12 +19,22 @@
 
 CODE_PATHS='^(src|mobile|scripts|supabase|workers|public)/'
 
-# No --diff-filter, deliberately. The first version used ACMR, which excludes
-# D — so a commit that only DELETED code sailed straight through unrecorded.
-# Removing a component or an endpoint is exactly what the changelog's
-# "### Removed" heading is for, and exactly what a reader comes looking for
-# later ("where did that go, and why?"). Every staged path counts.
-staged=$(git diff --cached --name-only)
+# Two flags, both load-bearing, both added after the naive version let a real
+# case through:
+#
+#   no --diff-filter  The first version used ACMR, which excludes D — so a
+#                     commit that only DELETED code matched nothing and went
+#                     through unrecorded. Removing a component or an endpoint
+#                     is exactly what the changelog's "### Removed" heading is
+#                     for, and exactly what a reader comes looking for later.
+#
+#   --no-renames      With rename detection on (git's default since 2.9),
+#                     --name-only prints ONLY the destination of a rename. So
+#                     `git mv src/lib/thing.ts docs/thing.ts` reported just
+#                     `docs/thing.ts`, matched no code path, and quietly moved
+#                     code out of the tree unrecorded. --no-renames reports it
+#                     as a delete plus an add, so the source is visible.
+staged=$(git diff --cached --name-only --no-renames)
 
 # Nothing staged under a code path — docs, config, the changelog alone. Fine.
 code=$(printf '%s\n' "$staged" | grep -E "$CODE_PATHS")
