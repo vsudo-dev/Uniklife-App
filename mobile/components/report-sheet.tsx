@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
   Pressable,
   ScrollView,
@@ -72,8 +73,11 @@ export function ReportSheet({
   }
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={resetAndClose}>
-      <View style={styles.backdrop}>
+    <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={resetAndClose}>
+      <KeyboardAvoidingView
+        style={styles.backdrop}
+        behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
+      >
         <Pressable style={StyleSheet.absoluteFill} onPress={resetAndClose} />
         <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
           <View style={styles.handle} />
@@ -137,7 +141,7 @@ export function ReportSheet({
             )}
           </Touchable>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

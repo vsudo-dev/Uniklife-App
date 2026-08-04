@@ -149,7 +149,7 @@ export default function ThreadScreen() {
               {thread.authorName} · {communityRelTime(thread.createdAt)}
             </Text>
             {thread.mine ? (
-              <Touchable onPress={() => void removeThread()} style={s.deleteBtn} hitSlop={8}>
+              <Touchable onPress={removeThread} style={s.deleteBtn} hitSlop={8}>
                 <Ionicons name="trash-outline" size={14} color={colors.danger} />
                 <Text style={s.deleteBtnText}>Delete</Text>
               </Touchable>

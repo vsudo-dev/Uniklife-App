@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProductDetail } from "@/components/market/product-detail";
 import { JsonLd } from "@/components/seo/json-ld";
+import { SurfaceGate } from "@/components/ui/surface-gate";
 import { getProductBySlug, getRelatedProducts } from "@/lib/data";
 import { absoluteFromSeo, fetchSeoSettings, productJsonLd } from "@/lib/seo";
 import { pageMetadataFromSeo } from "@/lib/seo-metadata";
@@ -50,9 +51,9 @@ export default async function ProductEntityPage({ params }: Props) {
   });
 
   return (
-    <>
+    <SurfaceGate surface="products" title="This product">
       <JsonLd data={json} />
       <ProductDetail product={product} related={related} />
-    </>
+    </SurfaceGate>
   );
 }

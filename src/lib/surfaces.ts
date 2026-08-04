@@ -1,0 +1,84 @@
+"use client";
+
+/**
+ * Surface gates — whether a whole section of the product exists right now.
+ *
+ * Entitlements answer "does this member's plan include it". Surfaces answer a
+ * blunter question: is the Products tab, the Requirements tab, the Learning
+ * section, or product posting switched on for the platform at all. Staff flip
+ * them on Plans & feature flags → Feature flags, and the next resolve picks it
+ * up with no deploy.
+ *
+ * Two rules make this safe to put in front of navigation:
+ *
+ *  · A section is visible unless the server has positively said otherwise.
+ *    `resolve_user_access` fails closed — an offline phone or an older database
+ *    resolves to an empty entitlement map — and if that emptiness meant "hide",
+ *    a dropped request would take the marketplace off the app. A key that is
+ *    absent therefore reads as on; only `enabled: false` hides anything.
+ *
+ *  · Product posting is the opposite: absent reads as off. It ships disabled,
+ *    so failing open would put a half-finished feature in front of members on
+ *    exactly the requests we know least about.
+ *
+ * Both halves also matter for the first paint, before the resolve returns:
+ * sections must not flash out, and posting must not flash in.
+ */
+
+import { useMemo } from "react";
+import { FEATURE, useEntitlements, type UserAccess } from "@/lib/entitlements";
+
+export type Surfaces = {
+  /** Marketplace products — the tab, product pages, every product rail. */
+  products: boolean;
+  /** Requirements (RFQ) — the tab, requirement pages, the composer. */
+  requirements: boolean;
+  /** Learning (LMS) — courses, lessons and the Learn nav group. */
+  learning: boolean;
+  /** Product posting — the Create tile, workspace actions, home prompts. */
+  productCreate: boolean;
+  /** False until the first resolve lands; the flags above are usable either way. */
+  ready: boolean;
+};
+
+/** Visible unless the server said no. See the "absent reads as on" rule above. */
+function sectionOn(access: UserAccess | null, key: string): boolean {
+  const v = access?.entitlements[key];
+  return v === undefined ? true : !!v.enabled;
+}
+
+/** Off unless the server said yes. */
+function actionOn(access: UserAccess | null, key: string): boolean {
+  return !!access?.entitlements[key]?.enabled;
+}
+
+export function surfacesOf(access: UserAccess | null, ready = true): Surfaces {
+  const products = sectionOn(access, FEATURE.surfaceProducts);
+  return {
+    products,
+    requirements: sectionOn(access, FEATURE.surfaceRequirements),
+    learning: sectionOn(access, FEATURE.surfaceLearning),
+    /**
+     * Posting is a child of the section it fills.
+     *
+     * The two flags are independent in the database, which allows a state that
+     * makes no sense: Products hidden but posting on. A member would fill in a
+     * listing that lands nowhere anyone can reach — no tab, no product page, no
+     * search hit — and neither they nor the staff who switched the section off
+     * would see it again. Inventory that exists and cannot be viewed is worse
+     * than no inventory.
+     *
+     * So the parent gates the child here, and `product_posting_enabled()` makes
+     * the same check on the server. Turning Products back on restores whatever
+     * `product.create` was set to; nothing about the stored flag changes.
+     */
+    productCreate: products && actionOn(access, FEATURE.productCreate),
+    ready,
+  };
+}
+
+/** The hook every nav, tab row and create menu asks before it renders a section. */
+export function useSurfaces(): Surfaces {
+  const { access, loading } = useEntitlements();
+  return useMemo(() => surfacesOf(access, !loading), [access, loading]);
+}

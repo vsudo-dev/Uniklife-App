@@ -243,7 +243,7 @@ export function PersonalizeSheet({
   const s = STEPS[step];
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={pauseAndClose}>
+    <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={pauseAndClose}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={pauseAndClose} />
         <Animated.View entering={FadeIn.duration(220)} style={styles.sheet}>

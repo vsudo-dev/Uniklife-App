@@ -1803,6 +1803,23 @@ const CREATE_FEATURE: Partial<Record<CreateType, string[]>> = {
   community: ["communities.create"],
 };
 
+/**
+ * Which surface switch each create type needs, when it needs one.
+ *
+ * Kept apart from CREATE_FEATURE because the two are enforced differently. A
+ * plan feature is a quota, and the platform's `warn` mode deliberately lets a
+ * quota denial through rather than losing someone's work. A surface is not a
+ * quota — it says the section is not available — so it is checked on its own
+ * and refuses in every mode.
+ */
+const CREATE_SURFACE: Partial<Record<CreateType, { keys: string[]; noun: string }>> = {
+  requirement: { keys: ["surface.requirements"], noun: "Requirements" },
+  /* Both, because posting is a child of the section it fills — a listing made
+     while Products is hidden would land where nobody can reach it. Same rule in
+     `surfacesOf()` and in `product_posting_enabled()` on the server. */
+  product: { keys: ["surface.products", "product.create"], noun: "Product posting" },
+};
+
 /** Attaching media is gated separately — video and documents cost real money. */
 export const MEDIA_FEATURE: Record<"image" | "video" | "doc", string> = {
   image: "post.media.image",
@@ -1820,8 +1837,26 @@ export const MEDIA_FEATURE: Record<"image" | "video" | "doc", string> = {
  * flow; in warn mode the platform has explicitly decided not to block.
  */
 async function preflightCreate(type: CreateType): Promise<boolean> {
+  if (!supabase) return true;
+
+  // Surface first, and without the mode escape hatch. Reaching this point with
+  // the switch off means a stale tab or an old build — the menu hides the tile.
+  const surface = CREATE_SURFACE[type];
+  if (surface) {
+    try {
+      const { checkFeature } = await import("@/lib/entitlements");
+      const results = await Promise.all(surface.keys.map((k) => checkFeature(k, 0)));
+      if (results.some((r) => !r.allowed && r.reason === "not_in_plan")) {
+        toast(`${surface.noun} isn't available right now`, "danger");
+        return false;
+      }
+    } catch {
+      /* A failed check must never block a legitimate write; the trigger guards. */
+    }
+  }
+
   const features = CREATE_FEATURE[type];
-  if (!features?.length || !supabase) return true;
+  if (!features?.length) return true;
   try {
     const { checkFeature, featureLabel } = await import("@/lib/entitlements");
     // Boolean kind flags are checked with amount 0 so the question is "may I?"

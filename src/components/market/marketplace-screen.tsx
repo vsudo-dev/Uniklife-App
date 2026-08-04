@@ -39,10 +39,11 @@ import { SkeletonGrid } from "@/components/ui/skeleton";
 import { BusinessCard, ProductCard, RfqCard } from "@/components/market/market-cards";
 import { btn } from "@/components/ui/button";
 import { openComposer, openCreateSheet, useStore } from "@/lib/store";
+import { useSurfaces } from "@/lib/surfaces";
 import { cn } from "@/lib/utils";
 
 type Tab = "products" | "suppliers" | "rfqs";
-type ProductView = "grid" | "list";
+type ResultView = "grid" | "list";
 
 /**
  * "Requirements", not "RFQs".
@@ -58,9 +59,9 @@ type ProductView = "grid" | "list";
  * two are not the same size of decision.
  */
 const TABS = [
-  { id: "products" as const, label: "Products", icon: Package },
+  { id: "products" as const, label: "Products", icon: Package, gate: "products" as const },
   { id: "suppliers" as const, label: "Suppliers", icon: Truck },
-  { id: "rfqs" as const, label: "Requirements", icon: ClipboardList },
+  { id: "rfqs" as const, label: "Requirements", icon: ClipboardList, gate: "requirements" as const },
 ];
 
 /**
@@ -152,8 +153,16 @@ export function MarketplaceScreen() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
-  const tab: Tab =
-    tabParam === "suppliers" || tabParam === "rfqs" ? tabParam : "products";
+
+  /**
+   * A tab an admin has switched off is not a tab, and a URL pointing at one has
+   * to land somewhere real rather than on an empty list. Suppliers has no
+   * switch, so there is always at least one tab left to fall back to.
+   */
+  const surfaces = useSurfaces();
+  const tabs = useMemo(() => TABS.filter((t) => !t.gate || surfaces[t.gate]), [surfaces]);
+  const asked: Tab = tabParam === "suppliers" || tabParam === "rfqs" ? tabParam : "products";
+  const tab: Tab = tabs.some((t) => t.id === asked) ? asked : (tabs[0]?.id ?? "suppliers");
 
   function setTab(next: Tab) {
     const params = new URLSearchParams(searchParams.toString());
@@ -182,6 +191,9 @@ export function MarketplaceScreen() {
 
   useEffect(() => {
     if (postConsumed.current || !postParam) return;
+    /* An old link into a switched-off composer: swallow the param rather than
+       opening a sheet whose submit would be refused. */
+    if (!surfaces.requirements) return;
     /* Wait for the session rather than dropping it — on a cold load after
        sign-in the store fills in a moment later, and acting too early would
        send them to the profile gate holding nothing. */
@@ -202,7 +214,7 @@ export function MarketplaceScreen() {
     params.delete("post");
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  }, [postParam, signedIn, searchParams, pathname, router]);
+  }, [postParam, signedIn, searchParams, pathname, router, surfaces.requirements]);
 
   const [query, setQuery] = useState("");
   /* The assistant filters the list you are already looking at, so its result
@@ -216,7 +228,8 @@ export function MarketplaceScreen() {
   const [supplierFilter, setSupplierFilter] = useState<string>("All");
   const [rfqFilter, setRfqFilter] = useState<string>("All");
   /** Grid is default for browsing; list for side-by-side price / MOQ compare. */
-  const [productView, setProductView] = useState<ProductView>("grid");
+  const [productView, setProductView] = useState<ResultView>("grid");
+  const [rfqView, setRfqView] = useState<ResultView>("grid");
 
   /**
    * Your district first.
@@ -472,15 +485,16 @@ export function MarketplaceScreen() {
           navigation and action compete for the one thing the eye should land
           on; an underline is unmistakably "where am I" and costs a third of
           the height. */}
-      <header className="ub-market-hero relative overflow-hidden rounded-2xl border border-line bg-card shadow-soft">
+      <div className="ub-market-command rounded-2xl border border-line bg-card shadow-soft">
+      <header className="ub-market-hero relative overflow-hidden">
         <div className="ub-market-hero-glow pointer-events-none absolute inset-0" aria-hidden />
-        <div className="relative px-3.5 pt-3 sm:px-4">
+        <div className="relative px-4 pt-4 sm:px-5 sm:pt-4.5">
           <div className="flex items-center gap-2.5">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-market/15 text-market ring-1 ring-market/20">
               <Store className="size-[1.05rem]" strokeWidth={2.1} />
             </span>
             <div className="min-w-0 flex-1">
-              <h1 className="text-[1.05rem] leading-tight font-extrabold tracking-tight text-ink sm:text-[1.15rem]">
+              <h1 className="text-[1.15rem] leading-tight font-extrabold tracking-tight text-ink sm:text-[1.25rem]">
                 Marketplace
               </h1>
               <p className="mt-0.5 truncate text-[12px] leading-snug text-ink-3">
@@ -489,25 +503,36 @@ export function MarketplaceScreen() {
             </div>
 
             {/* Primary action follows the active tab — one decision, not three
-                competing CTAs. */}
-            <button
-              type="button"
-              onClick={() =>
-                tab === "rfqs" ? openComposer("requirement") : openCreateSheet("product")
-              }
-              className={cn(btn("market", "sm"), "hidden shrink-0 sm:inline-flex")}
-            >
-              <Plus className="size-3.5" />
-              {tab === "rfqs" ? "Post requirement" : "List a product"}
-            </button>
+                competing CTAs. It disappears entirely rather than offering an
+                action the platform has switched off; on Suppliers and Products
+                that action is listing a product, which ships disabled. */}
+            {tab === "rfqs" ? (
+              <button
+                type="button"
+                onClick={() => openComposer("requirement")}
+                className={cn(btn("market", "sm"), "hidden shrink-0 sm:inline-flex")}
+              >
+                <Plus className="size-3.5" />
+                Post requirement
+              </button>
+            ) : surfaces.productCreate ? (
+              <button
+                type="button"
+                onClick={() => openCreateSheet("product")}
+                className={cn(btn("market", "sm"), "hidden shrink-0 sm:inline-flex")}
+              >
+                <Plus className="size-3.5" />
+                List a product
+              </button>
+            ) : null}
           </div>
 
           <div
             role="tablist"
             aria-label="Marketplace views"
-            className="mt-2.5 flex gap-0.5 overflow-x-auto border-t border-line"
+            className="mt-3 flex gap-1 overflow-x-auto border-t border-line"
           >
-            {TABS.map((t) => {
+            {tabs.map((t) => {
               const Icon = t.icon;
               const active = tab === t.id;
               const count =
@@ -524,7 +549,7 @@ export function MarketplaceScreen() {
                   aria-selected={active}
                   onClick={() => setTab(t.id)}
                   className={cn(
-                    "relative inline-flex min-h-10 shrink-0 items-center gap-1.5 px-2.5 text-[12.5px] font-bold tracking-tight transition sm:px-3 sm:text-[13px]",
+                    "relative inline-flex min-h-10 shrink-0 items-center gap-1.5 px-2.5 text-[12px] font-semibold tracking-tight transition sm:px-3 sm:text-[13px]",
                     active ? "text-market" : "text-ink-3 hover:text-ink",
                   )}
                 >
@@ -559,7 +584,7 @@ export function MarketplaceScreen() {
       {/* Solid surface — no backdrop-blur. Sticky glass + blur promotes a
           compositing layer that softens type and images under/through the
           toolbar on Chrome and mobile WebKit. Opaque card keeps it sharp. */}
-      <section className="ub-market-toolbar sticky top-[3.25rem] z-20 space-y-2.5 rounded-2xl border border-line bg-card p-3 shadow-soft sm:static sm:p-3.5">
+      <section className="ub-market-toolbar sticky top-[var(--topbar-h,3.5rem)] z-20 space-y-2.5 border-t border-line px-4 py-3.5 sm:static sm:px-5 sm:py-4">
         <div className="relative">
           <Search
             className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-3"
@@ -818,10 +843,10 @@ export function MarketplaceScreen() {
           </p>
 
           <div className="flex min-w-0 items-center gap-2">
-            {tab === "products" && !loading && shownProductsFinal.length > 0 ? (
+            {(tab === "products" || tab === "rfqs") && !loading && resultCount > 0 ? (
               <div
                 role="group"
-                aria-label="Product layout"
+                aria-label={tab === "rfqs" ? "Requirement layout" : "Product layout"}
                 className="inline-flex h-8 items-center rounded-full border border-line bg-bg p-0.5"
               >
                 {(
@@ -831,14 +856,15 @@ export function MarketplaceScreen() {
                   ] as const
                 ).map((v) => {
                   const Icon = v.icon;
-                  const on = productView === v.id;
+                  const activeView = tab === "rfqs" ? rfqView : productView;
+                  const on = activeView === v.id;
                   return (
                     <button
                       key={v.id}
                       type="button"
                       aria-label={v.label}
                       aria-pressed={on}
-                      onClick={() => setProductView(v.id)}
+                      onClick={() => (tab === "rfqs" ? setRfqView(v.id) : setProductView(v.id))}
                       className={cn(
                         "flex size-7 items-center justify-center rounded-full transition",
                         on ? "bg-card text-ink shadow-soft" : "text-ink-3 hover:text-ink",
@@ -854,6 +880,7 @@ export function MarketplaceScreen() {
         </div>
 
       </section>
+      </div>
 
       {/* ── Tab content ────────────────────────────────────────── */}
       {tab === "products" ? (
@@ -874,7 +901,7 @@ export function MarketplaceScreen() {
                   <button type="button" className={btn("outline", "sm")} onClick={clearFilters}>
                     Clear filters
                   </button>
-                ) : (
+                ) : surfaces.productCreate ? (
                   <button
                     type="button"
                     className={btn("market", "sm")}
@@ -882,6 +909,10 @@ export function MarketplaceScreen() {
                   >
                     Post a product
                   </button>
+                ) : (
+                  /* An empty shelf with no way to stock it — the empty state
+                     stops asking for something the platform will refuse. */
+                  null
                 )
               }
             />
@@ -906,13 +937,13 @@ export function MarketplaceScreen() {
           {/* Directory is the full thing; this tab is the trade shortcut. */}
           <Link
             href="/directory"
-            className="group flex items-center gap-3 rounded-2xl border border-line bg-card px-3.5 py-3 shadow-soft transition hover:border-brand/30 hover:shadow-lift"
+            className="group flex items-center gap-3 rounded-xl border border-line bg-card px-3.5 py-3 transition hover:border-brand/30 hover:bg-card-2"
           >
             <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand ring-1 ring-brand/15 transition group-hover:bg-brand/15">
               <MapIcon className="size-4" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[13px] font-extrabold tracking-tight text-ink">
+              <span className="block text-[13px] font-bold tracking-tight text-ink">
                 Browse the full directory
               </span>
               <span className="mt-0.5 block text-[12px] leading-snug text-ink-2">
@@ -1002,11 +1033,16 @@ export function MarketplaceScreen() {
               }
             />
           ) : (
-            <div className="grid auto-rows-fr gap-3 sm:grid-cols-2 sm:gap-3.5 2xl:grid-cols-3">
+            <div
+              className={cn(
+                "ub-market-rfq-grid grid gap-3 sm:gap-3.5",
+                rfqView === "grid" ? "auto-rows-fr" : "ub-market-rfq-list grid-cols-1",
+              )}
+            >
               {/* Two up, three only when there is room. RFQ cards carry too much
                   structured data to survive four columns without truncating. */}
               {shownRfqsFinal.map((r) => (
-                <RfqCard key={r.id} rfq={r} />
+                <RfqCard key={r.id} rfq={r} variant={rfqView} />
               ))}
             </div>
           )}

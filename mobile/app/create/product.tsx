@@ -23,6 +23,7 @@ import { createCatalogueProduct } from "@/lib/rfq";
 import { supabase } from "@/lib/supabase";
 import { toastError, toastSuccess } from "@/lib/feedback";
 import { useSession } from "@/providers/session-provider";
+import { useSurfaces } from "@/lib/surfaces";
 
 export default function ProductScreen() {
   const { session } = useSession();
@@ -54,6 +55,19 @@ export default function ProductScreen() {
   useEffect(() => {
     if (!businessId && businesses[0]) setBusinessId(businesses[0].id);
   }, [businesses, businessId]);
+
+  /**
+   * Every way into this screen is hidden while product posting is off, so
+   * arriving here means a deep link, a notification or a screen left open
+   * across the switch. Turn them around before they fill the form in.
+   */
+  const surfaces = useSurfaces();
+  useEffect(() => {
+    if (!surfaces.ready || surfaces.productCreate) return;
+    toastError("Not available", "Product posting is switched off right now.");
+    if (router.canGoBack()) router.back();
+    else router.replace("/marketplace" as never);
+  }, [surfaces.ready, surfaces.productCreate]);
 
   const canSubmit = title.trim().length > 0 && !!businessId;
 

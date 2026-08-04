@@ -48,6 +48,7 @@ import {
 } from "@/lib/marketplace";
 import { ensureDmConversation } from "@/lib/chat";
 import { useSession } from "@/providers/session-provider";
+import { useSurfaces } from "@/lib/surfaces";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastError, toastInfo } from "@/lib/feedback";
@@ -60,6 +61,14 @@ export default function ProductDetailScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const insets = useSafeAreaInsets();
   const { session } = useSession();
+
+  /* A product link outlives the switch — shares, notifications and the back stack all still point here. */
+  const surfaces = useSurfaces();
+  useEffect(() => {
+    if (!surfaces.ready || surfaces.products) return;
+    if (router.canGoBack()) router.back();
+    else router.replace("/marketplace" as never);
+  }, [surfaces.ready, surfaces.products]);
   const userId = session?.user?.id ?? null;
   const H = glassHeaderHeight(insets.top);
 
@@ -553,7 +562,7 @@ function GalleryViewer({
   const insets = useSafeAreaInsets();
   if (!images.length) return null;
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent statusBarTranslucent animationType="fade" onRequestClose={onClose}>
       <View style={viewerStyles.backdrop}>
         <FlatList
           data={images}

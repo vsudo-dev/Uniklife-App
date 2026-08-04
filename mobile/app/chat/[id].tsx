@@ -967,7 +967,17 @@ export default function Chat() {
         </View>
       ) : (
         <Animated.FlatList
-          contentInsetAdjustmentBehavior="automatic"
+          /* "never", like every other scroller in the app: the header is an
+             absolutely-positioned glass surface and the list already pads for
+             the inset manually — "automatic" added the inset a second time on
+             iOS, so threads opened with a double gap above the first message. */
+          contentInsetAdjustmentBehavior="never"
+          /* The most media-heavy list in the app (images, audio players) had no
+             windowing at all; both community chat lists tune this. */
+          windowSize={7}
+          initialNumToRender={12}
+          maxToRenderPerBatch={8}
+          removeClippedSubviews
           ref={listRef as never}
           data={items}
           keyExtractor={(m) => m.id}
@@ -1486,7 +1496,7 @@ function AttachSheet({
   ];
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent statusBarTranslucent animationType="slide" onRequestClose={onClose}>
       <Pressable style={s.attachScrim} onPress={onClose} />
       <View style={[s.attachSheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
         <View style={s.attachHandle} />

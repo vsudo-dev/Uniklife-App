@@ -121,7 +121,7 @@ export function SyncScreen() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="page-title text-xl">Sync & offline</h1>
+        <h2 className="page-title text-xl">Sync & offline</h2>
         <p className="page-sub">Connection status and cloud sync preferences — no demo queues.</p>
       </div>
 

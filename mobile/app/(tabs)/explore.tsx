@@ -2,12 +2,11 @@
  * Explore — discovery hub for founders.
  * Signature: search hero · accent shortcut grid · grouped destinations · growth rail.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Image } from "expo-image";
+import { useEffect, useMemo, useState } from "react";
 import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
-  Image,
-  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -15,14 +14,10 @@ import {
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
 import Animated, {
-  Easing,
   FadeInDown,
-  interpolate,
   useAnimatedStyle,
   useAnimatedScrollHandler,
   useSharedValue,
-  withRepeat,
-  withTiming,
 } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
@@ -51,11 +46,13 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { useT } from "@/providers/locale-provider";
 import { useSession } from "@/providers/session-provider";
+import { useSurfaces } from "@/lib/surfaces";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
 import {
   liveSearch,
   SEARCH_GROUP_LABEL,
   SEARCH_GROUP_ORDER,
+  SEARCH_KIND_GATE,
   SEARCH_KIND_ICON,
   type SearchHit,
   type SearchResults,
@@ -65,11 +62,11 @@ type Accent = "brand" | "market" | "community" | "events" | "learn" | "ai" | "go
 
 const ACCENT_TINT: Record<Accent, TintName> = {
   brand: "blue",
-  market: "amber",
-  community: "emerald",
+  market: "blue",
+  community: "teal",
   events: "teal",
-  learn: "orange",
-  ai: "violet",
+  learn: "indigo",
+  ai: "indigo",
   gold: "amber",
 };
 
@@ -82,7 +79,6 @@ type Destination = {
   ricon: React.ComponentType<ReiconProps>;
   accent: Accent;
   group: "trade" | "network" | "grow";
-  featured?: boolean;
 };
 
 const DESTINATIONS: Destination[] = [
@@ -95,7 +91,6 @@ const DESTINATIONS: Destination[] = [
     ricon: Shop,
     accent: "market",
     group: "trade",
-    featured: true,
   },
   {
     id: "directory",
@@ -116,7 +111,6 @@ const DESTINATIONS: Destination[] = [
     ricon: Users,
     accent: "community",
     group: "network",
-    featured: true,
   },
   {
     id: "events",
@@ -157,7 +151,6 @@ const DESTINATIONS: Destination[] = [
     ricon: Gift,
     accent: "events",
     group: "grow",
-    featured: true,
   },
   {
     id: "ai",
@@ -168,7 +161,6 @@ const DESTINATIONS: Destination[] = [
     ricon: Sparkles,
     accent: "ai",
     group: "grow",
-    featured: true,
   },
 ];
 
@@ -204,68 +196,28 @@ const GROUPS: { id: Destination["group"]; title: string; sub: string }[] = [
   },
 ];
 
-function useAccent() {
+function NetworkCta() {
   const { colors } = useTheme();
-  return useCallback(
-    (a: Accent) => {
-      switch (a) {
-        case "market":
-          return { fg: colors.market, bg: colors.softGold };
-        case "community":
-          return { fg: colors.events, bg: colors.softMint };
-        case "events":
-          return { fg: colors.events, bg: colors.softTeal };
-        case "learn":
-          return { fg: colors.learn, bg: colors.softPurple };
-        case "ai":
-          return { fg: colors.ai, bg: colors.softPurple };
-        case "gold":
-          return { fg: colors.gold, bg: colors.softGold };
-        default:
-          return { fg: colors.blue, bg: colors.blueSoft };
-      }
-    },
-    [colors],
-  );
-}
-
-function DiscoveryOrb() {
-  const { colors, isDark } = useTheme();
   const s = useStyles();
-  const motion = useSharedValue(0);
-
-  useEffect(() => {
-    motion.value = withRepeat(
-      withTiming(1, { duration: 5200, easing: Easing.linear }),
-      -1,
-      false,
-    );
-  }, [motion]);
-
-  const orbitMotion = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${motion.value * 360}deg` }],
-  }));
-  const chipMotion = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: interpolate(motion.value, [0, 0.5, 1], [0, -4, 0]) },
-      { scale: interpolate(motion.value, [0, 0.5, 1], [1, 1.035, 1]) },
-    ],
-  }));
 
   return (
-    <View style={s.discoveryOrb} pointerEvents="none">
-      <Animated.View
-        style={[s.discoveryRing, orbitMotion, { borderColor: colors.blue + "30" }]}
+    <SpringPress
+      onPress={() => router.push("/directory")}
+      scaleTo={0.96}
+      style={s.networkCtaPress}
+      accessibilityLabel="Browse business directory"
+    >
+      <LinearGradient
+        colors={[colors.blue, "#1D4ED8"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={s.networkCta}
       >
-        <View style={[s.discoveryNode, { backgroundColor: colors.blue }]} />
-      </Animated.View>
-      <Animated.View style={chipMotion}>
-        <IconChip icon={Compass} tint="violet" size={58} isDark={isDark} />
-        <View style={[s.discoveryBadge, { backgroundColor: colors.blue }]}>
-          <Sparkles size={11} weight="Filled" color="#FFFFFF" />
-        </View>
-      </Animated.View>
-    </View>
+        <Buildings size={18} weight="Filled" color="#FFFFFF" />
+        <Text style={s.networkCtaText}>Browse directory</Text>
+        <Ionicons name="arrow-forward" size={15} color="#FFFFFF" />
+      </LinearGradient>
+    </SpringPress>
   );
 }
 
@@ -273,7 +225,6 @@ export default function Explore() {
   const { colors, isDark } = useTheme();
   const t = useT();
   const s = useStyles();
-  const accentOf = useAccent();
   const insets = useSafeAreaInsets();
   const scrollY = useSharedValue(0);
   const headerH = glassHeaderHeight(insets.top);
@@ -316,14 +267,17 @@ export default function Explore() {
     };
   }, [query, selfId]);
 
+  /* Learning is switchable platform-wide, so it is dropped from the list
+     rather than left as a card that opens a "not available" screen. */
+  const surfaces = useSurfaces();
   const localized = useMemo(
     () =>
-      DESTINATIONS.map((d) => ({
+      DESTINATIONS.filter((d) => d.id !== "learning" || surfaces.learning).map((d) => ({
         ...d,
         title: t(d.title),
         hint: t(d.hint),
       })),
-    [t],
+    [t, surfaces.learning],
   );
 
   const q = query.trim().toLowerCase();
@@ -336,11 +290,6 @@ export default function Explore() {
         d.id.includes(q),
     );
   }, [localized, q]);
-
-  const featured = useMemo(
-    () => filtered.filter((d) => d.featured),
-    [filtered],
-  );
 
   const byGroup = useMemo(() => {
     return GROUPS.map((g) => ({
@@ -389,7 +338,7 @@ export default function Explore() {
                 business.
               </Text>
             </View>
-            <DiscoveryOrb />
+            <NetworkCta />
           </Animated.View>
 
           {marketSearch ? (
@@ -453,64 +402,6 @@ export default function Explore() {
                 </Animated.View>
               );
             })}
-          </View>
-        ) : null}
-
-        {/* ── Featured spotlight ───────────────────────────────── */}
-        {!searching && featured.length > 0 ? (
-          <View style={s.section}>
-            <View style={s.sectionHead}>
-              <Text style={s.sectionTitle}>{t("Start here")}</Text>
-              <Text style={s.sectionSub}>{t("Most used by founders")}</Text>
-            </View>
-            <View style={s.featureGrid}>
-              {featured.map((d, i) => {
-                const ac = accentOf(d.accent);
-                return (
-                  <Animated.View
-                    key={d.id}
-                    entering={FadeInDown.delay(60 + i * 35).duration(240)}
-                    style={s.featureHalf}
-                  >
-                    <SpringPress
-                      onPress={() => router.push(d.href as never)}
-                      scaleTo={0.965}
-                      style={s.featurePress}
-                      accessibilityLabel={d.title}
-                    >
-                      <View style={s.featureCard}>
-                        <LinearGradient
-                          colors={[ac.bg, colors.card]}
-                          style={StyleSheet.absoluteFill}
-                          start={{ x: 0, y: 0 }}
-                          end={{ x: 1, y: 1 }}
-                        />
-                        <IconChip
-                          icon={d.ricon}
-                          tint={ACCENT_TINT[d.accent]}
-                          size={42}
-                          isDark={isDark}
-                        />
-                        <Text style={s.featureTitle} numberOfLines={1}>
-                          {d.title}
-                        </Text>
-                        <Text style={s.featureHint} numberOfLines={2}>
-                          {d.hint}
-                        </Text>
-                        <View style={s.featureGo}>
-                          <Text style={[s.featureGoText, { color: ac.fg }]}>
-                            {t("Open")}
-                          </Text>
-                          <View style={[s.featureArrow, { backgroundColor: ac.fg + "18" }]}>
-                            <Ionicons name="arrow-forward" size={12} color={ac.fg} />
-                          </View>
-                        </View>
-                      </View>
-                    </SpringPress>
-                  </Animated.View>
-                );
-              })}
-            </View>
           </View>
         ) : null}
 
@@ -640,11 +531,19 @@ function SearchResultsView({
   const s = useStyles();
   const t = useT();
 
-  const groups = SEARCH_GROUP_ORDER.map((kind) => ({
-    kind,
-    label: SEARCH_GROUP_LABEL[kind],
-    items: results?.byKind[kind] ?? [],
-  })).filter((g) => g.items.length > 0);
+  /* Search reaches past navigation, so a switched-off section has to drop out
+     here too — otherwise typing a product name still opens a product page. */
+  const surfaces = useSurfaces();
+  const groups = SEARCH_GROUP_ORDER.filter((kind) => {
+    const gate = SEARCH_KIND_GATE[kind];
+    return !gate || surfaces[gate];
+  })
+    .map((kind) => ({
+      kind,
+      label: SEARCH_GROUP_LABEL[kind],
+      items: results?.byKind[kind] ?? [],
+    }))
+    .filter((g) => g.items.length > 0);
 
   const total = results?.hits.length ?? 0;
   const showEmpty = !loading && !!results && total === 0;
@@ -724,7 +623,7 @@ function SearchHitRow({ hit, last }: { hit: SearchHit; last?: boolean }) {
     >
       <View style={[s.row, !last && s.rowBorder]}>
         {hit.imageUrl ? (
-          <Image source={{ uri: hit.imageUrl }} style={s.hitAvatar} />
+          <Image source={{ uri: hit.imageUrl }} style={s.hitAvatar} contentFit="cover" transition={120} cachePolicy="memory-disk" recyclingKey={hit.imageUrl} />
         ) : (
           <View style={[s.hitIcon, { backgroundColor: colors.card2 }]}>
             <Ionicons
@@ -768,38 +667,20 @@ const useStyles = createThemedStyles((c) => ({
     gap: 10,
   },
   heroCopy: { flex: 1, minWidth: 0 },
-  discoveryOrb: {
-    width: 78,
-    height: 78,
+  networkCtaPress: { alignSelf: "center" as const },
+  networkCta: {
+    minHeight: 42,
+    flexDirection: "row" as const,
     alignItems: "center" as const,
-    justifyContent: "center" as const,
+    gap: 7,
+    paddingHorizontal: 12,
+    borderRadius: 13,
+    boxShadow: shadow(0, 6, 14, "#1D4ED8", 0.24),
   },
-  discoveryRing: {
-    position: "absolute" as const,
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    borderWidth: 1,
-    alignItems: "flex-end" as const,
-    justifyContent: "center" as const,
-  },
-  discoveryNode: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    boxShadow: shadow(0, 0, 9, "#2563EB", 0.55),
-  },
-  discoveryBadge: {
-    position: "absolute" as const,
-    right: -5,
-    bottom: -3,
-    width: 23,
-    height: 23,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: c.card,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
+  networkCtaText: {
+    fontSize: 12,
+    fontWeight: "800" as const,
+    color: "#FFFFFF",
   },
   heroEye: {
     fontSize: 11,
@@ -886,68 +767,6 @@ const useStyles = createThemedStyles((c) => ({
     fontSize: 12,
     fontWeight: "500" as const,
     color: c.muted,
-  },
-
-  featureGrid: {
-    flexDirection: "row" as const,
-    flexWrap: "wrap" as const,
-    gap: 10,
-  },
-  featureHalf: {
-    width: "48%",
-    flexGrow: 1,
-    minWidth: "46%",
-  },
-  featurePress: { flex: 1 },
-  featureCard: {
-    borderRadius: 18,
-    padding: 14,
-    minHeight: 148,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-    overflow: "hidden" as const,
-    gap: 6,
-    boxShadow: shadow(0, 3, 10, "#000", 0.05),
-  },
-  featureIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    marginBottom: 4,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  featureTitle: {
-    fontSize: 14,
-    fontWeight: "900" as const,
-    color: c.text,
-    letterSpacing: -0.2,
-  },
-  featureHint: {
-    fontSize: 12,
-    fontWeight: "500" as const,
-    color: c.muted,
-    lineHeight: 15.5,
-    flex: 1,
-  },
-  featureGo: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 4,
-    marginTop: 4,
-  },
-  featureArrow: {
-    width: 22,
-    height: 22,
-    borderRadius: 8,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  featureGoText: {
-    fontSize: 12,
-    fontWeight: "800" as const,
   },
 
   listCard: {

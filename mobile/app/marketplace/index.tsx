@@ -47,6 +47,7 @@ import {
   type MarketProduct,
   type MarketRfq,
 } from "@/lib/marketplace";
+import { useSurfaces } from "@/lib/surfaces";
 import { telHref, whatsappHref, whatsappIntro } from "@/lib/contact-links";
 import {
   canQuoteRfq,
@@ -80,11 +81,18 @@ type ProductView = "grid" | "list";
 const GRID_EDGE = 14;
 const GRID_GUTTER = 12;
 
-const TABS: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { id: "products", label: "Products", icon: "cube-outline" },
+/* `gate` names the surface switch a tab needs. Suppliers has none, so the hub
+   always has at least one tab left however the others are set. */
+const TABS: {
+  id: Tab;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  gate?: "products" | "requirements";
+}[] = [
+  { id: "products", label: "Products", icon: "cube-outline", gate: "products" },
   { id: "suppliers", label: "Suppliers", icon: "car-outline" },
   // "Requirements", not "RFQs" — see the note on the web TABS constant.
-  { id: "rfqs", label: "Requirements", icon: "clipboard-outline" },
+  { id: "rfqs", label: "Requirements", icon: "clipboard-outline", gate: "requirements" },
 ];
 
 const PRODUCT_FILTERS = ["All", "Top rated", "Fast reply"] as const;
@@ -101,7 +109,16 @@ export default function MarketplaceScreen() {
   const s = useStyles();
   const insets = useSafeAreaInsets();
 
-  const [tab, setTab] = useState<Tab>("products");
+  /**
+   * Tabs follow the surface switches, and the selected one has to stay real:
+   * an admin can switch Products off while somebody is standing on that tab,
+   * and leaving them on a tab that no longer exists shows an empty list with no
+   * way back. Falling through to the first surviving tab is the honest move.
+   */
+  const surfaces = useSurfaces();
+  const tabs = useMemo(() => TABS.filter((t) => !t.gate || surfaces[t.gate]), [surfaces]);
+  const [wantedTab, setTab] = useState<Tab>("products");
+  const tab: Tab = tabs.some((t) => t.id === wantedTab) ? wantedTab : (tabs[0]?.id ?? "suppliers");
   const [query, setQuery] = useState("");
   const [productFilter, setProductFilter] = useState<string>("All");
   const [supplierFilter, setSupplierFilter] = useState<string>("All");
@@ -264,12 +281,15 @@ export default function MarketplaceScreen() {
             </View>
           </View>
           <View style={s.tabShell}>
-            {TABS.map((t) => {
+            {tabs.map((t) => {
               const on = tab === t.id;
               return (
                 <Touchable
                   key={t.id}
                   onPress={() => setTab(t.id)}
+                  haptics={on ? null : "selection"}
+                  selected={on}
+                  accessibilityLabel={t.label}
                   style={[s.tab, on && { backgroundColor: market }]}
                 >
                   <Ionicons
@@ -388,24 +408,28 @@ export default function MarketplaceScreen() {
         ) : tab === "products" ? (
           <View style={s.list}>
             {/* Sell-side twin of the RFQ banner: whoever is browsing listings is
-                the one with something to list. Same shape, same position. */}
-            <View style={s.rfqBanner}>
-              <View style={[s.bannerIcon, { backgroundColor: colors.market + "22" }]}>
-                <Ionicons name="cube-outline" size={18} color={market} />
+                the one with something to list. Same shape, same position — and
+                gone entirely while product posting is switched off, rather than
+                inviting people into a form that will refuse them. */}
+            {surfaces.productCreate ? (
+              <View style={s.rfqBanner}>
+                <View style={[s.bannerIcon, { backgroundColor: colors.market + "22" }]}>
+                  <Ionicons name="cube-outline" size={18} color={market} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={s.rfqBannerTitle}>Have something to sell?</Text>
+                  <Text style={s.rfqBannerCopy}>
+                    List one product — buyers find you and send enquiries to your inbox.
+                  </Text>
+                </View>
+                <Touchable
+                  style={[s.rfqBannerCta, { backgroundColor: market }]}
+                  onPress={() => router.navigate("/create/product" as never)}
+                >
+                  <Text style={s.rfqBannerCtaText}>List</Text>
+                </Touchable>
               </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={s.rfqBannerTitle}>Have something to sell?</Text>
-                <Text style={s.rfqBannerCopy}>
-                  List one product — buyers find you and send enquiries to your inbox.
-                </Text>
-              </View>
-              <Touchable
-                style={[s.rfqBannerCta, { backgroundColor: market }]}
-                onPress={() => router.navigate("/create/product" as never)}
-              >
-                <Text style={s.rfqBannerCtaText}>List</Text>
-              </Touchable>
-            </View>
+            ) : null}
 
             {shownProducts.length === 0 ? (
               <Empty
@@ -419,11 +443,13 @@ export default function MarketplaceScreen() {
                 action={
                   hasFilters
                     ? { label: "Clear filters", onPress: clearFilters }
-                    : {
-                        label: "List a product",
-                        onPress: () =>
-                          router.navigate("/create/product" as never),
-                      }
+                    : surfaces.productCreate
+                      ? {
+                          label: "List a product",
+                          onPress: () =>
+                            router.navigate("/create/product" as never),
+                        }
+                      : undefined
                 }
               />
             ) : (
@@ -543,6 +569,10 @@ export default function MarketplaceScreen() {
         tint="amber"
         scrollY={scrollY}
         actions={
+          /* Nothing to add when the only thing this button could open is
+             switched off. On the Requirements tab it posts a requirement, and
+             that tab exists only while requirements do. */
+          tab !== "rfqs" && !surfaces.productCreate ? null : (
           <GlassHeaderAction
             name="add"
             label={tab === "rfqs" ? "Post a requirement" : "List a product"}
@@ -566,6 +596,7 @@ export default function MarketplaceScreen() {
               )
             }
           />
+          )
         }
       />
 

@@ -355,7 +355,7 @@ export function EditEventModal({
                   <button
                     type="button"
                     onClick={() => removeGallery(i)}
-                    className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-full bg-black/55 text-white opacity-0 transition group-hover:opacity-100"
+                    className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-full bg-black/55 text-white opacity-0 transition group-hover:opacity-100 max-sm:opacity-100"
                     aria-label="Remove photo"
                   >
                     <Trash2 className="size-3.5" />

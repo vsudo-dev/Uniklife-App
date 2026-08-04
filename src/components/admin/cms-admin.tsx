@@ -13,6 +13,7 @@ import {
   GalleryHorizontal,
   HelpCircle,
   ImagePlus,
+  LayoutTemplate,
   Loader2,
   Mail,
   Megaphone,
@@ -45,6 +46,7 @@ import { confirmDialog } from "@/lib/confirm";
 import { toast } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { FeedPromoAdmin } from "./feed-promo-admin";
+import { LandingBuilder } from "./landing-builder";
 import { Kpi, Panel, Pill, SectionHead, type Tone } from "./widgets";
 
 const KIND_ICON: Record<CmsKind, typeof FileText> = {
@@ -206,6 +208,36 @@ export function CmsAdmin({ defaultTab = "overview" }: Props) {
                 onOpen={setEditing}
                 onNew={startNew}
               />
+            ),
+          },
+          {
+            id: "landing",
+            label: "Landing page",
+            content: (
+              <div className="space-y-3">
+                <div className="card flex flex-wrap items-center gap-3 border border-brand/20 bg-brand/5 p-4">
+                  <span className="flex size-10 items-center justify-center rounded-xl bg-brand/10 text-brand">
+                    <LayoutTemplate className="size-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] font-bold">The public homepage</p>
+                    <p className="text-[11px] text-ink-3">
+                      Drag sections into order, hide what you do not need, rewrite the copy ·
+                      published to{" "}
+                      <code className="rounded bg-card-2 px-1">system_settings.landing_page</code>
+                    </p>
+                  </div>
+                  <Link
+                    href="/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className={btn("ghost", "sm")}
+                  >
+                    Open live page <ExternalLink className="size-3.5" />
+                  </Link>
+                </div>
+                <LandingBuilder />
+              </div>
             ),
           },
           {

@@ -68,6 +68,7 @@ import {
 import { checkProfileHandleAvailable, suggestUsername } from "@/lib/usernames";
 import { JourneyIcon, JourneyRail } from "@/components/profile/journey-rail";
 import { JOURNEY_STAGES, type JourneyKey } from "@/lib/uniklife";
+import { useSurfaces } from "@/lib/surfaces";
 import { cn } from "@/lib/utils";
 
 /** Business edits live only on Business Profiles / workspace — not on personal profile. */
@@ -401,6 +402,8 @@ function BusinessTab({
   onAddProduct: () => void;
 }) {
   const manageHref = businessEditHref(business);
+  /* Catalogue figures and the add button belong to switchable sections. */
+  const surfaces = useSurfaces();
   return (
     <div className="space-y-4">
       <div className="card overflow-hidden">
@@ -443,11 +446,13 @@ function BusinessTab({
 
           {/* Behaviour metrics — read-only, public to counterparties */}
           <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <MetricTile
-              label="Catalogue"
-              value={String(metrics.productCount)}
-              hint="From products listed"
-            />
+            {surfaces.products ? (
+              <MetricTile
+                label="Catalogue"
+                value={String(metrics.productCount)}
+                hint="From products listed"
+              />
+            ) : null}
             <MetricTile
               label="Rating"
               value={metrics.rating != null ? metrics.rating.toFixed(1) : "—"}
@@ -485,6 +490,7 @@ function BusinessTab({
         </div>
       </div>
 
+      {surfaces.products ? (
       <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
         <div>
           <p className="text-sm font-bold">Product catalogue</p>
@@ -493,10 +499,13 @@ function BusinessTab({
             buyer reviews
           </p>
         </div>
-        <button type="button" onClick={onAddProduct} className={btn("market", "sm")}>
-          <Package className="size-3.5" /> Add product
-        </button>
+        {surfaces.productCreate ? (
+          <button type="button" onClick={onAddProduct} className={btn("market", "sm")}>
+            <Package className="size-3.5" /> Add product
+          </button>
+        ) : null}
       </div>
+      ) : null}
     </div>
   );
 }
@@ -984,6 +993,8 @@ export function ProfileScreen() {
   const profile = useStore((s) => s.userProfile);
   const business = useStore((s) => s.userBusiness);
   const products = useStore((s) => s.products);
+  /* Sections an admin switched off never reach the tab row or the stat strip. */
+  const surfaces = useSurfaces();
   const dealReviews = useStore((s) => s.dealReviews);
   const responseSamples = useStore((s) => s.responseSamples);
   const replyStats = useStore((s) => s.replyStats);
@@ -1099,20 +1110,26 @@ export function ProfileScreen() {
     }
   }
 
+  /* Products and Learning are switchable sections, so their tabs come and go
+     with the platform switch rather than always sitting in the row. */
   const PROFILE_TABS: (ProfileSection & { id: string })[] = [
     { id: "overview", label: "Overview" },
     { id: "business", label: "Business" },
     { id: "posts", label: "Posts", badge: allMine.length || undefined },
-    { id: "products", label: "Products", badge: metrics.productCount || undefined },
+    ...(surfaces.products
+      ? [{ id: "products", label: "Products", badge: metrics.productCount || undefined }]
+      : []),
     { id: "reviews", label: "Reviews", badge: catalogueReviews.length || undefined },
     { id: "analytics", label: "Analytics" },
-    { id: "learning", label: "Learning" },
+    ...(surfaces.learning ? [{ id: "learning", label: "Learning" }] : []),
   ];
 
   const STATS = [
     { label: "Connections", value: String(connections), icon: Users },
     { label: "Posts", value: String(allMine.length), icon: MessageSquare },
-    { label: "Products", value: String(metrics.productCount), icon: Package },
+    ...(surfaces.products
+      ? [{ label: "Products", value: String(metrics.productCount), icon: Package }]
+      : []),
     { label: "Reviews", value: String(metrics.reviewCount), icon: Star },
   ];
 

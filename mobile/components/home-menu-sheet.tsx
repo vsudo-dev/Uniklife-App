@@ -153,7 +153,7 @@ export function HomeMenuSheet({
       the platform own the transition fixes all three and matches the rest of the
       app's sheets.
     */
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent statusBarTranslucent animationType="slide" onRequestClose={onClose}>
       {/* Scrim and panel are siblings directly under the Modal, and the panel is
           pushed down with marginTop:"auto" — the exact structure the app's other
           sheets use. Taps on the panel never bubble to the scrim, so its own

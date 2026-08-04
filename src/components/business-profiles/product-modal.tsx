@@ -272,7 +272,7 @@ export function ProductModal({ open, onClose, businessId, product, onSaved }: Pr
                       Cover
                     </span>
                   )}
-                  <div className="absolute inset-0 flex items-center justify-center gap-1 bg-black/0 opacity-0 transition group-hover:bg-black/40 group-hover:opacity-100">
+                  <div className="absolute inset-0 flex items-center justify-center gap-1 bg-black/0 opacity-0 transition group-hover:bg-black/40 group-hover:opacity-100 max-sm:bg-black/40 max-sm:opacity-100">
                     <button
                       type="button"
                       onClick={() => openPicker(i)}

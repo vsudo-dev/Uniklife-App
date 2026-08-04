@@ -424,7 +424,10 @@ function ConvRow({
           className={cn(
             "absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full p-1.5",
             "text-ink-3 opacity-0 transition hover:bg-danger/10 hover:text-danger",
-            "group-hover/row:opacity-100 focus-visible:opacity-100",
+            /* max-sm keeps it visible on phones — hover-reveal has no touch
+               equivalent, and Messages is a phone-first surface. Same rule the
+               locker's row actions already follow. */
+            "group-hover/row:opacity-100 focus-visible:opacity-100 max-sm:opacity-100",
           )}
         >
           <Trash2 className="size-3.5" strokeWidth={1.75} />

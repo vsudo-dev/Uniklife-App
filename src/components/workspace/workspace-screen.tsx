@@ -18,7 +18,8 @@ import { Avatar } from "@/components/ui/avatar";
 import { Chip, TrustScore, Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { listMyBusinesses, type MyBusiness } from "@/lib/business-profiles";
-import { workspaceGroups } from "@/lib/nav";
+import { visibleGroups, workspaceGroups, type NavGate } from "@/lib/nav";
+import { useSurfaces } from "@/lib/surfaces";
 import { fetchMyStaffAccess, hasPermission } from "@/lib/platform-rbac";
 import { getPlan } from "@/lib/plans";
 import {
@@ -42,9 +43,13 @@ type Item = {
  * Sections come from the shared menu definition (src/lib/nav.ts) so this hub
  * and the desktop sidebar cannot drift — a destination filed under "Deal" in
  * one is filed under "Deal" in the other.
+ *
+ * Built per render rather than once at module load, because the surface
+ * switches decide which destinations exist and they can change under a live
+ * session.
  */
-const SECTIONS: { title: string; icon: LucideIcon; items: Item[] }[] = workspaceGroups.map(
-  (group) => ({
+function sectionsFor(gates: Record<NavGate, boolean>): { title: string; icon: LucideIcon; items: Item[] }[] {
+  return visibleGroups(workspaceGroups, gates).map((group) => ({
     title: group.label,
     icon: group.icon,
     items: group.items.map((item) => ({
@@ -53,8 +58,8 @@ const SECTIONS: { title: string; icon: LucideIcon; items: Item[] }[] = workspace
       href: item.href,
       cls: `${item.tint} ${item.accent}`,
     })),
-  }),
-);
+  }));
+}
 
 function fmtStat(n: number): string {
   if (!Number.isFinite(n) || n <= 0) return "0";
@@ -120,6 +125,8 @@ export function WorkspaceScreen() {
   const business = useStore((s) => s.userBusiness);
   const live = useStore((s) => s.live);
   const conn = useStore((s) => s.conn);
+  const surfaces = useSurfaces();
+  const sections = useMemo(() => sectionsFor(surfaces), [surfaces]);
 
   const [analytics, setAnalytics] = useState<UserAnalyticsSnapshot | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(true);
@@ -243,12 +250,15 @@ export function WorkspaceScreen() {
       label: "Engage",
       loading: analyticsLoading,
     },
+    /* Counts products only while the products surface is on. With it off the
+       tile still has a job — it just goes back to being the posts counter,
+       rather than quoting a number for a section the member cannot open. */
     {
       icon: Package,
       value: analytics
-        ? fmtStat(Math.max(analytics.products, analytics.postsPublished))
+        ? fmtStat(surfaces.products ? Math.max(analytics.products, analytics.postsPublished) : analytics.postsPublished)
         : "—",
-      label: analytics && analytics.products > 0 ? "Products" : "Posts",
+      label: surfaces.products && analytics && analytics.products > 0 ? "Products" : "Posts",
       loading: analyticsLoading,
     },
     {
@@ -361,7 +371,7 @@ export function WorkspaceScreen() {
         </p>
       </div>
 
-      {SECTIONS.map((s) => (
+      {sections.map((s) => (
         <Section key={s.title} title={s.title} icon={s.icon} items={s.items} />
       ))}
 

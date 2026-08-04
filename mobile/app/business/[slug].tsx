@@ -61,6 +61,7 @@ import { EnquirySheet } from "@/components/enquiry-sheet";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
+import { useSurfaces } from "@/lib/surfaces";
 import { toastError, toastInfo, toastSuccess } from "@/lib/feedback";
 import { alpha, onColor } from "@/lib/color";
 import { sharePayload, shareUrls } from "@/lib/share-links";
@@ -219,14 +220,17 @@ export default function BusinessProfileScreen() {
   const H = glassHeaderHeight(insets.top, { tabs: true });
 
   // The count rides on Catalogue now that Products is a segment inside it.
+  /* Catalogue is the products section on this screen, so it goes with the
+     platform switch rather than sitting there empty. */
+  const surfaces = useSurfaces();
   const headerTabs = useMemo(
     () =>
-      TABS.map((t) =>
+      TABS.filter((t) => t.id !== "catalogue" || surfaces.products).map((t) =>
         t.id === "catalogue" && products.length
           ? { id: t.id, label: `${t.label} ${products.length}` }
           : t,
       ),
-    [products.length],
+    [products.length, surfaces.products],
   );
 
   useFocusEffect(
@@ -282,7 +286,7 @@ export default function BusinessProfileScreen() {
 
   const stats = [
     { label: "In business", value: business.years > 0 ? `${business.years} yrs` : "—" },
-    { label: "Products", value: String(products.length) },
+    ...(surfaces.products ? [{ label: "Products", value: String(products.length) }] : []),
     { label: "Reviews", value: String(business.reviews || 0) },
     { label: "Rating", value: business.rating > 0 ? business.rating.toFixed(1) : "—" },
     {
@@ -362,7 +366,7 @@ export default function BusinessProfileScreen() {
                         to be the owner today. This used to navigate to the messages
                         tab without creating anything. */}
                     <Touchable
-                      onPress={() => void onChatBusiness()}
+                      onPress={onChatBusiness}
                       style={[s.btn, s.btnSoft]}
                       scaleTo={0.97}
                       haptics="medium"
@@ -526,7 +530,7 @@ export default function BusinessProfileScreen() {
               onOpenInsights={() => setInsightsOpen(true)}
             />
           )}
-          {tab === "catalogue" && (
+          {tab === "catalogue" && surfaces.products && (
             <CatalogueTab
               business={business}
               products={products}
@@ -542,7 +546,7 @@ export default function BusinessProfileScreen() {
               business={business}
               myId={myId ?? null}
               onOpen={(u) => void openUrl(u)}
-              onChat={() => void onChatBusiness()}
+              onChat={onChatBusiness}
             />
           )}
         </View>

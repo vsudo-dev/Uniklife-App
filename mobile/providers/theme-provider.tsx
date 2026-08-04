@@ -39,38 +39,37 @@ const Context = createContext<ThemeContextValue>({
   ready: false,
 });
 
+/**
+ * The saved theme is read synchronously, in the initializer — not in an effect.
+ *
+ * It used to start at "light" and correct itself one tick later, and because
+ * the subtree is keyed on `mode` (below), that correction REMOUNTED the entire
+ * app for every dark-mode user on every cold start: all providers, the whole
+ * Stack, every screen effect re-run, every cached hook re-mounted — plus a
+ * visible white flash first. `storage.getString` is synchronous, so the right
+ * value is available before the first render ever happens; the key now only
+ * changes when a person actually toggles the theme, where a remount is the
+ * point.
+ */
+function initialMode(): ThemeMode {
+  try {
+    const saved = storage.getString(STORAGE_KEY);
+    if (saved === "dark" || saved === "light") return saved;
+    return Appearance.getColorScheme() === "dark" ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [mode, setCurrent] = useState<ThemeMode>("light");
+  const [mode, setCurrent] = useState<ThemeMode>(initialMode);
   const [ready, setReady] = useState(false);
 
-  // Hydrate from storage (fallback: system scheme)
+  // The nav-bar / status-bar side effects still belong after mount.
   useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const saved = storage.getString(STORAGE_KEY);
-        let next: ThemeMode = "light";
-        if (saved === "dark" || saved === "light") {
-          next = saved;
-        } else {
-          const sys = Appearance.getColorScheme();
-          next = sys === "dark" ? "dark" : "light";
-        }
-        if (!cancelled) {
-          applyTheme(next);
-          setCurrent(next);
-          setReady(true);
-        }
-      } catch {
-        if (!cancelled) {
-          applyTheme("light");
-          setReady(true);
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    applyTheme(mode);
+    setReady(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const setMode = useCallback((next: ThemeMode) => {

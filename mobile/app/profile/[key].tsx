@@ -408,7 +408,7 @@ export default function PublicProfileScreen() {
             </View>
             <View style={s.ctaCompact}>
               <Touchable
-                onPress={() => void onConnect()}
+                onPress={onConnect}
                 disabled={connBusy}
                 style={[
                   s.connectBtn,
@@ -764,7 +764,7 @@ export default function PublicProfileScreen() {
                     Phone, email and website are visible after you connect with{" "}
                     {profile.name}.
                   </Text>
-                  <Touchable onPress={() => void onConnect()} style={s.miniConnect}>
+                  <Touchable onPress={onConnect} style={s.miniConnect}>
                     <Text style={s.miniConnectText}>Connect</Text>
                   </Touchable>
                 </View>

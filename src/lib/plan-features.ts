@@ -89,22 +89,46 @@ export async function denialSummary(days = 7): Promise<{ data: DenialSummaryRow[
 
 export async function setEnforcementMode(mode: EnforcementMode): Promise<{ error: string | null }> {
   if (!supabase) return { error: "Service unavailable" };
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("system_settings")
-    .upsert({ key: "entitlements", value: { mode, updatedAt: new Date().toISOString() } }, { onConflict: "key" });
-  return { error: error?.message ?? null };
+    .upsert({ key: "entitlements", value: { mode, updatedAt: new Date().toISOString() } }, { onConflict: "key" })
+    .select("key");
+  if (error) return { error: error.message };
+  // Same silent-no-op as saveFeature — see the note there.
+  if (!data?.length) return { error: NOT_STAFF };
+  return { error: null };
 }
+
+/**
+ * A blocked write used to look exactly like a successful one.
+ *
+ * `p_features_write` is `using (is_platform_staff())`, and PostgREST applies
+ * that as a filter rather than a rejection: an UPDATE the policy excludes
+ * matches zero rows and comes back 200 with no error. This function returned
+ * `{ error: null }`, the screen toasted "killed across every plan", reloaded,
+ * and showed the old value — so switching a section off silently did nothing
+ * and said it had worked.
+ *
+ * Asking for the row back is what makes the difference visible: no row means
+ * the policy did not let this session through, which is a real failure and has
+ * to be reported as one.
+ */
+const NOT_STAFF =
+  "That didn't save — this account isn't platform staff, so the flag tables are read-only for it.";
 
 export async function saveFeature(
   key: string,
   patch: Partial<Pick<PlatformFeature, "global_enabled" | "rollout_percent" | "name" | "description" | "category">>,
 ): Promise<{ error: string | null }> {
   if (!supabase) return { error: "Service unavailable" };
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("platform_features")
     .update({ ...patch, updated_at: new Date().toISOString() })
-    .eq("feature_key", key);
-  return { error: error?.message ?? null };
+    .eq("feature_key", key)
+    .select("feature_key");
+  if (error) return { error: error.message };
+  if (!data?.length) return { error: NOT_STAFF };
+  return { error: null };
 }
 
 /**
@@ -119,13 +143,17 @@ export async function saveEntitlement(input: {
   limit_unit: LimitUnit;
 }): Promise<{ error: string | null }> {
   if (!supabase) return { error: "Service unavailable" };
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("plan_entitlements")
     .upsert(
       { ...input, updated_at: new Date().toISOString() },
       { onConflict: "plan_key,feature_key" },
-    );
-  return { error: error?.message ?? null };
+    )
+    .select("id");
+  if (error) return { error: error.message };
+  // Same silent-no-op as saveFeature — see the note there.
+  if (!data?.length) return { error: NOT_STAFF };
+  return { error: null };
 }
 
 /* -------------------------------- formatting ------------------------------ */

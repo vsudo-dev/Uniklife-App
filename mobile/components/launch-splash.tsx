@@ -11,7 +11,11 @@ const AnimatedView = Animated.createAnimatedComponent(View);
 export function LaunchSplash({ ready, onComplete }: { ready: boolean; onComplete: () => void }) {
   const orbit = useSharedValue(0); const progress = useSharedValue(0); const opacity = useSharedValue(1);
   useEffect(() => { orbit.value = withRepeat(withTiming(1, { duration: 3600, easing: Easing.linear }), -1, false); progress.value = withRepeat(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.quad) }), -1, false); }, [orbit, progress]);
-  useEffect(() => { if (!ready) return; opacity.value = withDelay(640, withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }, (finished) => { if (finished) runOnJS(onComplete)(); })); }, [ready, opacity, onComplete]);
+  /* 120ms, not 640: once auth has resolved, every further millisecond on this
+     screen is added latency wearing a nice animation. The short beat is only
+     there so the fade never starts mid-frame with the app half-painted behind
+     it. */
+  useEffect(() => { if (!ready) return; opacity.value = withDelay(120, withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }, (finished) => { if (finished) runOnJS(onComplete)(); })); }, [ready, opacity, onComplete]);
   const screenStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
   const orbitStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${orbit.value * 360}deg` }] }));
   const reverseStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${-orbit.value * 360}deg` }] }));

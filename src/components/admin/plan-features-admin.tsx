@@ -341,10 +341,23 @@ function MatrixCell({
 /* ------------------------------ feature flags ----------------------------- */
 
 function FlagsTab({ features, onSaved }: { features: PlatformFeature[]; onSaved: () => void }) {
+  /**
+   * The switch shows what the database says, not what was clicked.
+   *
+   * `saveFeature` can now come back with a real failure — an RLS-blocked write
+   * used to report success — so the row is marked busy while it saves and only
+   * moves once the reload confirms it. A switch that flips optimistically and
+   * then quietly flips back is exactly how "I disabled Products and nothing
+   * happened" got missed.
+   */
+  const [busy, setBusy] = useState<string | null>(null);
+
   async function toggle(f: PlatformFeature) {
+    setBusy(f.feature_key);
     const { error } = await saveFeature(f.feature_key, { global_enabled: !f.global_enabled });
+    setBusy(null);
     if (error) return toast(error, "danger");
-    toast(`${f.name} ${f.global_enabled ? "killed across every plan" : "restored"}`, "success");
+    toast(`${f.name} ${f.global_enabled ? "switched off everywhere" : "switched back on"}`, "success");
     onSaved();
   }
   async function setRollout(f: PlatformFeature, pct: number) {
@@ -353,43 +366,76 @@ function FlagsTab({ features, onSaved }: { features: PlatformFeature[]; onSaved:
     onSaved();
   }
 
-  return (
-    <div className="space-y-3">
-      <p className="text-[12px] text-ink-3">
-        The kill-switch wins over every plan. Turning a feature off here removes it from Free, Pro and Max at once —
-        the fastest way to pull something that is misbehaving without a deploy.
-      </p>
-      <div className="space-y-2">
-        {features.map((f) => (
-          <div key={f.feature_key} className="card flex flex-wrap items-center gap-3 p-3.5">
-            <Flag className={cn("size-4 shrink-0", f.global_enabled ? "text-success" : "text-danger")} />
-            <div className="min-w-0 flex-1">
-              <p className="flex flex-wrap items-center gap-2 text-[13px] font-bold">
-                {f.name}
-                <Pill tone="muted">{f.category}</Pill>
-                {f.is_metered ? <Pill tone="info">metered · {f.limit_unit}</Pill> : null}
-              </p>
-              <p className="text-[11px] text-ink-3">
-                {f.description || <code className="font-mono text-[10px]">{f.feature_key}</code>}
-              </p>
-            </div>
-            <div className="hidden w-44 items-center gap-2 sm:flex">
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={5}
-                value={f.rollout_percent}
-                onChange={(e) => void setRollout(f, Number(e.target.value))}
-                className="h-1.5 flex-1 accent-[var(--brand)]"
-                aria-label={`${f.name} rollout`}
-              />
-              <span className="w-9 text-right text-[11px] font-semibold text-ink-3">{f.rollout_percent}%</span>
-            </div>
-            <Switch on={f.global_enabled} onToggle={() => void toggle(f)} label={f.name} />
-          </div>
-        ))}
+  /* Surfaces are whole sections of the product, not plan perks, so they lead —
+     they are the switches someone opens this tab to find. */
+  const surfaces = features.filter((f) => f.category === "surfaces");
+  const rest = features.filter((f) => f.category !== "surfaces");
+
+  const row = (f: PlatformFeature) => (
+    <div
+      key={f.feature_key}
+      className={cn(
+        "card flex flex-wrap items-center gap-3 p-3.5",
+        busy === f.feature_key && "opacity-60",
+        !f.global_enabled && "border border-danger/25 bg-danger/[0.03]",
+      )}
+    >
+      {busy === f.feature_key ? (
+        <Loader2 className="size-4 shrink-0 animate-spin text-ink-3" />
+      ) : (
+        <Flag className={cn("size-4 shrink-0", f.global_enabled ? "text-success" : "text-danger")} />
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-2 text-[13px] font-bold">
+          {f.name}
+          <Pill tone="muted">{f.category}</Pill>
+          {f.is_metered ? <Pill tone="info">metered · {f.limit_unit}</Pill> : null}
+          {!f.global_enabled ? <Pill tone="danger">hidden from everyone</Pill> : null}
+        </p>
+        <p className="text-[11px] text-ink-3">
+          {f.description || <code className="font-mono text-[10px]">{f.feature_key}</code>}
+        </p>
       </div>
+      {/* Rollout is meaningless for a section — it is on the platform or it is
+          not — so the slider stays with the metered plan features. */}
+      {f.category === "surfaces" ? null : (
+        <div className="hidden w-44 items-center gap-2 sm:flex">
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={f.rollout_percent}
+            onChange={(e) => void setRollout(f, Number(e.target.value))}
+            className="h-1.5 flex-1 accent-[var(--brand)]"
+            aria-label={`${f.name} rollout`}
+          />
+          <span className="w-9 text-right text-[11px] font-semibold text-ink-3">{f.rollout_percent}%</span>
+        </div>
+      )}
+      <Switch
+        on={f.global_enabled}
+        onToggle={() => void toggle(f)}
+        disabled={busy === f.feature_key}
+        label={f.name}
+      />
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      {surfaces.length > 0 ? (
+        <Panel
+          title="Sections"
+          sub="Whole areas of the product. Off means the tab, the nav row and the page are gone for everyone, on web and in the app."
+        >
+          <div className="space-y-2 pt-1">{surfaces.map(row)}</div>
+        </Panel>
+      ) : null}
+
+      <Panel title="Plan features" sub="The kill-switch wins over every plan — the fastest way to pull something that is misbehaving without a deploy.">
+        <div className="space-y-2 pt-1">{rest.map(row)}</div>
+      </Panel>
     </div>
   );
 }

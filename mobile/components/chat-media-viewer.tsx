@@ -172,7 +172,7 @@ export function ChatMediaViewer({
   if (!item) return null;
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible transparent statusBarTranslucent animationType="fade" onRequestClose={onClose}>
       {/* Own gesture root: gesture-handler gestures do not fire inside an RN Modal
           unless the modal's tree has one. */}
       <GestureHandlerRootView style={styles.root}>

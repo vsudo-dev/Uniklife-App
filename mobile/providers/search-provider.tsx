@@ -217,7 +217,7 @@ function SearchOverlay({
   const typed = q.trim().length >= 2;
 
   return (
-    <Modal visible={open} animationType="fade" transparent onRequestClose={onClose}>
+    <Modal visible={open} animationType="fade" transparent statusBarTranslucent onRequestClose={onClose}>
       <View style={[s.sheet, { paddingTop: Math.max(insets.top, 12) }]}>
         <View style={s.bar}>
           <View style={s.field}>

@@ -181,13 +181,20 @@ export function FeedFlipRail() {
       setAutoFlipId(null);
       return;
     }
+    /* Plain-image cards can't flip, so they'd spend a rotation slot doing
+       nothing — the teaser only cycles the cards that have a back. */
+    const flippable = cards.filter((c) => c.overlay);
+    if (flippable.length === 0) {
+      setAutoFlipId(null);
+      return;
+    }
     let i = 0;
     const t = window.setInterval(() => {
       if (hoveringRef.current || draggingRef.current) {
         setAutoFlipId(null);
         return;
       }
-      const id = cards[i % cards.length]?.id ?? null;
+      const id = flippable[i % flippable.length]?.id ?? null;
       setAutoFlipId(id);
       window.setTimeout(() => setAutoFlipId(null), 1400);
       i += 1;
@@ -291,6 +298,9 @@ export function FeedFlipRail() {
                 card={card}
                 flipped={isFlipped}
                 onToggleFlip={() => onCardClick(baseId)}
+                guardClick={(e) => {
+                  if (dragMoved.current) e.preventDefault();
+                }}
               />
             );
           })}
@@ -304,14 +314,64 @@ function FlipCard({
   card,
   flipped,
   onToggleFlip,
+  guardClick,
 }: {
   card: FeedFlipCard;
   flipped: boolean;
   onToggleFlip: () => void;
+  /** Cancels a click that was really the tail of a drag-scrub. */
+  guardClick: (e: React.MouseEvent) => void;
 }) {
   const Icon = KIND_ICON[card.linkKind] ?? Layout;
   const external = isExternalHref(card.href);
   const href = card.href || "#";
+
+  /**
+   * Overlay off: the artwork IS the card. No badge, no title layer, no flip —
+   * designed posters carry their own typography, and the gradient + white text
+   * fought it. The whole face is the link instead, guarded the same way the
+   * flip is so a drag-scrub that ends on a card doesn't navigate.
+   */
+  if (!card.overlay) {
+    const face = (
+      <span
+        className="absolute inset-0 overflow-hidden rounded-2xl border border-white/10 shadow-lift"
+        style={{
+          backgroundImage: card.imageUrl
+            ? `url(${card.imageUrl})`
+            : `linear-gradient(145deg, ${card.accent} 0%, color-mix(in srgb, ${card.accent} 35%, #09090b) 100%)`,
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+        }}
+        aria-hidden
+      />
+    );
+    const cls = cn(
+      "relative block size-full rounded-2xl",
+      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50",
+    );
+    return (
+      <div className="feed-flip-card group relative h-[200px] w-[238px] shrink-0 sm:h-[216px] sm:w-[252px]">
+        {external ? (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={card.title || "Open"}
+            draggable={false}
+            onClick={guardClick}
+            className={cls}
+          >
+            {face}
+          </a>
+        ) : (
+          <Link href={href} aria-label={card.title || "Open"} draggable={false} onClick={guardClick} className={cls}>
+            {face}
+          </Link>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="feed-flip-card group relative h-[200px] w-[238px] shrink-0 perspective-[1200px] sm:h-[216px] sm:w-[252px]">

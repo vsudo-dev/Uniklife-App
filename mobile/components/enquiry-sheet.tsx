@@ -93,7 +93,7 @@ export function EnquirySheet({
   }
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={handleClose}>
+    <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={handleClose}>
       <KeyboardAvoidingView
         style={styles.backdrop}
         behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}

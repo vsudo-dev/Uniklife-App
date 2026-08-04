@@ -577,7 +577,7 @@ function PreviewModal({
   const insets = useSafeAreaInsets();
   const s = useStyles();
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible transparent statusBarTranslucent animationType="fade" onRequestClose={onClose}>
       <View style={s.previewBackdrop}>
         <View style={[s.previewHead, { paddingTop: insets.top + 8 }]}>
           <Text style={s.previewName} numberOfLines={1}>
@@ -622,7 +622,7 @@ function PromptModal({
   const s = useStyles();
   const [value, setValue] = useState(initial);
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
+    <Modal visible transparent statusBarTranslucent animationType="fade" onRequestClose={onCancel}>
       <View style={s.promptBackdrop}>
         <View style={s.promptCard}>
           <Text style={s.promptTitle}>{title}</Text>

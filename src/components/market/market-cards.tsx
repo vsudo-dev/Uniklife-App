@@ -115,7 +115,7 @@ export function ProductCard({
         "relative flex shrink-0 items-center justify-center overflow-hidden bg-card-2",
         list
           ? "aspect-square w-[6.75rem] rounded-xl sm:w-32"
-          : cn("aspect-square w-full bg-gradient-to-br", !cover && product.grad),
+          : cn("aspect-[4/3] w-full bg-gradient-to-br", !cover && product.grad),
       )}
     >
       {cover ? (
@@ -174,13 +174,13 @@ export function ProductCard({
           href={href}
           className={cn(
             "line-clamp-2 font-extrabold tracking-tight text-ink transition hover:text-brand",
-            list ? "text-[14.5px] sm:text-[15px]" : "text-[13px] leading-snug sm:text-[14px]",
+            list ? "text-[14.5px] sm:text-[15px]" : "text-[13px] leading-snug sm:text-[13.5px]",
           )}
         >
           {product.title}
         </Link>
 
-        <p className={cn("flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5", list ? "mt-1.5" : "mt-1.5")}>
+        <p className={cn("flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5", list ? "mt-1.5" : "mt-1")}>
           <span
             className={cn(
               "font-extrabold tabular-nums tracking-tight text-ink",
@@ -197,7 +197,7 @@ export function ProductCard({
           ) : null}
         </p>
 
-        <div className="mt-1.5 flex flex-wrap items-center gap-1">
+        <div className="mt-1 flex flex-wrap items-center gap-1">
           {hasRating ? (
             <span className="inline-flex items-center gap-0.5 rounded-md border border-line bg-bg px-1.5 py-0.5 text-[10.5px] font-extrabold text-ink">
               <Star className="size-2.5 fill-amber-400 text-amber-400" />
@@ -235,7 +235,7 @@ export function ProductCard({
         </p>
       </div>
 
-      <div className={cn("flex items-center gap-1.5", list ? "pt-1" : "mt-auto pt-3")}>
+      <div className={cn("flex items-center gap-1.5", list ? "pt-1" : "mt-auto pt-2.5")}>
         <button
           type="button"
           onClick={() => setQuoteOpen(true)}
@@ -505,7 +505,13 @@ export function BusinessCard({ business }: { business: Business }) {
   );
 }
 
-export function RfqCard({ rfq }: { rfq: Rfq }) {
+export function RfqCard({
+  rfq,
+  variant = "grid",
+}: {
+  rfq: Rfq;
+  variant?: "grid" | "list";
+}) {
   const [open, setOpen] = useState(false);
   const [quotesOpen, setQuotesOpen] = useState(false);
   /**
@@ -552,26 +558,19 @@ export function RfqCard({ rfq }: { rfq: Rfq }) {
           : "bg-card-2 text-ink-3";
   const statusLabel =
     expired && rfq.status === "open" ? "closed" : rfq.status.replace(/_/g, " ");
+  const list = variant === "list";
   return (
     <article
       className={cn(
-        "card card-hover relative flex h-full flex-col overflow-hidden",
-        quotable && "ring-1 ring-success/10",
+        "card card-hover relative flex flex-col overflow-hidden",
+        list ? "h-auto" : "h-full",
       )}
     >
       {/* Status rail — open demand reads live; closed reads neutral. */}
-      <span
-        className={cn(
-          "absolute inset-y-0 left-0 w-1",
-          quotable ? "bg-success" : "bg-line-strong",
-        )}
-        aria-hidden
-      />
-
-      <div className="flex flex-1 flex-col p-3.5 pl-4 sm:p-4 sm:pl-[1.15rem]">
+      <div className={cn("flex flex-1 flex-col p-3.5 sm:p-4", list && "sm:p-5")}>
         {/* One line always: category truncates; status never wraps so titles
             align across the grid. */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2">
           <span
             className={cn(
               "inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-bold capitalize",
@@ -580,7 +579,7 @@ export function RfqCard({ rfq }: { rfq: Rfq }) {
           >
             {statusLabel}
           </span>
-          <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-ink-3">
+          <span className="min-w-0 truncate text-[11px] font-medium text-ink-3">
             {[rfq.category, rfq.city].filter(Boolean).join(" · ") || "Requirement"}
           </span>
         </div>
@@ -599,16 +598,30 @@ export function RfqCard({ rfq }: { rfq: Rfq }) {
          * Splitting them gives each one thing to do: the wrapper holds the row
          * open so titles align across the grid, the h3 counts lines.
          */}
-        <div className="mt-2 min-h-[2.5rem]">
-          <h3 className="line-clamp-2 text-[14px] leading-snug font-extrabold tracking-tight">
-            <Link href={href} className="text-ink transition hover:text-brand hover:underline">
+        {/* The clamp lives on the h3 and the reserved height on the wrapper —
+            see the note above for why they cannot be the same element. Both had
+            been dropped in a restyle, and a requirement title is a whole
+            sentence of sourcing detail, so untitled cards grew to eight lines
+            and the grid rows stopped agreeing with each other. */}
+        <div className={cn("mt-2.5", !list && "min-h-[2.5rem]")}>
+          <h3
+            className={cn(
+              "line-clamp-2 text-[14px] leading-snug font-bold tracking-tight",
+              list && "sm:text-[15px]",
+            )}
+          >
+            {/* No underline on hover: the title is two clamped lines, so the
+                rule lands mid-sentence and reads as a rendering fault rather
+                than a link. Colour carries the affordance, as it does on the
+                product and business cards. */}
+            <Link href={href} className="text-ink transition hover:text-brand">
               {rfq.title}
             </Link>
           </h3>
         </div>
 
         {rfq.buyer || rfq.postedAt ? (
-          <div className="mt-2 flex min-w-0 items-center gap-2">
+          <div className="mt-2.5 flex min-w-0 items-center gap-2">
             {rfq.buyer ? (
               <Avatar name={rfq.buyer.name} src={rfq.buyer.avatarUrl} size={22} />
             ) : null}
@@ -617,7 +630,7 @@ export function RfqCard({ rfq }: { rfq: Rfq }) {
                 buyerHref ? (
                   <Link
                     href={buyerHref}
-                    className="font-bold text-ink-2 hover:text-brand hover:underline"
+                    className="font-bold text-ink-2 hover:text-brand"
                   >
                     {rfq.buyer.name}
                   </Link>
@@ -631,21 +644,21 @@ export function RfqCard({ rfq }: { rfq: Rfq }) {
           </div>
         ) : null}
 
-        <div className="mt-3 grid grid-cols-3 gap-1.5 sm:gap-2">
-          <div className="rounded-xl border border-line/80 bg-bg px-2 py-1.5 sm:px-2.5">
-            <p className="text-[9px] font-bold tracking-wide text-ink-3 uppercase">Qty</p>
+        <div className={cn("mt-3 grid grid-cols-3 divide-x divide-line border-y border-line py-2", list && "sm:max-w-xl")}>
+          <div className="min-w-0 pr-2">
+            <p className="text-[9px] font-semibold tracking-wide text-ink-3 uppercase">Quantity</p>
             <p className="mt-0.5 truncate text-[12px] font-bold text-ink">
               {rfq.quantity || "—"}
             </p>
           </div>
-          <div className="rounded-xl border border-line/80 bg-bg px-2 py-1.5 sm:px-2.5">
-            <p className="text-[9px] font-bold tracking-wide text-ink-3 uppercase">Budget</p>
+          <div className="min-w-0 px-2">
+            <p className="text-[9px] font-semibold tracking-wide text-ink-3 uppercase">Budget</p>
             <p className="mt-0.5 truncate text-[12px] font-bold text-ink">
               {formatIndianBudget(rfq.budget)}
             </p>
           </div>
-          <div className="rounded-xl border border-line/80 bg-bg px-2 py-1.5 sm:px-2.5">
-            <p className="text-[9px] font-bold tracking-wide text-ink-3 uppercase">Closes</p>
+          <div className="min-w-0 pl-2">
+            <p className="text-[9px] font-semibold tracking-wide text-ink-3 uppercase">Closes</p>
             <p className="mt-0.5 truncate text-[12px] font-bold text-ink">
               {rfq.closes || "Open"}
             </p>
@@ -660,7 +673,7 @@ export function RfqCard({ rfq }: { rfq: Rfq }) {
             : `${rfq.quotes} quote${rfq.quotes === 1 ? "" : "s"} received`}
         </p>
 
-        <div className="mt-auto flex items-center gap-2 pt-3.5">
+        <div className="mt-auto flex items-center gap-2 pt-3">
           <Link
             href={href}
             className={btn("outline", "sm", "min-h-9 flex-1 whitespace-nowrap")}

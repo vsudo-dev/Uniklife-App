@@ -12,6 +12,13 @@ import {
 } from "lucide-react";
 import { Wordmark } from "@/components/layout/logo";
 import { MARKETING_PHOTOS } from "@/components/marketing/photo-manifest";
+import { BoldLead, Emphasis, EmphasisLines, iconFor } from "@/components/marketing/landing-atoms";
+import type {
+  EditorialContent,
+  HeroContent,
+  NetworkFlowContent,
+  OwnerNeedsContent,
+} from "@/lib/landing";
 
 /**
  * The landing photography, served from R2 as pre-sized, content-addressed WebP.
@@ -91,6 +98,14 @@ function NetworkPreview() {
 }
 
 /**
+ * The hero's three signals and the rail beneath it are the same three ideas in
+ * two registers — verified, local, conversational — so both read their symbol
+ * from position rather than from stored content. See the note at the signals.
+ */
+const HERO_SIGNAL_ICONS = [BadgeCheck, MapPinned, MessageCircle];
+const HERO_RAIL_TONE = ["lp-rail-blue", "lp-rail-green", "lp-rail-violet"];
+
+/**
  * The photo hero, and nothing else.
  *
  * This used to return a fragment containing BOTH this section and the
@@ -99,9 +114,15 @@ function NetworkPreview() {
  * separate exports now so the page can order them, which is the page's job
  * rather than this file's.
  */
-export function CinematicHero() {
+export function CinematicHero({ c }: { c: HeroContent }) {
   return (
     <>
+      {/* No hand-written <link rel="preload"> for the hero photograph: React
+          already emits one into <head> from the `fetchPriority="high"` on the
+          <img> below, with the identical imageSrcSet/imageSizes. Adding a second
+          one changes nothing about when the fetch starts — and if the two ever
+          drifted apart it would resolve to a different srcset candidate and pull
+          the largest image on the page down twice. */}
       <section className="lp-cinema" aria-labelledby="hero-title">
         {/* Decorative: the same photograph is described by the mobile copy
             below, and a backdrop a sighted reader never consciously registers
@@ -125,19 +146,29 @@ export function CinematicHero() {
 
         <header className="lp-nav">
           <Link href="/" aria-label="Unikbiz home">
-            <Wordmark showTier={false} className="text-white" />
+            <Wordmark
+              showTier={false}
+              className="text-white"
+              accentClassName="text-brand-on-dark"
+            />
           </Link>
           <nav className="lp-nav-links" aria-label="Landing page">
-            <a href="#directory">Network</a>
-            <a href="#marketplace">Marketplace</a>
-            <a href="#unik-ai">Unik AI</a>
-            <Link href="/pricing">Pricing</Link>
-            <Link href="/about">About</Link>
+            {/* In-page anchors must stay plain <a>. next/link intercepts the
+                click and routes, which on a "#marketplace" href re-renders the
+                route instead of scrolling — the nav would appear to do nothing.
+                A stored link is an anchor whenever it starts with "#". */}
+            {c.navLinks.map((l) =>
+              l.href.startsWith("#") ? (
+                <a key={l.href} href={l.href}>{l.label}</a>
+              ) : (
+                <Link key={l.href} href={l.href}>{l.label}</Link>
+              ),
+            )}
           </nav>
           <div className="lp-nav-actions">
-            <Link href="/login" className="lp-nav-login">Sign in</Link>
-            <Link href="/signup" className="lp-nav-join">
-              Join free <ArrowRight className="size-3.5" />
+            <Link href={c.signIn.href} className="lp-nav-login">{c.signIn.label}</Link>
+            <Link href={c.join.href} className="lp-nav-join">
+              {c.join.label} <ArrowRight className="size-3.5" />
             </Link>
           </div>
         </header>
@@ -145,12 +176,10 @@ export function CinematicHero() {
         <div className="lp-cinema-inner">
           <div className="lp-hero-copy">
             <p className="lp-rise lp-hero-kicker">
-              <span aria-hidden /> India&rsquo;s MSME business network
+              <span aria-hidden /> {c.kicker}
             </p>
             <h1 id="hero-title" className="lp-rise lp-hero-title">
-              Meet the people.
-              <br /> Build the trust.
-              <br /> <em>Grow business together.</em>
+              <EmphasisLines text={c.title} />
             </h1>
             <div className="lp-mobile-hero-photo lp-rise">
               {/* Shown only below 640px (see .lp-mobile-hero-photo), but
@@ -165,54 +194,53 @@ export function CinematicHero() {
                 src={HERO_PHOTO.src}
                 srcSet={HERO_PHOTO.srcSet}
                 sizes="100vw"
-                alt="Indian MSME owners networking across different trades at a regional business-community meet"
+                alt={c.photoAlt}
                 width={HERO_PHOTO.width}
                 height={HERO_PHOTO.height}
                 decoding="async"
                 className="lp-photo"
               />
-              <span><i /> MSME owners connecting nearby</span>
+              <span><i /> {c.photoCaption}</span>
             </div>
-            <p className="lp-rise lp-hero-body">
-              A verified social network where MSME owners share updates, discover
-              businesses, join local communities, message directly and turn the
-              right connections into real opportunity.
-            </p>
+            <p className="lp-rise lp-hero-body">{c.body}</p>
 
             <div className="lp-rise lp-hero-actions">
-              <Link href="/signup" className="lp-hero-primary">
-                Join the business network <ArrowRight className="size-4" />
+              <Link href={c.primary.href} className="lp-hero-primary">
+                {c.primary.label} <ArrowRight className="size-4" />
               </Link>
-              <Link href="/directory" className="lp-hero-secondary">
-                Explore businesses
+              <Link href={c.secondary.href} className="lp-hero-secondary">
+                {c.secondary.label}
               </Link>
             </div>
 
+            {/* Icons are positional rather than stored: these three slots mean
+                verified / local / conversation, in that order, and letting an
+                editor pick a calendar for "Verified MSME profiles" would say
+                something the words contradict. The wording is theirs; the
+                symbol belongs to the slot. */}
             <div className="lp-rise lp-hero-signals" aria-label="Platform highlights">
-              <span><BadgeCheck /> Verified MSME profiles</span>
-              <span><MapPinned /> 59 local communities</span>
-              <span><MessageCircle /> Direct business messaging</span>
+              {c.signals.map((s, i) => {
+                const Icon = HERO_SIGNAL_ICONS[i] ?? BadgeCheck;
+                return <span key={s}><Icon /> {s}</span>;
+              })}
             </div>
           </div>
         </div>
 
         <a className="lp-scroll-cue" href="#network-flow" aria-label="Scroll to explore the business network">
-          <span /> Discover the network
+          <span /> {c.scrollCue}
         </a>
 
         <div className="lp-hero-network-rail" aria-label="Live network highlights">
-          <span>
-            <i className="lp-rail-icon lp-rail-blue"><BadgeCheck /></i>
-            <span><strong>Verified identities</strong><small>Know who is behind the business</small></span>
-          </span>
-          <span>
-            <i className="lp-rail-icon lp-rail-green"><MapPinned /></i>
-            <span><strong>District-led discovery</strong><small>Find useful businesses nearby</small></span>
-          </span>
-          <span>
-            <i className="lp-rail-icon lp-rail-violet"><MessageCircle /></i>
-            <span><strong>Direct conversations</strong><small>Move from discovery to action</small></span>
-          </span>
+          {c.rail.map((r, i) => {
+            const Icon = HERO_SIGNAL_ICONS[i] ?? BadgeCheck;
+            return (
+              <span key={r.title}>
+                <i className={`lp-rail-icon ${HERO_RAIL_TONE[i] ?? "lp-rail-blue"}`}><Icon /></i>
+                <span><strong>{r.title}</strong><small>{r.body}</small></span>
+              </span>
+            );
+          })}
         </div>
       </section>
     </>
@@ -224,7 +252,7 @@ export function CinematicHero() {
  *
  * The hero's scroll cue points at `#network-flow`, so this keeps that id.
  */
-export function NetworkFlow() {
+export function NetworkFlow({ c }: { c: NetworkFlowContent }) {
   return (
     <>
       <section id="network-flow" className="lp-deal-stage" aria-labelledby="flow-title">
@@ -234,29 +262,22 @@ export function NetworkFlow() {
         <div className="relative mx-auto grid w-full max-w-6xl items-center gap-12 px-4 py-20 sm:px-6 sm:py-28 lg:grid-cols-[0.86fr_1.14fr] lg:gap-20">
           <div className="lp-rise">
             <p className="lp-section-kicker">
-              <span className="lp-kicker-icon"><MapPinned /></span> Built for business relationships
+              <span className="lp-kicker-icon"><MapPinned /></span> {c.kicker}
             </p>
             <h2 id="flow-title" className="lp-dark-heading">
-              Your next opportunity starts with the right connection.
+              <Emphasis text={c.title} />
             </h2>
-            <p className="lp-dark-body">
-              Discover verified MSMEs by district and trade, follow what they are
-              building, then move from a useful conversation to real collaboration.
-            </p>
+            <p className="lp-dark-body">{c.body}</p>
             <ol className="lp-flow-list">
-              {[
-                ["01", "Discover", "Find the right owners, businesses and communities."],
-                ["02", "Connect", "Follow updates and start a direct conversation."],
-                ["03", "Collaborate", "Turn trusted relationships into real business."],
-              ].map(([n, title, body]) => (
-                <li key={title}>
-                  <span>{n}</span>
-                  <div><strong>{title}</strong><p>{body}</p></div>
+              {c.steps.map((s) => (
+                <li key={s.title}>
+                  <span>{s.number}</span>
+                  <div><strong>{s.title}</strong><p>{s.body}</p></div>
                 </li>
               ))}
             </ol>
-            <Link href="/directory" className="lp-inline-link">
-              Browse the business network <ArrowRight className="size-4" />
+            <Link href={c.link.href} className="lp-inline-link">
+              {c.link.label} <ArrowRight className="size-4" />
             </Link>
           </div>
           <div className="lp-deal-visual lp-network-visual">
@@ -268,7 +289,7 @@ export function NetworkFlow() {
   );
 }
 
-export function EditorialBand() {
+export function EditorialBand({ c }: { c: EditorialContent }) {
   return (
     <section className="lp-editorial lp-3d" aria-labelledby="editorial-title">
       <div className="lp-editorial-image lp-tilt">
@@ -276,94 +297,48 @@ export function EditorialBand() {
           src={EDITORIAL_PHOTO.src}
           srcSet={EDITORIAL_PHOTO.srcSet}
           sizes="(min-width: 1024px) 54vw, 100vw"
-          alt="Indian MSME owners from different trades networking at a district business community session"
+          alt={c.photoAlt}
           width={EDITORIAL_PHOTO.width}
           height={EDITORIAL_PHOTO.height}
           loading="lazy"
           decoding="async"
           className="lp-photo"
         />
-        <span className="lp-editorial-tag"><i /> Made for India&rsquo;s MSMEs</span>
+        <span className="lp-editorial-tag"><i /> {c.tag}</span>
       </div>
       <div className="lp-rise lp-editorial-copy">
         <p className="lp-section-kicker lp-section-kicker-light">
           <span className="lp-kicker-icon"><Users /></span>
-          One network, many kinds of business
+          {c.kicker}
         </p>
-        <h2 id="editorial-title">Different trades. Shared ambition.</h2>
-        <p>
-          Textile traders, food makers, fabricators, service firms and distributors
-          all grow through people they can trust. Unikbiz makes those local business
-          relationships visible, searchable and easy to continue online.
-        </p>
+        <h2 id="editorial-title"><Emphasis text={c.title} /></h2>
+        <p>{c.body}</p>
         <div className="lp-editorial-metrics">
-          <span><strong>26</strong> AP districts</span>
-          <span><strong>33</strong> Telangana districts</span>
-          <span><strong>2</strong> languages throughout</span>
+          {c.metrics.map((m) => (
+            <span key={m.label}><strong>{m.value}</strong> {m.label}</span>
+          ))}
         </div>
       </div>
     </section>
   );
 }
 
-const OWNER_OUTCOMES = [
-  {
-    icon: Users,
-    accent: "blue",
-    number: "01",
-    label: "New customers",
-    title: "Be found by people ready to do business.",
-    body: "Put your profile, products and proof in front of verified buyers searching by trade, district and need.",
-    signal: "Discovery that leads somewhere",
-  },
-  {
-    icon: Building2,
-    accent: "green",
-    number: "02",
-    label: "Reliable partners",
-    title: "Find suppliers you can actually trust.",
-    body: "Compare real business profiles, GST status, reviews and activity before you spend time on the first call.",
-    signal: "Trust before the introduction",
-  },
-  {
-    icon: MessageCircle,
-    accent: "violet",
-    number: "03",
-    label: "Useful connections",
-    title: "Meet owners who understand your market.",
-    body: "Join district and trade communities, follow updates and continue the right conversations in private.",
-    signal: "Relationships beyond contacts",
-  },
-  {
-    icon: BadgeCheck,
-    accent: "cyan",
-    number: "04",
-    label: "Business reputation",
-    title: "Make your credibility visible every day.",
-    body: "Build a living business identity through verification, catalogue quality, reviews and how you show up on the network.",
-    signal: "A profile that earns confidence",
-  },
-];
-
-export function OwnerNeeds() {
+export function OwnerNeeds({ c }: { c: OwnerNeedsContent }) {
   return (
     <section className="lp-owner-needs lp-3d" aria-labelledby="owner-needs-title">
       <header className="lp-section-head lp-rise">
         <p className="lp-section-overline">
-          <span className="lp-section-symbol"><Building2 /></span><span /> Built around real outcomes
+          <span className="lp-section-symbol"><Building2 /></span><span /> {c.overline}
         </p>
         <h2 id="owner-needs-title" className="lp-section-display">
-          What business owners <em>actually come for.</em>
+          <Emphasis text={c.title} />
         </h2>
-        <p>
-          Not vanity connections. Unikbiz is designed around the four things that
-          make a business network worth opening every day.
-        </p>
+        <p>{c.body}</p>
       </header>
 
       <div className="lp-needs-grid">
-        {OWNER_OUTCOMES.map((item, index) => {
-          const Icon = item.icon;
+        {c.cards.map((item, index) => {
+          const Icon = iconFor(item.icon);
           return (
             <article
               key={item.label}
@@ -384,8 +359,8 @@ export function OwnerNeeds() {
       </div>
 
       <div className="lp-needs-action lp-rise">
-        <p><strong>Your next useful introduction is already in the network.</strong> Start with a complete business profile.</p>
-        <Link href="/signup">Build your business network <ArrowRight /></Link>
+        <p><BoldLead text={c.closing} /></p>
+        <Link href={c.cta.href}>{c.cta.label} <ArrowRight /></Link>
       </div>
     </section>
   );

@@ -54,6 +54,17 @@ export type FeedFlipCard = {
   href: string;
   enabled: boolean;
   order: number;
+  /**
+   * Whether the card wears its text layer (badge, title, subtitle, flip).
+   *
+   * Designed artwork — an event poster, a campaign graphic — already carries
+   * its own typography, and the overlay's gradient + white text fought it.
+   * With this off the card is the image alone, edge to edge, and tapping it
+   * opens `href` directly instead of flipping. Absent in older stored configs,
+   * so every reader treats "missing" as ON — the layer is the behaviour all
+   * existing cards were built on.
+   */
+  overlay: boolean;
 };
 
 export type FeedPromoConfig = {
@@ -102,6 +113,7 @@ export function defaultFeedPromo(): FeedPromoConfig {
         linkKind: "marketplace",
         href: "/marketplace",
         enabled: true,
+        overlay: true,
         order: 0,
       },
       {
@@ -117,6 +129,7 @@ export function defaultFeedPromo(): FeedPromoConfig {
         linkKind: "community",
         href: "/communities",
         enabled: true,
+        overlay: true,
         order: 1,
       },
       {
@@ -132,6 +145,7 @@ export function defaultFeedPromo(): FeedPromoConfig {
         linkKind: "page",
         href: "/ai",
         enabled: true,
+        overlay: true,
         order: 2,
       },
       {
@@ -147,6 +161,7 @@ export function defaultFeedPromo(): FeedPromoConfig {
         linkKind: "learning",
         href: "/learning",
         enabled: true,
+        overlay: true,
         order: 3,
       },
       {
@@ -162,6 +177,7 @@ export function defaultFeedPromo(): FeedPromoConfig {
         linkKind: "event",
         href: "/events",
         enabled: true,
+        overlay: true,
         order: 4,
       },
     ],
@@ -185,7 +201,10 @@ export function mergeFeedPromo(
 export function enabledFlipCards(cfg: FeedPromoConfig): FeedFlipCard[] {
   return [...cfg.cards]
     .filter((c) => c.enabled)
-    .sort((a, b) => a.order - b.order);
+    .sort((a, b) => a.order - b.order)
+    // Cards saved before the overlay option exist without the field — they
+    // were built for the layer, so absent means on.
+    .map((c) => ({ ...c, overlay: c.overlay !== false }));
 }
 
 /** True when the rail is on globally AND allowed on this specific surface. */

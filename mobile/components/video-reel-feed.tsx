@@ -573,7 +573,7 @@ function CommentsSheet({
   }
 
   return (
-    <Modal visible={!!post} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={!!post} transparent statusBarTranslucent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView style={styles.sheetRoot} behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}>
         <Pressable style={styles.sheetBackdrop} onPress={onClose} />
         <View style={sheet.sheet}>
@@ -720,7 +720,7 @@ function ShareSheet({
   }
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent statusBarTranslucent animationType="slide" onRequestClose={onClose}>
       <View style={styles.sheetRoot}>
         <Pressable style={styles.sheetBackdrop} onPress={onClose} />
         <View style={sheet.shareSheet}>

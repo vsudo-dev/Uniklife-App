@@ -593,6 +593,46 @@ async function doRefetchAll(): Promise<boolean> {
     // should still load; an unauthenticated viewer just reads as signed-out.
     const userId: string | null = liveUserId;
 
+    /* ------------------------------------------------------------------
+       Start everything that depends only on userId NOW, in parallel with
+       the big content fetch below. These two used to run as later stages
+       of a serial chain — saved-post ids after the content wave, the whole
+       7-query user slice after the comments wave — which put two full
+       round trips of pure waiting in front of every cold paint. Nothing
+       about their results is needed any earlier than where they are
+       awaited; only their START time moves.
+    ------------------------------------------------------------------ */
+    // Promise.resolve() matters: PostgREST builders are lazy and only fire on
+    // .then() — a bare builder here would not start until awaited, which is
+    // exactly the serialization this exists to remove.
+    const savedIdsPromise = userId
+      ? Promise.resolve(sb
+          .from("saved_entities")
+          .select("entity_id")
+          .eq("user_id", userId)
+          .eq("entity_type", "post")
+          .order("created_at", { ascending: false })
+          .limit(INITIAL_LIMITS.savedPosts))
+      : null;
+
+    const userSlicePromise = userId
+      ? Promise.all([
+          sb.from("community_members").select("community_id").eq("user_id", userId),
+          sb.from("event_registrations").select("event_id, status").eq("user_id", userId),
+          sb.from("enrollments").select("course_id").eq("user_id", userId),
+          sb
+            .from("connections")
+            .select("requester_id, addressee_id, state")
+            .eq("requester_id", userId),
+          sb
+            .from("connections")
+            .select("requester_id, addressee_id, state")
+            .eq("addressee_id", userId),
+          sb.from("profiles").select("active_business_id").eq("id", userId).maybeSingle(),
+          sb.from("businesses").select("*").eq("owner_id", userId).order("created_at", { ascending: true }),
+        ])
+      : null;
+
     // Fetch slices independently — one failing query must NOT wipe communities etc.
     const [
       biz,
@@ -712,15 +752,9 @@ async function doRefetchAll(): Promise<boolean> {
     // user's saved posts in here, before comments/reactions/polls are attached,
     // so a saved post behaves exactly like any other loaded post.
     const savedPostIds = new Set<string>();
-    if (userId && !posts.error) {
+    if (userId && !posts.error && savedIdsPromise) {
       try {
-        const { data: savedRows } = await sb
-          .from("saved_entities")
-          .select("entity_id")
-          .eq("user_id", userId)
-          .eq("entity_type", "post")
-          .order("created_at", { ascending: false })
-          .limit(INITIAL_LIMITS.savedPosts);
+        const { data: savedRows } = await savedIdsPromise;
         for (const r of (savedRows ?? []) as Row[]) {
           const id = s(r.entity_id);
           if (id) savedPostIds.add(id);
@@ -757,16 +791,34 @@ async function doRefetchAll(): Promise<boolean> {
     const postIds = !posts.error
       ? (posts.data ?? []).map((r) => s((r as Row).id)).filter(Boolean)
       : [];
+    /* The second parallel wave. Comments, polls and reactions all key on the
+       same post-id list and know nothing about each other — they ran one after
+       another purely because the code was written top to bottom. Start all
+       three here; each is awaited where its result is consumed. */
+    const commentsPromise = postIds.length
+      ? Promise.resolve(sb
+          .from("comments")
+          .select(
+            "id, post_id, text, created_at, author:profiles!comments_author_id_fkey(id, handle, name, role, company, city, verified, avatar_url)",
+          )
+          .in("post_id", postIds)
+          .order("created_at", { ascending: true })
+          .limit(INITIAL_LIMITS.comments))
+      : null;
+    const pollsPromise = postIds.length
+      ? import("../polls")
+          .then((m) => m.loadPollsForPosts(postIds, userId))
+          .catch(() => new Map())
+      : null;
+    const reactionsPromise = postIds.length
+      ? import("../reactions")
+          .then((m) => m.loadReactionsForPosts(postIds, userId))
+          .catch(() => new Map())
+      : null;
+
     const commentMap = new Map<string, FeedPost["commentList"]>();
-    if (postIds.length) {
-      const { data: cRows } = await sb
-        .from("comments")
-        .select(
-          "id, post_id, text, created_at, author:profiles!comments_author_id_fkey(id, handle, name, role, company, city, verified, avatar_url)",
-        )
-        .in("post_id", postIds)
-        .order("created_at", { ascending: true })
-        .limit(INITIAL_LIMITS.comments);
+    if (postIds.length && commentsPromise) {
+      const { data: cRows } = await commentsPromise;
       for (const raw of cRows ?? []) {
         const c = raw as Row;
         const pid = s(c.post_id);
@@ -813,21 +865,8 @@ async function doRefetchAll(): Promise<boolean> {
 
       // Split connections into two eq queries — OR filters 503 under load and
       // leave conn empty → UI flashes "Not connected" after refresh.
-      const [cm, er, en, cxReq, cxAdd, activeBizPref, ownBiz] = await Promise.all([
-        sb.from("community_members").select("community_id").eq("user_id", userId),
-        sb.from("event_registrations").select("event_id, status").eq("user_id", userId),
-        sb.from("enrollments").select("course_id").eq("user_id", userId),
-        sb
-          .from("connections")
-          .select("requester_id, addressee_id, state")
-          .eq("requester_id", userId),
-        sb
-          .from("connections")
-          .select("requester_id, addressee_id, state")
-          .eq("addressee_id", userId),
-        sb.from("profiles").select("active_business_id").eq("id", userId).maybeSingle(),
-        sb.from("businesses").select("*").eq("owner_id", userId).order("created_at", { ascending: true }),
-      ]);
+      // (Started at the top of the function, in parallel with the content wave.)
+      const [cm, er, en, cxReq, cxAdd, activeBizPref, ownBiz] = await userSlicePromise!;
       joined = Object.fromEntries((cm.data ?? []).map((r) => [s((r as Row).community_id), true]));
       registered = {};
       eventInterested = {};
@@ -980,8 +1019,9 @@ async function doRefetchAll(): Promise<boolean> {
       // Attach live polls (options, multi flag, my votes)
       if (postIds.length) {
         try {
-          const { loadPollsForPosts } = await import("../polls");
-          const pollMap = await loadPollsForPosts(postIds, userId);
+          const pollMap = (await pollsPromise!) as Awaited<
+            ReturnType<typeof import("../polls")["loadPollsForPosts"]>
+          >;
           if (pollMap.size) {
             feedPosts = feedPosts.map((p) => {
               const poll = pollMap.get(p.id);
@@ -1001,8 +1041,9 @@ async function doRefetchAll(): Promise<boolean> {
         }
         // Reactions: counts, who reacted, and current user's reaction (survives refresh)
         try {
-          const { loadReactionsForPosts } = await import("../reactions");
-          const reactMap = await loadReactionsForPosts(postIds, userId);
+          const reactMap = (await reactionsPromise!) as Awaited<
+            ReturnType<typeof import("../reactions")["loadReactionsForPosts"]>
+          >;
           if (reactMap.size) {
             feedPosts = feedPosts.map((p) => {
               const r = reactMap.get(p.id);

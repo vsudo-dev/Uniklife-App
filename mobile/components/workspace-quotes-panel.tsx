@@ -477,7 +477,7 @@ function RoadmapSheet({
     <Modal
       visible={!!payload}
       animationType="slide"
-      transparent
+      transparent statusBarTranslucent
       onRequestClose={onClose}
     >
       <View style={s.backdrop}>

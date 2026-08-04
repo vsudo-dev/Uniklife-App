@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { RfqDetail } from "@/components/market/rfq-detail";
+import { SurfaceGate } from "@/components/ui/surface-gate";
 import { getMarketplaceRfqById } from "@/lib/marketplace-rfq";
 import { fetchSeoSettings } from "@/lib/seo";
 import { pageMetadataFromSeo } from "@/lib/seo-metadata";
@@ -51,5 +52,9 @@ export default async function RfqPage({ params }: Props) {
   const { id } = await params;
   const rfq = await getMarketplaceRfqById(decodeURIComponent(id || ""));
   if (!rfq) notFound();
-  return <RfqDetail initialRfq={rfq} />;
+  return (
+    <SurfaceGate surface="requirements" title="This requirement">
+      <RfqDetail initialRfq={rfq} />
+    </SurfaceGate>
+  );
 }

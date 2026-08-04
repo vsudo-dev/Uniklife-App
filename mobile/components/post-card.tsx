@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { shadow } from "@/lib/shadow";
 import { useMe } from "@/lib/me";
 import { purgeAfterDelete } from "@/lib/purge";
@@ -51,6 +51,7 @@ import { loadSavedPostIds, profilePath, toggleSavedPost } from "@/lib/profiles";
 import type { FeedPost, Poll, ReactionCounts, ReactionKind, Reactor } from "@/lib/types";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
+import { useSurfaces } from "@/lib/surfaces";
 import { useTheme } from "@/providers/theme-provider";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
 import { confirm, toastError, toastSuccess, toastWarn } from "@/lib/feedback";
@@ -126,7 +127,13 @@ type Props = {
   reelPosts?: FeedPost[];
 };
 
-export function PostCard({
+/**
+ * memo(): the home feed re-renders on every scroll viewability change (the
+ * active-video id rides in extraData), and this card re-rendered for every
+ * mounted post each time — media subtree included. Shallow compare narrows
+ * that to the two cards whose mediaActive flag actually flipped.
+ */
+export const PostCard = memo(function PostCard({
   post,
   index,
   onDeleted,
@@ -137,6 +144,7 @@ export function PostCard({
   const { colors } = useTheme();
   const showTrust = useMobileConfig().config.features.trustScores;
   const styles = useStyles();
+  const surfaces = useSurfaces();
 
   const { session } = useSession();
   const myId = session?.user?.id;
@@ -484,7 +492,7 @@ export function PostCard({
       ) : null}
 
       {/* Requirement / RFQ card — web post-card attachment parity */}
-      {rfq && !poll && (
+      {rfq && surfaces.requirements && !poll && (
         <View style={styles.rfqCard}>
           <View style={styles.rfqHead}>
             <View style={styles.rfqHeadLeft}>
@@ -621,7 +629,7 @@ export function PostCard({
       )}
 
       {/* Product catalogue card — marketplace style */}
-      {product && !poll && !rfq && (
+      {product && surfaces.products && !poll && !rfq && (
         <View style={styles.productCard}>
           <View style={styles.productHero}>
             {hasMedia && post.media[0]?.url ? (
@@ -879,7 +887,7 @@ export function PostCard({
       {/* Comment sheet */}
       <Modal
         visible={commentOpen}
-        transparent
+        transparent statusBarTranslucent
         animationType="slide"
         onRequestClose={() => setCommentOpen(false)}
       >
@@ -921,7 +929,7 @@ export function PostCard({
         </KeyboardAvoidingView>
       </Modal>
 
-      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+      <Modal visible={menuOpen} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
         <View style={styles.menuBackdrop}>
           {/*
             Backdrop is a sibling, not a parent, of the card. When it wrapped
@@ -1065,7 +1073,7 @@ export function PostCard({
         </View>
       </Modal>
 
-      {rfq?.rfqId ? (
+      {rfq?.rfqId && surfaces.requirements ? (
         <QuoteSheet
           visible={quoteOpen}
           onClose={() => setQuoteOpen(false)}
@@ -1077,7 +1085,7 @@ export function PostCard({
         />
       ) : null}
 
-      {product ? (
+      {product && surfaces.products ? (
         <EnquirySheet
           visible={enquiryOpen}
           onClose={() => setEnquiryOpen(false)}
@@ -1088,7 +1096,7 @@ export function PostCard({
       ) : null}
     </Animated.View>
   );
-}
+});
 
 /* ═══════════════════════════════════════════════════════════════════════
    VIEWER ACTION BAR — overlaid on the fullscreen image viewer so opening an

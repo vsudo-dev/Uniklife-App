@@ -8,7 +8,12 @@
  * an unreachable third party degrades to a plain link rather than a hung post.
  *
  * Mirrored by `src/lib/link-embed.ts`, which must classify identically — the
- * same post has to look like the same post in both clients.
+ * same post has to look like the same post in both clients. The one field that
+ * legitimately differs is the Instagram `thumb`: the web proxies it through
+ * `/api/ig-cover`, because Instagram's CDN serves covers with
+ * `Cross-Origin-Resource-Policy: same-origin` and a browser therefore discards
+ * them. That header binds browsers only, so native loads the cover directly and
+ * must NOT be "fixed" to match the web.
  */
 
 export type LinkEmbed =

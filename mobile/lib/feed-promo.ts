@@ -35,6 +35,8 @@ export type FeedFlipCard = {
   href: string;
   enabled: boolean;
   order: number;
+  /** False = the image alone, tap opens href directly. Absent (older configs) = on. */
+  overlay: boolean;
 };
 
 export type FeedPromoConfig = {
@@ -88,6 +90,7 @@ function coerceCard(raw: unknown, i: number): FeedFlipCard | null {
     href: s(o.href, "/"),
     enabled: asBool(o.enabled, true),
     order: typeof o.order === "number" ? o.order : i,
+    overlay: asBool(o.overlay, true),
   };
 }
 

@@ -33,7 +33,7 @@ import { JourneyIcon, JourneyRail } from "@/components/journey-rail";
 import { JOURNEY_STAGES } from "@/lib/uniklife";
 import { Touchable } from "@/components/ui/press";
 import { clearUserScopedData } from "@/lib/session-teardown";
-import { onColor } from "@/lib/color";
+import { alpha, onColor } from "@/lib/color";
 import { sharePayload, shareUrls } from "@/lib/share-links";
 import { SwipeTabPager } from "@/components/swipe-tab-pager";
 import {
@@ -65,6 +65,7 @@ import { pickCropUpload } from "@/lib/image-upload";
 import { haptic } from "@/lib/haptics";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
+import { useSurfaces } from "@/lib/surfaces";
 import { supabase } from "@/lib/supabase";
 import { toastError, toastInfo, toastSuccess, toastWarn } from "@/lib/feedback";
 
@@ -77,14 +78,15 @@ type TabId =
   | "analytics"
   | "learning";
 
-const TABS: { id: TabId; label: string }[] = [
+/* `gate` names the surface switch a tab needs; the rest are always present. */
+const TABS: { id: TabId; label: string; gate?: "products" | "learning" }[] = [
   { id: "overview", label: "Overview" },
   { id: "business", label: "Business" },
   { id: "posts", label: "Posts" },
-  { id: "products", label: "Products" },
+  { id: "products", label: "Products", gate: "products" },
   { id: "reviews", label: "Reviews" },
   { id: "analytics", label: "Analytics" },
-  { id: "learning", label: "Learning" },
+  { id: "learning", label: "Learning", gate: "learning" },
 ];
 
 export default function Profile() {
@@ -154,7 +156,12 @@ export default function Profile() {
   const products = bundle?.products ?? [];
   const posts = bundle?.posts ?? [];
   const connections = bundle?.connections ?? 0;
-  const [tab, setTab] = useState<TabId>("overview");
+  const [wantedTab, setTab] = useState<TabId>("overview");
+  /* Overview is never gated, so there is always somewhere to fall back to when
+     a section is switched off under someone standing on its tab. */
+  const surfaces = useSurfaces();
+  const tabs = useMemo(() => TABS.filter((t) => !t.gate || surfaces[t.gate]), [surfaces]);
+  const tab: TabId = tabs.some((t) => t.id === wantedTab) ? wantedTab : "overview";
   const [editOpen, setEditOpen] = useState(false);
 
 
@@ -297,7 +304,7 @@ export default function Profile() {
                   />
                 )}
                 <LinearGradient
-                  colors={["transparent", "rgba(255,255,255,0.92)"]}
+                  colors={["transparent", alpha(colors.card, 0.92)]}
                   style={s.coverFade}
                 />
               </View>
@@ -546,7 +553,7 @@ export default function Profile() {
                 mid-word with nothing to show the row scrolls. fadeColor matches the
                 strip background (card), not the page. */}
             <EdgeFadeRow fadeColor={colors.card as string} contentContainerStyle={s.tabs}>
-              {TABS.map((t) => {
+              {tabs.map((t) => {
                 const on = tab === t.id;
                 const badge =
                   t.id === "posts"
@@ -605,7 +612,11 @@ export default function Profile() {
                 // used to open the businesses LIST, leaving "Add product" one more
                 // navigation away from adding a product; the form's business
                 // picker already offers "Create your business" when there is none.
-                onAdd={() => router.push("/create/product" as never)}
+                onAdd={
+                  surfaces.productCreate
+                    ? () => router.push("/create/product" as never)
+                    : undefined
+                }
               />
             )}
             {tab === "reviews" && (
@@ -1107,7 +1118,8 @@ function ProductsPanel({
 }: {
   products: ProfileProduct[];
   metrics: ReturnType<typeof computeProfileMetrics>;
-  onAdd: () => void;
+  /** Undefined while product posting is switched off — the catalogue stays readable. */
+  onAdd?: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
@@ -1124,22 +1136,28 @@ function ProductsPanel({
               : " · no reviews yet"}
           </Text>
         </View>
-        <Touchable
-          style={s.marketBtn}
-          onPress={onAdd}
-          scaleTo={0.95}
-          haptics="medium"
-          accessibilityLabel="Add product"
-        >
-          <Text style={s.marketBtnText}>Add product</Text>
-        </Touchable>
+        {onAdd ? (
+          <Touchable
+            style={s.marketBtn}
+            onPress={onAdd}
+            scaleTo={0.95}
+            haptics="medium"
+            accessibilityLabel="Add product"
+          >
+            <Text style={s.marketBtnText}>Add product</Text>
+          </Touchable>
+        ) : null}
       </View>
       {products.length === 0 ? (
         <EmptyPanel
           icon="cube-outline"
           title="No products listed"
-          sub="Add a product to grow your catalogue and collect reviews."
-          cta="Add first product"
+          sub={
+            onAdd
+              ? "Add a product to grow your catalogue and collect reviews."
+              : "Product posting is switched off right now."
+          }
+          cta={onAdd ? "Add first product" : undefined}
           onCta={onAdd}
         />
       ) : (

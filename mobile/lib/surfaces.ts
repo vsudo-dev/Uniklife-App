@@ -1,0 +1,61 @@
+/**
+ * Surface gates for the Expo app — the mirror of web `src/lib/surfaces.ts`.
+ *
+ * Same four switches (products, requirements, learning, product posting), same
+ * two rules, and they matter more here than on the web:
+ *
+ *  · A section is visible unless the server has positively said otherwise. A
+ *    phone loses its connection routinely, and `resolve_user_access` failing
+ *    resolves to an empty entitlement map. If empty meant "hide", a train
+ *    tunnel would take the marketplace out of the app.
+ *
+ *  · Product posting is the opposite — absent reads as off. It ships disabled,
+ *    and an offline launch is the last place it should appear.
+ *
+ * Reads through the same 60-second entitlement cache as everything else, so a
+ * screen asking for surfaces costs no extra round trip.
+ */
+
+import { useMemo } from "react";
+import { FEATURE, useEntitlements, type UserAccess } from "@/lib/entitlements";
+import { useSession } from "@/providers/session-provider";
+
+export type Surfaces = {
+  products: boolean;
+  requirements: boolean;
+  learning: boolean;
+  productCreate: boolean;
+  /** False until the first resolve lands; the flags above are usable either way. */
+  ready: boolean;
+};
+
+/** Visible unless the server said no. */
+function sectionOn(access: UserAccess | null, key: string): boolean {
+  const v = access?.entitlements[key];
+  return v === undefined ? true : !!v.enabled;
+}
+
+/** Off unless the server said yes. */
+function actionOn(access: UserAccess | null, key: string): boolean {
+  return !!access?.entitlements[key]?.enabled;
+}
+
+export function surfacesOf(access: UserAccess | null, ready = true): Surfaces {
+  const products = sectionOn(access, FEATURE.surfaceProducts);
+  return {
+    products,
+    requirements: sectionOn(access, FEATURE.surfaceRequirements),
+    learning: sectionOn(access, FEATURE.surfaceLearning),
+    /* Posting is a child of the section it fills — with Products hidden, a new
+       listing lands where nobody can reach it. Mirrors web `src/lib/surfaces.ts`
+       and `product_posting_enabled()` on the server. */
+    productCreate: products && actionOn(access, FEATURE.productCreate),
+    ready,
+  };
+}
+
+export function useSurfaces(): Surfaces {
+  const { session } = useSession();
+  const { access, loading } = useEntitlements(session?.user?.id ?? null);
+  return useMemo(() => surfacesOf(access, !loading), [access, loading]);
+}

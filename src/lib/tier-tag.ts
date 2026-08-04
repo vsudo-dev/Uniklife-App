@@ -53,6 +53,21 @@ export async function fetchMyTier(force = false): Promise<TierTag> {
     try {
       const { supabase } = await import("@/lib/supabase/client");
       if (!supabase) return FREE;
+
+      /* my_plan() is `security definer` on auth.uid(), so an anonymous caller
+         gets a 401 rather than an empty row. The wordmark renders on the public
+         landing page, the login screen and shared post pages, so every visitor
+         who was not signed in put two red 401s in the console before the badge
+         resolved to "no badge" anyway — a Best Practices failure, and noise that
+         made real auth errors harder to spot. Reading the session first costs
+         nothing (it is local) and the answer for a signed-out visitor is Free by
+         definition. */
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (!sessionData?.session) {
+        cache = { at: Date.now(), value: FREE };
+        return FREE;
+      }
+
       const { data, error } = await supabase.rpc("my_plan");
       if (error || !data) return FREE;
       const r = data as Record<string, unknown>;

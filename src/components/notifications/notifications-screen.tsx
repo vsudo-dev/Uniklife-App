@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -22,7 +23,8 @@ import { Chip } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Tabs } from "@/components/ui/tabs";
-import { noticeActionHref, noticeHref } from "@/lib/notice-links";
+import { noticeActionHref, noticeHref, noticeLeadsSomewhere } from "@/lib/notice-links";
+import { useSurfaces } from "@/lib/surfaces";
 import { type Notice as MockNotice, type NoticeAction, type NoticeType } from "@/lib/mock";
 import {
   acceptConnectionRequest,
@@ -233,9 +235,25 @@ function NoticeList({ items }: { items: Notice[] }) {
 }
 
 export function NotificationsScreen() {
-  const notifications = useStore((s) => s.notifications);
+  const all = useStore((s) => s.notifications);
   const live = useStore((s) => s.live);
+  const surfaces = useSurfaces();
+  const notifications = useMemo(
+    () => all.filter((n) => noticeLeadsSomewhere(n, surfaces)),
+    [all, surfaces],
+  );
   const unread = notifications.filter((n) => !n.read).length;
+  /**
+   * "Mark all read" answers to every notice, not just the listed ones.
+   *
+   * The badges now hide what the inbox hides, so the two agree — but a row that
+   * is filtered out is still unread in the store, and `markAllNoticesRead`
+   * clears the lot. Guarding the button on the visible count would mean that
+   * with, say, only product notices unread and Products switched off, the
+   * button never appears and those rows stay unread forever. Nobody can act on
+   * them, so marking them read is the honest end state.
+   */
+  const unreadAll = all.filter((n) => !n.read).length;
 
   const has = (n: Notice, ...types: NoticeType[]) => types.includes(n.type);
 
@@ -250,7 +268,7 @@ export function NotificationsScreen() {
               : "Connecting to live alerts…"}
           </p>
         </div>
-        {unread > 0 && (
+        {unreadAll > 0 && (
           <button type="button" onClick={markAllNoticesRead} className={btn("soft", "sm", "shrink-0")}>
             <CheckCheck className="size-3.5" /> Mark all read
           </button>

@@ -68,6 +68,16 @@ export const FEATURE = {
   ai: "ai_assistant",
   storage: "storage.bytes",
   uploadMax: "upload.max_bytes",
+  /**
+   * Surface flags — whole sections, not plan perks. Seeded on for every plan,
+   * so the kill-switch on Plans & feature flags is the only control that
+   * matters. `productCreate` ships off; nothing may offer product posting
+   * until staff turn it on. Mirrors web `src/lib/entitlements.ts`.
+   */
+  surfaceProducts: "surface.products",
+  surfaceRequirements: "surface.requirements",
+  surfaceLearning: "surface.learning",
+  productCreate: "product.create",
 } as const;
 
 const LABELS: Record<string, string> = {
@@ -94,6 +104,10 @@ const LABELS: Record<string, string> = {
   ai_assistant: "AI credits",
   "storage.bytes": "storage",
   "upload.max_bytes": "upload size",
+  "surface.products": "products",
+  "surface.requirements": "requirements",
+  "surface.learning": "learning",
+  "product.create": "product posting",
 };
 
 export function featureLabel(key: string): string {

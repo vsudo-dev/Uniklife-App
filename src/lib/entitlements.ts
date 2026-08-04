@@ -94,6 +94,20 @@ export const FEATURE = {
   verification: "verification.eligible",
   prioritySupport: "support.priority",
   searchBoost: "search.boost",
+  /**
+   * Surface flags — whole sections, not plan perks.
+   *
+   * Everything above answers "does this plan include it". These four answer
+   * "does this exist on the platform at all", which used to be a deploy. They
+   * are seeded on for every plan, so the only control that matters is the
+   * kill-switch on Plans & feature flags. `productCreate` ships off: product
+   * posting is not ready to be offered, so nothing may show it until staff
+   * turn it on.
+   */
+  surfaceProducts: "surface.products",
+  surfaceRequirements: "surface.requirements",
+  surfaceLearning: "surface.learning",
+  productCreate: "product.create",
 } as const;
 
 export type FeatureKey = (typeof FEATURE)[keyof typeof FEATURE];
@@ -134,6 +148,10 @@ export const FEATURE_LABELS: Record<string, string> = {
   "verification.eligible": "verification",
   "support.priority": "priority support",
   "search.boost": "search visibility",
+  "surface.products": "products",
+  "surface.requirements": "requirements",
+  "surface.learning": "learning",
+  "product.create": "product posting",
 };
 
 export function featureLabel(key: string): string {
@@ -242,12 +260,32 @@ export async function checkFeature(
 
 let cache: { access: UserAccess; at: number; uid: string | null } | null = null;
 const TTL_MS = 60_000;
+/**
+ * In-flight dedupe. The TTL cache only helps the SECOND wave of callers —
+ * on a cold page load the topbar, sidebar, rail, banner, create menu, palette,
+ * compare bar and the screen itself all mount together, each sees an empty
+ * cache, and each fired its own identical `resolve_user_access` RPC: eight
+ * copies of the same answer racing the feed hydration for the connection.
+ * One promise, shared by everyone who asks while it is unresolved — the same
+ * pattern tier-tag.ts already documents for the same reason.
+ */
+let inflight: { p: Promise<UserAccess>; uid: string | null } | null = null;
 
 async function fetchAccess(uid: string | null): Promise<UserAccess> {
   if (!supabase) return FREE_ACCESS;
-  const { data, error } = await supabase.rpc("resolve_user_access", uid ? { p_user_id: uid } : {});
-  if (error || !data) return FREE_ACCESS;
-  return { ...FREE_ACCESS, ...(data as UserAccess) };
+  if (inflight && inflight.uid === uid) return inflight.p;
+  // Promise.resolve() upgrades the builder's PromiseLike so .finally exists.
+  const p = Promise.resolve(
+    supabase.rpc("resolve_user_access", uid ? { p_user_id: uid } : {}),
+  )
+    .then(({ data, error }) =>
+      error || !data ? FREE_ACCESS : { ...FREE_ACCESS, ...(data as UserAccess) },
+    )
+    .finally(() => {
+      if (inflight?.p === p) inflight = null;
+    });
+  inflight = { p, uid };
+  return p;
 }
 
 /**

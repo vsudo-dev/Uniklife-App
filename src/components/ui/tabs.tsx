@@ -3,6 +3,36 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 
+/**
+ * The keyboard half of the ARIA tab pattern.
+ *
+ * Both tab strips below declare `role="tablist"` / `role="tab"`, which promises
+ * arrow-key navigation and a single Tab stop — and neither delivered it: every
+ * tab was its own Tab stop and the arrows did nothing. This handler plus the
+ * roving `tabIndex` on each button close that gap. Arrows move AND select
+ * (the "selection follows focus" variant), which matches how every strip here
+ * is used: panels are cheap to render, so a focused tab might as well be shown.
+ */
+function tablistKeys(
+  e: React.KeyboardEvent,
+  ids: readonly string[],
+  current: string,
+  select: (id: string) => void,
+) {
+  let idx = ids.indexOf(current);
+  if (idx < 0) idx = 0;
+  let next: number | null = null;
+  if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (idx + 1) % ids.length;
+  else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = (idx - 1 + ids.length) % ids.length;
+  else if (e.key === "Home") next = 0;
+  else if (e.key === "End") next = ids.length - 1;
+  if (next === null) return;
+  e.preventDefault();
+  select(ids[next]);
+  const list = e.currentTarget.closest('[role="tablist"]');
+  (list?.querySelectorAll<HTMLElement>('[role="tab"]')[next])?.focus();
+}
+
 export type TabItem = {
   id: string;
   label: string;
@@ -40,6 +70,8 @@ export function Tabs({
               role="tab"
               type="button"
               aria-selected={isActive}
+              tabIndex={isActive ? 0 : -1}
+              onKeyDown={(e) => tablistKeys(e, items.map((i) => i.id), active, setActive)}
               onClick={() => setActive(t.id)}
               className={cn("seg-tab", isActive ? "seg-tab-active" : "seg-tab-idle")}
             >
@@ -96,6 +128,10 @@ export function SegmentTabs<T extends string>({
             role="tab"
             type="button"
             aria-selected={isActive}
+            tabIndex={isActive ? 0 : -1}
+            onKeyDown={(e) =>
+              tablistKeys(e, items.map((i) => i.id), value, (id) => onChange(id as T))
+            }
             onClick={() => onChange(t.id)}
             className={cn("seg-tab", isActive ? "seg-tab-active" : "seg-tab-idle")}
           >

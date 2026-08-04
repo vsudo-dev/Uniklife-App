@@ -1,7 +1,6 @@
+import { Image } from "expo-image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Image,
-  RefreshControl,
+import {  RefreshControl,
   StyleSheet,
   Text,
   type ViewToken,
@@ -42,6 +41,7 @@ import { useSystemUI } from "@/providers/system-ui-provider";
 import { PersonalizeSheet } from "@/components/personalize-sheet";
 import { useSession } from "@/providers/session-provider";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
+import { useSurfaces } from "@/lib/surfaces";
 import { supabase } from "@/lib/supabase";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
@@ -100,6 +100,8 @@ export default function Home() {
   const { colors } = useTheme();
   const styles = useStyles();
   const { features } = useMobileConfig().config;
+  /* Sections an admin has switched off never reach the feed header or the rails. */
+  const surfaces = useSurfaces();
 
   const insets = useSafeAreaInsets();
   const scrollY = useSharedValue(0);
@@ -476,7 +478,7 @@ export default function Home() {
               reelPosts={videoPosts}
               onDeleted={dropCachedPost}
             />
-            {filter === "foryou" && features.suppliersRail && index === railSlots.suppliers ? (
+            {filter === "foryou" && features.suppliersRail && surfaces.products && index === railSlots.suppliers ? (
               <SuppliersRail />
             ) : null}
             {filter === "foryou" && features.peopleRail && index === railSlots.people ? (
@@ -524,7 +526,9 @@ export default function Home() {
                     <ComposerAction icon={Image2} tint="emerald" label="Photo" onPress={() => openCreate({ media: "image" })} />
                     <ComposerAction icon={VideoPlay} tint="indigo" label="Video" onPress={() => openCreate({ media: "video" })} />
                     <ComposerAction icon={ChartBar} tint="cyan" label="Poll" onPress={() => openCreate({ kind: "poll" })} />
-                    <ComposerAction icon={Briefcase} tint="amber" label="RFQ" onPress={() => router.push("/create/requirement" as never)} />
+                    {surfaces.requirements ? (
+                      <ComposerAction icon={Briefcase} tint="amber" label="RFQ" onPress={() => router.push("/create/requirement" as never)} />
+                    ) : null}
                   </View>
                 </View>
               ) : null}
@@ -568,12 +572,14 @@ export default function Home() {
                   label="Communities"
                   onPress={() => router.push("/communities" as never)}
                 />
-                <Shortcut
-                  icon={GraduationCap}
-                  tint="orange"
-                  label="Learning"
-                  onPress={() => router.push("/learning" as never)}
-                />
+                {surfaces.learning ? (
+                  <Shortcut
+                    icon={GraduationCap}
+                    tint="orange"
+                    label="Learning"
+                    onPress={() => router.push("/learning" as never)}
+                  />
+                ) : null}
                 <Shortcut
                   icon={Shop}
                   tint="amber"
@@ -719,7 +725,7 @@ function EventChip({ event }: { event: FeedEvent }) {
       accessibilityLabel={`Event: ${event.title}`}
     >
       {event.cover_url ? (
-        <Image source={{ uri: event.cover_url }} style={styles.eventCover} />
+        <Image source={{ uri: event.cover_url }} style={styles.eventCover} contentFit="cover" transition={120} cachePolicy="memory-disk" recyclingKey={event.cover_url} />
       ) : (
         <View style={[styles.eventCover, styles.eventCoverFallback]}>
           <Ionicons name="calendar" size={26} color={colors.blue} />

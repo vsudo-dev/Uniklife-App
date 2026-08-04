@@ -6,6 +6,8 @@ import { Bell, MessageCircle, Search } from "lucide-react";
 import { CountBadge } from "@/components/ui/badge";
 import { isBusinessWorkspacePath } from "@/lib/business-mode";
 import { openPalette, useStore } from "@/lib/store";
+import { noticeLeadsSomewhere } from "@/lib/notice-links";
+import { useSurfaces } from "@/lib/surfaces";
 import { useMobileScrollChrome } from "@/lib/use-mobile-scroll-chrome";
 import { cn } from "@/lib/utils";
 import { useT } from "@/components/i18n/use-t";
@@ -23,7 +25,14 @@ export function TopBar() {
   const t = useT();
   const pathname = usePathname() || "/";
   const authUser = useStore((s) => s.authUser);
-  const unread = useStore((s) => s.notifications.filter((n) => !n.read).length);
+  /* The bell must not count what the inbox hides: a notice routed into a
+     switched-off section is filtered out of the list, so counting it here would
+     leave a number no action on the page can clear. */
+  const surfaces = useSurfaces();
+  const notices = useStore((s) => s.notifications);
+  const unread = notices.filter(
+    (n) => !n.read && noticeLeadsSomewhere(n, surfaces),
+  ).length;
   const msgUnread = useStore((s) =>
     Object.values(s.conv).reduce((n, c) => n + (c.unread || 0), 0),
   );

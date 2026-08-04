@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -35,6 +35,7 @@ import { shadow } from "@/lib/shadow";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useCached } from "@/lib/use-cached";
 import { useSession } from "@/providers/session-provider";
+import { useSurfaces } from "@/lib/surfaces";
 import { useTheme } from "@/providers/theme-provider";
 
 function absoluteDate(iso?: string | null, withTime = false): string {
@@ -85,6 +86,14 @@ export default function RfqDetailScreen() {
   const s = useStyles();
   const insets = useSafeAreaInsets();
   const { session, loading: sessionLoading } = useSession();
+
+  /* Same as the product screen: a requirement link outlives the switch. */
+  const surfaces = useSurfaces();
+  useEffect(() => {
+    if (!surfaces.ready || surfaces.requirements) return;
+    if (router.canGoBack()) router.back();
+    else router.replace("/marketplace" as never);
+  }, [surfaces.ready, surfaces.requirements]);
   const myId = session?.user?.id ?? null;
   const H = glassHeaderHeight(insets.top);
   const scrollY = useSharedValue(0);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { lockBodyScroll, onKeyWhileOpen } from "@/lib/dom";
@@ -44,6 +44,7 @@ export function Modal({
   hideHandle?: boolean;
 }) {
   const [mounted, setMounted] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -60,6 +61,63 @@ export function Modal({
       offKey();
     };
   }, [open, onClose]);
+
+  /**
+   * The focus management `aria-modal` was already promising.
+   *
+   * The attribute told screen readers a trap existed; nothing implemented it.
+   * Keyboard focus stayed on the trigger behind the overlay, so Tab walked
+   * the page underneath the dialog — for all thirty-nine consumers of this
+   * component. Three duties, standard shape: move focus in on open, keep Tab
+   * cycling inside, hand focus back to the trigger on close.
+   */
+  useEffect(() => {
+    /* `mounted` is a dependency, not just a guard: a dialog rendered open from
+       its very first mount runs this effect before the portal exists (the
+       mount-gate still returns null), so panelRef is empty and nothing gets
+       focused — and with only [open] in the deps it never ran again. Keying on
+       `mounted` re-fires it on the render where the panel is actually in the
+       DOM. */
+    if (!open || !mounted) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const panel = panelRef.current;
+    const focusables = () =>
+      panel
+        ? Array.from(
+            panel.querySelectorAll<HTMLElement>(
+              'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            ),
+          ).filter((el) => el.offsetParent !== null)
+        : [];
+    // Initial focus: the first control, else the panel itself.
+    const first = focusables()[0];
+    if (first) first.focus();
+    else panel?.focus();
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== "Tab" || !panel) return;
+      const els = focusables();
+      if (els.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const firstEl = els[0];
+      const lastEl = els[els.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === firstEl || !panel.contains(active))) {
+        e.preventDefault();
+        lastEl.focus();
+      } else if (!e.shiftKey && active === lastEl) {
+        e.preventDefault();
+        firstEl.focus();
+      }
+    }
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown, true);
+      previouslyFocused?.focus?.();
+    };
+  }, [open, mounted]);
 
   if (!open || !mounted || typeof document === "undefined") return null;
 
@@ -81,8 +139,10 @@ export function Modal({
         className="animate-overlay absolute inset-0 bg-overlay backdrop-blur-sm"
       />
       <div
+        ref={panelRef}
+        tabIndex={-1}
         className={cn(
-          "animate-sheet relative z-[1] flex max-h-[92dvh] w-full flex-col rounded-t-[28px] border border-line bg-card shadow-lift",
+          "animate-sheet relative z-[1] flex max-h-[92dvh] w-full flex-col rounded-t-[28px] border border-line bg-card shadow-lift outline-none",
           "sm:animate-dialog sm:rounded-[24px]",
           size === "sm" && "sm:max-w-sm",
           size === "md" && "sm:max-w-lg",

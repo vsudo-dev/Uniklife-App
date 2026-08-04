@@ -25,6 +25,7 @@ import { FEATURE, blockedReason } from "@/lib/entitlements";
 import { supabase } from "@/lib/supabase";
 import { toastError, toastSuccess } from "@/lib/feedback";
 import { useSession } from "@/providers/session-provider";
+import { useSurfaces } from "@/lib/surfaces";
 
 const CATEGORIES = ["General", "Textiles", "Engineering", "Packaging", "Logistics", "Food", "Electronics"];
 
@@ -59,6 +60,16 @@ export default function RequirementScreen() {
     // One business is the common case and needs no decision.
     if (!businessId && businesses[0]) setBusinessId(businesses[0].id);
   }, [businesses, businessId]);
+
+  /* Same reasoning as the product screen: with Requirements switched off every
+     entry point is gone, so anyone here followed a stale link. */
+  const surfaces = useSurfaces();
+  useEffect(() => {
+    if (!surfaces.ready || surfaces.requirements) return;
+    toastError("Not available", "Requirements are switched off right now.");
+    if (router.canGoBack()) router.back();
+    else router.replace("/marketplace" as never);
+  }, [surfaces.ready, surfaces.requirements]);
 
   const canSubmit = title.trim().length > 0 && !!businessId;
 

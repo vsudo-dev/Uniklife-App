@@ -143,7 +143,11 @@ export function ConfirmHost() {
 
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-end justify-center sm:items-center sm:p-4"
+      /* Above both modal layers: confirms are routinely invoked FROM a modal
+         (delete listing, withdraw requirement), and at z-90 the prompt rendered
+         behind the very sheet that asked for it — unreachable, with scroll
+         locked by both. Below the toaster (z-110) so failures still surface. */
+      className="fixed inset-0 z-[105] flex items-end justify-center sm:items-center sm:p-4"
       // A prompt asks for input, so it isn't an alert — screen readers should
       // announce the field, not interrupt with the whole dialog body.
       role={state.input ? "dialog" : "alertdialog"}

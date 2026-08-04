@@ -94,7 +94,7 @@ export function BottomNav() {
             aria-label="Create"
             className={cn(
               "-mt-5 flex size-14 items-center justify-center rounded-2xl",
-              "bg-brand text-white shadow-glow",
+              "bg-brand text-white shadow-lift",
               "transition-transform duration-150 ease-out",
               "active:scale-95 touch-manipulation",
               "focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 focus-visible:ring-offset-bg focus-visible:outline-none",

@@ -23,7 +23,18 @@ import {
   Languages,
   MapPinned,
 } from "lucide-react";
+import { PRESET_LOOK } from "@/components/marketing/landing-atoms";
+import type { FeatureContent, StatsContent } from "@/lib/landing";
 
+/**
+ * A feature section, ready to render: the editor's words joined to the preset's
+ * icon, tint and product frame.
+ *
+ * The three look properties are NOT part of the stored content — see
+ * PRESET_LOOK. `id` is derived from the preset so the hero's in-page anchors
+ * (`#marketplace`, `#unik-ai`) keep working no matter how the blocks are
+ * reordered; an id an editor could rename would break the nav silently.
+ */
 export type FeatureSection = {
   id: string;
   eyebrow: string;
@@ -50,6 +61,25 @@ export type FeatureSection = {
   /** Flip the frame to the left on wide screens, so the page alternates. */
   mirrored?: boolean;
 };
+
+/** Stored content + the preset's look, in the shape FeatureBlock renders. */
+export function featureSectionFrom(c: FeatureContent): FeatureSection {
+  const look = PRESET_LOOK[c.preset] ?? PRESET_LOOK.directory;
+  return {
+    id: c.preset,
+    eyebrow: c.eyebrow,
+    title: c.title,
+    body: c.body,
+    bullets: c.bullets,
+    href: c.cta.href,
+    cta: c.cta.label,
+    tint: look.tint,
+    icon: look.icon,
+    frame: look.frame,
+    detail: c.detail,
+    mirrored: c.mirrored,
+  };
+}
 
 /**
  * The spec sheet.
@@ -80,14 +110,23 @@ function SpecSheet({
         </span>
         <span className="lp-spec-count">{detail.length} capabilities</span>
       </header>
+      {/* A <dl> may only contain <dt>/<dd>, or a <div> wrapping them — nothing
+          in between. The number and the term used to sit in a <span> and a
+          nested <div> inside that wrapper, which pushed <dt>/<dd> a level too
+          deep: valid-looking markup that browsers still refuse to read as a
+          description list. The accessibility tree ended up with orphaned terms,
+          so a screen reader announced twenty definitions with no structure and
+          the agentic-browsing crawler scored the page as malformed. The counter
+          moved inside the <dt> and the wrapper flattened to one level; the
+          two-column look is now CSS on the <dt> instead of markup. */}
       <dl className="lp-spec-grid">
         {detail.map((d, index) => (
           <div key={`${id}-${d.h}`} className="lp-spec-item">
-            <span>{String(index + 1).padStart(2, "0")}</span>
-            <div>
-              <dt>{d.h}</dt>
-              <dd>{d.p}</dd>
-            </div>
+            <dt>
+              <span aria-hidden>{String(index + 1).padStart(2, "0")}</span>
+              {d.h}
+            </dt>
+            <dd>{d.p}</dd>
           </div>
         ))}
       </dl>
@@ -156,20 +195,19 @@ export function FeatureBlock({ s, index = 0 }: { s: FeatureSection; index?: numb
   );
 }
 
-export function StatStrip({
-  stats,
-}: {
-  stats: { value: string; label: string }[];
-}) {
+export function StatStrip({ c }: { c: StatsContent }) {
   const icons = [BadgeCheck, MapPinned, Languages, IndianRupee];
   return (
     <section className="lp-3d lp-stat-strip py-10">
       <div className="lp-rise grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        {stats.map((s, i) => {
+        {c.items.map((s, i) => {
           const Icon = icons[i] ?? BadgeCheck;
           return (
             <div
-              key={s.label}
+              // Index-keyed because an editor owns these labels and nothing
+              // stops two of them reading the same. A duplicate React key on a
+              // list the admin can reorder drops a card silently.
+              key={`${s.label}-${i}`}
               data-d={String(Math.min(3, i))}
               className="lp-rise lp-stat-card rounded-2xl border border-line bg-card p-4 text-center"
             >

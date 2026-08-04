@@ -76,7 +76,7 @@ import { uploadFileViaGateway } from "@/lib/storage-upload";
 import { haptic } from "@/lib/haptics";
 import { storage } from "@/lib/storage";
 import { createEventRow } from "@/lib/events";
-import { FEATURE, blockedReasonAll } from "@/lib/entitlements";
+import { FEATURE, blockedReasonAll, checkFeature } from "@/lib/entitlements";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastError, toastInfo, toastWarn } from "@/lib/feedback";
@@ -107,6 +107,17 @@ const CREATE_FEATURE: Partial<Record<CreateKind, string[]>> = {
   event: [FEATURE.eventsCreate],
   product: [FEATURE.catalogue],
   community: [FEATURE.communitiesCreate],
+};
+
+/**
+ * Which surface switch each kind needs, when it needs one. Kept apart from
+ * CREATE_FEATURE because the two are enforced differently — see the note at the
+ * gate itself. Mirrors CREATE_SURFACE in the web store.
+ */
+const CREATE_SURFACE: Partial<Record<CreateKind, { keys: string[]; noun: string }>> = {
+  requirement: { keys: [FEATURE.surfaceRequirements], noun: "Requirements" },
+  /* Both, because posting is a child of the section it fills. */
+  product: { keys: [FEATURE.surfaceProducts, FEATURE.productCreate], noun: "Product posting" },
 };
 
 /** Attachments are gated by media kind — video and documents are Pro levers. */
@@ -653,6 +664,25 @@ export default function Create() {
        * practice. Only a hard denial stops the flow; in warn mode the platform
        * has chosen not to block yet.
        */
+      /*
+       * Surface gate, checked apart from the plan gate above.
+       *
+       * `blockedReasonAll` only refuses in `hard` enforcement mode, which is
+       * correct for a quota — nobody should lose a draft over the eleventh post
+       * of the month — and wrong for a switch that says the section is not
+       * available at all. `checkFeature` answers regardless of the mode.
+       */
+      const surface = CREATE_SURFACE[kind];
+      if (surface) {
+        const results = await Promise.all(surface.keys.map((k) => checkFeature(k, 0)));
+        if (results.some((r) => !r.allowed && r.reason === "not_in_plan")) {
+          setPublishError(`${surface.noun} isn't available right now.`);
+          setSaving(false);
+          setProgress(0);
+          return;
+        }
+      }
+
       const gateFeatures = [
         ...(CREATE_FEATURE[kind] ?? []),
         // Attachments carry their own flags, deduped so three photos ask once.

@@ -72,7 +72,7 @@ export function LinkEmbed({ text }: { text?: string }) {
           </View>
         </Touchable>
 
-        <Modal visible={playing} transparent animationType="fade" onRequestClose={() => setPlaying(false)}>
+        <Modal visible={playing} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setPlaying(false)}>
           <YouTubePlayer id={embed.id} onClose={() => setPlaying(false)} />
         </Modal>
       </>
@@ -110,7 +110,7 @@ export function LinkEmbed({ text }: { text?: string }) {
           </View>
         </Touchable>
 
-        <Modal visible={playing} transparent animationType="fade" onRequestClose={() => setPlaying(false)}>
+        <Modal visible={playing} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setPlaying(false)}>
           <EmbedPlayer uri={embed.embedUrl} portrait={embed.portrait} onClose={() => setPlaying(false)} />
         </Modal>
       </>
@@ -140,7 +140,7 @@ export function LinkEmbed({ text }: { text?: string }) {
           </View>
         </Touchable>
 
-        <Modal visible={playing} transparent animationType="fade" onRequestClose={() => setPlaying(false)}>
+        <Modal visible={playing} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setPlaying(false)}>
           <EmbedPlayer uri={embed.embedUrl} onClose={() => setPlaying(false)} />
         </Modal>
       </>

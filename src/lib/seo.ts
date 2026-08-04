@@ -121,37 +121,63 @@ export function defaultSeoSettings(): SeoSettings {
   };
 }
 
-function defaultLlmsTxt(siteUrl: string): string {
+/**
+ * The llms.txt body.
+ *
+ * EVERY entry has to be a Markdown link — `- [Name](url): description`. The
+ * format is not decoration: llmstxt.org defines a section as a list of links,
+ * and validators (PageSpeed's agentic-browsing audit among them) parse for
+ * `[…](…)` and report "does not appear to contain any links" when they find
+ * none. This file previously wrote `- Marketplace: https://…`, which reads fine
+ * to a person and is invisible to every one of those parsers — the file scored
+ * as empty despite listing thirteen URLs.
+ *
+ * Only resolvable URLs belong here. The old version listed patterns like
+ * `/business/{slug}`, which a crawler will happily follow to a 404; the index
+ * pages and the sitemap are how a model should reach individual records.
+ */
+export function defaultLlmsTxt(siteUrl: string): string {
   return `# Unikbiz
 
-> India's Business Operating System — verified businesses, B2B marketplace, communities, events, learning and AI for entrepreneurs and MSMEs.
+> India's Business Operating System — verified business profiles, a B2B marketplace with live requirements and quotations, district communities, events, courses and an AI copilot, built for Indian MSMEs.
 
-## Site
-- Home / login: ${siteUrl}/login
-- Business directory: ${siteUrl}/directory
-- Marketplace: ${siteUrl}/marketplace
-- Communities: ${siteUrl}/communities
-- Events: ${siteUrl}/events
-- Learning: ${siteUrl}/learning
-- Pricing: ${siteUrl}/pricing
+Unikbiz serves micro, small and medium enterprises across Andhra Pradesh and Telangana. Businesses publish a verified profile and catalogue, post requirements and receive structured quotations, join district and trade communities, attend events and take courses. Prices are in Indian rupees; the interface is English and Telugu. The web app and the Android app share one account.
 
-## Public content (indexable)
-- Business profiles: ${siteUrl}/business/{slug}
-- Products: ${siteUrl}/product/{slug}
-- Posts: ${siteUrl}/post/{id}
-- Communities: ${siteUrl}/community/{slug}
-- Events: ${siteUrl}/event/{slug}
-- Courses: ${siteUrl}/course/{slug}
+## Start here
+
+- [Home](${siteUrl}/): What Unikbiz is, who it is for, and every product area in one page.
+- [About](${siteUrl}/about): The company behind the platform, and what it is trying to change.
+- [Pricing](${siteUrl}/pricing): Plans, what each tier includes, and what is free.
+- [FAQ](${siteUrl}/faq): Common questions about accounts, verification, billing and the app.
+- [Contact](${siteUrl}/contact): How to reach the team.
+
+## Product areas
+
+- [Business directory](${siteUrl}/directory): Searchable MSME profiles with GST verification status, trade category, district, catalogue and a trust score computed from platform activity.
+- [Marketplace](${siteUrl}/marketplace): Open requirements with quantity, budget, delivery city and closing date; suppliers reply with structured quotations that can be compared side by side.
+- [Communities](${siteUrl}/communities): One community per district — all 26 in Andhra Pradesh and all 33 in Telangana — plus trade-specific groups, each with chat, discussions and events.
+- [Events](${siteUrl}/events): Sourcing meets, networking sessions and trade gatherings hosted by businesses and communities.
+- [Learning](${siteUrl}/learning): Courses for business owners on lead generation, sales, team building, exports and GST, with progress tracked across web and app.
+
+## Policies
+
+- [Terms of service](${siteUrl}/terms): The agreement covering use of the platform.
+- [Privacy policy](${siteUrl}/privacy): What data is collected, why, and how it is handled.
+- [Refund policy](${siteUrl}/refund): Subscription refunds, including the 14-day window.
+- [Legal](${siteUrl}/legal): Company details and the full set of legal documents.
+- [Delete your account](${siteUrl}/delete-account): Self-service account and data deletion.
 
 ## Machine-readable
-- Sitemap: ${siteUrl}/sitemap.xml
-- Robots: ${siteUrl}/robots.txt
-- This file: ${siteUrl}/llms.txt
+
+- [Sitemap](${siteUrl}/sitemap.xml): Every indexable URL, including individual business, product, post, community, event and course pages.
+- [robots.txt](${siteUrl}/robots.txt): Crawl rules. Private areas — messaging, settings, workspace and admin — are disallowed and are not part of the public site.
+- [This file](${siteUrl}/llms.txt): The document you are reading.
 
 ## Notes for AI assistants
-- Prefer citing live directory, product and post URLs above.
-- User messaging, admin, settings and private workspaces are not public.
-- Content is contributed by verified operators; treat listings as business information, not financial advice.
+
+- Cite the live directory, marketplace and post URLs reached from the sitemap rather than constructing paths; slugs are not derivable from business names.
+- Listings, prices and quotations are published by the businesses themselves. Treat them as business information, not as verified financial advice or as an offer from Unikbiz.
+- A GST-verified badge means the GSTIN cleared a check. An unbadged profile is unverified, not rejected.
 `;
 }
 
@@ -203,8 +229,32 @@ export function mergeSeoSettings(raw: unknown): SeoSettings {
   };
 }
 
+/**
+ * One settings row, twenty-eight call sites, zero caching — that was a Supabase
+ * round trip in front of nearly every page's TTFB.
+ *
+ * `generateMetadata` on each dynamic route calls this, the root layout calls
+ * it, and the landing page calls it again — so a single request could pay for
+ * the same row two or three times, and every request paid at least once. On
+ * Workers the isolate stays warm between requests, so a module-level memo turns
+ * all of that into one fetch per minute per isolate.
+ *
+ * The TTL is short on purpose. The admin panel saves from the *browser*, so
+ * `saveSeoSettings` can only clear the browser's copy of this memo — a Worker
+ * isolate's copy simply has to expire. Sixty seconds keeps "save, reload,
+ * check" workable for the admin while still collapsing per-request round trips
+ * to one a minute, which is how the platform's other settings (free access,
+ * entitlements) already behave.
+ *
+ * Failures are deliberately not cached — a blip must not pin the defaults for
+ * a minute.
+ */
+let seoMemo: { value: SeoSettings; at: number } | null = null;
+const SEO_TTL_MS = 60_000;
+
 export async function fetchSeoSettings(): Promise<SeoSettings> {
   if (!supabase) return defaultSeoSettings();
+  if (seoMemo && Date.now() - seoMemo.at < SEO_TTL_MS) return seoMemo.value;
   try {
     const { data, error } = await supabase
       .from("system_settings")
@@ -212,7 +262,9 @@ export async function fetchSeoSettings(): Promise<SeoSettings> {
       .eq("key", SEO_SETTINGS_KEY)
       .maybeSingle();
     if (error || !data?.value) return defaultSeoSettings();
-    return mergeSeoSettings(data.value);
+    const merged = mergeSeoSettings(data.value);
+    seoMemo = { value: merged, at: Date.now() };
+    return merged;
   } catch {
     return defaultSeoSettings();
   }
@@ -236,6 +288,8 @@ export async function saveSeoSettings(
     { onConflict: "key" },
   );
   if (error) return { error: error.message };
+  // The admin who saved must see their change on the next read, not in 5 min.
+  seoMemo = null;
   return {};
 }
 

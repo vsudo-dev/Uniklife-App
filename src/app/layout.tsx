@@ -121,6 +121,15 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <head>
+        {/* The first thing every signed-in page does after hydrating is call
+            Supabase — and pays DNS + TCP + TLS to a cold origin before the
+            first byte of data. Preconnecting moves that handshake into the
+            HTML-parse window, where it costs nothing. Same for the media CDN
+            every avatar and cover loads from. */}
+        {process.env.NEXT_PUBLIC_SUPABASE_URL ? (
+          <link rel="preconnect" href={process.env.NEXT_PUBLIC_SUPABASE_URL} crossOrigin="" />
+        ) : null}
+        <link rel="preconnect" href="https://storage.unikbiz.com" crossOrigin="" />
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
         <JsonLd data={[org, web]} />
         {seo.ga4Id ? (

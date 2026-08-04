@@ -761,7 +761,7 @@ function GroupChatTab({
                   type="button"
                   onClick={() => void removeMessage(m)}
                   aria-label="Delete message"
-                  className="rounded-lg p-1 text-ink-3 opacity-0 transition hover:bg-danger/10 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
+                  className="rounded-lg p-1 text-ink-3 opacity-0 transition hover:bg-danger/10 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 max-sm:opacity-100"
                 >
                   <Trash2 className="size-3.5" />
                 </button>

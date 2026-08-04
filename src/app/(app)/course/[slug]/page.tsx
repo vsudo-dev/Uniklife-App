@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CourseDetail } from "@/components/learning/course-detail";
+import { SurfaceGate } from "@/components/ui/surface-gate";
 import { getCourseBySlug, allCourseSlugs } from "@/lib/data";
 import { fetchSeoSettings } from "@/lib/seo";
 import { pageMetadataFromSeo } from "@/lib/seo-metadata";
@@ -44,5 +45,9 @@ export default async function CourseEntityPage({ params }: { params: Promise<{ s
   const { slug } = await params;
   const course = await getCourseBySlug(slug);
   if (!course) notFound();
-  return <CourseDetail course={course} />;
+  return (
+    <SurfaceGate surface="learning" title="This course">
+      <CourseDetail course={course} />
+    </SurfaceGate>
+  );
 }

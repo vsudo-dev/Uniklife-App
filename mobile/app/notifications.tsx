@@ -42,6 +42,7 @@ import {
   type NoticeType,
 } from "@/lib/notifications";
 import { useSession } from "@/providers/session-provider";
+import { useSurfaces, type Surfaces } from "@/lib/surfaces";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastError, toastInfo } from "@/lib/feedback";
@@ -78,12 +79,53 @@ const TYPE_LABEL: Record<NoticeType, string> = {
 
 type Filter = "all" | "unread";
 
+/**
+ * Does this notice still lead anywhere?
+ *
+ * Every row here is a link, and `noticeHref` routes several of them straight
+ * into switchable sections — `product` to `/product/…`, `course` to
+ * `/course/…`, and `rfq` to the marketplace, whose Requirements tab may be
+ * gone. Those destinations now turn a visitor around, so leaving the notice in
+ * the list offers a tap that bounces: worse than not showing it, because it
+ * looks like something the member failed to open.
+ *
+ * Checked on `entityType` first because that is what `noticeHref` switches on,
+ * with the path as a backstop for anything the switch grows later. The RFQ case
+ * needs the entity check specifically — its href is `/marketplace`, which
+ * survives, so the path alone would never catch it.
+ */
+function noticeLeadsSomewhere(n: LiveNotice, surfaces: Surfaces): boolean {
+  const entity = (n.entityType || "").toLowerCase().trim();
+  const href = noticeHref(n);
+
+  if (
+    !surfaces.learning &&
+    (n.type === "learning" ||
+      entity === "course" ||
+      entity === "learning" ||
+      href.startsWith("/course/"))
+  ) {
+    return false;
+  }
+  if (!surfaces.products && (entity === "product" || href.startsWith("/product/"))) {
+    return false;
+  }
+  if (
+    !surfaces.requirements &&
+    (entity === "rfq" || entity === "requirement" || href.startsWith("/rfq/"))
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export default function Notifications() {
   const { colors } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
+  const surfaces = useSurfaces();
 
   const { refreshUnread, clearUnread } = useNotifications();
   const [refreshing, setRefreshing] = useState(false);
@@ -146,11 +188,27 @@ export default function Notifications() {
     });
   }, [myId]);
 
-  const unread = useMemo(() => items.filter((n) => !n.read).length, [items]);
+  const visibleItems = useMemo(
+    () => items.filter((n) => noticeLeadsSomewhere(n, surfaces)),
+    [items, surfaces],
+  );
+  const unread = useMemo(() => visibleItems.filter((n) => !n.read).length, [visibleItems]);
+  /**
+   * What the bell is actually counting.
+   *
+   * The badge comes from `countUnreadNotices`, a server count that knows nothing
+   * about surface flags — so it includes the rows hidden above. Guarding "mark
+   * all read" on the *visible* count would strand it: with Learning off and only
+   * learning notices unread, the screen shows an empty list, the button never
+   * appears, and the badge sits there for good with nothing behind it and no way
+   * to clear it. The action works on everything, which is right — a notice about
+   * a section that no longer exists is not something anyone can act on.
+   */
+  const unreadAll = useMemo(() => items.filter((n) => !n.read).length, [items]);
   const shown = useMemo(() => {
-    if (filter === "unread") return items.filter((n) => !n.read);
-    return items;
-  }, [items, filter]);
+    if (filter === "unread") return visibleItems.filter((n) => !n.read);
+    return visibleItems;
+  }, [visibleItems, filter]);
 
   async function openNotice(n: LiveNotice) {
     if (!myId) return;
@@ -182,7 +240,7 @@ export default function Notifications() {
   }
 
   async function markAll() {
-    if (!myId || unread === 0) return;
+    if (!myId || unreadAll === 0) return;
     setItems((prev) => prev.map((n) => ({ ...n, read: true })));
     const res = await markAllNoticesRead(myId);
     if (res.error) {
@@ -289,6 +347,25 @@ export default function Notifications() {
                   ? error
                   : "Tap a notification to open it — that clears it. Alerts older than 15 days are removed automatically."}
               </Text>
+              {/* An error with no way to act on it is just bad news. */}
+              {error ? (
+                <Touchable
+                  onPress={() => void load()}
+                  haptics="light"
+                  accessibilityLabel="Try loading alerts again"
+                  style={{
+                    marginTop: 14,
+                    paddingHorizontal: 18,
+                    paddingVertical: 10,
+                    borderRadius: 999,
+                    backgroundColor: colors.blue,
+                  }}
+                >
+                  <Text style={{ color: "#fff", fontWeight: "700", fontSize: 13 }}>
+                    Try again
+                  </Text>
+                </Touchable>
+              ) : null}
             </View>
           }
           renderItem={({ item: n }) => {
@@ -343,7 +420,7 @@ export default function Notifications() {
         tint="rose"
         scrollY={scrollY}
         actions={
-          unread > 0 ? (
+          unreadAll > 0 ? (
             <GlassHeaderAction
               name="checkmark-done-outline"
               onPress={() => void markAll()}

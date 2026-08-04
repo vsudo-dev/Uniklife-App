@@ -26,6 +26,16 @@ import {
   Users,
 } from "lucide-react";
 
+/**
+ * The surface switch a destination depends on, when it depends on one.
+ *
+ * Kept as a plain string union rather than an import from `lib/surfaces` so
+ * this module stays a data file — it is pulled into server components that must
+ * not drag the entitlement fetch behind them. `visibleNav` / `visibleGroups`
+ * below do the filtering, and callers pass the resolved flags in.
+ */
+export type NavGate = "products" | "requirements" | "learning";
+
 export type NavItem = {
   href: string;
   label: string;
@@ -34,6 +44,8 @@ export type NavItem = {
   accent: string;
   tint: string;
   badge?: number;
+  /** Hidden platform-wide when this surface is switched off in the admin. */
+  gate?: NavGate;
 };
 
 /**
@@ -65,7 +77,10 @@ const DIRECTORY: NavItem = { href: "/directory", label: "Business Directory", sh
 const FOR_YOU: NavItem = { href: "/directory?view=foryou", label: "For You", icon: Gem, accent: "text-gold", tint: "bg-gold/10" };
 const PROFILE: NavItem = { href: "/profile", label: "Profile", icon: User, accent: "text-brand", tint: "bg-brand/10" };
 
-const LEARNING: NavItem = { href: "/learning", label: "Learning", icon: GraduationCap, accent: "text-learn", tint: "bg-learn/10" };
+/* Marketplace deliberately carries no gate: it hosts Suppliers as well as
+   Products and Requirements, and Suppliers is not switchable. Turning products
+   off empties a tab, not the destination. */
+const LEARNING: NavItem = { href: "/learning", label: "Learning", icon: GraduationCap, accent: "text-learn", tint: "bg-learn/10", gate: "learning" };
 
 const UNIK_AI: NavItem = { href: "/ai", label: "Unik AI", icon: Sparkles, accent: "text-ai", tint: "bg-ai/10" };
 const ANALYTICS: NavItem = { href: "/analytics", label: "Analytics", icon: BarChart3, accent: "text-analytics", tint: "bg-analytics/10" };
@@ -90,6 +105,23 @@ const SETTINGS: NavItem = { href: "/settings", label: "Settings", icon: Settings
    trade, where the plainer label fits. */
 const MY_BUSINESSES: NavItem = { ...BUSINESSES, label: "My Businesses" };
 const MY_PROFILE: NavItem = { ...PROFILE, label: "My Profile" };
+
+/* ── Surface filtering ─────────────────────────────────────────────────────
+   Applied by every menu that renders these lists. A group whose items all
+   vanish is dropped entirely, so switching Learning off removes the "Learn"
+   heading too rather than leaving a label with nothing under it. */
+
+/** Drop the destinations whose surface is switched off. */
+export function visibleNav(items: NavItem[], gates: Record<NavGate, boolean>): NavItem[] {
+  return items.filter((i) => !i.gate || gates[i.gate]);
+}
+
+/** The same, group by group, dropping any group left empty. */
+export function visibleGroups(groups: NavGroup[], gates: Record<NavGate, boolean>): NavGroup[] {
+  return groups
+    .map((g) => ({ ...g, items: visibleNav(g.items, gates) }))
+    .filter((g) => g.items.length > 0);
+}
 
 /** Always on top of the sidebar, above the first group divider. */
 export const primaryNav: NavItem[] = [HOME, EXPLORE];

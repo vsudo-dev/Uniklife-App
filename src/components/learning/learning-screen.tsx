@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Skeleton, SkeletonGrid } from "@/components/ui/skeleton";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Award,
@@ -230,12 +231,21 @@ export function LearningScreen() {
       .slice(0, 8);
   }, [filtered]);
 
+  /* One write per tap. Both actions fire from cards that carry no disabled
+     state, so the guard lives here rather than on every call site — a slow
+     network otherwise made every extra tap another enrollment write. */
+  const busyRef = useRef<Set<string>>(new Set());
+
   async function enroll(courseId: string) {
     if (!authUser?.id) {
       toast("Sign in to enroll", "danger");
       return;
     }
-    const ok = await enrollInCourse(authUser.id, courseId);
+    if (busyRef.current.has(courseId)) return;
+    busyRef.current.add(courseId);
+    const ok = await enrollInCourse(authUser.id, courseId).finally(() =>
+      busyRef.current.delete(courseId),
+    );
     if (!ok) {
       toast("Enrollment failed — check connection", "danger");
       return;
@@ -250,16 +260,20 @@ export function LearningScreen() {
       toast("Sign in to save courses", "danger");
       return;
     }
-    const next = await toggleCourseWishlist(authUser.id, courseId);
+    if (busyRef.current.has("w:" + courseId)) return;
+    busyRef.current.add("w:" + courseId);
+    const next = await toggleCourseWishlist(authUser.id, courseId).finally(() => busyRef.current.delete("w:" + courseId));
     setWishlistIds((prev) => (next ? [...prev, courseId] : prev.filter((id) => id !== courseId)));
     toast(next ? "Saved to wishlist" : "Removed from wishlist", next ? "success" : "info");
   }
 
   if (loading) {
+    /* The shape of the page, not a spinner in a void — hero, then the course
+       grid, so nothing jumps when the data lands. */
     return (
-      <div className="flex flex-col items-center gap-2 py-24 text-ink-3">
-        <Loader2 className="size-8 animate-spin text-learn" />
-        <p className="text-sm font-medium">Loading Learning…</p>
+      <div className="space-y-5" aria-hidden>
+        <Skeleton className="h-44 w-full rounded-2xl" />
+        <SkeletonGrid className="lg:grid-cols-3" />
       </div>
     );
   }
@@ -371,7 +385,7 @@ export function LearningScreen() {
                   className={cn(
                     "shrink-0 rounded-full border px-3.5 py-1.5 text-[12px] font-bold transition",
                     category === cat
-                      ? "border-learn bg-learn text-white shadow-soft"
+                      ? "border-line-strong bg-card-2 text-ink shadow-soft"
                       : "border-line bg-card text-ink-2 hover:border-line-strong hover:bg-card-2",
                   )}
                 >
@@ -732,7 +746,7 @@ export function LearningScreen() {
                 </p>
                 <Link
                   href={`/course/${mine[0].slug}`}
-                  className={cn(btn("primary", "sm"), "mt-3 w-full !bg-learn hover:!bg-learn/90")}
+                  className={btn("primary", "sm", "mt-3 w-full")}
                 >
                   <Play className="size-3.5" /> Resume
                 </Link>
@@ -1025,7 +1039,7 @@ function CourseGrid({
               <div className="mt-3 flex gap-2">
                 <Link
                   href={`/course/${c.slug}`}
-                  className={cn(btn("primary", "sm", "flex-1"), "!bg-learn hover:!bg-learn/90")}
+                  className={cn(btn("primary", "sm", "flex-1"))}
                 >
                   <Play className="size-3.5" />{" "}
                   {enrolled || continueMode ? (pct >= 100 ? "Review" : "Continue") : "View course"}

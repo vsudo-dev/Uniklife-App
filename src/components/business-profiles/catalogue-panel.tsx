@@ -18,6 +18,7 @@ import { Chip } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentTabs } from "@/components/ui/tabs";
+import { SkeletonGrid } from "@/components/ui/skeleton";
 import { StatTile } from "@/components/ui/stat-tile";
 import { ProductModal } from "@/components/business-profiles/product-modal";
 import { ServiceModal } from "@/components/business-profiles/service-modal";
@@ -37,6 +38,7 @@ import {
 } from "@/lib/catalogue";
 import type { MyBusiness } from "@/lib/business-profiles";
 import { toast } from "@/lib/store";
+import { useSurfaces } from "@/lib/surfaces";
 import { cn } from "@/lib/utils";
 
 export function CataloguePanel({
@@ -55,6 +57,19 @@ export function CataloguePanel({
   const [creatingProduct, setCreatingProduct] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const hasLoaded = useRef(false);
+
+  /**
+   * Two different switches, and they do different jobs here.
+   *
+   * `productCreate` removes the ways to add a product — existing listings stay
+   * readable and editable, so a seller is never left with a catalogue they
+   * cannot manage. `products` removes the product listings from this panel
+   * altogether, because the combined Catalogue and the Services tab both reach
+   * this component and neither is gated by its route.
+   */
+  const surfaces = useSurfaces();
+  const canAddProduct = surfaces.productCreate;
+  const showProducts = surfaces.products;
 
   const load = useCallback(async () => {
     if (!business.id) {
@@ -82,17 +97,26 @@ export function CataloguePanel({
   const counts = useMemo(
     () => ({
       all: rows.length,
-      product: rows.filter((r) => r.kind === "product").length,
+      product: showProducts ? rows.filter((r) => r.kind === "product").length : 0,
       service: rows.filter((r) => r.kind === "service").length,
       live: rows.filter((r) => r.active).length,
     }),
-    [rows],
+    [rows, showProducts],
   );
 
+  /**
+   * With the products section off, this panel is a services panel.
+   *
+   * The Products tab is gated, but the combined Catalogue and the Services tab
+   * reach the same component — so filtering has to happen on the rows, not only
+   * on the route. Product listings are not deleted, just not shown here while
+   * the section is off.
+   */
   const shown = useMemo(() => {
-    const base = filter === "all" ? rows : rows.filter((r) => r.kind === filter);
+    let base = filter === "all" ? rows : rows.filter((r) => r.kind === filter);
+    if (!showProducts) base = base.filter((r) => r.kind !== "product");
     return sortListingsFeaturedFirst(base);
-  }, [rows, filter]);
+  }, [rows, filter, showProducts]);
   const featuredCount = useMemo(
     () => rows.filter((r) => r.kind === "product" && r.featured).length,
     [rows],
@@ -176,13 +200,15 @@ export function CataloguePanel({
                 <Briefcase className="size-3.5" /> Add service
               </button>
             )}
-            <button
-              type="button"
-              className={btn("market", "sm")}
-              onClick={() => setCreatingProduct(true)}
-            >
-              <Plus className="size-3.5" /> Add product
-            </button>
+            {canAddProduct && (
+              <button
+                type="button"
+                className={btn("market", "sm")}
+                onClick={() => setCreatingProduct(true)}
+              >
+                <Plus className="size-3.5" /> Add product
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -210,10 +236,9 @@ export function CataloguePanel({
       )}
 
       {loading ? (
-        <div className="flex items-center justify-center gap-2 py-10 text-ink-3">
-          <Loader2 className="size-4 animate-spin" />
-          <span className="text-[13px]">Loading…</span>
-        </div>
+        /* Listing-shaped placeholders below the already-rendered stat tiles —
+           the centred spinner guaranteed a layout shift when rows arrived. */
+        <SkeletonGrid className="sm:grid-cols-2" count={4} />
       ) : shown.length === 0 ? (
         <EmptyState
           icon={isServiceView ? Briefcase : Package}
@@ -221,18 +246,32 @@ export function CataloguePanel({
           description={
             isServiceView
               ? "Publish what you do — consulting, installation, design, maintenance. Buyers can enquire and request a quote."
-              : "Add products and services — they appear in the marketplace and on your public business page."
+              : canAddProduct
+                ? "Add products and services — they appear in the marketplace and on your public business page."
+                : "Publish the services you offer — they appear on your public business page."
           }
           action={
-            <button
-              type="button"
-              className={btn("market", "sm")}
-              onClick={() =>
-                isServiceView ? setCreatingService(true) : setCreatingProduct(true)
-              }
-            >
-              <Plus className="size-3.5" /> {isServiceView ? "Add first service" : "Add listing"}
-            </button>
+            /* With product posting off, the combined view still has services to
+               offer; only the product-only view is left with nothing to add. */
+            isServiceView || !canAddProduct ? (
+              kind === "product" ? null : (
+                <button
+                  type="button"
+                  className={btn("market", "sm")}
+                  onClick={() => setCreatingService(true)}
+                >
+                  <Plus className="size-3.5" /> Add first service
+                </button>
+              )
+            ) : (
+              <button
+                type="button"
+                className={btn("market", "sm")}
+                onClick={() => setCreatingProduct(true)}
+              >
+                <Plus className="size-3.5" /> Add listing
+              </button>
+            )
           }
         />
       ) : (

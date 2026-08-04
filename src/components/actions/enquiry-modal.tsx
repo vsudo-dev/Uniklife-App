@@ -24,8 +24,13 @@ export function EnquiryModal({
 }) {
   const [quantity, setQuantity] = useState(quantityDefault);
   const [message, setMessage] = useState("");
+  /* An enquiry with nothing in it is not an enquiry — the seller receives a
+     blank card with a name on it and nothing to answer. One filled field is
+     the floor. */
+  const canSend = quantity.trim().length > 0 || message.trim().length > 0;
 
   function submit() {
+    if (!canSend) return;
     onSubmit({ quantity, message });
     setQuantity(quantityDefault);
     setMessage("");
@@ -40,10 +45,15 @@ export function EnquiryModal({
       sub={target}
       footer={
         <div className="flex gap-2">
-          <button onClick={onClose} className={btn("outline", "md", "flex-1")}>
+          <button type="button" onClick={onClose} className={btn("outline", "md", "flex-1")}>
             Cancel
           </button>
-          <button onClick={submit} className={btn("primary", "md", "flex-1")}>
+          <button
+            type="button"
+            onClick={submit}
+            disabled={!canSend}
+            className={btn("primary", "md", "flex-1 disabled:cursor-not-allowed disabled:opacity-50")}
+          >
             {cta}
           </button>
         </div>

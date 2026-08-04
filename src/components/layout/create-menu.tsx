@@ -16,14 +16,31 @@ import {
 import { lockBodyScroll, onKeyWhileOpen } from "@/lib/dom";
 import { cn } from "@/lib/utils";
 import { closeCreateMenu, openComposer, useStore, type CreateType } from "@/lib/store";
+import { useSurfaces } from "@/lib/surfaces";
 
-/* Create quick-menu — one primary action surface from sidebar + mobile FAB. */
-const OPTIONS: { type: CreateType; label: string; hint: string; icon: LucideIcon; cls: string }[] = [
+/**
+ * Create quick-menu — one primary action surface from sidebar + mobile FAB.
+ *
+ * `gate` names the surface switch a tile depends on. Until now every tile
+ * rendered unconditionally and the only check happened at submit, which meant a
+ * member could fill in a whole product and be refused on the last tap. A tile
+ * for something the platform has switched off is worse than no tile.
+ */
+type Option = {
+  type: CreateType;
+  label: string;
+  hint: string;
+  icon: LucideIcon;
+  cls: string;
+  gate?: "requirements" | "productCreate";
+};
+
+const OPTIONS: Option[] = [
   { type: "update", label: "Business update", hint: "Share news or a win", icon: PenLine, cls: "bg-brand/10 text-brand" },
-  { type: "requirement", label: "Requirement (RFQ)", hint: "Get quotes from suppliers", icon: ClipboardList, cls: "bg-market/10 text-market" },
+  { type: "requirement", label: "Requirement (RFQ)", hint: "Get quotes from suppliers", icon: ClipboardList, cls: "bg-market/10 text-market", gate: "requirements" },
   { type: "achievement", label: "Achievement", hint: "Celebrate a milestone", icon: Trophy, cls: "bg-gold/10 text-gold" },
   { type: "question", label: "Question", hint: "Ask the network", icon: CircleHelp, cls: "bg-learn/10 text-learn" },
-  { type: "product", label: "Product", hint: "Add to your catalogue", icon: Package, cls: "bg-market/10 text-market" },
+  { type: "product", label: "Product", hint: "Add to your catalogue", icon: Package, cls: "bg-market/10 text-market", gate: "productCreate" },
   { type: "event", label: "Event", hint: "Host a meetup or webinar", icon: CalendarPlus, cls: "bg-events/10 text-events" },
   { type: "poll", label: "Poll", hint: "Take the market's pulse", icon: Vote, cls: "bg-analytics/10 text-analytics" },
   { type: "community", label: "Community", hint: "Start a trusted group", icon: Users, cls: "bg-community/10 text-community" },
@@ -31,6 +48,8 @@ const OPTIONS: { type: CreateType; label: string; hint: string; icon: LucideIcon
 
 export function CreateMenu() {
   const open = useStore((s) => s.createMenu);
+  const surfaces = useSurfaces();
+  const options = OPTIONS.filter((o) => !o.gate || surfaces[o.gate]);
 
   useEffect(() => {
     if (!open) return;
@@ -78,7 +97,7 @@ export function CreateMenu() {
           </button>
         </div>
         <div className="grid grid-cols-2 gap-2">
-          {OPTIONS.map((o) => {
+          {options.map((o) => {
             const Icon = o.icon;
             return (
               <button

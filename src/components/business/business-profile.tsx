@@ -65,6 +65,7 @@ import {
   toggleEntityBookmark,
   useStore,
 } from "@/lib/store";
+import { useSurfaces } from "@/lib/surfaces";
 import { cn } from "@/lib/utils";
 
 const MapCanvas = dynamic(
@@ -273,12 +274,18 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
    * catalogue and the reviews panel each fetch their own data.
    */
   const { ref: heroRef, passed: heroPassed } = useHeroPassed();
+  /* Products is a switchable section; the tab follows it. */
+  const surfaces = useSurfaces();
   const [tab, setTab] = useState("overview");
   const tabsTopRef = useRef<HTMLDivElement>(null);
 
+  /* The catalogue tab goes with the platform switch — a business page must not
+     advertise a section the marketplace no longer has. */
   const BUSINESS_TABS: ProfileSection[] = [
     { id: "overview", label: "Overview" },
-    { id: "products", label: "Products", badge: catalogue.length || undefined },
+    ...(surfaces.products
+      ? [{ id: "products", label: "Products", badge: catalogue.length || undefined }]
+      : []),
     { id: "reviews", label: "Reviews", badge: business.reviews || undefined },
     { id: "certificates", label: "Trust" },
     { id: "contact", label: "Contact" },
@@ -482,7 +489,12 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
 
       <div key={tab} role="tabpanel" className="animate-fade mt-3.5 sm:mt-4">
         {tab === "overview" && (
-          <Overview business={business} catalogue={catalogue} featured={featured} />
+          <Overview
+            business={business}
+            catalogue={catalogue}
+            featured={featured}
+            showProducts={surfaces.products}
+          />
         )}
         {tab === "products" &&
           (catalogue.length === 0 ? (
@@ -598,10 +610,13 @@ function Overview({
   business,
   catalogue,
   featured,
+  showProducts,
 }: {
   business: Business;
   catalogue: Product[];
   featured: Product[];
+  /** False when the products section is switched off platform-wide. */
+  showProducts: boolean;
 }) {
   const hoursStatus = openStatusChip(business.hours);
   const trustValue =
@@ -676,7 +691,10 @@ function Overview({
         </div>
       </div>
 
-      {featured.length > 0 ? (
+      {/* The whole product block — including the "no products listed" state —
+          goes when the section does. An empty state for a section that no
+          longer exists is still an advertisement for it. */}
+      {!showProducts ? null : featured.length > 0 ? (
         <SummaryCard icon={Star} title="Featured products">
           <div className="grid gap-3 sm:grid-cols-2">
             {featured.map((p) => (

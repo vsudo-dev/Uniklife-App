@@ -118,6 +118,7 @@ export function FeedPromoAdmin({ embedded = false }: { embedded?: boolean }) {
       linkKind: "page",
       href: "/explore",
       enabled: true,
+      overlay: true,
       order: maxOrder + 1,
     };
     setFeedPromo({ ...promo, cards: [...promo.cards, card] });
@@ -334,15 +335,22 @@ export function FeedPromoAdmin({ embedded = false }: { embedded?: boolean }) {
                 key={c.id}
                 className="h-24 w-36 shrink-0 overflow-hidden rounded-xl border border-line"
                 style={{
+                  /* Preview mirrors the real card: no text layer = no darkening
+                     gradient either, so the admin sees the artwork as members
+                     will. */
                   background: c.imageUrl
-                    ? `linear-gradient(to top, rgba(0,0,0,.7), transparent), url(${c.imageUrl}) center/cover`
+                    ? c.overlay === false
+                      ? `url(${c.imageUrl}) center/cover`
+                      : `linear-gradient(to top, rgba(0,0,0,.7), transparent), url(${c.imageUrl}) center/cover`
                     : `linear-gradient(135deg, ${c.accent}, #09090b)`,
                 }}
               >
-                <div className="flex h-full flex-col justify-end p-2 text-white">
-                  <p className="truncate text-[11px] font-extrabold">{c.title}</p>
-                  <p className="truncate text-[9px] text-white/75">{c.badge}</p>
-                </div>
+                {c.overlay === false ? null : (
+                  <div className="flex h-full flex-col justify-end p-2 text-white">
+                    <p className="truncate text-[11px] font-extrabold">{c.title}</p>
+                    <p className="truncate text-[9px] text-white/75">{c.badge}</p>
+                  </div>
+                )}
               </div>
             ))}
           {enabledCount === 0 && (
@@ -369,6 +377,16 @@ export function FeedPromoAdmin({ embedded = false }: { embedded?: boolean }) {
                 <button type="button" className={btn("ghost", "sm")} onClick={() => moveCard(card.id, 1)}>
                   <ArrowDown className="size-3.5" />
                 </button>
+                {/* Overlay layer: on = badge/title/flip; off = the image alone,
+                    tap opens the link. Designed posters bring their own text. */}
+                <label className="flex items-center gap-1.5 rounded-full bg-card-2 px-2 py-1">
+                  <span className="text-[11px] font-semibold text-ink-2">Text layer</span>
+                  <Switch
+                    on={card.overlay !== false}
+                    onToggle={() => updateCard(card.id, { overlay: card.overlay === false })}
+                    label="Overlay layer"
+                  />
+                </label>
                 <Switch
                   on={card.enabled}
                   onToggle={() => updateCard(card.id, { enabled: !card.enabled })}

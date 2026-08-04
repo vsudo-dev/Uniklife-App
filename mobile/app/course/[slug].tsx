@@ -13,7 +13,7 @@ import { useCached } from "@/lib/use-cached";
 import { shareUrls } from "@/lib/share-links";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { backOr } from "@/lib/navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
@@ -43,6 +43,7 @@ import {
   type LearningStats,
 } from "@/lib/lms-gamify";
 import { useSession } from "@/providers/session-provider";
+import { useSurfaces } from "@/lib/surfaces";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { confirm, toastError, toastInfo, toastSuccess, toastWarn } from "@/lib/feedback";
@@ -57,6 +58,14 @@ export default function CourseDetailScreen() {
   const insets = useSafeAreaInsets();
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
+
+  /* Same guard as the Learning hub — a course link outlives the switch. */
+  const surfaces = useSurfaces();
+  useEffect(() => {
+    if (!surfaces.ready || surfaces.learning) return;
+    if (router.canGoBack()) router.back();
+    else router.replace("/explore" as never);
+  }, [surfaces.ready, surfaces.learning]);
 
   /**
    * Course tree + my enrollment, completed lessons and points, in ONE wave.

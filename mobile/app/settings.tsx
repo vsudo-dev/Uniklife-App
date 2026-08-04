@@ -770,7 +770,7 @@ function GeneralPanel({
 
       <Touchable
         style={s.signOut}
-        onPress={() => void doSignOut()}
+        onPress={doSignOut}
       >
         <View style={s.signOutIcon}>
           <Logout size={18} color={colors.danger as string} weight="Outline" />

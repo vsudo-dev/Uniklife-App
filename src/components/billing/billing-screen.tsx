@@ -200,7 +200,7 @@ export function BillingScreen() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="page-title text-xl">Billing & plan</h1>
+        <h2 className="page-title text-xl">Billing & plan</h2>
         <p className="page-sub">Live subscription from your Unikbiz account.</p>
       </div>
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
   Pressable,
   RefreshControl,
@@ -183,8 +184,12 @@ export default function CommunitiesScreen() {
         }
       />
 
-      <Modal visible={createOpen} animationType="slide" transparent onRequestClose={() => setCreateOpen(false)}>
-        <View style={s.modalBackdrop}>
+      <Modal visible={createOpen} animationType="slide" transparent statusBarTranslucent onRequestClose={() => setCreateOpen(false)}>
+        <KeyboardAvoidingView
+          style={s.modalBackdrop}
+          behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
+        >
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setCreateOpen(false)} />
           <View style={[s.modalSheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
             <Text style={s.modalTitle}>Create community</Text>
             <Text style={s.modalSub}>Same fields as web — name, description, category.</Text>
@@ -210,7 +215,7 @@ export default function CommunitiesScreen() {
               </Touchable>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

@@ -435,7 +435,7 @@ export default function CommunityDetail() {
       />
 
       {/* More menu */}
-      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+      <Modal visible={menuOpen} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
         <View style={s.menuBackdrop}>
           {/*
             Backdrop is a sibling of the card, not its parent. While it wrapped
@@ -1144,7 +1144,7 @@ function DiscussionsTab({
         ))
       )}
 
-      <Modal visible={compose} transparent animationType="slide" onRequestClose={() => setCompose(false)}>
+      <Modal visible={compose} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setCompose(false)}>
         <View style={s.modalBackdrop}>
           <View style={s.modalSheet}>
             <Text style={s.modalTitle}>Start a thread</Text>
@@ -1400,7 +1400,7 @@ function EditModal({
   }
 
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={open} transparent statusBarTranslucent animationType="slide" onRequestClose={onClose}>
       <View style={s.modalBackdrop}>
         <View style={s.modalSheet}>
           <Text style={s.modalTitle}>Edit community</Text>
@@ -1494,7 +1494,7 @@ function AddMembersModal({
   }
 
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={open} transparent statusBarTranslucent animationType="slide" onRequestClose={onClose}>
       <View style={s.modalBackdrop}>
         <View style={[s.modalSheet, { maxHeight: "75%" }]}>
           <Text style={s.modalTitle}>Add members</Text>

@@ -122,7 +122,7 @@ export function PostPageClient({ postId }: { postId: string }) {
   return (
     <div className="space-y-0 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
       {/* Mobile-friendly page chrome — never covers the post */}
-      <div className="sticky top-14 z-20 border-b border-line/70 bg-bg/90 px-3 py-2.5 backdrop-blur-md sm:static sm:top-auto sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
+      <div className="sticky top-[var(--topbar-h,3.5rem)] z-20 border-b border-line/70 bg-bg/90 px-3 py-2.5 backdrop-blur-md sm:static sm:top-auto sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"

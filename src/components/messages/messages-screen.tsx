@@ -130,7 +130,7 @@ export function MessagesScreen() {
         /* Full main-column page — edge-to-edge, no embedded card shell */
         "ub-msg-shell flex w-full overflow-hidden",
         /* Top bar h-14; phone also clears fixed bottom tab bar */
-        "h-[calc(100dvh-3.5rem-4.5rem-env(safe-area-inset-bottom,0px))]",
+        "h-[calc(100dvh-var(--topbar-h,3.5rem)-4.5rem-env(safe-area-inset-bottom,0px))]",
         "lg:h-[calc(100dvh-3.5rem)]",
       )}
     >
@@ -209,7 +209,7 @@ function EmptyThread() {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-gradient-to-b from-card via-card to-bg/40 p-8 text-center">
       <span className="relative mb-1 flex size-[4.5rem] items-center justify-center rounded-[22px] bg-gradient-to-br from-msg/15 via-brand/10 to-ai/10 text-msg shadow-soft ring-1 ring-msg/10">
         <MessageCircle className="size-8" strokeWidth={1.6} />
-        <span className="absolute -right-1 -bottom-1 flex size-7 items-center justify-center rounded-full bg-gradient-to-br from-brand to-ai text-white shadow-glow ring-2 ring-card">
+        <span className="absolute -right-1 -bottom-1 flex size-7 items-center justify-center rounded-full bg-gradient-to-br from-brand to-ai text-white shadow-soft ring-2 ring-card">
           <Sparkles className="size-3.5" strokeWidth={2.2} />
         </span>
       </span>

@@ -477,7 +477,7 @@ export function SecurityScreen() {
   return (
     <div className="space-y-4 text-left">
       <div>
-        <h1 className="page-title text-xl">Security & privacy</h1>
+        <h2 className="page-title text-xl">Security & privacy</h2>
         <p className="page-sub">
           Methods enabled by admin · required factors must stay enrolled
         </p>

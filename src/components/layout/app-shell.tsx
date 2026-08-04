@@ -14,8 +14,30 @@ import { TopBar } from "@/components/layout/topbar";
 import { FreeAccessBanner } from "@/components/billing/free-access-banner";
 import { ConfirmHost } from "@/components/ui/confirm-dialog";
 import { Toaster } from "@/components/ui/toaster";
-import { LearningPlayerProvider } from "@/components/learning/learning-player-context";
-import { LearningMiniPlayer } from "@/components/learning/mini-player";
+import dynamic from "next/dynamic";
+import {
+  LearningPlayerProvider,
+  useLearningPlayer,
+} from "@/components/learning/learning-player-context";
+
+/**
+ * The mini player drags a 1400-line media component (HLS, YouTube, Vimeo
+ * wiring) behind it. Statically imported and mounted unconditionally, that
+ * whole tree sat in the shared layout chunk and was parsed on /home,
+ * /messages, /settings — every route — for a widget that only exists while a
+ * lesson is actually playing. Dynamic + gated on the session, it costs nothing
+ * until someone plays a course.
+ */
+const LearningMiniPlayer = dynamic(
+  () => import("@/components/learning/mini-player").then((m) => m.LearningMiniPlayer),
+  { ssr: false },
+);
+
+function MiniPlayerSlot() {
+  const { session } = useLearningPlayer();
+  if (!session) return null;
+  return <LearningMiniPlayer />;
+}
 import { isPublicSharePath } from "@/lib/business-mode";
 
 /**
@@ -57,7 +79,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <BottomNav />
         <AppOverlays />
         {/* Course continues while browsing — local progress, no DB spam */}
-        <LearningMiniPlayer />
+        <MiniPlayerSlot />
         <Toaster />
         <ConfirmHost />
       </div>

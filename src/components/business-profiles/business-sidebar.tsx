@@ -26,6 +26,8 @@ import {
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import { roleLabel, type MyBusiness } from "@/lib/business-profiles";
+import { type NavGate } from "@/lib/nav";
+import { useSurfaces } from "@/lib/surfaces";
 import { useMyPlanLabel } from "@/lib/tier-tag";
 import { cn } from "@/lib/utils";
 import { NavScrollArea } from "@/components/layout/nav-scroll-area";
@@ -36,6 +38,8 @@ export type BizNavItem = {
   label: string;
   icon: LucideIcon;
   tab?: string;
+  /** Hidden platform-wide when this surface is switched off in the admin. */
+  gate?: NavGate;
 };
 
 export const BIZ_NAV_GROUPS: { label: string; items: BizNavItem[] }[] = [
@@ -51,10 +55,10 @@ export const BIZ_NAV_GROUPS: { label: string; items: BizNavItem[] }[] = [
     label: "Commerce",
     items: [
       { id: "catalog", label: "Catalogue", icon: Package, tab: "catalog" },
-      { id: "products", label: "Products", icon: ShoppingBag, tab: "products" },
+      { id: "products", label: "Products", icon: ShoppingBag, tab: "products", gate: "products" },
       { id: "services", label: "Services", icon: Briefcase, tab: "services" },
       { id: "enquiries", label: "Enquiries", icon: Inbox, tab: "enquiries" },
-      { id: "rfqs", label: "RFQs & quotes", icon: FileText, tab: "rfqs" },
+      { id: "rfqs", label: "RFQs & quotes", icon: FileText, tab: "rfqs", gate: "requirements" },
     ],
   },
   {
@@ -85,6 +89,16 @@ export function workspaceHref(slug: string, tab?: string) {
   return `/businesses/${slug}/workspace?tab=${tab}`;
 }
 
+/** Drop rows whose surface is off, then any group left with nothing in it. */
+export function visibleBizGroups(
+  groups: { label: string; items: BizNavItem[] }[],
+  gates: Record<NavGate, boolean>,
+): { label: string; items: BizNavItem[] }[] {
+  return groups
+    .map((g) => ({ ...g, items: g.items.filter((i) => !i.gate || gates[i.gate]) }))
+    .filter((g) => g.items.length > 0);
+}
+
 export function BusinessSidebar({
   business,
   open = false,
@@ -96,6 +110,8 @@ export function BusinessSidebar({
 }) {
   // Account-level, not per business — see useMyPlanLabel.
   const planText = useMyPlanLabel();
+  /* Sections an admin switched off never reach the workspace nav. */
+  const surfaces = useSurfaces();
   const pathname = usePathname();
   const search = useSearchParams();
   const tab = search.get("tab") || "dashboard";
@@ -195,7 +211,7 @@ export function BusinessSidebar({
         {/* Nav groups — fades + thin track + “More” when more tabs below */}
         <NavScrollArea contentClassName="px-2.5 py-3">
           <div className="flex flex-col gap-5 pb-4">
-            {BIZ_NAV_GROUPS.map((group) => (
+            {visibleBizGroups(BIZ_NAV_GROUPS, surfaces).map((group) => (
               <div key={group.label}>
                 <p className="mb-1.5 px-2.5 text-[10px] font-bold tracking-[0.08em] text-ink-3 uppercase">
                   {group.label}

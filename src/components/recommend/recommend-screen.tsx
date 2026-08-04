@@ -24,6 +24,7 @@ import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { slugify } from "@/lib/entities";
 import { toast, useStore } from "@/lib/store";
+import { useSurfaces } from "@/lib/surfaces";
 import { cn } from "@/lib/utils";
 
 type RecType = "business" | "product" | "lead" | "community" | "event" | "course" | "ai";
@@ -74,6 +75,9 @@ export function RecommendView() {
   const profile = useStore((s) => s.userProfile);
   const userBusiness = useStore((s) => s.userBusiness);
   const authUser = useStore((s) => s.authUser);
+  /* For You is a second front door into every section — it has to respect the
+     same switches the nav does. */
+  const surfaces = useSurfaces();
 
   const [cat, setCat] = useState<Cat>("all");
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
@@ -279,8 +283,18 @@ export function RecommendView() {
       });
     }
 
-    return list;
+    /* One filter at the end rather than a guard at every push site: a
+       recommendation for a switched-off section is never worth surfacing, and
+       the "list your first product" nudge is a create prompt as well. */
+    return list.filter((r) => {
+      if (r.type === "product") return surfaces.products;
+      if (r.type === "lead") return surfaces.requirements;
+      if (r.type === "course") return surfaces.learning;
+      if (r.id === "ai-product") return surfaces.productCreate;
+      return true;
+    });
   }, [
+    surfaces,
     businesses,
     products,
     communities,
@@ -292,6 +306,12 @@ export function RecommendView() {
     authUser?.id,
   ]);
 
+  /* A chip whose section is gone would filter to an empty list. */
+  const cats = CATS.filter(
+    (c) =>
+      (c.id !== "marketplace" || surfaces.products || surfaces.requirements) &&
+      (c.id !== "learning" || surfaces.learning),
+  );
   const shown = recs.filter((r) => !hidden[r.id] && (cat === "all" || r.cat === cat));
 
   function dismiss(id: string, msg: string) {
@@ -324,7 +344,7 @@ export function RecommendView() {
       </div>
 
       <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
-        {CATS.map((c) => (
+        {cats.map((c) => (
           <button
             key={c.id}
             type="button"

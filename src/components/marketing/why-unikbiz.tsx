@@ -1,66 +1,9 @@
 import Link from "next/link";
-import {
-  ArrowRight,
-  GraduationCap,
-  Handshake,
-  ShieldCheck,
-  Smartphone,
-  Store,
-  Users,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { iconFor } from "@/components/marketing/landing-atoms";
+import type { WhyContent } from "@/lib/landing";
 
-const REASONS = [
-  {
-    number: "01",
-    emoji: "🤝",
-    icon: Handshake,
-    accentClass: "lp-why-card-blue",
-    heading: "Your next order shouldn't depend on who you already know.",
-    body: "Most of us survive on the same four or five buyers. One of them slows down and the whole month is gone. Unikbiz puts your business in front of people posting real requirements today — with a quantity, a budget and a closing date.",
-  },
-  {
-    number: "02",
-    emoji: "🧭",
-    icon: Users,
-    accentClass: "lp-why-card-green",
-    heading: "A room full of people who understand your business.",
-    body: "Not strangers. Owners from your district and your trade, who know exactly what a delayed payment does to a Friday evening. Introductions here arrive with context — the communities you share, the people you both already know.",
-  },
-  {
-    number: "03",
-    emoji: "🎓",
-    icon: GraduationCap,
-    accentClass: "lp-why-card-violet",
-    heading: "Nobody ever sat us down and taught us this.",
-    body: "Most of us learned the business from our father, or from mistakes that cost real money. Short, practical lessons on pricing without discounting, GST, exports and hiring — made for an owner who can find twenty minutes, not twenty hours.",
-  },
-  {
-    number: "04",
-    emoji: "🛡️",
-    icon: ShieldCheck,
-    accentClass: "lp-why-card-amber",
-    heading: "You have been cheated before. So have we.",
-    body: "A fake order. A cheque that bounced. A buyer who stopped answering the day after delivery. Every profile here carries GST verification, business hours, reviews and a trust score built from real behaviour — so you know who you are dealing with before you load the truck.",
-  },
-  {
-    number: "05",
-    emoji: "✨",
-    icon: Store,
-    accentClass: "lp-why-card-cyan",
-    heading: "Fifteen years of work deserves more than a WhatsApp status.",
-    body: "You built something. Show it. Post the new machine, the finished order, the first export consignment — to an audience that is actually looking for what you make, not scrolling past it.",
-  },
-  {
-    number: "06",
-    emoji: "📱",
-    icon: Smartphone,
-    accentClass: "lp-why-card-rose",
-    heading: "Social media grew up without us.",
-    body: "Filters, reels, dance trends — all of it built for somebody else's life. We wanted a feed where a 48-year-old fabricator in Nizamabad feels completely at home posting a photograph of a finished job. This one is ours.",
-  },
-] as const;
-
-export function WhyUnikbiz() {
+export function WhyUnikbiz({ c }: { c: WhyContent }) {
   return (
     <section className="lp-why lp-3d" aria-labelledby="why-unikbiz-title">
       <span aria-hidden className="lp-why-grid" />
@@ -75,24 +18,20 @@ export function WhyUnikbiz() {
               six of them genuinely are a list. */}
           <p className="lp-why-eyebrow">
             <span aria-hidden className="lp-why-eyebrow-rule" />
-            Why we built Unikbiz
+            {c.eyebrow}
           </p>
-          <h2 id="why-unikbiz-title">
-            Running a business here is lonelier than it should be.
-          </h2>
-          <p className="lp-why-subhead">
-            Six things we kept hearing from owners. Each one became part of the product.
-          </p>
+          <h2 id="why-unikbiz-title">{c.title}</h2>
+          <p className="lp-why-subhead">{c.subhead}</p>
         </header>
 
         <div className="lp-why-cards">
-          {REASONS.map((reason, index) => {
-            const Icon = reason.icon;
+          {c.cards.map((reason, index) => {
+            const Icon = iconFor(reason.icon);
 
             return (
               <article
-                key={reason.number}
-                className={`lp-why-card ${reason.accentClass} lp-rise`}
+                key={`${reason.number}-${index}`}
+                className={`lp-why-card lp-why-card-${reason.accent} lp-rise`}
                 data-d={String(index % 4)}
               >
                 <div className="lp-why-card-top">
@@ -120,9 +59,9 @@ export function WhyUnikbiz() {
         </div>
 
         <footer className="lp-why-closing lp-rise">
-          <p>Every one of these came from a conversation, not a whiteboard.</p>
-          <Link href="/about" className="lp-why-link">
-            Read why we started <ArrowRight aria-hidden />
+          <p>{c.closing}</p>
+          <Link href={c.link.href} className="lp-why-link">
+            {c.link.label} <ArrowRight aria-hidden />
           </Link>
         </footer>
       </div>

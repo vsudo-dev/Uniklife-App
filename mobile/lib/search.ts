@@ -363,6 +363,21 @@ export const SEARCH_GROUP_ORDER: SearchKind[] = [
   "course",
 ];
 
+/**
+ * The surface switch each result kind belongs to.
+ *
+ * Search reaches straight past navigation, so hiding the Products tab is not
+ * enough on its own — typing a product name would still list products and open
+ * a product page. Kinds with no entry here are always searchable.
+ */
+export const SEARCH_KIND_GATE: Partial<
+  Record<SearchKind, "products" | "requirements" | "learning">
+> = {
+  product: "products",
+  rfq: "requirements",
+  course: "learning",
+};
+
 export const SEARCH_GROUP_LABEL: Record<SearchKind, string> = {
   person: "People",
   business: "Businesses",

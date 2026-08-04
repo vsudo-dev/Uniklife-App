@@ -68,6 +68,7 @@ import { PhotoField } from "@/components/photo-field";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
+import { useSurfaces } from "@/lib/surfaces";
 import { toastError, toastSuccess, toastWarn } from "@/lib/feedback";
 
 type Tab = "dashboard" | "catalog" | "enquiries" | "quotes" | "audience" | "edit" | "locker";
@@ -104,6 +105,9 @@ export default function BusinessWorkspace() {
   const { session } = useSession();
   const goBack = useGoBack();
   const myId = session?.user?.id ?? null;
+  /* Product posting ships off; the workspace must not offer it until staff
+     switch it on. */
+  const surfaces = useSurfaces();
 
   const initialTab = TABS.includes(tabParam as Tab) ? (tabParam as Tab) : "dashboard";
 
@@ -301,16 +305,20 @@ export default function BusinessWorkspace() {
           />
         )}
         {tab === "locker" && <LockerPanel businessId={business.id} />}
-        {tab === "catalog" && (
+        {tab === "catalog" && surfaces.products && (
           <CatalogPanel
             products={products}
-            onAdd={() =>
-              router.navigate("/create/product" as never)
+            /* Existing listings stay readable while product posting is off —
+               only the way to add another goes. */
+            onAdd={
+              surfaces.productCreate
+                ? () => router.navigate("/create/product" as never)
+                : undefined
             }
           />
         )}
         {tab === "enquiries" && <EnquiriesPanel enquiries={enquiries} />}
-        {tab === "quotes" && <WorkspaceQuotesPanel userId={myId} />}
+        {tab === "quotes" && surfaces.requirements && <WorkspaceQuotesPanel userId={myId} />}
         {tab === "audience" && <AudiencePanel businessId={business.id} />}
         {tab === "edit" &&
           (canEditBusiness(business.role) ? (
@@ -357,13 +365,15 @@ export default function BusinessWorkspace() {
                 )
               }
             />
-            <GlassHeaderAction
-              name="add"
-              label="Add product"
-              onPress={() =>
-                router.navigate("/create/product" as never)
-              }
-            />
+            {surfaces.productCreate ? (
+              <GlassHeaderAction
+                name="add"
+                label="Add product"
+                onPress={() =>
+                  router.navigate("/create/product" as never)
+                }
+              />
+            ) : null}
           </>
         }
       />
@@ -378,7 +388,7 @@ export default function BusinessWorkspace() {
           },
         ]}
       >
-        {DOCK.map((d) => {
+        {DOCK.filter((d) => d.id !== "catalog" || surfaces.products).map((d) => {
           const active = d.id !== "more" && tab === d.id;
           const badge = d.id === "enquiries" && newEnquiries > 0 ? newEnquiries : 0;
           return (
@@ -409,7 +419,7 @@ export default function BusinessWorkspace() {
       </View>
 
       {/* More sheet */}
-      <Modal visible={moreOpen} animationType="slide" transparent onRequestClose={() => setMoreOpen(false)}>
+      <Modal visible={moreOpen} animationType="slide" transparent statusBarTranslucent onRequestClose={() => setMoreOpen(false)}>
         <Pressable style={s.scrim} onPress={() => setMoreOpen(false)} />
         <View style={[s.moreSheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
           <View style={s.handle} />
@@ -460,14 +470,18 @@ export default function BusinessWorkspace() {
                 );
               },
             },
-            {
-              icon: "clipboard-outline" as const,
-              label: "Post requirement",
-              onPress: () => {
-                setMoreOpen(false);
-                router.navigate("/create/requirement" as never);
-              },
-            },
+            ...(surfaces.requirements
+              ? [
+                  {
+                    icon: "clipboard-outline" as const,
+                    label: "Post requirement",
+                    onPress: () => {
+                      setMoreOpen(false);
+                      router.navigate("/create/requirement" as never);
+                    },
+                  },
+                ]
+              : []),
           ].map((item) => (
             <Touchable
               key={item.label}
@@ -508,6 +522,8 @@ function Dashboard({
   const s = useStyles();
   // Account-level, not per business — see useMyPlanLabel.
   const planText = useMyPlanLabel();
+  /* Commands for a switched-off section are not commands. */
+  const surfaces = useSurfaces();
 
   return (
     <View style={{ gap: 16 }}>
@@ -661,15 +677,17 @@ function Dashboard({
         <Text style={s.sectionEyebrow}>COMMANDS</Text>
         <Text style={s.sectionLabel}>What do you want to do?</Text>
         <View style={s.actionsGrid}>
-          <Action
-            icon="cube-outline"
-            label="Add product"
-            sub="Catalogue"
-            accent={colors.market}
-            onPress={() =>
-              router.navigate("/create/product" as never)
-            }
-          />
+          {surfaces.productCreate ? (
+            <Action
+              icon="cube-outline"
+              label="Add product"
+              sub="Catalogue"
+              accent={colors.market}
+              onPress={() =>
+                router.navigate("/create/product" as never)
+              }
+            />
+          ) : null}
           <Action
             icon="mail-outline"
             label="Inbox"
@@ -691,15 +709,17 @@ function Dashboard({
             accent={colors.ai}
             onPress={onOpenPublic}
           />
-          <Action
-            icon="clipboard-outline"
-            label="Post RFQ"
-            sub="Source"
-            accent={colors.orange}
-            onPress={() =>
-              router.navigate("/create/requirement" as never)
-            }
-          />
+          {surfaces.requirements ? (
+            <Action
+              icon="clipboard-outline"
+              label="Post RFQ"
+              sub="Source"
+              accent={colors.orange}
+              onPress={() =>
+                router.navigate("/create/requirement" as never)
+              }
+            />
+          ) : null}
         </View>
       </Animated.View>
     </View>
@@ -776,7 +796,8 @@ function CatalogPanel({
   onAdd,
 }: {
   products: Awaited<ReturnType<typeof loadBusinessProducts>>;
-  onAdd: () => void;
+  /** Undefined while product posting is switched off — no add path at all. */
+  onAdd?: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
@@ -792,12 +813,16 @@ function CatalogPanel({
         </LinearGradient>
         <Text style={s.emptyTitle}>Catalogue is empty</Text>
         <Text style={s.emptyCopy}>
-          List your first product — buyers find you in Marketplace and request quotes.
+          {onAdd
+            ? "List your first product — buyers find you in Marketplace and request quotes."
+            : "Product posting is switched off right now. Anything you list later shows up here."}
         </Text>
-        <Touchable style={s.primaryBtn} onPress={onAdd}>
-          <Ionicons name="add" size={18} color="#fff" />
-          <Text style={s.primaryBtnText}>Add product</Text>
-        </Touchable>
+        {onAdd ? (
+          <Touchable style={s.primaryBtn} onPress={onAdd}>
+            <Ionicons name="add" size={18} color="#fff" />
+            <Text style={s.primaryBtnText}>Add product</Text>
+          </Touchable>
+        ) : null}
       </Animated.View>
     );
   }

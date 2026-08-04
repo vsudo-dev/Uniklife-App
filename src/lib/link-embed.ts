@@ -8,7 +8,9 @@
  * an unreachable third party degrades to a plain link rather than a hung post.
  *
  * Mirrored by `mobile/lib/link-embed.ts`, which must classify identically — the
- * same post has to look like the same post in both clients.
+ * same post has to look like the same post in both clients. The one field that
+ * legitimately differs is the Instagram `thumb`: the web has to route it through
+ * `/api/ig-cover` to get past the CDN's cross-origin policy, and native does not.
  */
 
 export type LinkEmbed =
@@ -20,7 +22,7 @@ export type LinkEmbed =
       variant: "reel" | "p" | "tv";
       shortcode: string;
       embedUrl: string;
-      /** Cover image. Redirects to the CDN; <img> follows it, fetch() need not. */
+      /** Cover image, proxied through /api/ig-cover — see classifyUrl. */
       thumb: string;
       /** Portrait for reels, closer to square for feed posts. */
       portrait: boolean;
@@ -178,10 +180,11 @@ export function classifyUrl(url: string): LinkEmbed | null {
       // a private one shows Instagram's own "unavailable" card, which is the
       // truthful outcome and better than us guessing.
       embedUrl: `https://www.instagram.com/${ig.variant}/${ig.shortcode}/embed/captioned/`,
-      // Always the /p/ path: Instagram serves this redirect for every media type
-      // but 404s on /reel/<code>/media/, so using the post's own variant here
-      // would leave exactly the reels without a cover.
-      thumb: `https://www.instagram.com/p/${ig.shortcode}/media/?size=l`,
+      // Through our own origin, not straight at Instagram. The cover the CDN
+      // serves carries `Cross-Origin-Resource-Policy: same-origin`, so a browser
+      // downloads it and then throws it away on any site but Instagram's — every
+      // reel would show the fallback gradient. See src/app/api/ig-cover/route.ts.
+      thumb: `/api/ig-cover?code=${encodeURIComponent(ig.shortcode)}`,
       portrait: ig.variant !== "p",
     };
   }

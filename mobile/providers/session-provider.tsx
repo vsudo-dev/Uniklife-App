@@ -1,5 +1,5 @@
 import type { Session } from "@supabase/supabase-js";
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { registerThisDevice } from "@/lib/device-register";
 import { clearUserScopedData } from "@/lib/session-teardown";
@@ -147,11 +147,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  return (
-    <Context.Provider value={{ session, loading, me, refreshMe, patchMe }}>
-      {children}
-    </Context.Provider>
+  /* The one provider in this folder whose value was rebuilt every render.
+     Forty files call useSession(), so each TOKEN_REFRESHED and every avatar
+     patch re-rendered all of them through a fresh object identity even when
+     nothing they read had changed. */
+  const value = useMemo(
+    () => ({ session, loading, me, refreshMe, patchMe }),
+    [session, loading, me, refreshMe, patchMe],
   );
+
+  return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
 export const useSession = () => useContext(Context);

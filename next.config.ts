@@ -19,66 +19,177 @@ const SUPABASE_ORIGIN = SUPABASE_HOSTS.join(" ");
 const SUPABASE_WS = SUPABASE_HOSTS.map((u) => u.replace("https://", "wss://")).join(" ");
 
 /* ---------------------------------------------------------------------------
-   Content-Security-Policy — shipped as *Report-Only* on purpose.
+   Content-Security-Policy — ENFORCING.
 
-   Why report-only (not enforcing):
-   - The app injects INLINE scripts we cannot nonce cleanly under the OpenNext/
-     Cloudflare build: the theme-init bootstrap and the GA4 gtag snippet in
-     src/app/layout.tsx, JSON-LD blocks, plus Next.js hydration inline scripts.
-     A strict script-src would need per-request nonces threaded through every
-     inline <script>; that's brittle with the current static-ish export, so we
-     document the tradeoff and allow 'unsafe-inline' here instead.
-   - Third-party surfaces that MUST stay reachable or the live site breaks:
-     Supabase REST + Realtime (wss), map raster tiles (OpenStreetMap / CARTO)
-     and MapLibre glyphs, the MyMemory client-side translate fallback, GA4
-     (googletagmanager / google-analytics), and hls.js from jsDelivr.
-   Report-Only means browsers REPORT violations (console) but never block, so a
-   missed host cannot take the site down. Promote to enforcing (rename the
-   header to `Content-Security-Policy`) only after observing zero violations and
-   moving inline scripts onto nonces. */
-const contentSecurityPolicy = [
+   It shipped Report-Only for a long time, which is the same as not having one:
+   a browser reports the violation and then loads the resource anyway, so the
+   policy stopped nothing. That is what an audit means by "no CSP found in
+   enforcement mode" — the header was present and inert.
+
+   Promoting it meant first making the allowlist match what the site actually
+   loads, because under Report-Only a missing host is a console line and under
+   enforcement it is a broken feature. Three were missing and would have broken
+   on the day of the switch:
+     · static.cloudflareinsights.com — the RUM beacon Cloudflare INJECTS into
+       every response. It is in the HTML but was in no directive, because it is
+       added by the proxy after the app has finished rendering.
+     · nominatim.openstreetmap.org — reverse geocoding in the business location
+       picker, i.e. every business that sets an address.
+     · translate.googleapis.com — the client-side translate path.
+   Host patterns are used where the exact subdomain is data rather than code:
+   media hosts are admin-configurable (R2 / Bunny / the stream domain), and
+   hls.js fetches manifests and segments over XHR, so pinning a literal would
+   break playback the first time an admin pointed storage somewhere new.
+
+   'unsafe-inline' in script-src stays, and it is a real weakness rather than an
+   oversight. Removing it needs per-request nonces, and nonces force every route
+   to render dynamically — most of this site is served from the edge cache, so
+   that trade would cost more than the XSS surface it closes.
+
+   NOTE: the homepage is no longer part of that argument. It was a prerender HIT
+   when this was written; it renders per request now, because the landing-page
+   CMS made a build-time snapshot of the copy the wrong thing to serve (see
+   src/app/page.tsx). The nonce trade is still bad for the rest of the app, but
+   `/` specifically would now pay nothing for it. Revisit if more routes follow
+   it, or if the app stops being cacheable.
+--------------------------------------------------------------------------- */
+/* React's DEVELOPMENT build calls eval().
+ *
+ * It uses it to reconstruct call stacks across the server/client boundary, which
+ * is how a server-component error arrives in the browser console pointing at the
+ * line that actually threw. Under the enforcing policy that call is blocked, and
+ * every page load logs
+ *
+ *   eval() is not supported in this environment … make sure `unsafe-eval` is
+ *   included
+ *
+ * — noise that also costs the debugging feature it is complaining about.
+ *
+ * PRODUCTION MUST NEVER GET THIS. React never calls eval() in a production
+ * build, so allowing it there would widen the XSS surface to buy nothing at all,
+ * on a policy whose entire value is that it is enforcing. Gated on NODE_ENV,
+ * which `next dev` sets to "development" and `next build` sets to "production" —
+ * so the allowance cannot reach a deploy even by accident. */
+const isDev = process.env.NODE_ENV !== "production";
+const devEval = isDev ? " 'unsafe-eval'" : "";
+
+const cspDirectives = [
   "default-src 'self'",
-  // 'unsafe-inline' required for theme-init + GA inline snippets + Next hydration.
-  `script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://cdn.jsdelivr.net https://checkout.razorpay.com`,
+  /* 'unsafe-inline' required for theme-init + GA inline snippets + Next
+     hydration. cloudflareinsights is injected by the proxy, not by the app.
+
+     The last four are loaded at RUNTIME by native-media-player.tsx and
+     razorpay.ts — `document.createElement("script")`, so they appear nowhere in
+     the bundle and nowhere in the served HTML. YouTube and Vimeo are the easy
+     ones to get wrong: both origins were already in `frame-src`, which covers
+     the player iframe and looks like it covers the player. It does not. The
+     YouTube iframe API and Vimeo's player.js execute in OUR page and are needed
+     before either iframe is ever created, so under an enforcing policy the
+     lesson videos would have failed to load with only frame-src set.
+     s.ytimg.com and f.vimeocdn.com serve the second-stage chunks those two
+     scripts pull in. */
+  `script-src 'self' 'unsafe-inline'${devEval} https://static.cloudflareinsights.com https://www.googletagmanager.com https://*.googletagmanager.com https://cdn.jsdelivr.net https://*.razorpay.com https://www.youtube.com https://s.ytimg.com https://player.vimeo.com https://f.vimeocdn.com`,
   // Tailwind / MapLibre inject inline styles.
   "style-src 'self' 'unsafe-inline'",
-  // Avatars/media come from Supabase storage, Bunny CDN, map tiles, data/blob.
+  // Avatars/media come from R2, Bunny CDN, map tiles, link-preview favicons.
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  `connect-src 'self' ${SUPABASE_ORIGIN} ${SUPABASE_WS} https://api.mymemory.translated.net https://tile.openstreetmap.org https://*.basemaps.cartocdn.com https://demotiles.maplibre.org https://www.googletagmanager.com https://www.google-analytics.com https://api.razorpay.com https://lumberjack.razorpay.com`,
+  [
+    "connect-src 'self' blob: data:",
+    SUPABASE_ORIGIN,
+    SUPABASE_WS,
+    // First-party media + storage. Wildcards because the hostnames are admin
+    // settings (see the storage admin panel), not constants in this repo.
+    "https://*.unikbiz.com https://*.unikbiz.stream https://*.b-cdn.net",
+    // Translation: the MyMemory fallback and the Google endpoint.
+    "https://api.mymemory.translated.net https://translate.googleapis.com",
+    // Maps: raster tiles, MapLibre glyphs, and reverse geocoding.
+    "https://tile.openstreetmap.org https://*.basemaps.cartocdn.com https://demotiles.maplibre.org https://nominatim.openstreetmap.org",
+    // Analytics: GA4 collects on regional google-analytics subdomains, and the
+    // Cloudflare beacon posts to its own origin as well as /cdn-cgi/rum.
+    "https://static.cloudflareinsights.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com",
+    // Payments.
+    "https://*.razorpay.com",
+    // The YouTube and Vimeo player scripts fetch their own config and post
+    // playback state back; without these the players load and then stall.
+    "https://*.youtube.com https://*.ytimg.com https://*.vimeo.com https://*.vimeocdn.com",
+  ].join(" "),
   // Service worker + MapLibre spin up blob: workers.
   "worker-src 'self' blob:",
   "media-src 'self' https: blob:",
   // Razorpay Standard Checkout renders its payment UI in an iframe. PDFs
-  // preview in iframes straight off Supabase storage; office docs render via
-  // the Microsoft Office web viewer.
+  // preview in iframes straight off storage; office docs render via the
+  // Microsoft Office web viewer.
   // Post bodies embed players for links members paste: YouTube, Instagram
-  // (reels/posts/IGTV) and Vimeo. Without these the embeds would be reported as
-  // violations today and blocked outright the day this becomes enforcing.
-  `frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com ${SUPABASE_ORIGIN} https://view.officeapps.live.com https://www.youtube.com https://www.youtube-nocookie.com https://www.instagram.com https://player.vimeo.com`,
+  // (reels/posts/IGTV) and Vimeo.
+  `frame-src 'self' https://*.razorpay.com ${SUPABASE_ORIGIN} https://view.officeapps.live.com https://www.youtube.com https://www.youtube-nocookie.com https://www.instagram.com https://player.vimeo.com`,
   "frame-ancestors 'self'",
   "base-uri 'self'",
-  "form-action 'self'",
+  // Razorpay's non-iframe fallback posts a form to its own origin.
+  "form-action 'self' https://*.razorpay.com",
   "object-src 'none'",
+  "upgrade-insecure-requests",
+];
+
+const contentSecurityPolicy = cspDirectives.join("; ");
+
+/* Trusted Types, still advisory — and staying that way for now.
+ *
+ * `require-trusted-types-for 'script'` turns innerHTML and friends into
+ * hard errors unless every write goes through a registered policy. React's
+ * dangerouslySetInnerHTML does not, and the app uses it for the theme bootstrap,
+ * the JSON-LD blocks and the GA snippet, so enforcing this today takes the site
+ * down at first paint. The usual shortcut — registering a pass-through `default`
+ * policy that returns its input unchanged — would satisfy the audit while
+ * mitigating exactly nothing, so it is not used here.
+ *
+ * Report-Only is the real first step: every sink write shows up as a console
+ * violation, which is the inventory you need before any of them can be migrated.
+ *
+ * `upgrade-insecure-requests` is dropped from this copy: it is a no-op in a
+ * report-only policy and Chrome logs a warning saying so on every page load —
+ * the report-only header would have created the console noise the enforcing
+ * header exists to avoid.
+ */
+const reportOnlyPolicy = [
+  ...cspDirectives.filter((d) => d !== "upgrade-insecure-requests"),
+  "require-trusted-types-for 'script'",
+  "trusted-types 'allow-duplicates'",
 ].join("; ");
 
-/* Global response headers applied to every route. All conservative /
-   non-breaking; the only advisory-only piece is the report-only CSP above. */
+/* Global response headers applied to every route. */
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "X-DNS-Prefetch-Control", value: "on" },
-  // 2 years, incl. subdomains. `preload` intentionally omitted (that's a
-  // registry-level commitment for the whole apex domain).
-  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+  /* 2 years, incl. subdomains, and now `preload`.
+   *
+   * `preload` is a commitment, not a header flag: it asks browser vendors to
+   * ship the apex domain in a baked-in HTTPS-only list, and getting removed
+   * again takes months. It is safe to make here because every subdomain the
+   * platform uses — api, storage, private, cdn — is already HTTPS-only, and
+   * nothing on the domain is served over plain HTTP.
+   *
+   * The header alone does nothing until the domain is submitted at
+   * https://hstspreload.org. Shipping it first is the prerequisite; the
+   * submission is a separate, deliberate step. */
+  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
+  /* Cross-origin isolation for the browsing context.
+   *
+   * `same-origin-allow-popups`, not `same-origin`: Razorpay's checkout opens a
+   * payment window for bank and UPI flows and needs the opener reference back to
+   * report the result. Plain `same-origin` severs it, and the symptom is a
+   * payment that succeeds at the bank and never returns to the app. */
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
   // App genuinely uses camera / mic / geolocation → scoped to same-origin (self),
   // not blanket-denied. Deny the Topics tracking API we never use.
   {
     key: "Permissions-Policy",
     value: "camera=(self), microphone=(self), geolocation=(self), browsing-topics=()",
   },
-  { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy },
+  { key: "Content-Security-Policy", value: contentSecurityPolicy },
+  { key: "Content-Security-Policy-Report-Only", value: reportOnlyPolicy },
 ];
 
 const nextConfig: NextConfig = {

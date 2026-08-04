@@ -134,7 +134,7 @@ export function LanguageScreen() {
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="page-title text-xl">Language & region</h1>
+          <h2 className="page-title text-xl">Language & region</h2>
           <p className="page-sub">Saved to your account · syncs across devices.</p>
         </div>
         {saving && <Loader2 className="size-4 animate-spin text-ink-3" />}

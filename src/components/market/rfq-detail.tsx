@@ -157,7 +157,7 @@ export function RfqDetail({ initialRfq }: { initialRfq: Rfq }) {
   ];
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-5xl space-y-4 sm:space-y-5">
+    <div className="ub-rfq-detail mx-auto w-full min-w-0 max-w-5xl space-y-4 sm:space-y-5">
       <nav className="flex min-w-0 items-center gap-2 text-[12px] font-semibold text-ink-3">
         <Link href="/marketplace" className="shrink-0 hover:text-market hover:underline">
           Marketplace
@@ -168,7 +168,7 @@ export function RfqDetail({ initialRfq }: { initialRfq: Rfq }) {
 
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
         <main className="min-w-0 space-y-4">
-          <section className="card min-w-0 p-4 sm:p-6">
+          <section className="ub-rfq-hero card min-w-0 p-5 sm:p-7">
             <div className="flex flex-wrap items-center gap-2">
               <span
                 className={cn(
@@ -184,7 +184,7 @@ export function RfqDetail({ initialRfq }: { initialRfq: Rfq }) {
               </span>
             </div>
 
-            <h1 className="mt-3 break-words text-[1.55rem] leading-tight font-extrabold tracking-tight text-ink sm:text-[2rem]">
+            <h1 className="mt-3 break-words text-[1.6rem] leading-[1.12] font-bold tracking-tight text-ink sm:text-[2rem]">
               {rfq.title}
             </h1>
             <p className="mt-4 whitespace-pre-wrap break-words text-[14px] leading-7 text-ink-2 sm:text-[15px]">
@@ -192,13 +192,13 @@ export function RfqDetail({ initialRfq }: { initialRfq: Rfq }) {
             </p>
           </section>
 
-          <section className="card min-w-0 p-4 sm:p-5" aria-labelledby="rfq-details-heading">
-            <h2 id="rfq-details-heading" className="text-[15px] font-extrabold text-ink">
+          <section className="ub-rfq-facts card min-w-0 p-4 sm:p-5" aria-labelledby="rfq-details-heading">
+            <h2 id="rfq-details-heading" className="text-[15px] font-bold text-ink">
               Requirement details
             </h2>
             <dl className="mt-3 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
               {facts.map(({ label, value, icon: Icon }) => (
-                <div key={label} className="flex min-w-0 items-start gap-3 rounded-xl border border-line bg-bg p-3">
+                <div key={label} className="ub-rfq-fact flex min-w-0 items-start gap-3 p-3">
                   <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-market/10 text-market">
                     <Icon className="size-4" />
                   </span>
@@ -214,7 +214,7 @@ export function RfqDetail({ initialRfq }: { initialRfq: Rfq }) {
           </section>
         </main>
 
-        <aside className="min-w-0 space-y-3 lg:sticky lg:top-20">
+        <aside className="ub-rfq-sidebar min-w-0 space-y-3 lg:sticky lg:top-20">
           <section className="card min-w-0 p-4">
             <p className="text-[10px] font-extrabold tracking-wide text-ink-3 uppercase">Posted by</p>
             {rfq.buyer ? (

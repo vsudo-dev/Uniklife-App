@@ -55,6 +55,7 @@ import {
   type UserBusiness,
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { SurfaceGate } from "@/components/ui/surface-gate";
 import { BusinessSidebar, workspaceHref } from "./business-sidebar";
 import { CataloguePanel } from "@/components/business-profiles/catalogue-panel";
 import { LockerPanel } from "@/components/business-profiles/locker-panel";
@@ -343,18 +344,27 @@ function tabTitle(tab: string) {
 }
 
 function WorkspacePanel({ tab, business }: { tab: string; business: MyBusiness }) {
+  /* The sidebar already hides these rows, but ?tab= is in the URL and outlives
+     the switch — a bookmark must not walk straight back into the panel. */
   if (tab === "dashboard") return <DashboardPanel business={business} />;
   if (tab === "edit") return <EditBusinessPanel />;
   if (tab === "settings") return <BusinessSettingsPanel business={business} />;
   if (tab === "catalog") return <CataloguePanel business={business} />;
-  if (tab === "products") return <CataloguePanel business={business} kind="product" />;
+  if (tab === "products")
+    return (
+      <SurfaceGate surface="products" title="Products">
+        <CataloguePanel business={business} kind="product" />
+      </SurfaceGate>
+    );
   if (tab === "services") return <CataloguePanel business={business} kind="service" />;
   if (tab === "feed") return <FeedPanel business={business} />;
   if (tab === "rfqs")
     return (
-      <Suspense fallback={<PanelSkeleton />}>
-        <RfqStudio />
-      </Suspense>
+      <SurfaceGate surface="requirements" title="RFQs & quotes">
+        <Suspense fallback={<PanelSkeleton />}>
+          <RfqStudio />
+        </Suspense>
+      </SurfaceGate>
     );
   if (tab === "enquiries") return <EnquiriesPanel business={business} />;
   if (tab === "crm") return <LeadsSection />;

@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonGrid } from "@/components/ui/skeleton";
 import { useSearchParams } from "next/navigation";
 
 import { useEffect, useMemo, useState } from "react";
@@ -229,7 +230,7 @@ export function EventsScreen() {
                 className={cn(
                   "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12px] font-bold transition",
                   on
-                    ? "border-events bg-events text-white shadow-sm"
+                    ? "border-line-strong bg-card-2 text-ink shadow-sm"
                     : "border-line bg-bg text-ink-2 hover:border-line-strong hover:bg-card-2 hover:text-ink",
                 )}
               >
@@ -326,10 +327,7 @@ export function EventsScreen() {
         )}
 
         {!live && events.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-line bg-card py-16 text-center">
-            <Loader2 className="size-6 animate-spin text-events" />
-            <p className="text-sm font-medium text-ink-2">Loading events…</p>
-          </div>
+          <SkeletonGrid className="lg:grid-cols-3" />
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={Ticket}

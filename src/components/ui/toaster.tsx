@@ -8,6 +8,11 @@ import { cn } from "@/lib/utils";
 
 /** Visible lifetime before exit choreography begins */
 const HOLD_MS = 3600;
+/* A failure is not a confirmation. Success can vanish in 3.6s because nothing
+   is asked of the reader; an error is the one trace of something that needs
+   acting on (often the only trace — see the z-index note below), so it holds
+   roughly twice as long before leaving. */
+const DANGER_HOLD_MS = 7000;
 const EXIT_MS = 380;
 
 type Phase = "enter" | "shown" | "leave";
@@ -67,7 +72,13 @@ export function Toaster() {
   return (
     <div
       className={cn(
-        "pointer-events-none fixed inset-x-0 z-[90] flex justify-center",
+        /* Above BOTH modal layers (z-95 / nested z-100) and the confirm host
+           (z-105). Toasts are the only channel some flows have for reporting a
+           failure — at the old z-90, a "give the product a name" error fired
+           from inside the product modal rendered behind the modal itself, so
+           Save appeared to silently do nothing. The feedback layer must be the
+           top layer, always. */
+        "pointer-events-none fixed inset-x-0 z-[110] flex justify-center",
         "top-[max(0.75rem,env(safe-area-inset-top,0px))]",
         "px-3 sm:px-4",
         "md:top-[max(1.15rem,env(safe-area-inset-top,0px))]",
@@ -101,8 +112,9 @@ function ToastIsland({ toast: t, depth }: { toast: Toast; depth: number }) {
     const enterId = requestAnimationFrame(() => {
       requestAnimationFrame(() => setPhase("shown"));
     });
-    const leaveTimer = window.setTimeout(() => setPhase("leave"), HOLD_MS);
-    const killTimer = window.setTimeout(() => dismissToast(t.id), HOLD_MS + EXIT_MS);
+    const hold = t.tone === "danger" ? DANGER_HOLD_MS : HOLD_MS;
+    const leaveTimer = window.setTimeout(() => setPhase("leave"), hold);
+    const killTimer = window.setTimeout(() => dismissToast(t.id), hold + EXIT_MS);
     return () => {
       cancelAnimationFrame(enterId);
       window.clearTimeout(leaveTimer);
@@ -159,6 +171,10 @@ function ToastIsland({ toast: t, depth }: { toast: Toast; depth: number }) {
 
   return (
     <div
+      /* Failures interrupt; the container's polite live region is right for
+         everything else but would queue an error behind whatever the reader is
+         mid-way through. role="alert" makes only the danger tone assertive. */
+      role={t.tone === "danger" ? "alert" : undefined}
       className={cn("ub-toast-slot", isFront ? "relative z-10" : "ub-toast-slot--stack")}
       style={
         !isFront

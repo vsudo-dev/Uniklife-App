@@ -130,3 +130,54 @@ export function noticeActionHref(
     return "/notifications";
   }
 }
+
+/**
+ * Does this notice still lead anywhere?
+ *
+ * Every notification is a link, and `noticeHref` above routes several of them
+ * into switchable sections — `product` to `/product/…`, `course` to
+ * `/course/…`, and `rfq` to the marketplace, whose Requirements tab may be
+ * gone. Those pages are wrapped in `SurfaceGate`, so the tap lands on "isn't
+ * available": worse than not listing the notice, because it reads as something
+ * the member failed to open.
+ *
+ * Lives here, next to the routing it mirrors, because three places need the
+ * same answer and they must not drift: the inbox that lists notices, and the
+ * topbar and sidebar badges that count them. A badge counting rows the inbox
+ * hides is a number the member cannot clear by any action available to them.
+ *
+ * Checked on `entityType` first because that is what the router switches on,
+ * with the path as a backstop for cases it grows later. The RFQ case needs the
+ * entity test specifically: its href is `/marketplace`, which survives, so a
+ * path test alone would never catch it.
+ *
+ * Kept pure — surfaces are passed in — so the badge components can call it
+ * without this module reaching for a hook.
+ */
+export function noticeLeadsSomewhere(
+  n: Pick<Notice, "type" | "entityType" | "entityId" | "actorId" | "actorHandle" | "actor">,
+  surfaces: { products: boolean; requirements: boolean; learning: boolean },
+): boolean {
+  const entity = (n.entityType || "").toLowerCase().trim();
+  const href = noticeHref(n);
+
+  if (
+    !surfaces.learning &&
+    (n.type === "learning" ||
+      entity === "course" ||
+      entity === "learning" ||
+      href.startsWith("/course/"))
+  ) {
+    return false;
+  }
+  if (!surfaces.products && (entity === "product" || href.startsWith("/product/"))) {
+    return false;
+  }
+  if (
+    !surfaces.requirements &&
+    (entity === "rfq" || entity === "requirement" || href.startsWith("/rfq/"))
+  ) {
+    return false;
+  }
+  return true;
+}

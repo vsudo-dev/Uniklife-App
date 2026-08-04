@@ -21,7 +21,9 @@ import {
   StandingModule,
   SuppliersModule,
 } from "@/components/layout/rail-modules";
+import { type NavGate } from "@/lib/nav";
 import { railPlanFor, type RailModuleId } from "@/lib/rail";
+import { useSurfaces } from "@/lib/surfaces";
 import { cn } from "@/lib/utils";
 import { FastLink } from "./nav-progress";
 
@@ -50,6 +52,20 @@ const MODULES: Record<RailModuleId, () => React.ReactElement | null> = {
 };
 
 /**
+ * Modules that only make sense while their section exists.
+ *
+ * The rail is rendered by the layout, so it outlives any one screen — without
+ * this, switching Requirements off would still leave "Post a requirement"
+ * sitting beside every page in the app.
+ */
+const MODULE_GATE: Partial<Record<RailModuleId, NavGate>> = {
+  "open-rfqs": "requirements",
+  "rfqs-mine": "requirements",
+  "market-post": "requirements",
+  suppliers: "products",
+};
+
+/**
  * Right insights rail — a sibling of the feed inside AppContent, not a separate
  * full-height pane with a hard border.
  *
@@ -62,7 +78,11 @@ export function RightRail() {
      linked to and so the rail — rendered by the layout, not the screen — can
      see it at all. */
   const tab = useSearchParams().get("tab");
-  const plan = railPlanFor(pathname, tab);
+  const surfaces = useSurfaces();
+  const plan = railPlanFor(pathname, tab).filter((id) => {
+    const gate = MODULE_GATE[id];
+    return !gate || surfaces[gate];
+  });
 
   return (
     <aside

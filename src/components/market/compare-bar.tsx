@@ -8,6 +8,7 @@ import { EnquiryModal } from "@/components/actions/enquiry-modal";
 import { createProductEnquiry, isRealId } from "@/lib/rfq";
 import type { Product } from "@/lib/mock";
 import { clearCompare, sendEnquiry, toast, useStore } from "@/lib/store";
+import { useSurfaces } from "@/lib/surfaces";
 import { cn } from "@/lib/utils";
 
 /**
@@ -49,6 +50,10 @@ function QuoteCell({ product }: { product: Product }) {
 export function CompareBar() {
   const ids = useStore((s) => s.compare);
   const storeProducts = useStore((s) => s.products);
+  /* Mounted app-wide from AppOverlays, so it outlives any one page — without
+     this it would keep offering product comparison on every screen after the
+     products section was switched off. */
+  const surfaces = useSurfaces();
   const [open, setOpen] = useState(false);
 
   const items = ids
@@ -57,7 +62,7 @@ export function CompareBar() {
         storeProducts.find((p) => p.id === id || p.dbId === id) ?? null,
     )
     .filter(Boolean) as Product[];
-  if (items.length === 0) return null;
+  if (items.length === 0 || !surfaces.products) return null;
 
   return (
     <>

@@ -88,23 +88,42 @@ export function TierBadge({
 export function Wordmark({
   className,
   showTier = true,
+  accentClassName = "text-brand",
 }: {
   className?: string;
   /** Off for public/marketing chrome, where there is no signed-in user to badge. */
   showTier?: boolean;
+  /**
+   * The colour of "biz".
+   *
+   * `text-brand` is blue #1d4ed8, chosen to sit on the app's near-white shell.
+   * On the landing hero the wordmark sits on a dark photograph, where that same
+   * blue measures ~2.2:1 — the brand half of the brand name was the lowest
+   * contrast text on the page. Callers on dark chrome pass the lifted tone the
+   * hero already uses for its accent instead of the shell one.
+   */
+  accentClassName?: string;
 }) {
-  const tier = useMyTier();
   return (
     <span className={cn("flex items-center gap-2.5", className)}>
       <Logo />
       <span className="flex items-center gap-1.5">
         <span className="text-[17px] font-extrabold tracking-tight">
-          Unik<span className="text-brand">biz</span>
+          Unik<span className={accentClassName}>biz</span>
         </span>
-        {showTier && tier?.tag ? (
-          <TierBadge tag={tier.tag} from={tier.from} to={tier.to} />
-        ) : null}
+        {/* Rendered through a child, not a `showTier &&` on a hook result: a
+            hook cannot be called conditionally, so the wordmark used to issue
+            the my_plan RPC even on public marketing chrome where there is no
+            session — two 401s in the console on the homepage, for a badge that
+            was never going to be drawn. */}
+        {showTier ? <WordmarkTier /> : null}
       </span>
     </span>
   );
+}
+
+function WordmarkTier() {
+  const tier = useMyTier();
+  if (!tier?.tag) return null;
+  return <TierBadge tag={tier.tag} from={tier.from} to={tier.to} />;
 }

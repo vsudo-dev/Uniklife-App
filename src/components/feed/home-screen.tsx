@@ -22,6 +22,8 @@ import { loadUserPersonalization, needsPersonalization } from "@/lib/onboarding"
 import { engagedTopicsFrom, rankForYou, rankTrending } from "@/lib/feed-rank";
 import { markPostSeen } from "@/lib/feed-seen";
 import { openComposer, useStore, type FeedPost } from "@/lib/store";
+import { useSurfaces } from "@/lib/surfaces";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 /**
@@ -93,6 +95,9 @@ export function HomeScreen() {
   const posts = useStore((s) => s.posts);
   const conn = useStore((s) => s.conn);
   const products = useStore((s) => s.products);
+  const live = useStore((s) => s.live);
+  /** No product rail on a feed whose products section has been switched off. */
+  const surfaces = useSurfaces();
   const profile = useStore((s) => s.userProfile);
   const authUser = useStore((s) => s.authUser);
   const searchParams = useSearchParams();
@@ -328,7 +333,7 @@ export function HomeScreen() {
             <X className="size-4" />
           </button>
           <div className="relative flex items-start gap-3 pr-8">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-gradient-to-br from-brand to-ai text-white shadow-glow">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-gradient-to-br from-brand to-ai text-white shadow-soft">
               <Sparkles className="size-5" />
             </span>
             <div className="min-w-0 flex-1">
@@ -370,7 +375,7 @@ export function HomeScreen() {
               <div className="mt-3.5 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  className={cn(btn("primary", "sm"), "gap-1.5 shadow-glow")}
+                  className={btn("primary", "sm", "gap-1.5")}
                   onClick={() => setSheetOpen(true)}
                 >
                   <Sparkles className="size-3.5 opacity-90" />
@@ -403,7 +408,29 @@ export function HomeScreen() {
         onChange={setTab}
       />
 
-      {shown.length === 0 ? (
+      {/* An empty store before hydration is "still loading", not "no posts".
+          Showing FeedEmpty here told every returning user their feed was empty
+          — "Your feed is ready, create a post" — for the second it took the
+          data to arrive, then swapped it out. A skeleton says the truth: the
+          shape of the feed, coming. */}
+      {shown.length === 0 && !live ? (
+        <div className="space-y-2.5" aria-hidden>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="card space-y-3 p-4">
+              <div className="flex items-center gap-3">
+                <Skeleton className="size-10 rounded-full" />
+                <div className="flex-1 space-y-1.5">
+                  <Skeleton className="h-3.5 w-36" />
+                  <Skeleton className="h-3 w-24" />
+                </div>
+              </div>
+              <Skeleton className="h-3.5 w-full" />
+              <Skeleton className="h-3.5 w-4/5" />
+              {i === 0 ? <Skeleton className="h-44 w-full rounded-xl" /> : null}
+            </div>
+          ))}
+        </div>
+      ) : shown.length === 0 ? (
         <FeedEmpty tab={tab} />
       ) : (
         shown.slice(0, visible).map((post, i) => (
@@ -413,7 +440,7 @@ export function HomeScreen() {
               className="card-hover"
               style={i < 4 ? { animation: "rise 0.1s var(--ease-emphasized) both", animationDelay: `${i * 20}ms` } : undefined}
             />
-            {tab === "foryou" && i === 1 && products.length > 0 && (
+            {tab === "foryou" && i === 1 && surfaces.products && products.length > 0 && (
               <SuppliersModule products={products.slice(0, 2)} />
             )}
             {tab === "foryou" && i === 3 && <PeopleModule />}

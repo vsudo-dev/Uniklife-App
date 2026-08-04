@@ -137,7 +137,10 @@ export function FeedFlipRail() {
   // close it — teaches the gesture without leaving users on the plainer back.
   useEffect(() => {
     if (!config || !config.autoFlip || cards.length === 0) return;
-    const first = cards[0];
+    /* Teach the gesture on a card that HAS a back — a plain-image card
+       would just sit there while the timer "flipped" it. */
+    const first = cards.find((c) => c.overlay);
+    if (!first) return;
     const open = setTimeout(() => {
       if (!interactingRef.current) setFlippedId(first.id);
     }, 1100);
@@ -241,6 +244,7 @@ function FlipCard({
     });
   }, [flipped, spin]);
 
+
   const frontStyle = useAnimatedStyle(() => ({
     transform: [{ perspective: 1000 }, { rotateY: `${spin.value}deg` }],
     opacity: spin.value <= 90 ? 1 : 0,
@@ -249,6 +253,38 @@ function FlipCard({
     transform: [{ perspective: 1000 }, { rotateY: `${spin.value + 180}deg` }],
     opacity: spin.value <= 90 ? 0 : 1,
   }));
+
+  /**
+   * Overlay off: the artwork IS the card. Designed posters carry their own
+   * typography, so the badge/title layer and the flip both step aside —
+   * tapping opens the card's link directly, exactly what the back CTA does.
+   */
+  if (!card.overlay) {
+    return (
+      <Touchable
+        onPress={() => openCard(card)}
+        style={[styles.plainCard, { width, height }]}
+        accessibilityRole="link"
+        accessibilityLabel={card.title || "Open"}
+      >
+        {card.imageUrl ? (
+          <Image
+            source={{ uri: card.imageUrl }}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            transition={200}
+          />
+        ) : (
+          <LinearGradient
+            colors={[card.accent, "#0B0B0F"]}
+            start={{ x: 0.1, y: 0 }}
+            end={{ x: 0.9, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        )}
+      </Touchable>
+    );
+  }
 
   const icon = KIND_ICON[card.linkKind] ?? "apps";
   const accentDark = "#0B0B0F";
@@ -355,6 +391,17 @@ function makeStyles(colors: AppColors, cardW: number, cardH: number) {
       borderRadius: 20,
       overflow: "hidden",
       backfaceVisibility: "hidden",
+      boxShadow: "0 8px 22px rgba(9,9,11,0.16)",
+    },
+    /* The layer-off card is the ROOT of its list slot, so it must stay in
+       flow — `face` is position:absolute for the two stacked flip faces, and
+       borrowing it here collapsed the card's width and let neighbours overlap
+       it. Same visual chrome, no positioning. */
+    plainCard: {
+      width: cardW,
+      height: cardH,
+      borderRadius: 20,
+      overflow: "hidden",
       boxShadow: "0 8px 22px rgba(9,9,11,0.16)",
     },
     faceInner: {

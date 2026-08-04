@@ -221,7 +221,17 @@ export function FastLink({
   href,
   className,
   children,
-  prefetch: doPrefetch = true,
+  /**
+   * Default undefined — Next's automatic mode — NOT true.
+   *
+   * `prefetch={true}` fetches the full RSC payload for every link in the
+   * viewport, and the sidebar + bottom nav put ~20 of them there at first
+   * paint, all pointing at force-dynamic routes. That fanned out dozens of
+   * server renders competing with the Supabase hydration for the connection —
+   * the exact fan-out the WARM_ROUTES trim above already removed once; the
+   * hover/touch handlers below still deliver the instant-click feel.
+   */
+  prefetch: doPrefetch,
   replace,
   onClick,
   onMouseEnter,

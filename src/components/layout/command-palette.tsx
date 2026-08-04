@@ -36,6 +36,7 @@ import { lockBodyScroll, onKeyWhileOpen } from "@/lib/dom";
 import {
   liveSearch,
   SEARCH_GROUP,
+  SEARCH_KIND_GATE,
   type SearchHit,
   type SearchKind,
 } from "@/lib/search";
@@ -48,6 +49,7 @@ import {
   useStore,
 } from "@/lib/store";
 import { flipTheme } from "@/lib/theme";
+import { useSurfaces } from "@/lib/surfaces";
 import { cn } from "@/lib/utils";
 import { useNav } from "./nav-progress";
 
@@ -107,6 +109,8 @@ export function CommandPalette() {
   const [cat, setCat] = useState("All");
   const [listening, setListening] = useState(false);
   const [remoteHits, setRemoteHits] = useState<SearchHit[]>([]);
+  /* Sections an admin switched off must not be reachable through search. */
+  const surfaces = useSurfaces();
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -161,8 +165,8 @@ export function CommandPalette() {
   const commands = useMemo<Item[]>(
     () => [
       { key: "c-update", label: "New post", sub: "Share a business update", group: "Create", icon: PenLine, cls: "bg-brand/10 text-brand", run: create("update") },
-      { key: "c-rfq", label: "New requirement (RFQ)", sub: "Get quotes from suppliers", group: "Create", icon: ClipboardList, cls: "bg-market/10 text-market", run: create("requirement") },
-      { key: "c-product", label: "New product", sub: "Add to your catalogue", group: "Create", icon: Package, cls: "bg-market/10 text-market", run: create("product") },
+      ...(surfaces.requirements ? [{ key: "c-rfq", label: "New requirement (RFQ)", sub: "Get quotes from suppliers", group: "Create", icon: ClipboardList, cls: "bg-market/10 text-market", run: create("requirement") }] : []),
+      ...(surfaces.productCreate ? [{ key: "c-product", label: "New product", sub: "Add to your catalogue", group: "Create", icon: Package, cls: "bg-market/10 text-market", run: create("product") }] : []),
       { key: "c-event", label: "New event", sub: "Host a meetup or webinar", group: "Create", icon: CalendarPlus, cls: "bg-events/10 text-events", run: create("event") },
       { key: "c-poll", label: "New poll", sub: "Take the market's pulse", group: "Create", icon: Vote, cls: "bg-analytics/10 text-analytics", run: create("poll") },
       { key: "c-community", label: "New community", sub: "Start a trusted group", group: "Create", icon: Users, cls: "bg-community/10 text-community", run: create("community") },
@@ -174,7 +178,7 @@ export function CommandPalette() {
       { key: "n-notif", label: "Notifications", group: "Go to", icon: Bell, cls: "bg-events/10 text-events", run: go("/notifications") },
       { key: "n-comm", label: "Communities", group: "Go to", icon: Users, cls: "bg-community/10 text-community", run: go("/communities") },
       { key: "n-events", label: "Events", group: "Go to", icon: CalendarDays, cls: "bg-events/10 text-events", run: go("/events") },
-      { key: "n-learn", label: "Learning", group: "Go to", icon: GraduationCap, cls: "bg-learn/10 text-learn", run: go("/learning") },
+      ...(surfaces.learning ? [{ key: "n-learn", label: "Learning", group: "Go to", icon: GraduationCap, cls: "bg-learn/10 text-learn", run: go("/learning") }] : []),
       { key: "n-dir", label: "Business Directory", group: "Go to", icon: Building2, cls: "bg-brand/10 text-brand", run: go("/directory") },
       { key: "n-ai", label: "Unik AI", group: "Go to", icon: Sparkles, cls: "bg-ai/10 text-ai", run: go("/ai") },
       { key: "n-profile", label: "Profile", group: "Go to", icon: UserRound, cls: "bg-brand/10 text-brand", run: go("/profile") },
@@ -194,7 +198,7 @@ export function CommandPalette() {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [router, navGo],
+    [router, navGo, surfaces.requirements, surfaces.productCreate, surfaces.learning],
   );
 
   const q = query.trim().toLowerCase();
@@ -323,13 +327,22 @@ export function CommandPalette() {
 
   /** Prefer remote hits; fill gaps from store while loading or offline. */
   const entityHits = useMemo(() => {
-    if (remoteHits.length > 0) {
-      const ids = new Set(remoteHits.map((h) => `${h.kind}:${h.id}`));
-      const extra = localEntityHits.filter((h) => !ids.has(`${h.kind}:${h.id}`));
-      return [...remoteHits, ...extra].sort((a, b) => b.score - a.score);
-    }
-    return localEntityHits;
-  }, [remoteHits, localEntityHits]);
+    const merged =
+      remoteHits.length > 0
+        ? (() => {
+            const ids = new Set(remoteHits.map((h) => `${h.kind}:${h.id}`));
+            const extra = localEntityHits.filter((h) => !ids.has(`${h.kind}:${h.id}`));
+            return [...remoteHits, ...extra].sort((a, b) => b.score - a.score);
+          })()
+        : localEntityHits;
+    /* Search is a side door into every section, so a switched-off one has to be
+       filtered here as well as in the nav — otherwise the palette still opens
+       a product page for a marketplace that no longer shows products. */
+    return merged.filter((h) => {
+      const gate = SEARCH_KIND_GATE[h.kind];
+      return !gate || surfaces[gate];
+    });
+  }, [remoteHits, localEntityHits, surfaces]);
 
   /** Trending chips from real catalogue (cities / categories), not fake keywords. */
   const trendingChips = useMemo(() => {

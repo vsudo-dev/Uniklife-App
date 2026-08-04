@@ -103,7 +103,7 @@ export function ReviewComposer({
   }
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={handleClose}>
+    <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={handleClose}>
       <KeyboardAvoidingView
         style={s.backdrop}
         behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}

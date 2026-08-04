@@ -50,6 +50,7 @@ import {
 } from "@/lib/profiles";
 import { startChatWith, useStore, type FeedPost } from "@/lib/store";
 import { trackContentView } from "@/lib/user-analytics";
+import { useSurfaces } from "@/lib/surfaces";
 import { cn } from "@/lib/utils";
 
 function messageProfile(
@@ -248,6 +249,8 @@ function PublicProfileView({
    * missing one.
    */
   const { ref: heroRef, passed: heroPassed } = useHeroPassed();
+  /* The products section goes with the platform switch, not just with an empty list. */
+  const surfaces = useSurfaces();
 
   const sections = useMemo<ProfileSection[]>(
     () =>
@@ -255,13 +258,15 @@ function PublicProfileView({
         { id: "about", label: "About" },
         { id: "contact", label: "Contact" },
         { id: "businesses", label: "Businesses", badge: allBiz.length || undefined },
-        products.length
+        /* Also gone when the products section is switched off, not only when
+           this member happens to have none. */
+        surfaces.products && products.length
           ? { id: "products", label: "Products", badge: products.length }
           : null,
         { id: "connections", label: "Connections", badge: connectionCount || undefined },
         { id: "posts", label: "Posts", badge: posts.length || undefined },
       ].filter((x): x is ProfileSection => !!x),
-    [allBiz.length, products.length, connectionCount, posts.length],
+    [allBiz.length, products.length, connectionCount, posts.length, surfaces.products],
   );
 
   const sectionIds = useMemo(() => sections.map((s) => s.id), [sections]);
@@ -776,7 +781,7 @@ function PublicProfileView({
       </section>
 
       {/* ── Products ─────────────────────────────────────────────────────── */}
-      {products.length > 0 && (
+      {surfaces.products && products.length > 0 && (
         <section id="products" className="ub-profile-section card overflow-hidden">
           <div className="flex items-center justify-between gap-2 border-b border-line/70 px-4 py-3">
             <div>

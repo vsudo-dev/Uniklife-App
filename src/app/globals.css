@@ -38,6 +38,23 @@
   --radius-xl: 20px;
   --radius-2xl: 24px;
   --hit: 44px; /* minimum touch target */
+  /**
+   * The topbar's real height, for sticky offsets.
+   *
+   * Four screens invented their own offset (3.25rem, 3.5rem+0.5rem, top-14,
+   * var(--topbar-h) with no definition anywhere) so sub-navs pinned at four
+   * different heights — one of them 4px under the bar, clipping its own top
+   * border. The bar is h-14 (3.5rem) and on phones adds the notch inset
+   * (`max-md:pt-[env(safe-area-inset-top)]`), so the variable has to carry
+   * both or every sticky element slides under the header on a notched phone.
+   */
+  --topbar-h: 3.5rem;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --topbar-h: calc(3.5rem + env(safe-area-inset-top, 0px));
+  }
 }
 
 [data-theme="dark"] {
@@ -86,12 +103,29 @@
      indigo dropped to ~3.0:1 on dark. One token drives the whole module. */
   --color-learn: #dc3f1c;
   --color-ai: #7c3aed;
+  /* The brand blue for text sitting on dark photography — the same stop the
+     hero headline's gradient opens on. --brand (#1d4ed8) is tuned for the
+     near-white app shell and measures ~2.2:1 against the hero backdrop; this
+     clears 7:1 there. Never use it on a light surface, where it fails the
+     other way. */
+  --color-brand-on-dark: #60a5fa;
   --color-community: #10b981;
   /* Events teal is theme-aware — see --events in :root / [data-theme="dark"] above. */
   --color-msg: #06b6d4;
   --color-analytics: #0891b2;
   --color-admin: #475569;
-  --color-gold: #f59e0b;
+  /**
+   * Gold gets its own hue.
+   *
+   * It was byte-identical to --color-market (#f59e0b), so every rating star,
+   * trophy, achievement chip and invite card wore the Marketplace's section
+   * mark — the exact "amber marks the Marketplace and nothing else" rule this
+   * palette is built on, violated by its own token table. A true yellow-gold
+   * keeps the celebratory character while making "this is about standing"
+   * distinguishable from "this is about the marketplace" at a glance. One
+   * token; ~20 surfaces follow.
+   */
+  --color-gold: #eab308;
   --color-success: #10b981;
   --color-warning: #f59e0b;
   --color-danger: #ef4444;
@@ -1041,12 +1075,12 @@ html.ub-standalone .ub-bottom-nav {
  * the header element does the containing.
  */
 .ub-market-hero-glow {
-  background: color-mix(in srgb, var(--color-market) 5%, var(--card));
-  /* Isolate paint so the tint cannot composite soft with title type. */
-  transform: translateZ(0);
+  /* The page is a workspace, not a promotional panel. Keep the section tint
+     confined to the mark and selected tab, leaving the shell visually quiet. */
+  background: transparent;
 }
 [data-theme="dark"] .ub-market-hero-glow {
-  background: color-mix(in srgb, var(--color-market) 8%, var(--card));
+  background: transparent;
 }
 /**
  * The one gradient a primary action is allowed to wear.
@@ -1075,30 +1109,100 @@ html.ub-standalone .ub-bottom-nav {
   -webkit-font-smoothing: antialiased;
   text-rendering: geometricPrecision;
 }
+.ub-market-command {
+  /* One elevated decision surface. The header, search and filters belong to
+     one task, so they share a boundary instead of appearing as three cards. */
+  box-shadow: var(--shadow-soft);
+}
 .ub-market-toolbar {
   /* Force a crisp opaque layer when sticky — no translucent sample of the feed. */
-  background-color: var(--card);
+  background-color: color-mix(in srgb, var(--card-2) 54%, var(--card));
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+/* Marketplace is a dense working surface. Cards need hierarchy from their
+   content and borders, not a stack of floating shadows competing with the
+   right rail and global shell. */
+.ub-marketplace .card {
+  border-radius: 0.875rem;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.025);
+}
+.ub-marketplace .card-hover:hover {
+  transform: none;
+  border-color: var(--line-strong);
+  box-shadow: 0 2px 6px rgb(15 23 42 / 0.045);
+}
+.ub-marketplace .card-hover:focus-within {
+  border-color: color-mix(in srgb, var(--brand) 42%, var(--line));
+}
+/* Catalogue actions are repeated many times. They stay unmistakably primary,
+   but lose the global promotional glow so the product image and price retain
+   the attention hierarchy. */
+.ub-marketplace .ub-solid,
+.ub-marketplace .ub-solid:hover {
+  background-image: none;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.12);
+}
+.ub-marketplace .ub-solid:hover {
+  filter: brightness(0.96);
 }
 .ub-market-product-grid {
   /* 2-up from the smallest phone so catalogue density matches commerce apps;
      gutters stay ≥10px so cards never kiss on narrow viewports. */
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.ub-market-rfq-grid {
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+.ub-rfq-hero {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--color-market) 7%, var(--card)), var(--card) 52%);
+}
+.ub-rfq-facts dl {
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.875rem;
+}
+.ub-rfq-fact {
+  background: color-mix(in srgb, var(--bg) 56%, var(--card));
+  border-bottom: 1px solid var(--line);
+}
+.ub-rfq-fact:last-child {
+  border-bottom: 0;
+}
+@media (min-width: 640px) {
+  .ub-rfq-fact:nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
+  .ub-rfq-fact:nth-child(odd) {
+    border-right: 1px solid var(--line);
+  }
+}
+/* Requirement titles are commercial instructions, not marketing labels. Three
+   columns keep the scan fast on a desktop while each card retains enough width
+   to show an untruncated request. */
+@media (min-width: 900px) {
+  .ub-market-rfq-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ub-market-rfq-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (min-width: 640px) {
   .ub-market-product-grid {
+    grid-template-columns: repeat(auto-fill, minmax(13.125rem, 1fr));
     gap: 0.875rem;
   }
 }
 @media (min-width: 1024px) {
   .ub-market-product-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(13.125rem, 1fr));
   }
 }
 @media (min-width: 1536px) {
   .ub-market-product-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(13.125rem, 1fr));
   }
 }
 
@@ -1748,13 +1852,15 @@ html.ub-standalone .ub-bottom-nav {
 .lp-network-post header { display: flex; align-items: center; gap: .65rem; }
 .lp-network-post header > span:not(.lp-network-avatar) { min-width: 0; }
 .lp-network-post header strong { display: block; font-size: 11px; }
-.lp-network-post header small { display: block; margin-top: .1rem; color: #6b7280; font-size: 8.5px; }
+/* gray-600, not gray-500. The card is a near-white panel, so #6b7280 landed at
+   4.37:1 — under AA by a hair, on the two smallest strings on the page. */
+.lp-network-post header small { display: block; margin-top: .1rem; color: #4b5563; font-size: 8.5px; }
 .lp-post-check { width: 14px; height: 14px; flex: none; color: #1d4ed8; }
 .lp-network-post > p { margin-top: .9rem; color: #374151; font-size: 11px; line-height: 1.55; }
 .lp-post-tags { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .75rem; }
 .lp-post-tags span { border-radius: 999px; background: rgba(29,78,216,.08); padding: .28rem .45rem; color: #1d4ed8; font-size: 8px; font-weight: 700; }
 .lp-network-post footer { display: flex; gap: 1rem; margin-top: .85rem; border-top: 1px solid #e5e7eb; padding-top: .7rem; }
-.lp-network-post footer span { display: inline-flex; align-items: center; gap: .28rem; color: #6b7280; font-size: 8.5px; font-weight: 650; }
+.lp-network-post footer span { display: inline-flex; align-items: center; gap: .28rem; color: #4b5563; font-size: 8.5px; font-weight: 650; }
 .lp-network-post footer svg { width: 12px; height: 12px; }
 .lp-network-post footer span:first-child svg { color: #7c3aed; }
 .lp-network-post footer span:nth-child(2) svg { color: #06b6d4; }
@@ -2206,7 +2312,11 @@ html.ub-standalone .ub-bottom-nav {
 }
 .lp-feature-index {
   position: static;
-  color: color-mix(in srgb, var(--ink) 36%, transparent);
+  /* Was ink at 36%, which resolves to ~#a0a0a1 on the light shell — 2.4:1, and
+     no better in dark. Faint is the intent, illegible is not, so it uses the
+     token that already exists for de-emphasised text and is documented as
+     clearing AA in both themes rather than an ad-hoc transparency. */
+  color: var(--ink-3);
   font-size: 9px;
   font-weight: 850;
   line-height: 1;
@@ -2300,11 +2410,14 @@ html.ub-standalone .ub-bottom-nav {
   text-transform: uppercase;
 }
 .lp-spec-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* The counter/term column lives on the <dt>, not on the item wrapper. A <dl>
+   only accepts <dt>/<dd> or a plain <div> around them, so the wrapper cannot
+   hold a layout grid of its own without burying the term a level deeper than
+   the accessibility tree will follow. `dd`'s indent is the counter column plus
+   its gap, which keeps the description aligned under the term exactly as the
+   nested markup did. */
 .lp-spec-item {
-  display: grid;
   min-height: 6.6rem;
-  grid-template-columns: 1.45rem 1fr;
-  gap: .55rem;
   border-right: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   padding: 1rem;
@@ -2313,9 +2426,18 @@ html.ub-standalone .ub-bottom-nav {
 .lp-spec-item:nth-child(3n) { border-right: 0; }
 .lp-spec-item:nth-last-child(-n+3) { border-bottom: 0; }
 .lp-spec-item:hover { background: color-mix(in srgb, var(--brand) 5%, transparent); }
-.lp-spec-item > span { color: color-mix(in srgb, var(--brand) 65%, var(--ink-3)); font-size: 8px; font-weight: 850; letter-spacing: .08em; }
-.lp-spec-item dt { color: var(--ink); font-size: 12px; font-weight: 750; letter-spacing: -.015em; }
-.lp-spec-item dd { margin-top: .35rem; color: var(--ink-3); font-size: 10.5px; line-height: 1.55; }
+.lp-spec-item dt {
+  display: grid;
+  grid-template-columns: 1.45rem 1fr;
+  gap: .55rem;
+  align-items: start;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: -.015em;
+}
+.lp-spec-item dt > span { color: color-mix(in srgb, var(--brand) 65%, var(--ink-3)); font-size: 8px; font-weight: 850; letter-spacing: .08em; }
+.lp-spec-item dd { margin: .35rem 0 0 2rem; color: var(--ink-3); font-size: 10.5px; line-height: 1.55; }
 
 .lp-section-head { max-width: 48rem; margin-bottom: 2rem; }
 .lp-section-overline {
@@ -2410,9 +2532,14 @@ html.ub-standalone .ub-bottom-nav {
 }
 .lp-need-card::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; background: linear-gradient(90deg, transparent, var(--need), transparent); opacity: .7; }
 .lp-need-card:hover { transform: translateY(-5px); border-color: color-mix(in srgb, var(--need) 45%, transparent); background: rgba(255,255,255,.07); }
+/* Blue is the base --need above, so .lp-need-blue works by omission. Amber and
+   rose exist because the landing builder offers all six accents on these cards;
+   without them an editor could pick a colour that silently rendered as blue. */
 .lp-need-green { --need: #34d399; }
 .lp-need-violet { --need: #a78bfa; }
 .lp-need-cyan { --need: #22d3ee; }
+.lp-need-amber { --need: #fbbf24; }
+.lp-need-rose { --need: #fb7185; }
 .lp-need-card header { display: flex; align-items: center; justify-content: space-between; }
 .lp-need-icon { display: flex; width: 2.45rem; height: 2.45rem; align-items: center; justify-content: center; border: 1px solid color-mix(in srgb, var(--need) 24%, transparent); border-radius: .8rem; background: color-mix(in srgb, var(--need) 11%, transparent); color: var(--need); }
 .lp-need-icon svg { width: 1rem; height: 1rem; }
@@ -4991,15 +5118,27 @@ html.ub-standalone .ub-auth-card {
   }
 }
 
-.page-title {
-  font-size: 1.375rem;
-  font-weight: 750;
-  letter-spacing: -0.035em;
-  line-height: 1.15;
-}
-@media (min-width: 640px) {
+/**
+ * In @layer components so utilities can win.
+ *
+ * This rule used to be unlayered, and unlayered CSS beats every @layer rule
+ * regardless of specificity — so the ten screens writing `page-title text-xl`
+ * were shipping a size instruction the browser silently discarded. Each looked
+ * deliberate in the code and rendered as something else. Layering the class
+ * restores the contract every caller was already written against: the token
+ * sets the default, a utility on the element overrides it.
+ */
+@layer components {
   .page-title {
-    font-size: 1.625rem;
+    font-size: 1.375rem;
+    font-weight: 750;
+    letter-spacing: -0.035em;
+    line-height: 1.15;
+  }
+  @media (min-width: 640px) {
+    .page-title {
+      font-size: 1.625rem;
+    }
   }
 }
 .page-sub {
@@ -6139,6 +6278,111 @@ html {
     animation-range: entry 0% entry 100%;
   }
 }
+
+/* The admin builder's preview: show every section at its finished state.
+
+   The preview renders the landing page inside its own scroll container, and
+   `<Reveal>` — the IntersectionObserver that adds `.is-in` on browsers without
+   `animation-timeline: view()` — is mounted by the public route, not by the
+   admin. Without this, `.lp-rise { opacity: 0 }` would leave a Safari or Firefox
+   admin looking at an entirely blank preview and concluding the builder had
+   eaten the page. Pinning the end state is also simply the right behaviour: the
+   preview exists to read the copy, not to watch it animate. */
+.lp-revealed .lp-rise,
+.lp-revealed .lp-tilt {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+
+/* ── Admin canvas ──────────────────────────────────────────────────────────
+   Chrome drawn over the real landing page inside Admin → CMS → Landing page.
+   Scoped under .lb-canvas so none of it can reach the public route. */
+
+/* Every call to action on the canvas is a real <a href>. Taking the anchor out
+   of hit testing means the click lands on the block wrapper behind it, so
+   clicking "Join free" SELECTS THE HERO instead of navigating the admin away
+   from the page they are editing. Doing this in CSS rather than by swallowing
+   the event is what keeps selection working — see interceptNavigation(). */
+.lb-canvas a { pointer-events: none; }
+
+.lb-canvas-block { position: relative; }
+
+/* The outline is drawn by an ::after overlay rather than by `outline` or a
+   border, because half these sections are full-bleed and several already carry
+   their own border-radius and overflow; a real border would shift the layout it
+   is meant to be describing. `inset: 0` over `position: relative` cannot. */
+.lb-canvas-block::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  border: 1.5px solid transparent;
+  border-radius: .35rem;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.lb-canvas-block:hover::after { border-color: color-mix(in srgb, var(--color-brand) 45%, transparent); }
+.lb-canvas-block.is-selected::after {
+  border-color: var(--color-brand);
+  background: color-mix(in srgb, var(--color-brand) 6%, transparent);
+}
+/* Where a dragged section would land. */
+.lb-canvas-block.is-drop::after {
+  border-color: var(--color-success);
+  border-style: dashed;
+  background: color-mix(in srgb, var(--color-success) 8%, transparent);
+}
+
+.lb-canvas-chrome {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;    /* only the buttons opt back in */
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.lb-canvas-block:hover .lb-canvas-chrome,
+.lb-canvas-block.is-selected .lb-canvas-chrome { opacity: 1; }
+
+.lb-canvas-tag {
+  position: absolute;
+  top: 0; left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  border-radius: 0 0 .5rem 0;
+  background: var(--color-brand);
+  padding: .2rem .5rem .25rem .35rem;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+}
+
+.lb-canvas-tools {
+  position: absolute;
+  top: .3rem; right: .3rem;
+  display: inline-flex;
+  gap: .15rem;
+  padding: .15rem;
+  border: 1px solid var(--color-line);
+  border-radius: .6rem;
+  background: var(--color-card);
+  box-shadow: 0 6px 18px rgb(0 0 0 / .18);
+  pointer-events: auto;
+}
+.lb-canvas-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7rem; height: 1.7rem;
+  border-radius: .45rem;
+  color: var(--color-ink-2);
+  transition: background-color 100ms ease, color 100ms ease;
+}
+.lb-canvas-tools button:hover { background: var(--color-card-2); color: var(--color-ink); }
 
 /* Ambient colour behind a section. Pure decoration — never carries meaning,
    so switching it off costs nothing. */

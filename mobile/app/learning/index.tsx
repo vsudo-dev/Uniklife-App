@@ -51,6 +51,7 @@ import { key, update } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { haptic } from "@/lib/haptics";
 import { useSession } from "@/providers/session-provider";
+import { useSurfaces } from "@/lib/surfaces";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
@@ -72,6 +73,16 @@ export default function LearningScreen() {
   const insets = useSafeAreaInsets();
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
+
+  /* Learning is switchable platform-wide. Its nav entries go with it, so
+     reaching this screen with the switch off means a deep link or a stale
+     back-stack — turn around rather than render a hub nobody may use. */
+  const surfaces = useSurfaces();
+  useEffect(() => {
+    if (!surfaces.ready || surfaces.learning) return;
+    if (router.canGoBack()) router.back();
+    else router.replace("/explore" as never);
+  }, [surfaces.ready, surfaces.learning]);
 
   /**
    * Derived from the cached bundle, NOT local state.

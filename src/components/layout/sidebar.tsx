@@ -14,10 +14,13 @@ import {
   guestNav,
   primaryNav,
   sidebarGroups,
+  visibleGroups,
   youNav,
   type NavGroup,
   type NavItem,
 } from "@/lib/nav";
+import { noticeLeadsSomewhere } from "@/lib/notice-links";
+import { useSurfaces } from "@/lib/surfaces";
 import { openCreateMenu, toggleSidebar, useStore } from "@/lib/store";
 import { useT } from "@/components/i18n/use-t";
 import { isBusinessWorkspacePath } from "@/lib/business-mode";
@@ -193,10 +196,16 @@ export function Sidebar() {
   const t = useT();
   const pathname = usePathname();
   const collapsed = useStore((s) => s.sidebarCollapsed);
-  const unreadNotif = useStore((s) => s.notifications.filter((n) => !n.read).length);
+  /* Same rule as the topbar bell — see the note there. */
+  const allNotices = useStore((s) => s.notifications);
   const unreadMsg = useStore((s) => Object.values(s.conv).reduce((n, c) => n + (c.unread ?? 0), 0));
   const authUser = useStore((s) => s.authUser);
   const profile = useStore((s) => s.userProfile);
+  /** Sections an admin has switched off never reach the menu. */
+  const surfaces = useSurfaces();
+  const unreadNotif = allNotices.filter(
+    (n) => !n.read && noticeLeadsSomewhere(n, surfaces),
+  ).length;
   /** Admin console only for platform staff / owners — never all members. */
   const [showAdmin, setShowAdmin] = useState(false);
 
@@ -345,7 +354,7 @@ export function Sidebar() {
                 unreadMsg={unreadMsg}
                 unreadNotif={unreadNotif}
               />
-              {sidebarGroups.map((group) => (
+              {visibleGroups(sidebarGroups, surfaces).map((group) => (
                 <Group
                   key={group.id}
                   group={group}

@@ -255,7 +255,7 @@ export function CommunitiesScreen() {
 
       {/* Search and filters stay reachable while the list scrolls: with hundreds
           of districts, having to scroll back up to retype is the whole problem. */}
-      <div className="sticky top-[calc(3.5rem+0.5rem)] z-20 -mx-1 rounded-2xl border border-line bg-card/95 px-3 py-2.5 backdrop-blur-md md:top-2">
+      <div className="sticky top-[calc(var(--topbar-h,3.5rem)+0.5rem)] z-20 -mx-1 rounded-2xl border border-line bg-card/95 px-3 py-2.5 backdrop-blur-md md:top-2">
         <div className="flex items-center gap-2">
           <Search className="size-4 shrink-0 text-ink-3" aria-hidden />
           <label htmlFor="community-search" className="sr-only">

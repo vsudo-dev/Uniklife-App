@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -47,6 +47,7 @@ import { key } from "@/lib/query-cache";
 import { shadow } from "@/lib/shadow";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useCached } from "@/lib/use-cached";
+import { useSurfaces } from "@/lib/surfaces";
 import { useSession } from "@/providers/session-provider";
 import { useTheme } from "@/providers/theme-provider";
 
@@ -105,6 +106,7 @@ export default function LeaderboardScreen() {
   const { colors, isDark } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
+  const surfaces = useSurfaces();
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
 
@@ -113,6 +115,22 @@ export default function LeaderboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
 
+  const visibleFilters = useMemo(
+    () =>
+      FILTERS.filter(
+        (item) =>
+          (item.id !== "marketplace" || surfaces.products) &&
+          (item.id !== "learning" || surfaces.learning),
+      ),
+    [surfaces.products, surfaces.learning],
+  );
+  const activeFilter = visibleFilters.some((item) => item.id === filter)
+    ? filter
+    : "all";
+
+  useEffect(() => {
+    if (filter !== activeFilter) setFilter(activeFilter);
+  }, [filter, activeFilter]);
   const {
     data: board,
     loading,
@@ -127,21 +145,21 @@ export default function LeaderboardScreen() {
   const allRanked = useMemo(() => rankLeaders(leaders, ""), [leaders]);
 
   const filtered = useMemo(() => {
-    if (filter === "all") return leaders;
+    if (activeFilter === "all") return leaders;
     return leaders.filter((leader) => {
-      if (filter === "verified") return leader.verified;
-      if (filter === "marketplace") {
+      if (activeFilter === "verified") return leader.verified;
+      if (activeFilter === "marketplace") {
         return (
           leader.products > 0 || leader.scopes.includes("marketplace")
         );
       }
-      if (filter === "community") {
+      if (activeFilter === "community") {
         return (
           leader.breakdown.community > 0 ||
           leader.scopes.includes("community")
         );
       }
-      if (filter === "learning") {
+      if (activeFilter === "learning") {
         return (
           leader.breakdown.learning > 0 ||
           leader.scopes.includes("learning")
@@ -149,14 +167,14 @@ export default function LeaderboardScreen() {
       }
       return true;
     });
-  }, [filter, leaders]);
+  }, [activeFilter, leaders]);
 
   const ranked = useMemo(
     () => rankLeaders(filtered, query),
     [filtered, query],
   );
   const showPodium =
-    query.trim().length === 0 && filter === "all" && allRanked.length >= 3;
+    query.trim().length === 0 && activeFilter === "all" && allRanked.length >= 3;
   const standings = showPodium ? ranked.slice(3) : ranked;
   const you =
     myId == null
@@ -233,9 +251,9 @@ export default function LeaderboardScreen() {
 
         <View style={s.standingsSection}>
           <SectionHeading
-            eyebrow={filter === "all" ? "LIVE STANDINGS" : "CATEGORY"}
+            eyebrow={activeFilter === "all" ? "LIVE STANDINGS" : "CATEGORY"}
             title={
-              FILTERS.find((item) => item.id === filter)?.label ?? "Standings"
+              visibleFilters.find((item) => item.id === activeFilter)?.label ?? "Standings"
             }
             trailing={`${ranked.length} ${ranked.length === 1 ? "member" : "members"}`}
           />
@@ -271,8 +289,8 @@ export default function LeaderboardScreen() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={s.filters}
             >
-              {FILTERS.map((item) => {
-                const selected = filter === item.id;
+              {visibleFilters.map((item) => {
+                const selected = activeFilter === item.id;
                 return (
                   <Touchable
                     key={item.id}
@@ -315,9 +333,9 @@ export default function LeaderboardScreen() {
                   ? "Try a different name, company, or category."
                   : "Build your reputation through business, learning, and community activity."
               }
-              actionLabel={query || filter !== "all" ? "Reset filters" : undefined}
+              actionLabel={query || activeFilter !== "all" ? "Reset filters" : undefined}
               onAction={
-                query || filter !== "all"
+                query || activeFilter !== "all"
                   ? () => {
                       setQuery("");
                       setFilter("all");

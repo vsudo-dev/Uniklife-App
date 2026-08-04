@@ -3,10 +3,10 @@
  * people, businesses, products, RFQs, communities, events and learning,
  * grouped and tappable, scoped to what RLS allows.
  */
+import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -27,11 +27,13 @@ import { useBackIntercept } from "@/providers/back-provider";
 import { useTheme } from "@/providers/theme-provider";
 import { useT } from "@/providers/locale-provider";
 import { useSession } from "@/providers/session-provider";
+import { useSurfaces } from "@/lib/surfaces";
 import { createThemedStyles } from "@/lib/themed-styles";
 import {
   liveSearch,
   SEARCH_GROUP_LABEL,
   SEARCH_GROUP_ORDER,
+  SEARCH_KIND_GATE,
   SEARCH_KIND_ICON,
   type SearchHit,
   type SearchResults,
@@ -44,6 +46,7 @@ export default function SearchScreen() {
   const insets = useSafeAreaInsets();
   const { session } = useSession();
   const selfId = session?.user?.id ?? null;
+  const surfaces = useSurfaces();
 
   const [q, setQ] = useState("");
 
@@ -92,13 +95,18 @@ export default function SearchScreen() {
     };
   }, [q, selfId]);
 
-  const groups = SEARCH_GROUP_ORDER.map((kind) => ({
-    kind,
-    label: SEARCH_GROUP_LABEL[kind],
-    items: results?.byKind[kind] ?? [],
-  })).filter((g) => g.items.length > 0);
+  const groups = SEARCH_GROUP_ORDER.filter((kind) => {
+    const gate = SEARCH_KIND_GATE[kind];
+    return !gate || surfaces[gate];
+  })
+    .map((kind) => ({
+      kind,
+      label: SEARCH_GROUP_LABEL[kind],
+      items: results?.byKind[kind] ?? [],
+    }))
+    .filter((g) => g.items.length > 0);
 
-  const total = results?.hits.length ?? 0;
+  const total = groups.reduce((count, group) => count + group.items.length, 0);
   const term = q.trim();
   const showEmpty = !loading && !!results && total === 0;
 
@@ -184,7 +192,7 @@ function HitRow({ hit, last }: { hit: SearchHit; last?: boolean }) {
       accessibilityLabel={hit.title}
     >
       {hit.imageUrl ? (
-        <Image source={{ uri: hit.imageUrl }} style={s.avatar} />
+        <Image source={{ uri: hit.imageUrl }} style={s.avatar} contentFit="cover" transition={120} cachePolicy="memory-disk" recyclingKey={hit.imageUrl} />
       ) : (
         <View style={[s.icon, { backgroundColor: colors.card2 }]}>
           <Ionicons

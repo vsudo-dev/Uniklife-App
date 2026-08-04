@@ -53,6 +53,7 @@ import { isRealId } from "@/lib/rfq";
 import { Touchable } from "@/components/ui/press";
 import { alpha, onColor } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
+import { useSurfaces } from "@/lib/surfaces";
 import { useTheme } from "@/providers/theme-provider";
 
 const FILTERS = ["All", "Verified", "Top rated", "With reviews", "Exporters", "Mapped"] as const;
@@ -83,6 +84,7 @@ const INDIA_CENTER = { lat: 20.5937, lng: 78.9629 };
 export default function DirectoryScreen() {
   const { colors } = useTheme();
   const s = useStyles();
+  const surfaces = useSurfaces();
 
   const insets = useSafeAreaInsets();
   const [view, setView] = useState<ViewMode>("list");
@@ -337,8 +339,16 @@ export default function DirectoryScreen() {
   }, [me, meReal]);
 
   const shownRecs = useMemo(
-    () => recs.filter((r) => !hiddenRecs[r.id] && (recCat === "all" || r.cat === recCat)),
-    [recs, hiddenRecs, recCat],
+    () =>
+      recs.filter(
+        (r) =>
+          !hiddenRecs[r.id] &&
+          (r.type !== "product" || surfaces.products) &&
+          (r.type !== "lead" || surfaces.requirements) &&
+          (r.type !== "course" || surfaces.learning) &&
+          (recCat === "all" || r.cat === recCat),
+      ),
+    [recs, hiddenRecs, recCat, surfaces.products, surfaces.requirements, surfaces.learning],
   );
 
   return (
@@ -430,7 +440,7 @@ export default function DirectoryScreen() {
                       scaleTo={0.94}
                       dimTo={mapMode === m ? 1 : 0.65}
                       selected={mapMode === m}
-                      accessibilityLabel={` map style`}
+                      accessibilityLabel={`${m} map style`}
                       style={[s.modeBtn, mapMode === m && s.modeBtnOn]}
                     >
                       <Text style={[s.modeText, mapMode === m && s.modeTextOn]}>{m}</Text>
@@ -755,7 +765,7 @@ export default function DirectoryScreen() {
               contentContainerStyle={s.catRow}
             >
               {categories.map((cat) => (
-                <Touchable key={cat} onPress={() => setQuery(cat)} scaleTo={0.94} accessibilityLabel={`Search `} style={s.catChip}>
+                <Touchable key={cat} onPress={() => setQuery(cat)} scaleTo={0.94} accessibilityLabel={`Search ${cat}`} style={s.catChip}>
                   <Ionicons name="pricetag-outline" size={11} color={colors.muted} />
                   <Text style={s.catChipText}>{cat}</Text>
                 </Touchable>

@@ -82,6 +82,15 @@ export function Avatar({
         <img
           src={photo}
           alt=""
+          /* The most-instantiated image in the app — 30-60 per feed. Eager,
+             undimensioned copies were fetched at full R2 resolution and
+             downscaled by CSS to a few dozen pixels, all competing with the
+             feed hydration. Lazy + async decode + intrinsic size lets the
+             browser skip offscreen rows and reserve layout for the rest. */
+          loading="lazy"
+          decoding="async"
+          width={size}
+          height={size}
           className="size-full object-cover"
           onError={() => setPhoto(null)}
         />
