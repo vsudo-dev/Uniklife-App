@@ -19,7 +19,12 @@
 
 CODE_PATHS='^(src|mobile|scripts|supabase|workers|public)/'
 
-staged=$(git diff --cached --name-only --diff-filter=ACMR)
+# No --diff-filter, deliberately. The first version used ACMR, which excludes
+# D — so a commit that only DELETED code sailed straight through unrecorded.
+# Removing a component or an endpoint is exactly what the changelog's
+# "### Removed" heading is for, and exactly what a reader comes looking for
+# later ("where did that go, and why?"). Every staged path counts.
+staged=$(git diff --cached --name-only)
 
 # Nothing staged under a code path — docs, config, the changelog alone. Fine.
 code=$(printf '%s\n' "$staged" | grep -E "$CODE_PATHS")

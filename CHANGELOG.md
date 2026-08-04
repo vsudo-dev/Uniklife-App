@@ -26,8 +26,18 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   `core.hooksPath` at `.githooks`, so it arrives with a fresh clone rather than
   needing a setup step somebody has to remember. Which was the whole problem.
 
-  Verified all three paths: code without the changelog is blocked, code with it
-  passes, docs-only passes.
+### Fixed
+- **The hook let deletions through.** It read the staged list with
+  `--diff-filter=ACMR`, which excludes `D` — so a commit that only *removed*
+  code produced an empty match and committed unrecorded. That is the worst case
+  to miss: removing a component or an endpoint is precisely what the changelog's
+  `### Removed` heading exists for, and precisely what someone comes looking for
+  months later asking where it went and why. The filter is gone; every staged
+  path counts.
+
+  Now verified against nine paths in a throwaway repo rather than by resetting
+  this one: code deleted / modified / added / renamed, each with and without the
+  changelog, plus docs-only and changelog-alone. All nine behave.
 
 ### Key files
 - `.githooks/pre-commit`
