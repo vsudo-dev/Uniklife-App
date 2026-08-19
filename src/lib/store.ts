@@ -1750,6 +1750,17 @@ export type CreatePayload = {
   city?: string;
   category?: string;
   deadline?: string;
+  /* ---- The four-form model (migration 0146). Mirrors mobile s createRfqRow. ---- */
+  /** Which of the two "I need" forms produced this. */
+  rfqKind?: "product" | "service";
+  /** now | this_week | this_month | flexible */
+  neededWhen?: string | null;
+  /** Service requirements only: once | weekly | monthly | yearly */
+  frequency?: string | null;
+  /** onsite | remote | hybrid — shares products.delivery_mode vocabulary. */
+  deliveryMode?: string | null;
+  /** Product requirements only: where it ships to. */
+  deliverTo?: string | null;
   // poll — 2–6 options
   pollOptions?: string[];
   /** When true, voters can select multiple options. */
@@ -2434,6 +2445,13 @@ async function persistPostToSupabase(
           quantity: payload.qty?.trim() || null,
           closes_at: parseClosesAt(payload.deadline),
           status: "open",
+          kind: payload.rfqKind || "product",
+          // Nulls, not empty strings: the CHECK constraints in 0146 accept null
+          // for "not asked on this form", and "" would fail them.
+          needed_when: payload.neededWhen || null,
+          frequency: payload.frequency || null,
+          delivery_mode: payload.deliveryMode || null,
+          deliver_to: payload.deliverTo?.trim() || null,
         })
         .select("id")
         .single();

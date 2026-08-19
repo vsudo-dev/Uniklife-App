@@ -123,8 +123,15 @@ const GIF_PACK = [
   { id: "g6", label: "Mind blown", url: "https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif" },
 ];
 
+import { PRODUCT_CATEGORIES, SERVICE_CATEGORIES } from "@/lib/requirement-catalog";
+
 const EVENT_CATEGORIES = ["Meetup", "Webinar", "Conference", "Expo", "Networking", "Workshop"];
-const RFQ_CATEGORIES = ["General", "Textiles", "Engineering", "Packaging", "Logistics", "Food", "Electronics"];
+/* The industrial list this used to hold lived in three places and had no salon,
+   no catering and no photography in it. It comes from the shared catalog now, the
+   same one mobile reads, so the three cannot drift apart again. This composer has
+   no Product/Service question of its own, so it offers both lists at once rather
+   than guessing — the focused Requirement sheet is where the question is asked. */
+const RFQ_CATEGORY_OPTIONS = [...PRODUCT_CATEGORIES, ...SERVICE_CATEGORIES];
 const PRODUCT_IMAGE_MAX = 4;
 
 export function ComposerModal() {
@@ -553,9 +560,9 @@ export function ComposerModal() {
                   value={category || "General"}
                   onChange={(e) => setCategory(e.target.value)}
                 >
-                  {RFQ_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
+                  {RFQ_CATEGORY_OPTIONS.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.en}
                     </option>
                   ))}
                 </select>

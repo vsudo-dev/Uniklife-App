@@ -51,7 +51,15 @@ import { closeCreateSheet, submitCreate, toast, useStore } from "@/lib/store";
 import { uploadPostMediaDrafts, type LocalMediaDraft } from "@/lib/media-upload";
 import { cn } from "@/lib/utils";
 
-const RFQ_CATEGORIES = ["General", "Textiles", "Engineering", "Packaging", "Logistics", "Food", "Electronics"];
+import {
+  categoriesFor,
+  DELIVERY_MODE_NEED,
+  FREQUENCY,
+  NEEDED_WHEN,
+  PLACEHOLDERS,
+  TRADE_KINDS,
+  type TradeKind,
+} from "@/lib/requirement-catalog";
 
 /** Uploads the picked images and returns them in the shape a post expects. */
 async function toMedia(pics: Pic[], userId: string | null) {
@@ -287,7 +295,19 @@ function RequirementSheet() {
   const [businessId, setBusinessId] = useState("");
   const [title, setTitle] = useState("");
   const [details, setDetails] = useState("");
-  const [category, setCategory] = useState(RFQ_CATEGORIES[0]);
+  /**
+   * Product or service — the question that decides which form this is.
+   *
+   * The old sheet could only express a product requirement: it asked for a
+   * quantity and a budget, which is a form a salon owner or a caterer cannot
+   * fill in. Mobile asks this same question with the same two values.
+   */
+  const [rfqKind, setRfqKind] = useState<TradeKind>("product");
+  const [category, setCategory] = useState(categoriesFor("product")[0].value);
+  /* Form 1 + Form 2 share "when"; the rest is one or the other. */
+  const [neededWhen, setNeededWhen] = useState(NEEDED_WHEN[0].value);
+  const [frequency, setFrequency] = useState(FREQUENCY[0].value);
+  const [whereNeed, setWhereNeed] = useState(DELIVERY_MODE_NEED[0].value);
   const [qty, setQty] = useState("");
   const [budget, setBudget] = useState("");
   const [city, setCity] = useState("");
@@ -346,6 +366,13 @@ function RequirementSheet() {
     if (nextCity) setCity(nextCity);
   }, [prefill, myCity]);
 
+  useEffect(() => {
+    // Category lists differ per kind, so a pick left over from the other list
+    // would submit a service requirement filed under "Textiles".
+    const list = categoriesFor(rfqKind);
+    setCategory((cur) => (list.some((x) => x.value === cur) ? cur : list[0].value));
+  }, [rfqKind]);
+
   const canPost = title.trim().length > 0 && !!businessId;
 
   async function submit() {
@@ -361,6 +388,12 @@ function RequirementSheet() {
         budget,
         city,
         deadline,
+        rfqKind,
+        neededWhen,
+        // Null on the form that does not ask, so 0146 CHECK constraints pass.
+        frequency: rfqKind === "service" ? frequency : null,
+        deliveryMode: rfqKind === "service" ? whereNeed : null,
+        deliverTo: rfqKind === "product" ? city : null,
         postAsBusinessId: businessId,
         media,
         // A requirement is an open call for suppliers; a narrower audience would defeat
@@ -411,34 +444,122 @@ function RequirementSheet() {
         <BusinessPicker items={items} value={businessId} onChange={setBusinessId} />
       ) : null}
 
-      <label className="block">
-        <span className="mb-1.5 block text-xs font-semibold text-ink-2">What do you need?</span>
-        <input
-          className="input"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="500 metres of cotton twill, 240 GSM"
-          autoFocus
-        />
-      </label>
+      {/* THE QUESTION THAT DECIDES THE REST OF THE FORM.
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-semibold text-ink-2">How many?</span>
-          <input className="input" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="500 m" />
-        </label>
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-semibold text-ink-2">Deliver to</span>
-          <input className="input" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Vijayawada" />
-        </label>
+          Everything below used to assume a product: a quantity and a budget.
+          A salon owner does not buy by the metre and a caterer prices monthly,
+          so neither could describe what they actually needed. This is the same
+          question mobile asks, with the same two values, so a requirement
+          raised on either client means the same thing in the database. */}
+      <div>
+        <span className="mb-1.5 block text-xs font-semibold text-ink-2">What do you need?</span>
+        <div className="flex gap-2">
+          {TRADE_KINDS.map((k) => (
+            <button
+              key={k.value}
+              type="button"
+              onClick={() => setRfqKind(k.value)}
+              aria-pressed={rfqKind === k.value}
+              className={`flex-1 rounded-xl border px-3 py-2.5 text-sm transition ${
+                rfqKind === k.value
+                  ? "border-brand bg-brand/10 font-semibold text-brand"
+                  : "border-line bg-card-2/40 font-medium text-ink-2 hover:bg-card-2"
+              }`}
+            >
+              {k.en}
+              <span className="ml-1.5 text-xs font-normal text-ink-3">{k.te}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       <label className="block">
         <span className="mb-1.5 block text-xs font-semibold text-ink-2">
-          Budget <span className="font-medium text-ink-3">· optional</span>
+          {rfqKind === "service" ? "What service do you need?" : "What product do you need?"}
         </span>
-        <input className="input" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="₹2,00,000" />
+        <input
+          className="input"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder={
+            rfqKind === "service"
+              ? PLACEHOLDERS.needService.en
+              : PLACEHOLDERS.needProduct.en
+          }
+          autoFocus
+        />
       </label>
+
+      {/* Form 1 asks how many and where to deliver; Form 2 asks how often and
+          where the work happens. "Where" is the field whose absence broke the
+          service case entirely — a CA works online, an electrician has to come
+          to the shop, and the old form could not tell them apart. */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {rfqKind === "product" ? (
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-semibold text-ink-2">How many?</span>
+            <input
+              className="input"
+              value={qty}
+              onChange={(e) => setQty(e.target.value)}
+              placeholder={PLACEHOLDERS.needProductQty.en}
+            />
+          </label>
+        ) : (
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-semibold text-ink-2">How often?</span>
+            <select className="input" value={frequency} onChange={(e) => setFrequency(e.target.value)}>
+              {FREQUENCY.map((f) => (
+                <option key={f.value} value={f.value}>
+                  {f.en}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {rfqKind === "product" ? (
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-semibold text-ink-2">Deliver to</span>
+            <input
+              className="input"
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+              placeholder="Vijayawada"
+            />
+          </label>
+        ) : (
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-semibold text-ink-2">Where?</span>
+            <select className="input" value={whereNeed} onChange={(e) => setWhereNeed(e.target.value)}>
+              {DELIVERY_MODE_NEED.map((d) => (
+                <option key={d.value} value={d.value}>
+                  {d.en}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-semibold text-ink-2">When do you need it?</span>
+          <select className="input" value={neededWhen} onChange={(e) => setNeededWhen(e.target.value)}>
+            {NEEDED_WHEN.map((w) => (
+              <option key={w.value} value={w.value}>
+                {w.en}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-semibold text-ink-2">
+            Budget <span className="font-medium text-ink-3">· optional</span>
+          </span>
+          <input className="input" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="₹2,00,000" />
+        </label>
+      </div>
 
       {more ? (
         <div className="space-y-3 rounded-xl border border-line bg-card-2/40 p-3">
@@ -455,9 +576,14 @@ function RequirementSheet() {
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block">
               <span className="mb-1.5 block text-xs font-semibold text-ink-2">Category</span>
+              {/* Categories follow the Product/Service answer: the industrial list
+                  had no salon, no catering and no photography in it, and a service
+                  requirement filed under "Textiles" helps nobody find it. */}
               <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
-                {RFQ_CATEGORIES.map((c) => (
-                  <option key={c}>{c}</option>
+                {categoriesFor(rfqKind).map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.en}
+                  </option>
                 ))}
               </select>
             </label>
