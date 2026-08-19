@@ -539,7 +539,7 @@ export function ProductDetail({
             </div>
             <Link
               href="/marketplace"
-              className="text-[12px] font-bold text-brand transition hover:brightness-110"
+              className="inline-flex min-h-8 items-center rounded-lg px-1 text-[12px] font-bold text-brand transition hover:bg-brand/5 hover:brightness-110"
             >
               Browse all
             </Link>

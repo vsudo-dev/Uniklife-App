@@ -203,7 +203,7 @@ export function NavProvider({ children }: { children: ReactNode }) {
         )}
       >
         <div
-          className="h-full bg-gradient-to-r from-brand via-[#60a5fa] to-ai will-change-[width]"
+          className="h-full bg-gradient-to-r from-brand to-ai will-change-[width]"
           style={{
             width: `${progress}%`,
             transition: progress === 100 ? "width 100ms linear" : "width 80ms linear",

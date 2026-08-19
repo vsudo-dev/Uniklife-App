@@ -145,10 +145,7 @@ export default function NewBusiness() {
 
       <GlassHeader
         title="New Business"
-        subtitle="List products, take enquiries"
         back
-        icon={Buildings}
-        tint="indigo"
         scrollY={scrollY}
       />
     </KeyboardAvoidingView>

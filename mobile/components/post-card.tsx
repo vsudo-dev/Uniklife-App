@@ -15,13 +15,14 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   FadeIn,
-  FadeInDown,
 } from "react-native-reanimated";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { Avatar } from "@/components/avatar";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { EditPostSheet } from "@/components/edit-post-sheet";
+import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import { EnquirySheet } from "@/components/enquiry-sheet";
 import { PostMediaCarousel } from "@/components/post-media";
 import { LinkEmbed } from "@/components/link-embed";
@@ -33,6 +34,7 @@ import { QuoteSheet } from "@/components/quote-sheet";
 import { ReactGlyph, reactionColor } from "@/components/reaction-icons";
 import { useReactionBurst } from "@/components/ui/reaction-burst";
 import { ReactionSummary } from "@/components/reaction-summary";
+import { ReactionTray } from "@/components/reaction-tray";
 import { ReportSheet } from "@/components/report-sheet";
 import { ShareChoiceSheet } from "@/components/share-choice-sheet";
 import { Touchable, slopFor } from "@/components/ui/press";
@@ -44,7 +46,6 @@ import { supabase } from "@/lib/supabase";
 import { isRealId, daysUntilClose, postedLabel } from "@/lib/rfq";
 import {
   emptyReactionCounts,
-  REACTION_UI,
   totalFromCounts,
 } from "@/lib/reactions";
 import { loadSavedPostIds, profilePath, toggleSavedPost } from "@/lib/profiles";
@@ -166,6 +167,7 @@ export const PostCard = memo(function PostCard({
   const [shareOpen, setShareOpen] = useState(false);
   const [reelOpen, setReelOpen] = useState(false);
   const insets = useSafeAreaInsets();
+  const kb = useKeyboardInset();
   const [commentOpen, setCommentOpen] = useState(false);
   const [commentDraft, setCommentDraft] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -424,7 +426,7 @@ export const PostCard = memo(function PostCard({
               {bylineName}
             </Text>
             {showTrust && bylineVerified ? (
-              <Ionicons name="checkmark-circle" size={15} color={colors.blue} style={{ marginLeft: 3 }} />
+              <VerifiedBadge size={14} />
             ) : null}
             {biz ? (
               <>
@@ -441,17 +443,19 @@ export const PostCard = memo(function PostCard({
               </>
             ) : null}
           </View>
-          {[author.role, author.company, author.city].filter(Boolean).length ? (
+          {author.handle ? (
             <Text style={styles.meta} numberOfLines={1}>
-              {[author.role, author.company, author.city].filter(Boolean).join(" · ")}
+              @{author.handle}
               {kindMeta ? ` · ${kindMeta.label}` : ""}
             </Text>
-          ) : (
-            <Text style={styles.meta}>
-              {author.handle ? `@${author.handle}` : "Business network"}
+          ) : author.city || author.company ? (
+            <Text style={styles.meta} numberOfLines={1}>
+              {author.city || author.company}
               {kindMeta ? ` · ${kindMeta.label}` : ""}
             </Text>
-          )}
+          ) : kindMeta ? (
+            <Text style={styles.meta}>{kindMeta.label}</Text>
+          ) : null}
         </Touchable>
         <Touchable
           onPress={() => setMenuOpen(true)}
@@ -800,34 +804,7 @@ export const PostCard = memo(function PostCard({
           </Touchable>
 
           {picker ? (
-            <Animated.View entering={FadeInDown.duration(140).springify()} style={styles.picker}>
-              <View
-                style={[
-                  styles.pickerInner,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                  },
-                ]}
-              >
-                {REACTION_UI.map((r) => {
-                  const on = reaction === r.id;
-                  return (
-                    <Touchable
-                      key={r.id}
-                      onPress={() => applyReaction(r.id)}
-                      haptics="selection"
-                      scaleTo={0.86}
-                      style={[styles.pickerItem, on && { backgroundColor: `${r.color}22` }]}
-                      selected={on}
-                      accessibilityLabel={r.label}
-                    >
-                      <Text style={styles.pickerEmoji}>{r.emoji}</Text>
-                    </Touchable>
-                  );
-                })}
-              </View>
-            </Animated.View>
+            <ReactionTray selected={reaction} onPick={(k) => void applyReaction(k)} />
           ) : null}
         </View>
 
@@ -891,12 +868,12 @@ export const PostCard = memo(function PostCard({
         animationType="slide"
         onRequestClose={() => setCommentOpen(false)}
       >
-        <KeyboardAvoidingView
-          style={styles.commentSheet}
-          behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
-        >
+        {/* KeyboardAvoidingView is a no-op on Android inside a Modal — its
+            behavior prop was literally undefined there — so the card is lifted
+            by the measured keyboard height instead, on both platforms. */}
+        <View style={styles.commentSheet}>
           <Pressable style={styles.commentBackdrop} onPress={() => setCommentOpen(false)} />
-          <View style={styles.commentCard}>
+          <View style={[styles.commentCard, { marginBottom: kb }]}>
             <View style={styles.commentHandle} />
             <Text style={styles.commentTitle}>Comments</Text>
             <Text style={styles.commentHint}>
@@ -926,7 +903,7 @@ export const PostCard = memo(function PostCard({
               </Touchable>
             </View>
           </View>
-        </KeyboardAvoidingView>
+        </View>
       </Modal>
 
       <Modal visible={menuOpen} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
@@ -1157,24 +1134,14 @@ function ViewerActionBar({
       <View style={vb.bar}>
         <View style={vb.reactWrap}>
           {picker ? (
-            <View style={vb.tray}>
-              {REACTION_UI.map((r) => (
-                <Touchable
-                  key={r.id}
-                  onPress={() => {
-                    setPicker(false);
-                    onReact(r.id);
-                  }}
-                  haptics="selection"
-                  scaleTo={0.86}
-                  style={vb.trayItem}
-                  selected={reaction === r.id}
-                  accessibilityLabel={r.label}
-                >
-                  <Text style={vb.trayEmoji}>{r.emoji}</Text>
-                </Touchable>
-              ))}
-            </View>
+            <ReactionTray
+              selected={reaction}
+              onPick={(k) => {
+                setPicker(false);
+                onReact(k);
+              }}
+              style={{ bottom: 52 }}
+            />
           ) : null}
           <Touchable
             onPress={() => onReact(reaction ? null : "like")}
@@ -1346,6 +1313,7 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center",
     minWidth: 0,
     flexWrap: "nowrap",
+    gap: 4,
   },
   name: {
     color: colors.text,
@@ -1353,6 +1321,7 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: 14,
     letterSpacing: -0.2,
     flexShrink: 1,
+    minWidth: 0,
   },
   dot: {
     color: colors.muted3,

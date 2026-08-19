@@ -24,6 +24,7 @@ import { useCached } from "@/lib/use-cached";
 import { getActiveBusinessId } from "@/lib/business-profiles";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import { ShareIcon } from "@/components/ui/share-icon";
 import { Avatar } from "@/components/avatar";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
@@ -41,7 +42,6 @@ import {
   GlassHeaderAction,
   glassHeaderHeight,
 } from "@/components/glass-header";
-import User from "reicon-react-native/icons/User";
 import { useSession } from "@/providers/session-provider";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
 import {
@@ -667,8 +667,6 @@ export default function Profile() {
       <GlassHeader
         title="Profile"
         back={false}
-        icon={User}
-        tint="indigo"
         scrollY={scrollY}
         /* The same "menu" glyph the home top bar uses, rather than a cog. Home and
            Profile are the two places a user goes looking for their own settings, and
@@ -1326,6 +1324,7 @@ function EditProfileModal({
   const { colors } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
+  const kb = useKeyboardInset();
   const { patchMe } = useSession();
 
   const [form, setForm] = useState(profile);
@@ -1392,7 +1391,14 @@ function EditProfileModal({
       toastError("Could not save", res.error);
       return;
     }
-    patchMe({ name: form.name.trim(), avatarUrl: form.avatarUrl || undefined });
+    // City feeds the communities Official slot (the member's district community),
+    // so the app-wide `me` has to carry the new value the moment it is saved —
+    // otherwise that screen keeps resolving the old city, or none, until a reload.
+    patchMe({
+      name: form.name.trim(),
+      avatarUrl: form.avatarUrl || undefined,
+      city: form.city.trim() || undefined,
+    });
     onSaved({
       ...form,
       name: form.name.trim(),
@@ -1402,10 +1408,10 @@ function EditProfileModal({
 
   return (
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        style={s.editRoot}
-        behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
-      >
+      {/* Android gets no avoidance from KeyboardAvoidingView inside a Modal —
+          behavior was literally undefined there — so the sheet is lifted by the
+          measured keyboard height instead, on both platforms. */}
+      <View style={[s.editRoot, { paddingBottom: kb }]}>
         <View style={[s.editTop, { paddingTop: Math.max(insets.top, 12) + 8 }]}>
           <Touchable
             onPress={onClose}
@@ -1688,7 +1694,7 @@ function EditProfileModal({
             </View>
           </Field>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
@@ -1784,12 +1790,20 @@ const useStyles = createThemedStyles((colors) => ({
   },
   primaryBtnText: { fontSize: 12, fontWeight: "800", color: "#fff" },
 
-  nameRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 12 },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 12,
+    minWidth: 0,
+  },
   name: {
     fontSize: 22,
     fontWeight: "900",
     color: colors.text,
     letterSpacing: -0.4,
+    flexShrink: 1,
+    minWidth: 0,
   },
   handleRow: {
     flexDirection: "row",

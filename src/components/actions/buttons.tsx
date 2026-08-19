@@ -465,7 +465,17 @@ export function EnrollButton({ id }: { id: string }) {
   );
 }
 
-export function JoinButton({ id, full }: { id: string; full?: boolean }) {
+export function JoinButton({
+  id,
+  full,
+  label = "Join",
+  joinedLabel = "Joined",
+}: {
+  id: string;
+  full?: boolean;
+  label?: string;
+  joinedLabel?: string;
+}) {
   const joined = useStore((s) => !!s.joined[id]);
   return (
     <button
@@ -475,10 +485,10 @@ export function JoinButton({ id, full }: { id: string; full?: boolean }) {
     >
       {joined ? (
         <>
-          <Check className="size-3.5" /> Joined
+          <Check className="size-3.5" /> {joinedLabel}
         </>
       ) : (
-        "Join"
+        label
       )}
     </button>
   );

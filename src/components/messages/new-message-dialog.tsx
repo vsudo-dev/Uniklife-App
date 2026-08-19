@@ -74,7 +74,7 @@ export function NewMessageDialog({ open, onClose }: { open: boolean; onClose: ()
   useEffect(() => {
     if (!open) return;
     setQ("");
-    void load("");
+    setRows([]);
   }, [open, load]);
 
   useEffect(() => {
@@ -94,7 +94,7 @@ export function NewMessageDialog({ open, onClose }: { open: boolean; onClose: ()
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="New message" sub="Pick someone to start a conversation">
+    <Modal open={open} onClose={onClose} title="New message" sub="Find a person and start a private conversation">
       <div className="space-y-3">
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-3" aria-hidden />
@@ -104,7 +104,7 @@ export function NewMessageDialog({ open, onClose }: { open: boolean; onClose: ()
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search people by name or @handle…"
             aria-label="Search people"
-            className="input h-11 w-full pl-9"
+            className="input h-11 w-full !pl-10"
           />
         </div>
 

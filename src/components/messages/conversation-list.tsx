@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Building2, Edit3, MessageSquarePlus, Pin, Search, Sparkles, Trash2 } from "lucide-react";
+import { Building2, MessageSquarePlus, Pin, Search, Sparkles, Trash2 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
+import { btn } from "@/components/ui/button";
 import {
   convPerson,
   useStore,
@@ -125,15 +126,12 @@ export function ConversationList({
             <button
               type="button"
               onClick={() => setNewMsgOpen(true)}
-              className={cn(
-                "flex size-9 items-center justify-center rounded-full",
-                "bg-brand text-white",
-                "transition hover:brightness-110 active:scale-[0.96]",
-              )}
+              className={btn("primary", "sm")}
               aria-label="New message"
               title="New message"
             >
-              <Edit3 className="size-4" strokeWidth={2.2} />
+              <MessageSquarePlus className="size-3.5" strokeWidth={2} />
+              <span className={compact ? "sr-only" : undefined}>New</span>
             </button>
           </div>
         </div>
@@ -145,8 +143,8 @@ export function ConversationList({
           />
           <input
             className={cn(
-              "input input-search-sm min-h-10 rounded-[20px] border-transparent bg-card-2/80 py-2 text-[13px] shadow-none",
-              "placeholder:text-ink-3 focus:border-transparent focus:bg-card-2 focus:shadow-none",
+              "input input-search-sm min-h-10 rounded-xl border-line bg-card py-2 text-[13px] shadow-none",
+              "placeholder:text-ink-3 focus:border-brand/35 focus:bg-card focus:shadow-none",
             )}
             placeholder="Search messages"
             value={query}
@@ -157,7 +155,7 @@ export function ConversationList({
 
         {/* Personal | Business — only when there is a business inbox to show. */}
         {hasBusinessInbox && (
-          <div className={cn("mt-2.5 flex gap-1 rounded-xl bg-card-2/70 p-1", compact && "mt-2")}>
+          <div className={cn("mt-2.5 flex gap-1 rounded-xl border border-line bg-card p-1", compact && "mt-2")}>
             {(
               [
                 { id: "personal", label: "Personal", n: personalUnread },
@@ -173,7 +171,7 @@ export function ConversationList({
                   aria-pressed={on}
                   className={cn(
                     "flex-1 rounded-lg px-2 py-1.5 text-[12px] font-bold transition",
-                    on ? "bg-card text-ink shadow-soft" : "text-ink-3 hover:text-ink",
+                    on ? "bg-card-2 text-ink" : "text-ink-3 hover:bg-card-2/60 hover:text-ink",
                   )}
                 >
                   {sc.label}
@@ -188,7 +186,7 @@ export function ConversationList({
           </div>
         )}
 
-        <div className={cn("mt-2.5 flex gap-1", compact && "mt-2")}>
+        <div className={cn("mt-2.5 flex gap-1 rounded-xl bg-card-2/70 p-1", compact && "mt-2")}>
           {(
             [
               { id: "all", label: "All" },
@@ -203,15 +201,15 @@ export function ConversationList({
                 type="button"
                 onClick={() => setFilter(f.id)}
                 className={cn(
-                  "rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all duration-150",
+                  "min-h-7 flex-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors",
                   on
-                    ? "bg-msg text-white shadow-soft"
-                    : "bg-card-2/80 text-ink-3 hover:bg-card-2 hover:text-ink",
+                    ? "bg-ink text-card"
+                    : "text-ink-3 hover:bg-card hover:text-ink",
                 )}
               >
                 {f.label}
                 {f.id === "unread" && unreadTotal > 0 ? (
-                  <span className={cn("ml-1 tabular-nums", on ? "text-white/90" : "text-msg")}>
+                    <span className={cn("ml-1 tabular-nums", on ? "text-card/80" : "text-msg")}>
                     {unreadTotal}
                   </span>
                 ) : null}
@@ -224,7 +222,7 @@ export function ConversationList({
       <NavScrollArea contentClassName="px-2 pb-2" showMoreHint={false}>
         {shown.length === 0 ? (
           <div className="flex flex-col items-center px-4 py-14 text-center">
-            <span className="mb-3 flex size-14 items-center justify-center rounded-[16px] bg-gradient-to-br from-msg/15 to-brand/10 text-msg shadow-soft ring-1 ring-msg/10">
+            <span className="mb-3 flex size-12 items-center justify-center rounded-[14px] border border-line bg-card text-msg">
               <MessageSquarePlus className="size-6" strokeWidth={1.75} />
             </span>
             <p className="text-sm font-semibold tracking-tight">No conversations</p>
@@ -233,6 +231,11 @@ export function ConversationList({
                 ? "Try a different search or filter."
                 : "When you message a contact, it will show up here."}
             </p>
+            {!query && filter === "all" ? (
+              <button type="button" className={btn("primary", "sm", "mt-4")} onClick={() => setNewMsgOpen(true)}>
+                <MessageSquarePlus className="size-3.5" /> New message
+              </button>
+            ) : null}
           </div>
         ) : (
           <div className="flex flex-col gap-0.5">
@@ -310,7 +313,7 @@ function ConvRow({
            the selected row and the one above it looked the same. It now takes
            the messaging hue and a full-height edge. */
         active
-          ? "bg-msg/[0.07] ring-1 ring-msg/20 dark:bg-msg/[0.12]"
+          ? "bg-msg/[0.08] dark:bg-msg/[0.12]"
           : "hover:bg-card-2/60",
       )}
     >
@@ -404,7 +407,7 @@ function ConvRow({
             </span>
           )}
           {c.unread ? (
-            <span className="flex min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-msg px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white shadow-[0_2px_6px_-2px_color-mix(in_srgb,var(--color-msg)_70%,transparent)]">
+            <span className="flex min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-msg px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white">
               {c.unread > 99 ? "99+" : c.unread}
             </span>
           ) : null}

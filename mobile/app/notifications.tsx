@@ -16,6 +16,7 @@ import {
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
+import { ScreenEmpty } from "@/components/ui/layout";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { clearNotificationBadge } from "@/lib/push";
@@ -25,7 +26,6 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
-import Bell from "reicon-react-native/icons/Bell";
 import {
   GlassHeader,
   GlassHeaderAction,
@@ -335,38 +335,10 @@ export default function Notifications() {
             />
           }
           ListEmptyComponent={
-            <View style={s.emptyWrap}>
-              <View style={s.emptyOrb}>
-                <Ionicons name="notifications-outline" size={28} color={colors.blue} />
-              </View>
-              <Text style={s.emptyTitle}>
-                {error ? "Couldn’t load alerts" : "You’re all caught up"}
-              </Text>
-              <Text style={s.emptySub}>
-                {error
-                  ? error
-                  : "Tap a notification to open it — that clears it. Alerts older than 15 days are removed automatically."}
-              </Text>
-              {/* An error with no way to act on it is just bad news. */}
-              {error ? (
-                <Touchable
-                  onPress={() => void load()}
-                  haptics="light"
-                  accessibilityLabel="Try loading alerts again"
-                  style={{
-                    marginTop: 14,
-                    paddingHorizontal: 18,
-                    paddingVertical: 10,
-                    borderRadius: 999,
-                    backgroundColor: colors.blue,
-                  }}
-                >
-                  <Text style={{ color: "#fff", fontWeight: "700", fontSize: 13 }}>
-                    Try again
-                  </Text>
-                </Touchable>
-              ) : null}
-            </View>
+            <ScreenEmpty
+              title="You’re all caught up"
+              body="Tap a notification to open it. Alerts older than 15 days are removed automatically."
+            />
           }
           renderItem={({ item: n }) => {
             const ic = iconFor(n.type in ICON ? n.type : "system");
@@ -415,9 +387,6 @@ export default function Notifications() {
 
       <GlassHeader
         title="Notifications"
-        subtitle={unread > 0 ? `${unread} unread` : undefined}
-        icon={Bell}
-        tint="rose"
         scrollY={scrollY}
         actions={
           unreadAll > 0 ? (

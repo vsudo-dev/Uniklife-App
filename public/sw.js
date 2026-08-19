@@ -6,7 +6,7 @@
    · Never cache: auth, APIs, Realtime, uploads (and anything cross-origin)
    Version bump CACHE to refresh clients after deploy.
 */
-const CACHE = "unikbiz-pwa-v6";
+const CACHE = "unikbiz-pwa-v7";
 const PRECACHE = [
   "/offline.html",
   "/manifest.webmanifest",
@@ -137,4 +137,80 @@ self.addEventListener("message", (event) => {
       caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))),
     );
   }
+});
+
+/* ----------------------------- Web Push ---------------------------------- */
+/* A push event with no notification shown is a permission violation in Chrome
+   ("userVisibleOnly") and the browser will show its own "site updated in the
+   background" notice instead — so every branch here must end in
+   showNotification, including the one where the payload is unreadable. */
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    try {
+      payload = { body: event.data ? event.data.text() : "" };
+    } catch {
+      payload = {};
+    }
+  }
+
+  const title = payload.title || "Unikbiz";
+  const body = payload.body || "You have a new notification.";
+  const data = payload.data || {};
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      /* Same tag collapses repeat notifications about one entity instead of
+         stacking five of them; renotify still buzzes for the newest. */
+      tag: data.entityId ? `ub-${data.entityType || "x"}-${data.entityId}` : "ub-general",
+      renotify: true,
+      data,
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || "/notifications";
+
+  event.waitUntil(
+    (async () => {
+      const clientList = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      });
+      /* Focus an existing tab and navigate it rather than opening a duplicate —
+         a notification tap should land in the app the user already has open. */
+      for (const client of clientList) {
+        if ("focus" in client) {
+          await client.focus();
+          if ("navigate" in client) {
+            try {
+              await client.navigate(target);
+            } catch {
+              /* cross-origin or blocked — the focus alone is still useful */
+            }
+          }
+          return;
+        }
+      }
+      if (self.clients.openWindow) await self.clients.openWindow(target);
+    })(),
+  );
+});
+
+/* The push service can rotate a subscription. Without this the old endpoint
+   keeps 410-ing and the member silently stops receiving anything. */
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      const clientList = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const client of clientList) client.postMessage({ type: "PUSH_RESUBSCRIBE" });
+    })(),
+  );
 });

@@ -4,14 +4,18 @@
  * "You have free Max until 14 Aug."
  *
  * A platform-wide giveaway that nobody notices is a cost with no return, so the
- * campaign gets one small strip under the top bar. Two decisions worth keeping:
+ * campaign gets one small strip under the top bar. It renders off
+ * `access.source === "promo"`, not off the campaign setting: someone already
+ * paying for Max during a Max giveaway is not receiving anything, and telling
+ * them they are is a lie they can check. The server decides who the promo
+ * actually applies to; this only reports it.
  *
- *  · It renders off `access.source === "promo"`, not off the campaign setting.
- *    Someone already paying for Max during a Max giveaway is not receiving
- *    anything, and telling them they are is a lie they can check. The server
- *    decides who the promo actually applies to; this only reports it.
- *  · Dismissal is per campaign, keyed on plan + end date. Dismissing it should
- *    mean "I've read this one", not "never tell me about a giveaway again".
+ * DISMISSAL IS PERMANENT AND ACCOUNT-WIDE — the owner's explicit contract.
+ * This used to be a localStorage key scoped to the campaign, which broke the
+ * promise twice over: dismissing on a phone did nothing for the same member's
+ * laptop, and a new campaign (or just an extended end date) resurrected a
+ * banner they had already waved away. The flag now lives on the account
+ * (`user_flags`), so one X, anywhere, ends it everywhere, for good.
  *
  * Not sticky, deliberately — it scrolls away like an announcement rather than
  * competing with the top bar for the same 40 pixels on every screen.
@@ -22,42 +26,58 @@ import Link from "next/link";
 import { Sparkles, X } from "lucide-react";
 import { useEntitlements } from "@/lib/entitlements";
 import { freeAccessEndsLabel, freeAccessPlanLabel, useFreeAccess } from "@/lib/free-access";
+import { hasUserFlag, setUserFlag } from "@/lib/user-flags";
+import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-const DISMISS_KEY = "ub.free-access.dismissed";
+const DISMISS_FLAG = "free_access_banner_dismissed";
+/** The old per-campaign key. Anyone who ever dismissed under the old rules
+    already said "enough" — honour it as the permanent flag. */
+const LEGACY_KEY = "ub.free-access.dismissed";
 
 export function FreeAccessBanner() {
   const { config, live } = useFreeAccess();
   const { access, loading } = useEntitlements();
-  const [dismissed, setDismissed] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);
+  // Keyed on the resolved user, not `[]`. The account flag is only readable
+  // once the session exists; running the check once at mount meant a cold load
+  // where auth had not restored yet queried with no session, got "not
+  // dismissed", and never re-checked — so a device the account had already
+  // dismissed on kept showing the banner. Re-running when the id lands closes
+  // that, exactly as the mobile banner does.
+  const uid = useStore((s) => s.authUser?.id ?? null);
+  const [dismissed, setDismissed] = useState(true); // hidden until proven wanted
 
-  // Read once on mount: touching localStorage during render would differ
-  // between the server pass and the client one.
   useEffect(() => {
-    try {
-      setDismissed(window.localStorage.getItem(DISMISS_KEY));
-    } catch {
-      /* private mode — just show it */
-    }
-    setReady(true);
-  }, []);
+    if (!uid) return;
+    let alive = true;
+    void (async () => {
+      try {
+        if (window.localStorage.getItem(LEGACY_KEY)) {
+          // Migrate the old device-level dismissal up to the account, once.
+          window.localStorage.removeItem(LEGACY_KEY);
+          await setUserFlag(DISMISS_FLAG);
+          return; // stays hidden
+        }
+      } catch {
+        /* private mode — fall through to the server answer */
+      }
+      const has = await hasUserFlag(DISMISS_FLAG);
+      if (alive) setDismissed(has);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [uid]);
 
   const granted = access.source === "promo";
-  const campaign = `${config.planKey}:${config.expiresAt ?? "open"}`;
-
-  if (!ready || loading || !live || !granted || dismissed === campaign) return null;
+  if (loading || !live || !granted || dismissed) return null;
 
   const plan = freeAccessPlanLabel(config.planKey);
   const ends = freeAccessEndsLabel(config.expiresAt);
 
   function dismiss() {
-    setDismissed(campaign);
-    try {
-      window.localStorage.setItem(DISMISS_KEY, campaign);
-    } catch {
-      /* nothing to do — it stays hidden for this session either way */
-    }
+    setDismissed(true);
+    void setUserFlag(DISMISS_FLAG);
   }
 
   return (

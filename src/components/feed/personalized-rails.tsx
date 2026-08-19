@@ -129,7 +129,7 @@ export function PersonalizedRails({ forceShow }: { forceShow?: boolean }) {
   ];
 
   return (
-    <section className="overflow-hidden rounded-[20px] border border-brand/15 bg-gradient-to-br from-brand/[0.07] via-card to-ai/[0.05] p-4 shadow-soft sm:p-5">
+    <section className="overflow-hidden rounded-[18px] border border-line bg-gradient-to-br from-brand/[0.055] via-card to-ai/[0.035] p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[11px] font-bold tracking-[0.1em] text-brand uppercase">
@@ -145,7 +145,7 @@ export function PersonalizedRails({ forceShow }: { forceShow?: boolean }) {
         </div>
         <button
           type="button"
-          className="text-[11px] font-semibold text-ink-3 hover:text-ink"
+          className="-mx-2 inline-flex min-h-8 items-center rounded-lg px-2 text-[11px] font-semibold text-ink-3 transition hover:bg-card-2/70 hover:text-ink"
           onClick={() => {
             setDismissed(true);
             if (uid) writePersonalizationDismissed(uid);

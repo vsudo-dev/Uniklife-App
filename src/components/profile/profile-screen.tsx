@@ -248,7 +248,7 @@ function Overview({
       </section>
 
       {/* AI summary — secondary, quieter */}
-      <section className="card border-ai/15 bg-gradient-to-br from-ai/[0.07] via-card to-brand/[0.04] p-4">
+      <section className="card bg-gradient-to-br from-ai/[0.045] via-card to-brand/[0.025] p-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <span className="flex size-8 items-center justify-center rounded-xl bg-ai/12 text-ai">
@@ -1143,7 +1143,7 @@ export function ProfileScreen() {
             // eslint-disable-next-line @next/next/no-img-element
             <img src={profile.coverUrl} alt="" className="absolute inset-0 size-full object-cover" />
           ) : (
-            <div className="absolute inset-0 bg-gradient-to-br from-brand/35 via-ai/20 to-events/30" />
+            <div className="absolute inset-0 bg-gradient-to-br from-brand/18 via-card-2 to-ai/8" />
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-card via-card/20 to-transparent" />
           {canEdit && (
@@ -1330,7 +1330,7 @@ export function ProfileScreen() {
               <button
                 type="button"
                 onClick={() => setEditProfileOpen(true)}
-                className="text-[11px] font-bold text-brand"
+                className="inline-flex min-h-8 items-center rounded-lg px-2 text-[11px] font-bold text-brand hover:bg-brand/5"
               >
                 Improve
               </button>

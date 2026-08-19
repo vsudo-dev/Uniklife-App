@@ -12,10 +12,11 @@ import {
   Text,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { glassChrome } from "@/components/glass-chrome";
-import { Touchable } from "@/components/ui/press";
+import { ScreenEmpty } from "@/components/ui/layout";
 import { onColor } from "@/lib/color";
 import { haptic } from "@/lib/haptics";
 import {
@@ -75,6 +76,12 @@ export function accentSoft(
       return colors.softTeal;
     case "danger":
       return colors.softRed;
+    /* Without this, a muted group fell through to the blue tint below — so
+       "About & legal" drew a grey rail and grey glyphs on a blue wash, the one
+       combination on this screen where the accent and its background disagreed.
+       Neutral groups get the neutral surface. */
+    case "muted":
+      return colors.card2;
     default:
       return colors.blueSoft;
   }
@@ -557,25 +564,14 @@ export function SectionIntro({
 }
 
 export function EmptyInset({
-  icon,
   title,
   body,
 }: {
-  icon: SettingsIconSource;
+  icon?: SettingsIconSource;
   title: string;
   body: string;
 }) {
-  const { colors } = useTheme();
-  const s = usePrim();
-  return (
-    <View style={s.empty}>
-      <View style={s.emptyIcon}>
-        <SettingsGlyph icon={icon} size={22} color={colors.muted3 as string} weight="Outline" />
-      </View>
-      <Text style={s.emptyTitle}>{title}</Text>
-      <Text style={s.emptyBody}>{body}</Text>
-    </View>
-  );
+  return <ScreenEmpty title={title} body={body} />;
 }
 
 const usePrim = createThemedStyles((c) => ({
@@ -652,8 +648,10 @@ const usePrim = createThemedStyles((c) => ({
     color: c.muted,
     letterSpacing: -0.1,
   },
+  /* Colour is supplied inline as onColor(accent) at the call site, because the
+     readable ink depends on which accent the segment is filled with. A literal
+     white here was dead — always overridden — and read as if it were the rule. */
   segTextOn: {
-    color: "#fff",
     fontWeight: "800" as const,
   },
 

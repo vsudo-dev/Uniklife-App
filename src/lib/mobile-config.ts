@@ -8,8 +8,16 @@
 
 export const MOBILE_SETTINGS_KEY = "mobile_app";
 
-/** Real Expo bottom tabs — keep in sync with mobile/app/(tabs). */
-export type MobileTab = "home" | "explore" | "create" | "messages" | "profile";
+/**
+ * Real Expo bottom tabs — keep in sync with mobile/app/(tabs).
+ *
+ * `clubs` (communities) replaced `explore` in that slot: Explore was a list of
+ * links to other screens, which is a weak use of one of five permanent tabs, and
+ * it is now the left half of the app's Home capsule. The Expo client still reads
+ * a stored `explore` flag as the clubs flag so an older published payload does
+ * not silently switch the tab back on — see mobile/lib/mobile-config.
+ */
+export type MobileTab = "home" | "clubs" | "create" | "messages" | "profile";
 
 export type MobileHeroSlide = {
   id: string;
@@ -117,7 +125,7 @@ export function defaultMobileConfig(): MobileConfig {
     },
     screens: {
       home: true,
-      explore: true,
+      clubs: true,
       create: true,
       messages: true,
       profile: true,
@@ -129,7 +137,8 @@ export function defaultMobileConfig(): MobileConfig {
         subtitle: "Verified suppliers across India with live enquiries.",
         imageUrl: "",
         ctaLabel: "Open Explore",
-        ctaTab: "explore",
+        // Explore is a pane of Home now, not a tab of its own.
+        ctaTab: "home",
         enabled: true,
         order: 0,
         accent: "#F59E0B",
@@ -179,12 +188,29 @@ export function defaultMobileConfig(): MobileConfig {
 /** Deep-merge partial remote payloads so older published configs stay valid. */
 export function mergeMobileConfig(base: MobileConfig, patch: Partial<MobileConfig> | null | undefined): MobileConfig {
   if (!patch) return base;
+  /**
+   * A payload published before the explore→clubs rename carries the old key.
+   * Reading it as `clubs` is what stops the editor from showing the tab as ON
+   * when the admin had switched that slot OFF — and then re-publishing that lie.
+   *
+   * `explore` is destructured OUT rather than spread through: the in-memory shape
+   * is `MobileScreens` and nothing else, so `enabledTabs` cannot report a phantom
+   * sixth tab after a stored payload round-trips. The legacy key is re-attached at
+   * publish time only — see `toStoredMobileConfig`.
+   */
+  const { explore: legacyExplore, ...storedScreens } = (patch.screens ??
+    {}) as Partial<MobileScreens> & { explore?: boolean };
+  const screens: MobileScreens = {
+    ...base.screens,
+    ...(typeof legacyExplore === "boolean" ? { clubs: legacyExplore } : {}),
+    ...storedScreens,
+  };
   return {
     ...base,
     ...patch,
     branding: { ...base.branding, ...(patch.branding ?? {}) },
     features: { ...base.features, ...(patch.features ?? {}) },
-    screens: { ...base.screens, ...(patch.screens ?? {}) },
+    screens,
     heroSlides: patch.heroSlides ?? base.heroSlides,
     gallery: patch.gallery ?? base.gallery,
   };
@@ -198,6 +224,27 @@ export function enabledHeroSlides(cfg: MobileConfig): MobileHeroSlide[] {
 
 export function enabledGallery(cfg: MobileConfig): MobileGalleryItem[] {
   return cfg.gallery.filter((g) => g.enabled && g.url);
+}
+
+/**
+ * The config as it must be STORED, which is not the shape we model in memory.
+ *
+ * The second tab slot was `explore` up to app 1.1.97 and is `clubs` from 1.1.98.
+ * Reading the old key (see `mergeMobileConfig`) only covers a NEW app against an
+ * OLD payload. The rollout has the opposite case too, and for far longer: the app
+ * is sideloaded and self-updates, so 1.1.97 installs keep polling this row for
+ * months, and they only ever look at `screens.explore`. Publishing `clubs` alone
+ * would mean an admin switching that tab off silently did nothing on every device
+ * that had not updated yet — the toggle would disagree across versions with no
+ * indication which one an admin was looking at.
+ *
+ * So both keys go out, always mirroring each other. Drop the `explore` half once
+ * pre-1.1.98 installs are gone.
+ */
+export function toStoredMobileConfig(
+  cfg: MobileConfig,
+): MobileConfig & { screens: MobileScreens & { explore: boolean } } {
+  return { ...cfg, screens: { ...cfg.screens, explore: cfg.screens.clubs } };
 }
 
 export function enabledTabs(cfg: MobileConfig): Array<keyof MobileScreens> {

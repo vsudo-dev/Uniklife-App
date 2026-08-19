@@ -146,6 +146,7 @@ export async function liveSearch(
         sb
           .from("communities")
           .select("id, slug, name, category, location, member_count, blurb")
+          .neq("hidden", true)
           .or(
             `name.ilike.${pat},category.ilike.${pat},location.ilike.${pat},blurb.ilike.${pat},slug.ilike.${pat}`,
           )

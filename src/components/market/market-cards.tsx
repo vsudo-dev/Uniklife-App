@@ -150,14 +150,13 @@ export function ProductCard({
         aria-label={inCompare ? "Remove from comparison" : "Add to comparison"}
         title="Compare"
         className={cn(
-          "absolute top-2 right-2 flex size-7 items-center justify-center rounded-lg transition sm:top-2.5 sm:right-2.5",
-          "before:absolute before:-inset-2 before:content-['']",
+          "absolute top-2 right-2 flex size-9 items-center justify-center rounded-xl transition sm:top-2.5 sm:right-2.5",
           inCompare
             ? "bg-ink text-bg shadow-sm"
             : "bg-black/55 text-white hover:bg-black/70",
         )}
       >
-        <GitCompare className="size-3.5" />
+        <GitCompare className="size-4" />
       </button>
     </Link>
   );
@@ -173,7 +172,7 @@ export function ProductCard({
         <Link
           href={href}
           className={cn(
-            "line-clamp-2 font-extrabold tracking-tight text-ink transition hover:text-brand",
+            "line-clamp-2 inline-flex min-h-9 w-full items-start font-extrabold tracking-tight text-ink transition hover:text-brand",
             list ? "text-[14.5px] sm:text-[15px]" : "text-[13px] leading-snug sm:text-[13.5px]",
           )}
         >

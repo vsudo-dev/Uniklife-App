@@ -514,7 +514,7 @@ export function AiScreen() {
           <button
             type="button"
             onClick={() => setHistoryOpen(false)}
-            className="rounded-lg p-1.5 text-ink-3 transition hover:bg-card-2 hover:text-ink lg:hidden"
+            className="flex size-9 items-center justify-center rounded-lg text-ink-3 transition hover:bg-card-2 hover:text-ink lg:hidden"
             aria-label="Close history"
           >
             <X className="size-4" />
@@ -681,7 +681,7 @@ export function AiScreen() {
           <button
             type="button"
             onClick={() => void openHistory()}
-            className="rounded-lg p-1.5 text-ink-3 transition hover:bg-card-2 hover:text-ink lg:hidden"
+            className="flex size-9 items-center justify-center rounded-lg text-ink-3 transition hover:bg-card-2 hover:text-ink lg:hidden"
             aria-label="Open history"
           >
             <History className="size-4" />
@@ -820,6 +820,7 @@ export function AiScreen() {
                 }
               }}
               placeholder="Ask about your business — catalogue, buyers, RFQs, growth"
+              aria-label="Ask Unik AI"
               className="max-h-44 min-h-[1.5rem] w-full flex-1 resize-none bg-transparent py-1 text-[14px] leading-relaxed outline-none placeholder:text-ink-3"
             />
             <button
@@ -863,7 +864,7 @@ function Launchpad({ knows, onAsk }: { knows: string[]; onAsk: (p: string) => vo
 
       <div className="flex flex-wrap justify-center gap-1.5">
         {PROMPTS.map((p) => (
-          <button key={p} type="button" onClick={() => onAsk(p)}>
+          <button key={p} type="button" onClick={() => onAsk(p)} className="inline-flex min-h-9 items-center rounded-full">
             <Chip className="border border-line bg-card font-semibold text-ink-2 transition hover:border-ai/30 hover:text-ink">
               {p}
             </Chip>
@@ -934,4 +935,3 @@ function Launchpad({ knows, onAsk }: { knows: string[]; onAsk: (p: string) => vo
     </div>
   );
 }
-

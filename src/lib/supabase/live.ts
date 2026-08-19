@@ -743,6 +743,12 @@ async function doRefetchAll(): Promise<boolean> {
     if (!anyOk) return false;
 
     const communities = communitiesRaw;
+    // Staff-hidden communities exist, keep members, keep auto-joining — they
+    // just don't appear anywhere member-facing until shown. Filtered here so
+    // every consumer of the store inherits the rule.
+    if (!communities.error && communities.data) {
+      communities.data = communities.data.filter((r) => (r as Row).hidden !== true);
+    }
 
     const sellers = new Map<string, string>();
     for (const b of biz.data ?? []) sellers.set(s(b.id), s(b.name));

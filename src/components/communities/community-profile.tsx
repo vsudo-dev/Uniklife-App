@@ -219,6 +219,11 @@ export function CommunityProfile({ community: initial }: { community: Community 
 
   const membership = community.membership ?? "Public";
   const memberCount = members.length || Number(String(community.members).replace(/[^\d.]/g, "")) || 0;
+  const participating = isMember || isOwner;
+  const defaultBlurb =
+    (community.type || "").toLowerCase() === "district" || community.district
+      ? `A local business community for owners and professionals in ${community.district || community.location || community.name}. Ask practical questions, share trusted referrals, and stay close to local opportunities.`
+      : `A place for people interested in ${community.category || community.name} to exchange practical advice, make useful connections, and learn from one another.`;
 
   const feed = useMemo(() => {
     const name = community.name.toLowerCase();
@@ -232,7 +237,7 @@ export function CommunityProfile({ community: initial }: { community: Community 
   const stats = [
     { label: "Members", value: String(memberCount || community.members || "0") },
     { label: "Category", value: community.category || "—" },
-    { label: "Type", value: community.type || "—" },
+    { label: "Location", value: community.location || community.district || "Online" },
     { label: "Access", value: membership },
   ];
 
@@ -287,21 +292,14 @@ export function CommunityProfile({ community: initial }: { community: Community 
             </div>
             {/* Primary actions only — secondary live in ⋯ menu */}
             <div className="flex flex-wrap items-center justify-end gap-2">
-              {!isOwner ? (
+              {!participating ? (
                 <button
                   type="button"
                   onClick={() => toggleJoin(community.id)}
-                  className={btn(joined ? "soft" : "community", "sm")}
+                  className={btn("community", "md")}
                 >
-                  {joined ? (
-                    <>
-                      <LogOut className="size-3.5" /> Leave
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus className="size-3.5" /> Join
-                    </>
-                  )}
+                  <UserPlus className="size-4" />
+                  {membership === "Approval Required" ? "Request to join" : "Join community"}
                 </button>
               ) : null}
               {canManage ? (
@@ -311,9 +309,11 @@ export function CommunityProfile({ community: initial }: { community: Community 
                   <span className="sm:hidden">Add</span>
                 </button>
               ) : null}
-              <button type="button" onClick={() => openComposer("update")} className={btn("primary", "sm")}>
-                <MessageSquare className="size-3.5" /> Post
-              </button>
+              {participating ? (
+                <button type="button" onClick={() => openComposer("update")} className={btn("primary", "sm")}>
+                  <MessageSquare className="size-3.5" /> Post
+                </button>
+              ) : null}
               <div className="relative">
                 <button
                   type="button"
@@ -430,11 +430,19 @@ export function CommunityProfile({ community: initial }: { community: Community 
             {community.blurb ? (
               <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-ink-2">{community.blurb}</p>
             ) : (
-              <p className="mt-2.5 text-sm text-ink-3">
-                {isOwner ? "Edit the community to add a description." : "No description yet."}
+              <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-ink-2">
+                {isOwner ? "Tell members what this community is for and what they can expect here." : defaultBlurb}
               </p>
             )}
           </div>
+
+          {!participating ? (
+            <JoinCommunityPanel
+              community={community}
+              membership={membership}
+              onJoin={() => toggleJoin(community.id)}
+            />
+          ) : null}
 
           <div className="mt-4 grid grid-cols-2 gap-y-3 border-t border-line pt-4 sm:grid-cols-4">
             {stats.map((s) => (
@@ -449,9 +457,16 @@ export function CommunityProfile({ community: initial }: { community: Community 
         items={[
           {
             id: "feed",
-            label: "Feed",
+            label: "Overview",
             badge: feed.length || undefined,
-            content: <FeedTab feed={feed} communityName={community.name} />,
+            content: (
+              <FeedTab
+                feed={feed}
+                communityName={community.name}
+                canPost={participating}
+                onJoin={() => toggleJoin(community.id)}
+              />
+            ),
           },
           {
             id: "chat",
@@ -515,7 +530,7 @@ export function CommunityProfile({ community: initial }: { community: Community 
                 community={community}
                 membership={membership}
                 isOwner={isOwner}
-                isMember={joined || isOwner}
+                isMember={participating}
                 memberCount={memberCount}
                 onEdit={() => setEditOpen(true)}
                 onDelete={() => setDeleteOpen(true)}
@@ -550,6 +565,49 @@ export function CommunityProfile({ community: initial }: { community: Community 
         onDeleted={() => router.push("/communities")}
       />
     </div>
+  );
+}
+
+function JoinCommunityPanel({
+  community,
+  membership,
+  onJoin,
+}: {
+  community: Community;
+  membership: Community["membership"];
+  onJoin: () => void;
+}) {
+  const label = membership === "Approval Required" ? "Request to join" : "Join community";
+  return (
+    <section
+      aria-label="Why join this community"
+      className="mt-4 rounded-2xl border border-community/20 bg-gradient-to-br from-community/10 via-card to-brand/5 p-3.5 sm:p-4"
+    >
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h2 className="text-[14px] font-bold tracking-tight text-ink">
+            Be part of {community.name}
+          </h2>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-2">
+            Joining is free and gives you a voice in the community.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-[11.5px] font-semibold text-ink-2">
+            <span className="inline-flex items-center gap-1.5">
+              <MessagesSquare className="size-3.5 text-community" /> Join discussions
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Users className="size-3.5 text-community" /> Meet members
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <CalendarPlus className="size-3.5 text-community" /> Take part in events
+            </span>
+          </div>
+        </div>
+        <button type="button" onClick={onJoin} className={btn("community", "lg", "w-full shrink-0 sm:w-auto")}>
+          <UserPlus className="size-4" /> {label}
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -1291,15 +1349,34 @@ function MembersTab({
 
 /* --------------------------------- Feed ----------------------------------- */
 
-function FeedTab({ feed, communityName }: { feed: FeedPost[]; communityName: string }) {
+function FeedTab({
+  feed,
+  communityName,
+  canPost,
+  onJoin,
+}: {
+  feed: FeedPost[];
+  communityName: string;
+  canPost: boolean;
+  onJoin: () => void;
+}) {
   if (feed.length === 0) {
     return (
       <EmptyState
-        title="No feed posts yet"
-        description={`Share an update and tag ${communityName}.`}
+        title={canPost ? "Start the first conversation" : "No conversations yet"}
+        description={
+          canPost
+            ? `Introduce your business, ask a practical question, or share something useful with ${communityName}.`
+            : `Join ${communityName} to introduce yourself and start a useful conversation.`
+        }
         action={
-          <button type="button" className={btn("primary", "sm")} onClick={() => openComposer("update")}>
-            Write a post
+          <button
+            type="button"
+            className={btn(canPost ? "primary" : "community", "sm")}
+            onClick={canPost ? () => openComposer("update") : onJoin}
+          >
+            {canPost ? <MessageSquare className="size-3.5" /> : <UserPlus className="size-3.5" />}
+            {canPost ? "Start a conversation" : "Join community"}
           </button>
         }
       />

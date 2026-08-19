@@ -134,8 +134,6 @@ export default function PostDetailScreen() {
         title="Post"
         subtitle={post?.author?.name ?? undefined}
         back
-        icon={Document}
-        tint="blue"
         scrollY={scrollY}
       />
     </View>

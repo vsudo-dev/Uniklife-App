@@ -302,7 +302,7 @@ export function Sidebar() {
                 className={cn(
                   "flex size-10 items-center justify-center rounded-[12px]",
                   "ub-action-grad text-white",
-                  "shadow-glow transition hover:brightness-110 active:scale-[0.97]",
+                  "transition-colors",
                 )}
               >
                 <Plus className="size-[18px]" strokeWidth={2.5} />
@@ -316,7 +316,7 @@ export function Sidebar() {
                 "flex h-9 w-full items-center justify-center gap-1.5 rounded-[12px]",
                 "ub-action-grad",
                 "text-[13.5px] font-semibold text-white tracking-[-0.01em]",
-                "shadow-glow transition hover:brightness-110 active:scale-[0.985]",
+                "transition-colors",
               )}
             >
               <Plus className="size-4" strokeWidth={2.5} />

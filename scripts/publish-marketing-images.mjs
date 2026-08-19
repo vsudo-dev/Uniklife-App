@@ -1,5 +1,6 @@
 /**
- * Publish the landing page's photography to R2, content-addressed.
+ * Publish the landing page's photography and illustrations to R2,
+ * content-addressed.
  *
  * WHY THIS EXISTS. The landing redesign added four PNGs to `public/marketing/`
  * totalling 8.1 MB and served them through `next/image`. That looks like
@@ -82,6 +83,11 @@ const MANIFEST_PATH = "src/components/marketing/photo-manifest.ts";
 const SOURCES = [
   { name: "msme-networking-hero", widths: [640, 960, 1280, 1672] },
   { name: "msme-community-network", widths: [640, 960, 1448] },
+  // Transparent hero ornaments. The largest rendered size is about 190 CSS
+  // pixels, so 384px covers a 2x display without shipping the 1254px source.
+  { name: "hero-storefront", widths: [192, 288, 384], quality: 82 },
+  { name: "hero-network", widths: [192, 288, 384], quality: 82 },
+  { name: "hero-growth", widths: [192, 288, 384], quality: 82 },
 ];
 
 const QUALITY = 74;
@@ -131,7 +137,7 @@ async function main() {
     for (const w of src.widths) {
       const body = await sharp(input)
         .resize({ width: w, withoutEnlargement: true })
-        .webp({ quality: QUALITY, effort: 6 })
+        .webp({ quality: src.quality ?? QUALITY, effort: 6 })
         .toBuffer();
 
       /* Hash the ENCODED OUTPUT, not the source. Two different sources that

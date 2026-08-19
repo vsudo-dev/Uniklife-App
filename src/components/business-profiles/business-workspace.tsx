@@ -410,7 +410,7 @@ function DashboardPanel({ business }: { business: MyBusiness }) {
       {/* Hero — modern SaaS profile strip */}
       <section className="overflow-hidden rounded-2xl border border-line bg-card shadow-soft">
         <div
-          className="relative h-28 bg-gradient-to-br from-brand/20 via-brand/5 to-card sm:h-32"
+          className="relative h-28 bg-gradient-to-br from-brand/14 via-card-2 to-ai/6 sm:h-32"
           style={
             cover
               ? {

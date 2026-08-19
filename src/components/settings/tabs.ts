@@ -5,6 +5,7 @@ export const SETTINGS_TABS = [
   { slug: "", label: "General" },
   { slug: "billing", label: "Billing & plan" },
   { slug: "security", label: "Security" },
+  { slug: "notifications", label: "Notifications" },
   { slug: "language", label: "Language & region" },
   { slug: "sync", label: "Sync & offline" },
 ] as const;

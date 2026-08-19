@@ -123,6 +123,25 @@ export function clockFromIso(iso?: string | null): string {
   }
 }
 
+/** Inbox stamps stay short so the name keeps the row — X uses 5m / 3h / Mon / Mar 12. */
+export function inboxClockFromIso(iso?: string | null): string {
+  if (!iso) return "";
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const diff = Date.now() - d.getTime();
+    if (diff < 45_000) return "now";
+    if (diff < 3_600_000) return `${Math.max(1, Math.floor(diff / 60_000))}m`;
+    if (diff < 86_400_000) return `${Math.max(1, Math.floor(diff / 3_600_000))}h`;
+    if (diff < 86_400_000 * 7) {
+      return d.toLocaleDateString("en-US", { weekday: "short" });
+    }
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  } catch {
+    return "";
+  }
+}
+
 function bodyPreview(kind: string, body: Row, deleted?: boolean): string {
   if (deleted || body.deleted === true) return "This message was deleted";
   if (kind === "text") {
@@ -353,7 +372,7 @@ export async function loadMyConversations(): Promise<{
           biz && !iAmBusiness ? biz.logoUrl || undefined : peerAvatar || undefined,
       },
       last: lastBody || "Start the conversation",
-      time: clockFromIso(s(c.last_message_at)) || "",
+      time: inboxClockFromIso(s(c.last_message_at)),
       unread: n(r.unread_count),
       lastMessageAt: c.last_message_at ? s(c.last_message_at) : null,
       isGroup: c.is_group === true,

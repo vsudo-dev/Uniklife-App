@@ -23,7 +23,7 @@ export default function TabLayout() {
       /**
        * Back from a secondary tab returns to the primary tab instead of leaving
        * the app — the behaviour every Android user expects and the reason back on
-       * Explore should not quit.
+       * Clubs should not quit.
        *
        * "initialRoute" rather than the bottom-tab default of "firstRoute": the
        * admin can disable tabs remotely, so the first DECLARED route may be hidden
@@ -44,7 +44,9 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen name="home" options={{ title: "Home", href: href("home") }} />
-      <Tabs.Screen name="explore" options={{ title: "Explore", href: href("explore") }} />
+      {/* Clubs sits where Explore used to. Explore is now the left half of the
+          Home capsule; communities earned the permanent slot. */}
+      <Tabs.Screen name="clubs" options={{ title: "Clubs", href: href("clubs") }} />
       <Tabs.Screen name="create" options={{ title: "Create", href: href("create") }} />
       <Tabs.Screen name="messages" options={{ title: "Messages", href: href("messages") }} />
       <Tabs.Screen name="profile" options={{ title: "Profile", href: href("profile") }} />

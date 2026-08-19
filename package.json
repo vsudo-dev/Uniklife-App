@@ -23,7 +23,8 @@
     "db:link": "supabase link --project-ref tbajavepfxxgncnfunvz",
     "db:push": "supabase db push",
     "fn:deploy": "supabase functions deploy ai-gateway verify-gst send-notification payments-webhook storage comm-gateway admin-ops auth-otp checkout verify-payment integrations integrations-dispatch api-gateway",
-    "landing:check": "node --experimental-strip-types scripts/landing-check.mts"
+    "landing:check": "node --experimental-strip-types scripts/landing-check.mts",
+    "apk:check": "node scripts/check-app-version.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.110.3",

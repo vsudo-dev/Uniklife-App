@@ -238,18 +238,31 @@ export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
         type="button"
         onClick={() => void toggle()}
         aria-label={playing ? "Pause voice note" : "Play voice note"}
+        style={
+          playing
+            ? ({
+                "--ub-voice-ring": mine
+                  ? "rgba(255,255,255,0.5)"
+                  : "rgba(99,102,241,0.5)",
+              } as React.CSSProperties)
+            : undefined
+        }
         className={cn(
-          "flex size-10 shrink-0 items-center justify-center rounded-full transition active:scale-[0.96]",
+          "relative flex size-10 shrink-0 items-center justify-center rounded-full transition active:scale-[0.96]",
           mine
             ? "bg-white/22 text-white hover:bg-white/30"
             : "bg-brand text-white shadow-[0_2px_10px_rgba(29,78,216,0.28)] hover:brightness-110",
+          playing && "ub-voice-btn-playing",
         )}
       >
-        {playing ? (
-          <Pause className="size-3.5 fill-current" strokeWidth={0} />
-        ) : (
-          <Play className="size-3.5 translate-x-px fill-current" strokeWidth={0} />
-        )}
+        {/* Keyed so the icon re-mounts and pops on each play/pause flip. */}
+        <span key={playing ? "pause" : "play"} className="ub-voice-ic flex">
+          {playing ? (
+            <Pause className="size-3.5 fill-current" strokeWidth={0} />
+          ) : (
+            <Play className="size-3.5 translate-x-px fill-current" strokeWidth={0} />
+          )}
+        </span>
       </button>
 
       <div className="min-w-0 flex-1">
@@ -281,9 +294,15 @@ export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
                     : filled
                       ? "bg-brand"
                       : "bg-ink/15 dark:bg-white/18",
-                  atHead && "ub-voice-head",
+                  // Playhead beats hardest; every other bar rides the equalizer
+                  // ripple while the note plays, staggered so the wave travels.
+                  atHead ? "ub-voice-head" : playing && "ub-voice-eq",
                 )}
-                style={{ height: `${Math.round(h * 100)}%` }}
+                style={{
+                  height: `${Math.round(h * 100)}%`,
+                  animationDelay:
+                    playing && !atHead ? `${((i % 12) * 0.06).toFixed(2)}s` : undefined,
+                }}
               />
             );
           })}

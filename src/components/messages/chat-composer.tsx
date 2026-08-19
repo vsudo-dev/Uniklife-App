@@ -3,16 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
-  CalendarClock,
   Image as ImageIcon,
   Contact,
-  FileText,
   Loader2,
   MapPin,
   Mic,
   Package,
   Paperclip,
-  Receipt,
   Send,
   Smile,
   Trash2,
@@ -22,12 +19,9 @@ import { RecordingWave } from "@/components/messages/voice-note";
 import {
   selectConversation,
   sendBusinessCard,
-  sendInvoice,
   sendLocation,
-  sendMeeting,
   sendMessage,
   sendProductCard,
-  sendQuotation,
   toast,
   useStore,
 } from "@/lib/store";
@@ -335,9 +329,7 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
     <>
       <div
         className={cn(
-          "relative flex shrink-0 items-end gap-1.5 px-2.5 pb-2.5 pt-2 sm:gap-2 sm:px-3 sm:pb-3",
-          /* Hairline only — no heavy card bar / double border stack */
-          "border-t border-line/40 bg-card/80 backdrop-blur-xl",
+          "relative flex shrink-0 items-end gap-1.5 border-t border-line bg-card px-2.5 pt-2 pb-2.5 sm:gap-2 sm:px-3 sm:pb-3",
           className,
         )}
       >
@@ -398,7 +390,7 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
                 setEmojiOpen(false);
               }}
               className={cn(
-                "mb-0.5 flex size-9 shrink-0 items-center justify-center rounded-full",
+                "mb-0.5 flex size-9 shrink-0 items-center justify-center rounded-[10px]",
                 "text-ink-2 transition hover:bg-card-2 hover:text-ink",
                 compact && "size-8",
               )}
@@ -407,12 +399,11 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
               <Paperclip className="size-[18px]" strokeWidth={1.75} />
             </button>
 
-            {/* Soft pill field — no nested border + shadow */}
+            {/* One calm field, with attachments and send kept outside. */}
             <div
               className={cn(
-                "relative flex min-w-0 flex-1 items-end gap-0.5 rounded-[22px] bg-card-2/80 px-3",
-                "dark:bg-card-2/90",
-                compact && "rounded-[18px] px-2.5",
+                "relative flex min-w-0 flex-1 items-end gap-0.5 rounded-[14px] border border-line bg-card-2/70 px-3",
+                compact && "rounded-[12px] px-2.5",
               )}
             >
               <textarea
@@ -422,7 +413,8 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
                   "ub-msg-compose-input max-h-28 min-h-[2.25rem] w-full flex-1",
                   compact && "min-h-8 text-[13px]",
                 )}
-                placeholder="Message"
+                placeholder="Write a message…"
+                aria-label="Message"
                 value={draft}
                 autoFocus={autoFocus}
                 onChange={(e) => {
@@ -442,7 +434,7 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
                   type="button"
                   onClick={() => setEmojiOpen((v) => !v)}
                   className={cn(
-                    "mb-0.5 flex size-8 items-center justify-center rounded-full transition",
+                    "mb-0.5 flex size-8 items-center justify-center rounded-[9px] transition",
                     emojiOpen
                       ? "bg-brand/10 text-brand"
                       : "text-ink-3 hover:bg-black/5 hover:text-ink dark:hover:bg-white/8",
@@ -477,7 +469,7 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
                 type="button"
                 onClick={() => void startRecording()}
                 className={cn(
-                  "mb-0.5 flex size-10 shrink-0 items-center justify-center rounded-full transition",
+                  "mb-0.5 flex size-10 shrink-0 items-center justify-center rounded-[12px] transition",
                   "text-ink-2 hover:bg-card-2 hover:text-ink active:scale-[0.96]",
                 )}
                 aria-label="Voice note"
@@ -490,7 +482,7 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
                 onClick={send}
                 disabled={!canSend}
                 className={cn(
-                  "mb-0.5 flex size-10 shrink-0 items-center justify-center rounded-full text-white transition-all duration-150",
+                  "mb-0.5 flex size-10 shrink-0 items-center justify-center rounded-[12px] text-white transition-all duration-150",
                   "active:scale-[0.96] disabled:opacity-35",
                   canSend
                     ? "bg-brand hover:brightness-110"
@@ -648,7 +640,7 @@ function AttachMenu({
       open={open}
       onClose={onClose}
       title="Share into this chat"
-      sub="Turn the conversation into business"
+      sub="Choose something useful to send"
     >
       <div className="grid grid-cols-2 gap-2">
         {items.map((a) => {

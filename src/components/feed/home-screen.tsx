@@ -310,8 +310,7 @@ export function HomeScreen() {
       {showPersonalize ? (
         <div
           className={cn(
-            "card relative overflow-hidden border-brand/20 p-4 sm:p-5",
-            "bg-gradient-to-br from-brand/[0.12] via-card to-ai/[0.08]",
+            "card relative overflow-hidden bg-gradient-to-br from-brand/[0.07] via-card to-ai/[0.045] p-4 sm:p-5",
             "animate-[ub-ob-step-in_0.4s_var(--ease-emphasized)_both]",
           )}
         >
@@ -333,7 +332,7 @@ export function HomeScreen() {
             <X className="size-4" />
           </button>
           <div className="relative flex items-start gap-3 pr-8">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-gradient-to-br from-brand to-ai text-white shadow-soft">
+            <span className="ub-action-grad flex size-11 shrink-0 items-center justify-center rounded-[14px] text-white">
               <Sparkles className="size-5" />
             </span>
             <div className="min-w-0 flex-1">
@@ -357,7 +356,7 @@ export function HomeScreen() {
                       className={cn(
                         "h-[3px] w-full rounded-full",
                         i === 0
-                          ? "bg-gradient-to-r from-brand to-ai shadow-[0_0_8px_color-mix(in_srgb,var(--brand)_35%,transparent)]"
+                          ? "bg-gradient-to-r from-brand to-ai"
                           : "bg-ink/[0.08]",
                       )}
                     />

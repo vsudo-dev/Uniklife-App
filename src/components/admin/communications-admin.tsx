@@ -42,6 +42,7 @@ import {
 } from "@/lib/communications";
 import { toast } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { EmailStudio } from "./email-studio";
 import { Kpi, Panel, Pill, SectionHead, Table, type Tone } from "./widgets";
 
 const CHANNELS: { id: CommChannel; label: string; icon: typeof Mail }[] = [
@@ -151,12 +152,22 @@ export function CommunicationsAdmin() {
               ),
             },
             {
+              /* Email gets the studio — designer, event tagging, live preview.
+                 WhatsApp and SMS stay on the plain editor below: they are short
+                 text plus an approved provider template id, so a visual email
+                 builder would be the wrong tool. */
+              id: "email-templates",
+              label: "Email templates",
+              badge: templates.filter((t) => t.channel === "email").length || undefined,
+              content: <EmailStudio />,
+            },
+            {
               id: "templates",
-              label: "Templates",
-              badge: templates.length || undefined,
+              label: "WhatsApp & SMS",
+              badge: templates.filter((t) => t.channel !== "email").length || undefined,
               content: (
                 <TemplatesTab
-                  templates={templates}
+                  templates={templates.filter((t) => t.channel !== "email")}
                   onCreate={(ch) => setEditTemplate(emptyTemplate(ch))}
                   onEdit={setEditTemplate}
                   onDelete={async (id) => {
@@ -603,10 +614,10 @@ function TemplatesTab({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={btn("primary", "sm")} onClick={() => onCreate("email")}>
+        <button type="button" className={btn("primary", "sm")} onClick={() => onCreate("whatsapp")}>
           <Plus className="size-3.5" /> New template
         </button>
-        {(["all", "email", "whatsapp", "sms"] as const).map((f) => (
+        {(["all", "whatsapp", "sms"] as const).map((f) => (
           <button
             key={f}
             type="button"
@@ -623,7 +634,7 @@ function TemplatesTab({
 
       {shown.length === 0 ? (
         <div className="card p-10 text-center text-[13px] text-ink-3">
-          No templates yet. Create email, WhatsApp or SMS templates — optional AI draft.
+          No WhatsApp or SMS templates yet. Email templates live in the Email templates tab.
         </div>
       ) : (
         <Table head={["Template", "Channel", "Status", "Updated", "Actions"]}>
@@ -663,7 +674,7 @@ function TemplatesTab({
       )}
 
       <div className="flex flex-wrap gap-2">
-        {CHANNELS.map((c) => (
+        {CHANNELS.filter((c) => c.id !== "email").map((c) => (
           <button key={c.id} type="button" className={btn("soft", "sm")} onClick={() => onCreate(c.id)}>
             <Plus className="size-3.5" /> {c.label} template
           </button>

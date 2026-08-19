@@ -9,8 +9,7 @@ export function Logo({ size = 32, className }: { size?: number; className?: stri
       style={{ width: size, height: size }}
       className={cn(
         "flex shrink-0 items-center justify-center rounded-[11px]",
-        "bg-gradient-to-br from-brand via-brand to-ai text-white shadow-soft",
-        "ring-1 ring-white/10",
+        "bg-gradient-to-br from-brand to-ai text-white",
         className,
       )}
       aria-hidden
@@ -59,14 +58,14 @@ export function TierBadge({
   if (!tag) return null;
   // Falls back to the brand blue→violet pair when a plan has a tag but no colours,
   // so a half-configured plan still renders a legible badge.
-  const a = from || "#2563EB";
-  const b = to || "#7C3AED";
+  const a = from || "#3159C8";
+  const b = to || "#6557C5";
   return (
     <span
-      style={{ backgroundImage: `linear-gradient(135deg, ${a}, ${b})` }}
+      style={{ backgroundImage: `linear-gradient(120deg, ${a}, ${b})` }}
       className={cn(
         "inline-flex shrink-0 items-center rounded-[6px] font-extrabold text-white uppercase",
-        "leading-none tracking-[0.06em] shadow-sm",
+        "leading-none tracking-[0.06em]",
         size === "sm" ? "px-1.5 py-[3px] text-[9px]" : "px-2 py-[4px] text-[10px]",
         className,
       )}

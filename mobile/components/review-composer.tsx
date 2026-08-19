@@ -12,7 +12,6 @@
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Modal,
   Pressable,
   StyleSheet,
@@ -21,6 +20,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import { Ionicons } from "@expo/vector-icons";
 import { Touchable } from "@/components/ui/press";
 import {
@@ -47,6 +47,7 @@ export function ReviewComposer({
   const { colors } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
+  const kb = useKeyboardInset();
 
   const [rating, setRating] = useState(0);
   const [body, setBody] = useState("");
@@ -104,12 +105,12 @@ export function ReviewComposer({
 
   return (
     <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={handleClose}>
-      <KeyboardAvoidingView
-        style={s.backdrop}
-        behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
-      >
+      {/* Plain View, not KeyboardAvoidingView: the sheet is already lifted by
+          useKeyboardInset(). Keeping both stacked the two corrections on iOS
+          and pushed the sheet a whole keyboard too high. */}
+      <View style={s.backdrop}>
         <Pressable style={s.scrim} onPress={handleClose} />
-        <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        <View style={[s.sheet, { marginBottom: kb, paddingBottom: kb > 0 ? 16 : Math.max(insets.bottom, 16) }]}>
           <View style={s.handle} />
           <View style={s.head}>
             <View style={{ flex: 1 }}>
@@ -179,7 +180,7 @@ export function ReviewComposer({
             )}
           </Touchable>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }

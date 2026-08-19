@@ -129,6 +129,17 @@ export async function createRfqRow(input: {
   budget?: string;
   quantity?: string;
   deadline?: string;
+  /* ---- The four-form model (migration 0146). ---- */
+  /** Which of the two "I need" forms produced this. */
+  kind?: "product" | "service";
+  /** now | this_week | this_month | flexible */
+  neededWhen?: string | null;
+  /** Service requirements only: once | weekly | monthly | yearly */
+  frequency?: string | null;
+  /** onsite | remote | hybrid — shares products.delivery_mode vocabulary. */
+  deliveryMode?: string | null;
+  /** Product requirements only: where it ships to. */
+  deliverTo?: string | null;
 }): Promise<{ rfqId?: string; error?: string }> {
   if (!supabase) return { error: "Marketplace offline" };
   const { data, error } = await supabase
@@ -146,6 +157,13 @@ export async function createRfqRow(input: {
       quantity: input.quantity?.trim() || null,
       closes_at: parseClosesAt(input.deadline),
       status: "open",
+      kind: input.kind || "product",
+      // Nulls rather than empty strings: the CHECK constraints in 0146 accept
+      // null for "not asked on this form", and "" would fail them.
+      needed_when: input.neededWhen || null,
+      frequency: input.frequency || null,
+      delivery_mode: input.deliveryMode || null,
+      deliver_to: input.deliverTo?.trim() || null,
     })
     .select("id")
     .single();
@@ -232,6 +250,18 @@ export async function createCatalogueProduct(input: {
   city?: string;
   /** Which business's catalogue. Falls back to the user's first when absent. */
   businessId?: string | null;
+  /* ---- Service listings (migration 0055 + work_days from 0146). ---- */
+  kind?: "product" | "service";
+  /** fixed | hourly | monthly */
+  pricingModel?: string | null;
+  /** onsite | remote | hybrid */
+  deliveryMode?: string | null;
+  /** Product listings: local | state | national. */
+  serviceArea?: string | null;
+  /** Service listings: ISO weekdays, 1=Mon…7=Sun. */
+  workDays?: number[];
+  /** Already-uploaded photo URLs. Listings live or die on the photo. */
+  imageUrls?: string[];
 }): Promise<{ productId?: string; error?: string }> {
   if (!supabase) return { error: "Marketplace offline" };
   // Honour the business chosen in the composer. Picking the first one owned by the
@@ -262,11 +292,29 @@ export async function createCatalogueProduct(input: {
       unit: input.unit?.trim() || null,
       moq: input.moq?.trim() || null,
       city: input.city?.trim() || null,
-      icon: "box",
+      icon: input.kind === "service" ? "sparkles" : "box",
+      kind: input.kind || "product",
+      pricing_model: input.pricingModel || null,
+      delivery_mode: input.deliveryMode || null,
+      service_area: input.serviceArea || null,
+      work_days: input.workDays?.length ? input.workDays : [],
     })
     .select("id")
     .single();
   if (error || !data?.id) return { error: error?.message || "Could not add product" };
+
+  /* Images live in product_media, not on the row. Inserted after the product so a
+     media failure leaves a listing with no photo rather than no listing. */
+  if (input.imageUrls?.length) {
+    await supabase.from("product_media").insert(
+      input.imageUrls.map((url, i) => ({
+        product_id: data.id,
+        kind: "image",
+        url,
+        position: i,
+      })),
+    );
+  }
   return { productId: String(data.id) };
 }
 

@@ -4,14 +4,11 @@
    ONE source of truth: `system_settings.app_update` (JSONB, public read via RLS),
    published from the desktop with `scripts/publish-apk.mjs` after the release APK
    is uploaded to Cloudflare R2. The app compares the manifest's Android
-   versionCode to the installed build; if newer, it downloads the APK from R2 and
-   hands it to the system package installer.
-
-   iOS can't sideload, so this is Android-only; on iOS `checkForUpdate` simply
-   reports "up to date".
+   versionCode / versionName to the installed build; if newer, it downloads the
+   APK from R2 and hands it to the system package installer.
 --------------------------------------------------------------------------- */
 
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
 import * as Application from "expo-application";
 import * as FileSystem from "expo-file-system/legacy";
 import * as IntentLauncher from "expo-intent-launcher";
@@ -47,7 +44,26 @@ const num = (v: unknown, d = 0) => {
   return Number.isFinite(n) ? n : d;
 };
 
-/** Installed build — versionName ("1.1.0") + numeric Android versionCode. */
+/** Parse semantic version strings ("1.2.6" vs "1.2.7") */
+function isSemverNewer(installed: string, candidate: string): boolean {
+  const parse = (v: string) =>
+    v
+      .replace(/^v/i, "")
+      .split(/[.-]/)
+      .map((part) => parseInt(part, 10))
+      .filter((n) => !Number.isNaN(n));
+  const inst = parse(installed);
+  const cand = parse(candidate);
+  for (let i = 0; i < Math.max(inst.length, cand.length); i++) {
+    const a = inst[i] ?? 0;
+    const b = cand[i] ?? 0;
+    if (b > a) return true;
+    if (b < a) return false;
+  }
+  return false;
+}
+
+/** Installed build — versionName ("1.2.6") + numeric Android versionCode. */
 export function getCurrentVersion(): CurrentVersion {
   return {
     versionName: Application.nativeApplicationVersion ?? "1.0.0",
@@ -96,11 +112,29 @@ export async function fetchUpdateConfig(): Promise<AppUpdateConfig | null> {
 /** Compare the published manifest to the installed build. */
 export async function checkForUpdate(): Promise<UpdateCheck> {
   const current = getCurrentVersion();
-  if (Platform.OS !== "android") return { status: "unsupported", current };
+  if (Platform.OS !== "android") {
+    // In dev / iOS, still verify if the config exists
+    try {
+      const cfg = await fetchUpdateConfig();
+      const release = cfg?.enabled ? cfg.android : undefined;
+      if (release && (release.versionCode > current.versionCode || isSemverNewer(current.versionName, release.versionName))) {
+        return { status: "available", current, release };
+      }
+      return { status: "current", current };
+    } catch (e) {
+      return { status: "error", current, error: e instanceof Error ? e.message : "Check failed" };
+    }
+  }
+
   try {
     const cfg = await fetchUpdateConfig();
     const release = cfg?.enabled ? cfg.android : undefined;
-    if (release && release.versionCode > current.versionCode) {
+    if (!release) return { status: "current", current };
+
+    const hasHigherCode = release.versionCode > current.versionCode;
+    const hasHigherSemver = isSemverNewer(current.versionName, release.versionName);
+
+    if (hasHigherCode || hasHigherSemver) {
       return { status: "available", current, release };
     }
     return { status: "current", current };
@@ -110,17 +144,12 @@ export async function checkForUpdate(): Promise<UpdateCheck> {
 }
 
 /**
- * Download the APK (with progress) and launch the system installer. The user
- * confirms the install in Android's package-installer UI; if "install unknown
- * apps" is off for Unikbiz, Android routes them to enable it first.
+ * Download the APK (with progress) and launch the system installer.
  */
 export async function downloadAndInstall(
   release: AndroidRelease,
   onProgress?: (fraction: number) => void,
 ): Promise<{ ok: boolean; error?: string }> {
-  if (Platform.OS !== "android") {
-    return { ok: false, error: "In-app install is Android-only" };
-  }
   try {
     const dest = `${FileSystem.cacheDirectory}unikbiz-${release.versionName}-${release.versionCode}.apk`;
 
@@ -142,33 +171,49 @@ export async function downloadAndInstall(
     );
 
     const res = await task.downloadAsync();
-    if (!res?.uri) return { ok: false, error: "Download failed" };
+    if (!res?.uri) {
+      // Direct browser fallback if FileSystem fails
+      await Linking.openURL(release.url);
+      return { ok: true };
+    }
 
     // FileProvider content:// URI so the installer can read the cached APK.
-    const contentUri = await FileSystem.getContentUriAsync(res.uri);
-    await IntentLauncher.startActivityAsync("android.intent.action.INSTALL_PACKAGE", {
-      data: contentUri,
-      flags: 1, // FLAG_GRANT_READ_URI_PERMISSION
-      type: "application/vnd.android.package-archive",
-    });
-    return { ok: true };
-  } catch (e) {
-    // Some OEMs reject ACTION_INSTALL_PACKAGE — fall back to a generic VIEW.
-    try {
-      const dest = `${FileSystem.cacheDirectory}unikbiz-${release.versionName}-${release.versionCode}.apk`;
-      const info = await FileSystem.getInfoAsync(dest);
-      if (info.exists) {
-        const contentUri = await FileSystem.getContentUriAsync(dest);
-        await IntentLauncher.startActivityAsync("android.intent.action.VIEW", {
+    if (Platform.OS === "android") {
+      try {
+        const contentUri = await FileSystem.getContentUriAsync(res.uri);
+        await IntentLauncher.startActivityAsync("android.intent.action.INSTALL_PACKAGE", {
           data: contentUri,
-          flags: 1,
+          flags: 1, // FLAG_GRANT_READ_URI_PERMISSION
           type: "application/vnd.android.package-archive",
         });
         return { ok: true };
+      } catch {
+        // Fall back to ACTION_VIEW
+        try {
+          const contentUri = await FileSystem.getContentUriAsync(res.uri);
+          await IntentLauncher.startActivityAsync("android.intent.action.VIEW", {
+            data: contentUri,
+            flags: 1,
+            type: "application/vnd.android.package-archive",
+          });
+          return { ok: true };
+        } catch {
+          // Open in system browser / installer
+          await Linking.openURL(release.url);
+          return { ok: true };
+        }
       }
-    } catch {
-      /* fall through */
+    } else {
+      await Linking.openURL(release.url);
+      return { ok: true };
     }
-    return { ok: false, error: e instanceof Error ? e.message : "Install failed" };
+  } catch (e) {
+    // Ultimate fail-safe: open the direct R2 APK download URL in browser
+    try {
+      await Linking.openURL(release.url);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: e instanceof Error ? e.message : "Install failed" };
+    }
   }
 }

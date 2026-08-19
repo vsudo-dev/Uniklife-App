@@ -91,7 +91,7 @@ export default function Signup() {
   /** Offer Google unless an admin has switched the provider off. */
   const [googleOn, setGoogleOn] = useState(true);
   const insets = useSafeAreaInsets();
-  const { patchMe } = useSession();
+  const { patchMe, refreshMe } = useSession();
 
   // An invite deep link lands on /i/<code>, which parks the code before sending
   // the visitor here; arriving with ?ref= directly (or ?invite=) is also honoured.
@@ -181,6 +181,10 @@ export default function Signup() {
       let uid = userId;
       if (!uid && supabase) uid = (await supabase.auth.getUser()).data.user?.id ?? null;
       if (uid) await persistOnboarding(uid, { name: name.trim(), handle: slugifyHandle(handle), phone: phone.trim() }, draft);
+      // Pull the freshly-written profile back into the app-wide `me` so the city
+      // just entered here reaches the communities Official slot without waiting
+      // for a relaunch. (loadMe now selects city.)
+      if (uid) await refreshMe();
       // Retry in case the claim right after OTP verification lost the network;
       // already_attributed makes a second successful call a no-op.
       if (uid) await claimReferral();

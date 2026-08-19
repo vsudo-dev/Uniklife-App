@@ -566,6 +566,7 @@ export function LoginCard() {
                     checked={remember}
                     onChange={() => setRemember((v) => !v)}
                     className="ub-login-check"
+                    aria-label="Remember email"
                   />
                   Remember email
                 </label>
@@ -895,4 +896,3 @@ function ChannelBtn({
     </button>
   );
 }
-

@@ -847,7 +847,7 @@ export function MarketplaceScreen() {
               <div
                 role="group"
                 aria-label={tab === "rfqs" ? "Requirement layout" : "Product layout"}
-                className="inline-flex h-8 items-center rounded-full border border-line bg-bg p-0.5"
+                className="inline-flex h-10 items-center rounded-full border border-line bg-bg p-0.5"
               >
                 {(
                   [
@@ -866,7 +866,7 @@ export function MarketplaceScreen() {
                       aria-pressed={on}
                       onClick={() => (tab === "rfqs" ? setRfqView(v.id) : setProductView(v.id))}
                       className={cn(
-                        "flex size-7 items-center justify-center rounded-full transition",
+                        "flex size-9 items-center justify-center rounded-full transition",
                         on ? "bg-card text-ink shadow-soft" : "text-ink-3 hover:text-ink",
                       )}
                     >

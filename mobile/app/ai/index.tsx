@@ -7,7 +7,6 @@ import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -33,6 +32,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import { Stack, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import Sparkles from "reicon-react-native/icons/Sparkles";
 import {
   GlassHeader,
@@ -110,6 +110,7 @@ export default function UnikAiScreen() {
   const t = useT();
   const s = useStyles();
   const insets = useSafeAreaInsets();
+  const kb = useKeyboardInset();
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
   const accentOf = useAccentMap();
@@ -330,11 +331,10 @@ export default function UnikAiScreen() {
     <View style={s.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={0}
-      >
+      {/* Plain View: the composer below is already lifted by useKeyboardInset().
+          KeyboardAvoidingView was inert on Android anyway, and stacking both
+          corrections would double the lift on iOS. */}
+      <View style={{ flex: 1 }}>
         {!started ? (
           <Animated.ScrollView
             contentInsetAdjustmentBehavior="never"
@@ -658,7 +658,7 @@ export default function UnikAiScreen() {
             <View
               style={[
                 s.composer,
-                { paddingBottom: Math.max(insets.bottom, 10) },
+                { marginBottom: kb, paddingBottom: kb > 0 ? 10 : Math.max(insets.bottom, 10) },
               ]}
             >
               <View style={s.composerInner}>
@@ -703,7 +703,7 @@ export default function UnikAiScreen() {
             </View>
           </>
         )}
-      </KeyboardAvoidingView>
+      </View>
 
       <GlassHeader
         title={t("Unik AI")}
@@ -713,8 +713,6 @@ export default function UnikAiScreen() {
             : "Business copilot"
         }
         back
-        icon={Sparkles}
-        tint="violet"
         scrollY={scrollY}
         actions={
           <>

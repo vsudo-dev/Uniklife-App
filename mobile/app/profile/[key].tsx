@@ -31,7 +31,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { backOr } from "@/lib/navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import User from "reicon-react-native/icons/User";
 import { Avatar } from "@/components/avatar";
 import { EdgeFadeRow } from "@/components/ui/edge-fade-row";
 import {
@@ -306,7 +305,7 @@ export default function PublicProfileScreen() {
           <ActivityIndicator color={colors.blue} size="large" />
           <Text style={s.loadingCopy}>Loading profile…</Text>
         </View>
-        <GlassHeader title="Profile" icon={User} tint="indigo" />
+        <GlassHeader title="Profile" />
       </View>
     );
   }
@@ -326,7 +325,7 @@ export default function PublicProfileScreen() {
             <Text style={s.primaryBtnText}>Go back</Text>
           </Touchable>
         </View>
-        <GlassHeader title="Profile" icon={User} tint="indigo" />
+        <GlassHeader title="Profile" />
       </View>
     );
   }
@@ -964,10 +963,8 @@ export default function PublicProfileScreen() {
       </Animated.ScrollView>
 
       <GlassHeader
-        title="Profile"
-        subtitle={`@${profile.handle}`}
-        icon={User}
-        tint="indigo"
+        title={profile.name}
+        subtitle={profile.handle ? `@${profile.handle}` : undefined}
         scrollY={scrollY}
         actions={
           <GlassHeaderAction

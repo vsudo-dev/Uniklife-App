@@ -19,6 +19,7 @@ import {
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
+import { ScreenEmpty } from "@/components/ui/layout";
 import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
@@ -564,9 +565,6 @@ export default function MarketplaceScreen() {
 
       <GlassHeader
         title="Marketplace"
-        subtitle={SUBTITLE[tab]}
-        icon={Shop}
-        tint="amber"
         scrollY={scrollY}
         actions={
           /* Nothing to add when the only thing this button could open is
@@ -1031,34 +1029,17 @@ function RfqCard({
 }
 
 function Empty({
-  icon,
   title,
   copy,
   action,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon?: keyof typeof Ionicons.glyphMap;
   title: string;
   copy: string;
   action?: { label: string; onPress: () => void };
 }) {
-  const { colors } = useTheme();
-  const s = useStyles();
   return (
-    <View style={s.empty}>
-      <View style={s.emptyIcon}>
-        <Ionicons name={icon} size={28} color={colors.market} />
-      </View>
-      <Text style={s.emptyTitle}>{title}</Text>
-      <Text style={s.emptyCopy}>{copy}</Text>
-      {action ? (
-        <Touchable
-          onPress={action.onPress}
-          style={[s.emptyCta, { backgroundColor: colors.market }]}
-        >
-          <Text style={s.ctaPrimaryText}>{action.label}</Text>
-        </Touchable>
-      ) : null}
-    </View>
+    <ScreenEmpty title={title} body={copy} cta={action?.label} onCta={action?.onPress} />
   );
 }
 

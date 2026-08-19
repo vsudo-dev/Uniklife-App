@@ -778,6 +778,13 @@ function ServiceEditor({
                         <option key={k} value={k}>{VENDOR_LABELS[k]}</option>
                       ))}
                     </optgroup>
+                    <optgroup label="Generation providers">
+                      {/* Job-queue providers: submit a task, poll for the file.
+                          Listed here so more kie.ai models can be added as rows
+                          without a migration — paste the model id from its
+                          market page and Test connection will verify it. */}
+                      <option value="kie">{VENDOR_LABELS.kie}</option>
+                    </optgroup>
                     <optgroup label="3rd party / custom">
                       <option value="custom">Custom OpenAI-compatible</option>
                       <option value="azure_openai">Azure OpenAI</option>
@@ -790,7 +797,7 @@ function ServiceEditor({
                     value={doc.kind}
                     onChange={(e) => patch({ kind: e.target.value as AiServiceKind })}
                   >
-                    {(["chat", "completion", "embedding", "image", "audio", "other"] as AiServiceKind[]).map((k) => (
+                    {(["chat", "completion", "embedding", "image", "audio", "video", "other"] as AiServiceKind[]).map((k) => (
                       <option key={k} value={k}>{k}</option>
                     ))}
                   </select>

@@ -124,6 +124,7 @@ export const SLUG_PERMISSION: Record<string, string> = {
   analytics: "analytics.view",
   ai: "ai.view",
   communications: "notifications.view",
+  "email-templates": "communications.read",
   finance: "finance.view_revenue",
   referrals: "finance.view_revenue",
   notifications: "notifications.view",

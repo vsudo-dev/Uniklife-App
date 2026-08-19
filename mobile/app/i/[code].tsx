@@ -155,7 +155,7 @@ export default function InviteCodeScreen() {
         )}
       </View>
 
-      <GlassHeader title="You're invited" subtitle={resolved || undefined} icon={Gift} tint="blue" />
+      <GlassHeader title="You're invited" subtitle={resolved || undefined} />
     </View>
   );
 }

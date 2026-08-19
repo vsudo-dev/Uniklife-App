@@ -143,7 +143,7 @@ export function PhotoSlot({
           className={cn(
             "absolute z-10 flex items-center justify-center gap-1.5 bg-black/55 text-white backdrop-blur-sm transition hover:bg-black/70 disabled:opacity-60",
             isCover
-              ? "right-3 bottom-3 rounded-xl px-2.5 py-1.5 text-[11px] font-bold"
+              ? "right-3 bottom-3 min-h-8 rounded-xl px-2.5 py-1.5 text-[11px] font-bold"
               : "right-0 bottom-0 size-8 rounded-full ring-2 ring-card",
             className,
           )}

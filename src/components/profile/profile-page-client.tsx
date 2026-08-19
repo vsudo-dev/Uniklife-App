@@ -355,7 +355,7 @@ function PublicProfileView({
       <div ref={heroRef} className="card overflow-hidden">
         <div
           className={cn(
-            "relative h-28 bg-gradient-to-br from-brand/30 via-ai/20 to-events/25 sm:h-36",
+            "relative h-28 bg-gradient-to-br from-brand/18 via-card-2 to-ai/8 sm:h-36",
           )}
         >
           {profile.coverUrl ? (
@@ -520,7 +520,7 @@ function PublicProfileView({
 
       {/* ── Profile summary ──────────────────────────────────────────────── */}
       {summaryLines.length > 0 && (
-        <section className="card border-ai/15 bg-gradient-to-br from-ai/[0.07] via-card to-brand/[0.04] p-4">
+        <section className="card bg-gradient-to-br from-ai/[0.045] via-card to-brand/[0.025] p-4">
           <div className="flex items-center gap-2">
             <span className="flex size-8 items-center justify-center rounded-xl bg-ai/12 text-ai">
               <Sparkles className="size-3.5" />

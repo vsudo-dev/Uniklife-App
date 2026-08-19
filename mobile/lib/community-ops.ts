@@ -362,3 +362,53 @@ export async function deleteDiscussionReply(id: string): Promise<{ error: string
   if (!count) return { error: "You can only delete your own replies" };
   return { error: null };
 }
+
+/** Cheap reason-to-return for the Clubs hub — one count + one next event. */
+export type ClubPulse = {
+  openQuestions: number;
+  nextEvent: {
+    id: string;
+    slug?: string;
+    title: string;
+    communityId: string;
+    startsAt?: string;
+    city?: string;
+  } | null;
+};
+
+export async function fetchClubPulse(communityIds: string[]): Promise<ClubPulse> {
+  const empty: ClubPulse = { openQuestions: 0, nextEvent: null };
+  if (!supabase || communityIds.length === 0) return empty;
+  const ids = communityIds.slice(0, 40);
+  const now = new Date().toISOString();
+  const [questions, events] = await Promise.all([
+    supabase
+      .from("discussions")
+      .select("id", { count: "exact", head: true })
+      .in("community_id", ids)
+      .not("solved", "eq", true),
+    supabase
+      .from("events")
+      .select("id, slug, title, community_id, starts_at, city")
+      .in("community_id", ids)
+      .is("deleted_at", null)
+      .neq("admin_status", "rejected")
+      .gte("starts_at", now)
+      .order("starts_at", { ascending: true })
+      .limit(1),
+  ]);
+  const row = (events.data?.[0] ?? null) as Record<string, unknown> | null;
+  return {
+    openQuestions: questions.count ?? 0,
+    nextEvent: row
+      ? {
+          id: s(row.id),
+          slug: s(row.slug) || undefined,
+          title: s(row.title),
+          communityId: s(row.community_id),
+          startsAt: s(row.starts_at) || undefined,
+          city: s(row.city) || undefined,
+        }
+      : null,
+  };
+}

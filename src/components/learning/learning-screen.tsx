@@ -32,10 +32,14 @@ import {
   fetchWishlistCourseIds,
   toggleCourseWishlist,
   toStoreCourse,
+  planMeetsCourse,
+  coursePlanLabel,
+  type CoursePlan,
   type LmsCertificate,
   type LmsCourse,
   type MyLearningScore,
 } from "@/lib/lms";
+import { useEntitlements } from "@/lib/entitlements";
 import {
   LMS_STATS_EVENT,
   learningPointsBreakdown,
@@ -62,6 +66,10 @@ type HubTab = "home" | "catalog" | "mine" | "wishlist" | "certificates" | "board
  */
 export function LearningScreen() {
   const authUser = useStore((s) => s.authUser);
+  /** Cumulative plan gate for course cards — see planMeetsCourse. */
+  const { plan } = useEntitlements();
+  const courseLocked = (minPlan?: CoursePlan) =>
+    !!minPlan && !planMeetsCourse(plan, minPlan);
   const enrolledMap = useStore((s) => s.enrolled);
   const [courses, setCourses] = useState<CourseShell[]>([]);
   const [enrolledIds, setEnrolledIds] = useState<string[]>([]);
@@ -487,15 +495,23 @@ export function LearningScreen() {
                           <Play className="size-4 fill-learn text-learn" />
                           {enrolledSet.has(featured.id) ? "Continue course" : "Start learning"}
                         </Link>
-                        {!enrolledSet.has(featured.id) && (
-                          <button
-                            type="button"
-                            className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 text-[13px] font-bold text-white backdrop-blur-md transition hover:bg-white/15"
-                            onClick={() => void enroll(featured.id)}
-                          >
-                            Enroll free access
-                          </button>
-                        )}
+                        {!enrolledSet.has(featured.id) &&
+                          (courseLocked(featured.minPlan) ? (
+                            <Link
+                              href="/pricing"
+                              className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 text-[13px] font-bold text-white backdrop-blur-md transition hover:bg-white/15"
+                            >
+                              Upgrade to {coursePlanLabel(featured.minPlan)}
+                            </Link>
+                          ) : (
+                            <button
+                              type="button"
+                              className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 text-[13px] font-bold text-white backdrop-blur-md transition hover:bg-white/15"
+                              onClick={() => void enroll(featured.id)}
+                            >
+                              Enroll free access
+                            </button>
+                          ))}
                       </div>
                     </div>
                     <div className="hidden sm:flex sm:items-end sm:justify-end">
@@ -541,6 +557,7 @@ export function LearningScreen() {
                   courses={popular.length ? popular : filtered}
                   enrolledIds={enrolledSet}
                   onEnroll={(id) => void enroll(id)}
+                  courseLocked={courseLocked}
                   wishlistIds={wishlistSet}
                   onToggleWishlist={(id) => void onToggleWishlist(id)}
                 />
@@ -563,6 +580,7 @@ export function LearningScreen() {
                 courses={filtered}
                 enrolledIds={enrolledSet}
                 onEnroll={(id) => void enroll(id)}
+                  courseLocked={courseLocked}
                 wishlistIds={wishlistSet}
                 onToggleWishlist={(id) => void onToggleWishlist(id)}
               />
@@ -600,6 +618,7 @@ export function LearningScreen() {
                   courses={mine}
                   enrolledIds={enrolledSet}
                   onEnroll={(id) => void enroll(id)}
+                  courseLocked={courseLocked}
                   continueMode
                   progressMap={progressMap}
                   userId={authUser?.id}
@@ -635,6 +654,7 @@ export function LearningScreen() {
                   courses={wishlistCourses}
                   enrolledIds={enrolledSet}
                   onEnroll={(id) => void enroll(id)}
+                  courseLocked={courseLocked}
                   progressMap={progressMap}
                   userId={authUser?.id}
                   wishlistIds={wishlistSet}
@@ -914,6 +934,7 @@ function CourseGrid({
   userId,
   wishlistIds,
   onToggleWishlist,
+  courseLocked,
 }: {
   courses: CourseShell[];
   enrolledIds: Set<string>;
@@ -923,6 +944,8 @@ function CourseGrid({
   userId?: string | null;
   wishlistIds?: Set<string>;
   onToggleWishlist?: (id: string) => void;
+  /** From the parent's entitlements — true when the viewer's plan is too low. */
+  courseLocked: (minPlan?: CoursePlan) => boolean;
 }) {
   if (courses.length === 0) {
     return (
@@ -1044,15 +1067,20 @@ function CourseGrid({
                   <Play className="size-3.5" />{" "}
                   {enrolled || continueMode ? (pct >= 100 ? "Review" : "Continue") : "View course"}
                 </Link>
-                {!enrolled && (
-                  <button
-                    type="button"
-                    className={btn("outline", "sm")}
-                    onClick={() => onEnroll(c.id)}
-                  >
-                    Enroll
-                  </button>
-                )}
+                {!enrolled &&
+                  (courseLocked(c.minPlan) ? (
+                    <Link href="/pricing" className={btn("outline", "sm")}>
+                      Upgrade to {coursePlanLabel(c.minPlan)}
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      className={btn("outline", "sm")}
+                      onClick={() => onEnroll(c.id)}
+                    >
+                      Enroll
+                    </button>
+                  ))}
               </div>
             </div>
           </article>

@@ -2,9 +2,13 @@
  * X-style collapsing home header.
  *
  * Row 1 — account menu · centered wordmark · notifications.
- * Row 2 — feed tabs with the shared sliding underline.
+ * Row 2 — the Explore / feed capsule.
  * The whole header slides away on scroll-down and returns on scroll-up, over
  * the shared GlassSurface — content stays visible, blurred, behind the safe area.
+ *
+ * Row 2 used to be four underlined tabs for the feed's ranking modes. Home has
+ * two panes now — browse and read — so the row is a two-segment capsule and the
+ * ranking modes moved into a picker behind it. See components/home-segment.
  */
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -22,43 +26,58 @@ import {
   type SharedValue,
 } from "react-native-reanimated";
 import { GlassSurface } from "@/components/glass-surface";
-import { GlassTabs, GLASS_TABS_HEIGHT, type GlassTab } from "@/components/glass-tabs";
+import { useExploreHasSearch } from "@/components/explore-panel";
 import { HomeMenuSheet } from "@/components/home-menu-sheet";
+import {
+  HomeSegment,
+  HOME_SEGMENT_HEIGHT,
+  type HomePane,
+} from "@/components/home-segment";
 import { Touchable } from "@/components/ui/press";
 import { onColor } from "@/lib/color";
 import { useNotifications } from "@/providers/notifications-provider";
 import { useTheme } from "@/providers/theme-provider";
+import type { ReiconProps } from "@/components/ui/tint-icon";
 
 export const X_BAR_ROW1 = 52;
 
 export function xTopBarHeight(topInset: number) {
-  return Math.max(topInset, 0) + X_BAR_ROW1 + GLASS_TABS_HEIGHT;
+  return Math.max(topInset, 0) + X_BAR_ROW1 + HOME_SEGMENT_HEIGHT;
 }
 
-export function XTopBar<Id extends string>({
+export function XTopBar({
   meName,
   meHandle,
   meAvatarUrl,
-  tabs,
-  active,
-  onChange,
+  pane,
+  onPane,
+  feedLabel,
+  feedIcon,
+  onOpenFilters,
   hidden,
   scrollY,
+  paneProgress,
 }: {
   meName: string;
   /** Shown under the name in the account menu. */
   meHandle?: string;
   meAvatarUrl?: string;
-  tabs: readonly GlassTab<Id>[];
-  active: Id;
-  onChange: (id: Id) => void;
+  pane: HomePane;
+  onPane: (pane: HomePane) => void;
+  /** Label + glyph of the active feed mode, shown on the capsule's right half. */
+  feedLabel: string;
+  feedIcon: React.ComponentType<ReiconProps>;
+  onOpenFilters: () => void;
   /** 1 → header slides off-screen (scroll down), 0 → visible. */
   hidden: SharedValue<number>;
   scrollY?: SharedValue<number>;
+  /** Explore→feed pager progress (0–1), drives the capsule thumb with the finger. */
+  paneProgress?: SharedValue<number>;
 }) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const { openSearch } = useSearchOverlay();
+  const exploreHasSearch = useExploreHasSearch();
   const tier = useMyTier();
   const topPad = Math.max(insets.top, 0);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -68,7 +87,7 @@ export function XTopBar<Id extends string>({
     transform: [
       {
         // Slide fully away, safe-area included — X leaves no chrome behind.
-        translateY: withTiming(hidden.value ? -(topPad + X_BAR_ROW1 + GLASS_TABS_HEIGHT) : 0, {
+        translateY: withTiming(hidden.value ? -(topPad + X_BAR_ROW1 + HOME_SEGMENT_HEIGHT) : 0, {
           duration: 220,
         }),
       },
@@ -113,23 +132,34 @@ export function XTopBar<Id extends string>({
           ) : null}
         </View>
 
-        {/* Search + notifications. Search was reachable only by going to Explore,
-            so from the screen people spend most of their time on there was no way
-            to look anything up — the reach gap that made mobile search feel worse
-            than web despite searching more tables. It opens the overlay in place
+        {/* Search + notifications. Search used to be reachable only by going to
+            the Explore tab, so from the screen people spend most of their time on
+            there was no way to look anything up. It opens the overlay in place
             rather than navigating, so a lookup does not cost you your feed
-            position. */}
+            position — which is also why it stays here now that Explore, and its
+            own search field, is a pane of this same screen. */}
         <View style={styles.actions}>
-          <Touchable
-            onPress={() => openSearch()}
-            haptics="selection"
-            hitSlop={10}
-            scaleTo={0.88}
-            style={styles.iconBtn}
-            accessibilityLabel="Search"
-          >
-            <Ionicons name="search" size={22} color={colors.text} />
-          </Touchable>
+          {/* Hidden on Explore, which has its own search field a few pixels
+              below this one. Two search entry points stacked in one screenful,
+              opening two different result surfaces, is a choice nobody wants to
+              make — so the pane that owns a search field owns the search.
+
+              "Owns" is the load-bearing word: Explore's field is behind a remote
+              toggle, and when that is off it draws none. Deferring to a field
+              that isn't there would let one admin flag strip Explore — the pane
+              Home opens on — of every way to search. */}
+          {pane === "feed" || !exploreHasSearch ? (
+            <Touchable
+              onPress={() => openSearch()}
+              haptics="selection"
+              hitSlop={10}
+              scaleTo={0.88}
+              style={styles.iconBtn}
+              accessibilityLabel="Search"
+            >
+              <Ionicons name="search" size={22} color={colors.text} />
+            </Touchable>
+          ) : null}
           <Touchable
             onPress={() => router.push("/notifications" as never)}
             haptics="selection"
@@ -154,7 +184,14 @@ export function XTopBar<Id extends string>({
         </View>
       </View>
 
-      <GlassTabs tabs={tabs} active={active} onChange={onChange} />
+      <HomeSegment
+        pane={pane}
+        onPane={onPane}
+        feedLabel={feedLabel}
+        feedIcon={feedIcon}
+        onOpenFilters={onOpenFilters}
+        progress={paneProgress}
+      />
 
       <HomeMenuSheet
         visible={menuOpen}

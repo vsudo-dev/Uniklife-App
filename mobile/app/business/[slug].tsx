@@ -265,7 +265,7 @@ export default function BusinessProfileScreen() {
         <View style={[s.center, { flex: 1, paddingTop: H }]}>
           <ActivityIndicator color={colors.blue} size="large" />
         </View>
-        <GlassHeader title="Business" back icon={Buildings} tint="blue" />
+        <GlassHeader title="Business" back />
       </View>
     );
   }
@@ -279,7 +279,7 @@ export default function BusinessProfileScreen() {
             <Text style={s.btnPrimaryText}>Back to directory</Text>
           </Touchable>
         </View>
-        <GlassHeader title="Business" back icon={Buildings} tint="blue" />
+        <GlassHeader title="Business" back />
       </View>
     );
   }
@@ -553,11 +553,8 @@ export default function BusinessProfileScreen() {
       </Animated.ScrollView>
 
       <GlassHeader
-        title="Business"
-        subtitle={business.name}
+        title={business.name}
         back
-        icon={Buildings}
-        tint="blue"
         scrollY={scrollY}
         tabs={headerTabs}
         activeTab={tab}

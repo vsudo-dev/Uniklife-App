@@ -238,11 +238,8 @@ export default function BusinessesManage() {
       </Animated.ScrollView>
 
       <GlassHeader
-        title="Business Profiles"
-        subtitle="Switch, publish and manage"
+        title="Businesses"
         back
-        icon={Buildings}
-        tint="blue"
         scrollY={scrollY}
         actions={
           <GlassHeaderAction

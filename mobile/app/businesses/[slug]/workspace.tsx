@@ -43,6 +43,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useBackIntercept, useGoBack } from "@/providers/back-provider";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import Grid from "reicon-react-native/icons/Grid";
 import { Avatar } from "@/components/avatar";
 import { BusinessSwitcher } from "@/components/business-switcher";
@@ -101,6 +102,7 @@ export default function BusinessWorkspace() {
   const { colors } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
+  const kb = useKeyboardInset();
   const { slug, tab: tabParam } = useLocalSearchParams<{ slug: string; tab?: string }>();
   const { session } = useSession();
   const goBack = useGoBack();
@@ -239,7 +241,7 @@ export default function BusinessWorkspace() {
           <ActivityIndicator color={colors.blue} size="large" />
           <Text style={s.loadingCopy}>Opening workspace…</Text>
         </View>
-        <GlassHeader title="Workspace" icon={Grid} tint="indigo" />
+        <GlassHeader title="Workspace" />
       </View>
     );
   }
@@ -258,7 +260,7 @@ export default function BusinessWorkspace() {
             <Text style={s.primaryBtnText}>All businesses</Text>
           </Touchable>
         </View>
-        <GlassHeader title="Workspace" icon={Grid} tint="indigo" />
+        <GlassHeader title="Workspace" />
       </View>
     );
   }
@@ -351,8 +353,6 @@ export default function BusinessWorkspace() {
           if (!popTab()) goBack();
         }}
         subtitle={`${TAB_TITLE[tab]} · ${business.name}${business.city ? ` · ${business.city}` : ""}`}
-        icon={Grid}
-        tint="indigo"
         scrollY={scrollY}
         actions={
           <>
@@ -383,7 +383,7 @@ export default function BusinessWorkspace() {
         style={[
           s.dock,
           {
-            paddingBottom: Math.max(insets.bottom, 8),
+            marginBottom: kb, paddingBottom: kb > 0 ? 8 : Math.max(insets.bottom, 8),
             borderTopColor: colors.border,
           },
         ]}
@@ -421,7 +421,7 @@ export default function BusinessWorkspace() {
       {/* More sheet */}
       <Modal visible={moreOpen} animationType="slide" transparent statusBarTranslucent onRequestClose={() => setMoreOpen(false)}>
         <Pressable style={s.scrim} onPress={() => setMoreOpen(false)} />
-        <View style={[s.moreSheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        <View style={[s.moreSheet, { marginBottom: kb, paddingBottom: kb > 0 ? 16 : Math.max(insets.bottom, 16) }]}>
           <View style={s.handle} />
           <Text style={s.moreTitle}>Workspace</Text>
           <View style={{ paddingHorizontal: 14, marginBottom: 12 }}>

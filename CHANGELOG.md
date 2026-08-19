@@ -7,6 +7,1151 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-08-18 — Explore stops shouting and starts lining up
+
+### Changed
+- **Post a Requirement becomes four forms behind two questions (mobile).** The screen was a single buyer form — what do you need, quantity, budget, category — which only a person buying a physical thing in a measurable amount could fill in. A salon owner does not buy by the metre, a caterer has never seen "GSM" or "MOQ", and neither had any way to *advertise* here at all: the screen assumed every member was a buyer of goods, when more than half of the members it is built for are service businesses. It now asks two questions and shows only what the answer needs — I need/I offer, then Product/Service, giving Form 1 (what/qty/when/deliver-to), Form 2 (what/how often/when/**where**), Form 3 (what/price/MOQ/area + photo) and Form 4 (what/price/where/**days** + photo).
+
+  - **"Where?" is the field whose absence broke the service case.** A CA works online; an electrician has to come to the shop. It reuses `products.delivery_mode` from migration 0055 (`onsite|remote|hybrid`) rather than inventing a second vocabulary, so a requirement and a listing can be matched on one set of words.
+  - **The routing premise in the brief did not hold, and the fix is in the app rather than in signup.** It assumed business type was declared at signup; it is not. Signup captures a job *title* (Founder, Consultant, Freelancer), and `businesses.business_type` is free text written only by the admin console and the CSV importer, so it is empty for essentially every real member — "I offer" had nothing to read. The question is now asked the first time someone posts and remembered in `businesses.trade_kind`, keeping the promise that nothing is asked twice without a signup change or a backfill.
+  - **Categories follow the Product/Service answer instead of being replaced.** The brief said to swap the seven industrial categories for twelve local ones. Doing that literally would fix the salon owner by breaking the fabric wholesaler and the battery dealer, for whom "Textiles" and "Electronics" are the right words. Services get the twelve; products keep the seven, translated. "GSM" and "MOQ" are gone from every placeholder.
+  - **Telugu leads, English sits underneath.** Option chips are Telugu only, as the mockups show, with the English in each field hint so the form stays answerable by members who read English more comfortably.
+
+### Database
+- **`0146_requirement_posting.sql`** — `rfqs` gains `kind`, `needed_when`, `frequency`, `delivery_mode` and `deliver_to` (it had carried only title/category/city/budget/quantity since 0001, so nothing the service half of the screen asks had anywhere to land); `products` gains `work_days` (ISO weekdays — a weekday set is filterable, whereas opening hours are a chat topic); `businesses` gains `trade_kind`. Deliberately not reusing `business_type`: it already holds imported free text like "Manufacturer", and constraining it would reject existing rows. Two indexes for the queries the screen creates. **Pushed to the live database** and verified by selecting every new column directly — a query that would raise 42703 on any missing one — with a deliberate bad-column control run alongside to prove the check can actually fail. Additive only (`add column if not exists` / `create index if not exists`), so no existing row or query was touched.
+
+### Key files
+- [`supabase/migrations/0146_requirement_posting.sql`](supabase/migrations/0146_requirement_posting.sql) — new
+- [`mobile/lib/requirement-catalog.ts`](mobile/lib/requirement-catalog.ts) + [`src/lib/requirement-catalog.ts`](src/lib/requirement-catalog.ts) — the four forms vocabulary, mirrored the way `legal-content.ts` already is; values match the DB checks exactly
+- [`mobile/app/create/requirement.tsx`](mobile/app/create/requirement.tsx) — rebuilt around the two questions, including a real multi-select `DayToggles` for Form 4: it was first written as one single-select `ChipRow` per weekday, which renders seven separate chip containers and reads as seven controls instead of one
+- [`mobile/lib/rfq.ts`](mobile/lib/rfq.ts) — `createRfqRow` and `createCatalogueProduct` carry the new fields; listing photos now land in `product_media`
+
+### Changed
+- **A club now keeps its identity on screen, and its panes are a swipe apart.** The club screen put the cover, avatar, name and meta inside the page scroller, and hid the whole top bar on scroll-down. Two flicks in you were looking at an unlabelled list — no cover, no name, and no way to reach another pane without scrolling back to the top first. That is what made the screen read as bare: not a shortage of content, but the loss of the thing the content belongs to.
+
+  - **The identity is now a fixture.** It opens expanded — cover, avatar, name, the official/paid/owner chips, the member·location·access line, the blurb and the actions — and condenses on scroll into a compact bar carrying a small avatar and the name. The pane switch is pinned underneath the entire way, so you are never more than a glance from knowing which club you are in, or one tap from any of its five panes.
+  - **Built from transforms, not an animated height.** The hero and the switch ride one stack that translates up by exactly the distance which leaves the switch under the compact bar; the hero's last rows finish behind that bar rather than being unmounted. Animating a real height would re-layout on every frame and drag the pane's list with it. The height is *computed* from the same constants the layout uses (`clubHeaderHeight()`), not measured — measuring would mean laying out at the wrong offset once and visibly jumping.
+  - **Five panes, swipeable, on Home's gesture.** Overview · Chat · Ask · Events · People now sit in the same `PanePager` that Home uses between Explore and the feed, and the segment thumb tracks the drag 1:1 rather than snapping after the page has already changed. A second, different way to change panes would have been a second thing to learn.
+  - **Each pane owns its scroll position.** A single shared offset would have lied: scroll Chat down, swipe to Events — still at its top — and the header would stay collapsed over a list that had not moved. Every pane keeps its own offset and the header mirrors whichever pane is on screen, both writes in one worklet so the cover never trails the finger.
+  - **The club's own accent colours its chrome.** The segment thumb, the primary action and the coverless fallback all take `community.accent`, which was already on every community record. Clubs are places; the chrome saying which place you are in cost nothing to add.
+
+### Fixed
+- **The clubs hub joins the same palette and type scale.** The listing had the same two faults as the club pages, and one of its own. Its chrome — the welcome card, the primary action, the chat button — was painted in `colors.events`, the **events feature accent**, because the palette has feature colours for market, learn, ai and events but none for communities; clubs were wearing another product area's teal. Coverless club cards then tinted themselves with `community.accent`, so a grid of them came out a patchwork of hues belonging to no palette this app uses. Both now resolve to brand blue and `softBlue`, matching the club detail page, so the whole clubs area reads as one product area.
+
+  Type went the way Explore's did: **14 sizes down to 4** (9, 10, 10.5, 11.5, 12, 12.5, 13, 13.5, 14, 14.5, 15, 16, 18, 23 → a 10 stamp plus the blueprint's 14/16/18), and the 800/900 weights that carried 26 of the screen's 34 text styles dropped to 600/700 so headings lead again. Seven outer containers that were sitting at 14 or 16 now share `LIST.padH` (20), so the section headings, the district card, the tools panel and the club list finally share a left edge — the inner button paddings were left alone, since those are control geometry and not page margin.
+
+- **The club pages use the platform palette again.** The redesign above shipped with the club's own `community.accent` tinting the pane-switch thumb, the primary action, the Paid chip and the coverless cover. That was a deliberate choice and it was the wrong one: accents are seeded per club right around the hue circle, so the one control a member navigates by changed colour on every club they opened, and most of those hues belong to no palette this app uses — the screen read as odd next to the rest of the product. Chrome is the platform's; a club's identity is carried by its cover and avatar, which are genuinely its own. The switch and the primary action are brand blue (the same fill as Home's capsule), Official is `softBlue`/`blue` and Paid is `softGold`/`#B45309` — the exact values the old club hero already used — and a coverless club gets a soft blue wash instead of a random hue. Every colour in both new components now resolves from the theme.
+
+- **The primary action on a club no longer depends on a pane you cannot see.** Deep links carrying the web's tab ids (`feed`, `discussions`, `members`) now resolve to the app's Overview, Ask and People rather than silently falling back to Overview, so a shared club link lands where the sender was. The tab intent is routed through one `goToTab()` that moves the pager index, the mirrored scroll offset and the pane state together — setting the state alone landed `?tab=chat` on the chat pane while the header was still reading Overview's scroll position.
+
+### Added
+- **Web parity on the club pane switch.** Events and People now carry counts, as the web club page does — they are the two panes whose question is "is there anything in here", and a count answers it without a tap. The events count is reported up out of the events pane rather than refetched. The first pane is named **Overview**, matching the web instead of the app's internal "home".
+- **The Explore pane now obeys the design system the repo already had.** Explore was rebuilt against the UI blueprint tokens in [`mobile/lib/design.ts`](mobile/lib/design.ts) rather than its own numbers. The screen did not look busy because it held too much — it holds exactly what it held before — it looked busy because nothing agreed with anything else:
+
+  - **Twelve font sizes became three.** The panel was carrying 26, 15, 14, 13, 12, 11.5, 11, 10.5, 10, 9, 8.5 and 8px, with weight 800 or 900 on nearly every line. When everything is bold nothing leads, which is the exact failure the blueprint's two-weight rule was written to prevent. Type now comes from `TEXT`/`TYPE`, and hierarchy comes from size and colour as intended.
+  - **Five horizontal margins became one.** The hero sat at 16, the job cards and section headings at 14, rows at 14, the nudge at 14 — so no two things on the screen shared a left edge and the page read as a stack of unrelated cards. Everything now sits on `LIST.padH` (20) and lines up top to bottom. This is the single change that does most of the work.
+  - **Section rhythm became legible.** Every gap was 16–18px, so "next section" and "next row" looked identical. Now `GAP.label` (12) separates a heading from what it introduces and `GAP.section` (28) separates sections, which is what makes the pane scannable rather than merely spacious.
+  - **The shortcut chips went from four across to three, and lost their badges.** Four across left 74dp for a label, which is why the labels were 11px and "Marketplace" still truncated; three leaves room for real body type so every destination reads in full. All eight chips also carried a floating 8px stamp ("B2B SHOP", "NETWORKS", "MEETUPS"…) hanging off the icon's bottom edge — eight identical shouts, which is informationally the same as none, at a size below legibility. The illustration already carries the colour and the meaning.
+  - **One micro size for stamps, instead of four.** Badges are marks on an object, not text, so they legitimately sit outside the blueprint's three sizes — but the panel had 10, 9, 8.5 and 8px versions of the same idea. There is now a single `STAMP` size, used for the job-card tag and the rail's kind label and nothing else, documented in place with the reason it exists.
+  - **Stamps and action text take their colour from their own illustration.** The primary job card's CTA was hardcoded `#F97316` orange regardless of which job was primary, and the badge tints were hardcoded orange-for-primary / blue-for-compact. Both now read the accent out of `ILLUSTRATION_CONFIG`, so a card's tag, arrow and icon are the same colour by construction rather than by coincidence.
+  - **Only the primary job card is stamped now.** When all three cards carried a tag there was no primary, which defeated the point of having one large card and two small ones. The compact cards show their hint instead — text that was already written and previously only reachable by a screen reader.
+
+### Fixed
+- **The primary job card no longer promises the wrong action.** Its action row was the literal string `"Broadcast requirement"`, printed whichever job happened to be primary. With the requirements surface switched off in the kill-switch, "Find a supplier" became primary and still told the member it would broadcast a requirement. Each job now carries its own `action` label ("Browse the directory", "List a product", "Open the marketplace"), and it is localised like the rest of the card — the hardcoded string was also the one piece of copy on the screen that no translation could reach.
+- **The live rail's height constant matches the card again.** The rail is a horizontal `ScrollView` nested in a vertical one, so it has nothing to measure against and its height must be stated — get it wrong and Android collapses the rail to zero and the section below paints on top of it. Merging the card's `proof` and `meta` onto one footer line changed the card from four children to three, so the constant was re-derived from the new box (140, from 28 padding + 36 thumbnail + 40 title + 20 footer + 2 gaps) rather than adjusted by eye. Sharing that line is also what pays for the larger body type without the rail growing.
+- **A long budget no longer pushes the city out of a rail card.** The footer holds two competing strings; `meta` now yields three times as fast as `proof`, so an oversized budget truncates the location rather than the reason the card is worth tapping.
+
+### Key files
+- [`mobile/components/explore-panel.tsx`](mobile/components/explore-panel.tsx) — the whole presentation layer rebuilt on the design tokens. Every data path, fetch, surface gate and route is untouched; this is a styling and copy change, not a behaviour one.
+
+No migration. `npx tsc --noEmit` clean.
+
+### Release
+- **Release 1.2.12 (114)** — built and published to R2 at `https://storage.unikbiz.com/app/android/unikbiz-1.2.12-114.apk` (125 MB, 131,531,217 bytes, byte-identical to the local build), with `system_settings.app_update` upserted so every device below versionCode 114 is offered it. Non-mandatory. The 1.2.11 APK was removed from the bucket by the publish script — confirmed 404 afterwards. `assembleRelease` in 2m 35s; `output-metadata.json` read back to confirm 114/1.2.12.
+
+  Carries the clubs-hub redesign and the club palette correction above — 1.2.11 shipped the club redesign with the per-club accent chrome, so this is the build where the clubs area actually looks like the rest of the app. Still **no device pass**; the club Chat pane's composer keyboard handling remains the open risk.
+
+- **Release 1.2.11 (113)** — built and published to R2 at `https://storage.unikbiz.com/app/android/unikbiz-1.2.11-113.apk` (125 MB, 131,531,149 bytes, byte-identical to the local build), with `system_settings.app_update` upserted so every device below versionCode 113 is offered it. Non-mandatory. The 1.2.10 APK was removed from the bucket by the publish script — confirmed 404 afterwards. `assembleRelease` in 2m 53s; `output-metadata.json` read back to confirm the artifact carries 113/1.2.11.
+
+  Ships the club redesign above. **Cut without a device pass** — the screen typechecks and the collapse geometry is computed rather than measured, but the chat pane's composer keyboard handling was moved from the screen's single outer scroller into its own pane scroller, and that behaviour only really proves itself on hardware. Non-mandatory, so nobody is forced onto it.
+
+- **Release 1.2.10 (112)** — built and published to R2 at `https://storage.unikbiz.com/app/android/unikbiz-1.2.10-112.apk` (125 MB, 131,519,657 bytes, byte-identical to the local build, served as `application/vnd.android.package-archive`), with `system_settings.app_update` upserted so every device below versionCode 112 is offered it. Non-mandatory. The 1.2.9 APK was removed from the bucket by the publish script — confirmed 404 afterwards.
+
+  **1.2.9 (111) was already published, so the version had to move before building.** `mobile/android/app/build.gradle` and `mobile/app.json` both still read 1.2.9/111; building in that state would have produced an APK that uploads cleanly and is then offered to nobody, because every installed device already reports versionCode 111. Both were bumped to 1.2.10/112 and `npm run apk:check` confirmed they agree before gradle ran. The built `output-metadata.json` was read back to confirm the artifact genuinely carries 112/1.2.10 rather than trusting the build to have picked it up.
+
+  Ships the Explore rebuild above, plus the mobile work accumulated since 1.2.9: the Clubs tab, the communities hub, the message composer and reaction tray, launch sounds, and fixes across chat, marketplace, search and settings — 71 modified files and ~20 new ones. `assembleRelease` (no `clean`) in 4m 53s.
+
+  **Not visually verified.** The Explore pane was checked by typecheck and by construction against the design tokens, not on a device. It is the screen this release changes most.
+
+---
+
+## 2026-08-17 — Email templates get a studio, and the platform gets a user manual
+
+### Added
+- **The notification fan-out now actually delivers on every channel, and the Notification center is real.** Three of the five channels were fiction. `send-notification` wrote the in-app row and pushed to Expo; email, SMS and WhatsApp were status strings:
+
+  ```ts
+  channels.email = Deno.env.get("RESEND_API_KEY") ? "queued" : "no provider key"
+  ```
+
+  Nothing was sent, and the env vars consulted were never set — the real keys live in `comm_providers`. A caller saw `"queued"` and reasonably concluded the message went out. What landed:
+
+  - **SMS** (`_shared/sms.ts`) — MSG91, Twilio, Textlocal, Fast2SMS, Kaleyra. Each surfaces the vendor's own response text rather than collapsing to ok/failed, because on Indian routes a provider can accept the request and still drop it downstream for a **TRAI DLT** template or sender-ID mismatch, and that needs a different fix from bad credentials.
+  - **WhatsApp** (`_shared/whatsapp.ts`) — AiSensy, Interakt, MSG91, Gupshup, Twilio. Shaped around the constraint that matters: WhatsApp does not permit arbitrary business-initiated text, so an approved template name (from `comm_templates.provider_tpl_id`) is the real path and free-form only works inside the 24-hour service window. The vendor's rejection is passed through verbatim so "outside the window" is distinguishable from "wrong key".
+  - **Phone normalisation** (`_shared/phone.ts`) — `profiles.phone` is free text ("98765 43210", "+91 98765-43210", "091-…"), and every vendor wants digits or E.164, so an unnormalised number was a silent non-delivery. Defaults to +91; a number that already carries a country code keeps it.
+  - **Web push** (`_shared/webpush.ts`, `public/sw.js`, `src/lib/web-push.ts`) — VAPID-signed and encrypted via `web-push`, **lazily imported inside try/catch** so a runtime resolution failure degrades to "web push unavailable" instead of taking down the in-app notification every member depends on. The service worker had no `push` handler at all; it now shows a notification on every branch (a push that shows nothing is a Chrome `userVisibleOnly` violation and the browser substitutes its own "site updated in the background" notice), collapses repeats about one entity by tag, focuses an existing tab on click rather than opening a duplicate, and handles `pushsubscriptionchange`. That handler alone is **not** recovery, though, and the first cut treated it as if it were: it posted a `PUSH_RESUBSCRIBE` message to open clients when nothing anywhere listened for it, and the event fires precisely when the page is usually closed. `syncPushSubscription()` is the actual fix — it runs on every app start, re-subscribes when permission is already granted but no subscription exists (no user gesture is needed at that point), and re-upserts the current endpoint. The worker's message is now listened for too, as the fast path when a tab happens to be open.
+
+    **That sync then broke multi-device push, and no longer does.** Its first version deleted every other `platform='web'` row for the member, meaning to clear a rotated endpoint — but it cannot tell "my own previous endpoint" from "my other device's current one". A member enrolled on a laptop and a phone had two valid subscriptions: opening the app on the laptop deleted the phone's, opening it on the phone deleted the laptop's, so they ping-ponged and only the most recently visited device ever received a push — while the settings screen promised each browser was enrolled separately. Nothing is pruned there now. A dead endpoint does not need guessing at: the push service reports it, `sendWebPush()` collects the `404`/`410` responses and `deliverPush()` deletes those exact rows, which is per-endpoint, authoritative, and costs one wasted attempt instead of someone else's working subscription. **Settings → Notifications now lists every enrolled device** with the current one marked and a remove button each, so per-device enrolment is checkable rather than a claim in a paragraph.
+
+    **And turning push off then survived only until the next page load.** Unsubscribing clears the subscription but leaves *permission granted*, so the sync saw "granted, no subscription", read it as rotation, and re-subscribed — the off switch worked until you reloaded, and removing another device was undone the next time that device opened the app. In the browser those two situations are indistinguishable, so migration 0145 adds `devices.device_id`, a stable per-install id from `localStorage`. **The row is now the intent**: present means this install should be enrolled, absent means it should not. No row → do not subscribe, and unsubscribe the browser so both sides agree, which makes revoking a *remote* device real because that device sees its own row is gone. Row but no subscription → genuine rotation, re-subscribe. Rotation cleanup is scoped by `device_id`, so it prunes only this install's stale endpoints. Where `localStorage` is unavailable, automatic re-subscription is skipped rather than guessed — a member who turned push off stays off.
+
+    **That index then broke the rotation recovery it was added to enable.** The upsert conflicts on `(user_id, push_token)`, so a rotated endpoint makes it an `INSERT` — which collided with the row still holding the old endpoint under the same `device_id`, and the prune that would have cleared it ran *afterwards*. Rotation therefore hard-failed on a unique violation. Persisting a subscription now happens in one place, `storeSubscription()`, which **prunes this install's stale rows before upserting** so there is nothing to collide with, and surfaces a prune failure instead of swallowing it. Both enrolment and sync go through it, and a test asserts the ordering plus that no other code path writes to `devices`. Subscriptions live in `devices` beside the Expo tokens, so there is one table, one RLS policy and one cleanup path; a `404`/`410` from the push service prunes the row.
+  - **Quiet hours and per-channel consent**, as pure testable logic in `_shared/recipient.ts`. `planChannels()` fails **closed**: if the preference row cannot be read, nothing is mirrored outside the app. Quiet hours silence push, SMS and WhatsApp — the ones that interrupt — and deliberately leave email, which does not buzz a phone at 3am. `critical` priority and `security` type override quiet hours but **never** override a channel the member switched off. `inQuietHours()` handles the wrapping 22:00→07:00 window, which is the normal shape rather than an edge case.
+  - **Every attempt is logged to `comm_logs`**, including the ones deliberately not made, with the reason (`channel_off`, `quiet_hours`, `no_phone_number`, `no_preference_record`, `preference_lookup_failed`). That required migration 0144: `comm_logs.channel` had allowed only `('email','whatsapp','sms','system')` since 0021, so **a push outcome was literally unloggable** — the new dashboard's Push tile would have read 0 sent however many devices were reached, and the skipped counts would have been permanently zero. `'push'` is now an allowed channel and both push results and suppressed channels write rows. The dashboard hides `skipped` by default behind a toggle, since it is four rows of noise per notification, but keeps them because "why didn't I get an email?" is the most common support question and there was previously nothing to answer it from.
+
+  - **Audience targeting and template selection.** The composer sends to **one member, everyone, a community/club, a specific plan, all paid members, or all free members**, and picks which `comm_events` template supplies the email/SMS/WhatsApp wording (the picker lists only events that actually have active templates, and shows which channels each covers). The segment size is counted and shown *before* sending, and a segment send is confirmed with the real number rather than a generic prompt, because it cannot be undone.
+
+    The split matters: an in-app notification is a row, so **the whole audience gets it in one insert** and sees it immediately. Push, email, SMS and WhatsApp are per-member API calls that cannot be, so the server handles a page of 20 and the client drives the pages with a progress bar. That means **closing the tab stops the external channels partway** — the UI says so while it runs, and the response always reports exactly how far it got. Audiences above 5,000 are refused rather than silently truncated, since beyond that a real queue is needed. Single and segment sends share one `deliverToMember()`, so a segment cannot get different consent, quiet-hours or template handling from an individual.
+
+    **That paging first skipped and duplicated members, and no longer can.** It walked a numeric offset over an audience re-resolved on every page — two independent faults. The `community`, `plan` and `paid` queries carried **no `ORDER BY` at all**, so page boundaries were undefined even against unchanging data; and any membership change mid-broadcast (a signup, someone joining the community, a subscription lapsing) shifted every later index by one, dropping or repeating whoever straddled the boundary. The audience is now resolved **once**, and the resolved (member, notification) pairs are handed back as a frozen work-list the client pages through — so the members who get the external channels are exactly the ones who got an in-app row. Every audience query also orders by a unique key (`id` / `user_id`) rather than `created_at`, which can tie. Covered by an exactly-once invariant over 10 audience sizes × 4 mid-run mutation points.
+
+  **Admin → Notification center** was entirely invented — "1.2M" push sent, "840k" email, a 68% WhatsApp open rate, a compose box wired to nothing and a Schedule button that toasted "No recipients yet". It now reads real counts from `notifications` and `comm_logs`, searches real members, sends through the real fan-out, and shows the **per-channel outcome** of that send. It offers one recipient at a time and says so: a segment broadcast needs batching and a queue that survives a closed tab, and a button promising otherwise would be the same lie the mock told.
+
+- **The comms plumbing is shared, not copied.** `_shared/comm-context.ts` now owns the four things both functions need — the provider for a channel, the template for an event, the base variables, and the delivery log — and `comm-gateway` was refactored onto it, deleting its local copies. They were about to diverge the first time a variable was added.
+
+- **An Email Template Studio in the admin, and the event tagging that makes templates actually send.** `comm_templates` has existed since migration 0021, but it was a flat list of rows: a template could be written and saved, and then nothing would ever use it. The only consumer in the entire codebase was `auth-otp`, which looked up the single hardcoded key `auth.otp.email`. There was no way for an admin to say *"this design is the welcome email"* — and so, in practice, the platform sent exactly one templated email.
+
+  Three pieces close that gap:
+
+  - **`comm_events` — the catalogue of moments the platform can send on.** 28 seeded events across six groups: lifecycle (welcome, follow-up, profile incomplete, re-engagement), account & security (sign-in code, verify email, password reset, password changed, new device), subscriptions & billing (started, renewed, expiring, cancelled, trial ending, payment received, payment failed, invoice), marketplace (RFQ, quote, order), engagement (follower, community invite, event reminder, course, digest) and system (staff invite, announcement).
+  - **`comm_variables` — the merge-token palette**, 100+ tokens scoped either `global` (`{{user_first_name}}`, `{{app_name}}`, `{{unsubscribe_url}}`…) or to one event (`{{reset_url}}` and `{{minutes}}` only appear on password reset). Each carries a label and a realistic example, which is what lets the editor offer a palette instead of asking admins to guess token names.
+  - **`comm_templates.event_key` + `is_default` — the tag itself**, with a partial unique index and a `BEFORE` trigger so promoting a template automatically demotes the previous default rather than tripping the constraint. `comm_template_for_event()` resolves the right one at send time, preferring the exact locale, then `en`, then the default.
+
+  **The studio is organised around the event, not the template**, because the question worth answering at a glance is "what does a member actually receive when they reset their password?" — including when the answer is *nothing*. The list is the event catalogue with its live template shown inline, a **Gaps** counter, and a "Needs a template" filter.
+
+  The editor is a split view: **blocks on the left, a live render on the right that recompiles on every keystroke** with sample values merged in, switchable between desktop and a 390px mobile frame. Ten block types (heading, text, button, list, callout, code box, image, divider, spacer, raw HTML), a theme panel (brand/page/card colours, widths, radii, logo, footer, unsubscribe), and a variable palette whose chips **insert at the cursor** of whichever field was last focused. A lint panel flags the failures that are invisible in an editor and obvious in an inbox: an unfilled token, a button pointing nowhere, a subject long enough to be truncated, a template that is active but *not* the default for its event.
+
+  **The AI bar sits above the design**, because drafting is the step before designing. It returns *blocks*, not an HTML blob — asking a model for HTML produces a draft that opens straight into code mode and drops the admin out of the visual editor. Model output is treated as untrusted input: block types are allowlisted and unknown fields dropped, so a hallucinated `{"type":"script"}` never reaches the compiler.
+
+  **`compileEmailDesign()` is the single source of truth for output.** The design document is authoritative and `body_html` is recompiled from it on every save, so there is one place to fix a rendering bug rather than one per saved template. It emits what email clients actually need rather than what the app UI uses — tables for layout, inline styles only, bulletproof table-cell buttons, a hidden preheader — because Gmail strips `<style>`, Outlook renders through Word, and neither has flexbox.
+
+- **Custom templates: your own events, your own variables, and AI that knows about them.** The studio could only tag to the 28 seeded events, which cover the platform's own moments and nothing an operator invents — a festival offer, a district meetup, a partner announcement. **Custom template** now creates an event of your own (`is_system = false`, so unlike the built-ins it stays deletable) and drops you onto a blank canvas rather than a starter design pretending to know what the email is for.
+
+  The part that makes it genuinely yours is per-event variables, added in the editor's Settings tab. One token feeds four things at once: the insert palette, the live preview's sample value, the linter (which otherwise flags it unknown and warns it will send empty), and **the AI prompt — built from the same list, so the model is told to use your token instead of inventing its own.** Tokens are slugified into the `[a-z][a-z0-9_]*` alphabet the `{{…}}` renderer actually accepts, so a name like "Diwali offer!" cannot produce a token that silently never substitutes.
+
+  **The AI draft was failing on custom templates, and the gateway was never the problem.** `ai_usage_events` showed every `email-studio` call succeeding against the platform's configured model — so a usable reply was arriving and the *parser* was discarding it. It demanded strict JSON containing a `blocks` array whose `type` values matched this file's vocabulary exactly, extracted the JSON with a greedy first-brace-to-last-brace match, and returned "try again" for anything else. Three common shapes died there: markdown-fenced JSON, JSON with prose either side of it (the greedy match swallowed a trailing `{…}` and broke `JSON.parse`), and correct JSON using ordinary synonyms — `title`, `paragraph`, `cta` — instead of `heading`, `text`, `button`.
+
+  **The actual root cause was the token budget, not the parser.** `ai-gateway` hardcoded `maxTokens = 1024` and the handler never overrode it, so a full block document was **cut off mid-object**. The reply was well-formed right up to where it stopped, which is why `JSON.parse` and a balanced scan both failed on it. `max_tokens` is now caller-controllable (clamped 256–4096) and the studio asks for 2048.
+
+  Truncation is also handled rather than just avoided: `salvageBlocks()` scans the `blocks` array for balanced objects and keeps the ones that finished, so a draft cut off in its fifth block still yields four, with `subject` and `preview_text` recovered by narrow patterns since they precede the array. And a **JSON-shaped reply never goes through prose conversion** — the first version of the fallback put one Text block per line of JSON source into the designer (`{`, `"subject": "…"`, `"blocks": [`), visibly worse than the error it replaced. That path now reports that the reply was cut off.
+
+  **And because a model only complies *most* of the time, the failure was intermittent** — which reads as random breakage rather than a gap. Two things address that. `repairJson()` undoes the defects small models actually emit, each unambiguous to reverse: a trailing comma before `}` or `]`, curly quotes, `// …` commentary inside the object, and unquoted keys. Single-quoted strings are converted **only** when the reply contains no double quotes at all, since doing it otherwise would corrupt every apostrophe in the copy — asserted by a test. And a draft that comes back empty is **retried once** with a schema-only prompt: no explanation, just the shape. A model that narrated its way out of JSON on the first pass usually complies when the request is nothing but a schema, and one retry is cheaper than making the operator press Generate again and hope.
+
+  The parser also unfences, extracts the first *balanced* JSON span (string-aware, so a `}` inside a quoted value does not end it early), accepts a bare array of blocks, maps ~25 type synonyms and the field aliases `content`/`label`/`href`/`values` onto the real block shape, and splits a newline-joined list back into items. Critically it **no longer dead-ends**: a prose reply is converted into blocks — markdown headings become headings, bullet runs become lists, `[label](url)` becomes a button, `Subject:`/`Preview:` narration is dropped — because the words are the hard part and the structure is not. The allowlist stays closed, so `{"type":"script"}` is still rejected. 18 assertions cover each shape.
+
+  Also fixed: the template created straight after a new event was named "New email" rather than the event's name. `load()` sets state but the follow-on call runs before React re-renders, so the lookup missed; the name is now passed through.
+
+  Guard rails: built-in events refuse deletion (platform code resolves templates by those keys, so removing one silently stops a real email), an event with templates still tagged refuses until they are retagged or deleted, deleting an event clears its variables, and a duplicate key is refused rather than colliding. One trap caught by its own test: `EVENT_GROUPS` had no `custom` entry, and both the catalogue and the event dropdown iterate it — a created event would have rendered **nowhere at all**.
+
+- **Ten ready-to-send starter templates** (welcome, follow-up, password reset, verify email, subscription started, subscription expiring, payment received, payment failed, new RFQ, staff invite), seeded active and default so each event works on day one. The migration is **generated** by `scripts/generate-email-seeds.mts` running the same compiler the studio uses — hand-writing the HTML in SQL would have made it a second source of truth and guaranteed drift.
+
+- **A real send path.** `comm-gateway` gained `send-test` (renders the current editor state, unsaved edits included, through the default provider) and `send-event` (resolves the template tagged to an event, merges variables, sends) — the latter callable server-to-server with the shared `INTERNAL_FUNCTION_SECRET`, so any part of the platform can now trigger "send the welcome email" without knowing a template key. The vendor adapters moved to `_shared/email.ts` covering Resend, SendGrid, Brevo, MailerSend and Postmark.
+
+  `send-event` takes a **`user_id`** in preference to a bare address: that is what lets it read the member's email preference and fill in their name and address automatically. It supplies a **base variable set** — `app_name`, `app_url`, `logo_url`, `support_email`, `login_url`, `preferences_url`, `year`, and the `user_*` fields from the profile — with caller-supplied vars layered on top.
+
+- **One-click unsubscribe, and a Settings tab that makes the preference real.** Every template footer offered "Unsubscribe" and there was nowhere for it to go — `notification_prefs` had existed since migration 0001 and `send-notification` had always read it, but **nothing in web or mobile ever wrote it**, so the row sat at its defaults for every member on the platform. Two additions close that:
+
+  - **`/unsubscribe`** — a public page, reachable with no session because the reader is in their inbox on some other device. The link carries an **HMAC-SHA256 token** over the member id (`_shared/unsubscribe.ts`), so no table and no login is needed, it cannot be guessed without the server secret, and a token for one member cannot unsubscribe another. The gateway action sits ahead of the staff gate for that reason; the worst a forged request achieves is nothing, and a valid one does exactly what the member asked. Only `email` is written, so a member's push/SMS/WhatsApp choices survive. Where no signing secret is configured the footer falls back to the settings page rather than minting a dead link.
+
+    **The page asks for confirmation rather than acting on load, and takes the credential out of the URL immediately.** The first cut ran the unsubscribe from a mount effect, which is the classic way to get members opted out of email they never chose to leave: corporate mail scanners — Outlook Safe Links, Mimecast, Barracuda — fetch every URL in a message before the recipient ever sees it, and some render JavaScript while doing it. That is precisely why RFC 8058 requires a POST rather than a GET side effect. The mutation now runs only from a click. Separately, a signed credential sitting in a query string leaks into the `Referer` sent to every third-party resource the page loads, into browser history, and into any page-view analytics that records full URLs — this app has none today, but adding some later would have silently started harvesting live unsubscribe credentials. The token is now stashed in origin-scoped `sessionStorage` (which survives a refresh, unlike the stripped URL), removed from the address bar via `replaceState` on mount, cleared once spent, and the page is `noindex` with `referrer: no-referrer`.
+
+    **Stripping the URL is conditional on the stash actually being readable back.** Doing it unconditionally meant that wherever `sessionStorage` is unavailable — Safari Private Mode, blocked cookies, a sandboxed iframe, an embedded webview — the page discarded the only durable copy of the token and got nothing for it: the click still worked, but a reload left the member permanently unable to unsubscribe. Storage now has to confirm the write is retrievable before the URL is given up; when it is blocked the token stays in the URL, where `noindex` and `referrer: no-referrer` still bound the exposure, and it is cleared once the unsubscribe succeeds. The decision lives in `src/lib/unsubscribe-link.ts` as a pure function so the failure matrix is testable rather than reachable only through a browser in private mode.
+
+    **Initialisation runs once and cannot speak over a result.** Clearing the token from the address bar on success calls `replaceState`, and the App Router syncs `useSearchParams` with native History API calls — so that change re-fired the effect keyed on the params. It then found no token in the URL and no stash (just cleared, being spent), concluded the link was invalid, and replaced the "you're unsubscribed" screen with an error for someone whose unsubscribe had in fact just succeeded. Initialisation is now latched by a ref and additionally refuses to run over a `working` or `done` state, and it reads the live `window.location.search` as a fallback so a once-only run can never latch a wrong answer.
+  - **Settings → Notifications** — per-channel switches for push, email, SMS and WhatsApp, with copy stating plainly that transactional mail cannot be turned off. This is what `{{preferences_url}}` now points at.
+
+- **`comm_events.is_transactional`** — the line between mail a member may refuse and mail they may not. Security, billing and legal events (sign-in code, verify, password reset/changed, new device, all subscription and payment events, order confirmed, staff invite, account deleted) are transactional; welcome, follow-up, digests, announcements and social events are not.
+
+- **A complete member-facing guide to the product, `docs/USER_GUIDE.md`.** Everything written about Unikbiz until now described how it is *built* — `FRONTEND_APPS.md` is a route map and a component inventory, `BACKEND.md` and `DATABASE.md` are for engineers, and the changelog is a record of deltas, not a description of the thing. Nobody could hand a new member, a partner or a salesperson a single document that answers "what is on this platform and why would I use it".
+
+  This is that document, written strictly from the point of view of somebody with an account and no platform role. Every screen a member can reach is covered — the landing page, the twelve-step signup wizard, the three navigation shells (desktop sidebar, mobile bottom bar, the five phone tabs), and then all twenty-four sections in turn: Home feed, Explore, Marketplace, product pages, Requirements and the quote engine, Directory, business profiles, My Businesses, the Workspace back office, the Locker, Clubs, Events, Learning, Messages, Notifications, Profile, Unik AI, Analytics, the mobile Workspace hub, Leaderboard, Invite & Earn, Pricing and Billing, Settings, and the public/legal pages.
+
+  Each section says what is on the screen, what a member can do there, and — the part the existing docs never carried — **why it earns its place**. The plan matrix, the ten reputation pillars and their weights, the full points table, the seven trust levels, the twelve translation languages, the storage and upload caps, and the proration rules are reproduced as tables so the guide can be read without the app open.
+
+  It closes with task recipes ("I want to get found by buyers", "I want quotes instead of chasing") and an A–Z index, so it works as a reference and not only as a read-through. Admin and staff tooling is deliberately excluded throughout — nothing in the guide requires a platform role.
+
+  No code changed and no migration was applied; this is documentation only.
+
+- **A landing-page rebuild plan, `docs/LANDING_PAGE_PLAN.md`.** Reading the new user guide against the live homepage makes one gap obvious: **the landing page sells a business social network, and the product is a business operating system.** The requirement→quote→deal engine — the thing a buyer with a live need actually arrives for — sits ninth on the page, behind six sections of context. The Locker, the twelve content languages, and the published points table (where *Followers is weighted 6%*) appear nowhere at all.
+
+  The plan is written against how the homepage really works rather than as a wishlist: it is an ordered list of typed blocks in the database, rendered per request, so **every proposed change is tagged `[CMS]` (a publish, minutes, no deploy) or `[CODE]` (a new block type — content type, `BLOCK_META` entry, `defaultContent` with real shipping copy, `normalizeContent` case, renderer, builder editor, or the homepage goes blank the first time somebody saves).** That split is what makes it sequenceable: an entire rewrite of the hero, the seven feature spec sheets, the support trio and the mobile block ships in Phase 1 without a deploy at all.
+
+  It proposes a new narrative spine — hook → recognition → **mechanism** → proof → breadth → belonging → risk reversal → act — which mainly means moving *how a deal actually happens* from position nine to position three, and six new blocks: `dealFlow` (the five-stage roadmap, with the honesty footnote about never inventing a date), `pricingTeaser` (reading from `src/lib/plans.ts`, never re-typed), `trustLadder`, `faq` (with `FAQPage` schema — the cheapest rich-result win the domain has left), `reputation`, `languages` and `onboardPreview`.
+
+  **Auditing the landing CSS for that plan turned up a live defect: the homepage is running a second palette.** The app's "Color System v3.2" gives every module one colour with one job; the `lp-*` block hardcodes a generic palette that was never part of it. The six accent names are defined **twice, differently, and both definitions render on the same page** — `landing-atoms.tsx` maps them to the real tokens while `globals.css` maps the same names to raw hex, and they disagree on five of six. The builder labels one of them **"Market rose"**: an editor who picks it gets crimson `#e11d48` on a `why` card and the marketplace ochre `#a96512` on a `feature` block. Also found: `#f59e0b` still appears 9 times — the exact value the token table retired when gold was split from market, because it made every trophy and rating star wear the Marketplace's section mark — and `#1d4ed8` is hardcoded 49 times, so the brand colour is frozen and a brand change never reaches the homepage.
+
+  The plan's new §4 documents the evidence, states what is *not* wrong and must stay (the page is light-only by deliberate decision, and its accents were deepened on purpose because pale tints do not survive on white), and prescribes a fix that respects that: **derive** light-surface variants from the tokens with `color-mix` rather than pasting in app values tuned for a different shell. It lands as **Phase 1.5** — before any new block, so everything built after inherits the tokens instead of needing a repaint — and carries six acceptance checks, including that publishing a different brand colour must visibly change the hero button.
+
+  It also inherits the codebase's rule about invented facts and states it explicitly: no fabricated metrics, testimonials or logos, and where there is no proof, sell the mechanism instead. Phase 0 is an audit of every number already on the page — the district count appears in three separate places today. Ends with eleven measurable success signals and six open decisions that need a call before Phase 1 starts.
+
+### Release
+- **Release 1.2.9 (111)** — built and published to R2 at `https://storage.unikbiz.com/app/android/unikbiz-1.2.9-111.apk` (125 MB, 131,520,193 bytes, byte-identical to the local build), with `system_settings.app_update` upserted so every device below versionCode 111 is offered it. Non-mandatory. The 1.2.8 APK was removed from the bucket by the publish script.
+
+  Carries the **Explore pane layout fix**. 1.2.8 (110) shipped with the overlapping sections, so this is the release that corrects what users are seeing.
+
+- **Release 1.2.7 (109)** — built and published to R2 at `https://storage.unikbiz.com/app/android/unikbiz-1.2.7-109.apk` (125 MB), and `system_settings.app_update` upserted, so every device below versionCode 109 is now offered it. Published **non-mandatory**. The previous 1.2.6 APK was removed from the bucket by the publish script. Notes: splash no longer traps the app; full wordmark restored.
+
+  **1.2.6 (108) was the build with the splash defect**, so this release is the fix for it.
+
+  Cutting it exposed a trap worth writing down: this is a **bare Expo workflow** — `mobile/android/` is committed and no prebuild runs, so **`android/app/build.gradle` is the version the APK carries** and `app.json` has no effect on the native build. Bumping `app.json` alone built another 1.2.6 that would have uploaded happily and never been offered to anyone, because the installed versionCode already matched. `scripts/check-app-version.mjs` (`npm run apk:check`) now fails the release when the two disagree.
+
+### Fixed (mobile Explore)
+- **Home's Explore pane rendered two sections on top of each other.** "Live on the network" and "Explore desk" drew at the same position — both headings, both subtitles, and the live cards painting straight over the shortcut tiles, leaving fragments like the tail of "Hyderabad" between them.
+
+  One cause behind all of it, and not where the damage showed. The live rail is a horizontal `ScrollView` nested in the pane's vertical one, and **nothing constrained its height**: no height on the rail, none on the card, and no `lineHeight` on any of the card's three text styles, so its box depended on font metrics. Android resolved the rail to zero height. The cards still painted — outside the parent's measured bounds — so the section below was laid out as though the rail were not there and drew on top of it. Chasing the overlapping text would have fixed nothing; the measurement was the bug.
+
+  The rail and the card now share one `LIVE_CARD_H` constant, derived from the card's own box (`12+12` padding, `36+4` thumbnail row, `2×18` title, `14` meta, `14` proof, `3×6` gaps = **146**) rather than eyeballed, and the three text styles declare explicit `lineHeight` so that arithmetic cannot be undone by a font. Guarded by a test that asserts every horizontal `ScrollView` in the file carries a height, that the rail and card share the constant, and that the constant still equals its own derivation.
+
+### Fixed (mobile splash)
+- **The splash animated perfectly and never let the app open.** `app/index.tsx` holds the splash until `onComplete` fires, and two separate pieces of `LaunchSplash` were each meant to trigger it — a mount-only 900 ms timer that tested `ready`, and a `[ready]` effect that tested a ref. Neither could see the other's update. The timer's effect runs once, so its `ready` was frozen at first render, when auth is still restoring and it is `false`; the ready-effect fired at the right moment but found the floor ref not yet set. **When auth restored in under 900 ms — the normal path with a cached session, and always when there is no session to restore — nothing dismissed and the splash sat there forever.** Slow logins worked, which is why it looked intermittent.
+
+  One effect now owns the decision, keyed on both inputs, with the floor held in state rather than a ref so the effect actually re-runs when it flips. Dismissal is one-way behind a guard, the handover no longer depends on the fade reporting `finished` (an interrupted animation used to strand it just as effectively), and a failsafe hands control back regardless after 6 s — a splash that never leaves makes the whole app unusable, so nothing there is allowed to trap the user. Covered by a state-machine test over every ordering of auth-versus-floor, including auth at 0 ms and auth never completing.
+
+- **The wordmark read "Unikbi".** The `z` was clipped, not missing: Android measures a nested `<Text>` inside a parent carrying negative `letterSpacing` (`-1.2`) without allowing for the tracking on the final glyph. The two halves are now sibling `<Text>` elements in a row, each measuring itself, with a little `paddingRight` to absorb the negative tracking and `includeFontPadding: false` so the two colours sit on the same baseline.
+
+### Fixed (studio UI)
+- **The AI bar's text field had collapsed to a sliver, and the status select spanned the whole toolbar.** Both are the same cause: `.input` in `globals.css` hardcodes `width: 100%`, which outranks Tailwind's `sm:w-auto`. The tone select therefore claimed the entire row as its flex base size, leaving no free space for the brief input — which, sized by `flex-1` (basis `0`), rendered as an empty box of padding. Both selects now sit in fixed-width wrapper elements that Tailwind can size without fighting that rule, so the text field is the only thing that grows. Also added the missing `aria-label`s: an unlabelled select reading "Warm and friendly" beside a placeholder-only box was a large part of why the row looked broken.
+- **"Drafts a profile incomplete email**_using_** this event's variables"** — the space between the interpolated phrase and the following text was being dropped at the JSX expression boundary. The sentence is now built as a single string, which cannot lose it.
+- **The AI bar's subtitle no longer tries to be prose around an event name.** Naming the event and appending a noun produced "Drafts the Verify email **email**" for the seeded `email_verify`, and guarding that with a regex would have broken the opposite case — a name containing "email" without it being the head noun ("Email preferences changed" → "Drafts the Email preferences changed"). Event names are seeded, editable and extensible, so no heuristic over them is safe. The name is now quoted as a label instead: *Drafts this email for "Verify email" using the event's variables*. Extracted as `aiBlurb()` and tested against **all 28 event names read out of migration 0139 itself** (so the test cannot drift from the database), asserting no duplicated adjacent words, no double spaces, and a sane fallback for an empty name.
+
+### Changed
+- **Communications → Templates is now two tabs.** Email moved to the new studio; the old plain editor stays for WhatsApp and SMS, which are short text plus an approved provider template id — a visual email builder would be the wrong tool for them. The studio also has its own nav entry, **Growth → Email templates**, for direct access.
+
+### Fixed
+- **`comm-gateway` returned a 500 with no CORS headers on every browser preflight.** It called `preflight()` with no argument, but that helper takes the request — so `req.method` threw a `TypeError` before any handler ran. Every other edge function passes the request; this one never did. The browser surfaced it as an opaque network failure, which is why "Test connection" could fail with nothing useful in the console. It now uses the same `const pre = preflight(req)` form as the rest.
+
+### Security
+- **Email HTML is escaped, and link schemes are allowlisted.** Admin-authored text is escaped before the small inline-formatting pass (`**bold**`, `[label](url)`), so pasted `<script>` or `<img onerror=>` renders as visible text rather than markup. `safeUrl()` permits only `http(s):`, `mailto:`, `tel:`, root-relative paths and `{{merge_tokens}}` — `javascript:`, `vbscript:` and `data:` collapse to `#`. Previews render in a fully-restricted `sandbox=""` iframe (no scripts, no same-origin), so the deliberate raw-HTML block can never execute in the admin's session.
+- **Merge values are escaped at send time, not just at design time.** The first cut of the send path substituted variables into `body_html` raw. The compiler escapes what an *admin* types, but merge values are runtime data and most of them are **member-controlled** — a display name, a business name, an RFQ title. A member could set their business name to `<a href="http://evil">Click here</a>` and have it injected into an email a *different* member receives, or close the quote in `href="{{reset_url}}"` and append their own attributes. `renderHtml()` now escapes the five HTML-significant characters in every value (covering both text nodes and the double-quoted attributes the compiler emits). The plain-text part uses `renderText()`, which leaves entities alone but strips CR/LF so a value cannot inject a header line.
+- **URL sanitisation is an allowlist applied in attribute position, not a scheme blocklist.** The first attempt tested values against `/^\s*(javascript|vbscript|data)\s*:/`, which is decoration: clients strip NUL, TAB, CR, LF and the other C0 controls from *inside* a scheme before parsing, so `java\tscript:alert(1)` is simply `javascript:`. Six variants — control characters inside the scheme, a leading control character, and protocol-relative `//evil.example` — went straight through and would have executed or silently retargeted the link. `renderHtml()` is now context-aware: a token sitting immediately inside `href="…"`/`src="…"` (either quote style, since raw-HTML blocks are hand-written) is normalised and then **allowlisted** to `http(s):`, `mailto:`, `tel:` or a same-site path, with `//host` rejected; anything else becomes empty. Tokens elsewhere are escaped, with the normalised scheme blocklist kept as a backstop. The design-time `safeUrl()` had the same protocol-relative hole and now normalises identically. Covered by 56 assertions: 12 payloads × 2 quote styles in attribute position, the same payloads off-attribute, and six legitimate URL shapes that must survive untouched.
+- **`send-event` never logs a rendered body.** `comm_logs` is readable by every staff member and password-reset links and OTP codes live in the body; the log records the event, template key and version instead.
+
+### Fixed (security, after review)
+- **`comm_template_for_event()` bypassed the staff-only RLS on `comm_templates`, anonymously.** Migration 0050 locked that table to platform staff on purpose — reading it exposes the exact body of every transactional message. 0139 then put a `SECURITY DEFINER` resolver over the same table, which runs as the owner and ignores the policy.
+
+  It was also reachable with nothing but the public key. The intent was to expose it to the edge function alone, and 0139 wrote `revoke all on function … from public` followed by `grant execute … to service_role, authenticated`. But `public` there is the PUBLIC pseudo-role, while Supabase's `ALTER DEFAULT PRIVILEGES` had already granted `EXECUTE` on new public-schema functions to **`anon` and `authenticated` as named roles** — so revoking PUBLIC removed a grant that was not the one doing the work, and `anon` kept its own. Confirmed against production before the fix: an unauthenticated `POST /rest/v1/rpc/comm_template_for_event` returned the full `auth.otp.email` row, `subject` and `body_html` included.
+
+  Migration 0142 applies two independent fixes: the function is now **`SECURITY INVOKER`**, so it can never be a route around the table's own policy, and `EXECUTE` is granted to **`service_role` only** — the sole caller, since the studio reads `comm_templates` directly and the staff policy already permits that. Verified after: the same anonymous call returns `42501 permission denied`, `anon` and `authenticated` both lack `EXECUTE`, and the resolver still returns `email.password_reset` when called as `service_role`.
+
+  A follow-up audit found **117 other `SECURITY DEFINER` functions in `public` that `anon` can execute**. Most are trigger functions (`tg_*`, `trg_*`, `sync_*`, `bump_*`) that cannot be called meaningfully outside a trigger, or deliberate helpers (`is_platform_staff`, `public_plans`, the entitlement checks). None were changed here — but the ones that return rows from a restricted table deserve the same look this one got, and the `revoke from public` trap above means the grant on any of them may not be what its migration appears to say.
+
+### Fixed (send path, after review)
+- **Marketing email ignored the member's opt-out.** Every seeded template footer offered "Unsubscribe", but `send-event` delivered to any address without ever reading `notification_prefs` — the footer promised something the send path did not honour. Non-transactional events now check `notification_prefs.email` (absent row reads as opted in, matching `send-notification`) and log a `skipped` row rather than sending. Transactional mail deliberately ignores the preference: nobody may opt out of their own password reset or payment receipt.
+- **Consent could be read for one member while the email went to someone else.** `resolveRecipient()` computed the address as `to || profile.email` — the caller's `to` won — while `profile`, and therefore both the preference check *and* the `{{user_name}}`/`{{user_email}}` substitutions, came from `user_id`. Passing both with different values read member A's consent, delivered to address B, and rendered **A's name and email address into a message B receives**: an opt-out bypass and a personal-data disclosure from a single caller mistake. The resolved member's own address is now the delivery address, a `to` that disagrees is a `400` rather than something silently reconciled, and a `user_id` matching no member is a `404`. The check runs before anything is rendered, so no personal data is substituted for a recipient it is not about.
+- **A member with no email address could still lend their identity to an arbitrary recipient.** The fix above guarded on `!!profileEmail` — but `profiles.email` is nullable, because phone-first signups have no address on file. With a blank one, the mismatch test short-circuited to `false`, `unknownMember` stayed `false` because the profile genuinely *was* found, and `to` fell through to whatever the caller asked for. The same leak as before, reached through the one input that skipped every guard: consent read from the member's row, their name rendered by `baseVars()`, delivered to a stranger. The branch now keys on **`profileFound`** rather than on the address being non-empty — once a member is resolved, delivery is their own address or nowhere, with no `|| requested` fallback — and a resolved member without an address is a `422`. Covered by an exhaustive assertion over blank, whitespace-only and populated member emails × four caller addresses: a resolved member must never deliver to a caller-supplied address.
+- **The identity and consent decisions moved to `_shared/recipient.ts` as pure functions.** Every defect in this list was a wrong branch, not a wrong query, and a branch buried behind two awaits cannot be tested. `resolveIdentity()` and `consentDecision()` are now covered by the full 16-case consent truth table plus ten identity shapes, including the divergent-identity case above.
+- **That opt-out check was then still fail-open, twice over.** It only ran when the caller supplied a `user_id`, so passing `to` instead skipped consent entirely — the gate was opt-in for the caller. And a failed preference query returned `data: null`, which read as "not opted out", so a transient database error became consent. `resolveRecipient()` now resolves the member by id *or* by address, and reports what it could not determine instead of guessing. Non-transactional sends proceed only when the preference row was genuinely read and is not `false`; a lookup error (`preference_lookup_failed`), an address belonging to no member (`no_consent_record`), or an explicit opt-out (`email_opt_out`) all suppress the send and log the reason.
+- **Transactional templates no longer show an unsubscribe link at all**, since that offer cannot be honoured for them. The three opt-out-able starter templates (welcome, follow-up, new RFQ) keep it; the other seven drop it and use an automated-message footer note instead.
+- **Global variables were never supplied.** `{{app_name}}`, `{{logo_url}}`, `{{preferences_url}}` and the rest appear in every seeded template, but `send-event` merged only the caller's `vars` — so a caller sending `welcome` with no vars produced an email with no brand name, a broken logo and `href=""` on the footer links. `baseVars()` now provides them.
+- `comm_logs` gained a `skipped` status so a suppressed send does not have to be recorded as `failed`, which would read as a provider outage.
+
+### Database
+All three **applied to the live project** (`tbajavepfxxgncnfunvz`) via `scripts/apply-sql.mjs`, and verified after: 28 events (16 transactional / 12 opt-out-able), 83 variables, 11 default-tagged email templates, RLS on both new tables, and `comm_template_for_event('password_reset','en','email')` resolving to `email.password_reset`.
+
+- `supabase/migrations/0139_email_template_studio.sql` — `comm_events`, `comm_variables`, six new `comm_templates` columns, the single-default trigger, `comm_template_for_event()`, staff-only RLS, and the seeded event + variable catalogues. **Pushed.**
+- `supabase/migrations/0140_email_starter_templates.sql` — the ten starter templates (generated). **Pushed.**
+- `supabase/migrations/0141_email_transactional_and_optout.sql` — `comm_events.is_transactional` + seeding, and `skipped` added to the `comm_logs` status check. **Pushed.**
+- `supabase/migrations/0142_template_resolver_rls.sql` — `comm_template_for_event()` to `SECURITY INVOKER`, `EXECUTE` revoked from `anon`/`authenticated`/PUBLIC and granted to `service_role` alone. **Pushed**, and the anonymous exploit re-tested as closed afterwards.
+
+**`supabase db push` was deliberately not used, and should not be used on this project without care.** `supabase migration list` reports **0112–0141** as absent from the remote ledger, but spot-checking shows objects from that range already present in the database — the repo has always applied SQL through the Management API, which does not write `supabase_migrations.schema_migrations`. So the ledger understates reality by 27 migrations of mixed, unknown applied-state, and `db push` would attempt to replay all of them against production. Applying named files was the safe path and touched nothing else. Reconciling the ledger (`supabase migration repair`) is a separate decision about the deployment process.
+
+### Deployed
+- **`comm-gateway` redeployed** with `_shared/email.ts`, `_shared/recipient.ts` and `_shared/unsubscribe.ts`. It already carried `verify_jwt = false` in `config.toml`, which the new public `unsubscribe` action requires — with verification on, the platform gateway would reject the unauthenticated POST before the handler ran.
+- **`UNSUBSCRIBE_SECRET` set** (256-bit). Verified end to end against the deployed function: a genuine HMAC is accepted by Deno's WebCrypto (proven with a token minted for a non-existent member id, which passes verification and is then refused by the `notification_prefs → profiles` foreign key — so no real member was touched), a forged token returns `403`, and rotating the secret invalidates previously valid tokens.
+- Live endpoint checks against the deployed function: **CORS preflight now returns `200` with `Access-Control-Allow-Origin`** (it was a `500` `TypeError` before the fix — the defect that made "Test connection" fail opaquely); `test-connection`, `send-test` and `send-event` all still `401` without a caller; `unsubscribe` reaches its public handler and rejects forgery.
+
+### Known gaps
+- **Mobile remote push cannot work on the current app build, and no code change fixes it.** `mobile/lib/push.ts` documents why: there is no `google-services.json`, no `android.googleServicesFile` in `app.json`, no google-services Gradle plugin and no EAS `projectId`. Android delivers remote push only through FCM — including Expo's service, which relays via FCM — so a token cannot be issued. `registerPushToken` is a deliberate no-op and `devices` currently holds **0 rows**. The server side is complete and will start working with no further code change once those credentials exist and the app is rebuilt. Local notifications driven by the realtime stream already work.
+- **SMS and WhatsApp have no provider connected.** Only email providers exist on the project (Resend default, MailerSend), so those two channels will report "no enabled SMS/WhatsApp provider" until one is added under Communications → Providers. Separately, `sms` and `whatsapp` are `false` for all 33 preference rows (the column defaults), and only **12 of 34** profiles have a phone number, so the reachable audience is small even once a provider is connected.
+- **Nothing calls `send-event` yet.** The resolution and delivery path is complete and unit-tested, but signup does not yet trigger `welcome`, checkout does not trigger `subscription_started`, and `auth-otp` still uses its own hardcoded key and its own copy of the vendor adapters rather than `_shared/email.ts`. Wiring those is a per-flow integration and is the natural next step.
+- **Mobile has no notification-preferences screen.** The web Settings tab writes `notification_prefs`; the Expo app does not yet read or write it.
+- **No `List-Unsubscribe` / `List-Unsubscribe-Post` headers on outbound mail.** Gmail and Yahoo expect them from bulk senders, and they are what gives a reader the client's own one-click control instead of a link. The endpoint that would back them now exists; adding the headers across the five vendor adapters is the remaining piece.
+- **No email has actually been sent, so the vendor adapters remain unexercised.** Two email providers are enabled and keyed on the project (Resend as default from `support@unikbiz.com`, MailerSend second), so the route out is live — one click of **Send test** in the studio is now what proves the Resend adapter. Everything else about the send path is covered by unit tests rather than a delivered message.
+- **The unsubscribe flow has never run in a browser.** The endpoint is verified live and the storage/lifecycle logic is unit-tested, but the page itself — normal window and private window, where `sessionStorage` is blocked — has only ever been reasoned about.
+- **`INTERNAL_FUNCTION_SECRET` is not set**, so `send-event`'s server-to-server path is unusable; only staff-authenticated calls work. It should be set at the point something actually calls it, not before.
+
+### Key files
+- `src/components/admin/email-studio.tsx` (new) — the studio: catalogue, editor, AI bar, preview, palette
+- `src/lib/email-design.ts` (new) — block document types, `compileEmailDesign()`, `renderTemplate()`, starter designs
+- `src/lib/email-templates.ts` (new) — event/variable loading, AI drafting, lint, test send
+- `scripts/generate-email-seeds.mts` (new) — regenerates migration 0140 from the compiler
+- `supabase/functions/_shared/email.ts` (new) — multi-vendor send adapters, `renderHtml`/`renderText`, URL allowlist
+- `supabase/functions/_shared/recipient.ts` (new) — `resolveIdentity()` / `consentDecision()`, the pure send-or-suppress logic
+- `supabase/functions/_shared/unsubscribe.ts` (new) — HMAC one-click unsubscribe tokens
+- `src/app/(public)/unsubscribe/page.tsx`, `src/components/notifications/unsubscribe-screen.tsx` (new) — the public landing page
+- `src/lib/unsubscribe-link.ts` (new) — `planCredential()` / `safeSession`, the storage-failure logic
+- `src/components/notifications/notification-prefs-screen.tsx`, `src/lib/notification-prefs.ts` (new) — Settings → Notifications
+- `src/components/settings/tabs.ts`, `src/components/settings/settings-shell.tsx` — the new tab
+- `supabase/functions/comm-gateway/index.ts` — `send-test`, `send-event`, identity + consent gates, `baseVars()`, preflight fix
+- `src/lib/communications.ts` — `CommTemplate` carries `event_key`, `is_default`, `design`, `test_data`, `from_name`, `reply_to`, `version`
+- `src/components/admin/communications-admin.tsx` — Email templates tab; old editor scoped to WhatsApp/SMS
+- `supabase/functions/send-notification/index.ts` — real fan-out across in-app, push, email, SMS, WhatsApp
+- `supabase/functions/_shared/sms.ts`, `_shared/whatsapp.ts`, `_shared/phone.ts`, `_shared/webpush.ts` (new) — channel adapters
+- `supabase/functions/_shared/comm-context.ts` (new) — provider / template / variables / logging, shared with comm-gateway
+- `public/sw.js` — `push`, `notificationclick` and `pushsubscriptionchange` handlers; cache bumped to v7 so clients install it
+- `src/lib/web-push.ts`, `src/components/notifications/notification-prefs-screen.tsx` — browser subscribe/unsubscribe + `syncPushSubscription()` recovery
+- `src/components/pwa/pwa-provider.tsx` — runs the subscription sync on start and listens for the worker's rotation notice
+- `supabase/migrations/0144_notification_log_push.sql` — `'push'` allowed in `comm_logs.channel`. **Pushed**, and probed after: push and skipped rows insert, an unknown channel still rejects.
+- `supabase/migrations/0145_devices_stable_id.sql` — `devices.device_id` + partial unique index, so push enrolment can be revoked and stay revoked. **Pushed.**
+- `src/components/admin/notifications-admin.tsx`, `src/lib/admin-notifications.ts` (new) — the real Notification center
+- `src/components/admin/nav.ts`, `src/components/admin/sections.tsx`, `src/lib/platform-rbac.ts` — the `email-templates` section, and the mock `Notifications()` removed
+- `docs/USER_GUIDE.md` (new)
+- `docs/LANDING_PAGE_PLAN.md` (new)
+
+---
+
+## 2026-08-16 — Mobile Explore becomes a business operating desk
+
+### Changed
+- **Home's Explore pane now reads as a desk for business owners, not an app menu.** The first screen greets the member by name and trade (or asks them to set up a listing), keeps search, and leads with three jobs — **Post a requirement**, **Find a supplier**, and **List or sell** — instead of a generic icon sitemap. A live strip then shows real open RFQs (first), nearby or same-trade businesses, and the next event, with no placeholder cards if the network is empty. Shortcuts stay, compressed into a dense grid under **Go somewhere**. A single next-step nudge replaces the old search tip: add a business, add GST, or list a first product, then it steps aside. Hindi and Telugu strings cover the new copy. Search behaviour is unchanged. No migration and no version bump — the next mobile release picks this up.
+
+- **Explore ↔ feed now pages like X.** The two Home panes sit side by side and follow the finger 1:1, then spring onto the nearest page. The capsule thumb tracks the drag instead of jumping after the switch. A fling past the feed still hands off to Clubs. The old peek-and-swap (64px nudge, then `display: none`) is gone, which is why the gesture previously felt disconnected from the content.
+
+- **Feed reactions have a punchier tray and a livelier people sheet.** Long-press still opens the picker; each emoji now springs in with a stagger, lifts when selected, and confirms with a success haptic plus the existing burst on the button. Opening the “who reacted” sheet fades the backdrop, slides the table up on a spring, ticks on filter chips, and staggers the people list.
+
+- **Clubs is now a daily desk, not a directory.** The tab (and `/communities`) greets the member by name, shows how many clubs they are in, any open questions, and the next club event, then **Continue** with Chat / Ask on every joined club. The official district card stays its own slot. Discover is full-width join cards with a reason to join. Search and All / My clubs / Discover sit below that, so the first screen is participation. Inside a club, six generic tabs are gone: a **Room** home shows chat, questions and the next event together; **Chat** is the primary button for members (Join for visitors); Ask, Post and Share sit beside it. Feed and About are demoted — About lives in the menu. Hindi and Telugu cover the new copy. Join, chat deep links (`tab=chat`) and official-district resolution are unchanged.
+
+- **Messages inbox now behaves like X.** Rows are a full-width list (bold name + pip for unread), not floating cards. Swipe **left** and the conversation follows the finger; X-red Delete grows behind with a trash that scales. Release to snap open and tap Delete, or fling to commit — both still confirm before the chat is removed. Swipe **right** is left for the Clubs tab. Threads no longer swipe-delete bubbles (that was the ugly gradient trash); long-press still copies or deletes for everyone. Compose is a sheet that searches people and opens or creates the DM, instead of dumping you on Directory. Send plays a short whoosh, incoming a quieter tick.
+
+- **The Expo app now shares one screen grammar, the way X is structured.** Headers are a title plus at most one action — the tint icon chip and crowding subtitles are gone, so names (clubs, businesses, products, people) keep the bar. Lists use a shared identity row: 48pt avatar, name takes leftover width, verified does not shrink, time stays compact (`3h` / `Mon`). Empty states are one sentence and one button. Fetch failures stay off the page (toast after pull-to-refresh). Messages, Home feed bylines, Clubs, Profile, Notifications, Search, Directory, Marketplace, and stack entity pages follow that grammar. Create no longer paints a publish error banner — Retry lives in a toast. The blueprint in `lib/design.ts` / `ui/layout.tsx` is finally what screens import (`IdentityLine`, `ScreenEmpty`, `ScreenSearch`).
+
+- **Status bar frost matches X, not a white slab.** Scrolling a feed no longer stacks an opaque fill, a blur, a second white veil, and a full-opacity overlay on the clock. The sticky header is one glass layer (content still reads through it). The extra status-bar band only appears while that header has slid away, so scrolling back up does not paint two white layers over the icons.
+
+### Key files
+- `mobile/components/glass-surface.tsx`
+- `mobile/components/system/status-bar-overlay.tsx`
+- `mobile/components/system/system-glass.tsx`
+- `mobile/components/explore-panel.tsx`
+- `mobile/lib/i18n.ts`
+- `mobile/components/pane-pager.tsx`
+- `mobile/app/(tabs)/home.tsx`
+- `mobile/components/home-segment.tsx`
+- `mobile/components/reaction-tray.tsx`
+- `mobile/components/post-card.tsx`
+- `mobile/components/reaction-summary.tsx`
+- `mobile/components/communities-hub.tsx`
+- `mobile/app/community/[slug].tsx`
+- `mobile/lib/community-ops.ts`
+- `mobile/app/(tabs)/messages.tsx`
+- `mobile/app/chat/[id].tsx`
+- `mobile/components/swipe-delete-row.tsx`
+- `mobile/components/new-message-sheet.tsx`
+- `mobile/lib/message-sounds.ts`
+- `mobile/components/ui/layout.tsx`
+- `mobile/components/glass-header.tsx`
+- `mobile/app/(tabs)/profile.tsx`
+- `mobile/app/notifications.tsx`
+- `mobile/app/search.tsx`
+- `mobile/app/directory/index.tsx`
+- `mobile/app/marketplace/index.tsx`
+- `mobile/app/(tabs)/create.tsx`
+- `mobile/components/reaction-summary.tsx`
+- `mobile/components/communities-hub.tsx`
+- `mobile/app/community/[slug].tsx`
+- `mobile/lib/community-ops.ts`
+- `mobile/app/(tabs)/messages.tsx`
+- `mobile/app/chat/[id].tsx`
+- `mobile/components/swipe-delete-row.tsx`
+- `mobile/components/new-message-sheet.tsx`
+- `mobile/lib/message-sounds.ts`
+
+---
+
+## 2026-08-13 — Home becomes Explore · For You, and Clubs takes a bottom tab
+
+Release 1.2.5 (107). *(1.1.98 (100) through 1.2.4 (106) were published earlier the
+same day; 1.2.3 (105) was built but never published.)*
+
+### Changed
+- **Settings stops hardcoding white on the brand colour.** Every primary button
+  and CTA on the page fills with `colors.blue` — which is the *live* brand colour
+  an admin can publish from the web panel — and then painted its label, icon and
+  spinner a literal `#fff`. Publish a light brand and those buttons become white
+  text on a pale fill. They now derive their ink with `onColor()`, the helper the
+  tab bar and top bar already use. The AI usage meter also stopped carrying a
+  literal violet and reads `colors.ai`.
+
+- **A neutral settings group no longer draws itself on a blue wash.** `accentSoft`
+  had no case for the `muted` accent, so it fell through to the blue tint while
+  its rail and glyphs stayed grey — "About & legal" was the one group on the
+  screen whose accent and background disagreed. Neutral groups now get the
+  neutral surface. The per-tab accent families are deliberate and untouched:
+  green for security, gold for billing, red for the danger zone.
+
+### Fixed
+- **The keyboard covered the box you were typing into.** Tap a field in any sheet
+  — send an enquiry, write a review, quote an RFQ, report a post, comment, edit
+  your profile, start a club, start a discussion, add members — and the keyboard
+  came up over the input. You typed blind.
+
+  The cause is one line repeated across the app:
+  `behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}`. On Android
+  that behavior is **undefined**, which makes `KeyboardAvoidingView` do nothing at
+  all — and Android is the platform we ship. Ordinary screens got away with it
+  because `softwareKeyboardLayoutMode: "resize"` shrinks the window for them. A
+  `Modal` never gets that: on Android it is its own window, resize never reaches
+  it, and the KeyboardAvoidingView inside measures a parent whose height never
+  changed. Every sheet in the app is a Modal.
+
+  There is now one `useKeyboardInset()` hook — the fix already proven in
+  edit-post-sheet, lifted out of it — and **13 screens and sheets** use it to lift
+  by the real keyboard height on both platforms. The bottom safe-area padding is
+  dropped while the keyboard is up, since the keys already cover the home
+  indicator and paying for both leaves a dead band above them.
+
+  The `KeyboardAvoidingView` wrappers came out at the same time. Left in place
+  they would have applied a second correction on iOS on top of the lift — eight
+  sheets pushed a whole keyboard too high — while still doing nothing on Android.
+  One mechanism, both platforms.
+
+  Bottom-anchored composers needed the same treatment as the sheets, because
+  **edge-to-edge changes the rules**: it has been the Android default since Expo
+  SDK 54, and under it the window is *not* resized when the IME opens — so
+  `softwareKeyboardLayoutMode: "resize"` never fires and the keyboard simply
+  draws over the composer. Chat, Unik AI and thread replies each lift their
+  composer, which sits as a sibling of the message list and can therefore be
+  moved directly.
+
+  A club's chat is the exception and needed a different fix: it renders *inside*
+  the club page's scroller, so lifting it would only have added space to content
+  that is itself behind the keys. The scroller grows by the keyboard height
+  instead — and, because room to scroll is not the same as being shown, the page
+  scrolls to the composer as well. That scroll is driven by the keyboard inset
+  arriving, not by the tap: on Android, focus fires the moment the field is
+  touched while `keyboardDidShow` only lands once the keyboard has finished
+  animating in, so anything scheduled on the focus frame runs against content
+  that has not grown yet, stops short, and never tries again.
+
+  Not yet converted: `locker-panel`, whose modals are full-screen previews rather
+  than bottom sheets and need their own look.
+
+### Changed
+- **Clubs speaks one language now, and it is plain.** The same object was called
+  four different things, often on one screen: a **club** in the tab, a
+  **community** in the buttons and the create form, a **circle** in the hub
+  greeting, and a **room** once you were inside one. For members who run a
+  business and do not use social apps, that is four things to learn instead of
+  one. It is a **club** everywhere.
+
+  The invented phrases went with it. "Your circles" and "Your daily club desk"
+  are now **Clubs** and *Meet other business owners*. "Continue · Pick up where
+  you left off" is **Your clubs · Tap a club to open it**. "Jump into chat" is
+  **Open chat**. Inside a club, the **Room** tab is **Overview**, "Your club
+  room" is *You are a member*, and "The room is open — chat, ask, or show up"
+  is *Ask a question, chat with members, or see the next meeting.*
+
+  Someone who has never joined one is now told what a club actually is —
+  *A club is a group of business owners. Join one to ask questions and meet
+  people near you* — rather than being sold "where members come back every day".
+
+- **The create form asks in words an owner would use.** *Name / Category /
+  Description* are now **Club name**, **Trade or place** and **What is this club
+  for?**, and the description hint shows a real example instead of restating the
+  label. The form's heading was "Create community" while the button that opened
+  it said something else again.
+
+### Fixed
+- **The whole create-club form was untranslated.** Every string in it — the
+  title, all three labels, the placeholders, Cancel and Create — was raw English
+  sitting next to neighbours that went through `t()`, so a Hindi or Telugu member
+  hit an English form. Same for the club menu: *Edit*, *Delete*, *Copy invite
+  link*, *Share* and the delete confirmation. All now translate, and the 33 new
+  and reworded strings ship with Hindi and Telugu.
+
+- **A club that no longer exists said "Community not found" and offered "Back to
+  communities"**, which pushed to `/communities` rather than the Clubs tab. It now
+  says *This club is not available* and returns to Clubs.
+
+- **Deleting a club dropped you onto a screen pointing back at it.** The handler
+  ran `router.replace("/communities")` — a pushed screen whose back chevron aimed
+  at the club that had just been destroyed. It now returns to the Clubs tab.
+
+- **The inner club panels were still English, and still said "community".** The
+  first pass covered the hub and the club's outer chrome; chat, events,
+  discussions, members and About were untouched — *Members only*, *Join this
+  community to use group chat*, *Message the group…*, *Events hosted by this
+  community show up here*, *About this community*, *Community rules*, *Leave
+  community*, every placeholder in the edit form, and every toast and confirm
+  button (*Delete*, *Cancel*, *Remove*, *Could not send*). All of it now says
+  club, and all of it translates: 61 strings across the Clubs surfaces ship with
+  Hindi and Telugu. Seven sub-components were calling for translated copy without
+  ever having called `useT()`.
+
+### Added
+- **Explore is now a business operating desk, not a menu of links.** It opens
+  with the owner's name and the time of day, then the one search field, then the
+  three jobs somebody actually comes here to do — **Post a requirement**, **Find
+  a supplier**, **List or sell** — with the first of them promoted to a full-width
+  card. Each job respects the platform kill-switches, so a disabled requirements
+  or products surface removes its job rather than offering a dead end, and
+  whichever job survives first becomes the primary one.
+
+- **A live network strip, matched to the member's own business.** Open RFQs,
+  verified businesses and upcoming events are scored against the city and
+  category on the member's business profile, so the strip shows work near them in
+  their trade instead of a generic list. The member's own RFQs are excluded — an
+  owner does not need to be shown their own request as an opportunity.
+
+- **One next-step nudge, chosen from what is actually missing.** A member with no
+  business profile is asked to add one; a business without GST is asked for GST,
+  because that is what buyers look for; a business with no catalogue is asked to
+  list its first product. One nudge at a time, and none once there is nothing
+  left to fix.
+
+- **The eight destinations compressed into shortcut chips.** With the jobs, the
+  live strip and the nudge carrying the screen, the full destination cards were
+  spending most of the scroll on things people already know how to find. They are
+  chips now — Marketplace, Directory, Clubs, Events, Unik AI, Learning,
+  Reputation, Invite — each still exactly once.
+
+### Changed
+- **Communities now leads with participation on mobile and web.** Mobile Clubs
+  opens with a plain-language engagement panel, puts **My clubs** and **Start a
+  club** up front, adds search across names, industries, descriptions, locations
+  and activity, and provides **All · My clubs · Discover** filters with live
+  counts. The old two-column discover tiles were too cramped to explain why a
+  club mattered; they are now full-width cards with readable context, membership
+  and activity signals, and clear **Join club**, **Chat now** and **View** actions.
+  Joined cards can deep-link directly into the community chat tab, removing six
+  tabs of navigation from the most common return visit.
+
+  Web now treats contribution as the main job too: **Ask a question** is the
+  primary hero action, joined groups get a **Continue conversations** list with
+  active clubs first, and discovery cards show joined/access state plus current
+  activity or an invitation to start a practical conversation. Search results
+  also rank joined and active communities first while preserving district,
+  verified-community and membership behavior.
+
+  No migration and no mobile version bump — the next release picks up this
+  post-1.1.98 interface change.
+
+- **Explore now shows each destination exactly once, sized by what it is worth.**
+  The screen used to open with a four-card shortcut grid and then repeat all four
+  in the grouped list underneath — every shortcut rendered twice within one
+  screenful, which reads as a bug and pushed the destinations nobody had seen yet
+  below the fold. **Buy & sell** and **Find suppliers** are now promoted *out* of
+  the list into two full cards under a *Trade* heading, because they are the only
+  two entries that move money; the remaining six sit once each in *Meet people*
+  and *Grow your business*. Size is how the screen says what matters, instead of
+  repetition.
+
+  The hero lost its gradient **Find suppliers** button for the same reason — it
+  opened `/directory`, which is the second of the two cards directly beneath it.
+  The heading is now a question, *What do you need today?*, over the one search
+  field, and it fades and lifts away as you scroll into the content.
+
+- **Explore explains each destination through an action, an illustration and
+  motion.** Labels are plain and task-based — learn skills, build reputation,
+  invite and earn, ask AI. Every destination has a purpose-matched vector illustration
+  with a small action badge. Pressing one moves the illustration, badge, arrow and
+  card together with a restrained spring and haptic, making taps feel responsive
+  without delaying navigation. The remaining destinations use the same plain,
+  task-based language: learn skills, build reputation, invite and earn, or ask AI.
+  The new labels and descriptions are translated in Hindi and Telugu, and motion
+  stays off when the member enables the device's Reduce Motion setting.
+
+- **The mobile Home screen is now two panes behind one capsule: Explore and the
+  feed.** The top of Home used to be four chips with a sliding underline — For
+  You, Following, Trending, Latest — which spent the most valuable row in the app
+  on four variations of the same thing. It is now a two-segment capsule: **Explore**
+  on the left, the **feed** on the right. Swiping still works, and it now moves
+  between the two panes rather than cycling ranking modes.
+
+  Both panes stay mounted, with the inactive one hidden rather than unmounted, so
+  switching back returns to the post you were reading instead of scrolling you to
+  the top. Video playback is tied to the visible pane — without that, a video kept
+  playing (audibly, holding an Android decoder) underneath Explore.
+
+- **The four ranking modes moved into a picker behind the capsule's chevron.**
+  Tapping the feed half when it is already active opens a sheet with **For you ·
+  Latest · Following · Trending · Saved**, each with a one-line description and
+  the current one ticked; Saved shows how many posts are on the shelf. The capsule
+  is labelled with whichever mode is active, so you can see where you are without
+  opening the picker. Saved was previously reachable only from the account menu;
+  that entry still works and now also switches to the feed pane.
+
+- **Explore stopped being a bottom tab; Clubs (communities) took the slot.** A
+  list of links to other screens is a weak use of one of five permanent tabs, and
+  communities are somewhere people come back to. The bottom bar is now **Home ·
+  Clubs · Create · Messages · Profile**. Explore lost nothing — the hero, search,
+  quick launches and grouped destinations are all on the Home capsule.
+
+  Home opens on **Explore**, so the discovery surface is the first thing you see;
+  the feed is one tap or one swipe away and remembers the mode you last chose.
+
+- **Admin → Mobile app follows.** The "Bottom tabs" switch list now reads *Clubs —
+  Communities & district groups* instead of *Explore*. A config published before
+  the rename is respected rather than overwritten: the old `explore` flag is read
+  as the `clubs` flag by both the editor and the app, so an admin who had switched
+  that slot off does not silently get the tab back.
+
+### Fixed
+- **The "Market" shortcut on the feed opened a menu instead of the marketplace.**
+  It pointed at the Explore tab. It now opens `/marketplace`. The same stale
+  redirect lived in the promo-card path mapper, where every admin-published
+  "Shop now" card was being diverted from the marketplace to Explore — from a time
+  when the app genuinely had no marketplace route. Both now go where they say.
+- **"See all" on the feed's People-to-know rail** opened Explore rather than the
+  list of people; it now opens the Business Directory.
+- **Dead ends left by the tab removal are all rerouted**: a finished course and a
+  gated learning screen no longer bounce to a tab that does not exist, a
+  connection notification with no actor opens the Directory, and an unresolvable
+  profile link lands on Home. `/explore` itself is kept alive as a redirect into
+  Home's Explore pane, so old shared links, notification payloads and published
+  promo cards do not dead-end.
+- **The free-access banner is shown on the Explore pane too.** It lived only in
+  the feed's header, and with Explore as the landing pane most members with a
+  giveaway would never have seen it. Because Home keeps both panes mounted, the
+  strip now exists twice at once, so dismissal moved out of each copy's local
+  state into one shared value — otherwise pressing X on Explore left the copy in
+  the feed showing, and switching panes brought back a banner the member had just
+  dismissed. The server flag was always account-wide and permanent; this makes
+  the live screen agree with it instead of waiting for a relaunch.
+
+- **A bottom tab switched off in Admin → Mobile app was never actually hidden.**
+  `href: null` in the tab layout is expo-router shorthand that compiles to
+  `tabBarItemStyle: { display: "none" }` and a tab button that renders nothing —
+  both instructions to the tab *bar*. Ours is a custom bar and it was mapping
+  `state.routes` directly, honouring neither, so a disabled tab kept its button:
+  unreachable by navigation, still sitting in the bar. It now skips any tab the
+  navigator has marked hidden. Pre-existing, and found because the new Clubs tab
+  inherits the flag from a legacy `explore: false`.
+
+- **A course link with Learning switched off bounced through the disabled hub.**
+  The guard sent it to `/learning`, which is the one screen guaranteed to be no
+  better than where it started; it goes to Home.
+
+- **The tab rename is published under both keys, so the rollout can't disagree
+  with itself.** Reading a legacy `explore` flag covers a new app against an old
+  config; the rollout has the opposite case and for much longer. The app is
+  sideloaded and self-updating, so 1.1.97 installs keep polling this row for
+  months and only ever read `screens.explore` — publishing `clubs` alone would
+  mean an admin switching that tab off did nothing at all on every device that had
+  not updated, with nothing on screen to say which version a toggle applied to.
+  Publishing now mirrors the two keys. The `explore` half comes out once
+  pre-1.1.98 installs are gone.
+
+- **A promo card pointing at Explore opened the feed.** The native path mapper
+  rewrote `/explore` straight to `/(tabs)/home`, dropping the pane, so the card
+  landed on whichever pane Home happened to be showing. It now falls through to
+  the real `/explore` route, whose one job is to open Home *on Explore* — one
+  definition of what that link means instead of two that drifted.
+
+- **Switching the market-search toggle off could leave Explore with no way to
+  search at all.** Hiding the top bar's search icon on Explore is only correct
+  while Explore is showing a search field of its own — and that field sits behind
+  the admin's `marketSearch` flag. With the flag off the pane drew no field and
+  the bar had already withdrawn its icon, so the screen Home opens on had zero
+  search entry points, removed by a remote toggle with nothing in the app to
+  explain it. The bar now defers to Explore's field only when that field exists.
+  The rule is exported from the pane that renders it, so the two cannot drift.
+
+- **Explore could be left with no way to search at all.** The top bar hides its
+  search icon on Explore because Explore has its own field — but that field sits
+  behind the admin's market-search toggle. With the toggle off, Explore drew no
+  field and the top bar hid its icon anyway, so the pane the app *opens on* had no
+  search entry point whatsoever. The top bar now asks `useExploreHasSearch()`
+  rather than assuming, and only stands down when a field is really there.
+
+- **Six screens had lost their `Touchable` import.** `directory`, `marketplace`,
+  `notifications`, `search`, the communities hub and the settings primitives all
+  referenced `Touchable` — 146 call sites between them — with no import in any of
+  the six. Every one of those screens would have failed to render. The imports are
+  restored; nothing else in those files needed changing.
+
+- **Six duplicate translation keys, one of which changed screens nobody touched.**
+  The new Clubs strings re-declared `Discover`, `Business` and `Events` in both
+  Hindi and Telugu, where those keys already existed. Five of the pairs held
+  identical text and were merely dead weight, but Hindi `Discover` did not: the
+  new `"खोजें"` silently overrode the existing `"डिस्कवर"` for *every* caller of
+  that key, so the Settings section heading and the nav label quietly changed
+  wording as a side effect of a Clubs edit. The accidental re-declarations are
+  removed and the original values stand again. If the Clubs **Discover** tab
+  should read `"खोजें"` rather than `"डिस्कवर"`, that is now a deliberate one-line
+  change instead of a collision.
+
+- **A crash-on-open in the reaction summary sheet.** It reached for
+  `StyleSheet.absoluteFillObject`, which this React Native version's types do not
+  export — every other file in the app uses `StyleSheet.absoluteFill`. It failed
+  the typecheck and would have shipped broken.
+
+### Removed
+- **The reworked header glass, by request — the previous header is back.** A pass
+  had replaced the sticky bar's layered material with a single `SystemGlass`
+  layer, lightened the scroll veil from a 0.18→0.88 ramp to 0→0.32, raised blur
+  intensity (40→64 on iOS, 18→28 on Android) and changed the status-bar cap to
+  appear only while the header was hidden. All four files — `glass-surface`,
+  `system-glass`, `status-bar-overlay` and the `glass-header` title tweak — are
+  restored to what they were.
+
+- **The feed's four "network shortcuts" — Directory, Clubs, Learning, Market.**
+  Every one of them is a destination on the Explore pane, which is no longer a
+  separate tab you might never open but the other half of the same screen, one
+  swipe left. Keeping both offered the same four links twice within a thumb's
+  reach, in two different visual languages, and the feed paid for it in vertical
+  space before a single post.
+
+- **The second search box.** The top bar carries a search icon that opens the
+  search overlay, and Explore has its own live search field in its hero — two
+  entry points stacked in one screenful, opening two different result surfaces.
+  The icon is now hidden while Explore is showing: the pane that owns a search
+  field owns the search. On the feed pane, where there is no field, it is
+  unchanged. A magnifier glyph also stopped standing in for the supplier
+  directory, where it competed with the one icon on the pane that really does
+  mean search; the directory is drawn as buildings with a verified badge.
+
+### Key files
+- `mobile/components/communities-hub.tsx`, `mobile/app/community/[slug].tsx` — mobile discovery, filters, engagement cards and chat deep links.
+- `src/components/communities/communities-screen.tsx`, `src/components/communities/community-card.tsx` — web contribution entry, returning-member rail and activity-rich cards.
+- `mobile/components/home-segment.tsx` *(new)* — the Explore/feed capsule.
+- `mobile/components/feed-filter-sheet.tsx` *(new)* — the five feed modes and their picker.
+- `mobile/components/explore-panel.tsx` *(new)* — Explore's body, extracted from the deleted tab.
+- `mobile/lib/i18n.ts` — Hindi and Telugu copy for Explore's action-first labels.
+- `mobile/components/communities-hub.tsx` *(new)* — the communities screen, shared by the Clubs tab and `/communities`.
+- `mobile/app/(tabs)/clubs.tsx` *(new)*, `mobile/app/(tabs)/explore.tsx` *(deleted)*, `mobile/app/explore.tsx` *(new redirect)*.
+- `mobile/app/(tabs)/home.tsx`, `mobile/app/(tabs)/_layout.tsx`, `mobile/app/communities/index.tsx`.
+- `mobile/components/x-top-bar.tsx`, `mobile/components/glass-tab-bar.tsx`, `mobile/components/swipe-tab-pager.tsx`, `mobile/components/feed-rails.tsx`, `mobile/components/free-access-banner.tsx`.
+- `mobile/lib/mobile-config.ts`, `mobile/lib/navigation.ts`, `mobile/lib/feed-promo.ts`, `mobile/lib/notifications.ts`, `mobile/lib/profiles.ts`, `mobile/lib/route-manifest.ts`, `mobile/lib/onboarding.ts`.
+- `src/lib/mobile-config.ts`, `src/lib/store.ts`, `src/components/admin/mobile-config.tsx`.
+
+No migration. Shipped as **Release 1.1.99 (101)** — APK published to R2 and the
+`system_settings.app_update` manifest repointed, replacing 1.1.97 (99).
+
+### Known, not yet done
+- **Search is implemented three times over.** An audit of the mobile app found
+  that only the `liveSearch()` backend is shared: the top-bar overlay
+  (`providers/search-provider.tsx`, 220 ms debounce, 4 hits per kind), Explore's
+  inline field (`components/explore-panel.tsx`, 260 ms, 8 per kind) and the
+  deep-linkable `/search` route (`app/search.tsx`, 260 ms, 10 hits) each own their
+  own debounce, limits and result-rendering tree. The provider's own comment
+  claims there is "one search implementation", which is not true. Consolidating
+  orchestration and result rendering onto `SearchProvider` — leaving `/search` as
+  a route shell — is the fix; it is a refactor of a core surface and was
+  deliberately kept out of this release rather than shipped untested.
+
+---
+
+## 2026-08-12 — kie.ai joins Admin → AI as a generation route
+
+### Added
+- **kie.ai is now a provider you can pick in Admin → AI, with its models
+  selectable underneath.** It is not another chat backend: kie.ai has no text
+  models at all — `/chat/completions` answers "this feature is currently not
+  supported", and every text id tried (including the `gpt-5.6-luna` on its
+  pricing table, plus gpt-4o, gpt-5 and claude) is rejected as unsupported. What
+  it does sell is image and video generation behind one key, so it is wired in as
+  a **generation** route while chat carries on through the existing default.
+
+  **It speaks a job queue, not a completion.** A request submits a task
+  (`POST /jobs/createTask`) and then polls (`GET /jobs/recordInfo`) until a file
+  URL appears — two-plus round trips, tens of seconds. The gateway's new `kie`
+  adapter does that polling with a backoff and a 2-minute ceiling, and returns the
+  result as Markdown images so existing chat surfaces render it with no new
+  message type. Streaming is skipped for kie the way it already is for Google:
+  there is no token stream, the result only exists when the job finishes.
+
+  **Seeded with model ids that were actually verified, not copied from a page.**
+  kie.ai publishes no model-list endpoint, so each id was probed against the live
+  API: `google/nano-banana` and `google/nano-banana-edit` are accepted (Nano
+  Banana was run end to end and returned a real image), and `sora-2-text-to-video`
+  is recognised but upstream reports it paused. All three land **disabled** —
+  enable what you want. More can be added from the editor without a migration.
+
+  **Test connection costs nothing.** kie.ai bills per generation, so the usual
+  "say OK" probe would burn credits on every click. For kie it instead reads the
+  credit balance (proving the key) and submits an empty input (proving the model
+  id — kie.ai validates the model before the input, so a real model complains
+  about the missing prompt while an unknown one is rejected). Nothing is
+  generated, and the result reports the live credit balance.
+
+- **A request can now name which AI service answers it.** The gateway only ever
+  loaded the one default row, so a generation provider — which can never hold
+  that row, since the whole chat stack reads it — would have been configured,
+  enabled and permanently unreachable. Passing `service: "<key>"` picks an
+  enabled service for that request; omitting it keeps the existing behaviour
+  exactly. Naming a missing or disabled service is a 400 rather than a silent
+  fall back to the default, because quietly answering as a different model, and
+  billing for it, is worse than refusing. Verified on the live function with a
+  throwaway session: unknown and disabled keys are both refused, and no
+  generation was submitted to prove it.
+
+### Changed
+- **Gemini 2.5 Flash is the Google chat model.** kie.ai lists `gemini-2.5-flash`
+  and its job API even accepts the id, but every task fails instantly with
+  "generate playground failed" (422, no credits charged) on both the jobs and
+  playground endpoints — so it cannot serve text. Gemini therefore comes from
+  Google's own API, which the gateway already speaks. The seeded Google row now
+  points at `gemini-2.5-flash` and it heads the model list. It stays disabled and
+  keyless on purpose: it needs a Google AI Studio key (Admin → AI, or the
+  `GOOGLE_AI_API_KEY` secret) before it can answer anything.
+
+### Security
+- **The model is taken from configuration, not from the caller.** `body.model`
+  was passed straight through to the provider. That was survivable while the
+  default row was the only reachable service, but once a request could also name
+  the service, any signed-in member could have run any model string on the
+  platform's own keys — something pricier than the admin enabled, or a model the
+  admin had deliberately turned off — leaving Admin → AI describing a
+  configuration nothing was held to. Staff keep the override (they can edit the
+  row anyway); for everyone else the configured model wins. Nothing was taken
+  away: no application caller sends `model` on this path, the admin's own is
+  `config.model` on the separate test-connection action. Verified on the live
+  function with a throwaway non-staff session — the request asked for
+  `claude-opus-4-20250514` and `ai_usage_events` recorded the configured
+  `abhibots-model`.
+- **A generation route can never become the chat default.** `ai_services` allows
+  exactly one default row and the whole chat stack reads it — Unik AI, personas,
+  RFQ insights, the mobile assistant. Pointing that at a job-queue provider would
+  leave all of them with nothing to answer with, and it would look like "AI is
+  down" rather than a bad setting. A database trigger now refuses any default
+  whose kind is not chat/completion, so the mistake is impossible from any client
+  including raw SQL. Verified live: the update is rejected with a hint.
+- The API key is held as the `KIE_API_KEY` edge-function secret (with the usual
+  per-row override in the admin), never committed to the repo.
+
+### Database
+- `supabase/migrations/0138_gemini_25_flash.sql` — **applied to the live DB.**
+  Points the seeded `google-gemini` row at `gemini-2.5-flash`, and only when the
+  model is still the seeded default, so a deliberate choice is never clobbered.
+- `supabase/migrations/0137_kie_ai_provider.sql` — **applied to the live DB.**
+  Seeds the three kie.ai rows, widens `ai_services.kind` to allow `video` (it had
+  no value for it, and filing Sora under "other" would make the catalogue lie),
+  and adds `ai_services_block_media_default()` + its trigger. The old `kind`
+  constraint is dropped by lookup rather than by guessed name, since it was
+  declared inline and Postgres named it.
+
+### Key files
+- `supabase/functions/ai-gateway/index.ts` (`callKie`, dispatch, free test path,
+  `KIE_API_KEY` resolution) — **redeployed**
+- `src/lib/ai-services.ts` (vendor label, key-only setup, verified model presets,
+  `video` kind), `src/components/admin/ai-admin.tsx` (vendor + kind pickers)
+
+---
+
+## 2026-08-12 — Chat bubbles hug their words
+
+### Changed
+- **Message bubbles now size to their content instead of the whole column.** A
+  bubble was a plain block, so it filled the column up to its max width no matter
+  how little it held — a two-letter "Hey" became a wide rectangle with the
+  timestamp stranded alone at the bottom, and a run of short replies read as a
+  stack of big empty boxes. The bubble now uses `w-fit`, so it hugs its text: a
+  short message is a small bubble, a long one still wraps at the same maximum.
+- **The time and delivery ticks ride the bottom-right corner of the last line**,
+  the way WhatsApp and iMessage place them, rather than sitting on their own line
+  underneath. Text wraps in the left column and the meta tucks into the gutter
+  beside the final line, so nothing floats in dead space. Voice notes and AI
+  (Markdown) replies keep the meta on its own line below, since they set their
+  own width. The deleted-message tombstone hugs its content too, for consistency.
+- **The voice note got a real "playing" life.** While a note plays, the whole
+  waveform now runs a staggered equalizer ripple (each bar scales from its own
+  amplitude, delayed by position so the motion sweeps across), the play button
+  sends out a soft radar pulse in the bubble's own colour, and the play/pause
+  icon pops when it flips. All of it is GPU-friendly `transform`/`box-shadow`
+  animation and is switched off under `prefers-reduced-motion`.
+
+### Key files
+- `src/components/messages/message-bubble.tsx`,
+  `src/components/messages/voice-note.tsx`, `src/app/globals.css`
+
+---
+
+## 2026-08-12 — The communities page shows your district, not all of India
+
+**Release 1.1.97 (99)** — the mobile half of the communities restructure, with
+the review-caught fixes below.
+
+### Changed
+- **Members see one official community — their own — not the national
+  directory.** The communities page led with every district community in the
+  country (grouped by state, ~700 rows at full coverage). Now it shows a single
+  Official section with the member's own district community at the top, a
+  divider line, and the community groups other members made below it.
+  Web and mobile both. On web the district directory, its state filters and the
+  state-grouped list are gone; search now scopes the member-made groups. On
+  mobile the "Discover everything" list becomes "Community groups", with the
+  member's auto-joined district community (migration 0134) promoted to the
+  Official slot above the line. Nothing was deleted — every official community
+  still exists, is still reachable by direct link, and members are still
+  auto-joined to theirs; it just isn't a list everyone scrolls.
+- **The district card now reads as the platform's own, on web and in the app.**
+  It used to lead with "Recommended for you", which framed the platform's own
+  verified community as a mere tip. Rebuilt so every fact is stated once: the
+  section heading says "Your district", the card carries a single "Official"
+  pill (the duplicate verified tick beside the name is gone), the initials tile
+  is solid state colour instead of a pale wash, and an accent rail marks it as
+  platform-run before a word is read. The name leads, place and member count sit
+  under it, and one primary action closes the row — no more wide card with a
+  stranded button and dead space. **The app now uses the same card** instead of a
+  plain list row, which was why it read as one more group in a list.
+
+### Fixed
+- **Review catch: the community list could silently hide a valid community —
+  including a member's brand-new one.** Collapsing the ~700-row district
+  directory into a single card meant excluding it from the list below, but the
+  exclusion was drawn wider than the card: first "anything official"
+  (`verified || isDistrict`), which dropped platform-run *topic* communities, and
+  then "anything with a district", which was worse — the create form records the
+  state and district a member picks, so a community someone had just made was
+  excluded from the list while the card, which only ever shows a *verified*
+  community, would never show it either. It disappeared from the page.
+
+  The two are now exact complements of one test, `verified && isDistrict`: the
+  card shows precisely that set, and the list shows precisely everything else. A
+  community cannot fall between them. Web and mobile both.
+- **Review catch: mobile could show the wrong district as your Official
+  community.** The first cut picked "the first official community you happen to
+  have joined" for the Official slot — so a member who once joined another
+  district's community was shown *that* district as their own. It now resolves
+  the slot from the member's profile city, exactly the way web does: the city
+  runs through the district aliases first ("Secunderabad" → Hyderabad), exact
+  district-name matches beat loose ones, and join state is irrelevant (the card
+  shows a Join button when they aren't a member yet). To do this the web
+  district registry (`resolveDistrict` + aliases) was ported to the app as
+  `mobile/lib/districts.ts`, and the signed-in profile now carries its `city`.
+- **Review catch: a saved city didn't reach the Official slot until relaunch.**
+  Because that slot now reads the app-wide profile city, saving a city had to
+  update it there too — it didn't. Editing your profile only patched name and
+  avatar into the session, and finishing signup never refreshed the session at
+  all, so a member who set their city saw an empty Official slot (or their old
+  district) until the app was reopened. Saving a profile now patches the new
+  city into the session, and the signup finish step refreshes it — so the
+  district community appears the moment the city is set.
+- **Review catch: the Official slot didn't require a genuinely verified
+  community.** Both web and mobile chose the slot from any community carrying a
+  district, so a member-made group that named a district could out-rank the real
+  platform community and take the Official slot by list order. The slot now
+  requires `verified === true` — the staff-only flag the trust badge and
+  auto-join already hang off — so only a real platform-run district community can
+  ever fill it. Confirmed against live data: all 58 district communities are
+  verified and none of the member-made ones carry a district, so no member's slot
+  goes empty.
+- **Review catch: the mobile Learning hub let a below-tier member tap Enrol on
+  a plan-gated course.** The course screen gated it but the hub's inline
+  enrol did not — the server trigger still refused the row, so it was a raw
+  error rather than a hole, but the courteous path was missing. The hub now
+  routes a below-tier member to billing, like the course screen.
+
+### Key files
+- `src/components/communities/communities-screen.tsx`,
+  `mobile/app/communities/index.tsx`
+- `mobile/lib/districts.ts` (new — mirror of `src/lib/districts.ts`),
+  `mobile/providers/session-provider.tsx` (profile now carries `city`)
+- `mobile/app/(tabs)/profile.tsx`, `mobile/app/(auth)/signup.tsx`
+  (a saved city now reaches the session immediately)
+- `mobile/app/learning/index.tsx`
+
+---
+
+## 2026-08-12 — Courses can require a plan
+
+**Release 1.1.93 (95)** — the mobile half.
+
+### Added
+- **Per-course minimum plan: Free / Pro / Max, cumulative.** Every course was
+  free to enrol for anyone; now an admin sets a minimum tier per course in the
+  editor ("Who can enrol" — Everyone / Pro & up / Max only, right beside the
+  Free/Price controls). Cumulative by design: a Max member can take Pro and Free
+  courses, a Pro member takes Free and Pro — paying more never removes access to
+  a lower tier. Tiers reuse `plan_tier_rank`, the one ordering the whole
+  platform already ranks plans by, so a course tier and a subscription tier can
+  never disagree about what "pro" means.
+
+  **Learners below the tier get preview + upgrade, not a locked door.** The
+  course page still opens: cover, description, curriculum and preview lessons
+  all stay visible, and Enrol becomes "Upgrade to Pro/Max" (→ pricing on web,
+  billing on mobile). Nothing is hidden and nothing is charged inside the app —
+  the gate is on enrolment, not on browsing. Already-enrolled members are never
+  re-gated: raising a tier can't evict someone mid-course.
+
+  **Enforced at the row, not just the button.** A BEFORE INSERT trigger on
+  `enrollments` (migration 0136) resolves the enrolling member's real plan and
+  refuses when it out-ranks the course — so an old app build or a direct write
+  can't slip past the client gate. It resolves through the same
+  `resolve_user_access` the whole app uses, so a Max free-access campaign
+  unlocks Max courses while it runs and stops when it stops. Service role and
+  staff are exempt, like every other gate. New courses default to Free — nothing
+  existing was locked; tiers are an admin decision made per course.
+
+  Verified live: all nine tier×plan combinations enforce correctly (Free open to
+  all; Pro blocks free, admits Pro and Max; Max blocks free and Pro, admits
+  Max). Note: the platform is currently in a Max-for-everyone free-access
+  campaign, so gating is masked until that ends — by design.
+
+### Database
+- `supabase/migrations/0136_course_min_plan.sql` — applied to live; column +
+  enrollment gate verified.
+
+### Key files
+- `src/lib/lms.ts`, `mobile/lib/lms.ts` — `CoursePlan`, `minPlan`,
+  `planMeetsCourse`, `coursePlanLabel`
+- `src/components/admin/lms-admin.tsx` — the "Who can enrol" control
+- `src/components/learning/{learning-screen,course-detail}.tsx`,
+  `mobile/app/course/[slug].tsx` — badges + gated enrol + upgrade CTA
+
+---
+
+## 2026-08-12 — Dismissals that stay dismissed, and districts that fill themselves
+
+**Release 1.1.92 (94)** — the mobile half of both changes.
+
+### Added
+- **Official communities can be hidden and shown from the admin panel.** A
+  "Visible to members" switch on Admin → Communities → community detail (plus
+  a "Hidden" pill in the list). Off removes the community from every
+  member-facing surface — the communities directory, universal search, on web
+  and in the app — while membership, content and auto-joins keep accumulating
+  untouched, so a district being seeded launches with real numbers instead of
+  as a ghost town. Staff-only end to end: the RPC re-checks staff server-side
+  and the official-communities guard pins the column against everyone else.
+
+- **Members auto-join their district's official community.** The signals are
+  the ones the platform already trusts: the city on their profile, or the city
+  on a business they own — both of which the GPS location pickers populate, so
+  a lat/lng arrives here as a city too. Database triggers fire when either
+  city is set or changed; the join logic is the bulk importer's
+  production-proven pattern (case-insensitive district match, idempotent
+  insert, count only joins that actually happened) factored into one function.
+  Matching is deliberately conservative — exact district or "District, State"
+  prefix, never substring, because a wrong auto-join is worse than a missed
+  one. Auto-join only ever ADDS: moving cities joins the new district and
+  never removes the old one — leaving is the member's decision alone.
+
+  Backfilled on apply after a dry run (9 new memberships; Hyderabad 4→9), and
+  official communities' `member_count` was recomputed from real membership,
+  fixing existing drift (several showed 1–2 against 2–4 actual members).
+
+### Fixed
+- **Dismissing the free-access banner now sticks — permanently, on every
+  device.** Dismissal was a device-local key scoped to the campaign, so it
+  broke its promise twice: dismissing on a phone did nothing for the same
+  member's laptop, and a new campaign (or just an extended end date)
+  resurrected a banner already waved away. One X now writes a row to the new
+  `user_flags` table (migration 0133, owner-only RLS); every device honours
+  it and no future campaign brings it back. Old device-level dismissals are
+  migrated up to the account on first sight. `user_flags` is generic — the
+  next "seen it, never again" surface uses the same table.
+
+### Security
+- **Closed a privilege-escalation hole in 0134 before it mattered.** The
+  auto-join helpers `auto_join_official_community(user, city)` and
+  `official_community_for_city(city)` were `SECURITY DEFINER` and left at
+  Postgres's default PUBLIC execute grant, so any signed-in client could have
+  called `auto_join_official_community('<any-user>', 'Hyderabad')` and forced
+  strangers into communities. Migration 0135 revokes execute from
+  anon/authenticated (the triggers run as owner and keep working — verified by
+  a live before/after trigger test) and tightens `user_flags` grants to
+  SELECT/INSERT/DELETE for the owner, anon revoked.
+- **The web banner check is keyed on the resolved user, not mount.** Running
+  the account-flag lookup once at `[]` meant a cold load where auth had not
+  restored yet queried with no session, got "not dismissed", and never
+  re-checked — so a device the account had already dismissed on still showed
+  the banner. It now re-runs when the user id lands, matching mobile.
+
+### Database
+- `supabase/migrations/0133_user_flags.sql` — applied to live.
+- `supabase/migrations/0134_official_community_visibility_and_autojoin.sql` —
+  applied to live; triggers verified installed, backfill verified (counts
+  above).
+- `supabase/migrations/0135_autojoin_lockdown.sql` — applied to live; the
+  escalation fix above.
+
+### Key files
+- `src/lib/user-flags.ts`, `mobile/lib/user-flags.ts`
+- `src/components/billing/free-access-banner.tsx`, `mobile/components/free-access-banner.tsx`
+- `src/lib/community-official.ts`, `src/components/admin/community-admin.tsx`
+- `src/lib/supabase/live.ts`, `mobile/lib/communities.ts`,
+  `src/lib/search.ts`, `mobile/lib/search.ts` — hidden-community filtering
+
+---
+
+## 2026-08-04 — The landing page goes light
+
+### Changed
+- **The landing page adopted the design language of the reference the owner
+  pointed at (junotix.ai / ZunoPilot): light, centred, product-first.** The
+  dark cinema — photograph hero, scrim, left-anchored copy — became a light
+  page on `#fafbff` washes: centred extrabold headlines with brand-gradient
+  emphasis words, pill CTAs (solid brand + brand outline), a white blur nav
+  with a brand pill, and the reference's signature hero — a **dashboard
+  preview in a brand-shadowed card with floating badge chips around it**.
+
+  The preview is the product drawn with divs (browser chrome, sidebar rail,
+  stat tiles, one requirement, one quote sent), not a screenshot: a screenshot
+  ages with every UI change, ships hundreds of kilobytes beside the LCP, and
+  needs an image binding the Worker doesn't have. The chips are the hero's
+  stored `rail` items — same CMS content, promoted from a bottom bar to the
+  composition's signature.
+
+  Every section converted with it: NetworkFlow, Why Unikbiz, the editorial
+  band, owner-needs, and the mobile showcase all moved from dark glass to
+  white cards on soft washes, with their accent palettes deepened for light
+  backgrounds (pale #60a5fa-style tints don't survive on white). The closing
+  CTA card deliberately stays dark — the page's one dark accent, as a
+  finisher. The hero photograph remains in the composition as a faint
+  atmosphere wash, so the stored photo and caption keep their meaning.
+
+  **The CMS schema did not change.** Every stored block renders in the new
+  system; nothing an admin published is invalidated. The 3D scroll, the
+  district marquee and the feature spec-sheets (already token-based or
+  deliberately dark) carry over.
+
+  Caught right after the first deploy (review + the owner's screenshot) and
+  fixed in a follow-up: the wordmark was still wearing its on-dark white in
+  the now-light nav; the hero chips silently dropped the rail items' stored
+  body line; and the store badges in the mobile showcase were still white
+  glass on what had become a white panel — the platform names were literally
+  unreadable. All three were dark-hero leftovers the light pass missed.
+
+### Added
+- **Cursor motion on both device stages.** Hovering the phone showcase
+  straightens the device toward the viewer and lifts it while its floating
+  chips drift outward; hovering the hero stage lifts the preview frame and
+  drifts its chips the same way. The chip drift rides the separate
+  `translate` property so the chips' positioning transforms are untouched,
+  and the whole choreography is disabled under `prefers-reduced-motion`.
+
+- **The vertical rhythm tightened for light.** The dark design's generous
+  section paddings read as atmosphere on near-black and as dead bands on
+  white — the owner's screenshot showed a viewport-tall gap between the hero
+  and "Why we built Unikbiz". Hero tail, why-section padding, card offsets and
+  the showcase/editorial margins all came down (~40%), and the deal-stage
+  bottom followed.
+- **Review catch, twice: the hero rail vs its three floating slots.** First: a
+  fourth CMS rail item stacked exactly onto the third chip, since only three
+  absolute positions exist. Second, in the fix itself: the overflow row showed
+  only items four-plus, but below 900px the floats don't render at all — so a
+  phone displayed the tail of the rail with its head missing. Final shape: one
+  static row carries EVERY item in stored order; on wide screens it hides the
+  first three (they're floating around the frame) and appears only when
+  overflow exists, below 900px it is the rail. Every stored item renders
+  exactly once at every width. (The first cut of the accompanying padding pass
+  also broke the page outright — a scripted edit swallowed the
+  `.lp-deal-stage > .relative` selector and PostCSS refused the stylesheet;
+  caught by the render-before-deploy check, never shipped.)
+
+- **Review catch: the verified chip resurrected deleted CMS copy.** It rendered
+  `signals[0] ?? "Verified MSME profiles"` — so an admin who deleted every
+  signal got the hardcoded phrase back, which turns the CMS into a suggestion.
+  The chip now exists only while a first signal does.
+
+### Key files
+- `src/app/globals.css` — the `.lp-*` system, rewritten light (~600 lines)
+- `src/components/marketing/cinematic-sections.tsx` — hero rebuild + HeroFrame
+- `src/components/marketing/store-badges.tsx` — ink-on-white badges
+
+---
+
 ## 2026-08-04 — Showcase cards can drop their text layer
 
 **Release 1.1.91 (93)** — the mobile half.

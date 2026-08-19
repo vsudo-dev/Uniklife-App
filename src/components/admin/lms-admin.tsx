@@ -60,6 +60,7 @@ import {
   type AdminCourseCertificate,
   type AdminCourseStudent,
   type AdminLmsAnalytics,
+  type CoursePlan,
   type CourseReview,
   type CourseStatus,
   type LessonType,
@@ -759,6 +760,7 @@ function CourseDetailsForm({
   const [duration, setDuration] = useState(course.duration);
   const [price, setPrice] = useState(String(course.price || 0));
   const [isFree, setIsFree] = useState(course.isFree);
+  const [minPlan, setMinPlan] = useState<CoursePlan>(course.minPlan);
   // Tutor-style course metadata (one bullet per line in the textareas).
   const [learnText, setLearnText] = useState(course.learnPoints.join("\n"));
   const [reqText, setReqText] = useState(course.requirements.join("\n"));
@@ -775,6 +777,7 @@ function CourseDetailsForm({
     setDuration(course.duration);
     setPrice(String(course.price || 0));
     setIsFree(course.isFree);
+    setMinPlan(course.minPlan);
     setLearnText(course.learnPoints.join("\n"));
     setReqText(course.requirements.join("\n"));
     setAudText(course.targetAudience.join("\n"));
@@ -862,6 +865,38 @@ function CourseDetailsForm({
           </Field>
         )}
       </div>
+
+      {/* Who may enrol. The three tiers are cumulative — "Pro & up" includes
+          Max — so the copy names the floor, not an exact plan. Enforced by the
+          enrollment trigger (migration 0136); this only sets the floor. */}
+      <Field label="Who can enrol">
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              { id: "free", label: "Everyone", hint: "Free & up" },
+              { id: "pro", label: "Pro & up", hint: "Pro and Max members" },
+              { id: "max", label: "Max only", hint: "Max members only" },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setMinPlan(t.id)}
+              title={t.hint}
+              className={cn(
+                "rounded-full px-3 py-1.5 text-[12px] font-semibold transition",
+                minPlan === t.id ? "bg-brand text-white" : "bg-card-2 text-ink-2 hover:text-ink",
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-1 text-[11px] text-ink-3">
+          Cumulative — a Max member can take Pro and Free courses. Everyone can
+          still open the course page and preview lessons.
+        </p>
+      </Field>
       <Field label="Cover image">
         <input
           type="file"
@@ -894,6 +929,7 @@ function CourseDetailsForm({
             duration,
             isFree,
             price: Number(price) || 0,
+            minPlan,
             learnPoints: learnText.split("\n"),
             requirements: reqText.split("\n"),
             targetAudience: audText.split("\n"),

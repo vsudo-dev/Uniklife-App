@@ -12,7 +12,9 @@ import {
   Text,
   View,
 } from "react-native";
+import Animated, { FadeIn, FadeInDown, SlideInDown } from "react-native-reanimated";
 import { Touchable } from "@/components/ui/press";
+import { haptic } from "@/lib/haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
 import { ReactionBadge, ReactionChip, ReactionGlyph } from "@/components/reaction-icons";
@@ -132,6 +134,7 @@ function ReactionDetailsSheet({
 
   useEffect(() => {
     if (!open) return;
+    haptic("medium");
     setTab("all");
     setError(null);
     setPeople(seedReactors ?? []);
@@ -180,10 +183,15 @@ function ReactionDetailsSheet({
   }
 
   return (
-    <Modal visible={open} transparent statusBarTranslucent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={open} transparent statusBarTranslucent animationType="none" onRequestClose={onClose}>
       <View style={styles.sheetRoot}>
-        <Pressable style={styles.sheetBackdrop} onPress={onClose} />
-        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        <Animated.View entering={FadeIn.duration(160)} style={StyleSheet.absoluteFill}>
+          <Pressable style={styles.sheetBackdrop} onPress={onClose} />
+        </Animated.View>
+        <Animated.View
+          entering={SlideInDown.springify().damping(18).stiffness(220).mass(0.8)}
+          style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}
+        >
           <View style={styles.handle} />
           <View style={styles.sheetHead}>
             <Text style={styles.sheetTitle}>Reactions</Text>
@@ -198,6 +206,8 @@ function ReactionDetailsSheet({
                 <Touchable
                   key={t.id}
                   onPress={() => setTab(t.id)}
+                  haptics="selection"
+                  scaleTo={0.96}
                   style={[
                     styles.tabChip,
                     on && {
@@ -247,9 +257,10 @@ function ReactionDetailsSheet({
               keyExtractor={(item) => `${item.userId}-${item.reaction}`}
               style={styles.list}
               showsVerticalScrollIndicator={false}
-              renderItem={({ item }) => {
+              renderItem={({ item, index }) => {
                 return (
-                  <Touchable style={styles.person} onPress={() => openProfile(item.userId)}>
+                  <Animated.View entering={FadeInDown.delay(Math.min(index * 22, 160)).duration(180)}>
+                  <Touchable style={styles.person} onPress={() => openProfile(item.userId)} haptics="selection">
                     <Avatar name={item.name} uri={item.avatarUrl} size={40} />
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={styles.personName} numberOfLines={1}>
@@ -263,11 +274,12 @@ function ReactionDetailsSheet({
                     </View>
                     <ReactionBadge kind={item.reaction} size={34} />
                   </Touchable>
+                  </Animated.View>
                 );
               }}
             />
           )}
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );

@@ -32,6 +32,8 @@ import {
   lessonTypeIcon,
   markLessonComplete,
   recordLessonView,
+  planMeetsCourse,
+  coursePlanLabel,
   type LmsCourse,
   type LmsLesson,
   type LmsModule,
@@ -44,6 +46,7 @@ import {
 } from "@/lib/lms-gamify";
 import { useSession } from "@/providers/session-provider";
 import { useSurfaces } from "@/lib/surfaces";
+import { useEntitlements } from "@/lib/entitlements";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { confirm, toastError, toastInfo, toastSuccess, toastWarn } from "@/lib/feedback";
@@ -64,7 +67,9 @@ export default function CourseDetailScreen() {
   useEffect(() => {
     if (!surfaces.ready || surfaces.learning) return;
     if (router.canGoBack()) router.back();
-    else router.replace("/explore" as never);
+    // Home, not /learning: this guard fires precisely when Learning is switched
+    // off, so the hub is the one place that is certainly no better than here.
+    else router.replace("/(tabs)/home" as never);
   }, [surfaces.ready, surfaces.learning]);
 
   /**
@@ -151,6 +156,12 @@ export default function CourseDetailScreen() {
 
   const canPlay = (l: LmsLesson) => enrolled || l.isPreview;
 
+  /* Plan gate — cumulative, so a Max member clears a Pro course. Locked never
+     hides the page; preview lessons still play and Enrol becomes Upgrade. */
+  const { plan } = useEntitlements(userId);
+  const locked = !enrolled && !!tree && !planMeetsCourse(plan, tree.minPlan);
+  const needPlan = tree ? coursePlanLabel(tree.minPlan) : "Pro";
+
   useEffect(() => {
     if (!active || !tree || !canPlay(active)) return;
     void recordLessonView({
@@ -165,6 +176,10 @@ export default function CourseDetailScreen() {
   async function onEnroll() {
     if (!userId || !tree) {
       toastInfo("Sign in required", "Sign in to enroll in this course.");
+      return;
+    }
+    if (locked) {
+      router.push("/settings?tab=billing" as never);
       return;
     }
     setEnrolling(true);
@@ -253,7 +268,7 @@ export default function CourseDetailScreen() {
           <ActivityIndicator color={LEARN.solid} size="large" />
           <Text style={s.loadingText}>Loading course…</Text>
         </View>
-        <GlassHeader title="Course" icon={GraduationCap} tint="orange" />
+        <GlassHeader title="Course" />
       </View>
     );
   }
@@ -268,7 +283,7 @@ export default function CourseDetailScreen() {
             <Text style={s.primaryBtnText}>Go back</Text>
           </Touchable>
         </View>
-        <GlassHeader title="Course" icon={GraduationCap} tint="orange" />
+        <GlassHeader title="Course" />
       </View>
     );
   }
@@ -333,7 +348,7 @@ export default function CourseDetailScreen() {
               {!enrolled && (
                 <Touchable style={s.posterEnroll} onPress={() => void onEnroll()} disabled={enrolling}>
                   <Text style={s.posterEnrollText}>
-                    {enrolling ? "Enrolling…" : `Enroll · ${formatPrice(tree)}`}
+                    {enrolling ? "Enrolling…" : locked ? `Upgrade to ${needPlan}` : `Enroll · ${formatPrice(tree)}`}
                   </Text>
                 </Touchable>
               )}
@@ -500,7 +515,7 @@ export default function CourseDetailScreen() {
                 disabled={enrolling}
               >
                 <Text style={s.enrollWideText}>
-                  {enrolling ? "Enrolling…" : `Enroll · ${formatPrice(tree)}`}
+                  {enrolling ? "Enrolling…" : locked ? `Upgrade to ${needPlan}` : `Enroll · ${formatPrice(tree)}`}
                 </Text>
               </Touchable>
             )}
@@ -559,10 +574,8 @@ export default function CourseDetailScreen() {
       </Animated.ScrollView>
 
       <GlassHeader
-        title="Course"
-        subtitle={`${tree.mentorName}${stats ? ` · ${stats.points} pts` : ""}`}
-        icon={GraduationCap}
-        tint="orange"
+        title={tree.title}
+        subtitle={tree.mentorName}
         scrollY={scrollY}
         actions={
           pointsFlash ? (

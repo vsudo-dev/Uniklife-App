@@ -11,6 +11,8 @@ export type MeProfile = {
   avatarUrl?: string;
   /** @handle, shown in the home account menu. */
   handle?: string;
+  /** Profile city — resolves the member's own district community. */
+  city?: string;
 };
 
 type SessionCtx = {
@@ -50,7 +52,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     try {
       const { data } = await supabase
         .from("profiles")
-        .select("id, name, avatar_url, handle")
+        .select("id, name, avatar_url, handle, city")
         .eq("id", uid)
         .maybeSingle();
       const row = data as {
@@ -58,6 +60,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         name?: string;
         avatar_url?: string;
         handle?: string;
+        city?: string;
       } | null;
       setMe({
         id: uid,
@@ -67,6 +70,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           (sess.user.user_metadata?.avatar_url as string | undefined) ||
           undefined,
         handle: (row?.handle && String(row.handle)) || undefined,
+        city: (row?.city && String(row.city)) || undefined,
       });
     } catch {
       setMe({ id: uid, name: metaName });

@@ -224,6 +224,9 @@ export function emptyDraft(): OnboardingDraft {
 const RESERVED = new Set([
   "admin", "api", "app", "auth", "home", "login", "signup", "settings", "unikbiz", "support",
   "help", "about", "explore", "marketplace", "messages", "notifications", "profile", "you",
+  // "explore" stays reserved even though it is no longer a tab — its URL still
+  // resolves — and "clubs" joins it now that it is one.
+  "clubs", "communities",
 ]);
 
 export function slugifyHandle(v: string): string {

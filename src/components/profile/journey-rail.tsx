@@ -103,7 +103,7 @@ export function JourneyRail({
   return (
     <section className={cn("card px-3 pt-5 pb-4 sm:px-5", className)} aria-label="Uniklife journey">
       <header className="mb-4 flex items-baseline justify-between gap-3 px-1">
-        <h3 className="text-[13px] font-bold tracking-tight">Uniklife journey</h3>
+        <h2 className="text-[13px] font-bold tracking-tight">Uniklife journey</h2>
         <p className="text-[11px] font-semibold text-ink-3 tabular-nums">
           Stage {rank} of {JOURNEY_COUNT}
         </p>
@@ -167,7 +167,7 @@ export function JourneyRail({
                           backgroundColor: stage.color,
                           color: "#fff",
                           boxShadow: isCurrent
-                            ? `0 0 0 4px color-mix(in srgb, ${stage.color} 22%, transparent), 0 6px 16px -4px ${stage.color}`
+                            ? "0 0 0 4px color-mix(in srgb, var(--brand) 12%, transparent)"
                             : undefined,
                           opacity: lit ? 1 : 0,
                           transform: lit ? "none" : "scale(.6)",

@@ -188,7 +188,7 @@ export function profilePath(opts: {
   const handle = (opts.handle || "").trim().replace(/^@+/, "");
   if (handle) return `/profile/${encodeURIComponent(handle)}`;
   if (opts.id && /^[0-9a-f-]{36}$/i.test(opts.id)) return `/profile/${opts.id}`;
-  return "/explore";
+  return "/(tabs)/home";
 }
 
 export async function fetchPublicProfile(

@@ -7,35 +7,28 @@ import {
   useState,
 } from "react";
 import {
-  ActivityIndicator,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   type ListRenderItemInfo,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
-import ChatRoundDots from "reicon-react-native/icons/ChatRoundDots";
-import Search from "reicon-react-native/icons/Search";
-import CloseCircle from "reicon-react-native/icons/CloseCircle";
 import Plus from "reicon-react-native/icons/Plus";
-import Sparkles from "reicon-react-native/icons/Sparkles";
-
-import { Avatar } from "@/components/avatar";
 import {
   GlassHeader,
+  GlassHeaderAction,
   glassHeaderHeight,
 } from "@/components/glass-header";
 import { glassTabBarHeight } from "@/components/glass-tab-bar";
+import { NewMessageSheet } from "@/components/new-message-sheet";
+import { SwipeDeleteRow, closeOpenSwipeRow } from "@/components/swipe-delete-row";
 import { SwipeTabPager } from "@/components/swipe-tab-pager";
+import { IdentityLine, ScreenEmpty, ScreenSearch } from "@/components/ui/layout";
 import { Touchable } from "@/components/ui/press";
-import { VerifiedBadge } from "@/components/ui/verified-badge";
 import {
   deleteConversationRemote,
   loadMyConversations,
@@ -72,33 +65,23 @@ export default function Messages() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [scope, setScope] = useState<Scope>("personal");
+  const [composeOpen, setComposeOpen] = useState(false);
 
   const convKey = myId ? key("conversations", myId) : null;
   const {
     data: payload,
     loading,
-    revalidating,
-    error: cacheError,
     refresh: load,
   } = useCached<InboxPayload>(
     convKey,
     async () => {
       const result = await loadMyConversations();
-      // A network or Supabase error is not an empty inbox. Throwing lets the SWR
-      // cache retain the last known list instead of flashing to zero rows.
-      if (result.error) throw new Error(result.error);
       return { convs: result.convs };
     },
     { ttl: 20_000, persist: true },
   );
 
   const convs = payload?.convs ?? EMPTY_CONVERSATIONS;
-  const errorText =
-    cacheError instanceof Error
-      ? cacheError.message
-      : cacheError
-        ? "Messages could not be refreshed."
-        : null;
 
   const deleteConv = useCallback(
     async (conv: LiveConv) => {
@@ -111,7 +94,7 @@ export default function Messages() {
         cancelLabel: "Keep",
         tone: "danger",
       });
-      if (!ok) return;
+      if (!ok) return false;
 
       if (convKey) {
         update<InboxPayload>(
@@ -129,7 +112,7 @@ export default function Messages() {
       if (result.error) {
         toastError("Could not delete", result.error);
         void load();
-        return;
+        return false;
       }
       toastSuccess(
         "Chat deleted",
@@ -137,6 +120,7 @@ export default function Messages() {
           ? "Messages and media removed."
           : "Removed for you. The other person still has their copy.",
       );
+      return true;
     },
     [convKey, load],
   );
@@ -171,10 +155,6 @@ export default function Messages() {
       : personalConvs;
   const unreadTotal = useMemo(
     () => scoped.reduce((total, conv) => total + (conv.unread || 0), 0),
-    [scoped],
-  );
-  const unreadThreads = useMemo(
-    () => scoped.filter((conv) => conv.unread > 0),
     [scoped],
   );
   const businessUnread = useMemo(
@@ -227,6 +207,23 @@ export default function Messages() {
       scope === "business" && hasBusinessInbox ? [] : agentConvs.filter(matches);
     return [...pinned, ...scoped.filter(matches)];
   }, [scoped, query, filter, agentConvs, scope, hasBusinessInbox]);
+
+  const suggested = useMemo(() => {
+    const seen = new Set<string>();
+    const out: { id: string; name: string; avatarUrl?: string | null; subtitle?: string }[] = [];
+    for (const conv of scoped) {
+      if (isAgentConv(conv.id) || !conv.peer.id || seen.has(conv.peer.id)) continue;
+      seen.add(conv.peer.id);
+      out.push({
+        id: conv.peer.id,
+        name: conv.peer.name,
+        avatarUrl: conv.peer.avatarUrl,
+        subtitle: conv.last || undefined,
+      });
+      if (out.length >= 12) break;
+    }
+    return out;
+  }, [scoped]);
 
   const onScroll = useAnimatedScrollHandler({
     onScroll: (event) => {
@@ -326,6 +323,7 @@ export default function Messages() {
         keyExtractor={(conv) => conv.id}
         renderItem={renderConversation}
         onScroll={onScroll}
+        onScrollBeginDrag={closeOpenSwipeRow}
         scrollEventThrottle={16}
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
@@ -339,7 +337,7 @@ export default function Messages() {
         windowSize={7}
         contentContainerStyle={{
           paddingTop: headerHeight,
-          paddingBottom: tabBarHeight + 94,
+          paddingBottom: tabBarHeight + 80,
           flexGrow: 1,
         }}
         refreshControl={
@@ -367,12 +365,6 @@ export default function Messages() {
             personalUnread={personalUnread}
             businessUnread={businessUnread}
             unreadTotal={unreadTotal}
-            unreadThreads={unreadThreads}
-            recent={scoped.slice(0, 8)}
-            revalidating={revalidating}
-            error={convs.length > 0 ? errorText : null}
-            onRetry={() => void load()}
-            onOpenChat={openChat}
           />
         }
         ListEmptyComponent={
@@ -381,9 +373,8 @@ export default function Messages() {
           ) : (
             <InboxEmpty
               filtered={query.length > 0 || filter !== "all"}
-              error={errorText}
               onReset={clearFilters}
-              onRetry={() => void load()}
+              onCompose={() => setComposeOpen(true)}
             />
           )
         }
@@ -395,7 +386,7 @@ export default function Messages() {
       >
         <Touchable
           style={s.composeFab}
-          onPress={() => router.push("/directory" as never)}
+          onPress={() => setComposeOpen(true)}
           haptics="medium"
           accessibilityLabel="Start a new conversation"
         >
@@ -405,24 +396,28 @@ export default function Messages() {
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
           />
-          <Plus size={20} color="#FFFFFF" weight="Outline" />
-          <Text style={s.composeFabText}>New chat</Text>
+          <Plus size={22} color="#FFFFFF" weight="Outline" />
         </Touchable>
       </Animated.View>
 
+      <NewMessageSheet
+        visible={composeOpen}
+        onClose={() => setComposeOpen(false)}
+        selfId={myId}
+        suggested={suggested}
+      />
+
       <GlassHeader
         title="Messages"
-        subtitle={
-          revalidating && convs.length > 0
-            ? "Syncing your inbox…"
-            : `${scoped.length} conversation${scoped.length === 1 ? "" : "s"}${
-                unreadTotal > 0 ? ` · ${unreadTotal} unread` : ""
-              }`
-        }
         back={false}
-        icon={ChatRoundDots}
-        tint="blue"
         scrollY={scrollY}
+        actions={
+          <GlassHeaderAction
+            name="create-outline"
+            onPress={() => setComposeOpen(true)}
+            label="New message"
+          />
+        }
       />
     </SwipeTabPager>
   );
@@ -440,12 +435,6 @@ function InboxHeader({
   personalUnread,
   businessUnread,
   unreadTotal,
-  unreadThreads,
-  recent,
-  revalidating,
-  error,
-  onRetry,
-  onOpenChat,
 }: {
   query: string;
   onQueryChange: (value: string) => void;
@@ -458,78 +447,18 @@ function InboxHeader({
   personalUnread: number;
   businessUnread: number;
   unreadTotal: number;
-  unreadThreads: LiveConv[];
-  recent: LiveConv[];
-  revalidating: boolean;
-  error: string | null;
-  onRetry: () => void;
-  onOpenChat: (id: string) => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
 
   return (
     <View style={s.listHeader}>
-      <View style={s.searchWrap}>
-        <Search
-          size={17}
-          color={colors.muted3 as string}
-          weight="Outline"
-        />
-        <TextInput
-          value={query}
-          onChangeText={onQueryChange}
-          placeholder="Search people or messages"
-          placeholderTextColor={colors.muted3}
-          style={s.searchInput}
-          returnKeyType="search"
-          clearButtonMode="never"
-          selectionColor={colors.blue}
-        />
-        {query.length > 0 ? (
-          <Touchable
-            onPress={onClearQuery}
-            hitSlop={8}
-            style={s.clearBtn}
-            haptics="selection"
-            accessibilityLabel="Clear message search"
-          >
-            <CloseCircle
-              size={17}
-              color={colors.muted3 as string}
-              weight="Filled"
-            />
-          </Touchable>
-        ) : (
-          <View style={s.searchHint}>
-            <Ionicons name="options-outline" size={14} color={colors.muted3} />
-          </View>
-        )}
-      </View>
-
-      {error ? (
-        <Touchable
-          style={s.errorBanner}
-          onPress={onRetry}
-          haptics="selection"
-          accessibilityLabel="Retry syncing messages"
-        >
-          <View style={s.errorIcon}>
-            <Ionicons
-              name="cloud-offline-outline"
-              size={16}
-              color={colors.orange}
-            />
-          </View>
-          <View style={s.errorCopy}>
-            <Text style={s.errorTitle}>Inbox is offline</Text>
-            <Text style={s.errorText} numberOfLines={1}>
-              {error}
-            </Text>
-          </View>
-          <Text style={s.retryText}>Retry</Text>
-        </Touchable>
-      ) : null}
+      <ScreenSearch
+        value={query}
+        onChangeText={onQueryChange}
+        placeholder="Search Direct Messages"
+        onClear={onClearQuery}
+      />
 
       {hasBusinessInbox ? (
         <View style={s.scopeRow}>
@@ -538,13 +467,11 @@ function InboxHeader({
               {
                 id: "personal" as const,
                 label: "Personal",
-                icon: "person-outline" as const,
                 unread: personalUnread,
               },
               {
                 id: "business" as const,
                 label: "Business",
-                icon: "storefront-outline" as const,
                 unread: businessUnread,
               },
             ] as const
@@ -557,7 +484,7 @@ function InboxHeader({
                   if (!active) onScopeChange(item.id);
                 }}
                 style={[s.scopeBtn, active && s.scopeBtnOn]}
-                scaleTo={0.97}
+                scaleTo={0.98}
                 haptics={active ? null : "segment"}
                 selected={active}
                 accessibilityRole="tab"
@@ -567,190 +494,44 @@ function InboxHeader({
                     : item.label
                 }
               >
-                <Ionicons
-                  name={item.icon}
-                  size={16}
-                  color={active ? colors.blue : colors.muted}
-                />
                 <Text style={[s.scopeText, active && s.scopeTextOn]}>
                   {item.label}
                 </Text>
-                {item.unread > 0 ? (
-                  <View style={s.scopeDot}>
-                    <Text style={s.scopeDotText}>
-                      {item.unread > 99 ? "99+" : item.unread}
-                    </Text>
-                  </View>
-                ) : null}
+                {item.unread > 0 ? <View style={s.scopePip} /> : null}
               </Touchable>
             );
           })}
         </View>
       ) : null}
 
-      {unreadTotal > 0 ? (
-        <Animated.View entering={FadeInDown.duration(320)}>
-          <Touchable
-            style={s.focusCardTouch}
-            onPress={() => onFilterChange("unread")}
-            haptics="selection"
-            accessibilityLabel={`Show ${unreadTotal} unread messages`}
-          >
-            <LinearGradient
-              colors={["#172554", "#1E3A8A", "#4338CA"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={s.focusCard}
+      <View style={s.filterRow}>
+        {(
+          [
+            { id: "all" as const, label: "All" },
+            {
+              id: "unread" as const,
+              label: unreadTotal > 0 ? `Unread (${unreadTotal})` : "Unread",
+            },
+          ] as const
+        ).map((item) => {
+          const active = filter === item.id;
+          return (
+            <Touchable
+              key={item.id}
+              haptics={active ? null : "segment"}
+              selected={active}
+              scaleTo={0.97}
+              accessibilityRole="tab"
+              accessibilityLabel={item.label}
+              onPress={() => onFilterChange(item.id)}
+              style={[s.filterChip, active && s.filterChipOn]}
             >
-              <View pointerEvents="none" style={s.focusOrb} />
-              <View style={s.focusTop}>
-                <View style={s.focusBadge}>
-                  <View style={s.focusLiveDot} />
-                  <Text style={s.focusBadgeText}>CATCH UP</Text>
-                </View>
-                <View style={s.focusCountPill}>
-                  <Text style={s.focusCountPillText}>{unreadTotal}</Text>
-                </View>
-              </View>
-              <Text style={s.focusTitle}>
-                {unreadTotal === 1
-                  ? "One message is waiting."
-                  : `${unreadTotal} messages are waiting.`}
+              <Text style={[s.filterText, active && s.filterTextOn]}>
+                {item.label}
               </Text>
-              <View style={s.focusBottom}>
-                <View style={s.focusAvatars}>
-                  {unreadThreads.slice(0, 3).map((conv, index) => (
-                    <View
-                      key={conv.id}
-                      style={[
-                        s.focusAvatar,
-                        index > 0 && s.focusAvatarOverlap,
-                      ]}
-                    >
-                      <Avatar
-                        name={conv.peer.name}
-                        uri={conv.peer.avatarUrl}
-                        size={30}
-                        rounded={!!conv.businessId && !conv.iAmBusiness}
-                      />
-                    </View>
-                  ))}
-                </View>
-                <Text style={s.focusSub}>
-                  Across {unreadThreads.length}{" "}
-                  {unreadThreads.length === 1 ? "conversation" : "conversations"}
-                </Text>
-                <View style={s.focusArrow}>
-                  <Ionicons name="arrow-forward" size={15} color="#FFFFFF" />
-                </View>
-              </View>
-            </LinearGradient>
-          </Touchable>
-        </Animated.View>
-      ) : null}
-
-      {recent.length > 0 ? (
-        <View style={s.recentSection}>
-          <View style={s.recentHead}>
-            <View>
-              <Text style={s.sectionEyebrow}>QUICK CONNECT</Text>
-              <Text style={s.recentTitle}>Recent people</Text>
-            </View>
-            {revalidating ? (
-              <View style={s.syncChip}>
-                <ActivityIndicator size={10} color={colors.blue} />
-                <Text style={s.syncText}>Syncing</Text>
-              </View>
-            ) : null}
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={s.recentRail}
-          >
-            {recent.map((conv) => (
-              <Touchable
-                key={conv.id}
-                style={s.recentPerson}
-                onPress={() => onOpenChat(conv.id)}
-                haptics="selection"
-                accessibilityLabel={`Open chat with ${conv.peer.name}`}
-              >
-                <View
-                  style={[
-                    s.recentAvatarRing,
-                    conv.unread > 0 && s.recentAvatarRingUnread,
-                  ]}
-                >
-                  <Avatar
-                    name={conv.peer.name}
-                    uri={conv.peer.avatarUrl}
-                    size={52}
-                    rounded={!!conv.businessId && !conv.iAmBusiness}
-                  />
-                  {conv.unread > 0 ? (
-                    <View style={s.recentUnread}>
-                      <Text style={s.recentUnreadText}>
-                        {conv.unread > 9 ? "9+" : conv.unread}
-                      </Text>
-                    </View>
-                  ) : null}
-                  {conv.businessId ? (
-                    <View style={s.businessMarker}>
-                      <Ionicons
-                        name="storefront"
-                        size={9}
-                        color="#FFFFFF"
-                      />
-                    </View>
-                  ) : null}
-                </View>
-                <Text style={s.recentName} numberOfLines={1}>
-                  {firstName(conv.peer.name)}
-                </Text>
-              </Touchable>
-            ))}
-          </ScrollView>
-        </View>
-      ) : null}
-
-      <View style={s.conversationHead}>
-        <View>
-          <Text style={s.sectionEyebrow}>INBOX</Text>
-          <Text style={s.conversationTitle}>Conversations</Text>
-        </View>
-        <View style={s.filters}>
-          {(
-            [
-              { id: "all" as const, label: "All" },
-              {
-                id: "unread" as const,
-                label: unreadTotal > 0 ? `Unread ${unreadTotal}` : "Unread",
-              },
-            ] as const
-          ).map((item) => {
-            const active = filter === item.id;
-            return (
-              <Touchable
-                key={item.id}
-                haptics={active ? null : "segment"}
-                selected={active}
-                scaleTo={0.94}
-                accessibilityRole="tab"
-                accessibilityLabel={item.label}
-                onPress={() => {
-                  if (!active) onFilterChange(item.id);
-                }}
-                style={[s.filterChip, active && s.filterChipOn]}
-              >
-                <Text style={[s.filterText, active && s.filterTextOn]}>
-                  {item.label}
-                </Text>
-              </Touchable>
-            );
-          })}
-        </View>
+            </Touchable>
+          );
+        })}
       </View>
     </View>
   );
@@ -766,110 +547,40 @@ const ConversationRow = memo(
     conv: LiveConv;
     onOpen: (id: string) => void;
     onAvatarPress: (peerId: string) => void;
-    onDelete: (conv: LiveConv) => void;
+    onDelete: (conv: LiveConv) => boolean | void | Promise<boolean | void>;
   }) {
-    const { colors } = useTheme();
-    const s = useStyles();
     const unread = conv.unread > 0;
-    const previewIcon = previewIconFor(conv.last);
     const isBusinessIdentity = !!conv.businessId && !conv.iAmBusiness;
-    /* An agent is not a member: no profile to open, and nothing to delete —
-       the row is part of the app, not something the member created. */
     const isAgent = isAgentConv(conv.id);
+    const preview =
+      conv.iAmBusiness && conv.business
+        ? `via ${conv.business.name} · ${conv.last || "Start the conversation"}`
+        : conv.last || "Start the conversation";
 
     return (
-      <Touchable
-        onPress={() => onOpen(conv.id)}
-        onLongPress={isAgent ? undefined : () => onDelete(conv)}
-        scaleTo={0.985}
-        dimTo={0.72}
-        accessibilityLabel={`Conversation with ${conv.peer.name}`}
-        accessibilityHint={
-          isAgent ? "Double tap to open." : "Double tap to open. Long press to delete."
-        }
-        style={[s.row, unread && s.rowUnread]}
-      >
-        {unread ? <View style={s.unreadStripe} /> : null}
-        <Touchable
-          onPress={() => (isAgent ? onOpen(conv.id) : onAvatarPress(conv.peer.id))}
-          hitSlop={4}
-          scaleTo={0.92}
-          accessibilityLabel={isAgent ? conv.peer.name : `${conv.peer.name} profile`}
-          style={[s.avatarHalo, unread && s.avatarHaloUnread]}
-        >
-          <Avatar
-            name={conv.peer.name}
-            uri={conv.peer.avatarUrl}
-            size={55}
-            rounded={isBusinessIdentity}
-          />
-          {conv.businessId ? (
-            <View style={s.rowBusinessMarker}>
-              <Ionicons name="storefront" size={10} color="#FFFFFF" />
-            </View>
-          ) : null}
-          {isAgent ? (
-            <View style={s.rowAgentMarker}>
-              <Ionicons name="sparkles" size={9} color="#FFFFFF" />
-            </View>
-          ) : null}
-        </Touchable>
-
-        <View style={s.rowBody}>
-          <View style={s.rowTop}>
-            <View style={s.nameWrap}>
-              <Text style={[s.name, unread && s.nameUnread]} numberOfLines={1}>
-                {conv.peer.name}
-              </Text>
-              {conv.peer.verified ? <VerifiedBadge size={13} /> : null}
-            </View>
-            <View style={s.timeWrap}>
-              {isAgent ? (
-                <Ionicons name="pin" size={11} color={colors.muted} />
-              ) : null}
-              <Text style={[s.time, unread && s.timeUnread]}>{conv.time}</Text>
-            </View>
-          </View>
-
-          {conv.iAmBusiness && conv.business ? (
-            <View style={s.viaRow}>
-              <Ionicons
-                name="return-down-forward-outline"
-                size={10}
-                color={colors.blue}
-              />
-              <Text style={s.viaText} numberOfLines={1}>
-                via {conv.business.name}
-              </Text>
-            </View>
-          ) : null}
-
-          <View style={s.rowBottom}>
-            <View style={s.previewWrap}>
-              {previewIcon ? (
-                <Ionicons
-                  name={previewIcon}
-                  size={13}
-                  color={unread ? colors.text : colors.muted}
-                />
-              ) : null}
-              <Text
-                style={[s.preview, unread && s.previewUnread]}
-                numberOfLines={1}
-              >
-                {conv.last || "Start the conversation"}
-              </Text>
-            </View>
-            {unread ? (
-              <View style={s.unreadBadge}>
-                <Text style={s.unreadBadgeText}>
-                  {conv.unread > 99 ? "99+" : conv.unread}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-        </View>
-      </Touchable>
+      <SwipeDeleteRow enabled={!isAgent} onDelete={() => onDelete(conv)}>
+        <IdentityLine
+          name={conv.peer.name}
+          preview={preview}
+          time={conv.time}
+          avatarUri={conv.peer.avatarUrl}
+          avatarName={conv.peer.name}
+          rounded={isBusinessIdentity}
+          verified={conv.peer.verified}
+          unread={unread}
+          onPress={() => onOpen(conv.id)}
+          onAvatarPress={
+            isAgent ? undefined : () => onAvatarPress(conv.peer.id)
+          }
+          onLongPress={isAgent ? undefined : () => void onDelete(conv)}
+          accessibilityLabel={`Conversation with ${conv.peer.name}`}
+          accessibilityHint={
+            isAgent
+              ? "Double tap to open."
+              : "Double tap to open. Swipe left to delete."
+          }
+        />
+      </SwipeDeleteRow>
     );
   },
   (previous, next) =>
@@ -916,88 +627,31 @@ function InboxSkeleton() {
 
 function InboxEmpty({
   filtered,
-  error,
   onReset,
-  onRetry,
+  onCompose,
 }: {
   filtered: boolean;
-  error: string | null;
   onReset: () => void;
-  onRetry: () => void;
+  onCompose: () => void;
 }) {
-  const s = useStyles();
-  return (
-    <View style={s.empty}>
-      <LinearGradient
-        colors={
-          error
-            ? ["#F59E0B", "#EA580C"]
-            : ["#2563EB", "#4F46E5"]
-        }
-        style={s.emptyIcon}
-      >
-        <ChatRoundDots size={31} color="#FFFFFF" weight="Filled" />
-        {!error ? (
-          <View style={s.emptySpark}>
-            <Sparkles size={11} color="#FFFFFF" weight="Filled" />
-          </View>
-        ) : null}
-      </LinearGradient>
-      <Text style={s.emptyTitle}>
-        {error
-          ? "Messages are temporarily offline"
-          : filtered
-            ? "Nothing matches yet"
-            : "Start something valuable"}
-      </Text>
-      <Text style={s.emptySub}>
-        {error
-          ? error
-          : filtered
-            ? "Try another name, message, or inbox filter."
-            : "Connect with founders, customers, and partners from the Unikbiz directory."}
-      </Text>
-      <Touchable
-        style={s.emptyCta}
-        onPress={
-          error
-            ? onRetry
-            : filtered
-              ? onReset
-              : () => router.push("/directory" as never)
-        }
-        haptics="medium"
-      >
-        <Text style={s.emptyCtaText}>
-          {error ? "Try again" : filtered ? "Clear filters" : "Find people"}
-        </Text>
-        <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
-      </Touchable>
-    </View>
-  );
-}
-
-function previewIconFor(
-  preview: string,
-): keyof typeof Ionicons.glyphMap | null {
-  const text = preview.trim().toLowerCase();
-  if (text.includes("voice message")) return "mic-outline";
-  if (text.includes("photo")) return "image-outline";
-  if (text.startsWith("quotation")) return "document-text-outline";
-  if (text.startsWith("invoice")) return "receipt-outline";
-  if (text.startsWith("meeting")) return "calendar-outline";
-  if (text.startsWith("product")) return "cube-outline";
-  if (text.startsWith("location")) return "location-outline";
-  if (text.includes("business card")) return "id-card-outline";
-  if (text.startsWith("ai note")) return "sparkles-outline";
-  if (text.startsWith("file") || text.includes("attachment")) {
-    return "attach-outline";
+  if (filtered) {
+    return (
+      <ScreenEmpty
+        title="Nothing matches yet"
+        body="Try another name, message, or filter."
+        cta="Clear filters"
+        onCta={onReset}
+      />
+    );
   }
-  return null;
-}
-
-function firstName(name: string): string {
-  return name.trim().split(/\s+/)[0] || "Chat";
+  return (
+    <ScreenEmpty
+      title="Welcome to your inbox"
+      body="Drop a line to a founder, buyer, or partner. Conversations stay between you."
+      cta="New message"
+      onCta={onCompose}
+    />
+  );
 }
 
 const useStyles = createThemedStyles((c) => ({
@@ -1118,6 +772,18 @@ const useStyles = createThemedStyles((c) => ({
   },
   scopeTextOn: {
     color: c.text,
+  },
+  scopePip: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: c.blue,
+  },
+  filterRow: {
+    marginTop: 8,
+    paddingHorizontal: 16,
+    flexDirection: "row" as const,
+    gap: 8,
   },
   scopeDot: {
     minWidth: 18,
@@ -1383,34 +1049,18 @@ const useStyles = createThemedStyles((c) => ({
     color: c.text,
   },
   row: {
-    minHeight: 82,
-    marginHorizontal: 12,
-    marginBottom: 6,
-    paddingHorizontal: 11,
+    minHeight: 74,
+    paddingHorizontal: 16,
     paddingVertical: 10,
     flexDirection: "row" as const,
     alignItems: "center" as const,
     gap: 12,
-    borderRadius: 20,
-    borderCurve: "continuous" as const,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-    overflow: "hidden" as const,
+    backgroundColor: c.bg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: c.border,
   },
   rowUnread: {
-    borderColor: `${c.blue}38`,
-    boxShadow: "0 5px 16px rgba(29,78,216,0.08)",
-  },
-  unreadStripe: {
-    position: "absolute" as const,
-    left: 0,
-    top: 18,
-    bottom: 18,
-    width: 3,
-    borderTopRightRadius: 3,
-    borderBottomRightRadius: 3,
-    backgroundColor: c.blue,
+    backgroundColor: c.bg,
   },
   avatarHalo: {
     width: 59,
@@ -1655,24 +1305,16 @@ const useStyles = createThemedStyles((c) => ({
   },
   composeFabWrap: {
     position: "absolute" as const,
-    right: 15,
-    borderRadius: 18,
-    boxShadow: "0 8px 22px rgba(37,99,235,0.3)",
+    right: 16,
+    borderRadius: 28,
+    boxShadow: "0 8px 22px rgba(37,99,235,0.32)",
   },
   composeFab: {
-    minHeight: 50,
-    paddingHorizontal: 16,
-    borderRadius: 18,
-    borderCurve: "continuous" as const,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     overflow: "hidden" as const,
-    flexDirection: "row" as const,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    gap: 7,
-  },
-  composeFabText: {
-    color: "#FFFFFF",
-    fontSize: 12,
-    fontWeight: "900" as const,
   },
 }));

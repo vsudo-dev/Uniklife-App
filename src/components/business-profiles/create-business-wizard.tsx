@@ -118,6 +118,8 @@ export function CreateBusinessWizard() {
             key={label}
             type="button"
             onClick={() => setStep(i)}
+            aria-label={`Step ${i + 1}: ${label}`}
+            aria-current={i === step ? "step" : undefined}
             className={cn(
               "min-h-10 flex-1 touch-manipulation rounded-xl px-1.5 py-2 text-[10px] font-bold transition sm:min-h-0 sm:px-2 sm:text-[11px]",
               i === step ? "bg-brand text-white" : i < step ? "bg-brand/15 text-brand" : "bg-card-2 text-ink-3",
@@ -141,14 +143,14 @@ export function CreateBusinessWizard() {
               <input className="input" value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="ABC Technologies Pvt Ltd" />
             </Field>
             <Field label="Business type">
-              <select className="input" value={form.businessType} onChange={(e) => set("businessType", e.target.value)}>
+              <select aria-label="Business type" className="input" value={form.businessType} onChange={(e) => set("businessType", e.target.value)}>
                 {TYPES.map((t) => (
                   <option key={t}>{t}</option>
                 ))}
               </select>
             </Field>
             <Field label="Industry">
-              <select className="input" value={form.industry} onChange={(e) => set("industry", e.target.value)}>
+              <select aria-label="Industry" className="input" value={form.industry} onChange={(e) => set("industry", e.target.value)}>
                 {INDUSTRIES.map((t) => (
                   <option key={t}>{t}</option>
                 ))}
@@ -167,7 +169,7 @@ export function CreateBusinessWizard() {
             />
             <div className="flex flex-wrap gap-4">
               <label className="flex items-center gap-2 text-[13px]">
-                <input type="checkbox" checked={form.msme} onChange={(e) => set("msme", e.target.checked)} /> MSME
+                <input aria-label="MSME registered" type="checkbox" checked={form.msme} onChange={(e) => set("msme", e.target.checked)} /> MSME
               </label>
             </div>
           </>
@@ -224,7 +226,7 @@ export function CreateBusinessWizard() {
               seats, storage, AI credits and marketplace limits.
             </p>
             <label className="flex items-center gap-2 text-[13px]">
-              <input type="checkbox" checked={form.publish} onChange={(e) => set("publish", e.target.checked)} />
+              <input aria-label="Publish to directory when created" type="checkbox" checked={form.publish} onChange={(e) => set("publish", e.target.checked)} />
               Publish to directory when created
             </label>
             <div className="rounded-xl bg-card-2 p-3 text-[12px]">
@@ -315,6 +317,7 @@ function GstVerifyField({
       <label className="flex items-center gap-2 text-[13px]">
         <input
           type="checkbox"
+          aria-label="GST registered"
           checked={enabled}
           onChange={(e) => {
             setEnabled(e.target.checked);

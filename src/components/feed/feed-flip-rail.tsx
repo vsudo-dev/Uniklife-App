@@ -243,7 +243,7 @@ export function FeedFlipRail() {
 
   return (
     <section
-      className="feed-flip-rail relative overflow-hidden rounded-3xl border border-line/80 bg-gradient-to-br from-card via-card to-brand/[0.06] py-3 sm:py-4"
+      className="feed-flip-rail relative overflow-hidden rounded-[18px] border border-line bg-gradient-to-br from-card via-card to-brand/[0.035] py-3 sm:py-4"
       onMouseEnter={() => {
         hoveringRef.current = true;
       }}

@@ -12,7 +12,6 @@
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -23,6 +22,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import { Ionicons } from "@expo/vector-icons";
 import { Touchable } from "@/components/ui/press";
 import { toastError, toastSuccess } from "@/lib/feedback";
@@ -43,6 +43,7 @@ export function RfqEditSheet({
   const s = useStyles();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const kb = useKeyboardInset();
 
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("");
@@ -104,11 +105,10 @@ export function RfqEditSheet({
       statusBarTranslucent
     >
       <Pressable style={s.backdrop} onPress={onClose} />
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={s.wrap}
-      >
-        <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 12) + 8 }]}>
+      {/* Plain View: the sheet below is already lifted by useKeyboardInset().
+          Stacking both corrections pushed it a whole keyboard too high on iOS. */}
+      <View style={s.wrap}>
+        <View style={[s.sheet, { marginBottom: kb, paddingBottom: kb > 0 ? 12 + 8 : Math.max(insets.bottom, 12) + 8 }]}>
           <View style={s.grabber} />
           <View style={s.head}>
             <Text style={s.title}>Edit requirement</Text>
@@ -197,7 +197,7 @@ export function RfqEditSheet({
             )}
           </Touchable>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }

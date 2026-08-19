@@ -12,10 +12,19 @@
  */
 
 import type { ReactNode } from "react";
-import { StyleSheet, Text, View, type ViewStyle } from "react-native";
+import {
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { Avatar } from "@/components/avatar";
 import { Touchable } from "@/components/ui/press";
-import { GAP, ICON, LIST, PILL, TEXT } from "@/lib/design";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { FONT, GAP, ICON, LIST, PILL, TEXT, TYPE } from "@/lib/design";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
@@ -196,6 +205,182 @@ export function PillButton({
   );
 }
 
+/* ---- Identity / search / empty (X-like screen grammar) ------------------- */
+
+/**
+ * The people/thread row: 48pt avatar, name keeps leftover width, verified does
+ * not shrink, trailing clock cannot grow. Preview is a second line.
+ */
+export function IdentityLine({
+  name,
+  preview,
+  time,
+  avatarUri,
+  avatarName,
+  rounded,
+  verified,
+  unread,
+  avatarSize = 48,
+  onPress,
+  onAvatarPress,
+  onLongPress,
+  accessibilityLabel,
+  accessibilityHint,
+  avatarBadge,
+}: {
+  name: string;
+  preview?: string;
+  time?: string;
+  avatarUri?: string | null;
+  avatarName?: string;
+  rounded?: boolean;
+  verified?: boolean;
+  unread?: boolean;
+  avatarSize?: number;
+  onPress?: () => void;
+  onAvatarPress?: () => void;
+  onLongPress?: () => void;
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
+  avatarBadge?: ReactNode;
+}) {
+  const s = useStyles();
+  const who = avatarName || name;
+
+  const row = (
+    <>
+      <Touchable
+        onPress={onAvatarPress ?? onPress}
+        disabled={!onAvatarPress && !onPress}
+        hitSlop={4}
+        scaleTo={0.94}
+        accessibilityLabel={onAvatarPress ? `${who} profile` : undefined}
+      >
+        <View>
+          <Avatar name={who} uri={avatarUri} size={avatarSize} rounded={rounded} />
+          {avatarBadge}
+        </View>
+      </Touchable>
+      <View style={s.identityCopy}>
+        <View style={s.identityTop}>
+          <View style={s.identityNameWrap}>
+            <Text
+              style={[s.identityName, unread && s.identityNameUnread]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
+              {name}
+            </Text>
+            {verified ? <VerifiedBadge size={14} /> : null}
+          </View>
+          {time ? (
+            <Text style={[s.identityTime, unread && s.identityTimeUnread]} numberOfLines={1}>
+              {time}
+            </Text>
+          ) : null}
+        </View>
+        {preview ? (
+          <View style={s.identityPreviewRow}>
+            <Text
+              style={[s.identityPreview, unread && s.identityPreviewUnread]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
+              {preview}
+            </Text>
+            {unread ? <View style={s.unreadPip} /> : null}
+          </View>
+        ) : unread ? (
+          <View style={s.unreadPip} />
+        ) : null}
+      </View>
+    </>
+  );
+
+  if (!onPress) {
+    return <View style={s.identityRow}>{row}</View>;
+  }
+
+  return (
+    <Touchable
+      style={s.identityRow}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      scaleTo={1}
+      dimTo={0.72}
+      accessibilityLabel={accessibilityLabel ?? name}
+      accessibilityHint={accessibilityHint}
+    >
+      {row}
+    </Touchable>
+  );
+}
+
+export function ScreenSearch({
+  value,
+  onChangeText,
+  placeholder,
+  onClear,
+  style,
+}: {
+  value: string;
+  onChangeText: (value: string) => void;
+  placeholder: string;
+  onClear?: () => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  return (
+    <View style={[s.searchWrap, style]}>
+      <Ionicons name="search" size={16} color={colors.muted3 as string} />
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={colors.muted3 as string}
+        style={s.searchInput}
+        returnKeyType="search"
+        clearButtonMode="never"
+        selectionColor={colors.blue as string}
+      />
+      {value.length > 0 ? (
+        <Touchable
+          onPress={onClear ?? (() => onChangeText(""))}
+          hitSlop={8}
+          haptics="selection"
+          accessibilityLabel="Clear search"
+        >
+          <Ionicons name="close-circle" size={18} color={colors.muted as string} />
+        </Touchable>
+      ) : null}
+    </View>
+  );
+}
+
+export function ScreenEmpty({
+  title,
+  body,
+  cta,
+  onCta,
+}: {
+  title: string;
+  body?: string;
+  cta?: string;
+  onCta?: () => void;
+}) {
+  const s = useStyles();
+  return (
+    <View style={s.empty}>
+      <Text style={s.emptyTitle}>{title}</Text>
+      {body ? <Text style={s.emptyBody}>{body}</Text> : null}
+      {cta && onCta ? (
+        <PillButton label={cta} onPress={onCta} iconLeading icon="arrow-forward" />
+      ) : null}
+    </View>
+  );
+}
+
 /* ---- Styles -------------------------------------------------------------- */
 
 const useStyles = createThemedStyles((c) => ({
@@ -254,5 +439,100 @@ const useStyles = createThemedStyles((c) => ({
     ...TEXT.rowTitle,
     // The label's own padding, inside the pill's.
     paddingHorizontal: PILL.labelPadH,
+  },
+  identityRow: {
+    minHeight: 68,
+    paddingVertical: LIST.padV,
+    paddingHorizontal: LIST.padH,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: LIST.iconGap,
+    backgroundColor: c.bg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: c.border,
+  },
+  identityCopy: { flex: 1, minWidth: 0 },
+  identityTop: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 8,
+  },
+  identityNameWrap: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 4,
+  },
+  identityName: {
+    flexShrink: 1,
+    fontSize: TYPE.emphasis,
+    lineHeight: 22,
+    fontFamily: FONT.medium,
+    color: c.text,
+  },
+  identityNameUnread: {
+    fontFamily: FONT.semibold,
+  },
+  identityTime: {
+    flexShrink: 0,
+    ...TEXT.body,
+    color: c.muted3,
+  },
+  identityTimeUnread: { color: c.blue },
+  identityPreviewRow: {
+    marginTop: 2,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 8,
+  },
+  identityPreview: {
+    flex: 1,
+    minWidth: 0,
+    ...TEXT.body,
+    color: c.muted,
+  },
+  identityPreviewUnread: { color: c.text },
+  unreadPip: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: c.blue,
+    flexShrink: 0,
+  },
+  searchWrap: {
+    marginHorizontal: LIST.padH,
+    marginBottom: GAP.label,
+    minHeight: 42,
+    paddingHorizontal: 12,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 8,
+    borderRadius: 12,
+    borderCurve: "continuous" as const,
+    backgroundColor: c.card2,
+  },
+  searchInput: {
+    flex: 1,
+    ...TEXT.emphasis,
+    color: c.text,
+    paddingVertical: 10,
+  },
+  empty: {
+    paddingHorizontal: LIST.padH,
+    paddingVertical: GAP.section,
+    alignItems: "center" as const,
+    gap: GAP.label,
+  },
+  emptyTitle: {
+    ...TEXT.title,
+    color: c.text,
+    textAlign: "center" as const,
+  },
+  emptyBody: {
+    ...TEXT.body,
+    color: c.muted,
+    textAlign: "center" as const,
+    maxWidth: 280,
   },
 }));

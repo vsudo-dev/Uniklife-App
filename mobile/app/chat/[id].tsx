@@ -1,8 +1,8 @@
 /**
  * Chat thread — web ChatThread + ChatHeader + ChatComposer density.
  * Realtime inserts + deletes, grouped mine/theirs bubbles, rich card kinds,
- * voice notes with playback speed, swipe-to-delete (tombstone “This message
- * was deleted”), long-press copy, modern composer.
+ * voice notes with playback speed, long-press copy / delete (no swipe on
+ * bubbles — that is an inbox gesture, the way X does it), modern composer.
  * Styled per the expo-native-ui skill: continuous corners, boxShadow, haptics,
  * selectable text, tabular-nums, entering/exiting animations.
  */
@@ -11,7 +11,6 @@ import {
   ActivityIndicator,
   FlatList,
   Linking,
-  KeyboardAvoidingView,
   Modal,
   Pressable,
   ScrollView,
@@ -38,8 +37,9 @@ import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { backOr } from "@/lib/navigation";
+import { useMessageSounds } from "@/lib/message-sounds";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Swipeable } from "react-native-gesture-handler";
+import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import Animated, {
   Easing,
   FadeIn,
@@ -217,8 +217,12 @@ export default function Chat() {
   const { colors, isDark } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
+  const kb = useKeyboardInset();
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
+  const { playSend, playReceive } = useMessageSounds();
+  const playReceiveRef = useRef(playReceive);
+  playReceiveRef.current = playReceive;
   const listRef = useRef<FlatList<ChatMsg>>(null);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   // Live meter from the recorder itself (authoritative duration).
@@ -492,6 +496,7 @@ export default function Chat() {
           );
           if (mapped.from === "them") {
             haptic("light");
+            playReceiveRef.current();
             clearInboxUnread();
             void markConversationRead(id);
           }
@@ -579,6 +584,7 @@ export default function Chat() {
       durationSec: audio?.durationSec,
     };
     setItems((prev) => [...prev, optimistic]);
+    playSend();
     requestAnimationFrame(() =>
       listRef.current?.scrollToEnd({ animated: true }),
     );
@@ -666,6 +672,7 @@ export default function Chat() {
         markdown: true,
       },
     ]);
+    playReceive();
     requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
   }
 
@@ -827,11 +834,18 @@ export default function Chat() {
   const title = peer?.name || "Conversation";
 
   return (
-    <KeyboardAvoidingView
-      style={s.page}
-      behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={0}
-    >
+    /*
+      A plain View, lifted by the measured keyboard height.
+
+      KeyboardAvoidingView cannot do this job here. Its behavior prop was
+      `undefined` on Android, which makes it inert — and even with a behavior set
+      it would still be wrong, because this app runs edge-to-edge (the default
+      since Expo SDK 54). Under edge-to-edge the window is NOT resized when the
+      IME opens, so `softwareKeyboardLayoutMode: "resize"` never fires and the
+      keyboard simply draws on top of the composer. Reading the IME height and
+      moving the composer ourselves is the only thing that survives that.
+    */
+    <View style={s.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Header — morphs into a WhatsApp-style selection action bar */}
@@ -927,8 +941,7 @@ export default function Chat() {
               </View>
             ) : (
               <Text style={s.headerSub} numberOfLines={1}>
-                {[peer?.role, peer?.company].filter(Boolean).join(" · ") ||
-                  "Unikbiz chat"}
+                {peer?.company || peer?.role || (isAgent ? "Unikbiz agent" : "Tap to view profile")}
               </Text>
             )}
           </View>
@@ -1110,11 +1123,6 @@ export default function Chat() {
                             })
                         : undefined
                   }
-                  onDelete={
-                    item.from === "me" && !item.deleted
-                      ? () => void deleteForEveryone(item)
-                      : undefined
-                  }
                   onRetry={
                     item.from === "me" && item.status === "failed"
                       ? () => void retry(item)
@@ -1132,7 +1140,9 @@ export default function Chat() {
         style={[
           s.composer,
           {
-            paddingBottom: Math.max(insets.bottom, 10),
+            // Sits on the keyboard when it is up; on the safe area when it is not.
+            marginBottom: kb,
+            paddingBottom: kb > 0 ? 10 : Math.max(insets.bottom, 10),
             backgroundColor: isDark ? colors.surface : colors.card,
           },
         ]}
@@ -1293,7 +1303,7 @@ export default function Chat() {
           }
         />
       ) : null}
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -1953,7 +1963,6 @@ function Bubble({
   isSelected,
   onLongPress,
   onPress,
-  onDelete,
   onRetry,
 }: {
   m: ChatMsg;
@@ -1963,7 +1972,6 @@ function Bubble({
   isSelected: boolean;
   onLongPress: () => void;
   onPress?: () => void;
-  onDelete?: () => void;
   onRetry?: () => void;
 }) {
   const { colors } = useTheme();
@@ -1974,12 +1982,9 @@ function Bubble({
   const bubbleMax = Math.round(width * (m.markdown ? 0.9 : 0.78));
   const mine = m.from === "me";
   const pressed = useSharedValue(1);
-  const swipeRef = useRef<Swipeable | null>(null);
   const pressAnim = useAnimatedStyle(() => ({
     transform: [{ scale: pressed.value }],
   }));
-  const canSwipeDelete =
-    mine && !m.deleted && m.status !== "sending" && !!onDelete;
 
   if (m.deleted) {
     return (
@@ -2315,7 +2320,7 @@ function Bubble({
       : FadeInUp.springify().damping(22).stiffness(300)
     : undefined;
 
-  const row = (
+  return (
     <Animated.View
       entering={entering}
       style={[
@@ -2327,42 +2332,6 @@ function Bubble({
     >
       {content}
     </Animated.View>
-  );
-
-  if (!canSwipeDelete) return row;
-
-  // Swipe → modern trash action (delete for everyone)
-  return (
-    <Swipeable
-      ref={swipeRef}
-      friction={2}
-      overshootRight={false}
-      rightThreshold={40}
-      renderRightActions={() => (
-        <Touchable
-          haptics="warning"
-          scaleTo={0.92}
-          onPress={() => {
-            swipeRef.current?.close();
-            onDelete?.();
-          }}
-          style={s.swipeDelete}
-          accessibilityLabel="Delete message"
-        >
-          <LinearGradient
-            colors={["#FB7185", "#E11D48", "#BE123C"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={s.swipeDeleteInner}
-          >
-            <Trash size={18} color="#fff" weight="Filled" />
-            <Text style={s.swipeDeleteText}>Delete</Text>
-          </LinearGradient>
-        </Touchable>
-      )}
-    >
-      {row}
-    </Swipeable>
   );
 }
 
@@ -2398,6 +2367,7 @@ const useStyles = createThemedStyles((c) => ({
     flexDirection: "row" as const,
     alignItems: "center" as const,
     gap: 4,
+    minWidth: 0,
   },
   headerName: {
     fontSize: 16,
@@ -2405,6 +2375,7 @@ const useStyles = createThemedStyles((c) => ({
     color: c.text,
     letterSpacing: -0.3,
     flexShrink: 1,
+    minWidth: 0,
   },
   headerSub: {
     marginTop: 1,
@@ -3042,26 +3013,6 @@ const useStyles = createThemedStyles((c) => ({
     marginHorizontal: -12,
     paddingHorizontal: 12,
     borderRadius: 0,
-  },
-  swipeDelete: {
-    width: 80,
-    marginVertical: 2,
-    marginLeft: 8,
-    borderRadius: 16,
-    borderCurve: "continuous" as const,
-    overflow: "hidden" as const,
-  },
-  swipeDeleteInner: {
-    flex: 1,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    gap: 3,
-    paddingHorizontal: 8,
-  },
-  swipeDeleteText: {
-    color: "#fff",
-    fontSize: 11,
-    fontWeight: "800" as const,
   },
   tombstoneBubble: {
     opacity: 0.9,

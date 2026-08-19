@@ -50,6 +50,8 @@ type AdminCommunity = Community & {
   memberCountNum: number;
   /** Official. Only staff can set it — enforced by a trigger, not by this screen. */
   verified?: boolean;
+  /** Staff visibility switch — true = hidden from member-facing lists. */
+  hidden?: boolean;
   /** The district this community is the official one for; imported users are tagged in. */
   district?: string;
 };
@@ -91,6 +93,7 @@ function mapRow(r: Record<string, unknown>): AdminCommunity {
     ownerId: s(r.owner_id) || undefined,
     adminStatus,
     verified: r.verified === true,
+    hidden: r.hidden === true,
     district: s(r.district) || undefined,
     createdAt: s(r.created_at) || undefined,
     membership:
@@ -261,6 +264,7 @@ export function CommunityAdmin() {
                       {c.verified && (
                         <BadgeCheck className="size-3.5 shrink-0 text-brand" aria-label="Official" />
                       )}
+                      {c.hidden && <Pill tone="muted">Hidden</Pill>}
                     </p>
                     <p className="truncate font-mono text-[10px] text-ink-3">{c.slug}</p>
                   </div>
@@ -330,6 +334,29 @@ function AdminCommunityDetail({
   const [districtValue, setDistrictValue] = useState(community.district ?? "");
   const [districtDraft, setDistrictDraft] = useState(community.district ?? "");
   const [verifyBusy, setVerifyBusy] = useState(false);
+  /** Directory visibility — same optimistic-with-revert shape as `official`. */
+  const [hidden, setHiddenState] = useState(community.hidden === true);
+  const [hiddenBusy, setHiddenBusy] = useState(false);
+
+  async function setHiddenFlag(next: boolean) {
+    setHiddenBusy(true);
+    setHiddenState(next);
+    const { setCommunityHidden } = await import("@/lib/community-official");
+    const res = await setCommunityHidden(community.id, next);
+    setHiddenBusy(false);
+    if (res.error) {
+      setHiddenState(!next);
+      toast(res.error, "danger");
+      return;
+    }
+    toast(
+      next
+        ? `${community.name} is hidden from members`
+        : `${community.name} is visible to members`,
+      "success",
+    );
+    onChanged();
+  }
 
   async function setOfficial(next: boolean) {
     setVerifyBusy(true);
@@ -523,10 +550,25 @@ function AdminCommunityDetail({
                 onToggle={() => void setOfficial(!official)}
               />
             </label>
+            <label className="flex items-center justify-between gap-3">
+              <span className="text-[12px]">
+                <span className="font-semibold">Visible to members</span>
+                <span className="block text-[11px] text-ink-3">
+                  Off hides it from every member-facing list. Members and
+                  auto-joins keep accumulating; nothing is deleted.
+                </span>
+              </span>
+              <Switch
+                on={!hidden}
+                disabled={hiddenBusy}
+                label="Visible to members"
+                onToggle={() => void setHiddenFlag(!hidden)}
+              />
+            </label>
             <div className="flex items-end gap-2">
               <Field
                 label="District"
-                hint={official ? "Imported users from this district join automatically" : "Set once the community is official"}
+                hint={official ? "Members whose city or business is in this district join automatically" : "Set once the community is official"}
               >
                 <input
                   className="input py-1.5 text-[12px]"

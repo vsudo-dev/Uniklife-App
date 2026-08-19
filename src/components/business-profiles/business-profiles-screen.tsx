@@ -332,7 +332,7 @@ export function BusinessProfilesScreen() {
             </div>
             <Link
               href="/pricing"
-              className="inline-flex items-center gap-1 text-[12px] font-bold text-brand hover:underline"
+              className="inline-flex min-h-8 items-center gap-1 rounded-lg px-1 text-[12px] font-bold text-brand hover:bg-brand/5 hover:underline"
             >
               View plans <ArrowUpRight className="size-3.5" />
             </Link>
@@ -453,9 +453,9 @@ function BusinessCard({
           />
           <div className="min-w-0 flex-1 pb-0.5">
             <div className="flex min-w-0 items-center gap-1">
-              <h3 className="truncate text-[14px] font-bold tracking-tight text-ink sm:text-[15px]">
+              <h2 className="truncate text-[14px] font-bold tracking-tight text-ink sm:text-[15px]">
                 {b.name || "Untitled business"}
-              </h3>
+              </h2>
               {b.verified && <Verified className="size-3.5 shrink-0" />}
             </div>
             <p className="mt-0.5 flex min-w-0 items-center gap-1 truncate text-[11.5px] text-ink-3">

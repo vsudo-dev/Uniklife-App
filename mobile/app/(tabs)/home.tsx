@@ -1,6 +1,7 @@
 import { Image } from "expo-image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {  RefreshControl,
+import {
+  RefreshControl,
   StyleSheet,
   Text,
   type ViewToken,
@@ -15,19 +16,10 @@ import Image2 from "reicon-react-native/icons/Image";
 import VideoPlay from "reicon-react-native/icons/VideoPlay";
 import ChartBar from "reicon-react-native/icons/ChartBar";
 import Briefcase from "reicon-react-native/icons/Briefcase";
-import Buildings from "reicon-react-native/icons/Buildings";
-import Users from "reicon-react-native/icons/Users";
-import GraduationCap from "reicon-react-native/icons/GraduationCap";
-import Shop from "reicon-react-native/icons/Shop";
-import Sparkles from "reicon-react-native/icons/Sparkles";
-import UsersIcon from "reicon-react-native/icons/Users";
-import ChartBarTrendUp from "reicon-react-native/icons/ChartBarTrendUp";
-import Clock from "reicon-react-native/icons/Clock";
-import Bookmark from "reicon-react-native/icons/Bookmark";
-import { IconChip, SpringPress, TINTS, type ReiconProps, type TintName } from "@/components/ui/tint-icon";
-import { Btn, Touchable } from "@/components/ui/press";
+import { SpringPress, TINTS, type ReiconProps, type TintName } from "@/components/ui/tint-icon";
+import { ScreenEmpty } from "@/components/ui/layout";
+import { Touchable } from "@/components/ui/press";
 import { SkeletonList } from "@/components/ui/skeleton";
-import { onColor } from "@/lib/color";
 import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PostCard } from "@/components/post-card";
@@ -35,7 +27,14 @@ import { FeedFlipRail } from "@/components/feed-flip-rail";
 import { FreeAccessBanner } from "@/components/free-access-banner";
 import { PeopleRail, SuppliersRail } from "@/components/feed-rails";
 import { Avatar } from "@/components/avatar";
-import { SwipeTabPager } from "@/components/swipe-tab-pager";
+import { PanePager } from "@/components/pane-pager";
+import { ExplorePanel } from "@/components/explore-panel";
+import {
+  FeedFilterSheet,
+  feedFilterMeta,
+  type FeedFilter,
+} from "@/components/feed-filter-sheet";
+import type { HomePane } from "@/components/home-segment";
 import { XTopBar, xTopBarHeight } from "@/components/x-top-bar";
 import { useSystemUI } from "@/providers/system-ui-provider";
 import { PersonalizeSheet } from "@/components/personalize-sheet";
@@ -55,8 +54,6 @@ import { key, peek, put } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import type { FeedEvent, FeedPost } from "@/lib/types";
 
-type FeedFilter = "foryou" | "following" | "trending" | "latest" | "saved";
-
 const welcome: FeedPost = {
   id: "welcome",
   kind: "update",
@@ -73,17 +70,6 @@ const welcome: FeedPost = {
   },
   media: [],
 };
-
-const FILTERS: { id: FeedFilter; label: string; icon: React.ComponentType<ReiconProps> }[] = [
-  { id: "foryou", label: "For You", icon: Sparkles },
-  { id: "following", label: "Following", icon: UsersIcon },
-  { id: "trending", label: "Trending", icon: ChartBarTrendUp },
-  { id: "latest", label: "Latest", icon: Clock },
-  /* "Saved" used to sit here as a fifth chip. It is a personal shelf rather than
-     a way of reading the feed, so it competed for attention with the four filters
-     that are about discovery. It now lives in the menu and arrives as ?filter=saved,
-     which keeps all the filtering logic below unchanged. */
-];
 
 /** Open create tab with post type / media intent pre-selected. */
 function openCreate(opts?: { kind?: string; media?: "image" | "video" | "photo" }) {
@@ -105,6 +91,7 @@ export default function Home() {
 
   const insets = useSafeAreaInsets();
   const scrollY = useSharedValue(0);
+  const paneProgress = useSharedValue(0);
   const headerH = xTopBarHeight(insets.top);
   const { scrollY: sysScrollY } = useSystemUI();
   const { session, me } = useSession();
@@ -118,27 +105,47 @@ export default function Home() {
 
   const [refreshing, setRefreshing] = useState(false);
   const [needsPersonalize, setNeedsPersonalize] = useState(false);
-  const { filter: filterParam } = useLocalSearchParams<{ filter?: string }>();
+  const { filter: filterParam, pane: paneParam } = useLocalSearchParams<{
+    filter?: string;
+    pane?: string;
+  }>();
   const [filter, setFilter] = useState<FeedFilter>("foryou");
+  /**
+   * Which half of the capsule is showing.
+   *
+   * Explore opens first: it took over from the Explore bottom tab, and a
+   * discovery surface nobody can find is the same as not having one. The feed is
+   * one tap (or one swipe) right, and lands on whichever mode was last chosen.
+   */
+  const [pane, setPane] = useState<HomePane>("explore");
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   /**
-   * Apply ?filter=saved when it arrives, then clear it.
+   * Apply ?filter=saved / ?pane=explore when they arrive, then clear them.
    *
    * My first attempt read the param into useState's initialiser, which never ran
    * again: the menu opens FROM home, so this screen is already mounted and initial
    * state is long settled — tapping "Saved posts" did nothing at all.
    *
-   * The param is cleared straight after applying, for two reasons: it must not
-   * pin the feed to Saved for the rest of the session (the user can still tap any
-   * chip), and a second tap has to be a real change for this effect to see it.
-   * Clearing re-runs the effect once with filterParam undefined, which is a no-op,
+   * The params are cleared straight after applying, for two reasons: they must not
+   * pin the screen for the rest of the session (the user can still tap the
+   * capsule), and a second tap has to be a real change for this effect to see it.
+   * Clearing re-runs the effect once with the param undefined, which is a no-op,
    * so there is no loop.
    */
   useEffect(() => {
     if (filterParam !== "saved") return;
     setFilter("saved");
+    // A filter is a way of reading the FEED, so asking for one implies the feed.
+    setPane("feed");
     router.setParams({ filter: undefined });
   }, [filterParam]);
+
+  useEffect(() => {
+    if (paneParam !== "explore" && paneParam !== "feed") return;
+    setPane(paneParam);
+    router.setParams({ pane: undefined });
+  }, [paneParam]);
   // Re-rolled on refresh + on re-entering Home so For You / Trending re-shuffle
   // gently (same ranking formula, new arrangement) — never feels frozen.
   const [shuffleSeed, setShuffleSeed] = useState(() => Math.floor(Math.random() * 1e9));
@@ -362,15 +369,8 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [posts.length, posts[0]?.id]);
 
-  const tabs = useMemo(
-    () =>
-      FILTERS.map((f) =>
-        f.id === "saved" && savedIds.size > 0
-          ? { ...f, label: `Saved ${savedIds.size}` }
-          : f,
-      ),
-    [savedIds],
-  );
+  /** Drives the capsule's right half — its label and glyph are the active mode. */
+  const activeFilter = feedFilterMeta(filter);
 
   const [activePostId, setActivePostId] = useState<string | null>(null);
   const feedViewability = useRef({
@@ -445,26 +445,59 @@ export default function Home() {
     },
   });
 
-  const filterIndex = Math.max(0, FILTERS.findIndex((f) => f.id === filter));
+  /**
+   * Switching panes resets the header, not the panes themselves.
+   *
+   * Both panes stay mounted — the hidden one is `display: none` — so coming back
+   * to the feed returns to the same post rather than to the top, which is the one
+   * thing that makes a two-pane home feel worse than two screens. The shared
+   * scroll values belong to whichever pane is visible, so they are zeroed on the
+   * switch: otherwise a header hidden by scrolling Explore stays hidden over a
+   * feed sitting at the top, with no way to get it back.
+   */
+  const switchPane = useCallback(
+    (next: HomePane) => {
+      if (next === pane) return;
+      barHidden.value = 0;
+      prevY.value = 0;
+      scrollY.value = 0;
+      sysScrollY.value = 0;
+      setPane(next);
+    },
+    [pane, barHidden, prevY, scrollY, sysScrollY],
+  );
 
   return (
-    <SwipeTabPager
-      style={styles.page}
-      pages={{
-        index: filterIndex,
-        count: FILTERS.length,
-        onChange: (i) => setFilter(FILTERS[i].id),
-      }}
-    >
+    <View style={styles.page}>
       <PersonalizeSheet
         visible={needsPersonalize}
         userId={userId}
         onDone={() => setNeedsPersonalize(false)}
       />
 
+      <PanePager
+        index={pane === "explore" ? 0 : 1}
+        onIndexChange={(i) => switchPane(i === 0 ? "explore" : "feed")}
+        progress={paneProgress}
+        onOverscroll={(dir) => {
+          if (dir === 1) {
+            haptic("page");
+            router.navigate("/clubs" as never);
+          }
+        }}
+      >
+      <ExplorePanel
+        style={styles.paneFill}
+        paddingTop={headerH}
+        paddingBottom={96 + insets.bottom}
+        onScroll={onScroll}
+        scrollY={scrollY}
+      />
+
       <Animated.FlatList
+        style={styles.paneFill}
         data={filtered}
-        extraData={`${filter}:${activePostId ?? "none"}`}
+        extraData={`${pane}:${filter}:${activePostId ?? "none"}`}
         keyExtractor={(p) => p.id}
         renderItem={({ item, index }) => (
           <>
@@ -472,7 +505,10 @@ export default function Home() {
               post={item}
               index={index}
               variant="feed"
-              mediaActive={activePostId === item.id}
+              /* Viewability stops firing while the feed is hidden, so without the
+                 pane test a video would keep playing under the Explore pane —
+                 audible, and holding a decoder the reel needs. */
+              mediaActive={pane === "feed" && activePostId === item.id}
               // Tapping a video opens the reel over the whole feed's videos, so
               // it pages up/down like Shorts instead of being a single page.
               reelPosts={videoPosts}
@@ -558,35 +594,14 @@ export default function Home() {
                 </View>
               )}
 
-              {/* Network shortcuts — LinkedIn “grow” density */}
-              <View style={styles.shortcuts}>
-                <Shortcut
-                  icon={Buildings}
-                  tint="blue"
-                  label="Directory"
-                  onPress={() => router.push("/directory" as never)}
-                />
-                <Shortcut
-                  icon={Users}
-                  tint="emerald"
-                  label="Communities"
-                  onPress={() => router.push("/communities" as never)}
-                />
-                {surfaces.learning ? (
-                  <Shortcut
-                    icon={GraduationCap}
-                    tint="orange"
-                    label="Learning"
-                    onPress={() => router.push("/learning" as never)}
-                  />
-                ) : null}
-                <Shortcut
-                  icon={Shop}
-                  tint="amber"
-                  label="Market"
-                  onPress={() => router.push("/explore" as never)}
-                />
-              </View>
+              {/* The four "network shortcuts" that used to sit here — Directory,
+                  Clubs, Learning, Market — are gone. Every one of them is a
+                  destination on the Explore pane, which is no longer a separate
+                  tab you might never visit but the other half of THIS screen,
+                  one swipe left. Keeping both meant the same four links were
+                  offered twice within a thumb's reach, in two different visual
+                  languages, and the feed paid for it in vertical space before a
+                  single post. */}
               </>
             ) : null}
           </>
@@ -618,39 +633,54 @@ export default function Home() {
             <SkeletonList count={4} media style={{ paddingHorizontal: 12 }} />
           ) : (
             <View style={styles.emptyWrap}>
-              <Ionicons name="newspaper-outline" size={36} color={colors.muted} />
-              <Text style={styles.emptyTitle}>Nothing here yet</Text>
-              <Text style={styles.empty}>
-                {filter === "saved"
-                  ? "Tap the bookmark on any post to save it here."
-                  : filter === "following"
-                    ? "Connect with people to see their posts here."
-                    : "Be the first to share an update with the network."}
-              </Text>
-              <Btn
-                label="Create a post"
-                onPress={() => openCreate()}
-                size="md"
-                style={{ marginTop: 4 }}
+              <ScreenEmpty
+                title="Nothing here yet"
+                body={
+                  filter === "saved"
+                    ? "Tap the bookmark on any post to save it here."
+                    : filter === "following"
+                      ? "Connect with people to see their posts here."
+                      : "Be the first to share an update with the network."
+                }
+                cta="Create a post"
+                onCta={() => openCreate()}
               />
             </View>
           )
         }
         ItemSeparatorComponent={null}
       />
+      </PanePager>
 
-      {/* X-style collapsing top bar — avatar · wordmark · Upgrade · tabs */}
+      {/* X-style collapsing top bar — menu · wordmark · search + bell · capsule */}
       <XTopBar
         meName={meName}
         meHandle={me?.handle}
         meAvatarUrl={meAvatarUrl}
-        tabs={tabs}
-        active={filter}
-        onChange={setFilter}
+        pane={pane}
+        onPane={switchPane}
+        feedLabel={activeFilter.label}
+        feedIcon={activeFilter.icon}
+        onOpenFilters={() => setFiltersOpen(true)}
         hidden={barHidden}
         scrollY={scrollY}
+        paneProgress={paneProgress}
       />
-    </SwipeTabPager>
+
+      <FeedFilterSheet
+        visible={filtersOpen}
+        active={filter}
+        savedCount={savedIds.size}
+        onSelect={(id) => {
+          setFilter(id);
+          // Picking a mode is asking to read the feed, so it also commits the
+          // pane — the picker is reachable from the feed half only, but a swipe
+          // could have moved on since it opened.
+          switchPane("feed");
+        }}
+        onClose={() => setFiltersOpen(false)}
+      />
+    </View>
   );
 }
 
@@ -674,30 +704,6 @@ function ComposerAction({
       <View style={styles.composerActInner}>
         <Icon size={18} weight="Outline" color={glyph ?? TINTS[tint][0]} strokeWidth={1.8} />
         <Text style={styles.composerActLabel}>{label}</Text>
-      </View>
-    </SpringPress>
-  );
-}
-
-function Shortcut({
-  icon,
-  label,
-  tint,
-  onPress,
-}: {
-  icon: React.ComponentType<ReiconProps>;
-  label: string;
-  tint: TintName;
-  onPress: () => void;
-}) {
-  const { isDark } = useTheme();
-  const styles = useStyles();
-
-  return (
-    <SpringPress onPress={onPress} style={styles.shortcut}>
-      <View style={styles.shortcutInner}>
-        <IconChip icon={icon} tint={tint} size={44} isDark={isDark} />
-        <Text style={styles.shortcutLabel}>{label}</Text>
       </View>
     </SpringPress>
   );
@@ -751,6 +757,7 @@ function EventChip({ event }: { event: FeedEvent }) {
 
 const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
+  paneFill: { flex: 1 },
   logo: {
     fontWeight: "900",
     fontSize: 22,
@@ -871,58 +878,8 @@ const useStyles = createThemedStyles((colors) => ({
     fontWeight: "700",
   },
 
-  /* Network shortcuts */
-  shortcuts: {
-    flexDirection: "row",
-    backgroundColor: colors.card,
-    marginTop: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
-    gap: 4,
-  },
-  shortcut: {
-    flex: 1,
-  },
-  shortcutInner: {
-    alignItems: "center",
-    gap: 7,
-    paddingVertical: 4,
-  },
-  shortcutLabel: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: colors.muted,
-  },
-
-  /* Segments */
-  segments: {
-    backgroundColor: colors.card,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
-  },
-  segmentsRow: {
-    paddingHorizontal: 12,
-    gap: 8,
-    alignItems: "center" as const,
-  },
-  seg: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: colors.bg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.hairline,
-  },
-  segOn: {
-    backgroundColor: colors.blue,
-    borderColor: colors.blue,
-  },
-  segText: { fontSize: 14, fontWeight: "700", color: colors.muted },
-  // Derived, not assumed white — a light published brand needs dark ink here.
-  segTextOn: { color: onColor(colors.blue), fontWeight: "800" },
+  /* The old in-feed filter chips lived here. They are a capsule in the top bar
+     now — see components/home-segment. */
 
   emptyWrap: {
     alignItems: "center",

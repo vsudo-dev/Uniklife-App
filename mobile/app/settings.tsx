@@ -94,6 +94,7 @@ import {
 import { UpdateSheet } from "@/components/update-sheet";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
+import { onColor } from "@/lib/color";
 import { useTheme } from "@/providers/theme-provider";
 import { confirm, toastError, toastSuccess, toastWarn } from "@/lib/feedback";
 import { useLocale, useT } from "@/providers/locale-provider";
@@ -415,7 +416,7 @@ export default function SettingsScreen() {
             <Text style={s.ctaText}>Sign in</Text>
           </Touchable>
         </View>
-        <GlassHeader title={t("Settings")} icon={Settings2} tint="blue" />
+        <GlassHeader title={t("Settings")} />
       </View>
     );
   }
@@ -510,9 +511,6 @@ export default function SettingsScreen() {
 
       <GlassHeader
         title={t("Settings")}
-        subtitle={t("Account control")}
-        icon={Settings2}
-        tint="blue"
         scrollY={scrollY}
         actions={
           saving ? (
@@ -1000,7 +998,7 @@ function BillingPanel() {
             style={s.btnPrimary}
             onPress={() => void Linking.openURL("https://unikbiz.com/pricing")}
           >
-            <Ionicons name="arrow-up-outline" size={15} color="#fff" />
+            <Ionicons name="arrow-up-outline" size={15} color={onColor(colors.blue)} />
             <Text style={s.btnPrimaryText}>Change plan</Text>
           </Touchable>
           {/* Only when both cycles are genuinely on sale. Offering monthly when
@@ -1026,7 +1024,7 @@ function BillingPanel() {
           used={0}
           limit={planId === "max" ? 500 : 100}
           unit=""
-          accent="#7C3AED"
+          accent={colors.ai}
         />
         <UsageMeter
           label="Storage"
@@ -1412,7 +1410,7 @@ function SecurityPanel({
             onPress={() => void savePassword()}
           >
             {pwBusy ? (
-              <ActivityIndicator color="#fff" />
+              <ActivityIndicator color={onColor(colors.blue)} />
             ) : (
               <Text style={s.btnPrimaryText}>Update password</Text>
             )}
@@ -1918,10 +1916,10 @@ function SyncPanel({
           onPress={() => void syncNow()}
         >
           {syncing ? (
-            <ActivityIndicator color="#fff" size="small" />
+            <ActivityIndicator color={onColor(colors.blue)} size="small" />
           ) : (
             <>
-              <Ionicons name="refresh" size={14} color="#fff" />
+              <Ionicons name="refresh" size={14} color={onColor(colors.blue)} />
               <Text style={s.btnPrimaryText}>Sync</Text>
             </>
           )}
@@ -2056,7 +2054,7 @@ const useStyles = createThemedStyles((c) => ({
     paddingVertical: 14,
     borderRadius: 14,
   },
-  ctaText: { color: "#fff", fontWeight: "800" as const, fontSize: 14 },
+  ctaText: { color: onColor(c.blue), fontWeight: "800" as const, fontSize: 14 },
 
   themePick: {
     flexDirection: "row" as const,
@@ -2217,7 +2215,9 @@ const useStyles = createThemedStyles((c) => ({
   },
   btnCompact: { paddingHorizontal: 12, paddingVertical: 10, minHeight: 40 },
   btnPrimaryText: {
-    color: "#fff",
+    // Derived, not assumed white — an admin can publish a light brand colour,
+    // and white-on-light is unreadable.
+    color: onColor(c.blue),
     fontWeight: "800" as const,
     fontSize: 14,
   },

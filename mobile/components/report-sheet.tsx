@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Modal,
   Pressable,
   ScrollView,
@@ -12,6 +11,7 @@ import {
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import { Ionicons } from "@expo/vector-icons";
 import { REPORT_REASONS, submitReport } from "@/lib/feed";
 import { createThemedStyles } from "@/lib/themed-styles";
@@ -36,6 +36,7 @@ export function ReportSheet({
   const styles = useStyles();
 
   const insets = useSafeAreaInsets();
+  const kb = useKeyboardInset();
   const [reason, setReason] = useState<string | null>(null);
   const [detail, setDetail] = useState("");
   const [saving, setSaving] = useState(false);
@@ -74,12 +75,12 @@ export function ReportSheet({
 
   return (
     <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={resetAndClose}>
-      <KeyboardAvoidingView
-        style={styles.backdrop}
-        behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
-      >
+      {/* Plain View, not KeyboardAvoidingView: the sheet is already lifted by
+          useKeyboardInset(). Keeping both stacked the two corrections on iOS
+          and pushed the sheet a whole keyboard too high. */}
+      <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={resetAndClose} />
-        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        <View style={[styles.sheet, { marginBottom: kb, paddingBottom: kb > 0 ? 16 : Math.max(insets.bottom, 16) }]}>
           <View style={styles.handle} />
           <View style={styles.header}>
             <View style={styles.flagIcon}>
@@ -141,7 +142,7 @@ export function ReportSheet({
             )}
           </Touchable>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }

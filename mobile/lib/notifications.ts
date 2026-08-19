@@ -203,7 +203,7 @@ export function noticeHref(n: LiveNotice): string {
         case "connection":
           return n.actorId || n.actorHandle
             ? actorProfileHref(n)
-            : "/explore";
+            : "/directory";
         case "payment":
         case "invoice":
         case "subscription":
@@ -220,7 +220,7 @@ export function noticeHref(n: LiveNotice): string {
       case "connection":
         return n.actorId || n.actorHandle
           ? actorProfileHref(n)
-          : "/explore";
+          : "/directory";
       case "event":
         return eid ? `/event/${encodeURIComponent(eid)}` : "/events";
       case "marketplace":

@@ -26,6 +26,7 @@ import {
 import { DistrictMarquee } from "@/components/marketing/district-marquee";
 import { FeatureBlock, StatStrip, featureSectionFrom } from "@/components/marketing/landing-sections";
 import { WhyUnikbiz } from "@/components/marketing/why-unikbiz";
+import { DealFlow, PricingTeaser, TrustLadder } from "@/components/marketing/conversion-sections";
 import {
   ClosingCta,
   FooterNav,
@@ -40,6 +41,10 @@ export function renderBlock(block: LandingBlock, index: number, siteName: string
       return <CinematicHero key={block.id} c={block.content} />;
     case "why":
       return <WhyUnikbiz key={block.id} c={block.content} />;
+    case "dealFlow":
+      return <DealFlow key={block.id} c={block.content} />;
+    case "trustLadder":
+      return <TrustLadder key={block.id} c={block.content} />;
     case "networkFlow":
       return <NetworkFlow key={block.id} c={block.content} />;
     case "districts":
@@ -58,6 +63,8 @@ export function renderBlock(block: LandingBlock, index: number, siteName: string
       return <SupportTrio key={block.id} c={block.content} />;
     case "mobile":
       return <MobileShowcase key={block.id} c={block.content} />;
+    case "pricingTeaser":
+      return <PricingTeaser key={block.id} c={block.content} />;
     case "closing":
       return <ClosingCta key={block.id} c={block.content} />;
     case "footerNav":

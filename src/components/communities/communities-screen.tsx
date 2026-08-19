@@ -2,12 +2,23 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Loader2, MapPin, Plus, RefreshCw, Search, X } from "lucide-react";
+import {
+  ArrowRight,
+  BadgeCheck,
+  Loader2,
+  MapPin,
+  MessageCircle,
+  MessagesSquare,
+  Plus,
+  RefreshCw,
+  Search,
+  Users,
+  X,
+} from "lucide-react";
 import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { JoinButton } from "@/components/actions/buttons";
-import { CommunityCard } from "@/components/communities/community-card";
-import { OfficialBadge } from "@/components/communities/official-badge";
+import { CommunityCard, CommunityRow } from "@/components/communities/community-card";
 import {
   districtStateCode,
   resolveDistrict,
@@ -76,17 +87,31 @@ function isDistrict(c: Community): boolean {
   return (c.type || "").toLowerCase() === "district" || !!c.district;
 }
 
+/**
+ * An *official* district community — one of the ~700 place communities the
+ * platform runs. This is the only set collapsed into the single card at the top,
+ * and it is deliberately the same test the card's own lookup uses: whatever this
+ * hides from the list, that card shows.
+ *
+ * `verified` has to be part of it. A member creating a community picks a state
+ * and district too (they are stored on the row), so testing `isDistrict` alone
+ * would hide a member's brand-new community from the list while the card — which
+ * only ever shows a verified community — would never show it either. It would
+ * simply vanish from the page.
+ */
+function isOfficialDistrict(c: Community): boolean {
+  return c.verified === true && isDistrict(c);
+}
+
 export function CommunitiesScreen() {
   const communities = useStore((s) => s.communities);
   const joinedMap = useStore((s) => s.joined);
-  const live = useStore((s) => s.live);
   // The profile stores a city, not a district — "Secunderabad" has to find
   // Hyderabad, so the city goes through the district aliases first.
   const myCity = useStore((s) => s.userProfile.city);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
   const [segment, setSegment] = useState<Segment>("all");
-  const [stateFilter, setStateFilter] = useState<StateCode | "all">("all");
   const searchRef = useRef<HTMLInputElement>(null);
 
   // Always re-pull on mount so refresh / navigation shows Supabase communities.
@@ -120,7 +145,11 @@ export function CommunitiesScreen() {
     const ref = resolveDistrict(myCity);
     if (!ref) return null;
     const want = ref.name.toLowerCase();
-    const pool = communities.filter(isDistrict);
+    // The Official slot is only ever a genuine platform-run district community.
+    // A member-made community could carry a district too, so requiring `verified`
+    // keeps an unofficial group from ever taking the official slot — the trust
+    // badge and the auto-join both hang off `verified`, and only staff can set it.
+    const pool = communities.filter(isOfficialDistrict);
     const key = (c: Community) => (c.district || c.name).trim().toLowerCase();
 
     return (
@@ -132,100 +161,95 @@ export function CommunitiesScreen() {
     );
   }, [communities, myCity]);
 
-  const districts = useMemo(() => communities.filter(isDistrict), [communities]);
-  const groups = useMemo(() => communities.filter((c) => !isDistrict(c)), [communities]);
-
-  const stateCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const c of districts) {
-      const s = stateOf(c);
-      if (s) counts[s] = (counts[s] ?? 0) + 1;
-    }
-    return counts;
-  }, [districts]);
+  /**
+   * The list below the card — literally everything the card does not show.
+   * Only the official district directory is collapsed up there; a member-made
+   * group (even one that named a district when it was created) and a platform-run
+   * topic community both belong here. Because this is the exact complement of
+   * `isOfficialDistrict`, no community can fall between the two sections.
+   * Showing all ~700 districts to everyone was the noise nobody asked to scroll.
+   */
+  const groups = useMemo(
+    () => communities.filter((c) => !isOfficialDistrict(c)),
+    [communities],
+  );
 
   const joinedCount = useMemo(
-    () => communities.filter(isJoined).length,
+    () => groups.filter(isJoined).length,
     // joinedMap identity changes on every join, which is exactly when this
     // should recount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [communities, joinedMap],
+    [groups, joinedMap],
+  );
+  const joinedGroups = useMemo(
+    () =>
+      groups
+        .filter(isJoined)
+        .sort((a, b) => {
+          if (!!a.activity !== !!b.activity) return a.activity ? -1 : 1;
+          return a.name.localeCompare(b.name);
+        }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [groups, joinedMap],
   );
 
-  /** Search matches the name, its district and its location — all the words a member might type. */
+  /** Search over the member-made groups by name, blurb and location. */
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return districts
+    return groups
       .filter((c) => {
         if (segment === "joined" && !isJoined(c)) return false;
         if (segment === "open" && isJoined(c)) return false;
-        if (stateFilter !== "all" && stateOf(c) !== stateFilter) return false;
         if (!q) return true;
         return (
           c.name.toLowerCase().includes(q) ||
-          (c.district || "").toLowerCase().includes(q) ||
+          (c.blurb || "").toLowerCase().includes(q) ||
           (c.location || "").toLowerCase().includes(q)
         );
       })
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => {
+        if (isJoined(a) !== isJoined(b)) return isJoined(a) ? -1 : 1;
+        if (!!a.activity !== !!b.activity) return a.activity ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [districts, query, segment, stateFilter, joinedMap]);
+  }, [groups, query, segment, joinedMap]);
 
-  /**
-   * State sections, districts alphabetical inside — the way the registry is
-   * written down and the way people think about it ("which districts are in
-   * Telangana?"). Two states today; when the list reaches every state in India
-   * a collapsed section is one line instead of twenty-five.
-   */
-  const sections = useMemo(() => {
-    const byState = new Map<string, Community[]>();
-    for (const c of filtered) {
-      const s = stateOf(c);
-      const key = s ?? "other";
-      const bucket = byState.get(key);
-      if (bucket) bucket.push(c);
-      else byState.set(key, [c]);
-    }
-    const order = [...STATE_CODES.map(String), "other"];
-    return order
-      .filter((k) => byState.has(k))
-      .map((k) => ({
-        key: k,
-        label: k === "other" ? "Other communities" : STATE_LABEL[k as StateCode],
-        code: k === "other" ? null : (k as StateCode),
-        items: (byState.get(k) ?? []).sort((a, b) => a.name.localeCompare(b.name)),
-      }));
-  }, [filtered]);
-
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-
-  const filtering = !!query.trim() || segment !== "all" || stateFilter !== "all";
+  const filtering = !!query.trim() || segment !== "all";
   const loading = refreshing && communities.length === 0;
-
-  const subtitle = (() => {
-    if (!communities.length) return live ? "No communities yet — create the first one." : "Loading…";
-    const parts: string[] = [`${communities.length} communities`];
-    const tg = stateCounts.TG ?? 0;
-    const ap = stateCounts.AP ?? 0;
-    if (tg || ap) {
-      parts.push(
-        [tg ? `${tg} in ${STATE_LABEL.TG}` : "", ap ? `${ap} in ${STATE_LABEL.AP}` : ""]
-          .filter(Boolean)
-          .join(", "),
-      );
-    }
-    if (joinedCount) parts.push(`${joinedCount} joined`);
-    return parts.join(" · ");
-  })();
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="page-title text-xl">Communities</h1>
-          <p className="page-sub">{subtitle}</p>
-        </div>
-        <div className="flex shrink-0 gap-2">
+      <header className="relative overflow-hidden rounded-2xl border border-community/20 bg-gradient-to-br from-community/10 via-card to-brand/5 p-4 sm:p-5">
+        <div
+          className="pointer-events-none absolute -right-12 -bottom-16 size-44 rounded-full border border-community/10"
+          aria-hidden
+        />
+        <div className="relative flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 max-w-xl">
+            <p className="text-[10px] font-bold tracking-[0.16em] text-community uppercase">
+              Business communities
+            </p>
+            <h1 className="page-title mt-1 text-2xl">Find your business circle</h1>
+            <p className="mt-1.5 max-w-lg text-[13px] leading-relaxed text-ink-2">
+              Meet nearby owners, exchange practical advice, and discover opportunities with people who understand your market.
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11.5px] font-semibold text-ink-2">
+              <span className="inline-flex items-center gap-1.5">
+                <Users className="size-3.5 text-community" />
+                {communities.length ? `${communities.length} communities` : "Loading communities…"}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="size-3.5 text-community" /> Local district groups
+              </span>
+              {joinedCount ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <MessageCircle className="size-3.5 text-community" /> {joinedCount} joined
+                </span>
+              ) : null}
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap justify-end gap-2">
           <button
             type="button"
             className={btn("ghost", "sm")}
@@ -242,31 +266,99 @@ export function CommunitiesScreen() {
           </button>
           <button
             type="button"
-            onClick={() => openComposer("community")}
+            onClick={() => openComposer("question")}
             className={btn("community", "sm")}
           >
-            <Plus className="size-3.5" /> Create
+            <MessagesSquare className="size-3.5" />
+            <span>Ask a question</span>
           </button>
+          <button
+            type="button"
+            onClick={() => openComposer("community")}
+            className={btn("soft", "sm")}
+          >
+            <Plus className="size-3.5" />
+            <span className="hidden sm:inline">Start a club</span>
+            <span className="sm:hidden">New club</span>
+          </button>
+          </div>
         </div>
       </header>
 
-      {/* Your district — one row, one action, above everything else. */}
-      {mine ? <MyDistrictCard community={mine} joined={isJoined(mine)} /> : null}
+      {/* Official — exactly one community, the member’s own, given the top
+          slot. The national district directory is intentionally not listed:
+          a member opens this page for their district and the groups other
+          members made, not to scroll every district in India. */}
+      <section aria-label="Your official community">
+        <h2 className="mb-2 text-[11px] font-bold tracking-[0.14em] text-ink-3 uppercase">
+          Your district
+        </h2>
+        {mine ? (
+          <MyDistrictCard community={mine} joined={isJoined(mine)} />
+        ) : (
+          <div className="card p-4 text-[13px] leading-relaxed text-ink-3">
+            Add your city in your profile and we’ll place you in your
+            district’s official community.
+          </div>
+        )}
+      </section>
 
-      {/* Search and filters stay reachable while the list scrolls: with hundreds
-          of districts, having to scroll back up to retype is the whole problem. */}
+      {joinedGroups.length ? (
+        <section aria-labelledby="your-circles-title">
+          <div className="mb-2 flex items-end justify-between gap-3">
+            <div>
+              <h2 id="your-circles-title" className="text-[11px] font-bold tracking-[0.14em] text-ink-3 uppercase">
+                Continue conversations
+              </h2>
+              <p className="mt-0.5 text-[12px] text-ink-3">Your clubs, with active ones first</p>
+            </div>
+            {joinedGroups.length > 3 ? (
+              <button
+                type="button"
+                className="text-[12px] font-semibold text-community hover:underline"
+                onClick={() => setSegment("joined")}
+              >
+                View all {joinedGroups.length}
+              </button>
+            ) : null}
+          </div>
+          <div className="card divide-y divide-line overflow-hidden">
+            {joinedGroups.slice(0, 3).map((community) => (
+              <CommunityRow
+                key={community.id}
+                community={community}
+                showActivity
+                action={
+                  <Link
+                    href={`/community/${communityPathSlug(community)}`}
+                    className={btn("community", "sm")}
+                  >
+                    Open <ArrowRight className="size-3.5" />
+                  </Link>
+                }
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {/* The line the member asked for — the platform’s community above, the
+          ones members made below. */}
+      <div className="h-px bg-line" role="separator" aria-hidden />
+
+      {/* Search + segment, scoped to member-made groups. */}
       <div className="sticky top-[calc(var(--topbar-h,3.5rem)+0.5rem)] z-20 -mx-1 rounded-2xl border border-line bg-card/95 px-3 py-2.5 backdrop-blur-md md:top-2">
         <div className="flex items-center gap-2">
           <Search className="size-4 shrink-0 text-ink-3" aria-hidden />
           <label htmlFor="community-search" className="sr-only">
-            Search communities
+            Search community groups
           </label>
           <input
             id="community-search"
             ref={searchRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Search ${districts.length || ""} districts and groups`.replace("  ", " ")}
+            placeholder="Search community groups"
             className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-ink-3"
             autoComplete="off"
             spellCheck={false}
@@ -296,144 +388,78 @@ export function CommunitiesScreen() {
           <FilterChip active={segment === "open"} onClick={() => setSegment("open")}>
             Not joined
           </FilterChip>
-
-          {Object.keys(stateCounts).length > 1 ? (
-            <>
-              <span className="mx-0.5 h-4 w-px shrink-0 bg-line" aria-hidden />
-              <FilterChip active={stateFilter === "all"} onClick={() => setStateFilter("all")}>
-                All states
-              </FilterChip>
-              {(Object.keys(stateCounts) as StateCode[]).sort().map((s) => (
-                <FilterChip
-                  key={s}
-                  active={stateFilter === s}
-                  onClick={() => setStateFilter(stateFilter === s ? "all" : s)}
-                >
-                  <span className={cn("size-1.5 rounded-full", STATE_STYLE[s].bar)} aria-hidden />
-                  {STATE_LABEL[s]} <Count n={stateCounts[s]} />
-                </FilterChip>
-              ))}
-            </>
-          ) : null}
         </div>
       </div>
 
       {loading ? (
-        <ul className="card divide-y divide-line" aria-label="Loading communities">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <li key={i} className="flex items-center gap-3 px-3 py-2.5">
-              <span className="size-9 animate-pulse rounded-[11px] bg-card-2" />
-              <span className="h-3 w-32 animate-pulse rounded bg-card-2" />
-              <span className="ml-auto h-7 w-16 animate-pulse rounded-lg bg-card-2" />
-            </li>
+        <div className="grid gap-3 sm:grid-cols-2" aria-label="Loading communities">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="card h-40 animate-pulse bg-card-2/40" />
           ))}
-        </ul>
+        </div>
       ) : (
-        <>
-          {/* Topic communities keep their cards — a cover and a blurb say
-              something about a group, unlike a place name. */}
-          {groups.length > 0 && !filtering ? (
-            <section>
-              <h2 className="mb-2 text-[11px] font-bold tracking-[0.14em] text-ink-3 uppercase">
-                Groups &amp; topics
-              </h2>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {groups.map((c) => (
-                  <CommunityCard key={c.id} community={c} action={<JoinButton id={c.id} full />} />
-                ))}
-              </div>
-            </section>
-          ) : null}
+        <section>
+          <div className="mb-2 flex items-baseline justify-between gap-3">
+            <h2 className="text-[11px] font-bold tracking-[0.14em] text-ink-3 uppercase">
+              {filtering ? "Results" : "Community groups"}
+            </h2>
+            <span className="text-[11px] tabular-nums text-ink-3">
+              {filtered.length} {filtered.length === 1 ? "group" : "groups"}
+            </span>
+          </div>
 
-          <section className="relative">
-            <div className="mb-2 flex items-baseline justify-between gap-3">
-              <h2 className="text-[11px] font-bold tracking-[0.14em] text-ink-3 uppercase">
-                {filtering ? "Results" : "All districts"}
-              </h2>
-              <span className="text-[11px] tabular-nums text-ink-3">
-                {filtered.length} {filtered.length === 1 ? "community" : "communities"}
-              </span>
+          {filtered.length === 0 ? (
+            <EmptyState
+              icon={Users}
+              title={query.trim() ? `No group matches “${query.trim()}”` : segment === "joined" ? "You haven’t joined a group yet" : "No community groups yet"}
+              description={
+                query.trim()
+                  ? "Try a different word, or start a group of your own."
+                  : "Member-made groups show up here. Start the first one for your industry or city."
+              }
+              action={
+                filtering ? (
+                  <button
+                    type="button"
+                    className={btn("soft", "sm")}
+                    onClick={() => {
+                      setQuery("");
+                      setSegment("all");
+                    }}
+                  >
+                    Clear filters
+                  </button>
+                ) : (
+                  <button type="button" className={btn("primary", "sm")} onClick={() => openComposer("community")}>
+                    <Plus className="size-3.5" /> Create a community
+                  </button>
+                )
+              }
+            />
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {filtered.map((c) => (
+                <CommunityCard
+                  key={c.id}
+                  community={c}
+                  joined={isJoined(c)}
+                  action={
+                    isJoined(c) ? (
+                      <Link
+                        href={`/community/${communityPathSlug(c)}`}
+                        className={btn("soft", "sm", "w-full")}
+                      >
+                        Open community <ArrowRight className="size-3.5" />
+                      </Link>
+                    ) : (
+                      <JoinButton id={c.id} full label="Join community" />
+                    )
+                  }
+                />
+              ))}
             </div>
-
-            {filtered.length === 0 ? (
-              <EmptyState
-                icon={MapPin}
-                title={query.trim() ? `No community matches “${query.trim()}”` : "Nothing here yet"}
-                description={
-                  query.trim()
-                    ? "Check the spelling, or search the district next to yours."
-                    : segment === "joined"
-                      ? "You haven't joined a community yet. Start with your own district."
-                      : "You've joined every community here."
-                }
-                action={
-                  filtering ? (
-                    <button
-                      type="button"
-                      className={btn("soft", "sm")}
-                      onClick={() => {
-                        setQuery("");
-                        setSegment("all");
-                        setStateFilter("all");
-                      }}
-                    >
-                      Clear filters
-                    </button>
-                  ) : undefined
-                }
-              />
-            ) : (
-              <div className="space-y-3">
-                {sections.map((section) => {
-                  // A search result stays open — hiding what someone just found
-                  // behind a collapsed header is the wrong kind of tidy.
-                  const isOpen = !!query.trim() || !collapsed[section.key];
-                  const style = section.code ? STATE_STYLE[section.code] : null;
-                  return (
-                    <section key={section.key}>
-                      <h3>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCollapsed((c) => ({ ...c, [section.key]: !c[section.key] }))
-                          }
-                          aria-expanded={isOpen}
-                          className="group flex w-full items-center gap-2 rounded-lg px-1 py-1.5 text-left transition hover:bg-card-2/50"
-                        >
-                          <span
-                            className={cn("size-2 shrink-0 rounded-full", style?.bar ?? "bg-ink-3/40")}
-                            aria-hidden
-                          />
-                          <span className="text-[13px] font-bold tracking-tight text-ink">
-                            {section.label}
-                          </span>
-                          <span className="text-[12px] tabular-nums text-ink-3">
-                            ({section.items.length})
-                          </span>
-                          <span className="h-px flex-1 bg-line" aria-hidden />
-                          <ChevronDown
-                            className={cn(
-                              "size-4 shrink-0 text-ink-3 transition-transform",
-                              !isOpen && "-rotate-90",
-                            )}
-                            aria-hidden
-                          />
-                        </button>
-                      </h3>
-                      {isOpen ? (
-                        <ul className="card mt-1 divide-y divide-line overflow-hidden">
-                          {section.items.map((c) => (
-                            <DistrictRow key={c.id} community={c} />
-                          ))}
-                        </ul>
-                      ) : null}
-                    </section>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        </>
+          )}
+        </section>
       )}
     </div>
   );
@@ -479,36 +505,42 @@ function MyDistrictCard({ community, joined }: { community: Community; joined: b
   const href = `/community/${communityPathSlug(community)}`;
   return (
     <section
-      aria-label="Your district"
-      className="card relative overflow-hidden pl-3.5"
+      aria-label="Your district's official community"
+      className="card relative overflow-hidden pl-3.5 ring-1 ring-brand/10"
     >
       <span
         className={cn("absolute inset-y-0 left-0 w-1", style?.bar ?? "bg-community")}
         aria-hidden
       />
-      <div className="flex items-center gap-3 p-3">
+      <div className="flex items-center gap-3.5 p-3.5">
+        {/* Solid state colour, not a pale wash — the tile is the card's anchor
+            and has to hold its own next to the name. */}
         <span
           className={cn(
-            "flex size-11 shrink-0 items-center justify-center rounded-[13px] text-[13px] font-black tracking-tight",
-            style?.soft ?? "bg-community/10",
-            style?.text ?? "text-community",
+            "flex size-12 shrink-0 items-center justify-center rounded-[14px] text-[15px] font-black tracking-tight text-white",
+            style?.bar ?? "bg-community",
           )}
           aria-hidden
         >
           {initials(community.name)}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-bold tracking-[0.14em] text-ink-3 uppercase">
-            Your district
-          </p>
-          <Link
-            href={href}
-            className="flex items-center gap-1 text-[15px] font-bold tracking-tight text-ink transition hover:text-brand"
-          >
-            <span className="truncate">{community.name}</span>
-            <OfficialBadge verified={community.verified} className="size-3.5 shrink-0" />
-          </Link>
-          <p className="mt-0.5 truncate text-[11.5px] text-ink-3">
+          {/* Each fact once: the section heading above says "Your district", so
+              the card only has to prove it is the platform's own — one Official
+              pill, and no second verified tick beside the name repeating it. */}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <Link
+              href={href}
+              className="min-w-0 truncate text-[16px] font-bold tracking-tight text-ink transition hover:text-brand"
+            >
+              {community.name}
+            </Link>
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-bold tracking-[0.08em] text-brand uppercase">
+              <BadgeCheck className="size-3.5" strokeWidth={2.4} />
+              Official
+            </span>
+          </div>
+          <p className="mt-0.5 truncate text-[12px] text-ink-3">
             {[
               state ? STATE_LABEL[state] : community.location,
               `${community.members} ${community.members === "1" ? "member" : "members"}`,
@@ -516,59 +548,27 @@ function MyDistrictCard({ community, joined }: { community: Community; joined: b
               .filter(Boolean)
               .join(" · ")}
           </p>
+          <p className="mt-1 hidden text-[12px] leading-relaxed text-ink-2 sm:block">
+            Meet nearby owners and hear what’s happening in{" "}
+            {community.district || community.name}.
+          </p>
         </div>
         {joined ? (
-          <Link href={href} className={cn(btn("community", "sm"), "shrink-0")}>
-            Open
+          <Link
+            href={href}
+            className={cn(btn("community", "md"), "shrink-0")}
+            aria-label={`Open ${community.name}`}
+          >
+            <span className="hidden sm:inline">Open community</span>
+            <span className="sm:hidden">Open</span>
+            <ArrowRight className="size-3.5" />
           </Link>
         ) : (
           <div className="shrink-0">
-            <JoinButton id={community.id} />
+            <JoinButton id={community.id} label="Join" />
           </div>
         )}
       </div>
     </section>
-  );
-}
-
-/** One district. Dense by design — this row repeats hundreds of times. */
-function DistrictRow({ community }: { community: Community }) {
-  const state = stateOf(community);
-  const style = state ? STATE_STYLE[state] : null;
-  const href = `/community/${communityPathSlug(community)}`;
-  const single = community.members === "1";
-  return (
-    <li className="group relative flex items-center gap-3 py-2 pr-3 pl-3.5 transition-colors hover:bg-card-2/60">
-      <span
-        className={cn("absolute inset-y-0 left-0 w-[3px]", style?.bar ?? "bg-line")}
-        aria-hidden
-      />
-      <span
-        className={cn(
-          "flex size-9 shrink-0 items-center justify-center rounded-[11px] text-[11px] font-black tracking-tight",
-          style?.soft ?? "bg-card-2",
-          style?.text ?? "text-ink-3",
-        )}
-        aria-hidden
-      >
-        {initials(community.name)}
-      </span>
-      <div className="min-w-0 flex-1">
-        <Link
-          href={href}
-          className="flex items-center gap-1 text-[13.5px] font-semibold tracking-tight text-ink transition group-hover:text-brand"
-        >
-          <span className="truncate">{community.name}</span>
-          <OfficialBadge verified={community.verified} className="size-3 shrink-0" />
-        </Link>
-        <p className="truncate text-[11.5px] text-ink-3">
-          {state ? STATE_LABEL[state] : community.location || community.category} ·{" "}
-          <span className="tabular-nums">{community.members}</span> {single ? "member" : "members"}
-        </p>
-      </div>
-      <div className="shrink-0">
-        <JoinButton id={community.id} />
-      </div>
-    </li>
   );
 }

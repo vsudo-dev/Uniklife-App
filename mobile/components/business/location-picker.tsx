@@ -23,6 +23,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import * as Location from "expo-location";
 import { Ionicons } from "@expo/vector-icons";
@@ -54,6 +55,7 @@ export function BusinessLocationPicker({
 
   const fullWeb = useRef<WebView>(null);
   const insets = useSafeAreaInsets();
+  const kb = useKeyboardInset();
   const [full, setFull] = useState(false);
   const [busy, setBusy] = useState<"gps" | "search" | null>(null);
   const [query, setQuery] = useState(value.address || value.city || "");
@@ -308,7 +310,7 @@ export function BusinessLocationPicker({
               {hasPin ? "Drag the pin to adjust" : "Tap to place the pin"}
             </Text>
           </View>
-          <View style={[s.fullFoot, { paddingBottom: Math.max(insets.bottom, 14) }]}>
+          <View style={[s.fullFoot, { marginBottom: kb, paddingBottom: kb > 0 ? 14 : Math.max(insets.bottom, 14) }]}>
             <Text style={s.fullAddr} numberOfLines={2}>
               {value.address || "No address yet"}
             </Text>

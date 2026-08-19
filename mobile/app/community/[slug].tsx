@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
   Modal,
   Pressable,
   ScrollView,
@@ -24,13 +23,18 @@ import { sharePayload, shareUrls } from "@/lib/share-links";
 import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
+  type SharedValue,
 } from "react-native-reanimated";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import Users from "reicon-react-native/icons/Users";
 import { Avatar } from "@/components/avatar";
+import { CommunityHeader, clubHeaderHeight } from "@/components/community-header";
+import { CLUB_TABS, type ClubTabId } from "@/components/community-segment";
+import { PanePager } from "@/components/pane-pager";
 import { PhotoField } from "@/components/photo-field";
 import {
   GlassHeader,
@@ -72,25 +76,60 @@ import { supabase } from "@/lib/supabase";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
+import { useT } from "@/providers/locale-provider";
 import { confirm, toastError, toastInfo, toastSuccess } from "@/lib/feedback";
+import { shadow } from "@/lib/shadow";
 
-type TabId = "feed" | "chat" | "discussions" | "events" | "members" | "about";
+type TabId = ClubTabId;
 
-const TABS: { id: TabId; label: string }[] = [
-  { id: "feed", label: "Feed" },
-  { id: "chat", label: "Group chat" },
-  { id: "discussions", label: "Discussions" },
-  { id: "events", label: "Events" },
-  { id: "members", label: "Members" },
-  { id: "about", label: "About" },
-];
+/**
+ * Accepts the web's ids as well as the app's.
+ *
+ * A club link minted on the web carries `?tab=feed`, `discussions` or `members`;
+ * the app calls those Overview, Ask and People. Both vocabularies resolve here
+ * so a shared URL lands on the pane the sender was looking at rather than
+ * silently falling back to Overview.
+ */
+function resolveTab(raw?: string): TabId {
+  if (raw === "chat") return "chat";
+  if (raw === "discussions" || raw === "ask") return "ask";
+  if (raw === "events") return "events";
+  if (raw === "members" || raw === "people") return "people";
+  return "overview";
+}
+
+/** Pane order — the pager's index is this array's index. */
+const TAB_ORDER: readonly TabId[] = CLUB_TABS.map((t) => t.id);
 
 export default function CommunityDetail() {
   const { colors } = useTheme();
   const s = useStyles();
+  const t = useT();
 
-  const { slug } = useLocalSearchParams<{ slug: string }>();
+  const { slug, tab: tabParam } = useLocalSearchParams<{ slug: string; tab?: string }>();
   const insets = useSafeAreaInsets();
+  const kb = useKeyboardInset();
+  /*
+    Padding alone only makes ROOM below the composer; something still has to
+    bring it into view.
+
+    Scrolling straight from onFocus does not work on Android. Focus fires the
+    instant the field is tapped, while `keyboardDidShow` — the only event Android
+    gives us — does not arrive until the keyboard has finished animating in. A
+    scroll scheduled on the focus frame therefore runs against content that has
+    not grown yet, lands short, and nothing scrolls again afterwards.
+
+    So the scroll is driven by the inset ARRIVING, not by the tap: remember that
+    the composer holds focus, and react when `kb` becomes non-zero. Being an
+    effect, it runs after the commit that applied the new padding, so the
+    content height it scrolls against is the grown one on both platforms.
+  */
+  const pageScrollRef = useRef<ScrollView>(null);
+  const [composerFocused, setComposerFocused] = useState(false);
+  useEffect(() => {
+    if (!composerFocused || kb <= 0) return;
+    pageScrollRef.current?.scrollToEnd({ animated: true });
+  }, [composerFocused, kb]);
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
   const myName = useMe().name;
@@ -143,31 +182,75 @@ export default function CommunityDetail() {
     },
     [COMMUNITY_KEY],
   );
-  const [tab, setTab] = useState<TabId>("feed");
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const requestedTab = resolveTab(tabParam);
+  const [tab, setTab] = useState<TabId>(requestedTab);
   const [menuOpen, setMenuOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [joining, setJoining] = useState(false);
 
-  const scrollY = useSharedValue(0);
-  const onScroll = useAnimatedScrollHandler({
-    onScroll: (e) => {
-      scrollY.value = e.contentOffset.y;
-    },
-  });
-  const H = glassHeaderHeight(insets.top, { tabs: true });
 
-  // The old sticky tab row carried a member-count badge; the glass tab row has
-  // no badge slot, so the count rides in the label.
-  const headerTabs = useMemo(
-    () =>
-      TABS.map((t) =>
-        t.id === "members" && members.length
-          ? { ...t, label: `Members ${members.length}` }
-          : t,
-      ),
-    [members.length],
+  /**
+   * One scroll position per pane, and one the header actually reads.
+   *
+   * The panes are five independent scrollers, so a single shared offset would
+   * lie: scroll Chat down, swipe to Events — which is still at its top — and the
+   * header would stay collapsed over a list that has not moved. Each pane
+   * therefore keeps its own offset, and `scrollY` mirrors whichever pane is on
+   * screen. Both the mirroring and the pane's own write happen in the same
+   * worklet, so no frame is spent hopping to JS.
+   */
+  const scrollY = useSharedValue(0);
+  const activeIdx = useSharedValue(0);
+  const offsetOverview = useSharedValue(0);
+  const offsetChat = useSharedValue(0);
+  const offsetAsk = useSharedValue(0);
+  const offsetEvents = useSharedValue(0);
+  const offsetPeople = useSharedValue(0);
+  const paneOffsets = [
+    offsetOverview,
+    offsetChat,
+    offsetAsk,
+    offsetEvents,
+    offsetPeople,
+  ];
+
+  /** Fractional page position — the segment thumb tracks this while dragging. */
+  const pagerProgress = useSharedValue(0);
+
+  /** Events are counted here, not inside the tab, so the switch can badge them. */
+  const [eventCount, setEventCount] = useState(0);
+
+  const H = clubHeaderHeight(insets.top, !!community?.blurb);
+
+  const tabIndex = Math.max(0, TAB_ORDER.indexOf(tab));
+
+  /* Handing the header the pane it is describing keeps the two in step when the
+     switch is TAPPED; the pager keeps them in step while it is DRAGGED. */
+  const goToTab = useCallback(
+    (next: TabId) => {
+      const i = Math.max(0, TAB_ORDER.indexOf(next));
+      activeIdx.value = i;
+      scrollY.value = paneOffsets[i].value;
+      setTab(next);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeIdx, scrollY],
   );
+
+  // Hub cards can take a member straight to conversation instead of making them
+  // open a community and then hunt through six tabs. Keep this in sync when the
+  // same mounted route receives a new tab intent.
+  //
+  // Routed through goToTab, not setTab: the pager index, the header's mirrored
+  // scroll offset and the pane state have to move together. Setting the state
+  // alone would land a `?tab=chat` link on the chat pane while the header was
+  // still reading Overview's scroll position. It lives below goToTab because a
+  // const is in its temporal dead zone until then.
+  useEffect(() => {
+    goToTab(requestedTab);
+  }, [requestedTab, goToTab]);
 
   const isUuid = !!community && /^[0-9a-f-]{36}$/i.test(community.id);
   const isOwner =
@@ -189,7 +272,7 @@ export default function CommunityDetail() {
     setJoining(true);
     const res = await toggleJoinCommunity(community.id, !!community.joined);
     setJoining(false);
-    if (res.error) return toastError("Could not update", res.error);
+    if (res.error) return toastError(t("Could not update"), res.error);
     setCommunity({ ...community, joined: res.joined });
     const m = await fetchCommunityMembers(community.id);
     setMembers(m);
@@ -216,21 +299,23 @@ export default function CommunityDetail() {
   async function onDelete() {
     if (!community) return;
     const ok = await confirm({
-      title: "Delete community?",
-      message: "This cannot be undone.",
-      confirmLabel: "Delete",
-      cancelLabel: "Cancel",
+      title: t("Delete this club?"),
+      message: t("This cannot be undone."),
+      confirmLabel: t("Delete"),
+      cancelLabel: t("Cancel"),
       tone: "danger",
     });
     if (!ok) return;
     const res = await deleteCommunityRemote(community.id);
     if (res.error) {
-      toastError("Could not delete", res.error);
+      toastError(t("Could not delete"), res.error);
       return;
     }
-    // Otherwise /communities repaints the community we just deleted.
+    // Otherwise the list repaints the club we just deleted.
     purgeAfterDelete("community");
-    router.replace("/communities");
+    // The Clubs tab, not /communities: that route is a pushed screen with a back
+    // chevron pointing at the club that no longer exists.
+    router.replace("/(tabs)/clubs");
   }
 
   if (loading) {
@@ -239,7 +324,7 @@ export default function CommunityDetail() {
         <View style={[s.center, { flex: 1, paddingTop: H }]}>
           <ActivityIndicator color={colors.blue} size="large" />
         </View>
-        <GlassHeader title="Community" icon={Users} tint="emerald" />
+        <GlassHeader title={t("Club")} />
       </View>
     );
   }
@@ -248,12 +333,12 @@ export default function CommunityDetail() {
     return (
       <View style={s.page}>
         <View style={[s.center, { flex: 1, padding: 24, paddingTop: H }]}>
-          <Text style={s.missingTitle}>Community not found</Text>
-          <Touchable onPress={() => router.replace("/communities")} style={s.primaryBtn}>
-            <Text style={s.primaryBtnText}>Back to communities</Text>
+          <Text style={s.missingTitle}>{t("This club is not available")}</Text>
+          <Touchable onPress={() => router.replace("/(tabs)/clubs")} style={s.primaryBtn}>
+            <Text style={s.primaryBtnText}>{t("See all clubs")}</Text>
           </Touchable>
         </View>
-        <GlassHeader title="Community" icon={Users} tint="emerald" />
+        <GlassHeader title={t("Club")} />
       </View>
     );
   }
@@ -263,175 +348,143 @@ export default function CommunityDetail() {
 
   return (
     <View style={s.page}>
-      <Animated.ScrollView
-        contentInsetAdjustmentBehavior="never"
-        onScroll={onScroll}
-        scrollEventThrottle={16}
-        showsVerticalScrollIndicator={false}
-        /**
-         * No header offset here on purpose — the cover absorbs it below.
-         *
-         * Offsetting the scroller pushed the cover down as well, leaving page
-         * background behind the translucent header and a visible band above the
-         * photo. Content passing under the header is the point of a glass header.
-         */
-        contentContainerStyle={{ paddingBottom: 28 + insets.bottom }}
+      {/*
+        Five panes under one fixed header.
+
+        Each pane owns its scroller. That is what lets the pane switch be a
+        SWIPE — the same gesture Home uses between Explore and the feed — rather
+        than a row of taps over one long list, and it is why a pane keeps its
+        place when you leave and come back to it. The header floats above all
+        five and reads whichever pane is on screen.
+      */}
+      <PanePager
+        index={tabIndex}
+        onIndexChange={(i) => goToTab(TAB_ORDER[i])}
+        progress={pagerProgress}
       >
-        {/* Hero */}
-        <View style={s.heroCard}>
-          {/* Both branches grow by the header height, so a community with no cover
-              does not show the gap the image hides. */}
-          {community.coverUrl ? (
-            <Image
-              source={{ uri: community.coverUrl }}
-              style={[s.cover, { height: 120 + H }]}
-              contentFit="cover"
-            />
-          ) : (
-            <View
-              style={[s.cover, { height: 120 + H, backgroundColor: community.accent + "44" }]}
-            />
-          )}
-          <View style={s.heroBody}>
-            <View style={s.avatarRow}>
-              <View style={s.avatarRing}>
-                <Avatar name={community.name} uri={community.avatarUrl} size={72} />
-              </View>
-              <View style={s.actions}>
-                {!isOwner ? (
-                  <Touchable
-                    onPress={onJoinToggle}
-                    haptics={community.joined ? "warning" : "success"}
-                    scaleTo={0.95}
-                    accessibilityLabel={community.joined ? "Leave community" : "Join community"}
-                    disabled={joining}
-                    style={[s.actionBtn, community.joined ? s.actionSoft : s.actionPrimary]}
-                  >
-                    <Ionicons
-                      name={community.joined ? "exit-outline" : "person-add-outline"}
-                      size={15}
-                      color={community.joined ? colors.text : "#fff"}
-                    />
-                    <Text style={[s.actionText, community.joined ? { color: colors.text } : { color: "#fff" }]}>
-                      {joining ? "…" : community.joined ? "Leave" : "Join"}
-                    </Text>
-                  </Touchable>
-                ) : null}
-                {canManage ? (
-                  <Touchable onPress={() => setAddOpen(true)} style={[s.actionBtn, s.actionSoft]}>
-                    <Ionicons name="person-add-outline" size={15} color={colors.text} />
-                    <Text style={[s.actionText, { color: colors.text }]}>Add</Text>
-                  </Touchable>
-                ) : null}
-                <Touchable
-                  onPress={() => router.push("/(tabs)/create")}
-                  style={[s.actionBtn, s.actionPrimary]}
-                >
-                  <Ionicons name="create-outline" size={15} color="#fff" />
-                  <Text style={[s.actionText, { color: "#fff" }]}>Post</Text>
-                </Touchable>
-              </View>
-            </View>
-
-            <View style={s.nameRow}>
-              <Text style={s.name}>{community.name}</Text>
-              {/* Before the owner chip: platform-run matters more to a visitor than
-                  their own role does. */}
-              {community.verified ? (
-                <View style={s.officialChip}>
-                  <Ionicons name="checkmark-circle" size={12} color={colors.blue} />
-                  <Text style={s.officialChipText}>Official</Text>
-                </View>
-              ) : null}
-              {isOwner ? (
-                <View style={s.ownerChip}>
-                  <Text style={s.ownerChipText}>Owner</Text>
-                </View>
-              ) : null}
-            </View>
-            <View style={s.metaRow}>
-              <Meta icon="people-outline" text={`${memberCount} members`} highlight />
-              <Meta
-                icon={membership === "Public" ? "globe-outline" : "lock-closed-outline"}
-                text={`${community.type ?? "Community"} · ${membership}`}
-              />
-              {community.location ? <Meta icon="location-outline" text={community.location} /> : null}
-            </View>
-            {community.blurb ? <Text style={s.blurb}>{community.blurb}</Text> : null}
-
-            <View style={s.stats}>
-              <Stat label="Members" value={String(memberCount || community.members || "0")} />
-              <Stat label="Category" value={community.category || "—"} />
-              <Stat label="Type" value={community.type || "—"} />
-              <Stat label="Access" value={membership} />
-            </View>
-          </View>
-        </View>
-
-        <View style={s.tabBody}>
-          {tab === "feed" && (
-            <FeedTab communityName={community.name} isMember={isMember} />
-          )}
-          {tab === "chat" && (
-            <ChatTab
-              communityId={community.id}
-              isUuid={isUuid}
-              canChat={isMember}
-              myId={myId}
-              myName={myName}
-              onNeedJoin={() => void onJoinToggle()}
-            />
-          )}
-          {tab === "discussions" && (
-            <DiscussionsTab
-              communityId={community.id}
-              isUuid={isUuid}
-              myId={myId}
-              canPost={isMember}
-            />
-          )}
-          {tab === "events" && <CommunityEventsTab communityId={community.id} isUuid={isUuid} />}
-          {tab === "members" && (
-            <MembersTab
-              members={members}
-              canManage={canManage}
-              myId={myId}
-              communityId={community.id}
-              onAdd={() => setAddOpen(true)}
-              onChanged={async () => setMembers(await fetchCommunityMembers(community.id))}
-            />
-          )}
-          {tab === "about" && (
-            <AboutTab
-              community={community}
-              membership={membership}
-              isOwner={isOwner}
-              isMember={isMember}
-              memberCount={memberCount}
-              onEdit={() => setEditOpen(true)}
-              onDelete={() => void onDelete()}
-              onLeave={() => void onJoinToggle()}
-            />
-          )}
-        </View>
-      </Animated.ScrollView>
-
-      <GlassHeader
-        title="Community"
-        subtitle={community.name}
-        icon={Users}
-        tint="emerald"
-        scrollY={scrollY}
-        tabs={headerTabs}
-        activeTab={tab}
-        onTabChange={setTab}
-        actions={
-          <GlassHeaderAction
-            name="ellipsis-horizontal"
-            label="More"
-            onPress={() => setMenuOpen(true)}
+        <ClubPane
+          index={0}
+          activeIdx={activeIdx}
+          scrollY={scrollY}
+          offset={offsetOverview}
+          paddingTop={H}
+          paddingBottom={28 + insets.bottom}
+        >
+          <HomeTab
+            community={community}
+            isUuid={isUuid}
+            isMember={isMember}
+            myId={myId}
+            onChat={() => goToTab("chat")}
+            onAsk={() => goToTab("ask")}
+            onEvents={() => goToTab("events")}
+            onJoin={() => void onJoinToggle()}
+            onAbout={() => setAboutOpen(true)}
           />
-        }
+        </ClubPane>
+
+        <ClubPane
+          index={1}
+          activeIdx={activeIdx}
+          scrollY={scrollY}
+          offset={offsetChat}
+          scrollRef={pageScrollRef}
+          paddingTop={H}
+          /*
+            The composer lives INSIDE this pane, so a margin on it cannot clear
+            the keyboard — it would only add space within content that is itself
+            behind the keys. The pane has to grow by the IME height instead,
+            which is what lets the composer be scrolled into view (and, on iOS,
+            auto-revealed). This is why chat is the pane holding pageScrollRef.
+          */
+          paddingBottom={28 + insets.bottom + kb}
+        >
+          <ChatTab
+            onInputFocus={() => setComposerFocused(true)}
+            onInputBlur={() => setComposerFocused(false)}
+            communityId={community.id}
+            isUuid={isUuid}
+            canChat={isMember}
+            myId={myId}
+            myName={myName}
+            onNeedJoin={() => void onJoinToggle()}
+          />
+        </ClubPane>
+
+        <ClubPane
+          index={2}
+          activeIdx={activeIdx}
+          scrollY={scrollY}
+          offset={offsetAsk}
+          paddingTop={H}
+          paddingBottom={28 + insets.bottom + kb}
+        >
+          <DiscussionsTab
+            communityId={community.id}
+            isUuid={isUuid}
+            myId={myId}
+            canPost={isMember}
+          />
+        </ClubPane>
+
+        <ClubPane
+          index={3}
+          activeIdx={activeIdx}
+          scrollY={scrollY}
+          offset={offsetEvents}
+          paddingTop={H}
+          paddingBottom={28 + insets.bottom}
+        >
+          <CommunityEventsTab
+            communityId={community.id}
+            isUuid={isUuid}
+            onCount={setEventCount}
+          />
+        </ClubPane>
+
+        <ClubPane
+          index={4}
+          activeIdx={activeIdx}
+          scrollY={scrollY}
+          offset={offsetPeople}
+          paddingTop={H}
+          paddingBottom={28 + insets.bottom}
+        >
+          <MembersTab
+            members={members}
+            canManage={canManage}
+            myId={myId}
+            communityId={community.id}
+            onAdd={() => setAddOpen(true)}
+            onChanged={async () => setMembers(await fetchCommunityMembers(community.id))}
+          />
+        </ClubPane>
+      </PanePager>
+
+      <CommunityHeader
+        name={community.name}
+        coverUrl={community.coverUrl}
+        avatarUrl={community.avatarUrl}
+        verified={community.verified}
+        membership={membership}
+        isOwner={isOwner}
+        isMember={isMember}
+        memberCount={memberCount}
+        location={community.location || community.district}
+        category={community.category}
+        blurb={community.blurb}
+        scrollY={scrollY}
+        active={tab}
+        onTabChange={goToTab}
+        progress={pagerProgress}
+        counts={{ events: eventCount, people: members.length }}
+        joining={joining}
+        translate={t}
+        onJoin={() => void onJoinToggle()}
+        onChat={() => goToTab("chat")}
+        onAsk={() => goToTab("ask")}
+        onShare={() => void onShare()}
+        onMore={() => setMenuOpen(true)}
       />
 
       {/* More menu */}
@@ -445,22 +498,40 @@ export default function CommunityDetail() {
           <Pressable
             style={StyleSheet.absoluteFill}
             onPress={() => setMenuOpen(false)}
-            accessibilityLabel="Dismiss menu"
+            accessibilityLabel={t("Dismiss menu")}
           />
           <View style={s.menuCard}>
             {isOwner ? (
               <MenuItem
                 icon="pencil-outline"
-                label="Edit community"
+                label={t("Edit club")}
                 onPress={() => {
                   setMenuOpen(false);
                   setEditOpen(true);
                 }}
               />
             ) : null}
+            {canManage ? (
+              <MenuItem
+                icon="person-add-outline"
+                label={t("Add members")}
+                onPress={() => {
+                  setMenuOpen(false);
+                  setAddOpen(true);
+                }}
+              />
+            ) : null}
+            <MenuItem
+              icon="information-circle-outline"
+              label={t("About & rules")}
+              onPress={() => {
+                setMenuOpen(false);
+                setAboutOpen(true);
+              }}
+            />
             <MenuItem
               icon="link-outline"
-              label="Copy invite link"
+              label={t("Copy invite link")}
               onPress={() => {
                 setMenuOpen(false);
                 // Was hardcoded to unikbiz.app — the wrong domain, so the
@@ -476,7 +547,7 @@ export default function CommunityDetail() {
             />
             <MenuItem
               glyph={shareIconFor("entity")}
-              label="Share"
+              label={t("Share")}
               onPress={() => {
                 setMenuOpen(false);
                 void onShare();
@@ -485,7 +556,7 @@ export default function CommunityDetail() {
             {isOwner ? (
               <MenuItem
                 icon="trash-outline"
-                label="Delete community"
+                label={t("Delete club")}
                 danger
                 onPress={() => {
                   setMenuOpen(false);
@@ -493,7 +564,7 @@ export default function CommunityDetail() {
                 }}
               />
             ) : null}
-            <MenuItem icon="close" label="Cancel" onPress={() => setMenuOpen(false)} muted />
+            <MenuItem icon="close" label={t("Cancel")} onPress={() => setMenuOpen(false)} muted />
           </View>
         </View>
       </Modal>
@@ -518,6 +589,40 @@ export default function CommunityDetail() {
           setAddOpen(false);
         }}
       />
+
+      <Modal visible={aboutOpen} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setAboutOpen(false)}>
+        <View style={s.modalBackdrop}>
+          <View style={[s.modalSheet, { maxHeight: "88%" }]}>
+            <View style={s.aboutModalHead}>
+              <Text style={s.modalTitle}>{t("About & rules")}</Text>
+              <Touchable onPress={() => setAboutOpen(false)} hitSlop={10} accessibilityLabel={t("Close")}>
+                <Ionicons name="close" size={22} color={colors.muted} />
+              </Touchable>
+            </View>
+            <ScrollView contentInsetAdjustmentBehavior="automatic" showsVerticalScrollIndicator={false}>
+              <AboutTab
+                community={community}
+                membership={membership}
+                isOwner={isOwner}
+                isMember={isMember}
+                memberCount={memberCount}
+                onEdit={() => {
+                  setAboutOpen(false);
+                  setEditOpen(true);
+                }}
+                onDelete={() => {
+                  setAboutOpen(false);
+                  void onDelete();
+                }}
+                onLeave={() => {
+                  setAboutOpen(false);
+                  void onJoinToggle();
+                }}
+              />
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -584,30 +689,150 @@ function MenuItem({
   );
 }
 
-function FeedTab({ communityName, isMember }: { communityName: string; isMember: boolean }) {
+function HomeTab({
+  community,
+  isUuid,
+  isMember,
+  myId,
+  onChat,
+  onAsk,
+  onEvents,
+  onJoin,
+  onAbout,
+}: {
+  community: Community;
+  isUuid: boolean;
+  isMember: boolean;
+  myId: string | null;
+  onChat: () => void;
+  onAsk: () => void;
+  onEvents: () => void;
+  onJoin: () => void;
+  onAbout: () => void;
+}) {
   const { colors } = useTheme();
   const s = useStyles();
+  const t = useT();
   const { me } = useSession();
+
+  const { data: threads = [] } = useCached(
+    isUuid ? key("community-discussions", community.id) : null,
+    () => listDiscussions(community.id, myId),
+    { ttl: 30_000 },
+  );
+  const { data: events = [] } = useCached(
+    isUuid ? key("community-events", community.id) : null,
+    () => fetchEventsForCommunity(community.id),
+    { ttl: 60_000 },
+  );
+  const nextEvent = events[0] ?? null;
+  const latest = threads.slice(0, 3);
+  const openQs = threads.filter((d) => !d.solved).length;
 
   return (
     <View style={s.panel}>
-      <Touchable
-        onPress={() => router.push("/(tabs)/create")}
-        style={s.composer}
-      >
-        <Avatar name={me?.name || "You"} uri={me?.avatarUrl} size={36} />
-        <Text style={s.composerText}>Share an update with {communityName}…</Text>
-        <Ionicons name="image-outline" size={20} color={colors.green} />
-      </Touchable>
-      <View style={s.emptyPanel}>
-        <Ionicons name="newspaper-outline" size={28} color={colors.muted} />
-        <Text style={s.emptyPanelTitle}>Community feed</Text>
-        <Text style={s.emptyPanelCopy}>
+      <View style={s.roomBanner}>
+        <Text style={s.roomKicker}>{t("What happens here")}</Text>
+        <Text style={s.roomTitle}>
           {isMember
-            ? "Posts that mention this community appear here. Share an update from Create."
-            : "Join this community to post and see member updates."}
+            ? t("Ask a question, chat with members, or see the next meeting.")
+            : t("Join this club to ask questions and chat with other owners.")}
         </Text>
+        <View style={s.roomStats}>
+          {openQs > 0 ? (
+            <Text style={s.roomStat}>
+              {openQs === 1 ? t("1 open question") : t("{n} open questions").replace("{n}", String(openQs))}
+            </Text>
+          ) : (
+            <Text style={s.roomStat}>{t("Be the first to ask")}</Text>
+          )}
+          {nextEvent ? (
+            <Text style={s.roomStat} numberOfLines={1}>
+              {t("Next: {title}").replace("{title}", nextEvent.title)}
+            </Text>
+          ) : null}
+        </View>
+        <Touchable
+          onPress={isMember ? onChat : onJoin}
+          haptics={isMember ? "medium" : "success"}
+          style={s.roomCta}
+          accessibilityLabel={isMember ? t("Open chat") : t("Join club")}
+        >
+          <Ionicons name={isMember ? "chatbubble-ellipses" : "person-add-outline"} size={16} color="#fff" />
+          <Text style={s.roomCtaText}>{isMember ? t("Open chat") : t("Join club")}</Text>
+        </Touchable>
       </View>
+
+      {isMember ? (
+        <Touchable onPress={() => router.push("/(tabs)/create")} style={s.composer}>
+          <Avatar name={me?.name || "You"} uri={me?.avatarUrl} size={36} />
+          <Text style={s.composerText}>
+            {t("Share an update with {name}…").replace("{name}", community.name)}
+          </Text>
+          <Ionicons name="image-outline" size={20} color={colors.green} />
+        </Touchable>
+      ) : null}
+
+      <View style={s.panelHead}>
+        <Text style={s.panelTitle}>{t("Latest questions")}</Text>
+        <Touchable onPress={onAsk} hitSlop={8}>
+          <Text style={s.linkText}>{t("See all")}</Text>
+        </Touchable>
+      </View>
+      {latest.length === 0 ? (
+        <Touchable onPress={isMember ? onAsk : onJoin} style={s.emptyPanel}>
+          <Ionicons name="help-circle-outline" size={26} color={colors.muted} />
+          <Text style={s.emptyPanelTitle}>{t("No threads yet")}</Text>
+          <Text style={s.emptyPanelCopy}>{t("Ask a practical question the group can answer today.")}</Text>
+        </Touchable>
+      ) : (
+        latest.map((d) => (
+          <Touchable
+            key={d.id}
+            onPress={() => router.push(`/community/thread/${d.id}` as never)}
+            style={s.discRow}
+          >
+            <Text style={s.discTitle} numberOfLines={2}>
+              {d.title}
+            </Text>
+            <Text style={s.discMeta}>
+              {d.authorName} · {d.replyCount === 1 ? t("1 reply") : t("{n} replies").replace("{n}", String(d.replyCount))}
+            </Text>
+          </Touchable>
+        ))
+      )}
+
+      {nextEvent ? (
+        <>
+          <View style={[s.panelHead, { marginTop: 8 }]}>
+            <Text style={s.panelTitle}>{t("Upcoming")}</Text>
+            <Touchable onPress={onEvents} hitSlop={8}>
+              <Text style={s.linkText}>{t("See all")}</Text>
+            </Touchable>
+          </View>
+          <Touchable onPress={() => router.push(eventPath(nextEvent) as never)} style={s.eventRow}>
+            <View style={s.eventDate}>
+              <Text style={s.eventDay}>{eventDateParts(nextEvent).day}</Text>
+              <Text style={s.eventMonth}>{eventDateParts(nextEvent).month}</Text>
+            </View>
+            <View style={s.eventBody}>
+              <Text style={s.eventTitle} numberOfLines={2}>
+                {nextEvent.title}
+              </Text>
+              <Text style={s.eventMeta} numberOfLines={1}>
+                {formatEventWhenShort(nextEvent)}
+                {nextEvent.city ? ` · ${nextEvent.city}` : ""}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+          </Touchable>
+        </>
+      ) : null}
+
+      <Touchable onPress={onAbout} style={s.aboutLink}>
+        <Text style={s.aboutLinkText}>{t("About & rules")}</Text>
+        <Ionicons name="chevron-forward" size={14} color={colors.muted} />
+      </Touchable>
     </View>
   );
 }
@@ -686,6 +911,8 @@ function ChatTab({
   myId,
   myName,
   onNeedJoin,
+  onInputFocus,
+  onInputBlur,
 }: {
   communityId: string;
   isUuid: boolean;
@@ -693,9 +920,12 @@ function ChatTab({
   myId: string | null;
   myName: string;
   onNeedJoin: () => void;
+  onInputFocus?: () => void;
+  onInputBlur?: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
+  const t = useT();
 
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -774,8 +1004,8 @@ function ChatTab({
     async (m: CommunityChatMessage) => {
       if (!m.mine) return;
       const ok = await confirm({
-        title: "Delete this message?",
-        confirmLabel: "Delete",
+        title: t("Delete this message?"),
+        confirmLabel: t("Delete"),
         tone: "danger",
       });
       if (!ok) return;
@@ -788,7 +1018,7 @@ function ChatTab({
         setMessages((list) =>
           [...list, snapshot].sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
         );
-        toastError("Could not delete", res.error);
+        toastError(t("Could not delete"), res.error);
       }
     },
     [setMessages],
@@ -897,7 +1127,7 @@ function ChatTab({
     setSending(false);
     if (res.error) {
       setMessages((m) => m.filter((x) => x.id !== optimistic.id));
-      toastError("Could not send", res.error);
+      toastError(t("Could not send"), res.error);
       return;
     }
     if (res.id) {
@@ -909,10 +1139,10 @@ function ChatTab({
     return (
       <View style={s.emptyPanel}>
         <Ionicons name="chatbubbles-outline" size={28} color={colors.muted} />
-        <Text style={s.emptyPanelTitle}>Members only</Text>
-        <Text style={s.emptyPanelCopy}>Join this community to use group chat.</Text>
-        <Touchable onPress={onNeedJoin} style={s.primaryBtn} scaleTo={0.95} haptics="medium" accessibilityLabel="Join community">
-          <Text style={s.primaryBtnText}>Join community</Text>
+        <Text style={s.emptyPanelTitle}>{t("Members only")}</Text>
+        <Text style={s.emptyPanelCopy}>{t("Join this club to use group chat.")}</Text>
+        <Touchable onPress={onNeedJoin} style={s.primaryBtn} scaleTo={0.95} haptics="medium" accessibilityLabel={t("Join club")}>
+          <Text style={s.primaryBtnText}>{t("Join club")}</Text>
         </Touchable>
       </View>
     );
@@ -920,11 +1150,11 @@ function ChatTab({
 
   if (loading) return <ActivityIndicator color={colors.blue} style={{ marginTop: 24 }} />;
 
+  /* Lifted by the measured IME height. KeyboardAvoidingView was inert here: its
+     behavior was `undefined` on Android, and under edge-to-edge the window is
+     never resized either, so the keys covered the composer. */
   return (
-    <KeyboardAvoidingView
-      behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
-      style={{ minHeight: 420 }}
-    >
+    <View style={{ minHeight: 420 }}>
       <View style={s.chatBox}>
         <FlatList
           ref={chatRef}
@@ -934,7 +1164,7 @@ function ChatTab({
           style={{ maxHeight: 420 }}
           contentContainerStyle={{ padding: 12, paddingBottom: 4 }}
           ListEmptyComponent={
-            <Text style={s.chatEmpty}>No messages yet — say hello to the group.</Text>
+            <Text style={s.chatEmpty}>{t("No messages yet — say hello to the group.")}</Text>
           }
           renderItem={({ item }) =>
             item.kind === "day" ? (
@@ -960,17 +1190,25 @@ function ChatTab({
           <TextInput
             value={text}
             onChangeText={setText}
-            placeholder="Message the group…"
+            onFocus={onInputFocus}
+            onBlur={onInputBlur}
+            placeholder={t("Message the group…")}
             placeholderTextColor={colors.muted}
             style={s.chatInput}
             onSubmitEditing={() => void send()}
           />
-          <Touchable onPress={() => void send()} disabled={sending || !text.trim()} style={s.sendBtn}>
+          <Touchable
+            onPress={() => void send()}
+            disabled={sending || !text.trim()}
+            haptics="success"
+            style={s.sendBtn}
+            accessibilityLabel={t("Send message")}
+          >
             <Ionicons name="send" size={18} color="#fff" />
           </Touchable>
         </View>
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -981,15 +1219,31 @@ function ChatTab({
  * countdown and the route to the detail screen stay identical to the events tab —
  * a second implementation would drift from it within a release.
  */
-function CommunityEventsTab({ communityId, isUuid }: { communityId: string; isUuid: boolean }) {
+function CommunityEventsTab({
+  communityId,
+  isUuid,
+  onCount,
+}: {
+  communityId: string;
+  isUuid: boolean;
+  /** Reports the count up so the pane switch can badge Events, as the web does. */
+  onCount?: (n: number) => void;
+}) {
   const { colors } = useTheme();
   const s = useStyles();
+  const t = useT();
 
   const { data: events = [], loading } = useCached(
     isUuid ? key("community-events", communityId) : null,
     () => fetchEventsForCommunity(communityId),
     { ttl: 60_000 },
   );
+
+  /* Reported from an effect, not during render: the parent sets state with it,
+     and a setState raised while a child renders is a React warning at best. */
+  useEffect(() => {
+    onCount?.(events.length);
+  }, [events.length, onCount]);
 
   if (loading && events.length === 0) {
     return <ActivityIndicator color={colors.blue} style={{ marginTop: 24 }} />;
@@ -999,8 +1253,8 @@ function CommunityEventsTab({ communityId, isUuid }: { communityId: string; isUu
     return (
       <View style={s.emptyPanel}>
         <Ionicons name="calendar-outline" size={28} color={colors.muted} />
-        <Text style={s.emptyPanelTitle}>No events yet</Text>
-        <Text style={s.emptyPanelCopy}>Events hosted by this community show up here.</Text>
+        <Text style={s.emptyPanelTitle}>{t("No events yet")}</Text>
+        <Text style={s.emptyPanelCopy}>{t("Events hosted by this club show up here.")}</Text>
       </View>
     );
   }
@@ -1008,7 +1262,7 @@ function CommunityEventsTab({ communityId, isUuid }: { communityId: string; isUu
   return (
     <View style={s.panel}>
       <View style={s.panelHead}>
-        <Text style={s.panelTitle}>Events</Text>
+        <Text style={s.panelTitle}>{t("Events")}</Text>
       </View>
       {events.map((e) => (
         <Touchable
@@ -1050,6 +1304,8 @@ function DiscussionsTab({
 }) {
   const { colors } = useTheme();
   const s = useStyles();
+  const kb = useKeyboardInset();
+  const t = useT();
 
   const [compose, setCompose] = useState(false);
   const [title, setTitle] = useState("");
@@ -1068,23 +1324,23 @@ function DiscussionsTab({
 
   async function removeThread(thread: CommunityDiscussion) {
     const ok = await confirm({
-      title: "Delete this thread?",
-      message: "The thread and every reply on it are removed.",
-      confirmLabel: "Delete",
+      title: t("Delete this thread?"),
+      message: t("The thread and every reply on it are removed."),
+      confirmLabel: t("Delete"),
       tone: "danger",
     });
     if (!ok) return;
     const res = await deleteDiscussion(thread.id);
-    if (res.error) return toastError("Could not delete", res.error);
+    if (res.error) return toastError(t("Could not delete"), res.error);
     await load();
   }
 
   async function post() {
-    if (!myId) return toastInfo("Sign in required");
+    if (!myId) return toastInfo(t("Sign in required"));
     setSaving(true);
     const res = await createDiscussion({ communityId, authorId: myId, title, body });
     setSaving(false);
-    if (res.error) return toastError("Could not post", res.error);
+    if (res.error) return toastError(t("Could not post"), res.error);
     setCompose(false);
     setTitle("");
     setBody("");
@@ -1094,11 +1350,11 @@ function DiscussionsTab({
   return (
     <View style={s.panel}>
       <View style={s.panelHead}>
-        <Text style={s.panelTitle}>Discussions</Text>
+        <Text style={s.panelTitle}>{t("Discussions")}</Text>
         {canPost ? (
           <Touchable onPress={() => setCompose(true)} style={s.smallPrimary}>
             <Ionicons name="add" size={16} color="#fff" />
-            <Text style={s.smallPrimaryText}>Start thread</Text>
+            <Text style={s.smallPrimaryText}>{t("Start thread")}</Text>
           </Touchable>
         ) : null}
       </View>
@@ -1106,8 +1362,8 @@ function DiscussionsTab({
         <ActivityIndicator color={colors.blue} />
       ) : items.length === 0 ? (
         <View style={s.emptyPanel}>
-          <Text style={s.emptyPanelTitle}>No threads yet</Text>
-          <Text style={s.emptyPanelCopy}>Start a discussion for the group.</Text>
+          <Text style={s.emptyPanelTitle}>{t("No threads yet")}</Text>
+          <Text style={s.emptyPanelCopy}>{t("Start a discussion for the group.")}</Text>
         </View>
       ) : (
         items.map((d) => (
@@ -1146,26 +1402,26 @@ function DiscussionsTab({
 
       <Modal visible={compose} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setCompose(false)}>
         <View style={s.modalBackdrop}>
-          <View style={s.modalSheet}>
-            <Text style={s.modalTitle}>Start a thread</Text>
+          <View style={[s.modalSheet, { marginBottom: kb }]}>
+            <Text style={s.modalTitle}>{t("Start a thread")}</Text>
             <TextInput
               value={title}
               onChangeText={setTitle}
-              placeholder="Title"
+              placeholder={t("Title")}
               placeholderTextColor={colors.muted}
               style={s.field}
             />
             <TextInput
               value={body}
               onChangeText={setBody}
-              placeholder="What do you want to discuss?"
+              placeholder={t("What do you want to discuss?")}
               placeholderTextColor={colors.muted}
               multiline
               style={[s.field, { minHeight: 100, textAlignVertical: "top" }]}
             />
             <View style={s.modalRow}>
               <Touchable onPress={() => setCompose(false)} style={s.modalCancel}>
-                <Text style={s.modalCancelText}>Cancel</Text>
+                <Text style={s.modalCancelText}>{t("Cancel")}</Text>
               </Touchable>
               <Touchable
                 onPress={() => void post()}
@@ -1199,21 +1455,22 @@ function MembersTab({
 }) {
   const { colors } = useTheme();
   const s = useStyles();
+  const t = useT();
 
   const leadership = members.filter((m) => m.role !== "member");
   const rest = members.filter((m) => m.role === "member");
 
   async function remove(userId: string) {
     const ok = await confirm({
-      title: "Remove member?",
-      message: "They will lose access to this community.",
-      confirmLabel: "Remove",
-      cancelLabel: "Cancel",
+      title: t("Remove member?"),
+      message: t("They will lose access to this club."),
+      confirmLabel: t("Remove"),
+      cancelLabel: t("Cancel"),
       tone: "danger",
     });
     if (!ok) return;
     const res = await removeCommunityMember(communityId, userId);
-    if (res.error) toastError("Could not remove", res.error);
+    if (res.error) toastError(t("Could not remove"), res.error);
     else onChanged();
   }
 
@@ -1235,7 +1492,7 @@ function MembersTab({
               <Text style={s.roleChipText}>{m.role}</Text>
             </View>
             {canManage && m.userId !== myId && m.role !== "owner" ? (
-              <Touchable onPress={() => remove(m.userId)} hitSlop={12} scaleTo={0.85} haptics="warning" accessibilityLabel="Remove member">
+              <Touchable onPress={() => remove(m.userId)} hitSlop={12} scaleTo={0.85} haptics="warning" accessibilityLabel={t("Remove member")}>
                 <Ionicons name="close-circle" size={20} color={colors.muted} />
               </Touchable>
             ) : null}
@@ -1252,13 +1509,13 @@ function MembersTab({
         {canManage ? (
           <Touchable onPress={onAdd} style={s.smallPrimary}>
             <Ionicons name="person-add-outline" size={15} color="#fff" />
-            <Text style={s.smallPrimaryText}>Add</Text>
+            <Text style={s.smallPrimaryText}>{t("Add")}</Text>
           </Touchable>
         ) : null}
       </View>
       {members.length === 0 ? (
         <View style={s.emptyPanel}>
-          <Text style={s.emptyPanelTitle}>No members yet</Text>
+          <Text style={s.emptyPanelTitle}>{t("No members yet")}</Text>
         </View>
       ) : (
         <>
@@ -1291,6 +1548,7 @@ function AboutTab({
 }) {
   const { colors } = useTheme();
   const s = useStyles();
+  const t = useT();
 
   const rules = [
     "Be respectful — no personal attacks or spam.",
@@ -1302,8 +1560,8 @@ function AboutTab({
 
   return (
     <View style={s.panel}>
-      <Text style={s.panelTitle}>About this community</Text>
-      <Text style={s.aboutBody}>{community.blurb || "No description yet."}</Text>
+      <Text style={s.panelTitle}>{t("About this club")}</Text>
+      <Text style={s.aboutBody}>{community.blurb || t("No description yet.")}</Text>
       <View style={s.aboutGrid}>
         <AboutCell k="Type" v={community.type || "Industry"} />
         <AboutCell k="Membership" v={membership} />
@@ -1311,14 +1569,14 @@ function AboutTab({
         <AboutCell k="Members" v={String(memberCount)} />
       </View>
 
-      <Text style={[s.panelTitle, { marginTop: 18 }]}>Community rules</Text>
+      <Text style={[s.panelTitle, { marginTop: 18 }]}>{t("Club rules")}</Text>
       {rules.map((r, i) => (
         <Text key={i} style={s.rule}>
           {i + 1}. {r}
         </Text>
       ))}
 
-      <Text style={[s.panelTitle, { marginTop: 18 }]}>Moderation</Text>
+      <Text style={[s.panelTitle, { marginTop: 18 }]}>{t("Moderation")}</Text>
       <View style={s.chipRow}>
         {["AI spam detection", "Approval on join", "Keyword filters", "Verified-first", "Audit logs"].map(
           (t) => (
@@ -1332,15 +1590,15 @@ function AboutTab({
       {isOwner ? (
         <View style={s.aboutActions}>
           <Touchable onPress={onEdit} style={s.secondaryBtn}>
-            <Text style={s.secondaryBtnText}>Edit community</Text>
+            <Text style={s.secondaryBtnText}>{t("Edit club")}</Text>
           </Touchable>
           <Touchable onPress={onDelete} style={[s.secondaryBtn, { borderColor: colors.danger }]}>
-            <Text style={[s.secondaryBtnText, { color: colors.danger }]}>Delete</Text>
+            <Text style={[s.secondaryBtnText, { color: colors.danger }]}>{t("Delete")}</Text>
           </Touchable>
         </View>
       ) : isMember ? (
-        <Touchable onPress={onLeave} style={[s.secondaryBtn, { marginTop: 16 }]} scaleTo={0.96} haptics="warning" accessibilityLabel="Leave community">
-          <Text style={s.secondaryBtnText}>Leave community</Text>
+        <Touchable onPress={onLeave} style={[s.secondaryBtn, { marginTop: 16 }]} scaleTo={0.96} haptics="warning" accessibilityLabel={t("Leave club")}>
+          <Text style={s.secondaryBtnText}>{t("Leave club")}</Text>
         </Touchable>
       ) : null}
     </View>
@@ -1372,6 +1630,8 @@ function EditModal({
 }) {
   const { colors } = useTheme();
   const s = useStyles();
+  const kb = useKeyboardInset();
+  const t = useT();
 
   const [name, setName] = useState(community.name);
   const [blurb, setBlurb] = useState(community.blurb || "");
@@ -1390,26 +1650,26 @@ function EditModal({
 
   async function save() {
     // Never save an empty name — it would blank the community's title in the DB.
-    if (!name.trim()) return toastError("Name required", "Give the community a name.");
+    if (!name.trim()) return toastError(t("Name required"), t("Give the club a name."));
     setSaving(true);
     const patch = { name: name.trim(), blurb, category, location };
     const res = await updateCommunityRemote(community.id, patch);
     setSaving(false);
-    if (res.error) return toastError("Could not save", res.error);
+    if (res.error) return toastError(t("Could not save"), res.error);
     onSaved(patch);
   }
 
   return (
     <Modal visible={open} transparent statusBarTranslucent animationType="slide" onRequestClose={onClose}>
       <View style={s.modalBackdrop}>
-        <View style={s.modalSheet}>
-          <Text style={s.modalTitle}>Edit community</Text>
+        <View style={[s.modalSheet, { marginBottom: kb }]}>
+          <Text style={s.modalTitle}>{t("Edit club")}</Text>
           {/* Photos — crop + upload, exact web sizes (avatar 512², cover 1500×500) */}
           <View style={{ gap: 12, marginBottom: 12 }}>
             <PhotoField
               slot="community_cover"
               kind="cover"
-              label="Cover"
+              label={t("Cover")}
               url={community.coverUrl}
               onChange={(url) => {
                 onSaved({ coverUrl: url });
@@ -1419,7 +1679,7 @@ function EditModal({
             <PhotoField
               slot="community_avatar"
               kind="avatar-rounded"
-              label="Community photo"
+              label={t("Club photo")}
               url={community.avatarUrl}
               name={community.name}
               onChange={(url) => {
@@ -1428,20 +1688,20 @@ function EditModal({
               }}
             />
           </View>
-          <TextInput value={name} onChangeText={setName} placeholder="Name" placeholderTextColor={colors.muted} style={s.field} />
-          <TextInput value={category} onChangeText={setCategory} placeholder="Category" placeholderTextColor={colors.muted} style={s.field} />
-          <TextInput value={location} onChangeText={setLocation} placeholder="Location" placeholderTextColor={colors.muted} style={s.field} />
+          <TextInput value={name} onChangeText={setName} placeholder={t("Club name")} placeholderTextColor={colors.muted} style={s.field} />
+          <TextInput value={category} onChangeText={setCategory} placeholder={t("Trade or place")} placeholderTextColor={colors.muted} style={s.field} />
+          <TextInput value={location} onChangeText={setLocation} placeholder={t("Location")} placeholderTextColor={colors.muted} style={s.field} />
           <TextInput
             value={blurb}
             onChangeText={setBlurb}
-            placeholder="Description"
+            placeholder={t("What is this club for?")}
             placeholderTextColor={colors.muted}
             multiline
             style={[s.field, { minHeight: 90, textAlignVertical: "top" }]}
           />
           <View style={s.modalRow}>
             <Touchable onPress={onClose} style={s.modalCancel}>
-              <Text style={s.modalCancelText}>Cancel</Text>
+              <Text style={s.modalCancelText}>{t("Cancel")}</Text>
             </Touchable>
             <Touchable
               onPress={() => void save()}
@@ -1472,6 +1732,8 @@ function AddMembersModal({
 }) {
   const { colors } = useTheme();
   const s = useStyles();
+  const kb = useKeyboardInset();
+  const t = useT();
 
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<{ id: string; name: string; company?: string; avatarUrl?: string }[]>([]);
@@ -1489,19 +1751,19 @@ function AddMembersModal({
     setBusy(true);
     const res = await addCommunityMember(communityId, userId, "member");
     setBusy(false);
-    if (res.error) toastError("Could not add", res.error);
+    if (res.error) toastError(t("Could not add"), res.error);
     else onAdded();
   }
 
   return (
     <Modal visible={open} transparent statusBarTranslucent animationType="slide" onRequestClose={onClose}>
       <View style={s.modalBackdrop}>
-        <View style={[s.modalSheet, { maxHeight: "75%" }]}>
-          <Text style={s.modalTitle}>Add members</Text>
+        <View style={[s.modalSheet, { maxHeight: "75%", marginBottom: kb }]}>
+          <Text style={s.modalTitle}>{t("Add members")}</Text>
           <TextInput
             value={q}
             onChangeText={setQ}
-            placeholder="Search people by name…"
+            placeholder={t("Search people by name…")}
             placeholderTextColor={colors.muted}
             style={s.field}
             autoFocus
@@ -1525,11 +1787,11 @@ function AddMembersModal({
                 </Touchable>
               ))}
             {q.trim().length >= 2 && hits.filter((h) => !existingIds.has(h.id)).length === 0 ? (
-              <Text style={s.chatEmpty}>No matches</Text>
+              <Text style={s.chatEmpty}>{t("No matches")}</Text>
             ) : null}
           </ScrollView>
           <Touchable onPress={onClose} style={[s.modalCancel, { marginTop: 12 }]}>
-            <Text style={s.modalCancelText}>Close</Text>
+            <Text style={s.modalCancelText}>{t("Close")}</Text>
           </Touchable>
         </View>
       </View>
@@ -1547,9 +1809,11 @@ const useStyles = createThemedStyles((colors) => ({
     marginHorizontal: 12,
     backgroundColor: colors.surface,
     borderRadius: 20,
+    borderCurve: "continuous",
     borderWidth: 1,
     borderColor: colors.border,
     overflow: "hidden",
+    boxShadow: shadow(0, 10, 24, colors.text, 0.08),
   },
   cover: { height: 120, width: "100%", backgroundColor: colors.softBlue },
   heroBody: { padding: 14 },
@@ -1597,6 +1861,83 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 999,
   },
   officialChipText: { color: colors.blue, fontWeight: "800", fontSize: 11 },
+  paidChip: {
+    backgroundColor: colors.softGold,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  paidChipText: { color: "#B45309", fontWeight: "800", fontSize: 11 },
+  heroCtas: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14 },
+  heroPrimary: {
+    flex: 1,
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    borderRadius: 14,
+    borderCurve: "continuous",
+    backgroundColor: colors.events,
+  },
+  heroPrimaryText: { color: "#fff", fontWeight: "800", fontSize: 13.5 },
+  heroSecondary: {
+    minHeight: 44,
+    paddingHorizontal: 12,
+    justifyContent: "center",
+    borderRadius: 14,
+    backgroundColor: colors.card2,
+  },
+  heroSecondaryText: { color: colors.text, fontWeight: "800", fontSize: 13 },
+  heroIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: colors.card2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  roomBanner: {
+    padding: 16,
+    borderRadius: 18,
+    borderCurve: "continuous",
+    backgroundColor: colors.softTeal,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.events + "33",
+    marginBottom: 14,
+    boxShadow: shadow(0, 8, 20, colors.events, 0.14),
+  },
+  roomKicker: { color: colors.events, fontSize: 10, fontWeight: "900", letterSpacing: 1 },
+  roomTitle: { color: colors.text, fontSize: 18, fontWeight: "900", marginTop: 6, letterSpacing: -0.4 },
+  roomStats: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
+  roomStat: { color: colors.muted, fontSize: 12, fontWeight: "700" },
+  roomCta: {
+    marginTop: 14,
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    borderRadius: 13,
+    backgroundColor: colors.events,
+  },
+  roomCtaText: { color: "#fff", fontWeight: "800", fontSize: 13.5 },
+  linkText: { color: colors.blue, fontWeight: "800", fontSize: 12 },
+  aboutLink: {
+    marginTop: 8,
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 4,
+  },
+  aboutLinkText: { color: colors.text, fontWeight: "800", fontSize: 13 },
+  aboutModalHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 4,
+  },
   metaRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 8 },
   metaItem: { flexDirection: "row", alignItems: "center", gap: 4 },
   metaText: { color: colors.muted, fontSize: 12, fontWeight: "600" },
@@ -1889,3 +2230,57 @@ const useStyles = createThemedStyles((colors) => ({
   },
   modalSaveText: { color: "#fff", fontWeight: "800" },
 }));
+
+/**
+ * One pane of the club pager.
+ *
+ * Owns its own scroll position, so the five panes do not share one, and mirrors
+ * that position into the header's `scrollY` only while it is the pane on screen.
+ * Both writes happen in the same worklet: routing the mirror through JS would
+ * leave the header a frame behind the finger, which reads as the cover lagging
+ * the list it is supposed to be attached to.
+ */
+function ClubPane({
+  index,
+  activeIdx,
+  scrollY,
+  offset,
+  paddingTop,
+  paddingBottom,
+  scrollRef,
+  children,
+}: {
+  index: number;
+  activeIdx: SharedValue<number>;
+  scrollY: SharedValue<number>;
+  offset: SharedValue<number>;
+  paddingTop: number;
+  paddingBottom: number;
+  /* Typed as the plain ScrollView the chat keyboard effect already holds —
+     scrollToEnd is on both, and retyping that ref would touch code this
+     redesign has no business in. */
+  scrollRef?: React.RefObject<ScrollView | null>;
+  children: React.ReactNode;
+}) {
+  const handler = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      const y = e.contentOffset.y;
+      offset.value = y;
+      if (activeIdx.value === index) scrollY.value = y;
+    },
+  });
+
+  return (
+    <Animated.ScrollView
+      ref={scrollRef}
+      onScroll={handler}
+      scrollEventThrottle={16}
+      contentInsetAdjustmentBehavior="never"
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ paddingTop, paddingBottom }}
+    >
+      {children}
+    </Animated.ScrollView>
+  );
+}

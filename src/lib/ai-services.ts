@@ -4,7 +4,14 @@
 
 import { supabase } from "@/lib/supabase/client";
 
-export type AiServiceKind = "chat" | "completion" | "embedding" | "image" | "audio" | "other";
+export type AiServiceKind =
+  | "chat"
+  | "completion"
+  | "embedding"
+  | "image"
+  | "audio"
+  | "video"
+  | "other";
 export type AiServiceCategory = "commercial" | "open_source" | "custom";
 
 export type AiTestStatus = "passed" | "failed" | null;
@@ -477,8 +484,23 @@ export const VENDOR_LABELS: Record<string, string> = {
   localai: "LocalAI",
   lmstudio: "LM Studio",
   huggingface: "Hugging Face",
+  kie: "kie.ai",
   custom: "Custom",
 };
+
+/**
+ * Vendors whose API is a *job queue* rather than a chat completion: the request
+ * submits a task and the result is polled for. kie.ai works this way, and its
+ * catalogue is image/video generation rather than text, so a service on one of
+ * these vendors must never become the platform chat default — the gateway would
+ * have nothing to stream back. `ai_services` allows exactly one default row, so
+ * this is what keeps an image route from taking it.
+ */
+export const MEDIA_JOB_VENDORS = new Set(["kie"]);
+
+export function isMediaJobVendor(vendor: string): boolean {
+  return MEDIA_JOB_VENDORS.has(vendor);
+}
 
 /** Major cloud vendors that only need an API key (+ optional model). */
 const SIMPLE_VENDORS = new Set([
@@ -494,6 +516,8 @@ const SIMPLE_VENDORS = new Set([
   "openrouter",
   "perplexity",
   "cohere",
+  // kie.ai is key-only too: one Bearer token, then pick a model from the list.
+  "kie",
 ]);
 
 /**
@@ -519,7 +543,7 @@ export function categoryLabel(cat: AiServiceCategory): string {
 export const MODEL_PRESETS: Record<string, string[]> = {
   anthropic: ["claude-sonnet-4-20250514", "claude-opus-4-20250514", "claude-3-5-haiku-latest"],
   openai: ["gpt-4.1", "gpt-4.1-mini", "gpt-4o", "o4-mini"],
-  google: ["gemini-2.0-flash", "gemini-2.5-pro", "gemini-1.5-flash"],
+  google: ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-pro", "gemini-1.5-flash"],
   xai: ["grok-3", "grok-3-mini", "grok-2"],
   mistral: ["mistral-large-latest", "mistral-small-latest", "codestral-latest"],
   deepseek: ["deepseek-chat", "deepseek-reasoner"],
@@ -529,6 +553,16 @@ export const MODEL_PRESETS: Record<string, string[]> = {
   openrouter: ["openai/gpt-4.1-mini", "anthropic/claude-sonnet-4", "google/gemini-2.0-flash-001"],
   perplexity: ["sonar", "sonar-pro"],
   cohere: ["command-r-plus", "command-r", "command-light"],
+  /*
+    kie.ai publishes no model-list endpoint, so these are the ids its job API
+    actually accepted when probed — not a copy of a marketing page. `nano-banana`
+    and its edit variant generate images; `sora-2-text-to-video` is recognised but
+    upstream reports it paused. Text models are absent on purpose: every chat id
+    tried (gpt-4o, gpt-5, claude, and the gpt-5.6-luna from the pricing table)
+    came back "model name not supported". Add new ids here as kie.ai enables them
+    — the adapter is model-agnostic, so nothing else has to change.
+  */
+  kie: ["google/nano-banana", "google/nano-banana-edit", "sora-2-text-to-video"],
 };
 
 export function formatUsd(n: number) {

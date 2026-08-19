@@ -87,8 +87,8 @@ export function UnikAiBadge({ className, size = "md" }: { className?: string; si
     <span
       className={cn(
         "relative flex shrink-0 items-center justify-center overflow-hidden rounded-[30%]",
-        "bg-gradient-to-br from-ai/18 via-ai/10 to-brand/12 text-ai",
-        "ring-1 ring-ai/20",
+        "bg-gradient-to-br from-ai/16 to-brand/8 text-ai",
+        "ring-1 ring-ai/15",
         box,
         className,
       )}

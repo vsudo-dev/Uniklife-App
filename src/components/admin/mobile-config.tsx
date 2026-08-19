@@ -548,7 +548,7 @@ export function MobileConfigSection() {
                               <Field label="CTA opens">
                                 <select className="input h-9 w-full" value={slide.ctaTab} onChange={(e) => updateSlide(slide.id, { ctaTab: e.target.value as MobileHeroSlide["ctaTab"] })}>
                                   <option value="home">Home</option>
-                                  <option value="explore">Explore</option>
+                                  <option value="clubs">Clubs</option>
                                   <option value="messages">Messages</option>
                                   <option value="profile">Profile</option>
                                   <option value="">None</option>
@@ -716,7 +716,7 @@ export function MobileConfigSection() {
                       {(
                         [
                           { k: "home" as const, label: "Home", desc: "Feed & network stream" },
-                          { k: "explore" as const, label: "Explore", desc: "Discover & marketplace" },
+                          { k: "clubs" as const, label: "Clubs", desc: "Communities & district groups" },
                           { k: "create" as const, label: "Create", desc: "Central compose button" },
                           { k: "messages" as const, label: "Messages", desc: "Chats & enquiries" },
                           { k: "profile" as const, label: "Profile", desc: "Account & settings" },

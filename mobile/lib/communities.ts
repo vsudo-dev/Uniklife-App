@@ -135,11 +135,14 @@ export async function fetchCommunities(): Promise<Community[]> {
     const plain = await supabase.from("communities")
       .select("*")
       .is("deleted_at", null).limit(1000);
-    return (plain.data ?? []).map((r, i) =>
-      mapCommunity(r as Record<string, unknown>, i, joinedIds),
-    );
+    return (plain.data ?? [])
+      .filter((r) => (r as Record<string, unknown>).hidden !== true)
+      .map((r, i) => mapCommunity(r as Record<string, unknown>, i, joinedIds));
   }
-  return (data ?? []).map((r, i) => mapCommunity(r as Record<string, unknown>, i, joinedIds));
+  return (data ?? [])
+    // Staff-hidden communities stay out of member lists; membership is untouched.
+    .filter((r) => (r as Record<string, unknown>).hidden !== true)
+    .map((r, i) => mapCommunity(r as Record<string, unknown>, i, joinedIds));
 }
 
 export async function fetchCommunityBySlug(slugOrId: string): Promise<Community | null> {

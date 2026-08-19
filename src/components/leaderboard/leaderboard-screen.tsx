@@ -209,7 +209,7 @@ export function LeaderboardScreen() {
             </div>
 
             <h1 className="flex items-center gap-3 text-[1.5rem] font-extrabold tracking-[-0.04em] text-ink sm:text-[1.75rem]">
-              <span className="ub-lb-float relative flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-gradient-to-br from-amber-300 via-yellow-400 to-orange-500 text-white shadow-[0_8px_24px_-8px_rgba(245,158,11,0.55)] ring-1 ring-white/30 sm:size-12">
+              <span className="relative flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-gradient-to-br from-gold/80 to-market text-white sm:size-12">
                 <Trophy className="size-5 sm:size-6" strokeWidth={2.1} />
                 <span className="absolute -right-1 -top-1 flex size-5 items-center justify-center rounded-full bg-brand text-[10px] font-bold text-white ring-2 ring-card">
                   #
@@ -469,15 +469,6 @@ function YouCard({ you, onOpen }: { you: RankedLeader; onOpen: () => void }) {
         "focus-visible:ring-2 focus-visible:ring-brand/30 focus-visible:outline-none",
       )}
     >
-      <div
-        className="pointer-events-none absolute -right-8 -top-10 size-36 rounded-full bg-brand/10 blur-2xl"
-        aria-hidden
-      />
-      <div
-        className="pointer-events-none absolute -bottom-10 left-1/3 size-28 rounded-full bg-ai/10 blur-2xl"
-        aria-hidden
-      />
-
       <div className="relative flex items-start gap-3">
         <div className="flex flex-col items-center">
           <p className="text-[9px] font-bold tracking-[0.1em] text-ink-3 uppercase">You</p>
@@ -536,7 +527,7 @@ function YouCard({ you, onOpen }: { you: RankedLeader; onOpen: () => void }) {
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-card-2">
             <div
-              className="ub-lb-progress h-full rounded-full bg-gradient-to-r from-brand via-brand to-ai"
+              className="ub-lb-progress h-full rounded-full bg-gradient-to-r from-brand to-ai"
               style={{ width: `${ms.progress}%` }}
             />
           </div>

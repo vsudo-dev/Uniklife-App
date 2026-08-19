@@ -51,6 +51,8 @@ import { key, update } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { haptic } from "@/lib/haptics";
 import { useSession } from "@/providers/session-provider";
+import { useEntitlements } from "@/lib/entitlements";
+import { planMeetsCourse } from "@/lib/lms";
 import { useSurfaces } from "@/lib/surfaces";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
@@ -73,6 +75,7 @@ export default function LearningScreen() {
   const insets = useSafeAreaInsets();
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
+  const { plan } = useEntitlements(userId);
 
   /* Learning is switchable platform-wide. Its nav entries go with it, so
      reaching this screen with the switch off means a deep link or a stale
@@ -81,7 +84,7 @@ export default function LearningScreen() {
   useEffect(() => {
     if (!surfaces.ready || surfaces.learning) return;
     if (router.canGoBack()) router.back();
-    else router.replace("/explore" as never);
+    else router.replace("/(tabs)/home" as never);
   }, [surfaces.ready, surfaces.learning]);
 
   /**
@@ -263,6 +266,14 @@ export default function LearningScreen() {
 
   async function enroll(courseId: string) {
     if (!userId) return;
+    // Plan gate, same as the course screen: a member below the course's tier is
+    // sent to billing rather than bounced off a raw enrolment error. The server
+    // trigger is the real guard; this is the courteous version of it.
+    const course = courses.find((c) => c.id === courseId);
+    if (course && !planMeetsCourse(plan, course.minPlan)) {
+      router.push("/settings?tab=billing" as never);
+      return;
+    }
     // Press tick is owned by the Touchable that invoked this; the success tick
     // below is the completion confirm.
     setEnrolling(courseId);
@@ -648,9 +659,6 @@ export default function LearningScreen() {
 
       <GlassHeader
         title="Learning"
-        subtitle="Courses · streaks · certificates"
-        icon={GraduationCap}
-        tint="orange"
         scrollY={scrollY}
         tabs={headerTabs}
         activeTab={tab}

@@ -83,7 +83,7 @@ export function ChatProfilePanel({
     <>
       <div className="flex shrink-0 items-center justify-between border-b border-line/80 px-4 py-3">
         <p className="text-[10.5px] font-semibold tracking-[0.08em] text-ink-3 uppercase">
-          Profile
+          Contact details
         </p>
         {onClose && (
           <button
@@ -100,7 +100,6 @@ export function ChatProfilePanel({
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
         <div className="flex flex-col items-center px-5 pt-6 pb-4 text-center">
           <span className="relative">
-            <span className="absolute -inset-1 rounded-full bg-gradient-to-br from-msg/20 to-brand/15 blur-sm" aria-hidden />
             <Avatar name={person.name} src={person.avatarUrl} size={76} />
             {online && (
               <span className="absolute right-1 bottom-1 size-3.5 rounded-full bg-success ring-[3px] ring-[var(--msg-rail-bg,var(--card))]" />
@@ -130,22 +129,11 @@ export function ChatProfilePanel({
         </div>
 
         {/* Real actions: the phone dialler and WhatsApp, not simulated calls. */}
-        <div className="flex gap-2 px-4">
-          {canDial ? (
+        {canDial ? (
+          <div className="flex gap-2 px-4">
             <a href={`tel:${digits}`} className={btn("outline", "sm", "flex-1")}>
               <Phone className="size-3.5" /> Call
             </a>
-          ) : (
-            <button
-              type="button"
-              disabled
-              title={phoneChecked ? "This member has not shared a phone number" : "Checking…"}
-              className={cn(btn("outline", "sm", "flex-1"), "cursor-not-allowed opacity-50")}
-            >
-              <Phone className="size-3.5" /> Call
-            </button>
-          )}
-          {canDial ? (
             <a
               href={`https://wa.me/${digits}`}
               target="_blank"
@@ -154,17 +142,8 @@ export function ChatProfilePanel({
             >
               <WhatsAppMark className="size-3.5" /> WhatsApp
             </a>
-          ) : (
-            <button
-              type="button"
-              disabled
-              title={phoneChecked ? "This member has not shared a phone number" : "Checking…"}
-              className={cn(btn("outline", "sm", "flex-1"), "cursor-not-allowed opacity-50")}
-            >
-              <WhatsAppMark className="size-3.5" /> WhatsApp
-            </button>
-          )}
-        </div>
+          </div>
+        ) : null}
         {phoneChecked && !canDial && (
           <p className="mt-1.5 px-4 text-[11px] leading-snug text-ink-3">
             Calling opens when this member shares their number in privacy settings.
@@ -172,13 +151,11 @@ export function ChatProfilePanel({
         )}
 
         <div className="mt-4 space-y-0.5 border-t border-line/80 px-3 py-3">
-          <Row icon={Building2} label="Company" value={person.company || "—"} />
-          <Row icon={MapPin} label="Location" value={person.city || "—"} />
-          <Row
-            icon={ShieldCheck}
-            label="Trust"
-            value={person.trust != null ? `${person.trust}/100` : "—"}
-          />
+          {person.company ? <Row icon={Building2} label="Company" value={person.company} /> : null}
+          {person.city ? <Row icon={MapPin} label="Location" value={person.city} /> : null}
+          {person.trust != null ? (
+            <Row icon={ShieldCheck} label="Trust" value={`${person.trust}/100`} />
+          ) : null}
         </div>
 
         {media.length > 0 && (

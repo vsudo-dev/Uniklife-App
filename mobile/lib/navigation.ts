@@ -27,7 +27,7 @@
 import { router } from "expo-router";
 
 /** Tab routes, as they appear in `usePathname()` (groups are not in the path). */
-export const TAB_PATHS = ["/home", "/explore", "/create", "/messages", "/profile"] as const;
+export const TAB_PATHS = ["/home", "/clubs", "/create", "/messages", "/profile"] as const;
 
 export type TabPath = (typeof TAB_PATHS)[number];
 
@@ -58,7 +58,7 @@ const PARENTS: readonly [RegExp, string][] = [
   [/^\/business\//, "/directory"],
   [/^\/product\//, "/marketplace"],
   [/^\/rfq\//, "/marketplace"],
-  [/^\/community\//, "/communities"],
+  [/^\/community\//, tabHref("clubs")],
   [/^\/event\//, "/events"],
   [/^\/course\//, "/learning"],
   [/^\/legal\/[^/]+/, "/legal"],
@@ -66,7 +66,8 @@ const PARENTS: readonly [RegExp, string][] = [
   [/^\/chat\//, tabHref("messages")],
   [/^\/profile\//, tabHref("home")],
   [/^\/notifications/, tabHref("home")],
-  [/^\/search/, tabHref("explore")],
+  // Search's "up" is Home: that is where Explore — and its search field — lives now.
+  [/^\/search/, tabHref("home")],
   [/^\/settings/, tabHref("profile")],
   [/^\/refer/, tabHref("profile")],
   [/^\/ai/, tabHref("home")],

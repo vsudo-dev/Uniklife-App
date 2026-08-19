@@ -95,9 +95,6 @@ export default function LegalHubScreen() {
 
       <GlassHeader
         title="Legal & Policies"
-        subtitle="Terms, privacy, refunds"
-        icon={Judge}
-        tint="blue"
         scrollY={scrollY}
       />
     </View>

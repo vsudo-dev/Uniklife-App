@@ -182,7 +182,7 @@ export default function ProductDetailScreen() {
           <ActivityIndicator color={market} size="large" />
           <Text style={s.loadingText}>Loading product…</Text>
         </View>
-        <GlassHeader title="Product" icon={Shop} tint="amber" />
+        <GlassHeader title="Product" />
       </View>
     );
   }
@@ -197,7 +197,7 @@ export default function ProductDetailScreen() {
             <Text style={s.primaryBtnText}>Go back</Text>
           </Touchable>
         </View>
-        <GlassHeader title="Product" icon={Shop} tint="amber" />
+        <GlassHeader title="Product" />
       </View>
     );
   }
@@ -460,9 +460,7 @@ export default function ProductDetailScreen() {
 
       <GlassHeader
         title={product.title}
-        subtitle={[product.seller, product.city].filter(Boolean).join(" · ")}
-        icon={Shop}
-        tint="amber"
+        subtitle={[product.seller, product.city].filter(Boolean).join(" · ") || undefined}
         scrollY={scrollY}
         actions={
           <GlassHeaderAction icon={shareIconFor("entity")} label="Share product" onPress={() => void shareProduct()} />

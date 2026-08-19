@@ -40,10 +40,13 @@ import {
   recordLessonView,
   toggleCourseWishlist,
   upsertCourseReview,
+  planMeetsCourse,
+  coursePlanLabel,
   type CourseReview,
   type LmsCourse,
   type LmsLesson,
 } from "@/lib/lms";
+import { useEntitlements } from "@/lib/entitlements";
 import {
   clearWatchProgress,
   formatResumeLabel,
@@ -216,9 +219,24 @@ export function CourseDetail({
 
   const canPlay = (l: LmsLesson) => enrolled || l.isPreview;
 
+  /**
+   * Plan gate. `min_plan` is cumulative, so a Max member clears a Pro course.
+   * Locked never hides the page — preview lessons still play, the curriculum is
+   * still visible — it only turns Enrol into an upgrade prompt. Already-enrolled
+   * members are never re-gated: an admin raising a tier must not evict people
+   * mid-course.
+   */
+  const { plan } = useEntitlements();
+  const locked = !enrolled && !!tree && !planMeetsCourse(plan, tree.minPlan);
+  const needPlanLabel = tree ? coursePlanLabel(tree.minPlan) : "Pro";
+
   async function onEnroll() {
     if (!authUser?.id || !tree) {
       toast("Sign in to enroll", "danger");
+      return;
+    }
+    if (locked) {
+      router.push("/pricing");
       return;
     }
     const ok = await enrollInCourse(authUser.id, tree.id);
@@ -476,7 +494,7 @@ export function CourseDetail({
             </button>
             {!enrolled ? (
               <button type="button" className={btn("primary", "sm")} onClick={() => void onEnroll()}>
-                Enroll
+                {locked ? `Upgrade to ${needPlanLabel}` : "Enroll"}
               </button>
             ) : (
               <Chip className="hidden bg-success/10 font-bold text-success sm:inline-flex">
@@ -781,13 +799,17 @@ export function CourseDetail({
                 <Lock className="size-8" />
               </span>
               <div>
-                <p className="text-base font-extrabold text-ink">Enroll to unlock this lesson</p>
+                <p className="text-base font-extrabold text-ink">
+                  {locked ? `A ${needPlanLabel} plan unlocks this course` : "Enroll to unlock this lesson"}
+                </p>
                 <p className="mx-auto mt-1.5 max-w-sm text-[13px] leading-relaxed text-ink-3">
-                  Preview lessons stay free — the full curriculum unlocks after enrollment.
+                  {locked
+                    ? `Preview lessons stay free. Upgrade to ${needPlanLabel} to enrol and unlock the full curriculum.`
+                    : "Preview lessons stay free — the full curriculum unlocks after enrollment."}
                 </p>
               </div>
               <button type="button" className={btn("primary", "md")} onClick={() => void onEnroll()}>
-                Enroll now
+                {locked ? `Upgrade to ${needPlanLabel}` : "Enroll now"}
               </button>
             </div>
           ) : (
@@ -872,7 +894,7 @@ export function CourseDetail({
                 className={btn("primary", "sm", "mt-3 w-full")}
                 onClick={() => void onEnroll()}
               >
-                Enroll to unlock
+                {locked ? `Upgrade to ${needPlanLabel}` : "Enroll to unlock"}
               </button>
             ) : (
               <p className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-bold text-success">
@@ -895,6 +917,14 @@ export function CourseDetail({
 
           <div className="border-t border-line px-4 py-2.5">
             <div className="flex flex-wrap gap-1.5">
+              {/* The plan tier a member needs to enrol. Only shown when it is a
+                  paid tier — a "Free" tier chip beside a "Free" price chip would
+                  say the same thing twice. */}
+              {tree.minPlan !== "free" ? (
+                <Chip className="bg-brand/10 text-[10px] font-semibold text-brand">
+                  {coursePlanLabel(tree.minPlan)} plan
+                </Chip>
+              ) : null}
               {tree.isFree ? (
                 <Chip className="bg-success/10 text-[10px] font-semibold text-success">Free</Chip>
               ) : (

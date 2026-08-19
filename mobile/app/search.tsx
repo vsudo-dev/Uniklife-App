@@ -14,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
+import { ScreenEmpty } from "@/components/ui/layout";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, {
@@ -21,7 +22,6 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { router } from "expo-router";
-import Search from "reicon-react-native/icons/Search";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import { useBackIntercept } from "@/providers/back-provider";
 import { useTheme } from "@/providers/theme-provider";
@@ -149,15 +149,10 @@ export default function SearchScreen() {
             <Text style={s.loadingText}>{t("Searching the Unikbiz network…")}</Text>
           </View>
         ) : showEmpty ? (
-          <View style={s.empty}>
-            <View style={s.emptyIcon}>
-              <Ionicons name="search-outline" size={26} color={colors.muted3} />
-            </View>
-            <Text style={s.emptyTitle}>{t("No matches")}</Text>
-            <Text style={s.emptyCopy}>
-              Try a name, business, product, community, event or course.
-            </Text>
-          </View>
+          <ScreenEmpty
+            title={t("No matches")}
+            body="Try a name, business, product, community, event or course."
+          />
         ) : (
           <View style={{ marginTop: 16 }}>
             <Text style={s.resultCount}>
@@ -177,7 +172,7 @@ export default function SearchScreen() {
         )}
       </Animated.ScrollView>
 
-      <GlassHeader title="Search" icon={Search} tint="sky" scrollY={scrollY} />
+      <GlassHeader title="Search" scrollY={scrollY} />
     </View>
   );
 }
@@ -202,8 +197,8 @@ function HitRow({ hit, last }: { hit: SearchHit; last?: boolean }) {
           />
         </View>
       )}
-      <View style={{ flex: 1 }}>
-        <Text style={s.rowTitle} numberOfLines={1}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={s.rowTitle} numberOfLines={1} ellipsizeMode="tail">
           {hit.title}
         </Text>
         {hit.subtitle ? (
@@ -278,7 +273,7 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
-  rowTitle: { fontSize: 14, fontWeight: "700" as const, color: colors.text },
+  rowTitle: { fontSize: 14, fontWeight: "700" as const, color: colors.text, flexShrink: 1, minWidth: 0 },
   rowSub: { marginTop: 1, fontSize: 12, fontWeight: "500" as const, color: colors.muted },
   empty: { alignItems: "center" as const, paddingVertical: 44, gap: 8 },
   emptyIcon: {

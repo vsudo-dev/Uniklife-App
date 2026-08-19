@@ -393,7 +393,7 @@ export default function EventDetailScreen() {
           <ActivityIndicator color={colors.events} size="large" />
           <Text style={s.loadingText}>Preparing event overview...</Text>
         </View>
-        <GlassHeader title="Event overview" icon={CalendarDays} tint="emerald" />
+        <GlassHeader title="Event" />
       </View>
     );
   }
@@ -420,7 +420,7 @@ export default function EventDetailScreen() {
             <Text style={s.backButtonText}>Browse events</Text>
           </Touchable>
         </View>
-        <GlassHeader title="Event overview" icon={CalendarDays} tint="emerald" />
+        <GlassHeader title="Event" />
       </View>
     );
   }
@@ -680,10 +680,8 @@ export default function EventDetailScreen() {
       </Animated.ScrollView>
 
       <GlassHeader
-        title="Event overview"
+        title={event.title || "Event"}
         subtitle={countdown.headline}
-        icon={CalendarDays}
-        tint="emerald"
         scrollY={scrollY}
         actions={
           <GlassHeaderAction

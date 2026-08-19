@@ -39,7 +39,7 @@ const ok = (name: string, cond: boolean, extra?: unknown) => {
 /* ------------------------------- the default ------------------------------ */
 
 const def = defaultLanding();
-ok("default has 18 blocks", def.blocks.length === 18, def.blocks.length);
+ok("default has 20 blocks", def.blocks.length === 20, def.blocks.length);
 ok("default has one hero", def.blocks.filter((b) => b.type === "hero").length === 1);
 ok("default has 7 features", def.blocks.filter((b) => b.type === "feature").length === 7);
 ok("no block hidden by default", def.blocks.every((b) => !b.hidden));
@@ -62,11 +62,11 @@ ok(
 
 /* --------------------------- malformed payloads --------------------------- */
 
-ok("null → default", normalizeLayout(null).blocks.length === 18);
-ok("garbage string → default", normalizeLayout("nope" as unknown).blocks.length === 18);
-ok("empty object → default", normalizeLayout({}).blocks.length === 18);
-ok("blocks not an array → default", normalizeLayout({ blocks: 7 }).blocks.length === 18);
-ok("empty block list → default", normalizeLayout({ blocks: [] }).blocks.length === 18);
+ok("null → default", normalizeLayout(null).blocks.length === 20);
+ok("garbage string → default", normalizeLayout("nope" as unknown).blocks.length === 20);
+ok("empty object → default", normalizeLayout({}).blocks.length === 20);
+ok("blocks not an array → default", normalizeLayout({ blocks: 7 }).blocks.length === 20);
+ok("empty block list → default", normalizeLayout({ blocks: [] }).blocks.length === 20);
 
 const unknownType = normalizeLayout({
   blocks: [{ type: "hero" }, { type: "somethingNewer" }, { type: "closing" }],
@@ -74,7 +74,7 @@ const unknownType = normalizeLayout({
 ok("unknown block type is dropped", unknownType.blocks.length === 2, unknownType.blocks.map((b) => b.type));
 ok(
   "surviving blocks are repaired to shipped copy",
-  (unknownType.blocks[0] as any).content.title.includes("Meet the people"),
+  (unknownType.blocks[0] as any).content.title.includes("Post what you need"),
 );
 
 const partial = normalizeLayout({
@@ -83,7 +83,7 @@ const partial = normalizeLayout({
 ok("edited field survives", (partial.blocks[0] as any).content.kicker === "Mine");
 ok(
   "missing field falls back to shipped",
-  (partial.blocks[0] as any).content.body.includes("verified social network"),
+  (partial.blocks[0] as any).content.body.includes("verified business profile"),
 );
 ok(
   "wrong-typed list falls back to shipped",
@@ -155,7 +155,7 @@ ok(
   "shipped layout keeps its order",
   JSON.stringify(flat(def.blocks)) === JSON.stringify(def.blocks.map((b) => b.type)),
 );
-ok("shipped layout is two runs", blockRuns(def.blocks).length === 2, blockRuns(def.blocks).length);
+ok("shipped layout is four runs", blockRuns(def.blocks).length === 4, blockRuns(def.blocks).length);
 ok("shipped layout leads with a full-bleed run", blockRuns(def.blocks)[0].bleed === true);
 
 /* A centred block dragged above a full-bleed one — the exact case that broke. */

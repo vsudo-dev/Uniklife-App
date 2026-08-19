@@ -339,6 +339,21 @@ async function loadDefaultService(): Promise<ServiceRow | null> {
   return (data as ServiceRow | null) ?? null;
 }
 
+/**
+ * A service picked by name for one request — how anything that is not the chat
+ * default (an image or video route) is reached at all. Enabled-only, so turning
+ * a service off in Admin → AI actually takes it out of service.
+ */
+async function loadServiceByKey(key: string): Promise<ServiceRow | null> {
+  const { data } = await svc()
+    .from("ai_services")
+    .select("id, key, name, vendor, base_url, model, api_key, extra_headers, enabled, is_default")
+    .eq("key", key)
+    .eq("enabled", true)
+    .maybeSingle();
+  return (data as ServiceRow | null) ?? null;
+}
+
 async function loadServiceById(id: string): Promise<ServiceRow | null> {
   const { data } = await svc()
     .from("ai_services")
@@ -359,6 +374,7 @@ function resolveKey(service: ServiceRow | null): string | null {
   if (vendor === "openrouter") return Deno.env.get("OPENROUTER_API_KEY") ?? null;
   if (vendor === "mistral") return Deno.env.get("MISTRAL_API_KEY") ?? null;
   if (vendor === "deepseek") return Deno.env.get("DEEPSEEK_API_KEY") ?? null;
+  if (vendor === "kie") return Deno.env.get("KIE_API_KEY") ?? null;
   return Deno.env.get("AI_API_KEY") ?? null;
 }
 
@@ -389,6 +405,96 @@ function openaiBase(service: ServiceRow): string {
 
 function needsApiKey(vendor: string) {
   return !["ollama", "vllm", "localai", "lmstudio"].includes(vendor);
+}
+
+/** kie.ai's REST root. Every path below hangs off this. */
+function kieBase(service: ServiceRow): string {
+  const raw = (service.base_url || "").replace(/\/+$/, "");
+  return raw || "https://api.kie.ai/api/v1";
+}
+
+/**
+ * kie.ai — a job queue, not a chat API.
+ *
+ * Nothing here is OpenAI-shaped: `/chat/completions` answers "this feature is
+ * currently not supported", and the catalogue is image/video generation. A call
+ * submits a task and then polls for it, so one request maps to two-plus HTTP
+ * round trips and can take tens of seconds.
+ *
+ * Every response is a 200 carrying its own `code`, so the HTTP status says
+ * nothing — the envelope has to be read. Results arrive as `resultJson`, a JSON
+ * *string* holding `resultUrls`, and are returned here as Markdown images so the
+ * existing chat surfaces can render them without a new message type.
+ */
+async function callKie(
+  service: ServiceRow,
+  apiKey: string,
+  model: string,
+  prompt: string,
+  opts: { timeoutMs?: number } = {},
+): Promise<{ text: string; model: string; usage: { input: number; output: number }; credits: number }> {
+  const base = kieBase(service);
+  const headers = {
+    authorization: `Bearer ${apiKey}`,
+    "content-type": "application/json",
+  };
+
+  const created = await fetch(`${base}/jobs/createTask`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ model, input: { prompt } }),
+  });
+  const createdBody = await created.json().catch(() => null);
+  if (!created.ok) throw new Error(`kie.ai ${created.status}: ${JSON.stringify(createdBody)}`);
+  if (createdBody?.code !== 200) {
+    // 422 here is nearly always an unsupported model id — say so plainly rather
+    // than surfacing the raw envelope to whoever is watching the admin test.
+    throw new Error(`kie.ai: ${createdBody?.msg ?? "createTask failed"}`);
+  }
+  const taskId = String(createdBody?.data?.taskId ?? "");
+  if (!taskId) throw new Error("kie.ai: no taskId returned");
+
+  const deadline = Date.now() + (opts.timeoutMs ?? 120_000);
+  let waited = 0;
+  while (Date.now() < deadline) {
+    // Back off from 1.5s toward 5s: generations take ~15s+, so hammering the
+    // endpoint every second only burns rate limit for no earlier answer.
+    const delay = Math.min(5_000, 1_500 + waited * 250);
+    await new Promise((r) => setTimeout(r, delay));
+    waited += 1;
+
+    const polled = await fetch(`${base}/jobs/recordInfo?taskId=${encodeURIComponent(taskId)}`, { headers });
+    const body = await polled.json().catch(() => null);
+    if (body?.code !== 200) continue;
+
+    const row = body.data ?? {};
+    const state = String(row.state ?? "");
+    if (state === "fail") {
+      throw new Error(`kie.ai: ${row.failMsg || row.failCode || "generation failed"}`);
+    }
+    if (state !== "success") continue;
+
+    let urls: string[] = [];
+    try {
+      const parsed = JSON.parse(String(row.resultJson ?? "{}"));
+      urls = Array.isArray(parsed?.resultUrls) ? parsed.resultUrls.map(String) : [];
+    } catch {
+      /* leave urls empty — handled below */
+    }
+    const text = urls.length
+      ? urls.map((u) => `![${model}](${u})`).join("\n\n")
+      : `Generation finished but returned no file. Task ${taskId}.`;
+
+    return {
+      text,
+      model: String(row.model ?? model),
+      // Job models bill in credits, not tokens; the token counters stay at zero
+      // so they cannot pollute the token totals on the usage dashboard.
+      usage: { input: 0, output: 0 },
+      credits: Number(row.creditsConsumed ?? 0),
+    };
+  }
+  throw new Error(`kie.ai: timed out waiting for task ${taskId}`);
 }
 
 async function callAnthropic(
@@ -833,6 +939,69 @@ async function runConnectionTest(service: ServiceRow, t0: number): Promise<TestP
     let result: { text: string; model: string; usage: { input: number; output: number }; endpoint?: string };
     let endpoint: string | undefined;
 
+    if (vendor === "kie") {
+      /*
+        kie.ai is billed per generation, so the usual "say OK" probe would spend
+        real credits every time someone clicks Test connection. Two free calls
+        prove more anyway: the credit balance confirms the key, and submitting an
+        empty input confirms the model id — kie.ai validates the model before it
+        validates the input, so a supported model complains about the missing
+        prompt while an unknown one is rejected outright. Nothing is generated.
+      */
+      const base = kieBase(service);
+      const headers = { authorization: `Bearer ${apiKey}`, "content-type": "application/json" };
+      endpoint = `${base}/jobs/createTask`;
+
+      const credRes = await fetch(`${base}/chat/credit`, { headers });
+      const credBody = await credRes.json().catch(() => null);
+      if (!credRes.ok || credBody?.code !== 200) {
+        return {
+          ok: false,
+          status: "failed",
+          step: credRes.status === 401 || credRes.status === 403 ? "credentials" : "network",
+          error: `kie.ai rejected the API key (${credRes.status}): ${credBody?.msg ?? "no credit data"}`,
+          latency_ms: Date.now() - t0,
+          endpoint,
+          vendor,
+          model,
+        };
+      }
+      const credits = Number(credBody?.data ?? 0);
+
+      const probe = await fetch(`${base}/jobs/createTask`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ model, input: {} }),
+      });
+      const probeBody = await probe.json().catch(() => null);
+      const msg = String(probeBody?.msg ?? "");
+      if (/not supported/i.test(msg)) {
+        return {
+          ok: false,
+          status: "failed",
+          step: "model",
+          error: `kie.ai does not offer "${model}". Pick a model from its market list.`,
+          latency_ms: Date.now() - t0,
+          endpoint,
+          vendor,
+          model,
+        };
+      }
+
+      return {
+        ok: true,
+        status: "passed",
+        step: "response",
+        latency_ms: Date.now() - t0,
+        model,
+        vendor,
+        provider: service.key,
+        provider_name: service.name,
+        sample: `Key valid · ${credits} credits · "${model}" accepted (no generation run)`,
+        usage: { prompt_tokens: 0, completion_tokens: 0 },
+      };
+    }
+
     if (vendor === "anthropic") {
       endpoint = "https://api.anthropic.com/v1/messages";
       result = await callAnthropic(apiKey!, model, system, probeMsgs, 32);
@@ -1032,6 +1201,15 @@ Deno.serve(async (req) => {
   }
 
   const source = String(body.source ?? "ai-gateway");
+
+  /* Callers that need a long, structured reply may ask for more room. The
+     default 1024 truncated the email studio's JSON draft mid-object, which the
+     studio then could not parse — it looked like a parser bug and was a budget
+     one. Clamped so a caller cannot ask for an unbounded (or absurd) spend. */
+  const maxTokens = Math.max(
+    256,
+    Math.min(4096, Number(body.max_tokens ?? body.maxTokens ?? 1024) || 1024),
+  );
   const t0 = Date.now();
 
   // Grounding is on by default and opt-out, not opt-in: a copilot that answers
@@ -1076,11 +1254,35 @@ Deno.serve(async (req) => {
       ].join("\n")
     : String(body.system ?? DEFAULT_SYSTEM);
 
+  /*
+    Which service answers this request.
+
+    The default row answers chat, and for a long time it was the *only* thing
+    this function could reach. That is fine while every service is a chat model,
+    but a generation provider can never hold the default — one default exists and
+    the whole chat stack reads it — so an image route would have been configured,
+    enabled, and permanently unreachable.
+
+    So a request may name a service by key. It must be enabled; naming a missing
+    or disabled one is an error rather than a silent fall back to the default,
+    because quietly answering as a different model (and billing for it) is worse
+    than saying no.
+  */
   let service: ServiceRow | null = null;
-  try {
-    service = await loadDefaultService();
-  } catch {
-    service = null;
+  const wantKey = typeof body.service === "string" ? body.service.trim() : "";
+
+  if (wantKey) {
+    const requested = await loadServiceByKey(wantKey);
+    if (!requested) {
+      return json({ error: `No enabled AI service named "${wantKey}".` }, 400);
+    }
+    service = requested;
+  } else {
+    try {
+      service = await loadDefaultService();
+    } catch {
+      service = null;
+    }
   }
 
   if (!service) {
@@ -1098,7 +1300,26 @@ Deno.serve(async (req) => {
     };
   }
 
-  const model = String(body.model ?? service.model ?? "claude-sonnet-4-20250514");
+  /*
+    The model comes from configuration, not from the caller.
+
+    `body.model` used to be passed straight through, which was survivable while
+    the default row was the only reachable service. Now that a request can also
+    name the service, an unchecked override would let any signed-in member run
+    any model string on the platform's own keys — a more expensive model than the
+    admin enabled, or one the admin deliberately turned off — and Admin → AI
+    would describe a configuration nothing was actually held to.
+
+    Staff keep the override, since they can change the row anyway; for everyone
+    else the configured model wins. No application caller sends `model` on this
+    path (the admin's is `config.model` on the test-connection action), so this
+    takes nothing away.
+  */
+  let model = String(service.model || "claude-sonnet-4-20250514");
+  const askedModel = typeof body.model === "string" ? body.model.trim() : "";
+  if (askedModel && askedModel !== model && (await hasStaffPermission(user, "ai.write"))) {
+    model = askedModel;
+  }
   const apiKey = resolveKey(service);
   if (needsApiKey(service.vendor) && !apiKey) {
     return json({
@@ -1134,7 +1355,9 @@ Deno.serve(async (req) => {
      Tried first when the client asks for it. Everything that happens after a
      normal call — thread, messages, usage log — happens here too, once the
      last token has landed. */
-  if (body.stream === true && service.vendor !== "google") {
+  // kie.ai joins Google on the non-streaming path: it is a job queue, so there
+  // is no token stream to relay — the result only exists once the task finishes.
+  if (body.stream === true && service.vendor !== "google" && service.vendor !== "kie") {
     const started =
       service.vendor === "anthropic"
         ? await startAnthropicStream(apiKey!, model, system, messages)
@@ -1243,11 +1466,16 @@ Deno.serve(async (req) => {
     let result: { text: string; model: string; usage: { input: number; output: number } };
 
     if (service.vendor === "anthropic") {
-      result = await callAnthropic(apiKey!, model, system, messages);
+      result = await callAnthropic(apiKey!, model, system, messages, maxTokens);
     } else if (service.vendor === "google") {
-      result = await callGoogle(apiKey!, model, system, messages);
+      result = await callGoogle(apiKey!, model, system, messages, maxTokens);
+    } else if (service.vendor === "kie") {
+      // A generation prompt is the last thing the member typed — the running
+      // conversation is not context an image job can use.
+      const prompt = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
+      result = await callKie(service, apiKey!, model, prompt);
     } else {
-      result = await callOpenAICompatible(service, apiKey, model, system, messages);
+      result = await callOpenAICompatible(service, apiKey, model, system, messages, maxTokens);
     }
 
     const latency = Date.now() - t0;

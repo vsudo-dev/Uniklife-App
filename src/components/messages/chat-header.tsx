@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeft,
   MoreHorizontal,
@@ -9,14 +10,12 @@ import {
   PanelRightOpen,
   Phone,
   PictureInPicture2,
-  Search,
-  Sparkles,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import type { Person } from "@/lib/mock";
 import { slugify } from "@/lib/entities";
-import { openChatWindow, sendAiNote, toast, useStore } from "@/lib/store";
+import { openChatWindow, toast, useStore } from "@/lib/store";
 import { TypingDots } from "@/components/messages/typing-dots";
 import { isAgentConv } from "@/lib/agent-chat";
 import { dialDigits, loadPeerPhone } from "@/lib/chat";
@@ -60,20 +59,16 @@ export function ChatHeader({
    * reads the same source.
    */
   const [phone, setPhone] = useState<string | null>(null);
-  const [phoneChecked, setPhoneChecked] = useState(false);
 
   useEffect(() => {
     let active = true;
     setPhone(null);
-    setPhoneChecked(false);
     if (!person.id) {
-      setPhoneChecked(true);
       return;
     }
     void loadPeerPhone(person.id).then((p) => {
       if (!active) return;
       setPhone(p);
-      setPhoneChecked(true);
     });
     return () => {
       active = false;
@@ -100,25 +95,6 @@ export function ChatHeader({
       document.removeEventListener("keydown", onKey);
     };
   }, [moreOpen]);
-
-  function runAi(kind: "summary" | "draft" | "actions") {
-    setMoreOpen(false);
-    if (kind === "draft") {
-      toast("Draft ready — edit before sending", "ai");
-      return;
-    }
-    if (kind === "summary") {
-      sendAiNote(
-        "Summary — discussed 25,000 brass inserts (M6) at ₹15.80 with a quarterly commitment. Supplier is revising the quote; next step is a proforma invoice.",
-        convId,
-      );
-      return;
-    }
-    sendAiNote(
-      "Action items:\n• Supplier to send revised quote\n• Confirm quarterly volume (25k pcs)\n• Align payment terms & schedule a call",
-      convId,
-    );
-  }
 
   return (
     <header
@@ -159,7 +135,7 @@ export function ChatHeader({
             ) : (
               <Link
                 href={`/profile/${slugify(person.name)}`}
-                className="min-w-0 truncate text-[13.5px] font-bold leading-tight tracking-tight hover:text-brand sm:text-sm"
+                className="inline-flex min-h-8 min-w-0 items-center truncate text-[13.5px] font-bold leading-tight tracking-tight hover:text-brand sm:text-sm"
                 title={person.name}
               >
                 {person.name}
@@ -205,44 +181,20 @@ export function ChatHeader({
           urgently, it costs them the call. These open the real dialler and the
           real WhatsApp thread, and go quiet when there is no number to use.
         */}
-        {isAgent ? null : canDial ? (
-          <HeaderIcon label={`Call ${person.name}`} href={`tel:${digits}`}>
-            <Phone className="size-4" strokeWidth={1.9} />
-          </HeaderIcon>
-        ) : (
-          <HeaderIcon
-            label="Call"
-            disabled
-            title={
-              phoneChecked
-                ? "This member has not shared a phone number"
-                : "Checking for a number…"
-            }
-          >
-            <Phone className="size-4" strokeWidth={1.9} />
-          </HeaderIcon>
-        )}
-        {isAgent ? null : canDial ? (
-          <HeaderIcon
-            label={`WhatsApp ${person.name}`}
-            href={`https://wa.me/${digits}`}
-            external
-          >
-            <WhatsAppMark className="size-4" />
-          </HeaderIcon>
-        ) : (
-          <HeaderIcon
-            label="WhatsApp"
-            disabled
-            title={
-              phoneChecked
-                ? "This member has not shared a phone number"
-                : "Checking for a number…"
-            }
-          >
-            <WhatsAppMark className="size-4" />
-          </HeaderIcon>
-        )}
+        {!isAgent && canDial ? (
+          <>
+            <HeaderIcon label={`Call ${person.name}`} href={`tel:${digits}`}>
+              <Phone className="size-4" strokeWidth={1.9} />
+            </HeaderIcon>
+            <HeaderIcon
+              label={`WhatsApp ${person.name}`}
+              href={`https://wa.me/${digits}`}
+              external
+            >
+              <WhatsAppMark className="size-4" />
+            </HeaderIcon>
+          </>
+        ) : null}
 
         <div ref={moreRef} className="relative">
           <HeaderIcon
@@ -261,33 +213,17 @@ export function ChatHeader({
                 "rounded-[16px] border border-line bg-card/95 py-1.5 shadow-lift backdrop-blur-xl",
               )}
             >
-              <MenuItem
-                icon={Sparkles}
-                label="Summarize conversation"
-                tone="ai"
-                onClick={() => runAi("summary")}
-              />
-              <MenuItem
-                icon={Sparkles}
-                label="Draft a reply"
-                tone="ai"
-                onClick={() => runAi("draft")}
-              />
-              <MenuItem
-                icon={Sparkles}
-                label="Extract action items"
-                tone="ai"
-                onClick={() => runAi("actions")}
-              />
-              <div className="my-1.5 border-t border-line" />
-              <MenuItem
-                icon={Search}
-                label="Search in conversation"
-                onClick={() => {
-                  setMoreOpen(false);
-                  toast("Search in chat — coming soon", "info");
-                }}
-              />
+              {isAgent ? null : (
+                <MenuItem
+                  icon={profileOpen ? PanelRightClose : PanelRightOpen}
+                  label={profileOpen ? "Hide contact details" : "Contact details"}
+                  className="xl:hidden"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onToggleProfile();
+                  }}
+                />
+              )}
               <MenuItem
                 icon={PictureInPicture2}
                 label="Pop out chat"
@@ -297,24 +233,13 @@ export function ChatHeader({
                   toast("Chat popped out — keep browsing", "info");
                 }}
               />
-              {isAgent ? null : (
-              <MenuItem
-                icon={profileOpen ? PanelRightClose : PanelRightOpen}
-                label={profileOpen ? "Hide profile" : "Show profile"}
-                className="xl:hidden"
-                onClick={() => {
-                  setMoreOpen(false);
-                  onToggleProfile();
-                }}
-              />
-              )}
             </div>
           )}
         </div>
 
         {isAgent ? null : (
           <HeaderIcon
-            label={profileOpen ? "Hide profile panel" : "Show profile panel"}
+            label={profileOpen ? "Hide contact details" : "Show contact details"}
             active={profileOpen}
             className="hidden xl:inline-flex"
             onClick={onToggleProfile}
@@ -361,7 +286,7 @@ function HeaderIcon({
     "inline-flex size-9 shrink-0 items-center justify-center rounded-[12px] transition-all duration-150",
     "text-ink-2 hover:bg-card-2 hover:text-ink",
     "focus-visible:ring-2 focus-visible:ring-msg/30 focus-visible:outline-none",
-    active && "bg-msg/12 text-msg shadow-soft",
+    active && "bg-msg/10 text-msg",
     disabled && "cursor-not-allowed opacity-40 hover:bg-transparent hover:text-ink-2",
     className,
   );
@@ -407,13 +332,11 @@ function MenuItem({
   icon: Icon,
   label,
   onClick,
-  tone,
   className,
 }: {
-  icon: typeof Sparkles;
+  icon: LucideIcon;
   label: string;
   onClick: () => void;
-  tone?: "ai";
   className?: string;
 }) {
   return (
@@ -427,10 +350,7 @@ function MenuItem({
       )}
     >
       <span
-        className={cn(
-          "flex size-7 shrink-0 items-center justify-center rounded-[9px]",
-          tone === "ai" ? "bg-ai/10 text-ai" : "bg-card-2 text-ink-3",
-        )}
+        className="flex size-7 shrink-0 items-center justify-center rounded-[9px] bg-card-2 text-ink-3"
       >
         <Icon className="size-3.5" strokeWidth={2} />
       </span>

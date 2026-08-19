@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Sparkles } from "lucide-react";
+import { UnikAiMark } from "@/components/ai/unik-ai-mark";
 import { useT } from "@/components/i18n/use-t";
 import { cn } from "@/lib/utils";
 
@@ -16,31 +16,18 @@ export function FloatingAI() {
   return (
     <Link
       href="/ai"
-      aria-label="Grow my business with Unik AI"
+      aria-label="Open Unik AI"
       className={cn(
         /* Sit left of the Messenger dock launcher (right-4 / size-14 + gap). */
         "fixed right-[4.75rem] bottom-24 z-40 flex items-center gap-2",
-        /**
-         * The action colour, like every other primary action, and the plain
-         * floating shadow.
-         *
-         * This ran the Create gradient backwards — `from-ai to-brand` against
-         * Create's `from-brand … to-ai` — so the same two colours came out
-         * purple here and blue there, and a review counted them as two
-         * different primary actions. Both point at `.ub-action-grad` now.
-         *
-         * The brand-tinted hover glow went with it: a coloured shadow on a
-         * floating element is a second elevation system, which is the other
-         * thing that review flagged.
-         */
-        "ub-action-grad rounded-full px-4 py-3 text-white shadow-lift",
-        "transition-all duration-150 hover:brightness-110 active:scale-95",
+        "ub-action-grad rounded-xl px-3 py-2.5 text-white shadow-soft",
+        "transition-colors duration-150",
         "focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2 focus-visible:ring-offset-bg focus-visible:outline-none",
         "lg:right-[5.25rem] lg:bottom-6",
       )}
     >
-      <Sparkles className="size-5" strokeWidth={2} />
-      <span className="hidden text-sm font-bold sm:inline">{t("Grow my business")}</span>
+      <UnikAiMark className="size-5" />
+      <span className="hidden text-sm font-bold sm:inline">{t("Unik AI")}</span>
     </Link>
   );
 }

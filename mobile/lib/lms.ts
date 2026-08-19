@@ -43,6 +43,20 @@ export type LmsModule = {
   lessons: LmsLesson[];
 };
 
+export type CoursePlan = "free" | "pro" | "max";
+
+const PLAN_RANK: Record<CoursePlan, number> = { free: 1, pro: 2, max: 3 };
+
+/** Cumulative: a plan can take a course when it ranks at or above the course. */
+export function planMeetsCourse(userPlan: string, minPlan: CoursePlan): boolean {
+  const u = PLAN_RANK[(userPlan as CoursePlan)] ?? 1;
+  return u >= PLAN_RANK[minPlan];
+}
+
+export function coursePlanLabel(minPlan: CoursePlan): string {
+  return minPlan === "max" ? "Max" : minPlan === "pro" ? "Pro" : "Free";
+}
+
 export type LmsCourseShell = {
   id: string;
   slug: string;
@@ -54,6 +68,8 @@ export type LmsCourseShell = {
   category: string;
   price: number;
   isFree: boolean;
+  /** Minimum plan to enrol: free (anyone), pro (Pro & Max), max (Max only). */
+  minPlan: CoursePlan;
   rating: number;
   learnerCount: number;
   coverUrl: string;
@@ -181,6 +197,7 @@ function mapCourseShell(r: Record<string, unknown>): LmsCourseShell {
     category: s(r.category),
     price: n(r.price),
     isFree: r.is_free === true || n(r.price) === 0,
+    minPlan: ((v) => (v === "pro" || v === "max" ? v : "free"))(s(r.min_plan)) as CoursePlan,
     rating: n(r.rating),
     learnerCount: n(r.learner_count),
     coverUrl: s(r.cover_url),

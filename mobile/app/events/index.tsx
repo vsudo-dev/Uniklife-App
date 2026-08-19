@@ -476,9 +476,6 @@ export default function EventsScreen() {
 
       <GlassHeader
         title="Events"
-        subtitle="Discover what’s happening across Unikbiz"
-        icon={CalendarDays}
-        tint="emerald"
         scrollY={scrollY}
         actions={
           <GlassHeaderAction

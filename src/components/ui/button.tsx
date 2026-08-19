@@ -47,7 +47,7 @@ type Size = "sm" | "md" | "lg" | "icon";
  * `danger` keeps its own fill — destructive is not the same action as
  * primary, and that is a distinction worth a colour.
  */
-const ACTION = "bg-brand [--btn-tint:var(--brand)]";
+const ACTION = "bg-[var(--action-brand)] [--btn-tint:var(--action-brand)]";
 
 const SOLID: Partial<Record<Variant, string>> = {
   primary: ACTION,

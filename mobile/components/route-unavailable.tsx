@@ -74,7 +74,7 @@ export function RouteUnavailable({
           />
         </View>
       </View>
-      <GlassHeader title="Unikbiz" back icon={Compass} tint="blue" />
+      <GlassHeader title="Unikbiz" back />
     </View>
   );
 }

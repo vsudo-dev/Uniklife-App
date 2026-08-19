@@ -48,6 +48,21 @@ export type LmsModule = {
   lessons: LmsLesson[];
 };
 
+export type CoursePlan = "free" | "pro" | "max";
+
+const PLAN_RANK: Record<CoursePlan, number> = { free: 1, pro: 2, max: 3 };
+
+/** Cumulative: a plan can take a course when it ranks at or above the course. */
+export function planMeetsCourse(userPlan: string, minPlan: CoursePlan): boolean {
+  const u = PLAN_RANK[(userPlan as CoursePlan)] ?? 1;
+  return u >= PLAN_RANK[minPlan];
+}
+
+/** Human label for a course's required tier — for badges and upgrade copy. */
+export function coursePlanLabel(minPlan: CoursePlan): string {
+  return minPlan === "max" ? "Max" : minPlan === "pro" ? "Pro" : "Free";
+}
+
 export type LmsCourse = {
   id: string;
   slug: string;
@@ -59,6 +74,8 @@ export type LmsCourse = {
   category: string;
   price: number;
   isFree: boolean;
+  /** Minimum plan to enrol: 'free' (anyone), 'pro' (Pro & Max), 'max' (Max only). */
+  minPlan: CoursePlan;
   rating: number;
   reviewCount: number;
   learnerCount: number;
@@ -216,6 +233,7 @@ function mapCourseShell(r: Record<string, unknown>): Omit<LmsCourse, "modules" |
     category: s(r.category),
     price: n(r.price),
     isFree: r.is_free === true || n(r.price) === 0,
+    minPlan: ((v) => (v === "pro" || v === "max" ? v : "free"))(s(r.min_plan)) as CoursePlan,
     rating: n(r.rating),
     reviewCount: n(r.review_count),
     learnerCount: n(r.learner_count),
@@ -370,6 +388,7 @@ export async function createCourse(input: {
       duration: input.duration || null,
       price: input.isFree ? 0 : input.price ?? 0,
       is_free: !!input.isFree || !(input.price && input.price > 0),
+      min_plan: "free",
       status: "draft",
     })
     .select("id, slug")
@@ -389,6 +408,7 @@ export async function updateCourse(
     duration: string;
     price: number;
     isFree: boolean;
+    minPlan: CoursePlan;
     status: CourseStatus;
     coverUrl: string;
     learnPoints: string[];
@@ -412,6 +432,7 @@ export async function updateCourse(
     fields.is_free = patch.isFree;
     if (patch.isFree) fields.price = 0;
   }
+  if (patch.minPlan != null) fields.min_plan = patch.minPlan;
   if (patch.status != null) {
     fields.status = patch.status;
     if (patch.status === "published") fields.published_at = new Date().toISOString();

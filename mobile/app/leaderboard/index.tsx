@@ -22,6 +22,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import Trophy from "reicon-react-native/icons/Trophy";
 
 import { Avatar } from "@/components/avatar";
@@ -106,6 +107,7 @@ export default function LeaderboardScreen() {
   const { colors, isDark } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
+  const kb = useKeyboardInset();
   const surfaces = useSurfaces();
   const { session } = useSession();
   const myId = session?.user?.id ?? null;
@@ -416,10 +418,7 @@ export default function LeaderboardScreen() {
 
       <GlassHeader
         title="Leaderboard"
-        subtitle="Business reputation, earned in the community"
         back
-        icon={Trophy}
-        tint="amber"
         scrollY={scrollY}
         actions={
           <GlassHeaderAction
@@ -925,6 +924,7 @@ function PointsGuideSheet({
   const { colors } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
+  const kb = useKeyboardInset();
 
   return (
     <Modal
@@ -945,7 +945,7 @@ function PointsGuideSheet({
           style={[
             s.sheet,
             {
-              paddingBottom: Math.max(insets.bottom, 12) + 8,
+              marginBottom: kb, paddingBottom: kb > 0 ? 12 + 8 : Math.max(insets.bottom, 12) + 8,
             },
           ]}
         >

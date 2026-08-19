@@ -47,19 +47,22 @@ function Badge({
   live?: boolean;
 }) {
   return (
-    <span className="inline-flex items-center gap-2.5 rounded-[13px] border border-white/15 bg-white/[0.06] px-3.5 py-2.5">
-      <span className="shrink-0 text-white">{mark}</span>
+    /* Ink on white, not white on glass: these badges were built for the dark
+       showcase panel and turned invisible when it went light — the platform
+       names were literally unreadable in the screenshot that reported this. */
+    <span className="inline-flex items-center gap-2.5 rounded-[13px] border border-slate-200 bg-white px-3.5 py-2.5 shadow-[0_4px_14px_-8px_rgba(15,23,42,.25)]">
+      <span className="shrink-0 text-slate-900">{mark}</span>
       <span className="min-w-0 leading-tight">
-        <span className="block text-[9.5px] font-semibold tracking-[0.08em] text-white/55 uppercase">
+        <span className="block text-[9.5px] font-semibold tracking-[0.08em] text-slate-500 uppercase">
           {line1}
         </span>
-        <span className="block text-[13.5px] font-bold text-white">{line2}</span>
+        <span className="block text-[13.5px] font-bold text-slate-900">{line2}</span>
       </span>
       <span
         className={
           live
-            ? "ml-1 shrink-0 rounded-full bg-emerald-400/15 px-2 py-0.5 text-[9.5px] font-bold text-emerald-300"
-            : "ml-1 shrink-0 rounded-full bg-amber-400/15 px-2 py-0.5 text-[9.5px] font-bold text-amber-300"
+            ? "ml-1 shrink-0 rounded-full bg-emerald-600/10 px-2 py-0.5 text-[9.5px] font-bold text-emerald-700"
+            : "ml-1 shrink-0 rounded-full bg-amber-500/10 px-2 py-0.5 text-[9.5px] font-bold text-amber-700"
         }
       >
         {live ? "Live" : "Soon"}

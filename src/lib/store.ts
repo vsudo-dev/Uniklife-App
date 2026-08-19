@@ -32,6 +32,7 @@ import { EMPTY_GATE, fetchPostGate, isGateError, type PostGate } from "./post-ga
 import {
   defaultMobileConfig,
   mergeMobileConfig,
+  toStoredMobileConfig,
   MOBILE_SETTINGS_KEY,
   type MobileConfig,
 } from "./mobile-config";
@@ -4240,7 +4241,9 @@ export async function publishMobileConfig(): Promise<boolean> {
   const { error } = await supabase.from("system_settings").upsert(
     {
       key: MOBILE_SETTINGS_KEY,
-      value: next,
+      // Mirrors the clubs tab flag onto the legacy `explore` key so app builds
+      // before 1.1.98 honour the same toggles. See toStoredMobileConfig.
+      value: toStoredMobileConfig(next),
       updated_at: new Date().toISOString(),
     },
     { onConflict: "key" },

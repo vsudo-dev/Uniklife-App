@@ -108,6 +108,11 @@ export const toastSuccess = (title: string, message?: string) =>
   toast(title, "success", message);
 export const toastError = (title: string, message?: string) =>
   toast(title, "danger", message);
+
+/** List screens never paint an error as layout. Toast only after pull-to-refresh. */
+export function toastRefreshError(message?: string) {
+  toastError("Couldn’t refresh", message);
+}
 export const toastInfo = (title: string, message?: string) =>
   toast(title, "info", message);
 export const toastWarn = (title: string, message?: string) =>

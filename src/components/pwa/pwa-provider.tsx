@@ -11,6 +11,7 @@ import { btn } from "@/components/ui/button";
 import { setHapticsConfigEnabled } from "@/lib/haptics";
 import { syncThemeChrome } from "@/lib/theme";
 import { cn } from "@/lib/utils";
+import { listenForPushResubscribe, syncPushSubscription } from "@/lib/web-push";
 
 const DISMISS_KEY = "ub-pwa-install-dismissed";
 const SW_PATH = "/sw.js";
@@ -36,6 +37,7 @@ export function PwaProvider() {
   useEffect(() => {
     const root = document.documentElement;
     let cancelled = false;
+    let offResubscribe: (() => void) | null = null;
 
     // Status bar once on boot — flipTheme() updates it on toggle (no MutationObserver loop)
     try {
@@ -88,8 +90,15 @@ export function PwaProvider() {
         .then((reg) => {
           reg.update().catch(() => {});
           if (reg.waiting) reg.waiting.postMessage("SKIP_WAITING");
+          /* Reconcile the push subscription on every start.
+             `pushsubscriptionchange` fires when the page is usually closed, so a
+             worker message alone is not recovery — this is what actually
+             re-stores a rotated endpoint and prunes the dead one. No-ops unless
+             permission is already granted. */
+          void syncPushSubscription();
         })
         .catch(() => {});
+      offResubscribe = listenForPushResubscribe();
     } else if ("serviceWorker" in navigator) {
       /*
        * Development: evict any worker left behind on this origin.
@@ -152,6 +161,7 @@ export function PwaProvider() {
       window.removeEventListener("online", syncOnline);
       window.removeEventListener("offline", syncOnline);
       window.removeEventListener("beforeinstallprompt", onBip);
+      offResubscribe?.();
     };
   }, []);
 

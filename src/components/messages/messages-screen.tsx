@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MessageCircle, Sparkles } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import { ConversationList } from "@/components/messages/conversation-list";
 import { ChatThread } from "@/components/messages/chat-thread";
 import { ChatHeader } from "@/components/messages/chat-header";
@@ -32,7 +32,9 @@ export function MessagesScreen() {
   const threads = useStore((s) => s.threads);
   const [mobileChat, setMobileChat] = useState(false);
   /** Desktop rail open (xl+). */
-  const [profileRailOpen, setProfileRailOpen] = useState(true);
+  // Conversation first: contact details are useful context, not a permanent
+  // third column that makes every message harder to read.
+  const [profileRailOpen, setProfileRailOpen] = useState(false);
   /** Drawer open on < xl. */
   const [profileDrawerOpen, setProfileDrawerOpen] = useState(false);
 
@@ -206,29 +208,15 @@ export function MessagesScreen() {
 
 function EmptyThread() {
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-gradient-to-b from-card via-card to-bg/40 p-8 text-center">
-      <span className="relative mb-1 flex size-[4.5rem] items-center justify-center rounded-[22px] bg-gradient-to-br from-msg/15 via-brand/10 to-ai/10 text-msg shadow-soft ring-1 ring-msg/10">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-bg/35 p-8 text-center">
+      <span className="mb-1 flex size-14 items-center justify-center rounded-2xl border border-line bg-card text-msg">
         <MessageCircle className="size-8" strokeWidth={1.6} />
-        <span className="absolute -right-1 -bottom-1 flex size-7 items-center justify-center rounded-full bg-gradient-to-br from-brand to-ai text-white shadow-soft ring-2 ring-card">
-          <Sparkles className="size-3.5" strokeWidth={2.2} />
-        </span>
       </span>
       <div className="space-y-1.5">
-        <p className="text-[17px] font-bold tracking-tight text-ink">Your messages</p>
+        <p className="text-[17px] font-bold tracking-tight text-ink">Choose a conversation</p>
         <p className="mx-auto max-w-[18rem] text-[13px] leading-relaxed text-ink-3">
-          Select a conversation to start messaging — share quotes, products, invoices and meeting
-          invites.
+          Select a person from your inbox to continue the conversation.
         </p>
-      </div>
-      <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
-        {["Quotes", "Products", "Invoices", "Meetings"].map((tag) => (
-          <span
-            key={tag}
-            className="rounded-full border border-line bg-card-2/60 px-2.5 py-1 text-[11px] font-medium text-ink-3"
-          >
-            {tag}
-          </span>
-        ))}
       </div>
     </div>
   );

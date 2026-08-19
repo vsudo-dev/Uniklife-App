@@ -3,16 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import type { LucideIcon } from "lucide-react";
 import {
   Loader2,
   Maximize2,
   Minus,
   MoreHorizontal,
-  Phone,
-  Search,
-  Sparkles,
   UserRound,
-  Video,
   X,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
@@ -26,8 +23,6 @@ import {
   expandChatWindow,
   minimizeChatWindow,
   selectConversation,
-  sendAiNote,
-  toast,
   useStore,
 } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -127,25 +122,6 @@ export function ChatPopout({ convId, minimized }: Props) {
     );
   }
 
-  function runAi(kind: "summary" | "draft" | "actions") {
-    setMoreOpen(false);
-    if (kind === "draft") {
-      toast("Draft ready — edit before sending", "ai");
-      return;
-    }
-    if (kind === "summary") {
-      sendAiNote(
-        "Summary — discussed next steps on pricing and delivery. Supplier is revising the quote; follow up with a proforma invoice.",
-        convId,
-      );
-      return;
-    }
-    sendAiNote(
-      "Action items:\n• Supplier to send revised quote\n• Confirm volume and payment terms\n• Schedule a follow-up call",
-      convId,
-    );
-  }
-
   const profilePerson = person ?? {
     name: displayName,
     role: "",
@@ -204,13 +180,6 @@ export function ChatPopout({ convId, minimized }: Props) {
           </span>
         </Link>
 
-        <HeaderBtn label="Audio call" onClick={() => toast("Calling…", "info")}>
-          <Phone className="size-3.5" strokeWidth={1.9} />
-        </HeaderBtn>
-        <HeaderBtn label="Video call" onClick={() => toast("Starting video…", "info")}>
-          <Video className="size-3.5" strokeWidth={1.9} />
-        </HeaderBtn>
-
         <div ref={moreRef} className="relative">
           <HeaderBtn
             label="More options"
@@ -228,35 +197,8 @@ export function ChatPopout({ convId, minimized }: Props) {
               )}
             >
               <MenuItem
-                icon={Sparkles}
-                label="Summarize conversation"
-                tone="ai"
-                onClick={() => runAi("summary")}
-              />
-              <MenuItem
-                icon={Sparkles}
-                label="Draft a reply"
-                tone="ai"
-                onClick={() => runAi("draft")}
-              />
-              <MenuItem
-                icon={Sparkles}
-                label="Extract action items"
-                tone="ai"
-                onClick={() => runAi("actions")}
-              />
-              <div className="my-1 border-t border-line" />
-              <MenuItem
-                icon={Search}
-                label="Search in chat"
-                onClick={() => {
-                  setMoreOpen(false);
-                  toast("Search in chat — coming soon", "info");
-                }}
-              />
-              <MenuItem
                 icon={UserRound}
-                label={profileOpen ? "Hide profile" : "View profile"}
+                label={profileOpen ? "Hide contact details" : "Contact details"}
                 onClick={() => {
                   setMoreOpen(false);
                   setProfileOpen((v) => !v);
@@ -350,12 +292,10 @@ function MenuItem({
   icon: Icon,
   label,
   onClick,
-  tone,
 }: {
-  icon: typeof Sparkles;
+  icon: LucideIcon;
   label: string;
   onClick: () => void;
-  tone?: "ai";
 }) {
   return (
     <button
@@ -367,7 +307,7 @@ function MenuItem({
       <span
         className={cn(
           "flex size-7 shrink-0 items-center justify-center rounded-[9px]",
-          tone === "ai" ? "bg-ai/10 text-ai" : "bg-card-2 text-ink-3",
+          "bg-card-2 text-ink-3",
         )}
       >
         <Icon className="size-3.5" strokeWidth={2} />

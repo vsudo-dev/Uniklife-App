@@ -101,10 +101,9 @@ export function MessageBubble({
           title="Delete message"
           className={cn(
             "absolute top-0.5 right-0.5 z-10 flex size-7 items-center justify-center rounded-full",
-            "bg-card/95 text-ink-3 shadow-sm backdrop-blur-sm",
+            "border border-line bg-card text-ink-3",
             "opacity-0 transition hover:text-danger group-hover/msg:opacity-100",
             "focus-visible:opacity-100 focus-visible:outline-none",
-            "ring-1 ring-black/5 dark:ring-white/10",
           )}
         >
           <Trash2 className="size-3.5" />
@@ -118,7 +117,7 @@ function DeletedTombstone({ mine, time }: { mine: boolean; time: string }) {
   return (
     <div
       className={cn(
-        "max-w-[min(100%,16rem)] px-3.5 py-2 text-[13px] leading-snug",
+        "w-fit max-w-[min(100%,16rem)] px-3.5 py-2 text-[13px] leading-snug",
         mine ? "ub-msg-bubble-mine ml-auto" : "ub-msg-bubble-them",
         "opacity-90",
       )}
@@ -436,6 +435,40 @@ function MessageBubbleBody({
   }
   const isVoice = m.kind === "text" && !!m.audioUrl;
 
+  /* Time + delivery ticks, built once and placed differently per bubble type.
+     On a plain-text bubble the meta tucks into the bottom-right gutter beside
+     the last line, so a two-letter "Hey" is a small bubble rather than a wide
+     box with a stranded timestamp. Voice and Markdown carry their own width, so
+     there the meta keeps its own line below the content. */
+  const metaTone = cn(
+    "text-[10px] tabular-nums",
+    mine ? "text-white/70" : "text-ink-3",
+    m.status === "failed" && "text-danger",
+  );
+  const metaInner = (
+    <>
+      {m.status === "failed" ? (
+        <button
+          type="button"
+          className="font-semibold underline-offset-2 hover:underline"
+          onClick={() => conversationId && retryMessage(conversationId, m.id)}
+        >
+          Failed · Tap to retry
+        </button>
+      ) : (
+        m.time
+      )}
+      {mine && m.status === "sending" && <Clock className="size-3 opacity-80" />}
+      {mine && (m.status === "sent" || m.status === "delivered") && (
+        <CheckCheck className="size-3.5 opacity-75" strokeWidth={2.2} />
+      )}
+      {mine && m.status === "read" && (
+        <CheckCheck className="size-3.5 text-sky-300" strokeWidth={2.4} />
+      )}
+      {mine && !m.status && <Check className="size-3 opacity-80" strokeWidth={2.2} />}
+    </>
+  );
+
   return (
     <div
       className={cn(
@@ -443,7 +476,10 @@ function MessageBubbleBody({
            one of them wraps after three words. cn() is a plain join, so the
            width is picked here rather than layered as a second max-w. */
         m.markdown ? "max-w-[min(100%,27rem)]" : "max-w-[min(100%,20.5rem)]",
-        "px-3.5 py-2 text-[14.5px] leading-[1.45] tracking-[-0.011em]",
+        /* w-fit so the bubble hugs its content: a block box otherwise fills the
+           whole column up to max-width, which is what made a short "Hey" balloon
+           into a wide rectangle with the time floating alone at the bottom. */
+        "w-fit px-3.5 py-2 text-[14.5px] leading-[1.45] tracking-[-0.011em]",
         mine ? "ub-msg-bubble-mine ml-auto" : "ub-msg-bubble-them",
         group !== "single" && `ub-msg-${group}`,
         isVoice && "min-w-[13.5rem] px-3 py-2.5",
@@ -451,50 +487,35 @@ function MessageBubbleBody({
       )}
     >
       {isVoice ? (
-        <div className="ub-msg-voice px-2.5 py-1.5">
-          <VoiceNotePlayer src={m.audioUrl!} durationSec={m.durationSec} mine={mine} />
-        </div>
+        <>
+          <div className="ub-msg-voice px-2.5 py-1.5">
+            <VoiceNotePlayer src={m.audioUrl!} durationSec={m.durationSec} mine={mine} />
+          </div>
+          <span className={cn("mt-1.5 flex items-center justify-end gap-1", metaTone)}>
+            {metaInner}
+          </span>
+        </>
       ) : m.markdown ? (
-        /* Agent replies arrive as Markdown — bold contrast lines, numbered
-           steps. Rendered plain they land full of asterisks and hashes. */
-        <div className="ub-msg-md break-words">
-          <MarkdownView text={m.text ?? ""} />
-        </div>
+        <>
+          {/* Agent replies arrive as Markdown — bold contrast lines, numbered
+             steps. Rendered plain they land full of asterisks and hashes. */}
+          <div className="ub-msg-md break-words">
+            <MarkdownView text={m.text ?? ""} />
+          </div>
+          <span className={cn("mt-1 flex items-center justify-end gap-1", metaTone)}>
+            {metaInner}
+          </span>
+        </>
       ) : (
-        <p className="whitespace-pre-wrap break-words">{m.text}</p>
+        /* One baseline row: the message wraps in the left column, and the
+           time+ticks ride the bottom-right corner next to the final line. */
+        <div className="flex items-end gap-2">
+          <p className="min-w-0 whitespace-pre-wrap break-words">{m.text}</p>
+          <span className={cn("flex shrink-0 items-center gap-1 self-end", metaTone)}>
+            {metaInner}
+          </span>
+        </div>
       )}
-      <span
-        className={cn(
-          "mt-1 flex items-center justify-end gap-1 text-[10px] tabular-nums",
-          isVoice && "mt-1.5",
-          mine ? "text-white/65" : "text-ink-3",
-          m.status === "failed" && "text-danger",
-        )}
-      >
-        {m.status === "failed" ? (
-          <button
-            type="button"
-            className="font-semibold underline-offset-2 hover:underline"
-            onClick={() => conversationId && retryMessage(conversationId, m.id)}
-          >
-            Failed · Tap to retry
-          </button>
-        ) : (
-          m.time
-        )}
-        {mine && m.status === "sending" && (
-          <Clock className="size-3 opacity-80" />
-        )}
-        {mine && (m.status === "sent" || m.status === "delivered") && (
-          <CheckCheck className="size-3.5 opacity-75" strokeWidth={2.2} />
-        )}
-        {mine && m.status === "read" && (
-          <CheckCheck className="size-3.5 text-sky-300" strokeWidth={2.4} />
-        )}
-        {mine && !m.status && (
-          <Check className="size-3 opacity-80" strokeWidth={2.2} />
-        )}
-      </span>
     </div>
   );
 }

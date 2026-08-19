@@ -15,7 +15,6 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
   Platform,
   StyleSheet,
   Text,
@@ -25,6 +24,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import { Avatar } from "@/components/avatar";
 import { Touchable } from "@/components/ui/press";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
@@ -52,6 +52,7 @@ export default function ThreadScreen() {
   const { colors } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
+  const kb = useKeyboardInset();
   const listRef = useRef<FlatList<DiscussionReply>>(null);
 
   const [draft, setDraft] = useState("");
@@ -171,11 +172,8 @@ export default function ThreadScreen() {
     <View style={s.screen}>
       <GlassHeader title="Thread" onBack={() => router.back()} />
 
-      <KeyboardAvoidingView
-        style={s.flex}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={headerH}
-      >
+      {/* Plain View — see the composer below, lifted by useKeyboardInset(). */}
+      <View style={s.flex}>
         {loadingThread && !thread ? (
           <View style={s.center}>
             <ActivityIndicator color={colors.blue} />
@@ -206,7 +204,7 @@ export default function ThreadScreen() {
           />
         )}
 
-        <View style={[s.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+        <View style={[s.composer, { marginBottom: kb, paddingBottom: kb > 0 ? 10 : Math.max(insets.bottom, 10) }]}>
           <TextInput
             value={draft}
             onChangeText={setDraft}
@@ -223,7 +221,7 @@ export default function ThreadScreen() {
             <Ionicons name="arrow-up" size={18} color="#fff" />
           </Touchable>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </View>
   );
 }

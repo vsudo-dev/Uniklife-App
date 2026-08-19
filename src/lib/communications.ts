@@ -60,6 +60,18 @@ export type CommTemplate = {
   provider_tpl_id: string;
   ai_generated: boolean;
   meta: Record<string, unknown>;
+  /** Which platform moment this template is tagged to (comm_events.key).
+      Empty means untagged — editable, but nothing will ever send it. */
+  event_key: string;
+  /** The one template that actually sends for this event + channel + locale. */
+  is_default: boolean;
+  /** Block document the email studio edits; body_html is compiled from it. */
+  design: Record<string, unknown>;
+  /** Sample variable values used by the live preview and test sends. */
+  test_data: Record<string, string>;
+  from_name: string;
+  reply_to: string;
+  version: number;
   created_at?: string;
   updated_at?: string;
 };
@@ -319,6 +331,13 @@ export function emptyTemplate(channel: CommChannel = "email"): CommTemplate {
     provider_tpl_id: "",
     ai_generated: false,
     meta: {},
+    event_key: "",
+    is_default: false,
+    design: {},
+    test_data: {},
+    from_name: "",
+    reply_to: "",
+    version: 1,
   };
 }
 
@@ -372,6 +391,17 @@ function mapTemplate(r: Record<string, unknown>): CommTemplate {
     provider_tpl_id: s(r.provider_tpl_id),
     ai_generated: b(r.ai_generated),
     meta: (r.meta && typeof r.meta === "object" ? r.meta : {}) as Record<string, unknown>,
+    event_key: s(r.event_key),
+    is_default: b(r.is_default),
+    design: (r.design && typeof r.design === "object" ? r.design : {}) as Record<string, unknown>,
+    test_data: (r.test_data && typeof r.test_data === "object"
+      ? Object.fromEntries(
+          Object.entries(r.test_data as Record<string, unknown>).map(([k, v]) => [k, String(v ?? "")]),
+        )
+      : {}) as Record<string, string>,
+    from_name: s(r.from_name),
+    reply_to: s(r.reply_to),
+    version: typeof r.version === "number" ? r.version : 1,
     created_at: r.created_at ? s(r.created_at) : undefined,
     updated_at: r.updated_at ? s(r.updated_at) : undefined,
   };
@@ -518,6 +548,14 @@ export async function saveCommTemplate(
     provider_tpl_id: doc.provider_tpl_id || null,
     ai_generated: !!doc.ai_generated,
     meta: doc.meta ?? {},
+    event_key: doc.event_key || null,
+    is_default: !!doc.is_default,
+    design: doc.design ?? {},
+    test_data: doc.test_data ?? {},
+    from_name: doc.from_name || null,
+    reply_to: doc.reply_to || null,
+    /* Bumped on every save so the logs can say which revision was sent. */
+    version: doc.id ? (doc.version || 1) + 1 : 1,
     updated_at: new Date().toISOString(),
   };
 

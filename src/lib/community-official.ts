@@ -137,6 +137,27 @@ export async function setCommunityOfficial(
 }
 
 /**
+ * Hide or show a community in member-facing lists. Staff-only — the RPC
+ * re-checks server-side, and the official guard pins the column for everyone
+ * else. Membership and content are untouched: hiding is a directory decision,
+ * not a suspension.
+ */
+export async function setCommunityHidden(
+  id: string,
+  hidden: boolean,
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Service unavailable" };
+  const { data, error } = await supabase.rpc("p_community_set_hidden", {
+    p_community: id,
+    p_hidden: hidden,
+  });
+  if (error) return { error: error.message };
+  const r = (data ?? {}) as { ok?: boolean; error?: string };
+  if (r.ok !== true) return { error: r.error || "Could not update this community" };
+  return {};
+}
+
+/**
  * Districts that already have an official community, so the admin can see what is
  * left to create before importing users for it.
  */

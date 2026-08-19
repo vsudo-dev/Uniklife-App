@@ -41,7 +41,13 @@ import type {
  * Regenerate both with:
  *   node --env-file=.env.local scripts/publish-marketing-images.mjs
  */
-const HERO_PHOTO = MARKETING_PHOTOS["msme-networking-hero"];
+const HERO_PHOTO = {
+  width: 1536,
+  height: 864,
+  src: "/marketing/msme-workshop-hero-v2-1536.webp",
+  srcSet:
+    "/marketing/msme-workshop-hero-v2-640.webp 640w, /marketing/msme-workshop-hero-v2-960.webp 960w, /marketing/msme-workshop-hero-v2-1280.webp 1280w, /marketing/msme-workshop-hero-v2-1536.webp 1536w",
+};
 const EDITORIAL_PHOTO = MARKETING_PHOTOS["msme-community-network"];
 
 function NetworkPreview() {
@@ -146,10 +152,12 @@ export function CinematicHero({ c }: { c: HeroContent }) {
 
         <header className="lp-nav">
           <Link href="/" aria-label="Unikbiz home">
+            {/* Ink on the light nav. The white/on-dark pair was for the old
+                photo hero — on the white blur bar it was invisible. */}
             <Wordmark
               showTier={false}
-              className="text-white"
-              accentClassName="text-brand-on-dark"
+              className="text-slate-900"
+              accentClassName="text-brand"
             />
           </Link>
           <nav className="lp-nav-links" aria-label="Landing page">
@@ -225,25 +233,129 @@ export function CinematicHero({ c }: { c: HeroContent }) {
               })}
             </div>
           </div>
-        </div>
 
-        <a className="lp-scroll-cue" href="#network-flow" aria-label="Scroll to explore the business network">
-          <span /> {c.scrollCue}
-        </a>
-
-        <div className="lp-hero-network-rail" aria-label="Live network highlights">
-          {c.rail.map((r, i) => {
-            const Icon = HERO_SIGNAL_ICONS[i] ?? BadgeCheck;
-            return (
-              <span key={r.title}>
-                <i className={`lp-rail-icon ${HERO_RAIL_TONE[i] ?? "lp-rail-blue"}`}><Icon /></i>
-                <span><strong>{r.title}</strong><small>{r.body}</small></span>
+          {/* The stage: a dashboard preview in a brand-shadowed card, with the
+              stored rail items floating around it as badge chips. The rail
+              carried these three title/body pairs along the hero's bottom edge
+              before; same content, promoted to the composition's signature. */}
+          <div className="lp-rise lp-hero-stage">
+            {/* Three floating slots exist — a composition has edges, and a
+                fourth absolutely-positioned chip would land on top of the
+                third. Items past the third are not dropped: they render in the
+                static row under the frame below, where any number can wrap. */}
+            {c.rail.slice(0, 3).map((r, i) => {
+              const Icon = HERO_SIGNAL_ICONS[i] ?? BadgeCheck;
+              const pos = ["lp-hero-chip-a", "lp-hero-chip-b", "lp-hero-chip-c"][i];
+              return (
+                <span key={r.title} className={`lp-hero-chip ${pos}`}>
+                  <i className={`lp-rail-icon ${HERO_RAIL_TONE[i] ?? "lp-rail-blue"}`}><Icon /></i>
+                  {/* Both stored lines render — the body is CMS content an
+                      admin edits, and the first cut of these chips silently
+                      dropped it. */}
+                  <span className="lp-hero-chip-copy">
+                    <strong>{r.title}</strong>
+                    <small>{r.body}</small>
+                  </span>
+                </span>
+              );
+            })}
+            {/* The fourth chip mirrors the first stored signal — and only
+                exists while that signal does. A hardcoded fallback here
+                resurrected copy an admin had deleted, which turns the CMS
+                into a suggestion. */}
+            {c.signals[0]?.trim() ? (
+              <span className="lp-hero-chip lp-hero-chip-d">
+                <i className="lp-rail-icon lp-rail-green"><BadgeCheck /></i>
+                {c.signals[0]}
               </span>
-            );
-          })}
+            ) : null}
+            <div className="lp-hero-frame" role="img" aria-label="Preview of the Unikbiz workspace">
+              <HeroFrame />
+            </div>
+            {/* The static row carries EVERY rail item, in order. On wide
+                screens the first three hide here because they are already
+                floating around the frame, leaving only overflow items; below
+                900px the floats are gone entirely, so the row is the rail —
+                all items, stored order. Without the duplication, a phone
+                showed items four-plus while one-to-three vanished. */}
+            {c.rail.length > 0 ? (
+              <div
+                className={`lp-hero-chip-row${c.rail.length > 3 ? " lp-hero-chip-row-overflow" : ""}`}
+              >
+                {c.rail.map((r, i) => {
+                  const Icon = HERO_SIGNAL_ICONS[i] ?? BadgeCheck;
+                  return (
+                    <span
+                      key={r.title}
+                      className={`lp-hero-chip${i < 3 ? " lp-hero-chip-mfirst" : ""}`}
+                    >
+                      <i className={`lp-rail-icon ${HERO_RAIL_TONE[i] ?? "lp-rail-blue"}`}><Icon /></i>
+                      <span className="lp-hero-chip-copy">
+                        <strong>{r.title}</strong>
+                        <small>{r.body}</small>
+                      </span>
+                    </span>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+
+          <a className="lp-scroll-cue" href="#network-flow" aria-label="Scroll to explore the business network">
+            <span /> {c.scrollCue}
+          </a>
         </div>
       </section>
     </>
+  );
+}
+
+/**
+ * The dashboard preview — the product drawn with divs.
+ *
+ * A screenshot would be crisper today and wrong tomorrow: it ages with every
+ * UI change, ships hundreds of kilobytes as the LCP's neighbour, and needs an
+ * image binding the Worker doesn't have. This mock is a few hundred bytes of
+ * markup that always matches the current palette, and it deliberately shows
+ * the three surfaces the sections below go on to sell: the feed, the
+ * marketplace numbers, and a quote moving. Purely decorative — the wrapper
+ * carries the accessible name.
+ */
+function HeroFrame() {
+  return (
+    <div className="lp-frame" aria-hidden>
+      <div className="lp-frame-bar">
+        <span /><span /><span />
+        <i>unikbiz.com/home</i>
+      </div>
+      <div className="lp-frame-body">
+        <div className="lp-frame-side">
+          <span className="lp-frame-dot lp-frame-dot-on" />
+          <span className="lp-frame-dot" />
+          <span className="lp-frame-dot" />
+          <span className="lp-frame-dot" />
+        </div>
+        <div className="lp-frame-main">
+          <div className="lp-frame-stats">
+            <div><strong>Requirement</strong><small>Post the exact need</small></div>
+            <div><strong>Quotations</strong><small>Compare on one screen</small></div>
+            <div><strong>Roadmap</strong><small>Track every real stage</small></div>
+          </div>
+          <div className="lp-frame-post">
+            <span className="lp-frame-avatar">IN</span>
+            <div>
+              <b>Packaging requirement · Hyderabad</b>
+              <p>Food-grade boxes · recurring supply · delivery date set</p>
+            </div>
+            <em>Open</em>
+          </div>
+          <div className="lp-frame-quote">
+            <span>Price · MOQ · lead time</span>
+            <b>Quotation ready ✓</b>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 

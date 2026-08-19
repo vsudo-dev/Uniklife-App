@@ -183,7 +183,9 @@ export function PeopleRail() {
       icon="people-outline"
       title="People to know"
       sub="Grow your trusted network"
-      onSeeAll={() => router.push("/(tabs)/explore" as never)}
+      /* The directory, not the old Explore tab — "see all people" should open
+         the list of people, not the hub you would have to pick it from. */
+      onSeeAll={() => router.push("/directory" as never)}
     >
       <View style={{ gap: 12 }}>
         {people.map((p) => {

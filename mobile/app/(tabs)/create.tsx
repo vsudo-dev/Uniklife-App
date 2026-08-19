@@ -79,7 +79,7 @@ import { createEventRow } from "@/lib/events";
 import { FEATURE, blockedReasonAll, checkFeature } from "@/lib/entitlements";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
-import { toastError, toastInfo, toastWarn } from "@/lib/feedback";
+import { toastError, toastInfo, toastRetry, toastWarn } from "@/lib/feedback";
 
 /**
  * What the post composer offers on its own.
@@ -243,8 +243,6 @@ export default function Create() {
   const [showGif, setShowGif] = useState(false);
   const [showVis, setShowVis] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
-  /** Gentle, non-blaming inline error with a Retry — draft is kept intact. */
-  const [publishError, setPublishError] = useState<string | null>(null);
 
   /**
    * "Post as" — you, or one of your businesses.
@@ -642,10 +640,13 @@ export default function Create() {
     }
     const client = supabase;
     if (!client) {
-      setPublishError("You're offline right now — we couldn't reach the network. Check your connection and tap Retry.");
+      toastRetry(
+        "Couldn’t publish",
+        "You’re offline. Check your connection.",
+        () => void publish(),
+      );
       return;
     }
-    setPublishError(null);
     setProgress(0.08);
     setSaving(true);
     try {
@@ -676,7 +677,11 @@ export default function Create() {
       if (surface) {
         const results = await Promise.all(surface.keys.map((k) => checkFeature(k, 0)));
         if (results.some((r) => !r.allowed && r.reason === "not_in_plan")) {
-          setPublishError(`${surface.noun} isn't available right now.`);
+          toastRetry(
+            "Couldn’t publish",
+            `${surface.noun} isn't available right now.`,
+            () => void publish(),
+          );
           setSaving(false);
           setProgress(0);
           return;
@@ -691,7 +696,7 @@ export default function Create() {
       if (gateFeatures.length) {
         const blocked = await blockedReasonAll(gateFeatures);
         if (blocked) {
-          setPublishError(blocked);
+          toastRetry("Couldn’t publish", blocked, () => void publish());
           setSaving(false);
           setProgress(0);
           return;
@@ -871,10 +876,12 @@ export default function Create() {
         return;
       }
       // Never blame the user: explain gently, keep their draft, offer Retry.
-      setPublishError(
+      toastRetry(
+        "Couldn’t publish",
         reason
-          ? `We couldn't post this just now — ${reason.replace(/\.$/, "")}. Your draft is safe. Tap Retry to try again.`
-          : "We couldn't post this just now, but your draft is safe. Tap Retry to try again.",
+          ? `We couldn't post this just now — ${reason.replace(/\.$/, "")}. Your draft is safe.`
+          : "We couldn't post this just now, but your draft is safe.",
+        () => void publish(),
       );
     } finally {
       setSaving(false);
@@ -905,7 +912,6 @@ export default function Create() {
     setUnit("");
     setMoq("");
     setEditingId(null);
-    setPublishError(null);
     setDraftSaved(false);
     storage.remove(DRAFT_KEY);
   }
@@ -985,37 +991,6 @@ export default function Create() {
               style={[styles.uploadFill, { width: `${pct}%` }]}
             />
           </View>
-        </Animated.View>
-      ) : null}
-
-      {/* Forgiving error — never blames, always offers a one-tap Retry. */}
-      {publishError ? (
-        <Animated.View
-          entering={FadeInDown.duration(160)}
-          exiting={FadeOut.duration(140)}
-          style={styles.errorBanner}
-        >
-          <Ionicons name="cloud-offline-outline" size={18} color={colors.orange} />
-          <Text style={styles.errorText}>{publishError}</Text>
-          <Touchable
-            onPress={() => void publish()}
-            disabled={saving}
-            style={styles.retryBtn}
-            hitSlop={8}
-            accessibilityLabel="Retry publishing"
-          >
-            {saving ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <>
-                <Ionicons name="refresh" size={13} color="#fff" />
-                <Text style={styles.retryText}>Retry</Text>
-              </>
-            )}
-          </Touchable>
-          <Touchable onPress={() => setPublishError(null)} hitSlop={10} accessibilityLabel="Dismiss">
-            <Ionicons name="close" size={16} color={colors.muted} />
-          </Touchable>
         </Animated.View>
       ) : null}
 

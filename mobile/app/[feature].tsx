@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ScreenEmpty } from "@/components/ui/layout";
 import { Touchable } from "@/components/ui/press";
 import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -8,7 +9,6 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
-import Grid from "reicon-react-native/icons/Grid";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import { RouteUnavailable } from "@/components/route-unavailable";
 import { createThemedStyles } from "@/lib/themed-styles";
@@ -236,8 +236,6 @@ export default function Feature() {
         title="Browse"
         subtitle={c.title}
         back
-        icon={Grid}
-        tint="blue"
         scrollY={scrollY}
       />
     </View>
@@ -245,16 +243,11 @@ export default function Feature() {
 }
 
 function Empty({ title }: { title: string }) {
-  const { colors } = useTheme();
-  const s = useStyles();
-
   return (
-    <View style={s.empty}>
-      <Text style={s.emptyTitle}>{title}</Text>
-      <Text style={s.emptyCopy}>
-        This screen uses the same live data as the web app.
-      </Text>
-    </View>
+    <ScreenEmpty
+      title={title}
+      body="This screen uses the same live data as the web app."
+    />
   );
 }
 

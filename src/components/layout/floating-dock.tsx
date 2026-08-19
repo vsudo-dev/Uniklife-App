@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Sparkles } from "lucide-react";
+import { UnikAiMark } from "@/components/ai/unik-ai-mark";
 import {
   MessengerDock,
   MessengerLauncherButton,
@@ -35,7 +35,7 @@ export function FloatingDock() {
 
   // Guests never see messenger / private docks
   if (!authUser?.id) return null;
-  if (onMessages) return null;
+  if (onMessages || onAi) return null;
 
   const hasOpenChat = windows.some((w) => !w.minimized);
   const hasAnyWindow = windows.length > 0;
@@ -64,8 +64,7 @@ export function FloatingDock() {
       */}
       <div
         className={cn(
-          "pointer-events-auto flex items-center gap-1.5 rounded-[20px] border border-line/90 bg-card/95 p-1.5 shadow-lift backdrop-blur-md",
-          "ring-1 ring-black/[0.04] dark:ring-white/[0.05]",
+          "pointer-events-auto flex items-center gap-1.5 rounded-2xl border border-line bg-card p-1.5 shadow-soft",
         )}
         role="toolbar"
         aria-label="Quick actions"
@@ -73,18 +72,18 @@ export function FloatingDock() {
         {!hasOpenChat && !onAi && (
           <Link
             href="/ai"
-            aria-label="Grow my business with Unik AI"
+            aria-label="Open Unik AI"
             className={cn(
-              "flex h-11 items-center gap-2 rounded-[14px] px-3.5",
-              /* Same gradient as Create — see .ub-action-grad. */
+              "flex h-10 items-center gap-2 rounded-xl px-3",
+              /* Same restrained brand gradient as Create. */
               "ub-action-grad text-white",
-              "transition hover:brightness-110 active:scale-[0.97]",
+              "transition-colors",
               "focus-visible:ring-2 focus-visible:ring-brand/45 focus-visible:outline-none",
             )}
           >
-            <Sparkles className="size-4 shrink-0" strokeWidth={2.25} />
+            <UnikAiMark className="size-4 shrink-0" />
             <span className="hidden max-w-[10rem] truncate text-[13px] font-bold sm:inline">
-              {t("Grow my business")}
+              {t("Unik AI")}
             </span>
           </Link>
         )}

@@ -12,6 +12,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Touchable } from "@/components/ui/press";
 import { Image } from "expo-image";
 import * as Location from "expo-location";
 import { WebView } from "react-native-webview";
@@ -50,7 +51,7 @@ import {
   type RecType,
 } from "@/lib/directory-recs";
 import { isRealId } from "@/lib/rfq";
-import { Touchable } from "@/components/ui/press";
+import { ScreenEmpty } from "@/components/ui/layout";
 import { alpha, onColor } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useSurfaces } from "@/lib/surfaces";
@@ -810,9 +811,6 @@ export default function DirectoryScreen() {
 
       <GlassHeader
         title="Business Directory"
-        subtitle={SUBTITLE[view]}
-        icon={Buildings}
-        tint="blue"
         scrollY={scrollY}
         tabs={VIEW_TABS}
         activeTab={view}
@@ -1092,17 +1090,8 @@ function Empty({
   actionLabel?: string;
   onAction?: () => void;
 }) {
-  const s = useStyles();
   return (
-    <View style={s.empty}>
-      <Text style={s.emptyTitle}>{title}</Text>
-      <Text style={s.emptyCopy}>{copy}</Text>
-      {actionLabel && onAction ? (
-        <Touchable onPress={onAction} scaleTo={0.95} haptics="medium" accessibilityLabel={actionLabel} style={s.emptyBtn}>
-          <Text style={s.emptyBtnText}>{actionLabel}</Text>
-        </Touchable>
-      ) : null}
-    </View>
+    <ScreenEmpty title={title} body={copy} cta={actionLabel} onCta={onAction} />
   );
 }
 

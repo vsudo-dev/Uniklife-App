@@ -7,8 +7,7 @@
  *  · It renders off `access.source === "promo"`, not off the campaign setting.
  *    A member already paying for Max during a Max giveaway is receiving nothing
  *    and must not be told otherwise — the server decides who it applies to.
- *  · Dismissal is keyed on plan + end date, so it means "read this one" rather
- *    than "never mention a giveaway again".
+ *  · Dismissal is permanent and account-wide — see the note above DISMISS_FLAG.
  *
  * Lives in the feed header rather than pinned above the navigator: a strip
  * outside the Stack would push every screen down and eat into the edge-to-edge
@@ -27,26 +26,72 @@ import { sheet } from "@/lib/sheet";
 import { storage } from "@/lib/storage";
 import { colors } from "@/lib/theme";
 import { useSession } from "@/providers/session-provider";
+import { hasUserFlag, setUserFlag } from "@/lib/user-flags";
 
-const DISMISS_KEY = "ub.free-access.dismissed";
+/**
+ * Dismissal is permanent and account-wide — the owner's explicit contract.
+ * The old key was campaign-scoped device storage, so a new giveaway (or an
+ * extended end date) resurrected the banner and dismissing on this phone did
+ * nothing for the member's other devices. One X now writes a `user_flags` row;
+ * every device honours it, and no future campaign brings the strip back.
+ */
+const DISMISS_FLAG = "free_access_banner_dismissed";
+const LEGACY_KEY = "ub.free-access.dismissed";
+
+/**
+ * Dismissal is shared by every mounted banner, not held per instance.
+ *
+ * Home keeps both of its panes mounted at once (Explore and the feed), so this
+ * strip exists twice over. While `dismissed` was local state, pressing X on the
+ * copy in Explore left the copy in the feed untouched — and switching panes
+ * brought the banner the member had just dismissed straight back. The flag is
+ * already account-wide and permanent on the server; this makes the live UI agree
+ * with it without waiting for a relaunch.
+ */
+let sharedDismissed: boolean | null = null;
+const dismissListeners = new Set<(v: boolean) => void>();
+
+function publishDismissed(value: boolean): void {
+  sharedDismissed = value;
+  for (const notify of dismissListeners) notify(value);
+}
 
 export function FreeAccessBanner() {
   const { session } = useSession();
+  const userId = session?.user?.id ?? null;
   const { config, live } = useFreeAccess();
-  const { access, loading } = useEntitlements(session?.user?.id ?? null);
-  const [dismissed, setDismissed] = useState<string | null>(() =>
-    storage.getString(DISMISS_KEY),
-  );
+  const { access, loading } = useEntitlements(userId);
+  // Hidden until proven wanted — and a banner mounting later (a pane switch, a
+  // re-render) starts from the answer the others already have.
+  const [dismissed, setDismissed] = useState(() => sharedDismissed ?? true);
 
-  const campaign = `${config.planKey}:${config.expiresAt ?? "open"}`;
-
-  // A new campaign un-dismisses itself; the stored value only ever silences the
-  // exact plan + end date it was tapped on.
   useEffect(() => {
-    if (dismissed && dismissed !== campaign) setDismissed(null);
-  }, [campaign, dismissed]);
+    dismissListeners.add(setDismissed);
+    return () => {
+      dismissListeners.delete(setDismissed);
+    };
+  }, []);
 
-  if (loading || !live || access.source !== "promo" || dismissed === campaign) return null;
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      // Anyone who dismissed under the old per-campaign rules already said
+      // "enough" — migrate that up to the account flag, once.
+      if (storage.getString(LEGACY_KEY)) {
+        storage.remove(LEGACY_KEY);
+        await setUserFlag(userId, DISMISS_FLAG);
+        if (alive) publishDismissed(true); // stays hidden
+        return;
+      }
+      const has = await hasUserFlag(userId, DISMISS_FLAG);
+      if (alive) publishDismissed(has);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [userId]);
+
+  if (loading || !live || access.source !== "promo" || dismissed) return null;
 
   const plan = freeAccessPlanLabel(config.planKey);
   const ends = freeAccessEndsLabel(config.expiresAt);
@@ -73,8 +118,8 @@ export function FreeAccessBanner() {
       </Touchable>
       <Touchable
         onPress={() => {
-          setDismissed(campaign);
-          storage.setString(DISMISS_KEY, campaign);
+          publishDismissed(true);
+          void setUserFlag(userId, DISMISS_FLAG);
         }}
         hitSlop={10}
         style={s.close}

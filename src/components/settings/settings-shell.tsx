@@ -2,20 +2,23 @@
 
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { CreditCard, Languages, RefreshCw, Settings as SettingsIcon, Shield } from "lucide-react";
+import { Bell, CreditCard, Languages, RefreshCw, Settings as SettingsIcon, Shield } from "lucide-react";
 import { SettingsScreen } from "./settings-screen";
 import { SETTINGS_TABS } from "./tabs";
 import { BillingScreen } from "@/components/billing/billing-screen";
 import { SecurityScreen } from "@/components/security/security-screen";
+import { NotificationPrefsScreen } from "@/components/notifications/notification-prefs-screen";
 import { LanguageScreen } from "@/components/i18n/language-screen";
 import { SyncScreen } from "@/components/sync/sync-screen";
 import { cn } from "@/lib/utils";
 
-/* Account surface as deep-linkable tabs — General, Billing, Security, Language, Sync. */
+/* Account surface as deep-linkable tabs — General, Billing, Security,
+   Notifications, Language, Sync. */
 const ICONS: Record<string, LucideIcon> = {
   "": SettingsIcon,
   billing: CreditCard,
   security: Shield,
+  notifications: Bell,
   language: Languages,
   sync: RefreshCw,
 };
@@ -26,6 +29,8 @@ function TabContent({ tab }: { tab: string }) {
       return <BillingScreen />;
     case "security":
       return <SecurityScreen />;
+    case "notifications":
+      return <NotificationPrefsScreen />;
     case "language":
       return <LanguageScreen />;
     case "sync":

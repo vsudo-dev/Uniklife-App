@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Plus from "reicon-react-native/icons/Plus";
 import Home from "reicon-react-native/icons/Home";
 import Compass from "reicon-react-native/icons/Compass";
+import UsersGroup from "reicon-react-native/icons/Users";
 import ChatRoundDots from "reicon-react-native/icons/ChatRoundDots";
 import User from "reicon-react-native/icons/User";
 import Animated, {
@@ -39,7 +40,7 @@ const ICONS: Record<
   { icon: ComponentType<ReiconProps>; labelKey: string }
 > = {
   home: { icon: Home, labelKey: "Home" },
-  explore: { icon: Compass, labelKey: "Explore" },
+  clubs: { icon: UsersGroup, labelKey: "Clubs" },
   create: { icon: Plus, labelKey: "Create" },
   messages: { icon: ChatRoundDots, labelKey: "Messages" },
   profile: { icon: User, labelKey: "Profile" },
@@ -58,7 +59,22 @@ export function glassTabBarHeight(bottomInset: number) {
   return BAR_CONTENT_H + Math.max(bottomInset, 8);
 }
 
-export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
+/**
+ * Whether the navigator has been told to hide this tab.
+ *
+ * `href: null` in the layout is expo-router shorthand; it compiles down to
+ * `tabBarItemStyle: { display: "none" }` plus a tabBarButton that renders null.
+ * Both are instructions to the tab BAR, and this is a custom bar — it was reading
+ * `state.routes` directly and honouring neither, so every tab an admin switched
+ * off in Admin → Mobile app carried on showing. The route was unreachable by
+ * navigation but still had a button in the bar.
+ */
+function isHiddenTab(options: BottomTabBarProps["descriptors"][string]["options"]): boolean {
+  const style = StyleSheet.flatten(options.tabBarItemStyle);
+  return style?.display === "none";
+}
+
+export function GlassTabBar({ state, navigation, descriptors }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const bottom = Math.max(insets.bottom, 8);
   const { isDark, colors } = useTheme();
@@ -108,6 +124,7 @@ export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
 
         <View style={styles.row}>
           {state.routes.map((route, index) => {
+            if (isHiddenTab(descriptors[route.key].options)) return null;
             const focused = state.index === index;
             const meta = ICONS[route.name] ?? { icon: Compass, labelKey: route.name };
             const isCreate = route.name === "create";

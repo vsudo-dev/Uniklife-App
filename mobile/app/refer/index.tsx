@@ -194,7 +194,7 @@ export default function ReferScreen() {
           <Text style={s.loadingTitle}>Building your invite journey</Text>
           <Text style={s.loadingCopy}>Syncing rewards and recent activity…</Text>
         </View>
-        <GlassHeader title="Invite & Earn" icon={Gift} tint="pink" />
+        <GlassHeader title="Invite & Earn" />
       </View>
     );
   }
@@ -223,7 +223,7 @@ export default function ReferScreen() {
             <Ionicons name="arrow-forward" size={17} color="#FFFFFF" />
           </Touchable>
         </View>
-        <GlassHeader title="Invite & Earn" icon={Gift} tint="pink" />
+        <GlassHeader title="Invite & Earn" />
       </View>
     );
   }
@@ -868,9 +868,6 @@ export default function ReferScreen() {
 
       <GlassHeader
         title="Invite & Earn"
-        subtitle={`${stats.invited} invited · ${formatInr(stats.earnedInr)} earned`}
-        icon={Gift}
-        tint="pink"
         scrollY={scrollY}
         actions={
           <GlassHeaderAction

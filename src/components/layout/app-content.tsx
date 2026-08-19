@@ -66,7 +66,7 @@ export function AppContent({ children }: { children: React.ReactNode }) {
            Desktop top padding came down from 20px to 12px — the shell already
            has the top bar's border as a separator, so the extra band above the
            first card was doing nothing but pushing content under the fold. */
-        "mx-auto w-full px-3 pt-3 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-4 sm:pt-3 sm:pb-28 lg:px-5 lg:pb-16",
+        "mx-auto w-full px-3 pt-3 pb-[calc(9.25rem+env(safe-area-inset-bottom,0px))] sm:px-4 sm:pt-3 sm:pb-28 lg:px-5 lg:pb-20",
         "max-md:transition-[padding] max-md:duration-200",
         hideRail
           ? wideLms || wideProduct

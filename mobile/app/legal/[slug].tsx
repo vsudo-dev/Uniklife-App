@@ -76,7 +76,7 @@ export default function LegalDocScreen() {
             Go back
           </Text>
         </View>
-        <GlassHeader title="Legal" icon={Document} tint="blue" />
+        <GlassHeader title="Legal" />
       </View>
     );
   }
@@ -138,8 +138,6 @@ export default function LegalDocScreen() {
 
       <GlassHeader
         title={doc.title}
-        icon={Document}
-        tint="blue"
         scrollY={scrollY}
       />
     </View>

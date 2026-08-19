@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Linking,
   Platform,
   Pressable,
@@ -43,29 +44,47 @@ export function AppGate({ children }: { children: ReactNode }) {
     isBelowMinVersion(getCurrentVersion().versionName, config.minAppVersion);
 
   // ── Auto update prompt (Android sideload channel) ─────────────────────────
-  // Historically the R2 APK check only ran manually from Settings, so a newly
-  // published build never surfaced on its own. Check once per launch and, if a
-  // newer APK is live, show the update sheet — but never over a blocking gate
-  // (maintenance / force-update take the whole screen instead).
   const [pendingUpdate, setPendingUpdate] = useState<{
     release: AndroidRelease;
     current: CurrentVersion;
   } | null>(null);
   const [updateOpen, setUpdateOpen] = useState(false);
-  const checkedRef = useRef(false);
+  const lastCheckTimeRef = useRef(0);
 
-  useEffect(() => {
-    if (checkedRef.current) return;
-    if (Platform.OS !== "android") return;
-    if (!ready || config.maintenanceMode || needsUpdate) return;
-    checkedRef.current = true;
+  const runUpdateCheck = useCallback(() => {
+    const now = Date.now();
+    // Debounce to at most once every 10 seconds
+    if (now - lastCheckTimeRef.current < 10000) return;
+    lastCheckTimeRef.current = now;
+
     void checkForUpdate().then((res) => {
       if (res.status === "available") {
         setPendingUpdate({ release: res.release, current: res.current });
         setUpdateOpen(true);
       }
     });
-  }, [ready, config.maintenanceMode, needsUpdate]);
+  }, []);
+
+  useEffect(() => {
+    if (!ready || config.maintenanceMode || needsUpdate) return;
+
+    // 1. Check shortly after startup
+    const timer = setTimeout(() => {
+      runUpdateCheck();
+    }, 1200);
+
+    // 2. Check whenever app comes to foreground
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        runUpdateCheck();
+      }
+    });
+
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, [ready, config.maintenanceMode, needsUpdate, runUpdateCheck]);
 
   if (config.maintenanceMode) {
     return (

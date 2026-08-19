@@ -28,6 +28,7 @@ import {
   type Accent,
   type ClosingContent,
   type CtaLink,
+  type DealFlowContent,
   type EditorialContent,
   type FeatureContent,
   type FooterNavContent,
@@ -37,8 +38,10 @@ import {
   type MobileContent,
   type NetworkFlowContent,
   type OwnerNeedsContent,
+  type PricingTeaserContent,
   type StatsContent,
   type SupportTrioContent,
+  type TrustLadderContent,
   type WhyContent,
 } from "@/lib/landing";
 import { ACCENT_LABEL, ICON_LABEL } from "@/components/marketing/landing-atoms";
@@ -890,6 +893,98 @@ function FooterNavEditor({ c, set }: { c: FooterNavContent; set: Setter<FooterNa
   );
 }
 
+function DealFlowEditor({ c, set }: { c: DealFlowContent; set: Setter<DealFlowContent> }) {
+  return (
+    <div className="space-y-4">
+      <Field label="Kicker"><TextIn value={c.kicker} onChange={(kicker) => set({ kicker })} /></Field>
+      <Field label="Headline"><TextIn value={c.title} onChange={(title) => set({ title })} /></Field>
+      <Field label="Body"><AreaIn value={c.body} onChange={(body) => set({ body })} /></Field>
+      <RepeatList
+        label="Buyer & supplier lanes"
+        items={c.lanes}
+        onChange={(lanes) => set({ lanes })}
+        blank={() => ({ role: "buyer" as const, title: "", body: "", points: [] })}
+        render={(lane, patch) => (
+          <>
+            <Field label="Role">
+              <select value={lane.role} onChange={(e) => patch({ role: e.target.value as "buyer" | "supplier" })} className={inputCls}>
+                <option value="buyer">Buyer</option><option value="supplier">Supplier</option>
+              </select>
+            </Field>
+            <Field label="Title"><TextIn value={lane.title} onChange={(title) => patch({ title })} /></Field>
+            <Field label="Body"><AreaIn value={lane.body} onChange={(body) => patch({ body })} /></Field>
+            <StringList label="Points" items={lane.points} onChange={(points) => patch({ points })} />
+          </>
+        )}
+      />
+      <RepeatList
+        label="Deal stages"
+        items={c.stages}
+        onChange={(stages) => set({ stages })}
+        blank={() => ({ label: "", note: "" })}
+        render={(stage, patch) => (
+          <>
+            <Field label="Label"><TextIn value={stage.label} onChange={(label) => patch({ label })} /></Field>
+            <Field label="Note"><TextIn value={stage.note} onChange={(note) => patch({ note })} /></Field>
+          </>
+        )}
+      />
+      <Field label="Honesty note"><AreaIn value={c.footnote} onChange={(footnote) => set({ footnote })} /></Field>
+      <LinkIn label="Action" value={c.cta} onChange={(cta) => set({ cta })} />
+    </div>
+  );
+}
+
+function TrustLadderEditor({ c, set }: { c: TrustLadderContent; set: Setter<TrustLadderContent> }) {
+  return (
+    <div className="space-y-4">
+      <Field label="Kicker"><TextIn value={c.kicker} onChange={(kicker) => set({ kicker })} /></Field>
+      <Field label="Headline"><TextIn value={c.title} onChange={(title) => set({ title })} /></Field>
+      <Field label="Body"><AreaIn value={c.body} onChange={(body) => set({ body })} /></Field>
+      <Field label="Promise"><TextIn value={c.promise} onChange={(promise) => set({ promise })} /></Field>
+      <RepeatList
+        label="Verification levels"
+        items={c.levels}
+        onChange={(levels) => set({ levels })}
+        blank={() => ({ number: "", label: "" })}
+        render={(level, patch) => (
+          <div className="grid gap-2 sm:grid-cols-[80px_1fr]">
+            <Field label="Level"><TextIn value={level.number} onChange={(number) => patch({ number })} /></Field>
+            <Field label="Label"><TextIn value={level.label} onChange={(label) => patch({ label })} /></Field>
+          </div>
+        )}
+      />
+      <RepeatList
+        label="Supporting proof"
+        items={c.proofs}
+        onChange={(proofs) => set({ proofs })}
+        blank={() => ({ title: "", body: "" })}
+        render={(proof, patch) => (
+          <>
+            <Field label="Title"><TextIn value={proof.title} onChange={(title) => patch({ title })} /></Field>
+            <Field label="Body"><AreaIn value={proof.body} onChange={(body) => patch({ body })} /></Field>
+          </>
+        )}
+      />
+    </div>
+  );
+}
+
+function PricingTeaserEditor({ c, set }: { c: PricingTeaserContent; set: Setter<PricingTeaserContent> }) {
+  return (
+    <div className="space-y-4">
+      <Field label="Kicker"><TextIn value={c.kicker} onChange={(kicker) => set({ kicker })} /></Field>
+      <Field label="Headline"><TextIn value={c.title} onChange={(title) => set({ title })} /></Field>
+      <Field label="Body"><AreaIn value={c.body} onChange={(body) => set({ body })} /></Field>
+      <Field label="Free note"><TextIn value={c.freeNote} onChange={(freeNote) => set({ freeNote })} /></Field>
+      <Field label="Refund note"><TextIn value={c.refundNote} onChange={(refundNote) => set({ refundNote })} /></Field>
+      <Field label="Deletion note"><TextIn value={c.deleteNote} onChange={(deleteNote) => set({ deleteNote })} /></Field>
+      <LinkIn label="Compare plans" value={c.cta} onChange={(cta) => set({ cta })} />
+      <p className="text-[11px] text-ink-3">Plan names, prices and limits come from the shared pricing catalogue and cannot drift here.</p>
+    </div>
+  );
+}
+
 /* --------------------------------- switch --------------------------------- */
 
 /**
@@ -918,6 +1013,20 @@ export function BlockEditor({
     case "why":
       return (
         <WhyEditor
+          c={block.content}
+          set={(p) => onChange({ ...block, content: { ...block.content, ...p } })}
+        />
+      );
+    case "dealFlow":
+      return (
+        <DealFlowEditor
+          c={block.content}
+          set={(p) => onChange({ ...block, content: { ...block.content, ...p } })}
+        />
+      );
+    case "trustLadder":
+      return (
+        <TrustLadderEditor
           c={block.content}
           set={(p) => onChange({ ...block, content: { ...block.content, ...p } })}
         />
@@ -978,6 +1087,13 @@ export function BlockEditor({
           set={(p) => onChange({ ...block, content: { ...block.content, ...p } })}
         />
       );
+    case "pricingTeaser":
+      return (
+        <PricingTeaserEditor
+          c={block.content}
+          set={(p) => onChange({ ...block, content: { ...block.content, ...p } })}
+        />
+      );
     case "closing":
       return (
         <ClosingEditor
@@ -1002,6 +1118,10 @@ export function blockSummary(block: LandingBlock): string {
       return block.content.title.replace(/\*/g, "").replace(/\s*\n\s*/g, " ");
     case "why":
       return block.content.title;
+    case "dealFlow":
+      return block.content.title;
+    case "trustLadder":
+      return block.content.title;
     case "networkFlow":
       return block.content.title.replace(/\*/g, "");
     case "districts":
@@ -1017,6 +1137,8 @@ export function blockSummary(block: LandingBlock): string {
     case "supportTrio":
       return block.content.cards.map((c) => c.title).join(" · ") || "No cards";
     case "mobile":
+      return block.content.title;
+    case "pricingTeaser":
       return block.content.title;
     case "closing":
       return block.content.title.replace(/\*/g, "");

@@ -207,11 +207,7 @@ export function AiBriefModule() {
   }, [products, myBusinessId, myCategory, rfqs]);
 
   return (
-    <RailCard className="relative overflow-hidden border-ai/15 bg-gradient-to-br from-ai/[0.07] via-card to-brand/[0.04]">
-      <div
-        className="pointer-events-none absolute -top-10 -right-8 size-28 rounded-full bg-ai/10 blur-2xl"
-        aria-hidden
-      />
+    <RailCard className="relative overflow-hidden bg-gradient-to-br from-ai/[0.045] via-card to-brand/[0.025]">
       <div className="relative">
         <div className="flex items-center gap-2">
           <UnikAiBadge size="sm" />

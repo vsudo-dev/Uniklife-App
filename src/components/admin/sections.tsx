@@ -7,37 +7,24 @@ import {
   AlertTriangle,
   Ban,
   BadgeCheck,
-  Bell,
-  Blocks,
   Building2,
-  CalendarDays,
   CheckCircle2,
   Clock,
-  Code2,
-  Copy,
-  Cpu,
   Database,
   Download,
   GitBranch,
   Layers,
   FileText,
-  Flag,
   Gauge,
   Gift,
-  GraduationCap,
   HardDrive,
   IndianRupee,
-  KeyRound,
   Landmark,
   Lock,
-  Mail,
-  Megaphone,
   MessageCircle,
-  Pencil,
   Play,
   Plus,
   RefreshCw,
-  Send,
   Server,
   ShieldAlert,
   ShieldCheck,
@@ -98,6 +85,8 @@ import { AnalyticsAdmin } from "./analytics-admin";
 import { CmsAdmin } from "./cms-admin";
 import { SeoAdmin } from "./seo-admin";
 import { CommunicationsAdmin } from "./communications-admin";
+import { EmailStudio } from "./email-studio";
+import { NotificationsAdmin } from "./notifications-admin";
 import { MonetizationAdmin } from "./monetization-admin";
 import { IntegrationsAdmin } from "./integrations-admin";
 import { PlanFeaturesAdmin } from "./plan-features-admin";
@@ -175,9 +164,10 @@ export function AdminSection({ slug }: { slug: string }) {
     case "analytics": body = <AnalyticsAdmin />; break;
     case "ai": body = <AiAdmin />; break;
     case "communications": body = <CommunicationsAdmin />; break;
+    case "email-templates": body = <EmailStudio />; break;
     case "finance": body = <Finance />; break;
     case "referrals": body = <ReferralsAdmin />; break;
-    case "notifications": body = <Notifications />; break;
+    case "notifications": body = <NotificationsAdmin />; break;
     case "mobile": body = <MobileConfigSection />; break;
     case "feed-promo": body = <CmsAdmin defaultTab="feed" />; break;
     case "flags": body = <PlanFeaturesAdmin />; break;
@@ -2048,39 +2038,6 @@ function FinGateways() {
 }
 
 /* ============================= Notifications ============================= */
-
-function Notifications() {
-  const channels = [
-    { icon: Bell, label: "Push", sent: "1.2M", rate: "42%" },
-    { icon: Mail, label: "Email", sent: "840k", rate: "31%" },
-    { icon: Smartphone, label: "SMS", sent: "120k", rate: "—" },
-    { icon: MessageCircle, label: "WhatsApp", sent: "410k", rate: "68%" },
-  ];
-  return (
-    <div className="space-y-4">
-      <SectionHead title="Notification center" sub="Campaigns, templates & scheduling across channels" actions={<button onClick={() => toast("Draft campaign created", "success")} className={btn("primary", "sm")}><Megaphone className="size-3.5" /> New campaign</button>} />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {channels.map((c) => {
-          const Icon = c.icon;
-          return (
-            <Panel key={c.label}>
-              <div className="flex items-center gap-2"><Icon className="size-4 text-brand" /> <span className="text-[13px] font-bold">{c.label}</span></div>
-              <p className="mt-2 text-lg font-extrabold">{c.sent}</p>
-              <p className="text-[11px] text-ink-3">sent · {c.rate} open</p>
-            </Panel>
-          );
-        })}
-      </div>
-      <Panel title="Compose broadcast">
-        <textarea placeholder="Write an announcement to send across channels…" className="min-h-24 w-full resize-y rounded-xl border border-line bg-card p-3 text-[13px] outline-none placeholder:text-ink-3 focus:border-brand/40" />
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          {["Push", "Email", "WhatsApp"].map((c) => <Pill key={c} tone="brand">{c}</Pill>)}
-          <button type="button" onClick={() => toast("No recipients yet — audience is empty", "info")} className={btn("primary", "sm", "ml-auto")}><Send className="size-3.5" /> Schedule</button>
-        </div>
-      </Panel>
-    </div>
-  );
-}
 
 /* ================================ Reports =============================== */
 
