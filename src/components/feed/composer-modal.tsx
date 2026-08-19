@@ -562,7 +562,7 @@ export function ComposerModal() {
                 >
                   {RFQ_CATEGORY_OPTIONS.map((c) => (
                     <option key={c.value} value={c.value}>
-                      {c.en}
+                      {c.label}
                     </option>
                   ))}
                 </select>

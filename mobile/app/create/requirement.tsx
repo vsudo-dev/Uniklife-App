@@ -71,20 +71,17 @@ import {
 import { supabase } from "@/lib/supabase";
 import { toastError, toastSuccess } from "@/lib/feedback";
 import { useSession } from "@/providers/session-provider";
+import { useT } from "@/providers/locale-provider";
 import { Touchable } from "@/components/ui/press";
 import { useTheme } from "@/providers/theme-provider";
 
 /** `Choice[]` → what ChipRow wants. Telugu in the pill, as the mockups show. */
-const chips = (list: Choice[]) => list.map((c) => ({ id: c.value, label: c.te }));
-
-/** "Telugu / English" — the hint line under every field label. */
-const bothOf = (list: Choice[], v: string) => {
-  const hit = list.find((c) => c.value === v);
-  return hit ? hit.en : "";
-};
+const chips = (list: Choice[], t: (s: string) => string) =>
+  list.map((c) => ({ id: c.value, label: t(c.label) }));
 
 export default function RequirementScreen() {
   const { session } = useSession();
+  const t = useT();
   const userId = session?.user?.id ?? null;
 
   const { data: mine } = useCached(
@@ -241,8 +238,7 @@ export default function RequirementScreen() {
 
   return (
     <CreateSheetScreen
-      title="పోస్ట్ చేయండి"
-      subtitle={offering ? "Post a listing" : "Post a requirement"}
+      title={offering ? t("Post a listing") : t("Post a requirement")}
       actionLabel={offering ? "Post listing" : "Post requirement"}
       canSubmit={canSubmit}
       submitting={saving}
@@ -258,9 +254,9 @@ export default function RequirementScreen() {
       ) : null}
 
       {/* ---- Question 1 ---- */}
-      <Field label="మీరు ఏం చేస్తున్నారు?" hint="What do you want to do?">
+      <Field label={t("What do you want to do?")}>
         <ChipRow
-          options={POST_MODES.map((m) => ({ id: m.value, label: `${m.te} · ${m.en}` }))}
+          options={POST_MODES.map((m) => ({ id: m.value, label: t(m.label) }))}
           value={mode}
           onChange={(v) => setMode(v)}
         />
@@ -269,7 +265,7 @@ export default function RequirementScreen() {
       {/* ---- Question 2 ---- */}
       {showKindQuestion ? (
         <Field
-          label="ఏం కావాలి?"
+          label={t("What do you need?")}
           hint={
             mustAskTradeKind
               ? "Product or service? Asked once, then remembered."
@@ -277,7 +273,7 @@ export default function RequirementScreen() {
           }
         >
           <ChipRow
-            options={TRADE_KINDS.map((k) => ({ id: k.value, label: `${k.te} · ${k.en}` }))}
+            options={TRADE_KINDS.map((k) => ({ id: k.value, label: t(k.label) }))}
             value={kind}
             onChange={(v) => setKind(v)}
           />
@@ -287,28 +283,28 @@ export default function RequirementScreen() {
       {/* ================= Form 1 · I need a product ================= */}
       {!offering && kind === "product" ? (
         <>
-          <Field label="ఏం వస్తువు కావాలి?" hint="What product do you need?">
+          <Field label={t("What product do you need?")}>
             <TextField
               value={title}
               onChangeText={setTitle}
-              placeholder={PLACEHOLDERS.needProduct.te}
+              placeholder={t(PLACEHOLDERS.needProduct)}
             />
           </Field>
-          <Field label="ఎన్ని?" hint="How many?">
+          <Field label={t("How many?")}>
             <TextField
               value={qty}
               onChangeText={setQty}
-              placeholder={PLACEHOLDERS.needProductQty.te}
+              placeholder={t(PLACEHOLDERS.needProductQty)}
             />
           </Field>
-          <Field label="ఎప్పుడు కావాలి?" hint={`When do you need it? · ${bothOf(NEEDED_WHEN, neededWhen)}`}>
-            <ChipRow options={chips(NEEDED_WHEN)} value={neededWhen} onChange={setNeededWhen} />
+          <Field label={t("When do you need it?")}>
+            <ChipRow options={chips(NEEDED_WHEN, t)} value={neededWhen} onChange={setNeededWhen} />
           </Field>
-          <Field label="ఎక్కడికి డెలివరీ?" hint="Deliver to (address)">
+          <Field label={t("Deliver to (address)")}>
             <TextField
               value={deliverTo}
               onChangeText={setDeliverTo}
-              placeholder={PLACEHOLDERS.deliverTo.te}
+              placeholder={t(PLACEHOLDERS.deliverTo)}
             />
           </Field>
         </>
@@ -317,23 +313,23 @@ export default function RequirementScreen() {
       {/* ================= Form 2 · I need a service ================= */}
       {!offering && kind === "service" ? (
         <>
-          <Field label="ఏం సేవ కావాలి?" hint="What service do you need?">
+          <Field label={t("What service do you need?")}>
             <TextField
               value={title}
               onChangeText={setTitle}
-              placeholder={PLACEHOLDERS.needService.te}
+              placeholder={t(PLACEHOLDERS.needService)}
             />
           </Field>
-          <Field label="ఎన్నిసార్లు?" hint={`How often? · ${bothOf(FREQUENCY, frequency)}`}>
-            <ChipRow options={chips(FREQUENCY)} value={frequency} onChange={setFrequency} />
+          <Field label={t("How often?")}>
+            <ChipRow options={chips(FREQUENCY, t)} value={frequency} onChange={setFrequency} />
           </Field>
-          <Field label="ఎప్పుడు?" hint={`When? · ${bothOf(NEEDED_WHEN, neededWhen)}`}>
-            <ChipRow options={chips(NEEDED_WHEN)} value={neededWhen} onChange={setNeededWhen} />
+          <Field label={t("When?")}>
+            <ChipRow options={chips(NEEDED_WHEN, t)} value={neededWhen} onChange={setNeededWhen} />
           </Field>
           {/* The field the old form was missing entirely: a CA works online, an
               electrician has to come to the shop. */}
-          <Field label="ఎక్కడ?" hint={`Where? · ${bothOf(DELIVERY_MODE_NEED, whereNeed)}`}>
-            <ChipRow options={chips(DELIVERY_MODE_NEED)} value={whereNeed} onChange={setWhereNeed} />
+          <Field label={t("Where?")}>
+            <ChipRow options={chips(DELIVERY_MODE_NEED, t)} value={whereNeed} onChange={setWhereNeed} />
           </Field>
         </>
       ) : null}
@@ -341,14 +337,14 @@ export default function RequirementScreen() {
       {/* ================= Form 3 · I offer a product ================= */}
       {offering && kind === "product" ? (
         <>
-          <Field label="ఏం అమ్ముతున్నారు?" hint="What are you selling?">
+          <Field label={t("What are you selling?")}>
             <TextField
               value={title}
               onChangeText={setTitle}
-              placeholder={PLACEHOLDERS.offerProduct.te}
+              placeholder={t(PLACEHOLDERS.offerProduct)}
             />
           </Field>
-          <Field label="ధర" hint="Price per unit">
+          <Field label={t("Price per unit")}>
             <TextField
               value={price}
               onChangeText={setPrice}
@@ -356,11 +352,11 @@ export default function RequirementScreen() {
               keyboardType="numeric"
             />
           </Field>
-          <Field label="కనీసం ఎన్ని?" hint="Minimum order">
+          <Field label={t("Minimum order")}>
             <TextField value={moq} onChangeText={setMoq} placeholder="100" />
           </Field>
-          <Field label="ఎక్కడికి డెలివరీ చేస్తారు?" hint={`Where do you deliver? · ${bothOf(DELIVERY_AREA, area)}`}>
-            <ChipRow options={chips(DELIVERY_AREA)} value={area} onChange={setArea} />
+          <Field label={t("Where do you deliver?")}>
+            <ChipRow options={chips(DELIVERY_AREA, t)} value={area} onChange={setArea} />
           </Field>
         </>
       ) : null}
@@ -368,17 +364,17 @@ export default function RequirementScreen() {
       {/* ================= Form 4 · I offer a service ================= */}
       {offering && kind === "service" ? (
         <>
-          <Field label="ఏం సేవ ఇస్తారు?" hint="What service do you provide?">
+          <Field label={t("What service do you provide?")}>
             <TextField
               value={title}
               onChangeText={setTitle}
-              placeholder={PLACEHOLDERS.offerService.te}
+              placeholder={t(PLACEHOLDERS.offerService)}
             />
           </Field>
-          <Field label="ధర ఎలా తీసుకుంటారు?" hint={`How do you charge? · ${bothOf(PRICING_MODEL, pricing)}`}>
-            <ChipRow options={chips(PRICING_MODEL)} value={pricing} onChange={setPricing} />
+          <Field label={t("How do you charge?")}>
+            <ChipRow options={chips(PRICING_MODEL, t)} value={pricing} onChange={setPricing} />
           </Field>
-          <Field label="ధర" hint="Price">
+          <Field label={t("Price")}>
             <TextField
               value={price}
               onChangeText={setPrice}
@@ -386,9 +382,9 @@ export default function RequirementScreen() {
               keyboardType="numeric"
             />
           </Field>
-          <Field label="ఎక్కడ చేస్తారు?" hint={`Where do you work? · ${bothOf(DELIVERY_MODE_OFFER, whereOffer)}`}>
+          <Field label={t("Where do you work?")}>
             <ChipRow
-              options={chips(DELIVERY_MODE_OFFER)}
+              options={chips(DELIVERY_MODE_OFFER, t)}
               value={whereOffer}
               onChange={setWhereOffer}
             />
@@ -398,7 +394,7 @@ export default function RequirementScreen() {
             opening hours are a conversation the chat already handles. Multi-select,
             so this is a row of toggles rather than a ChipRow.
           */}
-          <Field label="ఏ రోజులు?" hint="Which days do you work?">
+          <Field label={t("Which days do you work?")}>
             <DayToggles value={days} onChange={setDays} />
           </Field>
         </>
@@ -406,18 +402,18 @@ export default function RequirementScreen() {
 
       {/* Category follows the Product/Service answer: a service requirement filed
           under "Textiles" helps nobody find it. */}
-      <Field label="కేటగిరీ" hint="Category">
-        <ChipRow options={chips(cats)} value={category} onChange={setCategory} />
+      <Field label={t("Category")}>
+        <ChipRow options={chips(cats, t)} value={category} onChange={setCategory} />
       </Field>
 
-      <Field label="ఊరు" hint="City">
-        <TextField value={city} onChangeText={setCity} placeholder="హైదరాబాద్" />
+      <Field label={t("City")}>
+        <TextField value={city} onChangeText={setCity} placeholder={t("Hyderabad")} />
       </Field>
 
       {/* The photo is the pitch on a listing, and required for one. A requirement
           does not need one — suppliers respond with quotes. */}
       {offering ? (
-        <PhotoRow photos={photos} setPhotos={setPhotos} max={4} label="ఫోటో · Photo (required)" />
+        <PhotoRow photos={photos} setPhotos={setPhotos} max={4} label={t("Photo (required)")} />
       ) : null}
     </CreateSheetScreen>
   );
@@ -443,6 +439,7 @@ function DayToggles({
   onChange: (next: number[]) => void;
 }) {
   const { colors } = useTheme();
+  const t = useT();
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
       {WORK_DAYS.map((d) => {
@@ -461,7 +458,7 @@ function DayToggles({
             scaleTo={0.94}
             accessibilityRole="checkbox"
             selected={on}
-            accessibilityLabel={d.en}
+            accessibilityLabel={t(d.label)}
             style={{
               minWidth: 46,
               paddingHorizontal: 10,
@@ -481,7 +478,7 @@ function DayToggles({
                 color: on ? "#fff" : colors.text,
               }}
             >
-              {d.en}
+              {t(d.label)}
             </Text>
           </Touchable>
         );

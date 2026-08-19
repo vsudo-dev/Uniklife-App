@@ -51,6 +51,7 @@ import { closeCreateSheet, submitCreate, toast, useStore } from "@/lib/store";
 import { uploadPostMediaDrafts, type LocalMediaDraft } from "@/lib/media-upload";
 import { cn } from "@/lib/utils";
 
+import { useT } from "@/components/i18n/use-t";
 import {
   categoriesFor,
   DELIVERY_MODE_NEED,
@@ -290,6 +291,7 @@ function ImageRow({
 /* ------------------------------------------------------------------ */
 
 function RequirementSheet() {
+  const tr = useT();
   const authUserId = useStore((st) => st.authUser?.id ?? null);
   const { items, loading } = useMyBusinesses();
   const [businessId, setBusinessId] = useState("");
@@ -452,7 +454,7 @@ function RequirementSheet() {
           question mobile asks, with the same two values, so a requirement
           raised on either client means the same thing in the database. */}
       <div>
-        <span className="mb-1.5 block text-xs font-semibold text-ink-2">What do you need?</span>
+        <span className="mb-1.5 block text-xs font-semibold text-ink-2">{tr("What do you need?")}</span>
         <div className="flex gap-2">
           {TRADE_KINDS.map((k) => (
             <button
@@ -466,8 +468,7 @@ function RequirementSheet() {
                   : "border-line bg-card-2/40 font-medium text-ink-2 hover:bg-card-2"
               }`}
             >
-              {k.en}
-              <span className="ml-1.5 text-xs font-normal text-ink-3">{k.te}</span>
+              {tr(k.label)}
             </button>
           ))}
         </div>
@@ -475,7 +476,7 @@ function RequirementSheet() {
 
       <label className="block">
         <span className="mb-1.5 block text-xs font-semibold text-ink-2">
-          {rfqKind === "service" ? "What service do you need?" : "What product do you need?"}
+          {rfqKind === "service" ? tr("What service do you need?") : tr("What product do you need?")}
         </span>
         <input
           className="input"
@@ -483,8 +484,8 @@ function RequirementSheet() {
           onChange={(e) => setTitle(e.target.value)}
           placeholder={
             rfqKind === "service"
-              ? PLACEHOLDERS.needService.en
-              : PLACEHOLDERS.needProduct.en
+              ? tr(PLACEHOLDERS.needService)
+              : tr(PLACEHOLDERS.needProduct)
           }
           autoFocus
         />
@@ -497,21 +498,21 @@ function RequirementSheet() {
       <div className="grid gap-3 sm:grid-cols-2">
         {rfqKind === "product" ? (
           <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold text-ink-2">How many?</span>
+            <span className="mb-1.5 block text-xs font-semibold text-ink-2">{tr("How many?")}</span>
             <input
               className="input"
               value={qty}
               onChange={(e) => setQty(e.target.value)}
-              placeholder={PLACEHOLDERS.needProductQty.en}
+              placeholder={tr(PLACEHOLDERS.needProductQty)}
             />
           </label>
         ) : (
           <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold text-ink-2">How often?</span>
+            <span className="mb-1.5 block text-xs font-semibold text-ink-2">{tr("How often?")}</span>
             <select className="input" value={frequency} onChange={(e) => setFrequency(e.target.value)}>
               {FREQUENCY.map((f) => (
                 <option key={f.value} value={f.value}>
-                  {f.en}
+                  {tr(f.label)}
                 </option>
               ))}
             </select>
@@ -520,7 +521,7 @@ function RequirementSheet() {
 
         {rfqKind === "product" ? (
           <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold text-ink-2">Deliver to</span>
+            <span className="mb-1.5 block text-xs font-semibold text-ink-2">{tr("Deliver to")}</span>
             <input
               className="input"
               value={city}
@@ -530,11 +531,11 @@ function RequirementSheet() {
           </label>
         ) : (
           <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold text-ink-2">Where?</span>
+            <span className="mb-1.5 block text-xs font-semibold text-ink-2">{tr("Where?")}</span>
             <select className="input" value={whereNeed} onChange={(e) => setWhereNeed(e.target.value)}>
               {DELIVERY_MODE_NEED.map((d) => (
                 <option key={d.value} value={d.value}>
-                  {d.en}
+                  {tr(d.label)}
                 </option>
               ))}
             </select>
@@ -544,11 +545,11 @@ function RequirementSheet() {
 
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
-          <span className="mb-1.5 block text-xs font-semibold text-ink-2">When do you need it?</span>
+          <span className="mb-1.5 block text-xs font-semibold text-ink-2">{tr("When do you need it?")}</span>
           <select className="input" value={neededWhen} onChange={(e) => setNeededWhen(e.target.value)}>
             {NEEDED_WHEN.map((w) => (
               <option key={w.value} value={w.value}>
-                {w.en}
+                {tr(w.label)}
               </option>
             ))}
           </select>
@@ -582,7 +583,7 @@ function RequirementSheet() {
               <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
                 {categoriesFor(rfqKind).map((c) => (
                   <option key={c.value} value={c.value}>
-                    {c.en}
+                    {tr(c.label)}
                   </option>
                 ))}
               </select>

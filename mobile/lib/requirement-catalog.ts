@@ -14,11 +14,12 @@
  * database checks (migration 0146 for requirements, 0055 for listings) — this
  * file is the label layer over that vocabulary, never a second source of truth.
  *
- * Telugu leads and English sits underneath, because Telugu is the default
- * language for these members and a form that makes them read English first is
- * the form they abandon. Both are always present: the English line is what makes
- * the screen usable by a member whose Telugu reading is weaker than their
- * speaking, which is common among younger owners.
+ * Labels are English here and translated at the point of use. An earlier cut
+ * carried a Telugu string beside every English one and rendered both, which
+ * forced Telugu onto members who had picked English or Hindi in Settings — the
+ * one place in the app that ignored the language they chose. The Telugu now
+ * lives in `UI.te` alongside every other translated string, so these forms
+ * follow the language setting like the rest of the app.
  *
  * This file is duplicated in `src/lib/` and `mobile/lib/` — the same arrangement
  * `legal-content.ts` already uses. The two are meant to be edited together.
@@ -29,22 +30,27 @@ export type PostMode = "need" | "offer";
 
 export type Choice<T extends string = string> = {
   value: T;
-  /** Telugu — the primary label. */
-  te: string;
-  /** English — set underneath in small grey. */
-  en: string;
+  /**
+   * The label, in English.
+   *
+   * This doubles as the i18n key: `UI.te` in `i18n.ts` maps it to Telugu, the
+   * same way every other string in the app is translated. Nothing here is
+   * rendered directly — screens pass it through `t()` — so these labels follow
+   * whichever language the member has chosen rather than overriding it.
+   */
+  label: string;
 };
 
 /* ---- The two routing questions ------------------------------------------ */
 
 export const POST_MODES: Choice<PostMode>[] = [
-  { value: "need", te: "నాకు కావాలి", en: "I need" },
-  { value: "offer", te: "నేను ఇస్తాను", en: "I offer" },
+  { value: "need", label: "I need" },
+  { value: "offer", label: "I offer" },
 ];
 
 export const TRADE_KINDS: Choice<TradeKind>[] = [
-  { value: "product", te: "వస్తువు", en: "Product" },
-  { value: "service", te: "సేవ", en: "Service" },
+  { value: "product", label: "Product" },
+  { value: "service", label: "Service" },
 ];
 
 /* ---- Form 1: I need a product ------------------------------------------- */
@@ -58,20 +64,20 @@ export const TRADE_KINDS: Choice<TradeKind>[] = [
  * by it.
  */
 export const NEEDED_WHEN: Choice[] = [
-  { value: "now", te: "ఇప్పుడే", en: "Right now" },
-  { value: "this_week", te: "ఈ వారం", en: "This week" },
-  { value: "this_month", te: "ఈ నెల", en: "This month" },
-  { value: "flexible", te: "అర్జెంట్ కాదు", en: "Not urgent" },
+  { value: "now", label: "Right now" },
+  { value: "this_week", label: "This week" },
+  { value: "this_month", label: "This month" },
+  { value: "flexible", label: "Not urgent" },
 ];
 
 /* ---- Form 2: I need a service ------------------------------------------- */
 
 /** "How often?" — the question quantity cannot ask. */
 export const FREQUENCY: Choice[] = [
-  { value: "once", te: "ఒక్కసారి", en: "One time" },
-  { value: "weekly", te: "వారానికి", en: "Weekly" },
-  { value: "monthly", te: "నెలవారీ", en: "Monthly" },
-  { value: "yearly", te: "సంవత్సరానికి", en: "Yearly" },
+  { value: "once", label: "One time" },
+  { value: "weekly", label: "Weekly" },
+  { value: "monthly", label: "Monthly" },
+  { value: "yearly", label: "Yearly" },
 ];
 
 /**
@@ -82,33 +88,33 @@ export const FREQUENCY: Choice[] = [
  * matched on one vocabulary instead of two that nearly agree.
  */
 export const DELIVERY_MODE_NEED: Choice[] = [
-  { value: "onsite", te: "నా షాప్‌లో", en: "At my shop" },
-  { value: "hybrid", te: "నేను వస్తాను", en: "I will come" },
-  { value: "remote", te: "ఆన్‌లైన్", en: "Online" },
+  { value: "onsite", label: "At my shop" },
+  { value: "hybrid", label: "I will come" },
+  { value: "remote", label: "Online" },
 ];
 
 /** The same three, worded from the provider's side for Form 4. */
 export const DELIVERY_MODE_OFFER: Choice[] = [
-  { value: "onsite", te: "నా స్టూడియో", en: "At my place" },
-  { value: "hybrid", te: "నేను వస్తాను", en: "I travel to you" },
-  { value: "remote", te: "ఆన్‌లైన్", en: "Online" },
+  { value: "onsite", label: "At my place" },
+  { value: "hybrid", label: "I travel to you" },
+  { value: "remote", label: "Online" },
 ];
 
 /* ---- Form 3: I offer a product ------------------------------------------ */
 
 export const DELIVERY_AREA: Choice[] = [
-  { value: "local", te: "లోకల్ మాత్రమే", en: "Local only" },
-  { value: "state", te: "తెలుగు స్టేట్స్", en: "Telugu states" },
-  { value: "national", te: "అఖిల భారతం", en: "All India" },
+  { value: "local", label: "Local only" },
+  { value: "state", label: "Telugu states" },
+  { value: "national", label: "All India" },
 ];
 
 /* ---- Form 4: I offer a service ------------------------------------------ */
 
 /** How a provider charges. Values match `products.pricing_model` from 0055. */
 export const PRICING_MODEL: Choice[] = [
-  { value: "fixed", te: "పర్ జాబ్", en: "Per job" },
-  { value: "hourly", te: "పర్ అవర్", en: "Per hour" },
-  { value: "monthly", te: "నెలకి", en: "Per month" },
+  { value: "fixed", label: "Per job" },
+  { value: "hourly", label: "Per hour" },
+  { value: "monthly", label: "Per month" },
 ];
 
 /**
@@ -119,14 +125,14 @@ export const PRICING_MODEL: Choice[] = [
  * who only works weekends is answering a real filter; one who opens at 9:30 is
  * not.
  */
-export const WORK_DAYS: { value: number; te: string; en: string }[] = [
-  { value: 1, te: "సోమ", en: "Mon" },
-  { value: 2, te: "మంగళ", en: "Tue" },
-  { value: 3, te: "బుధ", en: "Wed" },
-  { value: 4, te: "గురు", en: "Thu" },
-  { value: 5, te: "శుక్ర", en: "Fri" },
-  { value: 6, te: "శని", en: "Sat" },
-  { value: 7, te: "ఆది", en: "Sun" },
+export const WORK_DAYS: { value: number; label: string }[] = [
+  { value: 1, label: "Mon" },
+  { value: 2, label: "Tue" },
+  { value: 3, label: "Wed" },
+  { value: 4, label: "Thu" },
+  { value: 5, label: "Fri" },
+  { value: 6, label: "Sat" },
+  { value: 7, label: "Sun" },
 ];
 
 /* ---- Categories --------------------------------------------------------- */
@@ -140,18 +146,18 @@ export const WORK_DAYS: { value: number; te: string; en: string }[] = [
  * service businesses, and none of them could find themselves here.
  */
 export const SERVICE_CATEGORIES: Choice[] = [
-  { value: "salon_beauty", te: "సెలూన్ & బ్యూటీ", en: "Salon & beauty" },
-  { value: "catering", te: "క్యాటరింగ్", en: "Catering" },
-  { value: "photography", te: "ఫోటోగ్రఫీ", en: "Photography" },
-  { value: "events", te: "ఈవెంట్స్", en: "Events" },
-  { value: "construction", te: "కన్‌స్ట్రక్షన్", en: "Construction" },
-  { value: "ca_legal", te: "CA & లీగల్", en: "CA & legal" },
-  { value: "education", te: "ఎడ్యుకేషన్", en: "Education" },
-  { value: "health", te: "హెల్త్", en: "Health" },
-  { value: "transport", te: "ట్రాన్స్‌పోర్ట్", en: "Transport" },
-  { value: "retail", te: "రిటైల్", en: "Retail" },
-  { value: "printing", te: "ప్రింటింగ్", en: "Printing" },
-  { value: "it_marketing", te: "IT & మార్కెటింగ్", en: "IT & marketing" },
+  { value: "salon_beauty", label: "Salon & beauty" },
+  { value: "catering", label: "Catering" },
+  { value: "photography", label: "Photography" },
+  { value: "events", label: "Events" },
+  { value: "construction", label: "Construction" },
+  { value: "ca_legal", label: "CA & legal" },
+  { value: "education", label: "Education" },
+  { value: "health", label: "Health" },
+  { value: "transport", label: "Transport" },
+  { value: "retail", label: "Retail" },
+  { value: "printing", label: "Printing" },
+  { value: "it_marketing", label: "IT & marketing" },
 ];
 
 /**
@@ -166,13 +172,13 @@ export const SERVICE_CATEGORIES: Choice[] = [
  * rule the rest of the form obeys.
  */
 export const PRODUCT_CATEGORIES: Choice[] = [
-  { value: "general", te: "జనరల్", en: "General" },
-  { value: "textiles", te: "టెక్స్‌టైల్స్", en: "Textiles" },
-  { value: "engineering", te: "ఇంజనీరింగ్", en: "Engineering" },
-  { value: "packaging", te: "ప్యాకేజింగ్", en: "Packaging" },
-  { value: "logistics", te: "లాజిస్టిక్స్", en: "Logistics" },
-  { value: "food", te: "ఫుడ్", en: "Food" },
-  { value: "electronics", te: "ఎలక్ట్రానిక్స్", en: "Electronics" },
+  { value: "general", label: "General" },
+  { value: "textiles", label: "Textiles" },
+  { value: "engineering", label: "Engineering" },
+  { value: "packaging", label: "Packaging" },
+  { value: "logistics", label: "Logistics" },
+  { value: "food", label: "Food" },
+  { value: "electronics", label: "Electronics" },
 ];
 
 export function categoriesFor(kind: TradeKind): Choice[] {
@@ -186,11 +192,11 @@ export function categoriesFor(kind: TradeKind): Choice[] {
  * MOQ. A caterer has never seen "GSM" or "MOQ"; a placeholder written in words
  * its reader does not know teaches them the form is not for them.
  */
-export const PLACEHOLDERS: Record<string, { te: string; en: string }> = {
-  needProduct: { te: "500 మీటర్ల కాటన్ ట్విల్", en: "500 metres cotton twill" },
-  needProductQty: { te: "500 మీటర్లు", en: "500 metres" },
-  needService: { te: "నెలవారీ అకౌంటింగ్", en: "Monthly accounting" },
-  offerProduct: { te: "ట్యూబులర్ బ్యాటరీలు 250Ah", en: "Tubular batteries 250Ah" },
-  offerService: { te: "బ్రైడల్ మేకప్", en: "Bridal makeup" },
-  deliverTo: { te: "ప్లాట్ 42, కూకట్‌పల్లి, హైదరాబాద్", en: "Plot 42, Kukatpally, Hyderabad" },
+export const PLACEHOLDERS: Record<string, string> = {
+  needProduct: "500 metres cotton twill",
+  needProductQty: "500 metres",
+  needService: "Monthly accounting",
+  offerProduct: "Tubular batteries 250Ah",
+  offerService: "Bridal makeup",
+  deliverTo: "Plot 42, Kukatpally, Hyderabad",
 };
