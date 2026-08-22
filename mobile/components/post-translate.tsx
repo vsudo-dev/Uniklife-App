@@ -18,7 +18,7 @@ import {
 import { sheet } from "@/lib/sheet";
 import { Touchable } from "@/components/ui/press";
 import { LinkifiedText } from "@/components/linkified-text";
-import { Ionicons } from "@expo/vector-icons";
+import { Sparkles, Globe } from "@/components/ui/app-icon";
 import {
   detectLang,
   needsTranslation,
@@ -158,7 +158,7 @@ export function PostTranslate({
 
       {showTranslated && translated ? (
         <View style={styles.byRow}>
-          <Ionicons name="sparkles" size={11} color={colors.ai} />
+          <Sparkles size={11} color={colors.ai} strokeWidth={2.4} />
           <Text style={[styles.byText, { color: colors.ai }]}>
             {t("Translated by Unik AI")}
           </Text>
@@ -197,14 +197,14 @@ export function PostTranslate({
             </>
           ) : showTranslated ? (
             <>
-              <Ionicons name="globe-outline" size={14} color={colors.blue} />
+              <Globe size={14} color={colors.blue} strokeWidth={2} />
               <Text style={[styles.btnText, { color: colors.blue }]}>
                 {t("See original")}
               </Text>
             </>
           ) : (
             <>
-              <Ionicons name="globe-outline" size={14} color={colors.blue} />
+              <Globe size={14} color={colors.blue} strokeWidth={2} />
               <Text style={[styles.btnText, { color: colors.blue }]}>
                 {t("See translation")}
               </Text>

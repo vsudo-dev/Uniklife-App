@@ -22,7 +22,21 @@ import { router, useFocusEffect } from "expo-router";
 import { key, put, update } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { getActiveBusinessId } from "@/lib/business-profiles";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  Camera,
+  Building2,
+  Edit3,
+  CheckCircle2,
+  ShieldCheck,
+  Trophy,
+  Gift,
+  LogOut,
+  ChevronRight,
+  LayoutGrid,
+  ArrowLeftRight,
+  Package,
+} from "@/components/ui/app-icon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import { ShareIcon } from "@/components/ui/share-icon";
@@ -319,7 +333,7 @@ export default function Profile() {
                   >
                     <Avatar name={name} uri={profile?.avatarUrl} size={88} />
                     <View style={s.dpBadge}>
-                      <Ionicons name="camera" size={14} color={onColor(colors.blue)} />
+                      <Camera size={14} color={onColor(colors.blue)} strokeWidth={2} />
                     </View>
                   </Touchable>
                   <View style={s.heroActions}>
@@ -338,7 +352,7 @@ export default function Profile() {
                       scaleTo={0.95}
                       accessibilityLabel="Your businesses"
                     >
-                      <Ionicons name="business-outline" size={16} color={colors.text} />
+                      <Building2 size={16} color={colors.text} strokeWidth={2} />
                       <Text style={s.softBtnText}>Businesses</Text>
                     </Touchable>
                     <Touchable
@@ -348,7 +362,7 @@ export default function Profile() {
                       haptics="medium"
                       accessibilityLabel="Edit profile"
                     >
-                      <Ionicons name="create-outline" size={16} color={onColor(colors.blue)} />
+                      <Edit3 size={16} color={onColor(colors.blue)} strokeWidth={2.2} />
                       <Text style={s.primaryBtnText}>Edit</Text>
                     </Touchable>
                   </View>
@@ -387,7 +401,7 @@ export default function Profile() {
                   ) : null}
                   {profile?.availableForWork ? (
                     <View style={s.availPill}>
-                      <Ionicons name="checkmark-circle" size={12} color={colors.green} />
+                      <CheckCircle2 size={12} color={colors.green} strokeWidth={2.2} />
                       <Text style={s.availText}>Available</Text>
                     </View>
                   ) : null}
@@ -416,7 +430,7 @@ export default function Profile() {
                       <Text style={s.primaryTagText}>Primary</Text>
                     </View>
                     {primary.gst ? (
-                      <Ionicons name="shield-checkmark" size={12} color={colors.blue} />
+                      <ShieldCheck size={12} color={colors.blue} strokeWidth={2.2} />
                     ) : null}
                   </Touchable>
                 ) : null}
@@ -529,7 +543,7 @@ export default function Profile() {
                 accessibilityLabel="Leaderboard — reputation rankings"
               >
                 <View style={[s.growthIcon, { backgroundColor: colors.softGold }]}>
-                  <Ionicons name="trophy" size={18} color={colors.gold} />
+                  <Trophy size={18} color={colors.gold} strokeWidth={2} />
                 </View>
                 <Text style={s.growthTitle}>Leaderboard</Text>
                 <Text style={s.growthSub}>Reputation rankings</Text>
@@ -541,7 +555,7 @@ export default function Profile() {
                 accessibilityLabel="Invite members — share link and earn"
               >
                 <View style={[s.growthIcon, { backgroundColor: colors.softMint }]}>
-                  <Ionicons name="gift" size={18} color={colors.events} />
+                  <Gift size={18} color={colors.events} strokeWidth={2} />
                 </View>
                 <Text style={s.growthTitle}>Invite members</Text>
                 <Text style={s.growthSub}>Share link & earn</Text>
@@ -657,7 +671,7 @@ export default function Profile() {
               haptics="warning"
               accessibilityLabel="Sign out"
             >
-              <Ionicons name="log-out-outline" color={colors.danger} size={20} />
+              <LogOut color={colors.danger} size={20} strokeWidth={2} />
               <Text style={s.logoutText}>Sign out</Text>
             </Touchable>
           </>
@@ -712,7 +726,7 @@ function Chip({
   brand,
   onPress,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   label: string;
   brand?: boolean;
   onPress?: () => void;
@@ -732,7 +746,7 @@ function Chip({
       accessibilityLabel={label}
       style={[s.chip, brand && s.chipBrand]}
     >
-      <Ionicons name={icon} size={12} color={brand ? colors.blue : colors.muted} />
+      <AppIcon name={icon} size={12} color={brand ? colors.blue : colors.muted} strokeWidth={2} />
       <Text style={[s.chipText, brand && { color: colors.blue }]} numberOfLines={1}>
         {label}
       </Text>
@@ -933,7 +947,7 @@ function OverviewPanel({
                   {[b.category, b.city].filter(Boolean).join(" · ")}
                 </Text>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+              <ChevronRight size={18} color={colors.muted} strokeWidth={2.2} />
             </Touchable>
           ))}
         </Section>
@@ -1059,7 +1073,7 @@ function BusinessPanel({
             haptics="medium"
             accessibilityLabel="Open workspace"
           >
-            <Ionicons name="grid" size={16} color={onColor(colors.blue)} />
+            <LayoutGrid size={16} color={onColor(colors.blue)} strokeWidth={2} />
             <Text style={s.manageBizText}>Open workspace</Text>
           </Touchable>
           <Touchable
@@ -1068,7 +1082,7 @@ function BusinessPanel({
             scaleTo={0.98}
             accessibilityLabel="Switch business"
           >
-            <Ionicons name="swap-horizontal" size={16} color={colors.blue} />
+            <ArrowLeftRight size={16} color={colors.blue} strokeWidth={2} />
             <Text style={[s.manageBizText, { color: colors.blue }]}>Switch business</Text>
           </Touchable>
         </View>
@@ -1165,7 +1179,7 @@ function ProductsPanel({
               <Image source={{ uri: p.imageUrl }} style={s.productImg} contentFit="cover" />
             ) : (
               <View style={[s.productImg, s.productImgFallback]}>
-                <Ionicons name="cube-outline" size={22} color={colors.muted} />
+                <Package size={22} color={colors.muted} strokeWidth={1.8} />
               </View>
             )}
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -1194,7 +1208,7 @@ function EmptyPanel({
   cta,
   onCta,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   title: string;
   sub: string;
   cta?: string;
@@ -1205,7 +1219,7 @@ function EmptyPanel({
 
   return (
     <View style={s.emptyPanel}>
-      <Ionicons name={icon} size={32} color={colors.muted} />
+      <AppIcon name={icon} size={32} color={colors.muted} strokeWidth={1.8} />
       <Text style={s.emptyBizTitle}>{title}</Text>
       <Text style={s.emptyBizSub}>{sub}</Text>
       {cta && onCta ? (
@@ -1229,7 +1243,7 @@ function ContactRow({
   empty,
   onPress,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   label: string;
   empty?: boolean;
   onPress?: () => void;
@@ -1246,7 +1260,7 @@ function ContactRow({
       accessibilityLabel={label}
     >
       <View style={[s.contactIcon, empty && { backgroundColor: colors.bg }]}>
-        <Ionicons name={icon} size={16} color={empty ? colors.muted : colors.blue} />
+        <AppIcon name={icon} size={16} color={empty ? colors.muted : colors.blue} strokeWidth={2} />
       </View>
       <Text style={[s.contactText, empty && { color: colors.muted }]} numberOfLines={1}>
         {label}

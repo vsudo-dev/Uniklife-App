@@ -1,9 +1,14 @@
 /**
  * Add a product or service — its own screen, matching the web sheet.
  *
- * Goes into a business catalogue, so the business is resolved first. The chosen one is
- * passed explicitly: the catalogue writer used to take whichever business the user owned
- * first, which quietly filed products under the wrong one for anyone running two.
+ * Goes into a business catalogue, so the business is resolved first. The chosen
+ * one is passed explicitly: the catalogue writer used to take whichever business
+ * the user owned first, which quietly filed products under the wrong one for
+ * anyone running two.
+ *
+ * The form used to be seven labelled boxes stacked the same way. Listings sell
+ * on the picture, then the name, then the price — so that is the order now,
+ * grouped into white cards. The write path is unchanged.
  */
 import { useEffect, useMemo, useState } from "react";
 import { router } from "expo-router";
@@ -11,7 +16,9 @@ import {
   BusinessPicker,
   CreateSheetScreen,
   Field,
+  FieldRow,
   PhotoRow,
+  SectionCard,
   TextField,
   uploadPhotos,
   type LocalPhoto,
@@ -113,6 +120,9 @@ export default function ProductScreen() {
         .insert({
           author_id: userId,
           business_id: businessId,
+          // Same reason as events: the catalogue row is the record, and this link
+          // is what lets the feed render it as a product (0147).
+          product_id: cat.productId,
           // post_kind has no 'product' label; the catalogue row is the record and this
           // is the announcement.
           kind: "update",
@@ -137,9 +147,9 @@ export default function ProductScreen() {
 
   return (
     <CreateSheetScreen
-      title="Add a product"
+      title="Add a listing"
       subtitle="Goes into your catalogue and the marketplace"
-      actionLabel="Add product"
+      actionLabel="Add listing"
       actionIcon="cube-outline"
       canSubmit={canSubmit}
       submitting={saving}
@@ -154,41 +164,54 @@ export default function ProductScreen() {
 
       {businesses.length > 0 ? (
         <>
-          <Field label="Product or service">
+          <PhotoRow
+            photos={photos}
+            setPhotos={setPhotos}
+            max={4}
+            label="Photos"
+            featured
+          />
+
+          <SectionCard title="What are you listing?" hint="Name it the way a buyer would search.">
             <TextField
               value={title}
               onChangeText={setTitle}
               placeholder="Cotton twill fabric — 240 GSM"
               autoFocus
             />
-          </Field>
+            <Field label="Description">
+              <TextField
+                value={description}
+                onChangeText={setDescription}
+                placeholder="What it is, what it is used for."
+                multiline
+              />
+            </Field>
+          </SectionCard>
 
-          <Field label="Description">
-            <TextField
-              value={description}
-              onChangeText={setDescription}
-              placeholder="What it is, what it is used for."
-              multiline
-            />
-          </Field>
+          <SectionCard title="Price">
+            <FieldRow>
+              <Field label="Amount" style={{ flex: 1.2 }}>
+                <TextField
+                  value={price}
+                  onChangeText={setPrice}
+                  placeholder="180"
+                  keyboardType="numeric"
+                  prefix="₹"
+                />
+              </Field>
+              <Field label="Per" style={{ flex: 1 }}>
+                <TextField value={unit} onChangeText={setUnit} placeholder="metre" />
+              </Field>
+            </FieldRow>
+            <Field label="Minimum order">
+              <TextField value={moq} onChangeText={setMoq} placeholder="100 m" />
+            </Field>
+          </SectionCard>
 
-          <Field label="Price">
-            <TextField value={price} onChangeText={setPrice} placeholder="180" keyboardType="numeric" />
-          </Field>
-
-          <Field label="Per unit">
-            <TextField value={unit} onChangeText={setUnit} placeholder="metre" />
-          </Field>
-
-          <Field label="Minimum order">
-            <TextField value={moq} onChangeText={setMoq} placeholder="100 m" />
-          </Field>
-
-          <Field label="City">
+          <SectionCard title="Where from?">
             <TextField value={city} onChangeText={setCity} placeholder="Kochi" />
-          </Field>
-
-          <PhotoRow photos={photos} setPhotos={setPhotos} />
+          </SectionCard>
         </>
       ) : null}
     </CreateSheetScreen>

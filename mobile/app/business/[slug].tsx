@@ -14,7 +14,21 @@ import { shareIconFor } from "@/components/ui/share-icon";
 import { Touchable } from "@/components/ui/press";
 import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
 import { Image } from "expo-image";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  Edit3,
+  Phone,
+  MessageSquare,
+  UserPlus,
+  Award,
+  Sparkles,
+  Package,
+  ChevronRight,
+  ArrowRight,
+  CheckCircle2,
+  Image as ImageIcon,
+  Navigation,
+} from "@/components/ui/app-icon";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Buildings from "reicon-react-native/icons/Buildings";
@@ -318,27 +332,28 @@ export default function BusinessProfileScreen() {
          * background behind the translucent header and a visible band above the
          * photo. Content passing under the header is the point of a glass header.
          */
-        contentContainerStyle={{ paddingBottom: 32 + insets.bottom }}
+        contentContainerStyle={{
+          paddingBottom: 48 + insets.bottom,
+        }}
       >
-        {/* Hero */}
         <View style={s.hero}>
-          {/* Both branches grow by the header height — the fallback has to fill the
-              same box or a business with no cover shows the gap instead. */}
-          {business.coverUrl ? (
-            <Image
-              source={{ uri: business.coverUrl }}
-              style={[s.cover, { height: 110 + H }]}
-              contentFit="cover"
-            />
-          ) : (
-            <View style={[s.cover, s.coverFallback, { height: 110 + H }]} />
-          )}
-          <View style={s.heroBody}>
+          <View style={s.coverWrap}>
+            {business.coverUrl ? (
+              <Image
+                source={{ uri: business.coverUrl }}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
+              />
+            ) : (
+              <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.softBlue }]} />
+            )}
+            <View style={s.coverDim} />
+          </View>
+
+          <View style={s.heroCard}>
             <View style={s.avatarRow}>
-              <View style={s.avatarRing}>
-                <Avatar name={business.name} uri={business.logoUrl} size={72} />
-              </View>
-              <View style={s.actions}>
+              <Avatar name={business.name} uri={business.logoUrl} size={64} />
+              <View style={s.heroCtas}>
                 {isOwn ? (
                   <Touchable
                     onPress={() =>
@@ -348,6 +363,7 @@ export default function BusinessProfileScreen() {
                     }
                     style={[s.btn, s.btnPrimary]}
                   >
+                    <Edit3 size={14} color={onColor(colors.blue)} strokeWidth={2} />
                     <Text style={s.btnPrimaryText}>Workspace</Text>
                   </Touchable>
                 ) : (
@@ -357,7 +373,7 @@ export default function BusinessProfileScreen() {
                         onPress={() => void openUrl(`tel:${business.phone!.replace(/\s/g, "")}`)}
                         style={[s.btn, s.btnPrimary]}
                       >
-                        <Ionicons name="call" size={14} color={onColor(colors.blue)} />
+                        <Phone size={14} color={onColor(colors.blue)} strokeWidth={2} />
                         <Text style={s.btnPrimaryText}>Call</Text>
                       </Touchable>
                     ) : null}
@@ -372,7 +388,7 @@ export default function BusinessProfileScreen() {
                       haptics="medium"
                       accessibilityLabel={`Message ${business.name}`}
                     >
-                      <Ionicons name="chatbubble-outline" size={14} color={colors.text} />
+                      <MessageSquare size={14} color={colors.text} strokeWidth={2} />
                       <Text style={s.btnSoftText}>Chat</Text>
                     </Touchable>
                     <Touchable
@@ -396,9 +412,9 @@ export default function BusinessProfileScreen() {
                           : `Follow ${business.name}`
                       }
                     >
-                      <Text style={s.btnSoftText}>
+                      <UserPlus size={14} color={following ? colors.blue : colors.text} strokeWidth={2} />
+                      <Text style={[s.btnSoftText, following && { color: colors.blue }]}>
                         {following ? "Following" : "Follow"}
-                        {followerCount > 0 ? ` · ${followerCount}` : ""}
                       </Text>
                     </Touchable>
                   </>
@@ -411,34 +427,15 @@ export default function BusinessProfileScreen() {
               {(business.gst || business.verified) && (
                 <VerifiedBadge size={19} />
               )}
-              {isOwn ? (
-                <View style={s.ownChip}>
-                  <Text style={s.ownChipText}>Your business</Text>
-                </View>
-              ) : null}
             </View>
             <Text style={s.subline}>
               {business.category || business.industry || "Business"} · {business.city || "—"}
-              {business.businessType ? ` · ${business.businessType}` : ""}
             </Text>
-            {business.updatedAt ? (
-              <Text style={s.updatedLine}>{relativeUpdated(business.updatedAt)}</Text>
-            ) : null}
-            <View style={s.metaRow}>
-              <Meta icon="location-outline" text={business.address || business.city || "Location not set"} />
-              {business.rating > 0 ? (
-                <Meta icon="star" text={`${business.rating.toFixed(1)} (${business.reviews})`} gold />
-              ) : null}
-              {business.response && business.response !== "—" ? (
-                <Meta icon="time-outline" text={`${business.response} response`} />
-              ) : null}
-              <Meta icon="shield-checkmark-outline" text={`Trust ${trust}`} />
-            </View>
-
+            
             <View style={s.badgeRow}>
               {badges.map((b) => (
                 <View key={b} style={s.badge}>
-                  <Ionicons name="ribbon-outline" size={12} color={colors.green} />
+                  <Award size={12} color={colors.green} strokeWidth={2} />
                   <Text style={s.badgeText}>{b}</Text>
                 </View>
               ))}
@@ -605,7 +602,7 @@ function Meta({
   text,
   gold,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   text: string;
   gold?: boolean;
 }) {
@@ -614,7 +611,7 @@ function Meta({
 
   return (
     <View style={s.metaItem}>
-      <Ionicons name={icon} size={13} color={gold ? colors.gold : colors.muted} />
+      <AppIcon name={icon} size={13} color={gold ? colors.gold : colors.muted} strokeWidth={2} />
       <Text style={[s.metaText, gold && { color: colors.gold, fontWeight: "800" }]}>{text}</Text>
     </View>
   );
@@ -625,7 +622,7 @@ function Quick({
   label,
   onPress,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   label: string;
   onPress: () => void;
 }) {
@@ -634,7 +631,7 @@ function Quick({
 
   return (
     <Touchable onPress={onPress} style={s.quick}>
-      <Ionicons name={icon} size={16} color={colors.blue} />
+      <AppIcon name={icon} size={16} color={colors.blue} strokeWidth={2} />
       <Text style={s.quickText}>{label}</Text>
     </Touchable>
   );
@@ -678,7 +675,7 @@ function AboutTab({
         </View>
         <View style={{ flex: 1 }}>
           <Text style={s.aiTitle}>
-            <Ionicons name="sparkles" size={14} color={colors.ai} /> AI Business Center
+            <Sparkles size={14} color={colors.ai} strokeWidth={2} /> AI Business Center
           </Text>
           <Text style={s.aiSub}>Business health, SWOT and growth opportunities.</Text>
         </View>
@@ -728,7 +725,7 @@ function AboutTab({
                 {p.imageUrl ? (
                   <Image source={{ uri: p.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
                 ) : (
-                  <Ionicons name="cube-outline" size={18} color={colors.muted} />
+                  <Package size={18} color={colors.muted} strokeWidth={2} />
                 )}
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
@@ -740,7 +737,7 @@ function AboutTab({
                   {p.unit}
                 </Text>
               </View>
-              <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+              <ChevronRight size={16} color={colors.muted} strokeWidth={2.2} />
             </Touchable>
           ))}
         </Card>
@@ -755,7 +752,7 @@ function AboutTab({
           accessibilityLabel={"See all " + products.length + " products"}
         >
           <Text style={s.seeAllText}>See all {products.length} products</Text>
-          <Ionicons name="arrow-forward" size={15} color={colors.blue} />
+          <ArrowRight size={15} color={colors.blue} strokeWidth={2.2} />
         </Touchable>
       ) : null}
 
@@ -767,7 +764,7 @@ function AboutTab({
           <View style={s.credWrap}>
             {badges.map((b) => (
               <View key={b} style={s.credChip}>
-                <Ionicons name="checkmark-circle" size={15} color={colors.green} />
+                <CheckCircle2 size={15} color={colors.green} strokeWidth={2.2} />
                 <Text style={s.credChipText}>{b}</Text>
               </View>
             ))}
@@ -821,7 +818,7 @@ function ProductsTab({
             {p.imageUrl ? (
               <Image source={{ uri: p.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
             ) : (
-              <Ionicons name="cube-outline" size={24} color={colors.muted} />
+              <Package size={24} color={colors.muted} strokeWidth={1.8} />
             )}
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -848,7 +845,7 @@ function ProductsTab({
               </Touchable>
             </View>
           </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+          <ChevronRight size={18} color={colors.muted} strokeWidth={2.2} />
         </Touchable>
       ))}
     </View>
@@ -957,7 +954,7 @@ function GalleryTab({
     return (
       <View style={s.panel}>
         <View style={s.emptyPanel}>
-          <Ionicons name="images-outline" size={30} color={colors.muted3} />
+          <ImageIcon size={30} color={colors.muted3} strokeWidth={1.8} />
           <Text style={s.emptyPanelTitle}>No photos yet</Text>
           <Text style={s.emptyPanelBody}>
             Product photos and the business cover appear here once uploaded.
@@ -1058,7 +1055,7 @@ function ReviewsTab({ business }: { business: DirectoryBusiness }) {
         </>
       ) : (
         <View style={s.emptyPanel}>
-          <Ionicons name="chatbubble-ellipses-outline" size={30} color={colors.muted3} />
+          <MessageSquare size={30} color={colors.muted3} strokeWidth={1.8} />
           <Text style={s.emptyPanelTitle}>No reviews yet</Text>
           <Text style={s.emptyPanelBody}>
             Be the first to rate {business.name} — your review helps other buyers
@@ -1074,7 +1071,7 @@ function ReviewsTab({ business }: { business: DirectoryBusiness }) {
         haptics="medium"
         accessibilityLabel={"Write a review for " + business.name}
       >
-        <Ionicons name="create-outline" size={16} color={onColor(colors.blue)} />
+        <Edit3 size={16} color={onColor(colors.blue)} strokeWidth={2} />
         <Text style={s.btnPrimaryText}>Write a review</Text>
       </Touchable>
 
@@ -1207,7 +1204,7 @@ function ReviewPreview({
           accessibilityLabel={"See all " + reviews.length + " reviews"}
         >
           <Text style={s.seeAllText}>See all {reviews.length} reviews</Text>
-          <Ionicons name="arrow-forward" size={15} color={colors.blue} />
+          <ArrowRight size={15} color={colors.blue} strokeWidth={2.2} />
         </Touchable>
       ) : null}
     </Card>
@@ -1247,9 +1244,7 @@ function ContactTab({
   }, [business.ownerId]);
 
   const websiteUrl = business.website
-    ? business.website.startsWith("http")
-      ? business.website
-      : `https://${business.website}`
+    ? (business.website.startsWith("http") ? business.website : `https://${business.website}`)
     : null;
 
   const rows = [
@@ -1318,7 +1313,7 @@ function ContactTab({
                   "Business owner"}
               </Text>
             </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            <ChevronRight size={18} color={colors.muted} strokeWidth={2.2} />
           </Touchable>
           <Touchable
             style={[s.btn, s.btnSoft, { marginTop: 12, alignSelf: "flex-start" }]}
@@ -1327,7 +1322,7 @@ function ContactTab({
             haptics="medium"
             accessibilityLabel={`Message ${business.name}`}
           >
-            <Ionicons name="chatbubble-outline" size={14} color={colors.text} />
+            <MessageSquare size={14} color={colors.text} strokeWidth={2} />
             <Text style={s.btnSoftText}>Message business</Text>
           </Touchable>
         </Card>
@@ -1356,7 +1351,7 @@ function ContactTab({
           disabled={saving}
           style={[s.btn, s.btnPrimary, { marginTop: 12, alignSelf: "flex-start" }]}
         >
-          <Ionicons name="person-add-outline" size={15} color={onColor(colors.blue)} />
+          <UserPlus size={15} color={onColor(colors.blue)} strokeWidth={2} />
           <Text style={s.btnPrimaryText}>{saving ? "Opening…" : "Save contact"}</Text>
         </Touchable>
       </Card>
@@ -1428,7 +1423,7 @@ function ContactTab({
             }
             style={[s.btn, s.btnPrimary]}
           >
-            <Ionicons name="navigate" size={16} color={onColor(colors.blue)} />
+            <Navigation size={16} color={onColor(colors.blue)} strokeWidth={2} />
             <Text style={s.btnPrimaryText}>Directions</Text>
           </Touchable>
         ) : (
@@ -1445,7 +1440,7 @@ function Card({
   children,
 }: {
   title: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   children: ReactNode;
 }) {
   const { colors } = useTheme();
@@ -1454,7 +1449,7 @@ function Card({
   return (
     <View style={s.card}>
       <View style={s.cardHead}>
-        <Ionicons name={icon} size={16} color={colors.muted} />
+        <AppIcon name={icon} size={16} color={colors.muted} strokeWidth={2} />
         <Text style={s.cardHeadTitle}>{title}</Text>
       </View>
       {children}
@@ -1602,8 +1597,11 @@ const useStyles = createThemedStyles((colors) => ({
     overflow: "hidden",
   },
   cover: { height: 110, width: "100%" },
+  coverWrap: { height: 110, width: "100%", overflow: "hidden" },
+  coverDim: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.15)" },
   coverFallback: { backgroundColor: colors.softBlue },
   heroBody: { padding: 14 },
+  heroCard: { padding: 14 },
   avatarRow: {
     flexDirection: "row",
     alignItems: "flex-end",
@@ -1618,6 +1616,7 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.surface,
   },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 6, maxWidth: "62%", justifyContent: "flex-end" },
+  heroCtas: { flexDirection: "row", flexWrap: "wrap", gap: 6, maxWidth: "62%", justifyContent: "flex-end" },
   btn: {
     flexDirection: "row",
     alignItems: "center",

@@ -21,7 +21,21 @@ import {
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
 import { WebView } from "react-native-webview";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  Lock,
+  Unlock,
+  Upload,
+  FolderOpen,
+  Pencil,
+  Trash2,
+  ExternalLink,
+  X,
+  FileText,
+  File,
+  ImageIcon,
+  Video,
+} from "@/components/ui/app-icon";
 import * as ImagePicker from "expo-image-picker";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -46,10 +60,7 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { confirm, toastError, toastSuccess, toastWarn } from "@/lib/feedback";
 
-const FAMILY_ICON: Record<
-  ReturnType<typeof lockerFileFamily>,
-  keyof typeof Ionicons.glyphMap
-> = {
+const FAMILY_ICON: Record<ReturnType<typeof lockerFileFamily>, string> = {
   image: "image",
   video: "videocam",
   pdf: "document-text",
@@ -178,7 +189,7 @@ function LockerGate({
       <View style={s.gateCard}>
         <View style={s.gateHead}>
           <View style={s.gateLockIcon}>
-            <Ionicons name="lock-closed" size={22} color={colors.blue} />
+            <Lock size={22} color={colors.blue} strokeWidth={2} />
           </View>
           <Text style={s.gateTitle}>
             {mode === "create" ? "Secure your Locker" : mode === "reset" ? "Reset your PIN" : "Locker is locked"}
@@ -303,7 +314,7 @@ function PrimaryBtn({
   onPress,
 }: {
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   busy?: boolean;
   disabled?: boolean;
   onPress: () => void;
@@ -319,7 +330,7 @@ function PrimaryBtn({
         <ActivityIndicator color="#fff" />
       ) : (
         <>
-          <Ionicons name={icon} size={16} color="#fff" />
+          <AppIcon name={icon} size={16} color="#fff" strokeWidth={2.2} />
           <Text style={s.primaryBtnText}>{label}</Text>
         </>
       )}
@@ -447,7 +458,7 @@ function LockerFiles({ businessId, onLock }: { businessId: string; onLock: () =>
       <View style={s.filesHead}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={s.filesTitleRow}>
-            <Ionicons name="lock-open" size={15} color={colors.green} />
+            <Unlock size={15} color={colors.green} strokeWidth={2} />
             <Text style={s.filesTitle}>Locker</Text>
           </View>
           <Text style={s.filesSub}>
@@ -455,7 +466,7 @@ function LockerFiles({ businessId, onLock }: { businessId: string; onLock: () =>
           </Text>
         </View>
         <Touchable style={s.lockBtn} onPress={() => void lock()}>
-          <Ionicons name="lock-closed" size={14} color={colors.text} />
+          <Lock size={14} color={colors.text} strokeWidth={2} />
           <Text style={s.lockBtnText}>Lock</Text>
         </Touchable>
       </View>
@@ -466,14 +477,14 @@ function LockerFiles({ businessId, onLock }: { businessId: string; onLock: () =>
           {uploading > 0 ? (
             <ActivityIndicator color="#fff" size="small" />
           ) : (
-            <Ionicons name="cloud-upload-outline" size={16} color="#fff" />
+            <Upload size={16} color="#fff" strokeWidth={2.2} />
           )}
           <Text style={s.uploadBtnText}>
             {uploading > 0 ? `Uploading ${uploading}…` : "Upload"}
           </Text>
         </Touchable>
         <Touchable style={s.folderBtn} onPress={() => setPrompt({ kind: "folder" })}>
-          <Ionicons name="folder-open-outline" size={16} color={colors.blue} />
+          <FolderOpen size={16} color={colors.blue} strokeWidth={2} />
           <Text style={s.folderBtnText}>New folder</Text>
         </Touchable>
       </View>
@@ -505,7 +516,7 @@ function LockerFiles({ businessId, onLock }: { businessId: string; onLock: () =>
       ) : files.length === 0 ? (
         <View style={s.emptyBlock}>
           <View style={s.emptyOrb}>
-            <Ionicons name="folder-open-outline" size={28} color={colors.blue} />
+            <FolderOpen size={28} color={colors.blue} strokeWidth={2} />
           </View>
           <Text style={s.emptyTitle}>{folder ? `“${folder}” is empty` : "Locker is empty"}</Text>
           <Text style={s.emptyCopy}>
@@ -519,7 +530,7 @@ function LockerFiles({ businessId, onLock }: { businessId: string; onLock: () =>
             return (
               <View key={f.id} style={s.fileRow}>
                 <View style={s.fileIcon}>
-                  <Ionicons name={FAMILY_ICON[fam]} size={18} color={colors.blue} />
+                  <AppIcon name={FAMILY_ICON[fam]} size={18} color={colors.blue} strokeWidth={2} />
                 </View>
                 <Touchable style={{ flex: 1, minWidth: 0 }} onPress={() => void openFile(f)}>
                   <Text style={s.fileName} numberOfLines={1}>
@@ -532,10 +543,10 @@ function LockerFiles({ businessId, onLock }: { businessId: string; onLock: () =>
                   </Text>
                 </Touchable>
                 <Touchable style={s.fileAct} hitSlop={6} onPress={() => setPrompt({ kind: "rename", file: f })}>
-                  <Ionicons name="pencil" size={15} color={colors.muted} />
+                  <Pencil size={15} color={colors.muted} strokeWidth={2} />
                 </Touchable>
                 <Touchable style={s.fileAct} hitSlop={6} onPress={() => void remove(f)}>
-                  <Ionicons name="trash-outline" size={15} color={colors.danger} />
+                  <Trash2 size={15} color={colors.danger} strokeWidth={2} />
                 </Touchable>
               </View>
             );
@@ -584,10 +595,10 @@ function PreviewModal({
             {file.name}
           </Text>
           <Touchable style={s.previewBtn} onPress={() => void Linking.openURL(url)} hitSlop={8}>
-            <Ionicons name="open-outline" size={20} color="#fff" />
+            <ExternalLink size={20} color="#fff" strokeWidth={2} />
           </Touchable>
           <Touchable style={s.previewBtn} onPress={onClose} hitSlop={8}>
-            <Ionicons name="close" size={24} color="#fff" />
+            <X size={24} color="#fff" strokeWidth={2} />
           </Touchable>
         </View>
         <View style={s.previewBody}>

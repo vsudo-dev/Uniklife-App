@@ -7,7 +7,7 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { Touchable } from "@/components/ui/press";
 import { Image } from "expo-image";
-import { Ionicons } from "@expo/vector-icons";
+import { ImageIcon, Camera } from "@/components/ui/app-icon";
 import { Avatar } from "@/components/avatar";
 import { pickCropUpload, type ImageSlot } from "@/lib/image-upload";
 import { createThemedStyles } from "@/lib/themed-styles";
@@ -73,7 +73,7 @@ export function PhotoField({
           <Image source={{ uri: url }} style={StyleSheet.absoluteFill} contentFit="cover" />
         ) : wide ? (
           <View style={s.coverEmpty}>
-            <Ionicons name="image-outline" size={22} color={colors.muted} />
+            <ImageIcon size={22} color={colors.muted} strokeWidth={2} />
             <Text style={s.coverEmptyText}>Add cover</Text>
           </View>
         ) : (
@@ -85,7 +85,7 @@ export function PhotoField({
           {busy ? (
             <ActivityIndicator color="#fff" size="small" />
           ) : (
-            <Ionicons name="camera" size={wide ? 16 : 14} color="#fff" />
+            <Camera size={wide ? 16 : 14} color="#fff" strokeWidth={2.4} />
           )}
         </View>
       </Touchable>

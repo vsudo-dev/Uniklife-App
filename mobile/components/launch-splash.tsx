@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import { Sparkles } from "@/components/ui/app-icon";
 import Animated, {
   Easing,
   interpolate,
@@ -335,7 +335,7 @@ export function LaunchSplash({ ready, userName, onComplete }: LaunchSplashProps)
 
           {/* Micro Pill Badge */}
           <View style={styles.badgePill}>
-            <Ionicons name="sparkles" size={10} color="#60A5FA" />
+            <Sparkles size={10} color="#60A5FA" strokeWidth={2.4} />
             <Text style={styles.badgeText}>{greeting.badge}</Text>
           </View>
 

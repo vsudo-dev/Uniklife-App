@@ -111,7 +111,7 @@ export async function fetchFeedPosts(limit = 200): Promise<FeedPost[]> {
   const { data, error } = await supabase
     .from("posts")
     .select(
-      `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id, business_id,
+      `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id, product_id, event_id, community_id, business_id,
        author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score),
        business:businesses!posts_business_id_fkey(id, name, slug, logo_url, verified),
        media:post_media(id, kind, url, label, position)`,
@@ -129,7 +129,7 @@ export async function fetchFeedPosts(limit = 200): Promise<FeedPost[]> {
     const { data: plain } = await supabase
       .from("posts")
       .select(
-        `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id, business_id,
+        `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id, product_id, event_id, community_id, business_id,
          author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score),
          business:businesses!posts_business_id_fkey(id, name, slug, logo_url, verified)`,
       )
@@ -168,6 +168,7 @@ async function enrich(
   if (!posts.length) return;
   await Promise.all([
     attachRfqs(posts, rawRows),
+    attachAttachments(posts, rawRows),
     attachReactions(posts),
     attachPolls(posts),
   ]);
@@ -194,7 +195,7 @@ export async function fetchPostById(id: string): Promise<FeedPost | null> {
   const { data, error } = await supabase
     .from("posts")
     .select(
-      `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id, business_id,
+      `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id, product_id, event_id, community_id, business_id,
        author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score),
        business:businesses!posts_business_id_fkey(id, name, slug, logo_url, verified),
        media:post_media(id, kind, url, label, position)`,
@@ -210,7 +211,7 @@ export async function fetchPostById(id: string): Promise<FeedPost | null> {
     const { data: plain } = await supabase
       .from("posts")
       .select(
-        `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id, business_id,
+        `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id, product_id, event_id, community_id, business_id,
          author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score),
          business:businesses!posts_business_id_fkey(id, name, slug, logo_url, verified)`,
       )
@@ -274,6 +275,121 @@ function mapPostRow(r: Record<string, unknown>): FeedPost {
   }
 
   return post;
+}
+
+/**
+ * Hydrate what a post announces — a product, an event, or a community.
+ *
+ * Posts could only ever point at an RFQ, so those were the only ones the feed
+ * could render as anything but text. 0147 added the other three links; this
+ * fetches them the same way attachRfqs does — collect the ids across the page,
+ * one query per table, then hand each post its row.
+ *
+ * Every query is best-effort: a post whose product was deleted, or which the
+ * viewer may not read under RLS, simply keeps its text and loses the card. It
+ * must never take the feed down with it.
+ */
+async function attachAttachments(
+  posts: FeedPost[],
+  rawRows: Record<string, unknown>[] | null,
+) {
+  if (!supabase || !posts.length || !rawRows?.length) return;
+
+  const productByPost = new Map<string, string>();
+  const eventByPost = new Map<string, string>();
+  const communityByPost = new Map<string, string>();
+  for (const r of rawRows) {
+    const pid = s(r.id);
+    if (!pid) continue;
+    const prod = s(r.product_id);
+    const ev = s(r.event_id);
+    const com = s(r.community_id);
+    if (prod) productByPost.set(pid, prod);
+    if (ev) eventByPost.set(pid, ev);
+    if (com) communityByPost.set(pid, com);
+  }
+
+  const ids = (m: Map<string, string>) => [...new Set(m.values())].filter(Boolean);
+  const byPost = new Map(posts.map((p) => [p.id, p]));
+
+  await Promise.all([
+    (async () => {
+      const want = ids(productByPost);
+      if (!want.length) return;
+      const { data } = await supabase!
+        .from("products")
+        .select("id, title, price, unit, moq, city")
+        .in("id", want);
+      const row = new Map((data ?? []).map((r: Record<string, unknown>) => [s(r.id), r]));
+      for (const [pid, prodId] of productByPost) {
+        const r = row.get(prodId);
+        const post = byPost.get(pid);
+        if (!r || !post) continue;
+        /*
+          Fills the SAME product attachment the card already renders — which until
+          now was reverse-engineered out of the post text by parseProductFromText.
+          Reading the catalogue row instead means the price and MOQ on the card
+          are the ones in the catalogue, not whatever the wording happened to
+          look like, and they stay right when the product is edited later.
+        */
+        post.product = {
+          productId: s(r.id),
+          title: s(r.title),
+          price: r.price == null ? "" : String(r.price),
+          unit: s(r.unit) || undefined,
+          moq: s(r.moq) || undefined,
+          city: s(r.city) || undefined,
+        };
+      }
+    })().catch(() => {}),
+
+    (async () => {
+      const want = ids(eventByPost);
+      if (!want.length) return;
+      const { data } = await supabase!
+        .from("events")
+        .select("id, title, slug, starts_at, venue, city, cover_url, mode")
+        .in("id", want);
+      const row = new Map((data ?? []).map((r: Record<string, unknown>) => [s(r.id), r]));
+      for (const [pid, evId] of eventByPost) {
+        const r = row.get(evId);
+        const post = byPost.get(pid);
+        if (!r || !post) continue;
+        post.event = {
+          id: s(r.id),
+          title: s(r.title),
+          slug: s(r.slug) || undefined,
+          startsAt: s(r.starts_at) || undefined,
+          venue: s(r.venue) || undefined,
+          city: s(r.city) || undefined,
+          coverUrl: s(r.cover_url) || undefined,
+          mode: s(r.mode) || undefined,
+        };
+      }
+    })().catch(() => {}),
+
+    (async () => {
+      const want = ids(communityByPost);
+      if (!want.length) return;
+      const { data } = await supabase!
+        .from("communities")
+        .select("id, name, slug, member_count, avatar_url")
+        .in("id", want);
+      const row = new Map((data ?? []).map((r: Record<string, unknown>) => [s(r.id), r]));
+      for (const [pid, comId] of communityByPost) {
+        const r = row.get(comId);
+        const post = byPost.get(pid);
+        if (!r || !post) continue;
+        post.community = {
+          id: s(r.id),
+          name: s(r.name),
+          slug: s(r.slug) || undefined,
+          memberCount: typeof r.member_count === "number" ? r.member_count : undefined,
+          avatarUrl: s(r.avatar_url) || undefined,
+        };
+      }
+    })().catch(() => {}),
+  ]);
 }
 
 /** Link RFQ rows (web mapPosts + rfqById). */

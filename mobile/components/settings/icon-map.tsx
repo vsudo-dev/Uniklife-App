@@ -1,11 +1,11 @@
 /**
- * Settings icon system — modern Reicon glyphs (Outline/Filled).
+ * Settings icon system — 2026 Modern Vector Glyphs.
  * Maps legacy Ionicons names so call sites stay simple, and exports
  * the primary Settings2 gear used in headers/chrome.
  */
 import type { ComponentType } from "react";
-import { Ionicons } from "@expo/vector-icons";
 import type { ReiconProps } from "@/components/ui/tint-icon";
+import { AppIcon } from "@/components/ui/app-icon";
 
 import Settings2 from "reicon-react-native/icons/Settings2";
 import Tuning2 from "reicon-react-native/icons/Tuning2";
@@ -49,46 +49,47 @@ import Download from "reicon-react-native/icons/Download";
 import Diamonds from "reicon-react-native/icons/Diamonds";
 import Filters from "reicon-react-native/icons/Filters";
 import Logout from "reicon-react-native/icons/Logout";
+import Trash from "reicon-react-native/icons/Trash";
 import CheckCircle from "reicon-react-native/icons/CheckCircle";
 import ChevronRight from "reicon-react-native/icons/ChevronRight";
 import ChevronLeft from "reicon-react-native/icons/ChevronLeft";
 import LockKeyhole from "reicon-react-native/icons/LockKeyhole";
+import ArrowUp from "reicon-react-native/icons/ArrowUp";
 
 /** Primary trendy settings gear — use in headers & profile chrome. */
-export { Settings2, ChevronRight, ChevronLeft, CheckCircle, Logout, Crown, Diamonds };
+export { Settings2, ChevronRight, ChevronLeft, CheckCircle, Logout, Crown, Diamonds, Trash, ArrowUp };
 
-export type SettingsIconName = keyof typeof Ionicons.glyphMap;
 export type SettingsIconSource =
-  | SettingsIconName
+  | string
   | ComponentType<ReiconProps>;
 
-/** Legacy Ionicons name → modern Reicon component. */
-const MAP: Partial<Record<SettingsIconName, ComponentType<ReiconProps>>> = {
+/** Legacy name → modern 2026 vector component. */
+const MAP: Record<string, ComponentType<ReiconProps>> = {
   // Segments / chrome
   "options-outline": Tuning2,
   "options": Tuning2,
   "diamond-outline": Crown,
-  diamond: Crown,
+  "diamond": Crown,
   "shield-checkmark-outline": ShieldCheck,
   "shield-checkmark": ShieldCheck,
   "globe-outline": Globe,
-  globe: Globe,
+  "globe": Globe,
   "cloud-outline": Cloud,
-  cloud: Cloud,
+  "cloud": Cloud,
   "settings-outline": Settings2,
-  settings: Settings2,
+  "settings": Settings2,
 
   // Account / prefs
   "person-outline": User,
-  person: User,
+  "person": User,
   "business-outline": Buildings,
-  business: Buildings,
+  "business": Buildings,
   "mail-outline": Mailbox,
-  mail: Mailbox,
+  "mail": Mailbox,
   "gift-outline": Gift,
-  gift: Gift,
+  "gift": Gift,
   "notifications-outline": Bell,
-  notifications: Bell,
+  "notifications": Bell,
   "volume-medium-outline": Volume,
   "volume-high": Volume,
   "lock-closed-outline": Lock,
@@ -97,51 +98,71 @@ const MAP: Partial<Record<SettingsIconName, ComponentType<ReiconProps>>> = {
 
   // Discover / legal
   "trophy-outline": Trophy,
-  trophy: Trophy,
+  "trophy": Trophy,
   "help-circle-outline": HelpCircle,
   "help-circle": HelpCircle,
   "document-text-outline": DocumentText,
   "document-text": DocumentText,
   "cash-outline": Wallet,
-  cash: Wallet,
+  "cash": Wallet,
   "scale-outline": Scale,
-  scale: Scale,
+  "scale": Scale,
   "receipt-outline": Receipt,
-  receipt: Receipt,
+  "receipt": Receipt,
 
-  // Device / security
+  // Device / security / danger
   "phone-portrait-outline": Phone,
+  "phone-portrait": Phone,
   "cloud-download-outline": CloudDownload,
+  "cloud-download": CloudDownload,
   "call-outline": Call,
-  call: Call,
+  "call": Call,
   "time-outline": Clock,
-  time: Clock,
+  "time": Clock,
   "finger-print-outline": Fingerprint,
+  "finger-print": Fingerprint,
   "key-outline": Key,
-  key: Key,
+  "key": Key,
   "eye-outline": Eye,
-  eye: Eye,
+  "eye": Eye,
   "location-outline": MapPoint,
+  "location": MapPoint,
   "search-outline": Search,
-  search: Search,
+  "search": Search,
   "pulse-outline": Pulse,
+  "pulse": Pulse,
   "chatbubble-ellipses-outline": ChatRoundDots,
+  "chatbubble-ellipses": ChatRoundDots,
   "megaphone-outline": Bullhorn,
+  "megaphone": Bullhorn,
   "analytics-outline": ChartBar,
-  sparkles: Sparkles,
+  "analytics": ChartBar,
+  "sparkles": Sparkles,
+  "sparkles-outline": Sparkles,
   "hardware-chip-outline": Cpu,
+  "hardware-chip": Cpu,
   "text-outline": Text,
+  "text": Text,
   "sync-outline": ArrowsRotate,
+  "sync": ArrowsRotate,
   "wifi-outline": Wifi,
-  wifi: Wifi,
+  "wifi": Wifi,
   "battery-half-outline": BatteryHalf,
+  "battery-half": BatteryHalf,
   "download-outline": Download,
-  download: Download,
+  "download": Download,
   "filter-outline": Filters,
+  "filter": Filters,
   "log-out-outline": Logout,
+  "log-out": Logout,
+  "trash-outline": Trash,
+  "trash": Trash,
   "checkmark-circle": CheckCircle,
+  "checkmark-circle-outline": CheckCircle,
   "chevron-forward": ChevronRight,
   "chevron-back": ChevronLeft,
+  "arrow-up-outline": ArrowUp,
+  "arrow-up": ArrowUp,
 };
 
 export function resolveSettingsIcon(
@@ -166,12 +187,13 @@ export function SettingsGlyph({
   if (Resolved) {
     return <Resolved size={size} color={color} weight={weight} />;
   }
-  // Rare unmapped fallback — still renders something sensible.
+  // Modern vector AppIcon fallback — zero blurry legacy font glyphs!
   return (
-    <Ionicons
-      name={typeof icon === "string" ? icon : "ellipse-outline"}
+    <AppIcon
+      name={typeof icon === "string" ? icon : undefined}
       size={size}
       color={color}
+      weight={weight}
     />
   );
 }

@@ -13,7 +13,7 @@ import {
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
-import { Ionicons } from "@expo/vector-icons";
+import { X, FileText } from "@/components/ui/app-icon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import { sendQuote } from "@/lib/rfq";
@@ -120,7 +120,7 @@ export function QuoteSheet({
               )}
             </View>
             <Touchable onPress={handleClose} hitSlop={12} style={styles.close}>
-              <Ionicons name="close" size={22} color={colors.muted} />
+              <X size={22} color={colors.muted} strokeWidth={2.2} />
             </Touchable>
           </View>
 
@@ -169,7 +169,7 @@ export function QuoteSheet({
             />
 
             <View style={styles.hint}>
-              <Ionicons name="document-text-outline" size={14} color={colors.orange} />
+              <FileText size={14} color={colors.orange} strokeWidth={2} />
               <Text style={styles.hintText}>
                 Your quotation goes to the buyer&apos;s Messages. If they accept it, the
                 requirement is awarded to you.

@@ -32,7 +32,19 @@ import {
 import * as Clipboard from "expo-clipboard";
 import { LinearGradient } from "expo-linear-gradient";
 import { Image } from "expo-image";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  Sparkles,
+  FileText,
+  Package,
+  Calendar,
+  Receipt,
+  User,
+  Download,
+  MapPin,
+  Navigation,
+  RotateCw,
+} from "@/components/ui/app-icon";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import { Stack, router, useLocalSearchParams } from "expo-router";
@@ -71,7 +83,6 @@ import FaceSmile from "reicon-react-native/icons/FaceSmile";
 import Ban from "reicon-react-native/icons/Ban";
 import CheckCircle from "reicon-react-native/icons/CheckCircle";
 import ChatRoundDots from "reicon-react-native/icons/ChatRoundDots";
-import Sparkles from "reicon-react-native/icons/Sparkles";
 import { Avatar } from "@/components/avatar";
 import { ChatMediaViewer, type ChatMediaItem } from "@/components/chat-media-viewer";
 import { GlassSurface } from "@/components/glass-surface";
@@ -919,7 +930,7 @@ export default function Chat() {
             <Avatar name={title} uri={peer?.avatarUrl} size={40} />
             {isAgent ? (
               <View style={s.headerAgentMarker}>
-                <Ionicons name="sparkles" size={9} color="#FFFFFF" />
+                <Sparkles size={9} color="#FFFFFF" strokeWidth={2} />
               </View>
             ) : null}
           </View>
@@ -1445,7 +1456,7 @@ function AttachSheet({
   const items: {
     label: string;
     hint: string;
-    icon: keyof typeof Ionicons.glyphMap;
+    icon: string;
     tint: string;
     onPress: () => void;
   }[] = [
@@ -1470,7 +1481,7 @@ function AttachSheet({
       ? [{
           label: "Product",
           hint: "Share from your catalogue",
-          icon: "cube-outline" as keyof typeof Ionicons.glyphMap,
+          icon: "cube-outline",
           tint: colors.market,
           onPress: () =>
             run("product", {
@@ -1523,7 +1534,7 @@ function AttachSheet({
               disabled={busy}
             >
               <View style={[s.attachIcon, { backgroundColor: it.tint + "1A" }]}>
-                <Ionicons name={it.icon} size={20} color={it.tint} />
+                <AppIcon name={it.icon} size={20} color={it.tint} strokeWidth={2} />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={s.attachLabel}>{it.label}</Text>
@@ -2031,7 +2042,7 @@ function Bubble({
     return (
       <View style={s.aiCard}>
         <View style={s.aiHead}>
-          <Sparkles size={13} color={colors.ai as string} weight="Filled" />
+          <AppIcon name="sparkles" size={13} color={colors.ai as string} weight="Filled" />
           <Text style={s.aiLabel}>Unik AI</Text>
         </View>
         <Text selectable style={s.aiText}>{m.text}</Text>
@@ -2043,7 +2054,7 @@ function Bubble({
     return (
       <View style={[s.bizCard, mine && s.bizCardMine]}>
         <View style={s.bizHead}>
-          <Ionicons name="document-text-outline" size={14} color={colors.orange} />
+          <FileText size={14} color={colors.orange} strokeWidth={2} />
           <Text style={s.bizKicker}>Quotation {m.ref}</Text>
         </View>
         <Text selectable style={s.bizTitle}>{m.item || "Quote"}</Text>
@@ -2060,7 +2071,7 @@ function Bubble({
     return (
       <View style={[s.bizCard, mine && s.bizCardMine]}>
         <View style={s.bizHead}>
-          <Ionicons name="cube-outline" size={14} color={colors.market} />
+          <Package size={14} color={colors.market} strokeWidth={2} />
           <Text style={[s.bizKicker, { color: colors.market }]}>Product</Text>
         </View>
         <Text selectable style={s.bizTitle}>{m.title}</Text>
@@ -2073,7 +2084,7 @@ function Bubble({
     return (
       <View style={[s.bizCard, mine && s.bizCardMine]}>
         <View style={s.bizHead}>
-          <Ionicons name="calendar-outline" size={14} color={colors.events} />
+          <Calendar size={14} color={colors.events} strokeWidth={2} />
           <Text style={[s.bizKicker, { color: colors.events }]}>Meeting</Text>
         </View>
         <Text selectable style={s.bizTitle}>{m.title}</Text>
@@ -2088,7 +2099,7 @@ function Bubble({
     return (
       <View style={[s.bizCard, mine && s.bizCardMine]}>
         <View style={s.bizHead}>
-          <Ionicons name="receipt-outline" size={14} color={colors.blue} />
+          <Receipt size={14} color={colors.blue} strokeWidth={2} />
           <Text style={s.bizKicker}>Invoice {m.ref}</Text>
         </View>
         <Text selectable style={s.bizTitle}>{m.item || "Invoice"}</Text>
@@ -2116,7 +2127,7 @@ function Bubble({
         }}
       >
         <View style={s.bizHead}>
-          <Ionicons name="person-outline" size={14} color={colors.blue} />
+          <User size={14} color={colors.blue} strokeWidth={2} />
           <Text style={s.bizKicker}>Business card</Text>
         </View>
         <Text style={s.bizTitle}>{m.name}</Text>
@@ -2124,7 +2135,7 @@ function Bubble({
           {[m.role, m.company].filter(Boolean).join(" · ")}
         </Text>
         <View style={s.bizAction}>
-          <Ionicons name="person-circle-outline" size={13} color={colors.blue} />
+          <User size={13} color={colors.blue} strokeWidth={2} />
           <Text style={s.bizActionText}>View profile</Text>
         </View>
       </Touchable>
@@ -2172,7 +2183,7 @@ function Bubble({
         onPress={onPress}
       >
         <View style={s.fileIcon}>
-          <Ionicons name="document-text-outline" size={20} color={colors.blue} />
+          <FileText size={20} color={colors.blue} strokeWidth={2} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={s.fileName} numberOfLines={1}>
@@ -2182,7 +2193,7 @@ function Bubble({
             {[fileSizeLabel(m.fileSize), m.time].filter(Boolean).join(" · ")}
           </Text>
         </View>
-        <Ionicons name="download-outline" size={18} color={colors.muted} />
+        <Download size={18} color={colors.muted} strokeWidth={2} />
       </Touchable>
     );
   }
@@ -2207,13 +2218,13 @@ function Bubble({
         }}
       >
         <View style={s.bizHead}>
-          <Ionicons name="location-outline" size={14} color={colors.danger} />
+          <MapPin size={14} color={colors.danger} strokeWidth={2} />
           <Text style={s.bizKicker}>Location</Text>
         </View>
         <Text style={s.bizTitle}>{m.place}</Text>
         {m.city ? <Text style={s.bizMeta}>{m.city}</Text> : null}
         <View style={s.bizAction}>
-          <Ionicons name="navigate-outline" size={13} color={colors.blue} />
+          <Navigation size={13} color={colors.blue} strokeWidth={2} />
           <Text style={s.bizActionText}>Open in maps</Text>
         </View>
       </Touchable>
@@ -2287,7 +2298,7 @@ function Bubble({
           <View style={[s.bubbleMeta, isVoice && s.bubbleMetaVoice]}>
             {isFailed && mine && onRetry ? (
               <Touchable onPress={onRetry} hitSlop={12} scaleTo={0.94} haptics="medium" accessibilityLabel="Retry sending" style={s.retryRow}>
-                <Ionicons name="refresh" size={12} color="#fff" />
+                <RotateCw size={12} color="#fff" strokeWidth={2} />
                 <Text style={s.retryText}>Failed · Tap to retry</Text>
               </Touchable>
             ) : (

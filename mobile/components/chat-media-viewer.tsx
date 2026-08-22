@@ -28,7 +28,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Modal, StyleSheet, Text, View } from "react-native";
 import { sheet } from "@/lib/sheet";
 import { Image } from "expo-image";
-import { Ionicons } from "@expo/vector-icons";
+import { ImageIcon, FileText, X, Download, ExternalLink } from "@/components/ui/app-icon";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, {
   runOnJS,
@@ -199,14 +199,14 @@ export function ChatMediaViewer({
                 {loading ? <ActivityIndicator color="#fff" style={styles.spinner} /> : null}
                 {failed ? (
                   <View style={styles.failed}>
-                    <Ionicons name="image-outline" size={34} color="rgba(255,255,255,0.5)" />
+                    <ImageIcon size={34} color="rgba(255,255,255,0.5)" strokeWidth={1.8} />
                     <Text style={styles.failedText}>This photo could not be loaded.</Text>
                   </View>
                 ) : null}
               </>
             ) : (
               <View style={styles.fileCard}>
-                <Ionicons name="document-text-outline" size={44} color="#fff" />
+                <FileText size={44} color="#fff" strokeWidth={1.8} />
                 <Text style={styles.fileName} numberOfLines={2}>
                   {item.name || "File"}
                 </Text>
@@ -218,7 +218,7 @@ export function ChatMediaViewer({
 
         <View style={[styles.bar, { paddingTop: Math.max(insets.top, 10) }]}>
           <Touchable onPress={onClose} style={styles.btn} hitSlop={10} accessibilityLabel="Close">
-            <Ionicons name="close" size={24} color="#fff" />
+            <X size={24} color="#fff" strokeWidth={2.4} />
           </Touchable>
           <View style={{ flex: 1 }} />
           <Touchable
@@ -230,12 +230,10 @@ export function ChatMediaViewer({
           >
             {saving ? (
               <ActivityIndicator color="#fff" size="small" />
+            ) : item.isImage ? (
+              <Download size={22} color="#fff" strokeWidth={2} />
             ) : (
-              <Ionicons
-                name={item.isImage ? "download-outline" : "open-outline"}
-                size={22}
-                color="#fff"
-              />
+              <ExternalLink size={22} color="#fff" strokeWidth={2} />
             )}
           </Touchable>
         </View>

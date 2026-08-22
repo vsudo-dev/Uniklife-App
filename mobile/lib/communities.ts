@@ -131,18 +131,19 @@ export async function fetchCommunities(): Promise<Community[]> {
     // to say so — which is exactly what an 80-row cap was about to do.
     .limit(1000);
 
-  if (error) {
-    const plain = await supabase.from("communities")
-      .select("*")
-      .is("deleted_at", null).limit(1000);
-    return (plain.data ?? [])
-      .filter((r) => (r as Record<string, unknown>).hidden !== true)
-      .map((r, i) => mapCommunity(r as Record<string, unknown>, i, joinedIds));
-  }
-  return (data ?? [])
-    // Staff-hidden communities stay out of member lists; membership is untouched.
-    .filter((r) => (r as Record<string, unknown>).hidden !== true)
-    .map((r, i) => mapCommunity(r as Record<string, unknown>, i, joinedIds));
+  const rawRows = (error ? (await supabase.from("communities").select("*").is("deleted_at", null).limit(1000)).data ?? [] : (data ?? []))
+    .filter((r) => (r as Record<string, unknown>).hidden !== true);
+
+  // Guarantee unique IDs — prevents duplicated records from database joins/limits
+  const seen = new Set<string>();
+  const uniqueRows = rawRows.filter((r) => {
+    const id = String((r as Record<string, unknown>).id || "");
+    if (!id || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+
+  return uniqueRows.map((r, i) => mapCommunity(r as Record<string, unknown>, i, joinedIds));
 }
 
 export async function fetchCommunityBySlug(slugOrId: string): Promise<Community | null> {

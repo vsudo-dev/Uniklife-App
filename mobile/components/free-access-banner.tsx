@@ -17,8 +17,8 @@
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
 import { Touchable } from "@/components/ui/press";
+import { Sparkles, X } from "@/components/ui/app-icon";
 import { useEntitlements } from "@/lib/entitlements";
 import { freeAccessEndsLabel, freeAccessPlanLabel, useFreeAccess } from "@/lib/free-access";
 import { alpha } from "@/lib/color";
@@ -105,7 +105,7 @@ export function FreeAccessBanner() {
         accessibilityLabel={`You have ${plan} free${ends ? ` until ${ends}` : ""}. See your plan.`}
       >
         <View style={s.icon}>
-          <Ionicons name="sparkles" size={13} color={colors.blue} />
+          <Sparkles size={13} color={colors.blue} strokeWidth={2.4} />
         </View>
         <View style={s.text}>
           <Text style={s.title} numberOfLines={1}>
@@ -125,7 +125,7 @@ export function FreeAccessBanner() {
         style={s.close}
         accessibilityLabel="Dismiss"
       >
-        <Ionicons name="close" size={15} color={colors.muted3} />
+        <X size={15} color={colors.muted3} strokeWidth={2.2} />
       </Touchable>
     </View>
   );

@@ -54,7 +54,26 @@ import Animated, {
   withSequence,
   withSpring,
 } from "react-native-reanimated";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  Play,
+  Pause,
+  RotateCcw,
+  RotateCw,
+  RefreshCw,
+  Volume2,
+  VolumeX,
+  Maximize2,
+  Minimize2,
+  ChevronLeft,
+  ChevronDown,
+  X,
+  CheckCircle2,
+  Rewind,
+  FastForward,
+  Subtitles,
+  Layers,
+} from "@/components/ui/app-icon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   detectVideoProvider,
@@ -610,11 +629,11 @@ function NativeCinema({
           ]}
           pointerEvents="none"
         >
-          <Ionicons
-            name={seekFlash === "left" ? "play-back" : "play-forward"}
-            size={28}
-            color="#fff"
-          />
+          {seekFlash === "left" ? (
+            <Rewind size={28} color="#fff" fill="#fff" />
+          ) : (
+            <FastForward size={28} color="#fff" fill="#fff" />
+          )}
           <Text style={styles.seekFlashText}>{SKIP}s</Text>
         </Animated.View>
       )}
@@ -646,7 +665,7 @@ function NativeCinema({
                 player.play();
               }}
             >
-              <Ionicons name="refresh" size={18} color="#fff" />
+              <RefreshCw size={18} color="#fff" strokeWidth={2.2} />
               <Text style={styles.endSecondaryText}>Replay</Text>
             </Touchable>
             {onNext && nextTitle ? (
@@ -657,7 +676,7 @@ function NativeCinema({
                 haptics="medium"
                 accessibilityLabel="Play next lesson"
               >
-                <Ionicons name="play" size={16} color={accentInk} />
+                <Play size={16} color={accentInk} fill={accentInk} />
                 <Text
                   style={[styles.endPrimaryText, { color: accentInk }]}
                   numberOfLines={1}
@@ -682,7 +701,7 @@ function NativeCinema({
           <View style={styles.topChrome} pointerEvents="box-none">
             {fullscreen ? (
               <Touchable onPress={onToggleFullscreen} style={styles.brandMark} hitSlop={12} scaleTo={0.86} accessibilityLabel="Toggle full screen">
-                <Ionicons name="chevron-back" size={23} color="#fff" />
+                <ChevronLeft size={23} color="#fff" strokeWidth={2.4} />
               </Touchable>
             ) : (
               <View style={styles.brandMark}>
@@ -721,12 +740,7 @@ function NativeCinema({
               accessibilityLabel="Go back 10 seconds"
             >
               <View style={styles.seekGlyph}>
-                <Ionicons
-                  name="refresh"
-                  size={36}
-                  color="#fff"
-                  style={{ transform: [{ scaleX: -1 }] }}
-                />
+                <RotateCcw size={36} color="#fff" strokeWidth={1.8} />
                 <Text style={styles.seekNumber}>{SKIP}</Text>
               </View>
               <Text style={styles.seekCaption}>Back</Text>
@@ -740,12 +754,11 @@ function NativeCinema({
                   end={{ x: 0.9, y: 1 }}
                   style={StyleSheet.absoluteFill}
                 />
-                <Ionicons
-                  name={playing ? "pause" : "play"}
-                  size={31}
-                  color={accentInk}
-                  style={playing ? undefined : { marginLeft: 3 }}
-                />
+                {playing ? (
+                  <Pause size={31} color={accentInk} fill={accentInk} />
+                ) : (
+                  <Play size={31} color={accentInk} fill={accentInk} style={{ marginLeft: 3 }} />
+                )}
               </Animated.View>
             </Touchable>
 
@@ -756,7 +769,7 @@ function NativeCinema({
               accessibilityLabel="Go forward 10 seconds"
             >
               <View style={styles.seekGlyph}>
-                <Ionicons name="refresh" size={36} color="#fff" />
+                <RotateCw size={36} color="#fff" strokeWidth={1.8} />
                 <Text style={styles.seekNumber}>{SKIP}</Text>
               </View>
               <Text style={styles.seekCaption}>Forward</Text>
@@ -833,7 +846,11 @@ function NativeCinema({
                   style={styles.dockButton}
                   hitSlop={8}
                 >
-                  <Ionicons name={muted ? "volume-mute" : "volume-high"} size={21} color="#fff" />
+                  {muted ? (
+                    <VolumeX size={21} color="#fff" strokeWidth={2} />
+                  ) : (
+                    <Volume2 size={21} color="#fff" strokeWidth={2} />
+                  )}
                 </Touchable>
                 <View style={styles.remainingPill}>
                   <Text style={styles.remainingText}>-{fmt(Math.max(0, duration - displayT))}</Text>
@@ -870,13 +887,13 @@ function NativeCinema({
                 <Touchable
                   onPress={toggleCaptions}
                   style={[styles.toolBtn, captionsOn && styles.toolBtnOn]}
-              haptics="selection"
-              selected={captionsOn}
-              scaleTo={0.86}
+                  haptics="selection"
+                  selected={captionsOn}
+                  scaleTo={0.86}
                   accessibilityRole="button"
                   accessibilityLabel={captionsOn ? "Turn captions off" : "Turn captions on"}
                 >
-                  <Ionicons name="logo-closed-captioning" size={20} color="#fff" />
+                  <Subtitles size={20} color="#fff" strokeWidth={2} />
                 </Touchable>
               ) : null}
 
@@ -887,16 +904,16 @@ function NativeCinema({
                   accessibilityRole="button"
                   accessibilityLabel="Picture in Picture"
                 >
-                  <Ionicons name="albums-outline" size={20} color="#fff" />
+                  <Layers size={20} color="#fff" strokeWidth={2} />
                 </Touchable>
               ) : null}
 
               <Touchable onPress={onToggleFullscreen} style={styles.toolBtn} hitSlop={10} scaleTo={0.86} accessibilityLabel="Toggle full screen">
-                <Ionicons
-                  name={fullscreen ? "contract-outline" : "expand-outline"}
-                  size={20}
-                  color="#fff"
-                />
+                {fullscreen ? (
+                  <Minimize2 size={20} color="#fff" strokeWidth={2} />
+                ) : (
+                  <Maximize2 size={20} color="#fff" strokeWidth={2} />
+                )}
               </Touchable>
               </View>
             </View>
@@ -930,7 +947,7 @@ function NativeCinema({
                 style={styles.speedPanelClose}
                 accessibilityLabel="Close playback speed menu"
               >
-                <Ionicons name="close" size={20} color="#fff" />
+                <X size={20} color="#fff" strokeWidth={2.4} />
               </Touchable>
             </View>
             <View style={styles.speedGrid}>
@@ -1291,11 +1308,11 @@ function InteractiveEmbedCinema({
           ]}
           pointerEvents="none"
         >
-          <Ionicons
-            name={seekFlash === "left" ? "play-back" : "play-forward"}
-            size={28}
-            color="#fff"
-          />
+          {seekFlash === "left" ? (
+            <Rewind size={28} color="#fff" fill="#fff" />
+          ) : (
+            <FastForward size={28} color="#fff" fill="#fff" />
+          )}
           <Text style={styles.seekFlashText}>{SKIP}s</Text>
         </Animated.View>
       ) : null}
@@ -1326,7 +1343,7 @@ function InteractiveEmbedCinema({
                 command("play");
               }}
             >
-              <Ionicons name="refresh" size={18} color="#fff" />
+              <RefreshCw size={18} color="#fff" strokeWidth={2.2} />
               <Text style={styles.endSecondaryText}>Replay</Text>
             </Touchable>
             {onNext && nextTitle ? (
@@ -1337,7 +1354,7 @@ function InteractiveEmbedCinema({
                 haptics="medium"
                 accessibilityLabel="Play next lesson"
               >
-                <Ionicons name="play" size={16} color={accentInk} />
+                <Play size={16} color={accentInk} fill={accentInk} />
                 <Text
                   style={[styles.endPrimaryText, { color: accentInk }]}
                   numberOfLines={1}
@@ -1368,7 +1385,7 @@ function InteractiveEmbedCinema({
                 hitSlop={12}
                 accessibilityLabel="Exit full screen"
               >
-                <Ionicons name="chevron-back" size={23} color="#fff" />
+                <ChevronLeft size={23} color="#fff" strokeWidth={2.4} />
               </Touchable>
             ) : (
               <View style={styles.brandMark}>
@@ -1408,12 +1425,7 @@ function InteractiveEmbedCinema({
               accessibilityLabel="Go back 10 seconds"
             >
               <View style={styles.seekGlyph}>
-                <Ionicons
-                  name="refresh"
-                  size={36}
-                  color="#fff"
-                  style={{ transform: [{ scaleX: -1 }] }}
-                />
+                <RotateCcw size={36} color="#fff" strokeWidth={1.8} />
                 <Text style={styles.seekNumber}>{SKIP}</Text>
               </View>
               <Text style={styles.seekCaption}>Back</Text>
@@ -1431,12 +1443,11 @@ function InteractiveEmbedCinema({
                   end={{ x: 0.9, y: 1 }}
                   style={StyleSheet.absoluteFill}
                 />
-                <Ionicons
-                  name={playing ? "pause" : "play"}
-                  size={31}
-                  color={accentInk}
-                  style={playing ? undefined : { marginLeft: 3 }}
-                />
+                {playing ? (
+                  <Pause size={31} color={accentInk} fill={accentInk} />
+                ) : (
+                  <Play size={31} color={accentInk} fill={accentInk} style={{ marginLeft: 3 }} />
+                )}
               </Animated.View>
             </Touchable>
             <Touchable
@@ -1446,7 +1457,7 @@ function InteractiveEmbedCinema({
               accessibilityLabel="Go forward 10 seconds"
             >
               <View style={styles.seekGlyph}>
-                <Ionicons name="refresh" size={36} color="#fff" />
+                <RotateCw size={36} color="#fff" strokeWidth={1.8} />
                 <Text style={styles.seekNumber}>{SKIP}</Text>
               </View>
               <Text style={styles.seekCaption}>Forward</Text>
@@ -1512,11 +1523,11 @@ function InteractiveEmbedCinema({
                   hitSlop={8}
                   accessibilityLabel={muted ? "Unmute" : "Mute"}
                 >
-                  <Ionicons
-                    name={muted ? "volume-mute" : "volume-high"}
-                    size={21}
-                    color="#fff"
-                  />
+                  {muted ? (
+                    <VolumeX size={21} color="#fff" strokeWidth={2} />
+                  ) : (
+                    <Volume2 size={21} color="#fff" strokeWidth={2} />
+                  )}
                 </Touchable>
                 <View style={styles.remainingPill}>
                   <Text style={styles.remainingText}>
@@ -1549,11 +1560,11 @@ function InteractiveEmbedCinema({
                   hitSlop={10}
                   accessibilityLabel="Toggle full screen"
                 >
-                  <Ionicons
-                    name={fullscreen ? "contract-outline" : "expand-outline"}
-                    size={20}
-                    color="#fff"
-                  />
+                  {fullscreen ? (
+                    <Minimize2 size={20} color="#fff" strokeWidth={2} />
+                  ) : (
+                    <Maximize2 size={20} color="#fff" strokeWidth={2} />
+                  )}
                 </Touchable>
               </View>
             </View>
@@ -1585,7 +1596,7 @@ function InteractiveEmbedCinema({
                 style={styles.speedPanelClose}
                 accessibilityLabel="Close playback speed menu"
               >
-                <Ionicons name="close" size={20} color="#fff" />
+                <X size={20} color="#fff" strokeWidth={2.4} />
               </Touchable>
             </View>
             <View style={styles.speedGrid}>
@@ -1750,7 +1761,7 @@ function ProviderEmbedCinema({
           <View style={styles.topChrome}>
             {fullscreen ? (
               <Touchable onPress={onToggleFullscreen} style={styles.chromeIcon} hitSlop={12} scaleTo={0.86} accessibilityLabel="Toggle full screen">
-                <Ionicons name="chevron-down" size={26} color="#fff" />
+                <ChevronDown size={26} color="#fff" strokeWidth={2.4} />
               </Touchable>
             ) : (
               <View style={styles.livePill}>
@@ -1771,11 +1782,11 @@ function ProviderEmbedCinema({
               ) : null}
             </View>
             <Touchable onPress={onToggleFullscreen} style={styles.chromeIcon} hitSlop={12} scaleTo={0.86} accessibilityLabel="Toggle full screen">
-              <Ionicons
-                name={fullscreen ? "contract-outline" : "expand-outline"}
-                size={22}
-                color="#fff"
-              />
+              {fullscreen ? (
+                <Minimize2 size={22} color="#fff" strokeWidth={2} />
+              ) : (
+                <Maximize2 size={22} color="#fff" strokeWidth={2} />
+              )}
             </Touchable>
           </View>
         </Animated.View>
@@ -1800,11 +1811,11 @@ function ProviderEmbedCinema({
               style={[styles.fsPill, { backgroundColor: accent }]}
               onPress={onToggleFullscreen}
             >
-              <Ionicons
-                name={fullscreen ? "contract" : "expand"}
-                size={16}
-                color={accentInk}
-              />
+              {fullscreen ? (
+                <Minimize2 size={16} color={accentInk} strokeWidth={2.2} />
+              ) : (
+                <Maximize2 size={16} color={accentInk} strokeWidth={2.2} />
+              )}
               <Text style={[styles.fsPillText, { color: accentInk }]}>
                 {fullscreen ? "Exit full" : "Full view"}
               </Text>
@@ -1824,7 +1835,7 @@ function ProviderEmbedCinema({
             haptics="medium"
             accessibilityLabel="Play next lesson"
           >
-            <Ionicons name="play" size={16} color={accentInk} />
+            <Play size={16} color={accentInk} fill={accentInk} />
             <Text style={[styles.endPrimaryText, { color: accentInk }]}>
               Play next
             </Text>
@@ -1842,7 +1853,7 @@ function ProviderEmbedCinema({
               onEnded();
             }}
           >
-            <Ionicons name="checkmark-circle" size={18} color="#fff" />
+            <CheckCircle2 size={18} color="#fff" strokeWidth={2.2} />
             <Text style={styles.markDoneFsText}>Mark complete</Text>
           </Touchable>
         </View>
@@ -1858,14 +1869,14 @@ function EmptyStage({
   onAction,
 }: {
   message: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   actionLabel?: string;
   onAction?: () => void;
 }) {
   return (
     <View style={styles.emptyInner}>
       <View style={styles.emptyOrb}>
-        <Ionicons name={icon} size={30} color="rgba(255,255,255,0.85)" />
+        <AppIcon name={icon} size={30} color="rgba(255,255,255,0.85)" strokeWidth={1.8} />
       </View>
       <Text style={styles.emptyText}>{message}</Text>
       {actionLabel && onAction ? (

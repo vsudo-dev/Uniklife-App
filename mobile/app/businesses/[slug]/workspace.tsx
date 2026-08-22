@@ -39,7 +39,20 @@ import Animated, {
 } from "react-native-reanimated";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  Building2,
+  Lock,
+  ChevronRight,
+  Sparkles,
+  ArrowRight,
+  Package,
+  Plus,
+  Users,
+  Mail,
+  MessageSquare,
+  CheckCircle2,
+} from "@/components/ui/app-icon";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useBackIntercept, useGoBack } from "@/providers/back-provider";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -80,7 +93,7 @@ type Tab = "dashboard" | "catalog" | "enquiries" | "quotes" | "audience" | "edit
  */
 const TABS: Tab[] = ["dashboard", "catalog", "enquiries", "quotes", "audience", "edit", "locker"];
 
-const DOCK: { id: Tab | "more"; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+const DOCK: { id: Tab | "more"; label: string; icon: string }[] = [
   { id: "dashboard", label: "Home", icon: "grid-outline" },
   { id: "catalog", label: "Catalogue", icon: "cube-outline" },
   { id: "enquiries", label: "Inbox", icon: "mail-outline" },
@@ -251,7 +264,7 @@ export default function BusinessWorkspace() {
       <View style={s.page}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={[s.centered, { flex: 1, paddingTop: H }]}>
-          <Ionicons name="business-outline" size={36} color={colors.muted} />
+          <Building2 size={36} color={colors.muted} strokeWidth={1.8} />
           <Text style={s.emptyTitle}>Business not found</Text>
           <Text style={s.emptyCopy}>
             You may not be a member of this business, or it was removed.
@@ -336,7 +349,7 @@ export default function BusinessWorkspace() {
               a raw Postgres RLS error on save.
             */
             <View style={s.readOnlyCard}>
-              <Ionicons name="lock-closed-outline" size={22} color={colors.muted} />
+              <Lock size={22} color={colors.muted} strokeWidth={2} />
               <Text style={s.readOnlyTitle}>You have view-only access</Text>
               <Text style={s.readOnlyBody}>
                 Your role on this business is {roleLabel(business.role)}. Ask an owner, admin or
@@ -401,10 +414,11 @@ export default function BusinessWorkspace() {
               }}
             >
               <View>
-                <Ionicons
+                <AppIcon
                   name={d.icon}
                   size={22}
                   color={active ? colors.blue : colors.muted}
+                  strokeWidth={2}
                 />
                 {badge > 0 ? (
                   <View style={s.dockBadge}>
@@ -488,9 +502,9 @@ export default function BusinessWorkspace() {
               style={s.moreRow}
               onPress={item.onPress}
             >
-              <Ionicons name={item.icon} size={18} color={colors.blue} />
+              <AppIcon name={item.icon} size={18} color={colors.blue} strokeWidth={2} />
               <Text style={s.moreRowText}>{item.label}</Text>
-              <Ionicons name="chevron-forward" size={16} color={colors.muted3} />
+              <ChevronRight size={16} color={colors.muted3} strokeWidth={2.2} />
             </Touchable>
           ))}
         </View>
@@ -583,10 +597,10 @@ function Dashboard({
                 {business.name}
               </Text>
               {business.verified || business.gst ? (
-                <Ionicons
-                  name="checkmark-circle"
+                <CheckCircle2
                   size={18}
                   color={colors.blue}
+                  strokeWidth={2.2}
                   style={s.heroVerified}
                 />
               ) : null}
@@ -626,7 +640,7 @@ function Dashboard({
           </Text>
         ) : (
           <View style={s.heroHint}>
-            <Ionicons name="sparkles" size={13} color={colors.blue} />
+            <Sparkles size={13} color={colors.blue} strokeWidth={2} />
             <Text style={s.heroHintText}>
               Add a short about in Edit to lift trust on your public page
             </Text>
@@ -739,7 +753,7 @@ function Stat({
   value: string;
   hint?: string;
   onPress?: () => void;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   tint: string;
   iconColor: string;
 }) {
@@ -751,7 +765,7 @@ function Stat({
       disabled={!onPress}
     >
       <View style={[s.statIcon, { backgroundColor: tint }]}>
-        <Ionicons name={icon} size={14} color={iconColor} />
+        <AppIcon name={icon} size={14} color={iconColor} strokeWidth={2} />
       </View>
       <Text style={s.statValue}>{value}</Text>
       <Text style={s.statLabel}>{label}</Text>
@@ -767,7 +781,7 @@ function Action({
   accent,
   onPress,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   label: string;
   sub: string;
   accent: string;
@@ -780,13 +794,13 @@ function Action({
       onPress={onPress}
     >
       <View style={[s.actionIcon, { backgroundColor: accent + "18" }]}>
-        <Ionicons name={icon} size={20} color={accent} />
+        <AppIcon name={icon} size={20} color={accent} strokeWidth={2} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={s.actionLabel}>{label}</Text>
         <Text style={s.actionSub}>{sub}</Text>
       </View>
-      <Ionicons name="arrow-forward" size={14} color={accent} />
+      <ArrowRight size={14} color={accent} strokeWidth={2.2} />
     </Touchable>
   );
 }
@@ -809,7 +823,7 @@ function CatalogPanel({
           colors={[colors.softGold, colors.softOrange]}
           style={s.emptyOrb}
         >
-          <Ionicons name="cube" size={30} color={colors.market} />
+          <Package size={30} color={colors.market} strokeWidth={1.8} />
         </LinearGradient>
         <Text style={s.emptyTitle}>Catalogue is empty</Text>
         <Text style={s.emptyCopy}>
@@ -819,7 +833,7 @@ function CatalogPanel({
         </Text>
         {onAdd ? (
           <Touchable style={s.primaryBtn} onPress={onAdd}>
-            <Ionicons name="add" size={18} color="#fff" />
+            <Plus size={18} color="#fff" strokeWidth={2.2} />
             <Text style={s.primaryBtnText}>Add product</Text>
           </Touchable>
         ) : null}
@@ -835,7 +849,7 @@ function CatalogPanel({
           <Text style={s.sectionLabel}>{products.length} listings</Text>
         </View>
         <Touchable style={s.addChip} onPress={onAdd}>
-          <Ionicons name="add" size={16} color="#fff" />
+          <Plus size={16} color="#fff" strokeWidth={2.2} />
           <Text style={s.addChipText}>Add</Text>
         </Touchable>
       </View>
@@ -855,7 +869,7 @@ function CatalogPanel({
               />
             )}
             {!p.imageUrl ? (
-              <Ionicons name="cube" size={22} color={colors.muted} />
+              <Package size={22} color={colors.muted} strokeWidth={2} />
             ) : null}
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -869,7 +883,7 @@ function CatalogPanel({
             {p.moq ? <Text style={s.productMoq}>MOQ {p.moq}</Text> : null}
           </View>
           <View style={s.productChevron}>
-            <Ionicons name="chevron-forward" size={16} color={colors.muted3} />
+            <ChevronRight size={16} color={colors.muted3} strokeWidth={2.2} />
           </View>
         </Animated.View>
       ))}
@@ -907,7 +921,7 @@ function AudiencePanel({ businessId }: { businessId: string }) {
     return (
       <Animated.View entering={FadeIn.duration(240)} style={s.emptyBlock}>
         <LinearGradient colors={[colors.softBlue, colors.softPurple]} style={s.emptyOrb}>
-          <Ionicons name="people" size={28} color={colors.blue} />
+          <Users size={28} color={colors.blue} strokeWidth={1.8} />
         </LinearGradient>
         <Text style={s.emptyTitle}>No followers yet</Text>
         <Text style={s.emptyCopy}>
@@ -939,7 +953,7 @@ function AudiencePanel({ businessId }: { businessId: string }) {
                 {[f.company, f.city].filter(Boolean).join(" · ") || "Follower"}
               </Text>
             </View>
-            <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+            <ChevronRight size={16} color={colors.muted} strokeWidth={2.2} />
           </Touchable>
         ))}
       </View>
@@ -955,7 +969,7 @@ function EnquiriesPanel({ enquiries }: { enquiries: BusinessEnquiry[] }) {
     return (
       <Animated.View entering={FadeIn.duration(240)} style={s.emptyBlock}>
         <LinearGradient colors={[colors.softBlue, colors.softPurple]} style={s.emptyOrb}>
-          <Ionicons name="mail-open" size={28} color={colors.blue} />
+          <Mail size={28} color={colors.blue} strokeWidth={1.8} />
         </LinearGradient>
         <Text style={s.emptyTitle}>Inbox zero</Text>
         <Text style={s.emptyCopy}>
@@ -1038,7 +1052,7 @@ function EnquiriesPanel({ enquiries }: { enquiries: BusinessEnquiry[] }) {
               style={s.replyBtn}
               onPress={() => router.push(`/chat/${e.conversationId}` as never)}
             >
-              <Ionicons name="chatbubble" size={14} color="#fff" />
+              <MessageSquare size={14} color="#fff" strokeWidth={2} />
               <Text style={s.replyBtnText}>Open chat</Text>
             </Touchable>
           ) : null}

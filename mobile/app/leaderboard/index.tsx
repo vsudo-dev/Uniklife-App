@@ -19,11 +19,19 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  Search,
+  X,
+  Trophy,
+  Gift,
+  ArrowRight,
+  ChevronRight,
+  Sparkles,
+} from "@/components/ui/app-icon";
 import { Stack, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
-import Trophy from "reicon-react-native/icons/Trophy";
 
 import { Avatar } from "@/components/avatar";
 import {
@@ -62,7 +70,7 @@ type BoardFilter =
 const FILTERS: {
   id: BoardFilter;
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
 }[] = [
   { id: "all", label: "Overall", icon: "sparkles-outline" },
   { id: "verified", label: "Verified", icon: "shield-checkmark-outline" },
@@ -74,7 +82,7 @@ const FILTERS: {
 const STRENGTHS: {
   key: keyof RankedLeader["breakdown"];
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
 }[] = [
   { key: "growth", label: "Growth", icon: "trending-up-outline" },
   { key: "business", label: "Business", icon: "briefcase-outline" },
@@ -262,7 +270,7 @@ export default function LeaderboardScreen() {
 
           <View style={s.toolbar}>
             <View style={s.search}>
-              <Ionicons name="search" size={18} color={colors.muted3} />
+              <Search size={18} color={colors.muted3} strokeWidth={2.2} />
               <TextInput
                 value={query}
                 onChangeText={setQuery}
@@ -281,7 +289,7 @@ export default function LeaderboardScreen() {
                   hitSlop={8}
                   accessibilityLabel="Clear leaderboard search"
                 >
-                  <Ionicons name="close" size={16} color={colors.muted} />
+                  <X size={16} color={colors.muted} strokeWidth={2.4} />
                 </Touchable>
               ) : null}
             </View>
@@ -302,10 +310,11 @@ export default function LeaderboardScreen() {
                     selected={selected}
                     accessibilityLabel={`Show ${item.label} leaderboard`}
                   >
-                    <Ionicons
+                    <AppIcon
                       name={item.icon}
                       size={14}
                       color={selected ? onColor(colors.blue) : colors.muted}
+                      strokeWidth={2}
                     />
                     <Text style={[s.chipText, selected && s.chipTextOn]}>
                       {item.label}
@@ -349,10 +358,10 @@ export default function LeaderboardScreen() {
             <View style={s.rankList}>
               {standings.length === 0 && showPodium ? (
                 <View style={s.topThreeOnly}>
-                  <Ionicons
-                    name="sparkles-outline"
+                  <Sparkles
                     size={18}
                     color={colors.gold}
+                    strokeWidth={2}
                   />
                   <Text style={s.topThreeOnlyText}>
                     The first three places own the board right now.
@@ -391,7 +400,7 @@ export default function LeaderboardScreen() {
               style={StyleSheet.absoluteFill}
             />
             <View style={s.inviteIcon}>
-              <Ionicons name="gift" size={21} color={colors.events} />
+              <Gift size={21} color={colors.events} strokeWidth={2} />
             </View>
             <View style={s.inviteCopy}>
               <Text style={s.inviteEyebrow}>CLIMB TOGETHER</Text>
@@ -401,7 +410,7 @@ export default function LeaderboardScreen() {
               </Text>
             </View>
             <View style={s.inviteArrow}>
-              <Ionicons name="arrow-forward" size={17} color={colors.text} />
+              <ArrowRight size={17} color={colors.text} strokeWidth={2.2} />
             </View>
           </Touchable>
         </Animated.View>
@@ -647,7 +656,7 @@ function PodiumProfile({
       <View style={s.podiumAvatarArea}>
         {champion ? (
           <View style={[s.crown, { backgroundColor: medal }]}>
-            <Ionicons name="trophy" size={13} color={onColor(medal)} />
+            <Trophy size={13} color={onColor(medal)} strokeWidth={2.2} />
           </View>
         ) : null}
         <View
@@ -771,7 +780,7 @@ function StandingRow({
               .join(" · ") || "Unikbiz member"}
           </Text>
           <View style={s.signalRow}>
-            <Ionicons name={signal.icon} size={12} color={colors.blue} />
+            <AppIcon name={signal.icon} size={12} color={colors.blue} strokeWidth={2} />
             <Text style={s.signalText}>{signal.label}</Text>
             <View style={s.signalDot} />
             <Text style={s.signalText}>{fanLevel(leader.fans).name}</Text>
@@ -782,7 +791,7 @@ function StandingRow({
           <Counter value={leader.reputation} style={s.rankScoreValue} />
           <Text style={s.rankScoreLabel}>REP</Text>
         </View>
-        <Ionicons name="chevron-forward" size={15} color={colors.muted3} />
+        <ChevronRight size={15} color={colors.muted3} strokeWidth={2.2} />
       </Touchable>
     </Animated.View>
   );
@@ -886,7 +895,7 @@ function EmptyBoard({
   actionLabel,
   onAction,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   title: string;
   copy: string;
   actionLabel?: string;
@@ -897,7 +906,7 @@ function EmptyBoard({
   return (
     <Animated.View entering={FadeIn.duration(260)} style={s.empty}>
       <View style={s.emptyIcon}>
-        <Ionicons name={icon} size={27} color={colors.blue} />
+        <AppIcon name={icon} size={27} color={colors.blue} strokeWidth={2} />
       </View>
       <Text style={s.emptyTitle}>{title}</Text>
       <Text style={s.emptyCopy}>{copy}</Text>
@@ -952,7 +961,7 @@ function PointsGuideSheet({
           <View style={s.sheetGrabber} />
           <View style={s.sheetHeader}>
             <View style={s.sheetIcon}>
-              <Ionicons name="sparkles" size={20} color={colors.gold} />
+              <Sparkles size={20} color={colors.gold} strokeWidth={2.2} />
             </View>
             <View style={s.sheetHeaderCopy}>
               <Text style={s.sheetEyebrow}>REPUTATION SYSTEM</Text>
@@ -966,7 +975,7 @@ function PointsGuideSheet({
               onPress={onClose}
               accessibilityLabel="Close reputation guide"
             >
-              <Ionicons name="close" size={20} color={colors.text} />
+              <X size={20} color={colors.text} strokeWidth={2.4} />
             </Touchable>
           </View>
 
@@ -993,10 +1002,11 @@ function PointsGuideSheet({
                     },
                   ]}
                 >
-                  <Ionicons
-                    name={group.icon as keyof typeof Ionicons.glyphMap}
+                  <AppIcon
+                    name={group.icon}
                     size={18}
                     color={index % 2 === 0 ? colors.blue : colors.gold}
+                    strokeWidth={2}
                   />
                 </View>
                 <View style={s.guideCopy}>

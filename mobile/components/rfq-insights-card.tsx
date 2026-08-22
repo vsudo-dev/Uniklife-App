@@ -12,7 +12,7 @@
  */
 import { useCallback, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Sparkles, ChevronUp, ChevronDown, AlertCircle, RefreshCw } from "@/components/ui/app-icon";
 import { Touchable } from "@/components/ui/press";
 import { loadRfqInsights, type RfqInsights } from "@/lib/rfq-insights";
 import type { MyQuote, MyRfq } from "@/lib/rfq";
@@ -55,7 +55,7 @@ export function RfqInsightsCard({
         accessibilityLabel="Quoting insights"
       >
         <View style={[s.icon, { backgroundColor: colors.softPurple }]}>
-          <Ionicons name="sparkles" size={16} color={colors.ai} />
+          <Sparkles size={16} color={colors.ai} strokeWidth={2.2} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={s.title}>Quoting insights</Text>
@@ -63,11 +63,11 @@ export function RfqInsightsCard({
             Win rate, what buyers said, where deals are lost
           </Text>
         </View>
-        <Ionicons
-          name={open ? "chevron-up" : "chevron-down"}
-          size={16}
-          color={colors.muted}
-        />
+        {open ? (
+          <ChevronUp size={16} color={colors.muted} strokeWidth={2} />
+        ) : (
+          <ChevronDown size={16} color={colors.muted} strokeWidth={2} />
+        )}
       </Touchable>
 
       {open ? (
@@ -121,10 +121,10 @@ export function RfqInsightsCard({
                   <Text style={s.sectionLabel}>Why quotes were declined</Text>
                   {data.declineThemes.map((t) => (
                     <View key={t.reason} style={s.themeRow}>
-                      <Ionicons
-                        name="alert-circle-outline"
+                      <AlertCircle
                         size={15}
                         color={colors.gold}
+                        strokeWidth={2}
                       />
                       <Text style={s.themeText}>{t.reason}</Text>
                       {t.count > 1 ? (
@@ -165,7 +165,7 @@ export function RfqInsightsCard({
                 haptics="medium"
                 accessibilityLabel="Re-analyse quotations"
               >
-                <Ionicons name="refresh" size={14} color={colors.blue} />
+                <RefreshCw size={14} color={colors.blue} strokeWidth={2.2} />
                 <Text style={s.reBtnText}>Re-analyse</Text>
               </Touchable>
             </>

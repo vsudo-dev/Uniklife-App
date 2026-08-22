@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 import { ScreenEmpty } from "@/components/ui/layout";
 import { Touchable } from "@/components/ui/press";
 import { router, useLocalSearchParams } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon, ChevronRight } from "@/components/ui/app-icon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   useAnimatedScrollHandler,
@@ -19,7 +19,7 @@ type Config = {
   title: string;
   table?: string;
   description: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
 };
 
 const config: Record<string, Config> = {
@@ -203,7 +203,7 @@ export default function Feature() {
         ListHeaderComponent={
           <View style={s.hero}>
             <View style={s.icon}>
-              <Ionicons name={c.icon} color={colors.blue} size={28} />
+              <AppIcon name={c.icon} color={colors.blue} size={28} strokeWidth={2} />
             </View>
             <Text style={s.description}>{c.description}</Text>
           </View>
@@ -228,7 +228,7 @@ export default function Feature() {
             <Text numberOfLines={2} style={s.itemCopy}>
               {String(item.description || item.category || item.city || "Open to view details")}
             </Text>
-            <Ionicons name="chevron-forward" color={colors.muted} size={20} />
+            <ChevronRight color={colors.muted} size={20} strokeWidth={2.2} />
           </Touchable>
         )}
       />

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon, ChevronRight } from "@/components/ui/app-icon";
 import { LinearGradient } from "expo-linear-gradient";
 import { type LayoutChangeEvent, StyleSheet, Text, View } from "react-native";
 import { sheet } from "@/lib/sheet";
@@ -35,7 +35,7 @@ export function AuthActionButton({
   label: string;
   onPress: () => void;
   disabled?: boolean;
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: string;
 }) {
   const { colors } = useTheme();
   // A published brand color may be light enough that white label text fails
@@ -141,10 +141,10 @@ export function AuthActionButton({
             pointerEvents="none"
             style={[styles.iconCenter, trailStyle]}
           >
-            <Ionicons name="chevron-forward" color={ink} size={15} />
+            <ChevronRight color={ink} size={15} strokeWidth={2.4} />
           </Animated.View>
           <Animated.View style={arrowStyle}>
-            <Ionicons name={icon} color={ink} size={17} />
+            <AppIcon name={icon} color={ink} size={17} strokeWidth={2.4} />
           </Animated.View>
         </View>
       </LinearGradient>

@@ -6,7 +6,7 @@ import {
   View,
 } from "react-native";
 import { Image } from "expo-image";
-import { Ionicons } from "@expo/vector-icons";
+import { Sparkles } from "@/components/ui/app-icon";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, {
   cancelAnimation,
@@ -65,7 +65,7 @@ export function BusinessLoginHero({ safeTop }: { safeTop: number }) {
           </Text>
         </View>
         <View style={styles.businessPill}>
-          <Ionicons name="sparkles" size={12} color="#93C5FD" />
+          <Sparkles size={12} color="#93C5FD" strokeWidth={2.4} />
           <Text style={styles.businessPillText}>INDIA&apos;S BUSINESS OS</Text>
         </View>
       </View>

@@ -1,6 +1,3 @@
-import type { ComponentProps } from "react";
-import { Ionicons } from "@expo/vector-icons";
-
 export type CreateKind =
   | "update"
   | "question"
@@ -57,7 +54,7 @@ export type FrameStyleId =
   | "cinematic"
   | "minimal";
 
-type Ion = ComponentProps<typeof Ionicons>["name"];
+export type Ion = string;
 
 export const CREATE_TYPES: {
   id: CreateKind;

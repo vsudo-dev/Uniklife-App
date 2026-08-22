@@ -18,7 +18,24 @@ import Animated, {
 } from "react-native-reanimated";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  Calendar,
+  AlertCircle,
+  Trash2,
+  CheckCircle2,
+  Ticket,
+  Video,
+  MapPin,
+  Clock,
+  Hourglass,
+  Check,
+  MessageSquare,
+  ExternalLink,
+  Users,
+  UserMinus,
+  Plus,
+} from "@/components/ui/app-icon";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import CalendarDays from "reicon-react-native/icons/CalendarDays";
@@ -403,10 +420,10 @@ export default function EventDetailScreen() {
       <View style={s.page}>
         <View style={[s.centered, { paddingTop: headerHeight }]}>
           <View style={s.notFoundIcon}>
-            <Ionicons
-              name="calendar-outline"
+            <Calendar
               size={30}
               color={colors.events}
+              strokeWidth={1.8}
             />
           </View>
           <Text style={s.notFoundTitle}>Event not found</Text>
@@ -491,7 +508,7 @@ export default function EventDetailScreen() {
         {suspended ? (
           <View style={s.alertBanner}>
             <View style={s.alertIcon}>
-              <Ionicons name="alert-circle" size={20} color={colors.danger} />
+              <AlertCircle size={20} color={colors.danger} strokeWidth={2} />
             </View>
             <View style={s.alertCopy}>
               <Text style={s.alertTitle}>
@@ -585,10 +602,10 @@ export default function EventDetailScreen() {
                 onPress={() => void deleteEvent()}
                 disabled={busy}
               >
-                <Ionicons
-                  name="trash-outline"
+                <Trash2
                   size={16}
                   color={colors.danger}
+                  strokeWidth={2}
                 />
                 <Text style={s.deleteButtonText}>Delete event</Text>
               </Touchable>
@@ -731,11 +748,19 @@ export default function EventDetailScreen() {
                 : "Reserve a spot"
             }
           >
-            <Ionicons
-              name={isReserved ? "checkmark-circle" : "ticket-outline"}
-              size={17}
-              color={isReserved ? colors.events : onColor(colors.events)}
-            />
+            {isReserved ? (
+              <CheckCircle2
+                size={17}
+                color={colors.events}
+                strokeWidth={2.2}
+              />
+            ) : (
+              <Ticket
+                size={17}
+                color={onColor(colors.events)}
+                strokeWidth={2}
+              />
+            )}
             <Text
               style={[
                 s.stickyActionText,
@@ -807,11 +832,19 @@ function EventHero({
             </View>
           ) : null}
           <View style={s.heroTag}>
-            <Ionicons
-              name={online ? "videocam" : "location"}
-              size={12}
-              color="#fff"
-            />
+            {online ? (
+              <Video
+                size={12}
+                color="#fff"
+                strokeWidth={2}
+              />
+            ) : (
+              <MapPin
+                size={12}
+                color="#fff"
+                strokeWidth={2}
+              />
+            )}
             <Text style={s.heroTagText}>
               {online ? "Online" : "In person"}
             </Text>
@@ -844,7 +877,7 @@ function EventHero({
             {isHost ? " · You" : ""}
           </Text>
           {event.hostId ? (
-            <Ionicons name="checkmark-circle" size={14} color="#fff" />
+            <CheckCircle2 size={14} color="#fff" strokeWidth={2.2} />
           ) : null}
         </View>
       </View>
@@ -857,7 +890,7 @@ function SummaryRow({
   label,
   value,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   label: string;
   value: string;
 }) {
@@ -866,7 +899,7 @@ function SummaryRow({
   return (
     <View style={s.summaryRow}>
       <View style={s.summaryIcon}>
-        <Ionicons name={icon} size={17} color={colors.events} />
+        <AppIcon name={icon} size={17} color={colors.events} strokeWidth={2} />
       </View>
       <View style={s.summaryCopy}>
         <Text style={s.summaryLabel}>{label}</Text>
@@ -928,7 +961,7 @@ function CountdownBlock({ startsAt }: { startsAt?: string }) {
     return (
       <View style={s.countdown}>
         <View style={s.countdownMutedIcon}>
-          <Ionicons name="time-outline" size={20} color={colors.muted} />
+          <Clock size={20} color={colors.muted} strokeWidth={2} />
         </View>
         <View style={s.countdownCopy}>
           <Text style={s.countdownMutedEyebrow}>EVENT TIMING</Text>
@@ -964,7 +997,7 @@ function CountdownBlock({ startsAt }: { startsAt?: string }) {
           <Text style={s.countdownEyebrow}>STARTS IN</Text>
           <Text style={s.countdownTitle}>{countdown.headline}</Text>
         </View>
-        <Ionicons name="hourglass-outline" size={22} color={colors.events} />
+        <Hourglass size={22} color={colors.events} strokeWidth={2} />
       </View>
       <View style={s.countdownUnits}>
         {units.map((unit) => (
@@ -1007,7 +1040,7 @@ function ParticipationCard({
           {/* Was colors.green on a softMint fill. Every other accent on this
               screen is colors.events, so the confirmed state was the one place
               the page changed colour scheme mid-flow. */}
-          <Ionicons name="checkmark" size={24} color={colors.events} />
+          <Check size={24} color={colors.events} strokeWidth={2.4} />
         </View>
         <View style={s.reservedCopy}>
           <Text style={s.reservedEyebrow}>RESERVATION COMPLETE</Text>
@@ -1021,10 +1054,10 @@ function ParticipationCard({
               onPress={onCalendar}
               haptics="selection"
             >
-              <Ionicons
-                name="calendar-outline"
+              <Calendar
                 size={15}
                 color={colors.events}
+                strokeWidth={2}
               />
               <Text style={s.calendarButtonText}>Add to calendar</Text>
             </Touchable>
@@ -1051,7 +1084,7 @@ function ParticipationCard({
       />
       <View style={s.joinTop}>
         <View style={s.joinIcon}>
-          <Ionicons name="ticket-outline" size={21} color={colors.events} />
+          <Ticket size={21} color={colors.events} strokeWidth={2} />
         </View>
         <View style={s.joinCopy}>
           <Text style={s.joinEyebrow}>JOIN THE ROOM</Text>
@@ -1069,10 +1102,10 @@ function ParticipationCard({
         disabled={busy}
         haptics="medium"
       >
-        <Ionicons
-          name="ticket"
+        <Ticket
           size={17}
           color={onColor(colors.events)}
+          strokeWidth={2}
         />
         <Text style={s.reserveButtonText}>
           {busy ? "Saving..." : "Reserve a spot"}
@@ -1098,7 +1131,7 @@ function DetailsList({
   isHost: boolean;
 }) {
   const details: {
-    icon: keyof typeof Ionicons.glyphMap;
+    icon: string;
     label: string;
     value: string;
   }[] = [
@@ -1141,10 +1174,11 @@ function DetailsList({
         <View key={detail.label}>
           <View style={s.detailRow}>
             <View style={s.detailIcon}>
-              <Ionicons
+              <AppIcon
                 name={detail.icon}
                 size={17}
                 color={colors.events}
+                strokeWidth={2}
               />
             </View>
             <View style={s.detailCopy}>
@@ -1189,10 +1223,10 @@ function OrganizerCard({
             {event.host}
           </Text>
           {event.hostId ? (
-            <Ionicons
-              name="checkmark-circle"
+            <CheckCircle2
               size={15}
               color={colors.blue}
+              strokeWidth={2.2}
             />
           ) : null}
         </View>
@@ -1210,10 +1244,10 @@ function OrganizerCard({
           haptics="selection"
           accessibilityLabel="Message organizer"
         >
-          <Ionicons
-            name="chatbubble-outline"
+          <MessageSquare
             size={18}
             color={colors.events}
+            strokeWidth={2}
           />
         </Touchable>
       ) : null}
@@ -1302,10 +1336,10 @@ function OrgBlock({
               </Text>
             </View>
             {partner.website ? (
-              <Ionicons
-                name="open-outline"
+              <ExternalLink
                 size={16}
                 color={colors.muted3}
+                strokeWidth={2}
               />
             ) : null}
           </Touchable>
@@ -1337,7 +1371,7 @@ function PeopleSection({
     return (
       <View style={s.peopleSummary}>
         <View style={s.peopleIcon}>
-          <Ionicons name="people" size={22} color={colors.events} />
+          <Users size={22} color={colors.events} strokeWidth={2} />
         </View>
         <View style={s.peopleSummaryCopy}>
           <Text style={s.peopleCount}>
@@ -1358,10 +1392,10 @@ function PeopleSection({
   if (!attendees.length) {
     return (
       <View style={s.peopleEmpty}>
-        <Ionicons
-          name="people-outline"
+        <Users
           size={28}
           color={colors.muted3}
+          strokeWidth={1.8}
         />
         <Text style={s.peopleEmptyTitle}>No reservations yet</Text>
         <Text style={s.peopleEmptyCopy}>
@@ -1416,10 +1450,10 @@ function PeopleSection({
               haptics="selection"
               accessibilityLabel={`Remove ${attendee.name} from this event`}
             >
-              <Ionicons
-                name="person-remove-outline"
+              <UserMinus
                 size={16}
                 color={colors.danger}
+                strokeWidth={2}
               />
             </Touchable>
           </View>
@@ -1438,7 +1472,7 @@ function QuickAction({
   label,
   onPress,
 }: {
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: string;
   glyph?: ComponentType<ReiconProps>;
   label: string;
   onPress: () => void;
@@ -1456,7 +1490,7 @@ function QuickAction({
         {Glyph ? (
           <Glyph size={18} color={colors.text} weight="Outline" />
         ) : icon ? (
-          <Ionicons name={icon} size={18} color={colors.text} />
+          <AppIcon name={icon} size={18} color={colors.text} strokeWidth={2} />
         ) : null}
       </View>
       <Text style={s.quickActionText}>{label}</Text>

@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import { sheet } from "@/lib/sheet";
-import { Ionicons } from "@expo/vector-icons";
+import { Sparkles, ShieldCheck } from "@/components/ui/app-icon";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, {
   Easing,
@@ -146,7 +146,7 @@ export function AuthShell({
             >
               <Text style={styles.brandMarkText}>U</Text>
               <View style={styles.brandSignal}>
-                <Ionicons name="sparkles" color="#FFFFFF" size={9} />
+                <Sparkles color="#FFFFFF" size={9} strokeWidth={2.4} />
               </View>
             </LinearGradient>
           </AnimatedView>
@@ -154,7 +154,7 @@ export function AuthShell({
             Unik<Text style={{ color: colors.blue }}>biz</Text>
           </Text>
           <View style={[styles.eyebrowPill, { backgroundColor: colors.blueSoft }]}>
-            <Ionicons name="shield-checkmark" size={12} color={colors.blue} />
+            <ShieldCheck size={12} color={colors.blue} strokeWidth={2.2} />
             <Text style={[styles.eyebrow, { color: colors.blue }]}>{eyebrow}</Text>
           </View>
           <Text style={[styles.title, { color: colors.text }]}>{title}</Text>

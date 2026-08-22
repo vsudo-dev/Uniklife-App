@@ -77,6 +77,9 @@ export default function EventScreen() {
       await supabase!.from("posts").insert({
         author_id: userId,
         kind: "update",
+        // post_kind has no event member, so the link is what tells the feed this
+        // announces an event rather than being someone status update (0147).
+        event_id: ev.eventId,
         text: [title.trim(), [date.trim(), time.trim()].filter(Boolean).join(" "), venue.trim(), about.trim()]
           .filter(Boolean)
           .join("\n"),

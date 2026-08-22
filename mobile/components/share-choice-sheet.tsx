@@ -14,10 +14,10 @@ import {
   View,
 } from "react-native";
 import { ShareIcon } from "@/components/ui/share-icon";
-import { Touchable } from "@/components/ui/press";
-import { Ionicons } from "@expo/vector-icons";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
+import { Touchable } from "@/components/ui/press";
+import { ChevronRight } from "@/components/ui/app-icon";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { key, update } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { loadMyConversations, sendTextMessage, type LiveConv } from "@/lib/chat";
@@ -139,7 +139,7 @@ ${shareUrl}` : shareText;
             <ShareIcon kind="entity" size={18} color={colors.text as string} />
           </View>
           <Text style={s.externalText}>Share externally…</Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+          <ChevronRight size={16} color={colors.muted} strokeWidth={2} />
         </Touchable>
       </View>
     </Modal>

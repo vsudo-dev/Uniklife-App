@@ -26,7 +26,21 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 import { Image } from "expo-image";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  X,
+  ChevronRight,
+  MessageSquare,
+  UserPlus,
+  HelpCircle,
+  Image as ImageIcon,
+  Calendar,
+  Send,
+  Plus,
+  Pin,
+  XCircle,
+  PlusCircle,
+} from "@/components/ui/app-icon";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
@@ -596,7 +610,7 @@ export default function CommunityDetail() {
             <View style={s.aboutModalHead}>
               <Text style={s.modalTitle}>{t("About & rules")}</Text>
               <Touchable onPress={() => setAboutOpen(false)} hitSlop={10} accessibilityLabel={t("Close")}>
-                <Ionicons name="close" size={22} color={colors.muted} />
+                <X size={22} color={colors.muted} strokeWidth={2} />
               </Touchable>
             </View>
             <ScrollView contentInsetAdjustmentBehavior="automatic" showsVerticalScrollIndicator={false}>
@@ -629,13 +643,13 @@ export default function CommunityDetail() {
 
 /* ----------------------------- Sub-views -------------------------------- */
 
-function Meta({ icon, text, highlight }: { icon: keyof typeof Ionicons.glyphMap; text: string; highlight?: boolean }) {
+function Meta({ icon, text, highlight }: { icon: string; text: string; highlight?: boolean }) {
   const { colors } = useTheme();
   const s = useStyles();
 
   return (
     <View style={s.metaItem}>
-      <Ionicons name={icon} size={13} color={highlight ? "#0E9F6E" : colors.muted} />
+      <AppIcon name={icon} size={13} color={highlight ? "#0E9F6E" : colors.muted} strokeWidth={2} />
       <Text style={[s.metaText, highlight && { color: "#0E9F6E", fontWeight: "800" }]}>{text}</Text>
     </View>
   );
@@ -655,7 +669,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Accepts an Ionicons name or a reicon component (see components/ui/share-icon). */
+/** Accepts an icon name or a reicon component (see components/ui/share-icon). */
 function MenuItem({
   icon,
   glyph: Glyph,
@@ -664,7 +678,7 @@ function MenuItem({
   danger,
   muted,
 }: {
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: string;
   glyph?: ComponentType<ReiconProps>;
   label: string;
   onPress: () => void;
@@ -680,7 +694,7 @@ function MenuItem({
       {Glyph ? (
         <Glyph size={18} color={tint as string} weight="Outline" />
       ) : icon ? (
-        <Ionicons name={icon} size={18} color={tint} />
+        <AppIcon name={icon} size={18} color={tint} strokeWidth={2} />
       ) : null}
       <Text style={[s.menuItemText, danger && { color: colors.danger }, muted && { color: colors.muted }]}>
         {label}
@@ -758,7 +772,11 @@ function HomeTab({
           style={s.roomCta}
           accessibilityLabel={isMember ? t("Open chat") : t("Join club")}
         >
-          <Ionicons name={isMember ? "chatbubble-ellipses" : "person-add-outline"} size={16} color="#fff" />
+          {isMember ? (
+            <MessageSquare size={16} color="#fff" strokeWidth={2} />
+          ) : (
+            <UserPlus size={16} color="#fff" strokeWidth={2} />
+          )}
           <Text style={s.roomCtaText}>{isMember ? t("Open chat") : t("Join club")}</Text>
         </Touchable>
       </View>
@@ -769,7 +787,7 @@ function HomeTab({
           <Text style={s.composerText}>
             {t("Share an update with {name}…").replace("{name}", community.name)}
           </Text>
-          <Ionicons name="image-outline" size={20} color={colors.green} />
+          <ImageIcon size={20} color={colors.green} strokeWidth={2} />
         </Touchable>
       ) : null}
 
@@ -781,7 +799,7 @@ function HomeTab({
       </View>
       {latest.length === 0 ? (
         <Touchable onPress={isMember ? onAsk : onJoin} style={s.emptyPanel}>
-          <Ionicons name="help-circle-outline" size={26} color={colors.muted} />
+          <HelpCircle size={26} color={colors.muted} strokeWidth={1.8} />
           <Text style={s.emptyPanelTitle}>{t("No threads yet")}</Text>
           <Text style={s.emptyPanelCopy}>{t("Ask a practical question the group can answer today.")}</Text>
         </Touchable>
@@ -824,14 +842,14 @@ function HomeTab({
                 {nextEvent.city ? ` · ${nextEvent.city}` : ""}
               </Text>
             </View>
-            <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+            <ChevronRight size={16} color={colors.muted} strokeWidth={2.2} />
           </Touchable>
         </>
       ) : null}
 
       <Touchable onPress={onAbout} style={s.aboutLink}>
         <Text style={s.aboutLinkText}>{t("About & rules")}</Text>
-        <Ionicons name="chevron-forward" size={14} color={colors.muted} />
+        <ChevronRight size={14} color={colors.muted} strokeWidth={2.2} />
       </Touchable>
     </View>
   );
@@ -1138,7 +1156,7 @@ function ChatTab({
   if (!canChat) {
     return (
       <View style={s.emptyPanel}>
-        <Ionicons name="chatbubbles-outline" size={28} color={colors.muted} />
+        <MessageSquare size={28} color={colors.muted} strokeWidth={1.8} />
         <Text style={s.emptyPanelTitle}>{t("Members only")}</Text>
         <Text style={s.emptyPanelCopy}>{t("Join this club to use group chat.")}</Text>
         <Touchable onPress={onNeedJoin} style={s.primaryBtn} scaleTo={0.95} haptics="medium" accessibilityLabel={t("Join club")}>
@@ -1204,7 +1222,7 @@ function ChatTab({
             style={s.sendBtn}
             accessibilityLabel={t("Send message")}
           >
-            <Ionicons name="send" size={18} color="#fff" />
+            <Send size={18} color="#fff" strokeWidth={2} />
           </Touchable>
         </View>
       </View>
@@ -1252,7 +1270,7 @@ function CommunityEventsTab({
   if (events.length === 0) {
     return (
       <View style={s.emptyPanel}>
-        <Ionicons name="calendar-outline" size={28} color={colors.muted} />
+        <Calendar size={28} color={colors.muted} strokeWidth={1.8} />
         <Text style={s.emptyPanelTitle}>{t("No events yet")}</Text>
         <Text style={s.emptyPanelCopy}>{t("Events hosted by this club show up here.")}</Text>
       </View>
@@ -1284,7 +1302,7 @@ function CommunityEventsTab({
               {e.mode ? ` · ${e.mode}` : ""}
             </Text>
           </View>
-          <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+          <ChevronRight size={16} color={colors.muted} strokeWidth={2.2} />
         </Touchable>
       ))}
     </View>
@@ -1353,7 +1371,7 @@ function DiscussionsTab({
         <Text style={s.panelTitle}>{t("Discussions")}</Text>
         {canPost ? (
           <Touchable onPress={() => setCompose(true)} style={s.smallPrimary}>
-            <Ionicons name="add" size={16} color="#fff" />
+            <Plus size={16} color="#fff" strokeWidth={2.2} />
             <Text style={s.smallPrimaryText}>{t("Start thread")}</Text>
           </Touchable>
         ) : null}
@@ -1377,11 +1395,11 @@ function DiscussionsTab({
               <View style={s.discTag}>
                 <Text style={s.discTagText}>{d.tag || "Open"}</Text>
               </View>
-              {d.pinned ? <Ionicons name="pin" size={12} color={colors.blue} /> : null}
-              <Ionicons
-                name="chevron-forward"
+              {d.pinned ? <Pin size={12} color={colors.blue} strokeWidth={2} /> : null}
+              <ChevronRight
                 size={14}
                 color={colors.muted}
+                strokeWidth={2.2}
                 style={{ marginLeft: "auto" }}
               />
             </View>
@@ -1493,7 +1511,7 @@ function MembersTab({
             </View>
             {canManage && m.userId !== myId && m.role !== "owner" ? (
               <Touchable onPress={() => remove(m.userId)} hitSlop={12} scaleTo={0.85} haptics="warning" accessibilityLabel={t("Remove member")}>
-                <Ionicons name="close-circle" size={20} color={colors.muted} />
+                <XCircle size={20} color={colors.muted} strokeWidth={2} />
               </Touchable>
             ) : null}
           </View>
@@ -1508,7 +1526,7 @@ function MembersTab({
         <Text style={s.panelTitle}>{members.length} members</Text>
         {canManage ? (
           <Touchable onPress={onAdd} style={s.smallPrimary}>
-            <Ionicons name="person-add-outline" size={15} color="#fff" />
+            <UserPlus size={15} color="#fff" strokeWidth={2} />
             <Text style={s.smallPrimaryText}>{t("Add")}</Text>
           </Touchable>
         ) : null}
@@ -1783,7 +1801,7 @@ function AddMembersModal({
                     <Text style={s.memberName}>{h.name}</Text>
                     {h.company ? <Text style={s.memberMeta}>{h.company}</Text> : null}
                   </View>
-                  <Ionicons name="add-circle" size={24} color={colors.blue} />
+                  <PlusCircle size={24} color={colors.blue} strokeWidth={2} />
                 </Touchable>
               ))}
             {q.trim().length >= 2 && hits.filter((h) => !existingIds.has(h.id)).length === 0 ? (

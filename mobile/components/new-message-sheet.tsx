@@ -14,7 +14,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { Search, XCircle } from "@/components/ui/app-icon";
 import { router } from "expo-router";
 
 import { Avatar } from "@/components/avatar";
@@ -114,7 +114,7 @@ export function NewMessageSheet({
         </View>
 
         <View style={s.search}>
-          <Ionicons name="search" size={16} color={colors.muted as string} />
+          <Search size={16} color={colors.muted as string} strokeWidth={2} />
           <TextInput
             value={query}
             onChangeText={setQuery}
@@ -127,7 +127,7 @@ export function NewMessageSheet({
           />
           {query.length > 0 ? (
             <Touchable onPress={() => setQuery("")} hitSlop={8} accessibilityLabel="Clear search">
-              <Ionicons name="close-circle" size={18} color={colors.muted as string} />
+              <XCircle size={18} color={colors.muted as string} strokeWidth={2} />
             </Touchable>
           ) : null}
         </View>

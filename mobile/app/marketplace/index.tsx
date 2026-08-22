@@ -26,7 +26,23 @@ import Animated, {
 } from "react-native-reanimated";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  Store,
+  Search,
+  XCircle,
+  X,
+  Package,
+  ClipboardList,
+  LayoutGrid,
+  List,
+  ShieldCheck,
+  FilledStar,
+  Clock,
+  MessageSquare,
+  CheckCircle2,
+  Phone,
+} from "@/components/ui/app-icon";
 import { Stack, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Shop from "reicon-react-native/icons/Shop";
@@ -64,35 +80,19 @@ import { toastWarn } from "@/lib/feedback";
 
 type Tab = "products" | "suppliers" | "rfqs";
 
-/**
- * Product layout.
- *
- * The container style was already called "grid" but had no flexDirection and no
- * flexWrap — just paddingHorizontal and gap — so every product rendered as a
- * full-width card, one per row. It was a list wearing a grid's name.
- *
- * Grid is the default: for browsing a catalogue, twice the products per screen
- * matters more than the extra metadata a wide row can hold. List stays available
- * because it is genuinely better for comparing price, MOQ and response side by
- * side, which is a real B2B task.
- */
 type ProductView = "grid" | "list";
 
-/** 2-up grid geometry. Kept here so the card and its image agree exactly. */
 const GRID_EDGE = 14;
 const GRID_GUTTER = 12;
 
-/* `gate` names the surface switch a tab needs. Suppliers has none, so the hub
-   always has at least one tab left however the others are set. */
 const TABS: {
   id: Tab;
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   gate?: "products" | "requirements";
 }[] = [
   { id: "products", label: "Products", icon: "cube-outline", gate: "products" },
   { id: "suppliers", label: "Suppliers", icon: "car-outline" },
-  // "Requirements", not "RFQs" — see the note on the web TABS constant.
   { id: "rfqs", label: "Requirements", icon: "clipboard-outline", gate: "requirements" },
 ];
 
@@ -271,7 +271,7 @@ export default function MarketplaceScreen() {
           />
           <View style={s.heroRow}>
             <View style={[s.heroIcon, { backgroundColor: colors.market + "22" }]}>
-              <Ionicons name="storefront" size={20} color={market} />
+              <Store size={20} color={market} strokeWidth={2} />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={[s.heroEyebrow, { color: market }]}>B2B MARKETPLACE</Text>
@@ -293,10 +293,11 @@ export default function MarketplaceScreen() {
                   accessibilityLabel={t.label}
                   style={[s.tab, on && { backgroundColor: market }]}
                 >
-                  <Ionicons
+                  <AppIcon
                     name={t.icon}
                     size={14}
                     color={on ? "#fff" : colors.muted}
+                    strokeWidth={2}
                   />
                   <Text style={[s.tabText, on && s.tabTextOn]} numberOfLines={1}>
                     {t.label}
@@ -310,7 +311,7 @@ export default function MarketplaceScreen() {
         {/* Search + filters card */}
         <View style={s.searchCard}>
           <View style={s.searchWrap}>
-            <Ionicons name="search" size={16} color={colors.muted3} />
+            <Search size={16} color={colors.muted3} strokeWidth={2.2} />
             <TextInput
               value={query}
               onChangeText={setQuery}
@@ -327,7 +328,7 @@ export default function MarketplaceScreen() {
             />
             {query ? (
               <Touchable onPress={() => setQuery("")} hitSlop={8}>
-                <Ionicons name="close-circle" size={16} color={colors.muted3} />
+                <XCircle size={16} color={colors.muted3} strokeWidth={2} />
               </Touchable>
             ) : null}
           </View>
@@ -360,7 +361,7 @@ export default function MarketplaceScreen() {
               })}
               {hasFilters ? (
                 <Touchable onPress={clearFilters} style={s.clearBtn}>
-                  <Ionicons name="close" size={12} color={colors.muted} />
+                  <X size={12} color={colors.muted} strokeWidth={2.4} />
                   <Text style={s.clearText}>Clear</Text>
                 </Touchable>
               ) : null}
@@ -387,11 +388,19 @@ export default function MarketplaceScreen() {
                       accessibilityLabel={v === "grid" ? "Grid view" : "List view"}
                       selected={productView === v}
                     >
-                      <Ionicons
-                        name={v === "grid" ? "grid" : "list"}
-                        size={15}
-                        color={productView === v ? colors.text : colors.muted}
-                      />
+                      {v === "grid" ? (
+                        <LayoutGrid
+                          size={15}
+                          color={productView === v ? colors.text : colors.muted}
+                          strokeWidth={2}
+                        />
+                      ) : (
+                        <List
+                          size={15}
+                          color={productView === v ? colors.text : colors.muted}
+                          strokeWidth={2}
+                        />
+                      )}
                     </Touchable>
                   ))}
                 </View>
@@ -408,14 +417,11 @@ export default function MarketplaceScreen() {
           <ActivityIndicator color={market} style={{ marginTop: 48 }} />
         ) : tab === "products" ? (
           <View style={s.list}>
-            {/* Sell-side twin of the RFQ banner: whoever is browsing listings is
-                the one with something to list. Same shape, same position — and
-                gone entirely while product posting is switched off, rather than
-                inviting people into a form that will refuse them. */}
+            {/* Sell-side twin of the RFQ banner */}
             {surfaces.productCreate ? (
               <View style={s.rfqBanner}>
                 <View style={[s.bannerIcon, { backgroundColor: colors.market + "22" }]}>
-                  <Ionicons name="cube-outline" size={18} color={market} />
+                  <Package size={18} color={market} strokeWidth={2} />
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={s.rfqBannerTitle}>Have something to sell?</Text>
@@ -507,7 +513,7 @@ export default function MarketplaceScreen() {
             {/* RFQ CTA banner */}
             <View style={s.rfqBanner}>
               <View style={[s.bannerIcon, { backgroundColor: colors.market + "22" }]}>
-                <Ionicons name="clipboard-outline" size={18} color={market} />
+                <ClipboardList size={18} color={market} strokeWidth={2} />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={s.rfqBannerTitle}>Need something made or moved?</Text>
@@ -567,27 +573,11 @@ export default function MarketplaceScreen() {
         title="Marketplace"
         scrollY={scrollY}
         actions={
-          /* Nothing to add when the only thing this button could open is
-             switched off. On the Requirements tab it posts a requirement, and
-             that tab exists only while requirements do. */
           tab !== "rfqs" && !surfaces.productCreate ? null : (
           <GlassHeaderAction
             name="add"
             label={tab === "rfqs" ? "Post a requirement" : "List a product"}
             color={market}
-            /**
-             * The focused create screens, the same ones the business workspace
-             * opens — NOT the post composer.
-             *
-             * Product and requirement stopped being modes of `/(tabs)/create`
-             * when they moved to their own routes (see components/create-sheet),
-             * but this button kept passing `kind` to the composer. It was the
-             * primary way into listing a product, so the composer — status box,
-             * audience picker, "Post" — is what most people got, instead of the
-             * catalogue form with price, MOQ and photos.
-             *
-             * The empty-state and banner CTAs on this screen already route here.
-             */
             onPress={() =>
               router.navigate(
                 (tab === "rfqs" ? "/create/requirement" : "/create/product") as never,
@@ -647,22 +637,6 @@ export default function MarketplaceScreen() {
   );
 }
 
-/**
- * Product card, two densities.
- *
- * Grid is not the list card at half width — that breaks in three specific ways,
- * each handled here:
- *
- *  1. The hero was a fixed 128px tall. Full-width that is a letterbox; at half
- *     width it becomes an awkward near-square. Grid uses aspectRatio 1, so every
- *     tile is square and rows align even with mixed source images.
- *  2. "Get quote" and "Chat" side by side get ~60px each in a half-width card and
- *     both labels truncate. Grid gives the full width to the primary action and
- *     demotes Chat to an icon button, so neither is lost.
- *  3. Two metadata tags wrap to a second line at half width, making card heights
- *     uneven and the grid ragged. Grid shows the rating only; the response time
- *     stays in list mode, where there is room for it.
- */
 function ProductCard({
   product,
   variant = "list",
@@ -673,7 +647,6 @@ function ProductCard({
 }: {
   product: MarketProduct;
   variant?: ProductView;
-  /** Measured width in grid mode; undefined means full-width list mode. */
   width?: number;
   onOpen: () => void;
   onQuote: () => void;
@@ -690,10 +663,6 @@ function ProductCard({
       onPress={onOpen}
       accessibilityLabel={product.title + " · " + product.price}
     >
-      {/* Square hero in grid, sized from the measured card width rather than
-          aspectRatio: React Native ignores aspectRatio once both width and height
-          resolve, and relying on `height: undefined` to unset the base 128px is
-          fragile. width is known here, so the square is exact. */}
       <View style={[s.productHero, grid && width ? { height: width } : null]}>
         {product.imageUrl ? (
           <Image
@@ -710,7 +679,7 @@ function ProductCard({
           />
         )}
         {!product.imageUrl ? (
-          <Ionicons name="cube" size={32} color={colors.muted} style={{ opacity: 0.55 }} />
+          <Package size={32} color={colors.muted} strokeWidth={1.8} style={{ opacity: 0.55 }} />
         ) : (
           <LinearGradient
             colors={["transparent", "rgba(0,0,0,0.22)"]}
@@ -719,7 +688,7 @@ function ProductCard({
           />
         )}
         <View style={s.verifiedBadge}>
-          <Ionicons name="shield-checkmark" size={10} color="#fff" />
+          <ShieldCheck size={10} color="#fff" strokeWidth={2.2} />
           <Text style={s.verifiedBadgeText}>Verified</Text>
         </View>
       </View>
@@ -740,7 +709,7 @@ function ProductCard({
         <View style={s.tagRow}>
           {hasRating ? (
             <View style={s.tag}>
-              <Ionicons name="star" size={10} color={colors.gold} />
+              <FilledStar size={10} color={colors.gold} />
               <Text style={s.tagText}>{product.rating.toFixed(1)}</Text>
             </View>
           ) : (
@@ -748,11 +717,9 @@ function ProductCard({
               <Text style={s.tagMuted}>New</Text>
             </View>
           )}
-          {/* Omitted in grid: a second tag wraps at half width and makes card
-              heights uneven, which reads as a broken grid. */}
           {!grid && product.response ? (
             <View style={s.tag}>
-              <Ionicons name="time-outline" size={10} color={colors.muted} />
+              <Clock size={10} color={colors.muted} strokeWidth={2} />
               <Text style={s.tagMuted}>{product.response}</Text>
             </View>
           ) : null}
@@ -779,7 +746,7 @@ function ProductCard({
               haptics="selection"
               accessibilityLabel={"Message " + product.seller}
             >
-              <Ionicons name="chatbubble-outline" size={16} color={colors.text} />
+              <MessageSquare size={16} color={colors.text} strokeWidth={2} />
             </Touchable>
           ) : (
             <Touchable
@@ -826,7 +793,7 @@ function SupplierCard({
               {business.name}
             </Text>
             {(business.gst || business.verified) && (
-              <Ionicons name="checkmark-circle" size={15} color={colors.blue} />
+              <CheckCircle2 size={15} color={colors.blue} strokeWidth={2.2} />
             )}
           </View>
           <Text style={s.supplierMeta} numberOfLines={1}>
@@ -835,7 +802,7 @@ function SupplierCard({
           <View style={s.tagRow}>
             {hasRating ? (
               <View style={s.tag}>
-                <Ionicons name="star" size={10} color={colors.gold} />
+                <FilledStar size={10} color={colors.gold} />
                 <Text style={s.tagText}>
                   {business.rating.toFixed(1)}
                   {business.reviews > 0 ? ` (${business.reviews})` : ""}
@@ -872,18 +839,13 @@ function SupplierCard({
         <Touchable onPress={onOpen} style={s.ctaSoft}>
           <Text style={s.ctaSoftText}>View</Text>
         </Touchable>
-        {/* Call and WhatsApp side by side.
-
-            This audience reaches a new supplier by phone or WhatsApp long
-            before they use an in-app form, so both get a real slot rather than
-            a single grey icon tucked in at the end. */}
         {callHref ? (
           <Touchable
             onPress={() => void Linking.openURL(callHref)}
             style={s.ctaIcon}
             accessibilityLabel={`Call ${business.name}`}
           >
-            <Ionicons name="call-outline" size={16} color={colors.blue} />
+            <Phone size={16} color={colors.blue} strokeWidth={2} />
           </Touchable>
         ) : null}
         {waHref ? (
@@ -892,7 +854,7 @@ function SupplierCard({
             style={s.ctaIcon}
             accessibilityLabel={`WhatsApp ${business.name}`}
           >
-            <Ionicons name="logo-whatsapp" size={16} color="#128C4A" />
+            <AppIcon name="logo-whatsapp" size={16} color="#128C4A" strokeWidth={2} />
           </Touchable>
         ) : null}
       </View>
@@ -1033,7 +995,7 @@ function Empty({
   copy,
   action,
 }: {
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: string;
   title: string;
   copy: string;
   action?: { label: string; onPress: () => void };

@@ -9,7 +9,15 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  ShieldCheck,
+  Mail,
+  ShieldAlert,
+  Lock,
+  CheckCircle2,
+  Circle,
+} from "@/components/ui/app-icon";
 import { Link, router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
@@ -307,7 +315,7 @@ export default function Login() {
 
           <View style={styles.intro}>
             <View style={[styles.eyebrow, { backgroundColor: colors.blueSoft }]}>
-              <Ionicons name="shield-checkmark" size={12} color={colors.blue} />
+              <ShieldCheck size={12} color={colors.blue} strokeWidth={2.2} />
               <Text style={[styles.eyebrowText, { color: colors.blue }]}>WELCOME BACK</Text>
             </View>
             <Text style={[styles.title, { color: colors.text }]}>
@@ -361,7 +369,7 @@ export default function Login() {
               <View style={styles.otpSection}>
                 <View style={[styles.sentTo, { backgroundColor: colors.blueSoft }]}>
                   <View style={[styles.sentIcon, { backgroundColor: colors.surface }]}>
-                    <Ionicons name="mail-open-outline" size={18} color={colors.blue} />
+                    <Mail size={18} color={colors.blue} strokeWidth={2} />
                   </View>
                   <View style={styles.sentCopy}>
                     <Text style={[styles.sentLabel, { color: colors.muted }]}>
@@ -455,7 +463,7 @@ export default function Login() {
                 { borderColor: colors.orange, backgroundColor: colors.softOrange },
               ]}
             >
-              <Ionicons name="shield-checkmark-outline" size={16} color={colors.orange} />
+              <ShieldAlert size={16} color={colors.orange} strokeWidth={2} />
               <View style={styles.lockText}>
                 <Text style={[styles.lockTitle, { color: colors.text }]}>Sign-in paused</Text>
                 <Text style={[styles.lockSub, { color: colors.muted }]}>
@@ -510,7 +518,7 @@ export default function Login() {
             </Link>
           </View>
           <View style={styles.trustRow}>
-            <Ionicons name="lock-closed-outline" size={12} color={colors.green} />
+            <Lock size={12} color={colors.green} strokeWidth={2} />
             <Text style={[styles.trust, { color: colors.muted }]}>
               Encrypted session · Built for ambitious businesses
             </Text>
@@ -573,7 +581,7 @@ function ModeButton({
   onPress,
 }: {
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   active: boolean;
   onPress: () => void;
 }) {
@@ -593,10 +601,11 @@ function ModeButton({
         },
       ]}
     >
-      <Ionicons
+      <AppIcon
         name={icon}
         size={15}
         color={active ? ink : colors.muted}
+        strokeWidth={2}
       />
       <Text style={[styles.modeButtonText, { color: active ? ink : colors.muted }]}>
         {label}
@@ -623,11 +632,19 @@ function RememberEmail({
       scaleTo={0.97}
       accessibilityLabel="Remember email"
     >
-      <Ionicons
-        name={value ? "checkmark-circle" : "ellipse-outline"}
-        size={19}
-        color={value ? colors.blue : colors.muted}
-      />
+      {value ? (
+        <CheckCircle2
+          size={19}
+          color={colors.blue}
+          strokeWidth={2.2}
+        />
+      ) : (
+        <Circle
+          size={19}
+          color={colors.muted}
+          strokeWidth={1.8}
+        />
+      )}
       <Text style={[styles.rememberText, { color: colors.muted }]}>Remember email</Text>
     </Touchable>
   );

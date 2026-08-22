@@ -11,7 +11,7 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
-import { Ionicons } from "@expo/vector-icons";
+import { Calendar } from "@/components/ui/app-icon";
 import Image2 from "reicon-react-native/icons/Image";
 import VideoPlay from "reicon-react-native/icons/VideoPlay";
 import ChartBar from "reicon-react-native/icons/ChartBar";
@@ -734,7 +734,7 @@ function EventChip({ event }: { event: FeedEvent }) {
         <Image source={{ uri: event.cover_url }} style={styles.eventCover} contentFit="cover" transition={120} cachePolicy="memory-disk" recyclingKey={event.cover_url} />
       ) : (
         <View style={[styles.eventCover, styles.eventCoverFallback]}>
-          <Ionicons name="calendar" size={26} color={colors.blue} />
+          <Calendar size={26} color={colors.blue} strokeWidth={1.8} />
         </View>
       )}
       <View style={styles.eventBody}>

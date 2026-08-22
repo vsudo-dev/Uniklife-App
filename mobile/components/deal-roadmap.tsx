@@ -19,7 +19,7 @@
  * date, because an invented date on a contract timeline is worse than a blank one.
  */
 import { Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/app-icon";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
@@ -28,7 +28,7 @@ export type RoadmapStage = {
   label: string;
   /** ISO timestamp, or null when this stage has not happened. */
   at: string | null;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   /** Terminal-but-negative, e.g. declined — drawn in the danger tone. */
   negative?: boolean;
   /** Extra line under the stage, e.g. the buyer's decline reason. */
@@ -89,10 +89,11 @@ export function DealRoadmap({ stages }: { stages: RoadmapStage[] }) {
                   isLastDone && !st.negative && s.nodeCurrent,
                 ]}
               >
-                <Ionicons
+                <AppIcon
                   name={done ? st.icon : "ellipse-outline"}
                   size={11}
                   color={done ? "#fff" : (colors.muted3 as string)}
+                  strokeWidth={2.4}
                 />
               </View>
               {i < stages.length - 1 ? (

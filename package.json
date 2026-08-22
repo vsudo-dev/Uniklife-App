@@ -27,6 +27,7 @@
     "apk:check": "node scripts/check-app-version.mjs"
   },
   "dependencies": {
+    "@iconsroom/react": "^0.1.2",
     "@supabase/supabase-js": "^2.110.3",
     "expo": "^57.0.6",
     "geist": "^1.7.2",

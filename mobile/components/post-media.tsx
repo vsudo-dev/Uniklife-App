@@ -16,7 +16,7 @@ import {
 } from "react-native";
 import { sheet } from "@/lib/sheet";
 import { Touchable } from "@/components/ui/press";
-import { Ionicons } from "@expo/vector-icons";
+import { FileText, Play, Volume2, VolumeX, Maximize2, X, Download, Flag } from "@/components/ui/app-icon";
 import { Image as ExpoImage } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -191,7 +191,7 @@ export function PostMediaCarousel({
 
             {item.kind === "doc" ? (
               <View style={styles.docBadge} pointerEvents="none">
-                <Ionicons name="document-text" size={15} color="#fff" />
+                <FileText size={15} color="#fff" strokeWidth={2} />
                 <Text style={styles.docText}>{item.label || "Document"}</Text>
               </View>
             ) : null}
@@ -370,7 +370,7 @@ function FeedVideo({
           style={styles.centerPlay}
           pointerEvents="none"
         >
-          <Ionicons name="play" size={34} color="#fff" style={{ marginLeft: 4 }} />
+          <Play size={34} color="#fff" fill="#fff" style={{ marginLeft: 4 }} />
         </Animated.View>
       ) : null}
 
@@ -384,11 +384,15 @@ function FeedVideo({
       <View style={styles.videoActions}>
         {active ? (
           <Touchable onPress={toggleMute} style={styles.videoAction} accessibilityLabel={muted ? "Unmute video" : "Mute video"}>
-            <Ionicons name={muted ? "volume-mute" : "volume-high"} size={18} color="#fff" />
+            {muted ? (
+              <VolumeX size={18} color="#fff" strokeWidth={2} />
+            ) : (
+              <Volume2 size={18} color="#fff" strokeWidth={2} />
+            )}
           </Touchable>
         ) : null}
         <Touchable onPress={onOpen} style={styles.videoAction} accessibilityLabel="Open video fullscreen">
-          <Ionicons name="expand" size={17} color="#fff" />
+          <Maximize2 size={17} color="#fff" strokeWidth={2} />
         </Touchable>
       </View>
 
@@ -593,7 +597,7 @@ function MediaViewer({
 
         <View style={[styles.viewerTop, { paddingTop: Math.max(insets.top, 12) }]} pointerEvents="box-none">
           <Touchable style={styles.viewerClose} onPress={onClose} accessibilityLabel="Close media viewer">
-            <Ionicons name="close" size={24} color="#fff" />
+            <X size={24} color="#fff" strokeWidth={2.4} />
           </Touchable>
           <Text style={styles.viewerCount}>{current + 1} / {items.length}</Text>
           {/* Top-right controls: download + report */}
@@ -607,7 +611,7 @@ function MediaViewer({
               {saving ? (
                 <ActivityIndicator color="#fff" size="small" />
               ) : (
-                <Ionicons name="download-outline" size={21} color="#fff" />
+                <Download size={21} color="#fff" strokeWidth={2} />
               )}
             </Touchable>
             {onReport ? (
@@ -618,7 +622,7 @@ function MediaViewer({
                 scaleTo={0.88}
                 accessibilityLabel="Report post"
               >
-                <Ionicons name="flag-outline" size={19} color="#fff" />
+                <Flag size={19} color="#fff" strokeWidth={2} />
               </Touchable>
             ) : null}
           </View>

@@ -17,7 +17,7 @@ import Animated, {
   FadeIn,
 } from "react-native-reanimated";
 import { Image } from "expo-image";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon, MessageCircle, Share2, Bookmark, Send, User, Edit3, Trash2, Flag, X, Box, ShieldCheck, ClipboardList, Clock, XCircle, MessageSquare, MoreHorizontal, CalendarDays, Users } from "@/components/ui/app-icon";
 import { router } from "expo-router";
 import { Avatar } from "@/components/avatar";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
@@ -61,17 +61,17 @@ import { confirm, toastError, toastSuccess, toastWarn } from "@/lib/feedback";
 function kindMetaFor(
   kind: string,
   c: AppColors,
-): { label: string; icon: keyof typeof Ionicons.glyphMap; bg: string; fg: string } | null {
+): { label: string; icon: string; bg: string; fg: string } | null {
   const map: Record<
     string,
-    { label: string; icon: keyof typeof Ionicons.glyphMap; bg: string; fg: string }
+    { label: string; icon: string; bg: string; fg: string }
   > = {
     requirement: { label: "Requirement", icon: "clipboard-outline", bg: c.softOrange, fg: c.orange },
     achievement: { label: "Win", icon: "trophy-outline", bg: c.softGold, fg: c.gold },
     question: { label: "Q", icon: "help-circle-outline", bg: c.softBlue, fg: c.blue },
-    poll: { label: "Poll", icon: "stats-chart-outline", bg: c.softTeal, fg: c.events },
+    poll: { label: "Poll", icon: "analytics-outline", bg: c.softTeal, fg: c.events },
     event: { label: "Event", icon: "calendar-outline", bg: c.softPurple, fg: c.ai },
-    product: { label: "Product", icon: "cube-outline", bg: c.softGold, fg: c.market },
+    product: { label: "Product", icon: "bag-handle-outline", bg: c.softGold, fg: c.market },
   };
   return map[kind] ?? null;
 }
@@ -237,6 +237,8 @@ export const PostCard = memo(function PostCard({
   const bylineAvatar = biz ? biz.logoUrl : author.avatar_url;
   const bylineVerified = biz ? !!biz.verified : !!author.verified;
   const rfq = post.rfq;
+  const linkedEvent = post.event;
+  const linkedCommunity = post.community;
   const product = post.product;
   const kind = poll ? "poll" : product && post.kind === "update" ? "product" : post.kind;
   const kindMeta = kind && kind !== "update" ? kindMetaFor(kind, colors) : null;
@@ -468,7 +470,7 @@ export const PostCard = memo(function PostCard({
           {deleting ? (
             <ActivityIndicator size="small" color={colors.muted} />
           ) : (
-            <Ionicons name="ellipsis-horizontal" size={20} color={colors.muted} />
+            <MoreHorizontal size={20} color={colors.muted} strokeWidth={2} />
           )}
         </Touchable>
       </View>
@@ -496,12 +498,79 @@ export const PostCard = memo(function PostCard({
       ) : null}
 
       {/* Requirement / RFQ card — web post-card attachment parity */}
+      {/*
+        What this post announces.
+
+        Until migration 0147 a post could only point at an RFQ, so a product or
+        an event posted to the feed arrived as a line of text with nothing to
+        show what had been created. These two cards are the other half of that
+        fix; the product attachment already had a card and now gets its values
+        from the catalogue row rather than from parsing the text.
+      */}
+      {linkedEvent && !poll && (
+        <Touchable
+          onPress={() =>
+            router.push(
+              ("/event/" + (linkedEvent.slug || linkedEvent.id)) as never,
+            )
+          }
+          scaleTo={0.99}
+          style={styles.attachCard}
+          accessibilityRole="button"
+          accessibilityLabel={"Event: " + linkedEvent.title}
+        >
+          <View style={[styles.attachIcon, { backgroundColor: colors.softBlue }]}>
+            <CalendarDays size={16} color={colors.blue} strokeWidth={2} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.attachKicker}>Event</Text>
+            <Text style={styles.attachTitle} numberOfLines={1}>
+              {linkedEvent.title}
+            </Text>
+            <Text style={styles.attachMeta} numberOfLines={1}>
+              {[linkedEvent.venue, linkedEvent.city].filter(Boolean).join(" · ") ||
+                linkedEvent.mode ||
+                "Details"}
+            </Text>
+          </View>
+        </Touchable>
+      )}
+
+      {linkedCommunity && !poll && (
+        <Touchable
+          onPress={() =>
+            router.push(
+              ("/community/" + (linkedCommunity.slug || linkedCommunity.id)) as never,
+            )
+          }
+          scaleTo={0.99}
+          style={styles.attachCard}
+          accessibilityRole="button"
+          accessibilityLabel={"Club: " + linkedCommunity.name}
+        >
+          <View style={[styles.attachIcon, { backgroundColor: colors.softMint }]}>
+            <Users size={16} color={colors.green} strokeWidth={2} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.attachKicker}>Club</Text>
+            <Text style={styles.attachTitle} numberOfLines={1}>
+              {linkedCommunity.name}
+            </Text>
+            <Text style={styles.attachMeta} numberOfLines={1}>
+              {linkedCommunity.memberCount
+                ? linkedCommunity.memberCount.toLocaleString("en-IN") + " members"
+                : "Open club"}
+            </Text>
+          </View>
+        </Touchable>
+      )}
+
       {rfq && surfaces.requirements && !poll && (
         <View style={styles.rfqCard}>
           <View style={styles.rfqHead}>
             <View style={styles.rfqHeadLeft}>
               <View style={styles.rfqIcon}>
-                <Ionicons name="clipboard-outline" size={16} color={colors.orange} />
+                <ClipboardList size={16} color={colors.orange} strokeWidth={2} />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.rfqKicker}>Requirement</Text>
@@ -565,11 +634,11 @@ export const PostCard = memo(function PostCard({
                     urgent && styles.rfqChipUrgent,
                   ]}
                 >
-                  <Ionicons
-                    name={expired ? "close-circle-outline" : "time-outline"}
-                    size={12}
-                    color={expired ? colors.danger : urgent ? colors.orange : colors.muted}
-                  />
+                  {expired ? (
+                    <XCircle size={12} color={colors.danger} strokeWidth={2} />
+                  ) : (
+                    <Clock size={12} color={urgent ? colors.orange : colors.muted} strokeWidth={2} />
+                  )}
                   <Text
                     style={[
                       styles.rfqChipText,
@@ -591,7 +660,7 @@ export const PostCard = memo(function PostCard({
               );
             })()}
             <View style={styles.rfqChip}>
-              <Ionicons name="chatbox-ellipses-outline" size={12} color={colors.muted} />
+              <MessageSquare size={12} color={colors.muted} strokeWidth={2} />
               <Text style={styles.rfqChipText}>
                 {(rfq.responses ?? 0) > 0
                   ? (rfq.responses ?? 0) + ((rfq.responses ?? 0) === 1 ? " quote" : " quotes")
@@ -643,10 +712,10 @@ export const PostCard = memo(function PostCard({
                 contentFit="cover"
               />
             ) : (
-              <Ionicons name="cube" size={36} color={colors.muted} style={{ opacity: 0.7 }} />
+              <Box size={36} color={colors.muted} strokeWidth={1.8} style={{ opacity: 0.7 }} />
             )}
             <View style={styles.productBadge}>
-              <Ionicons name="shield-checkmark" size={10} color="#fff" />
+              <ShieldCheck size={10} color="#fff" strokeWidth={2.4} />
               <Text style={styles.productBadgeText}>Marketplace</Text>
             </View>
           </View>
@@ -817,7 +886,7 @@ export const PostCard = memo(function PostCard({
           accessibilityLabel="Comment"
         >
           <View style={styles.actionHit}>
-            <Ionicons name="chatbubble-outline" size={17} color={colors.muted} />
+            <MessageCircle size={17} color={colors.muted} strokeWidth={2} />
             {comments > 0 ? (
               <Text style={styles.count}>{comments}</Text>
             ) : null}
@@ -833,7 +902,7 @@ export const PostCard = memo(function PostCard({
           accessibilityLabel="Share"
         >
           <View style={styles.actionHit}>
-            <Ionicons name="arrow-redo-outline" size={18} color={colors.muted} />
+            <Share2 size={18} color={colors.muted} strokeWidth={2} />
             {post.share_count > 0 ? (
               <Text style={styles.count}>{post.share_count}</Text>
             ) : null}
@@ -852,10 +921,11 @@ export const PostCard = memo(function PostCard({
           accessibilityLabel={saved ? "Unsave" : "Save"}
         >
           <View style={styles.actionHit}>
-            <Ionicons
-              name={saved ? "bookmark" : "bookmark-outline"}
+            <Bookmark
               size={17}
               color={saved ? colors.blue : colors.muted}
+              fill={saved ? colors.blue : "none"}
+              strokeWidth={2}
             />
           </View>
         </Touchable>
@@ -899,7 +969,7 @@ export const PostCard = memo(function PostCard({
                 disabled={!commentDraft.trim()}
                 accessibilityLabel="Send comment"
               >
-                <Ionicons name="send" size={18} color={onColor(colors.blue)} />
+                <Send size={18} color={onColor(colors.blue)} strokeWidth={2.2} />
               </Touchable>
             </View>
           </View>
@@ -928,7 +998,7 @@ export const PostCard = memo(function PostCard({
               style={styles.menuItem}
               accessibilityLabel="View profile"
             >
-              <Ionicons name="person-outline" size={18} color={colors.text} />
+              <User size={18} color={colors.text} strokeWidth={2} />
               <Text style={styles.menuText}>View profile</Text>
             </Touchable>
             {isOwner ? (
@@ -942,7 +1012,7 @@ export const PostCard = memo(function PostCard({
                   style={styles.menuItem}
                   accessibilityLabel="Edit post"
                 >
-                  <Ionicons name="create-outline" size={18} color={colors.text} />
+                  <Edit3 size={18} color={colors.text} strokeWidth={2} />
                   <Text style={styles.menuText}>Edit post</Text>
                 </Touchable>
                 <Touchable
@@ -952,7 +1022,7 @@ export const PostCard = memo(function PostCard({
                   style={styles.menuItem}
                   accessibilityLabel="Delete post"
                 >
-                  <Ionicons name="trash-outline" size={18} color={colors.danger} />
+                  <Trash2 size={18} color={colors.danger} strokeWidth={2} />
                   <Text style={[styles.menuText, { color: colors.danger }]}>Delete post</Text>
                 </Touchable>
               </>
@@ -967,7 +1037,7 @@ export const PostCard = memo(function PostCard({
                 style={styles.menuItem}
                 accessibilityLabel="Report post"
               >
-                <Ionicons name="flag-outline" size={18} color={colors.danger} />
+                <Flag size={18} color={colors.danger} strokeWidth={2} />
                 <Text style={styles.menuText}>Report post</Text>
               </Touchable>
             )}
@@ -1045,7 +1115,7 @@ export const PostCard = memo(function PostCard({
             scaleTo={0.88}
             accessibilityLabel="Close video"
           >
-            <Ionicons name="close" size={24} color="#fff" />
+            <X size={24} color="#fff" strokeWidth={2.2} />
           </Touchable>
         </View>
       </Modal>
@@ -1172,7 +1242,7 @@ function ViewerActionBar({
           style={vb.btn}
           accessibilityLabel="Comment"
         >
-          <Ionicons name="chatbubble-outline" size={21} color="#fff" />
+          <MessageCircle size={21} color="#fff" strokeWidth={2} />
           {comments > 0 ? <Text style={vb.count}>{comments}</Text> : null}
         </Touchable>
 
@@ -1183,7 +1253,7 @@ function ViewerActionBar({
           style={vb.btn}
           accessibilityLabel="Share"
         >
-          <Ionicons name="arrow-redo-outline" size={22} color="#fff" />
+          <Share2 size={22} color="#fff" strokeWidth={2} />
           {shareCount > 0 ? <Text style={vb.count}>{shareCount}</Text> : null}
         </Touchable>
 
@@ -1196,11 +1266,11 @@ function ViewerActionBar({
           selected={saved}
           accessibilityLabel={saved ? "Unsave" : "Save"}
         >
-          <Ionicons
-            name={saved ? "bookmark" : "bookmark-outline"}
+          <Bookmark
             size={21}
-            // Was a hardcoded #4da3ff, which ignored the published brand color.
             color={saved ? colors.blue : "#fff"}
+            fill={saved ? colors.blue : "none"}
+            strokeWidth={2}
           />
         </Touchable>
       </View>
@@ -1359,6 +1429,43 @@ const useStyles = createThemedStyles((colors) => ({
     letterSpacing: -0.1,
   },
   /* RFQ — web attachment card */
+  attachCard: {
+    marginTop: 8,
+    marginHorizontal: 12,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    padding: 12,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    backgroundColor: colors.card2,
+  },
+  attachIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  attachKicker: {
+    fontSize: 11,
+    fontWeight: "600" as const,
+    letterSpacing: 0.4,
+    textTransform: "uppercase" as const,
+    color: colors.muted3,
+  },
+  attachTitle: {
+    fontSize: 15,
+    fontWeight: "600" as const,
+    color: colors.text,
+    marginTop: 1,
+  },
+  attachMeta: {
+    fontSize: 13,
+    color: colors.muted,
+    marginTop: 1,
+  },
   rfqCard: {
     marginTop: 8,
     marginHorizontal: 12,

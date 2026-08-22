@@ -25,8 +25,8 @@ import Animated, {
   FadeOutUp,
 } from "react-native-reanimated";
 import { BlurView } from "expo-blur";
-import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppIcon, CheckCircle2, XCircle, AlertCircle, Info, Sparkles, RefreshCw, X, Trash2, HelpCircle } from "@/components/ui/app-icon";
 import { glassChrome } from "@/components/glass-chrome";
 import {
   registerFeedbackHost,
@@ -42,11 +42,11 @@ type ToastItem = ToastInput & { id: string };
 
 const ToastCtx = createContext<null>(null);
 
-const TOAST_ICONS: Record<ToastTone, keyof typeof Ionicons.glyphMap> = {
+const TOAST_ICONS: Record<ToastTone, string> = {
   success: "checkmark-circle",
   danger: "close-circle",
-  warning: "warning",
-  info: "information-circle",
+  warning: "alert-circle",
+  info: "help-circle",
   neutral: "ellipse",
   ai: "sparkles",
 };
@@ -221,10 +221,11 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                 <View
                   style={[s.toastIcon, { backgroundColor: toneSoft(tone) }]}
                 >
-                  <Ionicons
+                  <AppIcon
                     name={TOAST_ICONS[tone]}
                     size={18}
                     color={ac}
+                    weight="Filled"
                   />
                 </View>
                 <View style={s.toastCopy}>
@@ -252,11 +253,11 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                       pressed && { opacity: 0.85 },
                     ]}
                   >
-                    <Ionicons name="refresh" size={13} color="#fff" />
+                    <RefreshCw size={13} color="#fff" strokeWidth={2.4} />
                     <Text style={s.toastActionText}>{t.action.label}</Text>
                   </Pressable>
                 ) : (
-                  <Ionicons name="close" size={14} color={colors.muted3} />
+                  <X size={14} color={colors.muted3} strokeWidth={2.2} />
                 )}
               </Pressable>
             </Animated.View>
@@ -295,9 +296,9 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                   },
                 ]}
               >
-                <Ionicons
+                <AppIcon
                   name={
-                    (confirmState.input.icon as keyof typeof Ionicons.glyphMap) ||
+                    (confirmState.input.icon as string) ||
                     (confirmState.input.tone === "danger"
                       ? "trash-outline"
                       : confirmState.input.tone === "warning"
@@ -306,6 +307,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                   }
                   size={24}
                   color={toneColor(confirmState.input.tone ?? "brand")}
+                  strokeWidth={2}
                 />
               </View>
               <Text style={s.sheetTitle}>{confirmState.input.title}</Text>
@@ -372,10 +374,11 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                     },
                   ]}
                 >
-                  <Ionicons
+                  <AppIcon
                     name={TOAST_ICONS[dialogState.input.tone ?? "info"]}
                     size={24}
                     color={toneColor(dialogState.input.tone ?? "info")}
+                    weight="Filled"
                   />
                 </View>
                 <Text style={[s.sheetTitle, { textAlign: "center" }]}>

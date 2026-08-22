@@ -12,7 +12,7 @@ import {
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
-import { Ionicons } from "@expo/vector-icons";
+import { X } from "@/components/ui/app-icon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import {
@@ -110,7 +110,7 @@ export function EnquirySheet({
               </Text>
             </View>
             <Touchable onPress={handleClose} hitSlop={12} style={styles.close}>
-              <Ionicons name="close" size={22} color={colors.muted} />
+              <X size={22} color={colors.muted} strokeWidth={2.2} />
             </Touchable>
           </View>
 

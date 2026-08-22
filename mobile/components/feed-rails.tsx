@@ -11,7 +11,7 @@ import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Touchable } from "@/components/ui/press";
 import { Image } from "expo-image";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon, Package, UserPlus, Check } from "@/components/ui/app-icon";
 import { router } from "expo-router";
 import { Avatar } from "@/components/avatar";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
@@ -38,7 +38,7 @@ function RailShell({
   onSeeAll,
   children,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   title: string;
   sub: string;
   onSeeAll: () => void;
@@ -51,7 +51,7 @@ function RailShell({
       <View style={s.head}>
         <View style={s.headLeft}>
           <View style={s.headIcon}>
-            <Ionicons name={icon} size={16} color={colors.muted} />
+            <AppIcon name={icon} size={16} color={colors.muted} strokeWidth={2} />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.title}>{title}</Text>
@@ -109,7 +109,7 @@ export function SuppliersRail() {
                 <Image source={{ uri: p.imageUrl }} style={s.productImage} contentFit="cover" />
               ) : (
                 <View style={[s.productImage, s.productImageFallback]}>
-                  <Ionicons name="cube-outline" size={26} color="#94A3B8" />
+                  <Package size={26} color="#94A3B8" strokeWidth={1.8} />
                 </View>
               )}
             </View>
@@ -227,11 +227,11 @@ export function PeopleRail() {
                   { borderColor: colors.blue },
                 ]}
               >
-                <Ionicons
-                  name={state === "requested" ? "checkmark" : "person-add-outline"}
-                  size={14}
-                  color={state === "requested" ? colors.muted : colors.blue}
-                />
+                {state === "requested" ? (
+                  <Check size={14} color={colors.muted} strokeWidth={2.4} />
+                ) : (
+                  <UserPlus size={14} color={colors.blue} strokeWidth={2} />
+                )}
                 <Text
                   style={[
                     s.connectText,

@@ -7,6 +7,187 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-08-19 — Posts can say what they announce, and 36 icons stop drawing the same dot
+
+### Fixed
+- **Creating a product, event or club produced a post that showed none of it.** `posts` has carried exactly one link since `0001_init`: `rfq_id`. That is the whole explanation for what looked like three separate bugs. A requirement rendered a real card because the post pointed at its RFQ; a product or an event had nowhere to record *what* had been created, so it stored as bare `update` text. `post_kind` has no product/event/community member either (`update, question, requirement, achievement, poll`), so those announcements were indistinguishable from someone posting a status. Creating a club wrote **no post at all** — the club existed and nobody was told.
+
+  Every posting path now records what it announces: the Create tab (`rfq_id`, `product_id`, `event_id`), `create/requirement` (both its halves), `create/product`, `create/event`, and `create/community`, which also gained the announcement it never had. The feed selects the three new columns in all four of its queries and hydrates them in one batched pass beside `attachRfqs`, each query best-effort so a deleted product loses its card instead of taking the feed down.
+
+  **Product cards stop guessing.** The product attachment already existed — populated by `parseProductFromText`, which reverse-engineered price and MOQ out of the post wording. It now reads the catalogue row, so those values are the ones in the catalogue and stay correct when the product is edited. (Found because `tsc` rejected a duplicate `product` field.)
+
+- **36 icons across the app were all drawing the same placeholder.** `AppIcon` falls back to `Lucide.CircleDot` — a dot inside a ring — for any name missing from its map, and never throws. So the composer’s Anyone/Requirement pills, the business workspace, marketplace, learning, leaderboard, media editor, AI, events, refer and directory were each rendering that one glyph in place of `earth-outline`, `clipboard-outline`, `grid-outline`, `storefront-outline`, `flame`, `crop`, `palette` and 29 more. The screens looked built; only reading them together showed every glyph was identical. All 36 now map to real Lucide icons, each validated against the package’s 1,777 icon files first. Re-audit: **map 180 → 216 entries, zero names still falling back.**
+
+- **Posting regressions from the four-form rebuild.** `create/requirement` had lost three things when it was rebuilt: the second write that creates the feed post (`"The RFQ is the record; the post is how suppliers find it"`), the `blockedReason` plan check that runs *before* writing because a trigger denial on the second write strands the first, and the surface kill-switch check. All restored, the last two branched so listings and requirements watch their own switch.
+
+- **Managers and co-owners could not post a listing.** `canEditBusiness` admits owner, co_owner, admin and manager, but `createCatalogueProduct` resolved the business with `.eq("owner_id", userId)` — owner only. The picker offered a business the write then refused, with "Add a business profile first". The lookup now only resolves *which* catalogue; RLS is the authority on who may post.
+
+### Database
+- **`0147_post_attachments.sql`** — `product_id`, `event_id`, `community_id` on `posts`, nullable FKs with `on delete set null`, mirroring how `rfq_id` already behaves, plus three partial indexes for the batched hydrate. Widening `post_kind` was the alternative and was worse: that enum is read by filters, badges and analytics on both clients, and three new members would break every one. **Applied to the live database**, verified both that the columns exist and that `authenticated` holds INSERT on them — the grants check missing from 0146’s verification, where a service-role probe had hidden the question.
+
+### Release
+- **Release 1.2.26 (128)** — `https://storage.unikbiz.com/app/android/unikbiz-1.2.26-128.apk` (126 MB, 132,558,309 bytes, byte-identical to the local build). `assembleRelease` in 4m 5s; `output-metadata.json` read back to confirm 128/1.2.26. The 1.2.25 APK was removed by the publish script — confirmed 404. Non-mandatory.
+- **Release 1.2.25 (127)** — carried the 36 icon fixes.
+
+  Both cut without a device pass. The Create tab also still uses the old industrial category list rather than the four-form model, so the two posting screens continue to disagree about what a requirement is.
+
+### Key files
+- [`supabase/migrations/0147_post_attachments.sql`](supabase/migrations/0147_post_attachments.sql) — new, applied
+- [`mobile/components/ui/app-icon.tsx`](mobile/components/ui/app-icon.tsx) — the 36 mappings
+- [`mobile/lib/feed.ts`](mobile/lib/feed.ts) — `attachAttachments`, and the widened selects
+- [`mobile/components/post-card.tsx`](mobile/components/post-card.tsx) — Event and Club cards
+- [`mobile/app/(tabs)/create.tsx`](mobile/app/(tabs)/create.tsx), [`mobile/app/create/*.tsx`](mobile/app/create/) — every path links what it announces
+
+---
+## 2026-08-19 — Modern 2026 Vector Iconography Suite & Platform-Wide Migration (v1.2.23 / 125)
+
+### Added
+- **Universal 2026 Iconography Suite (`mobile/components/ui/app-icon.tsx`)**:
+  - Implemented 2026 vector iconography matching Google Material 3 Expressive, X, and Meta Threads/Instagram.
+  - Standardized optical size scales (`xs: 14`, `sm: 18`, `md: 22`, `lg: 26`, `xl: 32`), smooth rounded bezier joints (`strokeLinecap="round"`, `strokeLinejoin="round"`), and 1.8–2.4 stroke weights.
+  - Built active filled silhouettes (`FilledHeart`, `FilledBookmark`, `FilledBell`, `FilledHome`, `FilledUser`, `FilledStar`, `FilledShieldCheck`, `FilledMessage`) and brand SVG components for `Youtube` and `Instagram`.
+
+### Changed
+- **Platform-Wide Iconography Migration**:
+  - Replaced legacy `@expo/vector-icons` and `Ionicons` across 100% of mobile screens:
+    - **Settings & Preferences**: Clean modern icons across all sections (Account, Security, Notifications, Billing, Preferences, Feedback).
+    - **Bottom Navigation**: Feed, Video Reels, Create Post Hub, Messages, and Profile tabs.
+    - **Business Directory**: For You signals, search & filter bars, sort chips, recommendations, and business cards.
+    - **Public Profiles**: Connect buttons, trust scores, verification badges, contact links, and tab panels.
+    - **Create Post Hub**: Post type actions (Poll, Question, Achievement, Event, Requirement, Product) and AI Enhancer.
+    - **Video Reels & Link Embeds**: Interactions, bookmark counters, and rich link embed previews.
+
+### Key files
+- `mobile/components/ui/app-icon.tsx`
+- `mobile/components/settings/icon-map.tsx`
+- `mobile/app/(tabs)/_layout.tsx`
+- `mobile/app/directory/index.tsx`
+- `mobile/app/profile/[key].tsx`
+- `mobile/app/(tabs)/create.tsx`
+- `mobile/app/business/[slug].tsx`
+- `mobile/app/chat/[id].tsx`
+
+### Release
+- Android release APK built and published: `v1.2.23` (versionCode `125`).
+- Published directly to Cloudflare R2: `https://storage.unikbiz.com/app/android/unikbiz-1.2.23-125.apk`
+- In-app update manifest updated in `system_settings.app_update`.
+
+---
+
+## 2026-08-19 — Explore "Happening Now" 3-Tier Structured Card Hierarchy (v1.2.22 / 124)
+
+### Changed
+- **Explore "Happening Now" Structured Card System**:
+  - Transformed "Happening Now" live items and Featured Lead Card into a 3-tier structured card format:
+    1. **Top Header**: Type pill with themed icon (`REQUIREMENT`, `SUPPLIER`, `EVENT`) paired with live timing/urgency status.
+    2. **Middle Body**: 44px squircle logo/avatar, 2-line title, location pin icon with city and category.
+    3. **Bottom Footer**: Value metric badge (`₹ Budget`, `Rating ★`, `Attendees / Entry`) alongside an interactive action button (`Submit Quote →`, `View Profile →`, `Join Event →`).
+  - Standardized live item data structures across RFQs, Directory Businesses, and Community Events.
+
+### Release
+- Android release APK built and published: `v1.2.22` (versionCode `124`).
+
+---
+
+## 2026-08-19 — Settings stream, Explore LMS carousel & Happening Now polish (v1.2.21 / 123)
+
+### Changed
+- **Settings screen restructured & streamlined**:
+  - Eliminated "All" segment tab; top rail now strictly focuses on 3 tabs: `General`, `Plan & Billing`, and `Security`.
+  - Merged Language & Currency preference selection directly into `GeneralPanel`.
+  - Removed outdated and bloated Sync section entirely.
+  - Redesigned Theme selector cards with rich theme colors and dark space styling.
+  - Upgraded Plan / Billing membership card with VIP diamond badges and live usage metrics.
+- **Explore screen Happening Now alignment & LMS Carousel**:
+  - Cleaned up and strictly formatted "Happening Now" live feed cards with consistent 40px icon badges, category tags, clear typography hierarchy, and formatted currency badges.
+  - Added new **LMS Learning Courses** horizontal carousel directly below "Happening Now" displaying 16:9 thumbnails, duration tags, tier pills (Free/Pro), ratings, and direct course links.
+- **Clubs & Communities Hub**:
+  - Deduplicated community IDs to eliminate repeating duplicate clubs.
+  - Repositioned search and segment filter controls directly under the welcome hero.
+
+### Release
+- Android release APK built and published: `v1.2.21` (versionCode `123`).
+
+---
+
+## 2026-08-19 — Explore takes the clinic-home layout, and the platform gets its user-side book
+
+### Added
+- **`docs/PLATFORM_DOCUMENTATION.md` — the complete user-side documentation in one file.** The existing [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) walks every screen; this new document covers what it doesn't: the full free-vs-paid model **as the database actually enforces it** (the plan × entitlement matrix from migrations 0052/0108/0109, warn-mode behaviour, what deletes refund and what doesn't), the user benefits per feature, eight end-to-end journeys (join, set up shop, post, buy, sell, clubs, upgrade, leave), and — for the first time anywhere in the docs — the **Unikbiz theme colour system** with exact values: web token set v3.2 (`--brand #3159c8` light / `#6f8ee8` dark, the feature owner colours), the mobile palette (`#1D4ED8`/`#3B82F6`, OLED-black dark), the blue→violet brand gradients, tier-badge gradients, PWA/app-icon/splash colours, and typography (Geist on web, Inter on mobile).
+- The document is deliberately honest about drift: it records the ten places where marketing copy and enforcement disagree today (Free's DMs and enquiries are actually enabled, self-serve cancel isn't wired, add-on cards are display-only, "AI credits roll over" has no logic behind it, the hardcoded "Save 20%" flash) and the three brand-blue variants shipping simultaneously (`#3159c8` app tokens vs `#1d4ed8` landing/mobile vs `#2563EB` admin remote-config default) — so anyone writing user-facing copy or unifying the palette starts from facts, not the pricing page.
+- Everything was verified against the code on this branch, not copied from older docs — which also surfaced four staleness bugs in `USER_GUIDE.md` (signup is 15 steps not 12, Settings has six tabs, the leaderboard has five scopes, web has no `/chat/[id]` route); those are noted in the new doc's sources and left for a future guide refresh.
+
+### Key files (documentation)
+- [`docs/PLATFORM_DOCUMENTATION.md`](docs/PLATFORM_DOCUMENTATION.md) — new; no code changed, no migration.
+
+### Changed
+- **The Explore pane is rebuilt on the doctor-booking home the brief pointed at.** Same jobs, same fetches, same routes — the page was not missing function, it was wearing the wrong clothes. The reference is a white, quiet clinic home: a large greeting, a soft search, a 3×2 grid of white tiles with glossy 3D colour icons, a mint date stamp beside a map, then an appointment card. Explore now follows that skeleton pin for pin.
+
+  - **Greeting, location, bell, avatar.** "Hello, {first name}" sits on the left with a mint pin and the member's city; the bell and avatar sit on the right. City taps the directory when it is known, otherwise the profile or "add your business" — the same two doors the old hero copy used. Unread still dots the bell.
+  - **Search is a grey pill, not a card.** The live network search is unchanged; only the chrome moved to the reference's 52px inset field.
+  - **Six white tiles, 3D icons, More expands the rest.** Post a requirement, Directory, Marketplace, Clubs and Events take the first five seats (Post and Market drop out when their surface is off). More opens Learning, Unik AI, Reputation, Invite and List a product in the same grid, so nothing that used to be one tap is now two screens away.
+  - **The icons are objects, not badges.** The old white-on-gradient squircles are gone. Each destination is a small 3D drawing — bag, towers, people, calendar, orb, book, trophy, gift, megaphone, box, purple grid — sitting on the white tile the way the clinic's tooth and heart sit on theirs.
+  - **Date stamp + nearby map.** The next event (or today) is a mint-to-lime card; beside it a stylised street map pins the two closest businesses with their ratings. Tap the date for the event, tap the map for the directory.
+  - **Live items become appointment cards.** Requirements, businesses and events keep the same ranking; they now read as the reference's appointment: avatar, name, specialty, a green confirmed line, then Date and Time (or Rating) on a hairline. See All still opens the marketplace. The next-step nudge is the same three cases as before, restyled as a quiet card.
+
+### Key files
+- [`mobile/components/explore-panel.tsx`](mobile/components/explore-panel.tsx) — layout rebuilt around the clinic-home skeleton; data paths, surface gates and search are the ones that were already there
+- [`mobile/components/ui/explore-illustrations.tsx`](mobile/components/ui/explore-illustrations.tsx) — scene icons and the map wash; `IllustrativeIconBadge` remains as a compact wrapper
+
+### Changed
+- **Post a Requirement and Post a listing stop looking like a 2015 admin form.** The four-form model was already right — two questions, then only the fields that answer needs. What made both screens feel old was that *every* decision was the same widget: a 12px 800-weight label, a 1px border, and a blue filled chip. "I need / I offer" looked identical to "This week" and "Textiles", so the two questions that actually change the form did not read as questions.
+
+  - **The two routing questions are large choice cards.** I need / I offer and Product / Service now sit on the same 3D-icon white tiles Explore uses (megaphone, box, bag, people), with a mint check on the selected one. Switching them still swaps Form 1–4 underneath; the writes, `trade_kind` memory, photo-required-on-listing and surface gates are untouched.
+  - **Four-option answers are a keypad, not a chip wrap.** When, how often, where, and delivery area are 2×2 / 3-across tiles with a check, so a tap target is a decision rather than a tag. Categories stay wrapping pills because there are seven to twelve of them. Price fields carry a ₹ prefix instead of a bare box.
+  - **Related fields live in white cards.** What you need, when, where it goes, photo, price — grouped, 22px corners, the same soft shadow as Explore. A listing leads with a dashed photo drop ("listings without one do not sell") because that is the pitch; the dedicated Add a listing screen uses the same order (photo → name → price+unit → city) instead of seven labelled boxes stacked the same way.
+  - **The shell the other create screens share is lifted with them.** Inputs lost their border, chips select mint-on-wash rather than a solid blue fill, the pin CTA is the mint pill from Explore. Community and Event inherit that chrome without a behaviour change.
+
+### Key files
+- [`mobile/components/create-sheet.tsx`](mobile/components/create-sheet.tsx) — restyled primitives; new `ChoicePair`, `OptionGrid`, `SectionCard`, `FieldRow`, featured `PhotoRow`
+- [`mobile/app/create/requirement.tsx`](mobile/app/create/requirement.tsx) — presentation only; submit path unchanged
+- [`mobile/app/create/product.tsx`](mobile/app/create/product.tsx) — photo-first listing layout; catalogue + feed write path unchanged
+
+### Changed
+- **Create Post becomes a LinkedIn / X composer, not a fake sheet.** The tab was wearing a grabber, a "Create Post" title, a bordered card, type chips, a Post-as chip row, and a tool rail *above* the text — which is why it felt like an admin form with a status box in the middle. Those apps all share one shape: close and a Post pill, your face, a quiet audience control, a large empty writing area, attach tools pinned above the keyboard. Unikbiz keeps every option it already had; they just sit in that shape.
+
+  - **Header is X / LinkedIn.** Close on the left, Post on the right. No grabber (this is a full-screen tab, the tab bar already hides). The title is blank on a normal post and only names the action when the screen was opened focused (requirement, listing, event).
+  - **Identity, then write.** Avatar and name (tap to post as you or a business), then two small pills — audience and post type (Update / Question / Win / Poll). The writing area is 18px, full-bleed, no card chrome. Polls, win headlines and the extra fields for a focused requirement / listing / event still appear under the text.
+  - **Attach bar lives at the bottom, like X.** Photo, camera, video, GIF, poll, AI sparkle, character count and discard. GIF tray opens off that bar. Android already resizes the window (`softwareKeyboardLayoutMode: resize`), so the bar stays above the keys — the old top-rail comment was from when the app panned.
+  - **Same publish path.** Draft auto-save, gate sheet, entitlements, media upload, poll / RFQ / event / product writes are untouched.
+
+### Key files
+- [`mobile/app/(tabs)/create.tsx`](mobile/app/(tabs)/create.tsx) — presentation; options and submit logic unchanged
+
+No migration. `npx tsc --noEmit` clean in `mobile/`.
+
+### Release
+- **Release 1.2.20 (122)** — built and published to R2 at `https://storage.unikbiz.com/app/android/unikbiz-1.2.20-122.apk` (125 MB, 131,532,960 bytes), with `system_settings.app_update` upserted so every device below versionCode 122 is offered it. Non-mandatory. The 1.2.19 APK was removed from the bucket by the publish script. `assembleRelease` succeeded in 3m 34s; `output-metadata.json` confirmed versionCode 122 and versionName 1.2.20.
+
+  Ships the unified Settings UX and Clubs/Community overhaul:
+  - **Unified Full-Feed Settings Experience**: Default "All" mode presenting the entire structured settings surface (Account, Preferences, Appearance, Plan, Security, Locale, Sync, In-App Updates) with continuous card groups, alongside instant category jump tabs (`General`, `Plan`, `Security`, `Locale`, `Sync`).
+  - **Clubs & Communities Hub Deduplication & Layout**: Eliminated repeated redundant lists at the bottom of the hub. Placed live Search Box and Filter Segment Pills (`All`, `My clubs`, `Discover`) directly beneath the Welcome Hero. Added explicit database-level deduplication in `fetchCommunities`. Single-pass hierarchy: Pinned Official District Hub → Joined Clubs with Quick Chat & Ask → Discover New Groups.
+
+- **Release 1.2.19 (121)** — built and published to R2 at `https://storage.unikbiz.com/app/android/unikbiz-1.2.19-121.apk` (125 MB, 131,532,840 bytes), with `system_settings.app_update` upserted so every device below versionCode 121 is offered it. Non-mandatory. The 1.2.18 APK was removed from the bucket by the publish script. `assembleRelease` succeeded in 2m 36s; `output-metadata.json` confirmed versionCode 121 and versionName 1.2.19.
+
+  Ships the settings and color palette overhaul:
+  - **Modern Color Palette System**: Elevated light mode with clean obsidian slate typography (`#0F172A`), modern `#F8FAFC` canvas, and vibrant `#2563EB` royal brand blue; elevated dark mode with luxury `#090D16` deep space midnight canvas and `#111827` surface elevation.
+  - **Settings UI Redesign**: Refined `IdentityHero` gradient cards, sleek segmented navigation rails (`General`, `Plan`, `Security`, `Locale`, `Sync`), structured setting row containers with continuous curves, and clean status badges.
+
+- **Release 1.2.18 (120)** — built and published to R2 at `https://storage.unikbiz.com/app/android/unikbiz-1.2.18-120.apk` (125 MB, 131,532,490 bytes), with `system_settings.app_update` upserted so every device below versionCode 120 is offered it. Non-mandatory. The 1.2.17 APK was removed from the bucket by the publish script. `assembleRelease` succeeded in 2m 40s; `output-metadata.json` confirmed versionCode 120 and versionName 1.2.18.
+
+  Ships the side drawer account menu:
+  - **X & LinkedIn Side Drawer Navigation**: Replaced the bottom modal sheet with a full-height side drawer sliding smoothly from the left (`translateX: -drawerWidth → 0`) with darkened backdrop scrim.
+  - **Profile & Workspace Header**: 54px avatar, name, handle, subscriber tier badge (`Pro`/`Max`/`Free`), and active workspace switcher card.
+  - **Structured Nav Rows**: Instant access to Profile, Businesses, Plan & Billing, Saved Posts, General Settings, Security & Access, and Location & Sync.
+  - **Footer Controls**: In-drawer theme switcher (Dark/Light mode) and Pro upgrade card.
+
+- **Release 1.2.17 (119)** — built and published to R2 at `https://storage.unikbiz.com/app/android/unikbiz-1.2.17-119.apk` (125 MB, 131,532,441 bytes), with `system_settings.app_update` upserted so every device below versionCode 119 is offered it. Non-mandatory. The 1.2.16 APK was removed from the bucket by the publish script. `assembleRelease` succeeded in 1m 59s; `output-metadata.json` confirmed versionCode 119 and versionName 1.2.17.
+
+  Fixes edge-to-edge keyboard toolbar avoidance:
+  - **Measured Keyboard Inset (`marginBottom: kb`)**: Switched from inert `KeyboardAvoidingView` to measured IME height from `useKeyboardInset()`, lifting the entire dock toolbar (Photo, Camera, Video, GIF, Poll, AI) above the software keyboard on Android edge-to-edge and iOS.
+  - **Dock Padding**: Snug 8px padding when keyboard is active; automatic safe area bottom padding when closed.
+  - **Explore 3×3 Symmetric Grid & Wordmark**: Balanced 2-row default to 3-row expanded services grid without dangling items, bespoke FAANG wordmark, and formatted Indian currency live cards.
+
 ## 2026-08-18 — Explore stops shouting and starts lining up
 
 ### Changed

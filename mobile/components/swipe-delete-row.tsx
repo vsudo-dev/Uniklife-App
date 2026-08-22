@@ -21,7 +21,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { Ionicons } from "@expo/vector-icons";
+import { Trash2 } from "@/components/ui/app-icon";
 import { haptic } from "@/lib/haptics";
 
 const ACTION = 76;
@@ -151,7 +151,7 @@ export function SwipeDeleteRow({
           accessibilityRole="button"
           accessibilityLabel="Delete conversation"
         >
-          <Ionicons name="trash" size={20} color="#FFFFFF" />
+          <Trash2 size={20} color="#FFFFFF" strokeWidth={2} />
           <Text style={styles.actionLabel}>Delete</Text>
         </Pressable>
       </Animated.View>

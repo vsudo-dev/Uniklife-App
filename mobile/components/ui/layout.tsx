@@ -20,7 +20,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon, ChevronRight, Search, XCircle } from "@/components/ui/app-icon";
 import { Avatar } from "@/components/avatar";
 import { Touchable } from "@/components/ui/press";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
@@ -96,7 +96,7 @@ export function ListRow({
   first,
   showChevron = true,
 }: {
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: string;
   title: string;
   subtitle?: string;
   trailing?: ReactNode;
@@ -112,10 +112,11 @@ export function ListRow({
   const body = (
     <>
       {icon ? (
-        <Ionicons
+        <AppIcon
           name={icon}
           size={ICON.list}
           color={destructive ? colors.danger : colors.muted}
+          strokeWidth={2}
         />
       ) : null}
       <View style={s.rowCopy}>
@@ -130,7 +131,7 @@ export function ListRow({
       </View>
       {trailing}
       {onPress && showChevron && !trailing ? (
-        <Ionicons name="chevron-forward" size={18} color={colors.muted3} />
+        <ChevronRight size={18} color={colors.muted3} strokeWidth={2} />
       ) : null}
     </>
   );
@@ -166,7 +167,7 @@ export function PillButton({
   iconLeading,
 }: {
   label: string;
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: string;
   onPress: () => void;
   tone?: "primary" | "secondary" | "danger";
   disabled?: boolean;
@@ -185,7 +186,7 @@ export function PillButton({
     tone === "secondary" ? colors.text : colors.card;
 
   const glyph = icon ? (
-    <Ionicons name={icon} size={16} color={ink} />
+    <AppIcon name={icon} size={16} color={ink} strokeWidth={2.2} />
   ) : null;
 
   return (
@@ -333,7 +334,7 @@ export function ScreenSearch({
   const s = useStyles();
   return (
     <View style={[s.searchWrap, style]}>
-      <Ionicons name="search" size={16} color={colors.muted3 as string} />
+      <Search size={16} color={colors.muted3 as string} strokeWidth={2} />
       <TextInput
         value={value}
         onChangeText={onChangeText}
@@ -351,7 +352,7 @@ export function ScreenSearch({
           haptics="selection"
           accessibilityLabel="Clear search"
         >
-          <Ionicons name="close-circle" size={18} color={colors.muted as string} />
+          <XCircle size={18} color={colors.muted as string} strokeWidth={2} />
         </Touchable>
       ) : null}
     </View>

@@ -20,7 +20,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon, Sparkles, ArrowRight } from "@/components/ui/app-icon";
 import { router } from "expo-router";
 import { useTheme } from "@/providers/theme-provider";
 import type { AppColors } from "@/lib/theme";
@@ -44,11 +44,11 @@ const H_PAD = 16;
 const GAP = 14;
 const PEEK = 42;
 
-const KIND_ICON: Record<FlipLinkKind, keyof typeof Ionicons.glyphMap> = {
+const KIND_ICON: Record<FlipLinkKind, string> = {
   page: "apps",
-  blog: "book",
+  blog: "book-open",
   video: "play",
-  marketplace: "storefront",
+  marketplace: "bag-handle",
   event: "calendar",
   community: "people",
   learning: "school",
@@ -177,7 +177,7 @@ export function FeedFlipRail() {
     <View style={styles.block}>
       <View style={styles.head}>
         <View style={styles.titleRow}>
-          <Ionicons name="sparkles" size={16} color={colors.blue} />
+          <Sparkles size={16} color={colors.blue} strokeWidth={2.2} />
           <Text style={styles.title}>Discover what&apos;s moving on Unikbiz</Text>
         </View>
       </View>
@@ -322,7 +322,7 @@ function FlipCard({
               <Text style={styles.badgeText}>{card.badge || card.linkKind}</Text>
             </View>
             <View style={styles.iconChip}>
-              <Ionicons name={icon} size={16} color="#fff" />
+              <AppIcon name={icon} size={16} color="#fff" strokeWidth={2} />
             </View>
           </View>
           <View>
@@ -355,7 +355,7 @@ function FlipCard({
           accessibilityLabel={card.ctaLabel}
         >
           <Text style={styles.ctaText}>{card.ctaLabel}</Text>
-          <Ionicons name="arrow-forward" size={15} color="#fff" />
+          <ArrowRight size={15} color="#fff" strokeWidth={2.4} />
         </Touchable>
       </Animated.View>
     </Touchable>

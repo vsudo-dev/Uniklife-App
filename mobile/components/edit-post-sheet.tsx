@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { Edit3, X } from "@/components/ui/app-icon";
 import { editPostRemote } from "@/lib/feed";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
@@ -106,7 +106,7 @@ export function EditPostSheet({
           <View style={styles.handle} />
           <View style={styles.header}>
             <View style={styles.icon}>
-              <Ionicons name="create-outline" size={18} color={colors.blue} />
+              <Edit3 size={18} color={colors.blue} strokeWidth={2} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.title}>Edit post</Text>
@@ -115,7 +115,7 @@ export function EditPostSheet({
               </Text>
             </View>
             <Touchable onPress={onClose} hitSlop={10} style={styles.close}>
-              <Ionicons name="close" size={20} color={colors.muted} />
+              <X size={20} color={colors.muted} strokeWidth={2.2} />
             </Touchable>
           </View>
 

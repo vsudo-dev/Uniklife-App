@@ -14,9 +14,8 @@
  */
 import { Linking, Text, View } from "react-native";
 import { router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Compass from "reicon-react-native/icons/Compass";
+import { Compass } from "@/components/ui/app-icon";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import { Btn } from "@/components/ui/press";
 import { alpha } from "@/lib/color";
@@ -53,7 +52,7 @@ export function RouteUnavailable({
     <View style={s.page}>
       <View style={[s.body, { paddingTop: H + 40 }]}>
         <View style={[s.icon, { backgroundColor: alpha(colors.blue, 0.12) }]}>
-          <Ionicons name="compass-outline" size={30} color={colors.blue} />
+          <Compass size={30} color={colors.blue} strokeWidth={2} />
         </View>
         <Text style={s.title}>{title}</Text>
         <Text style={s.copy}>

@@ -26,7 +26,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { storage } from "@/lib/storage";
-import { Ionicons } from "@expo/vector-icons";
+import { Sparkles, X, ChevronLeft, ArrowRight, Check } from "@/components/ui/app-icon";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { supabase } from "@/lib/supabase";
@@ -256,7 +256,7 @@ export function PersonalizeSheet({
             <View style={styles.orbB} />
             <View style={styles.headerRow}>
               <Animated.View style={[styles.sparkBadge, badgeStyle]}>
-                <Ionicons name="sparkles" size={18} color="#fff" />
+                <Sparkles size={18} color="#fff" strokeWidth={2.2} />
               </Animated.View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.eyebrow}>PERSONALIZE</Text>
@@ -276,7 +276,7 @@ export function PersonalizeSheet({
                 </Text>
               </View>
               <Touchable onPress={pauseAndClose} hitSlop={12} style={styles.closeBtn}>
-                <Ionicons name="close" size={18} color="#fff" />
+                <X size={18} color="#fff" strokeWidth={2.4} />
               </Touchable>
             </View>
 
@@ -322,7 +322,8 @@ export function PersonalizeSheet({
               <ActivityIndicator color={colors.blue} />
             </View>
           ) : (
-            <ScrollView contentInsetAdjustmentBehavior="automatic"
+            <ScrollView
+              contentInsetAdjustmentBehavior="automatic"
               style={{ maxHeight: 380 }}
               contentContainerStyle={styles.body}
               showsVerticalScrollIndicator={false}
@@ -354,11 +355,11 @@ export function PersonalizeSheet({
                         selected={on}
                         onPress={() => {
                           if (step === 0) setRole(opt);
-                          else if (step === 2) setIndustry(opt);
-                          else
-                            setGoals((g) =>
-                              g.includes(opt) ? g.filter((x) => x !== opt) : [...g, opt],
+                          else if (step === 1) {
+                            setGoals((cur) =>
+                              cur.includes(opt) ? cur.filter((x) => x !== opt) : [...cur, opt],
                             );
+                          } else setIndustry(opt);
                         }}
                       />
                     );
@@ -372,7 +373,7 @@ export function PersonalizeSheet({
             <View style={styles.footerLeft}>
               {step > 0 ? (
                 <Touchable onPress={() => goTo(step - 1)} style={styles.backBtn}>
-                  <Ionicons name="chevron-back" size={18} color={colors.text} />
+                  <ChevronLeft size={18} color={colors.text} strokeWidth={2.2} />
                   <Text style={styles.backText}>Back</Text>
                 </Touchable>
               ) : null}
@@ -394,7 +395,7 @@ export function PersonalizeSheet({
                   <Text style={styles.nextText}>
                     {step < STEPS.length - 1 ? "Continue" : "Finish"}
                   </Text>
-                  <Ionicons name="arrow-forward" size={18} color="#fff" />
+                  <ArrowRight size={18} color="#fff" strokeWidth={2.4} />
                 </>
               )}
             </Touchable>
@@ -434,7 +435,7 @@ function Chip({
       <Animated.View style={[styles.chip, selected && styles.chipOn, anim]}>
         {selected && (
           <Animated.View entering={FadeIn.duration(120)} exiting={FadeOut.duration(80)}>
-            <Ionicons name="checkmark" size={14} color="#fff" style={{ marginRight: 4 }} />
+            <Check size={14} color="#fff" strokeWidth={2.6} style={{ marginRight: 4 }} />
           </Animated.View>
         )}
         <Text style={[styles.chipText, selected && styles.chipTextOn]}>{label}</Text>
@@ -511,7 +512,8 @@ const useStyles = createThemedStyles((colors) => ({
   phaseDotActive: {
     backgroundColor: "#fff",
     height: 4,
-    boxShadow: shadow(0, 0, 6, "#fff", 0.45), },
+    boxShadow: shadow(0, 0, 6, "#fff", 0.45),
+  },
   phaseLabel: { fontSize: 11, fontWeight: "600", color: "rgba(255,255,255,0.5)" },
   phaseLabelActive: { color: "#fff", fontWeight: "800" },
   phaseLabelDone: { color: "rgba(255,255,255,0.82)", fontWeight: "700" },
@@ -549,7 +551,8 @@ const useStyles = createThemedStyles((colors) => ({
   chipOn: {
     backgroundColor: colors.blue,
     borderColor: colors.blue,
-    boxShadow: shadow(0, 3, 8, colors.blue, 0.28), },
+    boxShadow: shadow(0, 3, 8, colors.blue, 0.28),
+  },
   chipText: { fontSize: 14, fontWeight: "600", color: colors.text },
   chipTextOn: { color: "#fff", fontWeight: "700" },
   footer: {
@@ -575,7 +578,8 @@ const useStyles = createThemedStyles((colors) => ({
     height: 50,
     paddingHorizontal: 26,
     minWidth: 150,
-    boxShadow: shadow(0, 4, 10, colors.blue, 0.35), },
-  nextBtnOff: { opacity: 0.45, boxShadow: "none",},
+    boxShadow: shadow(0, 4, 10, colors.blue, 0.35),
+  },
+  nextBtnOff: { opacity: 0.45, boxShadow: "none" },
   nextText: { color: "#fff", fontSize: 14, fontWeight: "800" },
 }));

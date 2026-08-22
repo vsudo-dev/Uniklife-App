@@ -20,7 +20,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { ChevronRight, Edit3, Trash2, X } from "@/components/ui/app-icon";
 import { Avatar } from "@/components/avatar";
 import { RfqInsightsCard } from "@/components/rfq-insights-card";
 import {
@@ -296,7 +296,7 @@ export function WorkspaceQuotesPanel({ userId }: { userId: string | null }) {
                   </Text>
                   <View style={s.cardFoot}>
                     <Text style={s.roadmapHint}>View roadmap</Text>
-                    <Ionicons name="chevron-forward" size={15} color={colors.muted} />
+                    <ChevronRight size={15} color={colors.muted} strokeWidth={2} />
                     <View style={s.footSpacer} />
                     {/* Edit only while it is still open — once a supplier has
                         won it the spec is what they agreed to, and the server
@@ -311,7 +311,7 @@ export function WorkspaceQuotesPanel({ userId }: { userId: string | null }) {
                         accessibilityLabel={`Edit ${r.title}`}
                         style={s.footBtn}
                       >
-                        <Ionicons name="create-outline" size={17} color={colors.muted} />
+                        <Edit3 size={17} color={colors.muted} strokeWidth={2} />
                       </Touchable>
                     ) : null}
                     <Touchable
@@ -322,7 +322,7 @@ export function WorkspaceQuotesPanel({ userId }: { userId: string | null }) {
                       accessibilityLabel={`Delete ${r.title}`}
                       style={s.footBtn}
                     >
-                      <Ionicons name="trash-outline" size={17} color={colors.muted} />
+                      <Trash2 size={17} color={colors.muted} strokeWidth={2} />
                     </Touchable>
                   </View>
                 </Touchable>
@@ -387,7 +387,7 @@ export function WorkspaceQuotesPanel({ userId }: { userId: string | null }) {
 
             <View style={s.cardFoot}>
               <Text style={s.roadmapHint}>View roadmap</Text>
-              <Ionicons name="chevron-forward" size={15} color={colors.muted} />
+              <ChevronRight size={15} color={colors.muted} strokeWidth={2} />
               <View style={s.footSpacer} />
               {/* Revise and withdraw only while the buyer has not decided —
                   once accepted it is not an offer, it is what you agreed. */}
@@ -401,7 +401,7 @@ export function WorkspaceQuotesPanel({ userId }: { userId: string | null }) {
                     accessibilityLabel={`Revise quotation ${q.ref}`}
                     style={s.footBtn}
                   >
-                    <Ionicons name="create-outline" size={17} color={colors.muted} />
+                    <Edit3 size={17} color={colors.muted} strokeWidth={2} />
                   </Touchable>
                   <Touchable
                     onPress={() => void withdrawQuote(q)}
@@ -411,7 +411,7 @@ export function WorkspaceQuotesPanel({ userId }: { userId: string | null }) {
                     accessibilityLabel={`Withdraw quotation ${q.ref}`}
                     style={s.footBtn}
                   >
-                    <Ionicons name="trash-outline" size={17} color={colors.muted} />
+                    <Trash2 size={17} color={colors.muted} strokeWidth={2} />
                   </Touchable>
                 </>
               ) : null}
@@ -497,7 +497,7 @@ function RoadmapSheet({
               style={s.close}
               accessibilityLabel="Close roadmap"
             >
-              <Ionicons name="close" size={22} color={colors.muted} />
+              <X size={22} color={colors.muted} strokeWidth={2.2} />
             </Touchable>
           </View>
           <ScrollView showsVerticalScrollIndicator={false}>

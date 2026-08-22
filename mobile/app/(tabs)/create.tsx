@@ -1,20 +1,23 @@
 /**
- * Post composer — Instagram / X / Reddit density.
+ * Post composer — LinkedIn / X / Facebook, for a trade network.
  *
- * Layout (Framer-clean):
- *  ┌ Close ························· Post ┐
- *  │  ○  Name                             │
- *  │     Audience · Type chips            │
- *  │  ········· body text ·············  │
- *  │  [ media carousel / poll / fields ]  │
- *  ├ photo cam video gif poll ··· ring ──┤
+ * Those apps all share one shape: a close and a Post pill, your face, a
+ * quiet audience control, a large empty writing area, and attach tools
+ * pinned above the keyboard. Unikbiz keeps its own options (Update,
+ * Question, Win, Poll, photo, video, GIF, AI, post-as-business) but they
+ * sit in that shape rather than in a fake sheet with a grabber, a card,
+ * and a tool rail above the text.
+ *
+ * Requirement / Product / Event / Community still open this screen
+ * focused — those extra fields live under the text, they do not become
+ * the requirement-form's choice cards.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { shadow } from "@/lib/shadow";
 import { useMe } from "@/lib/me";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
@@ -34,10 +37,26 @@ import Animated, {
 } from "react-native-reanimated";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  X,
+  ArrowUp,
+  ChevronDown,
+  ChevronUp,
+  Check,
+  Building2,
+  Sliders,
+  Trash2,
+  Plus,
+  PlusCircle,
+  Video,
+  Play,
+  Sparkles,
+} from "@/components/ui/app-icon";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { GlassSurface } from "@/components/glass-surface";
 import { CompleteProfileSheet } from "@/components/complete-profile-sheet";
+import { useKeyboardInset } from "@/lib/use-keyboard-inset";
+import { FONT, LINE, TYPE } from "@/lib/design";
 import { EMPTY_GATE, fetchPostGate, isGateError, type PostGate } from "@/lib/post-gate";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
@@ -199,21 +218,11 @@ function parseMediaIntent(
 }
 
 export default function Create() {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const { height: winH } = useWindowDimensions();
-  // GlassSurface is an ABSOLUTE floating header, so composer content must start
-  // below it — otherwise the avatar/name/tools render underneath it and vanish
-  // (which is exactly what looked broken). Offset = safe-area top + bar height.
-  const headerH = insets.top + 66;
-  // For a plain text post the writing surface fills the screen so it never looks
-  // like an empty void. When there's media / a poll / structured fields below,
-  // it stays compact so that content sits right under the text (not pushed off
-  // the bottom). The content-aware value is derived in the render (needs state).
-  // Body height for the empty state — clamped so the writing area fills the card
-  // without ballooning it to full-screen height.
-  const fullBodyHeight = Math.max(180, Math.min(300, winH - headerH - insets.bottom - 360));
+  const fullBodyHeight = Math.max(160, Math.min(280, winH - insets.top - insets.bottom - 320));
   const { session, me } = useSession();
   const userId = session?.user?.id ?? null;
   const params = useLocalSearchParams<{ kind?: string; media?: string }>();
@@ -242,7 +251,10 @@ export default function Create() {
   const [gateOpen, setGateOpen] = useState(false);
   const [showGif, setShowGif] = useState(false);
   const [showVis, setShowVis] = useState(false);
+  const [showType, setShowType] = useState(false);
+  const [showPostAs, setShowPostAs] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
+  const kb = useKeyboardInset();
 
   /**
    * "Post as" — you, or one of your businesses.
@@ -519,9 +531,16 @@ export default function Create() {
     haptic("selection");
     setKind(k);
     setShowGif(false);
+    setShowType(false);
     if (k === "poll" && pollOptions.length < 2) {
       setPollOptions(["", ""]);
     }
+  }
+
+  function closeMenus() {
+    setShowVis(false);
+    setShowType(false);
+    setShowPostAs(false);
   }
 
   // AI enhance — rewrite the draft into a cleaner post via the platform AI,
@@ -715,6 +734,7 @@ export default function Create() {
        * and could not be RSVP'd to. The row is created first; the feed post below is
        * the announcement, not the record.
        */
+      let eventId: string | undefined;
       if (kind === "event") {
         const ev = await createEventRow({
           hostId: user.id,
@@ -731,6 +751,7 @@ export default function Create() {
         if (ev.error || !ev.eventId) {
           throw new Error(ev.error || "Could not create the event");
         }
+        eventId = ev.eventId;
         body = [
           title.trim(),
           [date, time].filter(Boolean).join(" "),
@@ -811,6 +832,15 @@ export default function Create() {
           text: body || " ",
           visibility,
           rfq_id: realRfqId,
+          /*
+            post_kind has no product/event member, so these all store as "update".
+            Without a link the feed had no way to tell an announcement from a
+            status update, and rendered both as plain text. 0147 added the links;
+            the composer creates the event and catalogue rows already, so it just
+            had to record which ones.
+          */
+          product_id: productId ?? null,
+          event_id: eventId ?? null,
           /**
            * Publish as a business when one is selected.
            *
@@ -924,56 +954,44 @@ export default function Create() {
 
   const vis = VIS_OPTIONS.find((v) => v.id === visibility) ?? VIS_OPTIONS[0];
   const singleMedia = media.length === 1;
-  // Keep the writing area compact once there's media/GIF/structured content so
-  // it renders right under the text instead of being pushed to the bottom.
   const hasBelowContent = media.length > 0 || showGif || kind !== "update";
-  const bodyMinHeight = hasBelowContent ? 110 : fullBodyHeight;
+  const bodyMinHeight = hasBelowContent ? 90 : kb > 0 ? 90 : 160;
   const pct = Math.max(6, Math.round(progress * 100));
+  const identityName = postingAs ? postingAs.name : displayName;
+  const canSwitchIdentity = postableBusinesses.length > 0;
 
   return (
     <Animated.View
       style={styles.page}
       entering={SlideInDown.springify().damping(22).mass(0.55)}
     >
-      {/* ── Top chrome (bottom-sheet feel: grabber + single primary CTA) ── */}
-      <GlassSurface>
-      <View style={[styles.headerWrap, { paddingTop: Math.max(insets.top, 8) }]}>
-        <View style={styles.grabberWrap}>
-          <View style={styles.grabber} />
-        </View>
-        <View style={styles.topBar}>
-          {/* Close is a ghost action — draft is auto-saved, so leaving is safe. */}
-          <Touchable
-            onPress={() => router.navigate("/(tabs)/home")}
-            hitSlop={14}
-            style={styles.closeHit}
-            accessibilityLabel="Close"
-          >
-            <Ionicons name="close" size={26} color={colors.text} />
-          </Touchable>
+      <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 8) }]}>
+        <Touchable
+          onPress={() => router.navigate("/(tabs)/home")}
+          hitSlop={14}
+          style={styles.closeHit}
+          accessibilityLabel="Close"
+        >
+          <X size={26} color={colors.text} strokeWidth={2.4} />
+        </Touchable>
 
-          <Text style={styles.topTitle}>Create Post</Text>
+        <Text style={styles.topTitle} numberOfLines={1}>
+          {focusedKind ? ctaLabel(focusedKind) : ""}
+        </Text>
 
-          {/* The ONE primary action. */}
-          <Touchable
-            disabled={saving || !canPublish}
-            onPress={() => void publish()}
-            style={[styles.postBtn, (!canPublish || saving) && styles.postBtnOff]}
-            accessibilityLabel={ctaLabel(kind)}
-          >
-            {saving ? (
-              <ActivityIndicator color="#fff" size="small" />
-            ) : (
-              <Text style={styles.postBtnText}>{ctaLabel(kind)}</Text>
-            )}
-          </Touchable>
-        </View>
+        <Touchable
+          disabled={saving || !canPublish}
+          onPress={() => void publish()}
+          style={[styles.postBtn, (!canPublish || saving) && styles.postBtnOff]}
+          accessibilityLabel={ctaLabel(kind)}
+        >
+          {saving ? (
+            <ActivityIndicator color="#fff" size="small" />
+          ) : (
+            <Text style={styles.postBtnText}>{ctaLabel(kind)}</Text>
+          )}
+        </Touchable>
       </View>
-      </GlassSurface>
-
-      {/* Offset for the absolute glass header — without this the tool row and the
-          author/DP render UNDER the floating header and disappear. */}
-      <View style={{ height: headerH }} />
 
       {/* Upload progress — reference "Post Uploading" bar, in our brand blue. */}
       {saving ? (
@@ -982,7 +1000,7 @@ export default function Create() {
             <Text style={styles.uploadLabel}>Post uploading</Text>
             <View style={styles.uploadRight}>
               <Text style={styles.uploadPct}>{pct}%</Text>
-              <Ionicons name="arrow-up" size={13} color={colors.blue} />
+              <ArrowUp size={13} color={colors.blue} strokeWidth={2.4} />
             </View>
           </View>
           <View style={styles.uploadTrack}>
@@ -994,174 +1012,99 @@ export default function Create() {
         </Animated.View>
       ) : null}
 
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={0}
-      >
-        {/*
-          Tool rail — image · camera · video · GIF · poll, plus the character
-          counter and AI Enhance.
-
-          Pinned ABOVE the scroll area, not below it. As a bottom dock it was
-          unreachable while typing: Android runs softwareKeyboardLayoutMode
-          "pan" and KeyboardAvoidingView has no behavior on Android, so the
-          window pans up and the keyboard sits on top of the dock — you had to
-          dismiss the keyboard to attach anything. Anchored to the top it stays
-          put, and the counter and Enhance become visible exactly when they are
-          useful, which is mid-typing.
-        */}
-        <View style={styles.dockWrap}>
-          <View style={styles.dock}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.dockTools}
-              keyboardShouldPersistTaps="handled"
-              style={styles.dockScroll}
-            >
-              {supportsMedia ? (
-                <>
-                  <Tool icon="image-outline" onPress={() => void pickMedia("image")} label="Photo" />
-                  <Tool icon="camera-outline" onPress={() => void takePhoto()} label="Camera" />
-                  <Tool icon="videocam-outline" onPress={() => void pickMedia("video")} label="Video" />
-                  <Tool
-                    icon="happy-outline"
-                    onPress={() => {
-                      haptic("light");
-                      setShowGif((v) => !v);
-                    }}
-                    active={showGif}
-                    label="GIF"
-                  />
-                  <Tool icon="stats-chart-outline" onPress={() => selectKind("poll")} label="Poll" />
-                </>
-              ) : (
-                <View style={styles.dockHint}>
-                  <Ionicons name="information-circle-outline" size={15} color={colors.muted3} />
-                  <Text style={styles.dockHintText}>
-                    {kind === "poll" ? "Polls are text — add options below." : "Fill the details below."}
-                  </Text>
-                </View>
-              )}
-            </ScrollView>
-
-            <View style={styles.aiWrap}>
-              {charLen > 0 && charLimit - charLen < 60 ? (
-                <Text
-                  style={[
-                    styles.aiCount,
-                    charWarn && { color: colors.orange },
-                    charLen >= charLimit && { color: colors.danger },
-                  ]}
-                >
-                  {charLimit - charLen}
-                </Text>
-              ) : null}
-              {/* Invisible AI: one tap quietly polishes the draft — no chatbot. */}
-              <Touchable
-                onPress={() => void recompose()}
-                disabled={aiBusy}
-                accessibilityLabel="Enhance post with AI"
-                hitSlop={8}
-                style={[styles.aiBtn, text.trim().length > 0 && styles.aiBtnOn]}
-              >
-                {aiBusy ? (
-                  <ActivityIndicator size="small" color={colors.ai} />
-                ) : (
-                  <>
-                    <Ionicons
-                      name="sparkles"
-                      size={20}
-                      color={text.trim().length > 0 ? colors.ai : colors.muted3}
-                    />
-                    <Text
-                      numberOfLines={1}
-                      style={[styles.aiBtnLabel, text.trim().length > 0 && { color: colors.ai }]}
-                    >
-                      Enhance
-                    </Text>
-                  </>
-                )}
-              </Touchable>
-            </View>
-          </View>
-        </View>
-
-        {/*
-          GIF tray drops straight out of the rail that opens it. It used to be
-          the last child of the scroll view, which was fine when the GIF button
-          was also at the bottom — but with the rail on top, tapping GIF would
-          have opened a tray far below the fold (further still with media
-          attached). FadeInDown reads as the tray unfurling from the rail.
-        */}
-        {showGif && (
-          <Animated.View
-            entering={FadeInDown.duration(140)}
-            style={[styles.gifTray, styles.gifTrayDocked]}
-          >
-            <Text style={styles.blockLabel}>Pick a GIF</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.gifRow}
-              keyboardShouldPersistTaps="handled"
-            >
-              {GIF_PACK.map((g) => (
-                <Touchable key={g.id} onPress={() => addGif(g)} style={styles.gifItem}>
-                  <Image source={{ uri: g.url }} style={styles.gifImg} contentFit="cover" />
-                  <Text style={styles.gifLabel} numberOfLines={1}>
-                    {g.label}
-                  </Text>
-                </Touchable>
-              ))}
-            </ScrollView>
-          </Animated.View>
-        )}
-
-        <ScrollView contentInsetAdjustmentBehavior="never"
+      <View style={{ flex: 1 }}>
+        <ScrollView
+          contentInsetAdjustmentBehavior="never"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scroll}
           style={{ flex: 1 }}
           bounces
         >
-          {/* Post card — reference layout: avatar + name left, privacy pill right */}
-          <View style={styles.card}>
-            <View style={styles.cardHead}>
-              {/* Identity follows the Post-as choice, so what you see in the
-                  composer is what the feed will show. Squircle for a business,
-                  circle for a person. */}
+          <View style={styles.identity}>
+            <Touchable
+              onPress={() => {
+                if (!canSwitchIdentity) return;
+                setShowPostAs((v) => !v);
+                setShowVis(false);
+                setShowType(false);
+              }}
+              disabled={!canSwitchIdentity}
+              accessibilityLabel={
+                canSwitchIdentity ? "Choose who you post as" : identityName
+              }
+              style={styles.identityHit}
+            >
               <Avatar
-                name={postingAs ? postingAs.name : displayName}
+                name={identityName}
                 uri={postingAs ? postingAs.logoUrl || undefined : me?.avatarUrl}
-                size={44}
+                size={48}
                 rounded={!!postingAs}
               />
-              <Text style={styles.authorName} numberOfLines={1}>
-                {postingAs ? postingAs.name : displayName}
-              </Text>
-              {/* Audience pill (right-aligned like the reference) */}
+              <View style={styles.identityCopy}>
+                <View style={styles.identityNameRow}>
+                  <Text style={styles.authorName} numberOfLines={1}>
+                    {identityName}
+                  </Text>
+                  {canSwitchIdentity ? (
+                    showPostAs ? (
+                      <ChevronUp size={16} color={colors.muted} strokeWidth={2.4} />
+                    ) : (
+                      <ChevronDown size={16} color={colors.muted} strokeWidth={2.4} />
+                    )
+                  ) : null}
+                </View>
+                <Text style={styles.identityHint} numberOfLines={1}>
+                  {postingAs ? "Posting as this business" : "Posting as you"}
+                </Text>
+              </View>
+            </Touchable>
+
+            <View style={styles.pillRow}>
               <Touchable
                 haptics="selection"
                 scaleTo={0.94}
                 accessibilityLabel={`Audience: ${vis.label}`}
-                onPress={() => setShowVis((v) => !v)}
+                onPress={() => {
+                  setShowVis((v) => !v);
+                  setShowType(false);
+                  setShowPostAs(false);
+                }}
                 style={styles.audience}
-                hitSlop={10}
               >
-                <Ionicons name={vis.icon} size={13} color={colors.muted} />
+                <AppIcon name={vis.icon} size={13} color={colors.muted} strokeWidth={2} />
                 <Text style={styles.audienceText}>{vis.label}</Text>
-                <Ionicons name="chevron-down" size={12} color={colors.muted} />
+                <ChevronDown size={12} color={colors.muted} strokeWidth={2.4} />
               </Touchable>
+
+              {focusedKind ? null : (
+                <Touchable
+                  haptics="selection"
+                  scaleTo={0.94}
+                  accessibilityLabel={`Post type: ${meta.label}`}
+                  onPress={() => {
+                    setShowType((v) => !v);
+                    setShowVis(false);
+                    setShowPostAs(false);
+                  }}
+                  style={styles.audience}
+                >
+                  <AppIcon name={meta.icon} size={13} color={meta.accent} strokeWidth={2} />
+                  <Text style={[styles.audienceText, { color: colors.text }]}>
+                    {meta.label}
+                  </Text>
+                  <ChevronDown size={12} color={colors.muted} strokeWidth={2.4} />
+                </Touchable>
+              )}
             </View>
+          </View>
 
             {/* No business yet, and this kind needs one. A disabled Post button with
                 no explanation is the worst version of this — say what is missing and
                 give a way to fix it. */}
             {needsBusiness && !hasBusiness ? (
               <View style={styles.needBizCard}>
-                <Ionicons name="business-outline" size={22} color={colors.muted} />
+                <Building2 size={22} color={colors.muted} strokeWidth={2} />
                 <Text style={styles.needBizTitle}>A business workspace is needed</Text>
                 <Text style={styles.needBizCopy}>
                   {kind === "product"
@@ -1179,152 +1122,116 @@ export default function Create() {
               </View>
             ) : null}
 
-            {/* Post as — only when there is a real choice to make. */}
-            {postableBusinesses.length > 0 ? (
-              <View style={styles.postAsRow}>
-                <Text style={styles.postAsLabel}>Post as</Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.postAsChips}
-                >
-                  {/* Not offered for a requirement or a product — those are posted by
-                      a business, so a "You" chip would be a choice that cannot be made. */}
-                  {needsBusiness ? null : (
+            {showPostAs && canSwitchIdentity ? (
+              <Animated.View entering={FadeIn.duration(120)} style={styles.visMenu}>
+                {needsBusiness ? null : (
                   <Touchable
-                    onPress={() => setPostAsBusinessId(null)}
-                    style={[styles.postAsChip, !postAsBusinessId && styles.postAsChipOn]}
-                    scaleTo={0.96}
+                    onPress={() => {
+                      setPostAsBusinessId(null);
+                      setShowPostAs(false);
+                    }}
+                    style={[styles.visItem, !postAsBusinessId && styles.visItemOn]}
                     haptics="selection"
                     selected={!postAsBusinessId}
                     accessibilityLabel="Post as yourself"
                   >
-                    <Text
-                      style={[
-                        styles.postAsChipText,
-                        !postAsBusinessId && styles.postAsChipTextOn,
-                      ]}
-                    >
+                    <Avatar name={displayName} uri={me?.avatarUrl} size={22} />
+                    <Text style={[styles.visItemText, !postAsBusinessId && { color: colors.blue }]}>
                       You
                     </Text>
+                    {!postAsBusinessId ? (
+                      <Check size={16} color={colors.blue} strokeWidth={2.4} />
+                    ) : null}
                   </Touchable>
-                  )}
-                  {postableBusinesses.map((b) => (
+                )}
+                {postableBusinesses.map((b) => {
+                  const on = postAsBusinessId === b.id;
+                  return (
                     <Touchable
                       key={b.id}
-                      onPress={() => setPostAsBusinessId(b.id)}
-                      style={[
-                        styles.postAsChip,
-                        postAsBusinessId === b.id && styles.postAsChipOn,
-                      ]}
-                      scaleTo={0.96}
+                      onPress={() => {
+                        setPostAsBusinessId(b.id);
+                        setShowPostAs(false);
+                      }}
+                      style={[styles.visItem, on && styles.visItemOn]}
                       haptics="selection"
-                      selected={postAsBusinessId === b.id}
+                      selected={on}
                       accessibilityLabel={`Post as ${b.name}`}
                     >
-                      <Avatar name={b.name} uri={b.logoUrl || undefined} size={16} rounded />
-                      <Text
-                        style={[
-                          styles.postAsChipText,
-                          postAsBusinessId === b.id && styles.postAsChipTextOn,
-                        ]}
-                        numberOfLines={1}
-                      >
+                      <Avatar name={b.name} uri={b.logoUrl || undefined} size={22} rounded />
+                      <Text style={[styles.visItemText, on && { color: colors.blue }]} numberOfLines={1}>
                         {b.name}
                       </Text>
+                      {on ? <Check size={16} color={colors.blue} strokeWidth={2.4} /> : null}
                     </Touchable>
-                  ))}
-                </ScrollView>
-              </View>
-            ) : null}
-
-            <View style={styles.cardBody}>
-              {showVis ? (
-                <Animated.View entering={FadeIn.duration(120)} style={styles.visMenu}>
-                  {VIS_OPTIONS.map((o) => {
-                    const on = visibility === o.id;
-                    return (
-                      <Touchable
-                        key={o.id}
-                        haptics="selection"
-                        selected={on}
-                        accessibilityLabel={o.label}
-                        onPress={() => {
-                          setVisibility(o.id);
-                          setShowVis(false);
-                        }}
-                        style={[styles.visItem, on && styles.visItemOn]}
-                      >
-                        <Ionicons
-                          name={o.icon}
-                          size={16}
-                          color={on ? colors.blue : colors.muted}
-                        />
-                        <Text style={[styles.visItemText, on && { color: colors.blue }]}>
-                          {o.label}
-                        </Text>
-                        {on ? (
-                          <Ionicons name="checkmark" size={16} color={colors.blue} />
-                        ) : null}
-                      </Touchable>
-                    );
-                  })}
-                </Animated.View>
-              ) : null}
-
-              {/* Type chips — hidden when the screen was opened for one specific
-                  thing, so a requirement stays a requirement. */}
-              {focusedKind ? null : (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.typeChips}
-                style={styles.typeChipsScroll}
-              >
-                {QUICK_TYPES.map((id, i) => {
-                  const t = typeMeta(id);
-                  const on = kind === id;
-                  const prevOn = i > 0 && kind === QUICK_TYPES[i - 1];
-                  return (
-                    <View key={id} style={styles.typeSlot}>
-                      {/* Hairline between neighbours, dropped either side of the
-                          selected tab so its wash reads as one unbroken shape —
-                          same segmented treatment as the web composer. */}
-                      {i > 0 && !on && !prevOn ? (
-                        <View style={styles.typeDivider} />
-                      ) : (
-                        i > 0 && <View style={styles.typeDividerGhost} />
-                      )}
-                    <Touchable
-                      onPress={() => selectKind(id)}
-                      haptics={on ? null : "selection"}
-                      selected={on}
-                      scaleTo={0.94}
-                      accessibilityLabel={t.label}
-                      /* Selected carries a soft wash of its own accent — no
-                         outline. A border here fought the hairline dividers and
-                         made the row read as separate pills again. */
-                      style={[
-                        styles.typeChip,
-                        on && { backgroundColor: isDark ? `${t.accent}22` : t.soft },
-                      ]}
-                    >
-                      <Ionicons
-                        name={t.icon}
-                        size={15}
-                        color={on ? t.accent : colors.muted}
-                      />
-                      <Text
-                        style={[styles.typeChipText, on && { color: t.accent }]}
-                      >
-                        {t.label}
-                      </Text>
-                    </Touchable>
-                    </View>
                   );
                 })}
-              </ScrollView>
-              )}
+              </Animated.View>
+            ) : null}
+
+            {showVis ? (
+              <Animated.View entering={FadeIn.duration(120)} style={styles.visMenu}>
+                {VIS_OPTIONS.map((o) => {
+                  const on = visibility === o.id;
+                  return (
+                    <Touchable
+                      key={o.id}
+                      haptics="selection"
+                      selected={on}
+                      accessibilityLabel={o.label}
+                      onPress={() => {
+                        setVisibility(o.id);
+                        setShowVis(false);
+                      }}
+                      style={[styles.visItem, on && styles.visItemOn]}
+                    >
+                      <AppIcon
+                        name={o.icon}
+                        size={16}
+                        color={on ? colors.blue : colors.muted}
+                        strokeWidth={2}
+                      />
+                      <Text style={[styles.visItemText, on && { color: colors.blue }]}>
+                        {o.label}
+                      </Text>
+                      {on ? (
+                        <Check size={16} color={colors.blue} strokeWidth={2.4} />
+                      ) : null}
+                    </Touchable>
+                  );
+                })}
+              </Animated.View>
+            ) : null}
+
+            {showType && !focusedKind ? (
+              <Animated.View entering={FadeIn.duration(120)} style={styles.visMenu}>
+                {QUICK_TYPES.map((id) => {
+                  const t = typeMeta(id);
+                  const on = kind === id;
+                  return (
+                    <Touchable
+                      key={id}
+                      haptics={on ? null : "selection"}
+                      selected={on}
+                      accessibilityLabel={t.label}
+                      onPress={() => selectKind(id)}
+                      style={[styles.visItem, on && styles.visItemOn]}
+                    >
+                      <AppIcon name={t.icon} size={16} color={on ? t.accent : colors.muted} strokeWidth={2} />
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={[styles.visItemText, on && { color: t.accent }]}>
+                          {t.label}
+                        </Text>
+                        <Text style={styles.visItemSub} numberOfLines={1}>
+                          {t.sub}
+                        </Text>
+                      </View>
+                      {on ? <Check size={16} color={t.accent} strokeWidth={2.4} /> : null}
+                    </Touchable>
+                  );
+                })}
+              </Animated.View>
+            ) : null}
 
               {/* Headlines for structured types */}
               {kind === "achievement" && (
@@ -1382,7 +1289,7 @@ export default function Create() {
                         />
                         {m.kind === "video" && (
                           <View style={styles.mediaBadge}>
-                            <Ionicons name="play" size={12} color="#fff" />
+                            <Play size={12} color="#fff" fill="#fff" />
                             <Text style={styles.mediaBadgeText}>Video</Text>
                           </View>
                         )}
@@ -1398,7 +1305,7 @@ export default function Create() {
                             hitSlop={8}
                             accessibilityLabel="Edit photo"
                           >
-                            <Ionicons name="options-outline" size={17} color="#fff" />
+                            <Sliders size={17} color="#fff" strokeWidth={2} />
                             <Text style={styles.mediaEditText}>Edit</Text>
                           </Touchable>
                         )}
@@ -1410,7 +1317,7 @@ export default function Create() {
                           hitSlop={10}
                           accessibilityLabel="Remove media"
                         >
-                          <Ionicons name="close" size={16} color="#fff" />
+                          <X size={16} color="#fff" strokeWidth={2.4} />
                         </Touchable>
                       </Animated.View>
                     );
@@ -1422,13 +1329,11 @@ export default function Create() {
               {supportsMedia && media.length > 0 && media.length < 10 && (
                 <Touchable onPress={() => void pickMedia("mixed")} style={styles.addMoreBtn}>
                   <Text style={styles.addMoreText}>Add more image/video</Text>
-                  <Ionicons name="add" size={17} color={colors.blue} />
+                  <Plus size={17} color={colors.blue} strokeWidth={2.4} />
                 </Touchable>
               )}
-            </View>
-          </View>
 
-          {/* Poll — Reddit option list */}
+          {/* Poll */}
           {kind === "poll" && (
             <Animated.View entering={FadeInDown.duration(160)} style={styles.block}>
               <Text style={styles.blockLabel}>Options</Text>
@@ -1452,7 +1357,7 @@ export default function Create() {
                       hitSlop={10}
                       style={styles.pollRemove}
                     >
-                      <Ionicons name="close" size={18} color={colors.muted} />
+                      <X size={18} color={colors.muted} strokeWidth={2.4} />
                     </Touchable>
                   ) : (
                     <View style={{ width: 32 }} />
@@ -1464,7 +1369,7 @@ export default function Create() {
                   onPress={() => setPollOptions((o) => [...o, ""])}
                   style={styles.addRow}
                 >
-                  <Ionicons name="add-circle-outline" size={18} color={colors.blue} />
+                  <PlusCircle size={18} color={colors.blue} strokeWidth={2} />
                   <Text style={styles.addRowText}>Add option</Text>
                 </Touchable>
               )}
@@ -1610,10 +1515,10 @@ export default function Create() {
                   onPress={() => setMode("In-person")}
                   style={[styles.segItem, mode === "In-person" && styles.segOn]}
                 >
-                  <Ionicons
-                    name="business-outline"
+                  <Building2
                     size={14}
                     color={mode === "In-person" ? colors.text : colors.muted}
+                    strokeWidth={2}
                   />
                   <Text style={[styles.segText, mode === "In-person" && styles.segTextOn]}>
                     In person
@@ -1623,10 +1528,10 @@ export default function Create() {
                   onPress={() => setMode("Online")}
                   style={[styles.segItem, mode === "Online" && styles.segOn]}
                 >
-                  <Ionicons
-                    name="videocam-outline"
+                  <Video
                     size={14}
                     color={mode === "Online" ? colors.text : colors.muted}
+                    strokeWidth={2}
                   />
                   <Text style={[styles.segText, mode === "Online" && styles.segTextOn]}>
                     Online
@@ -1675,28 +1580,151 @@ export default function Create() {
             </Animated.View>
           )}
 
-          <View style={{ height: 20 }} />
+          <View style={{ height: 12 }} />
         </ScrollView>
 
-        {/* Footer — secondary actions only (the primary CTA lives up top). A
-            quiet auto-save badge reassures; Discard is a deprioritised ghost. */}
-        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 8) }]}>
-          {draftSaved ? (
-            <Animated.View entering={FadeIn.duration(160)} style={styles.savedPill}>
-              <Ionicons name="checkmark-circle" size={13} color={colors.green} />
-              <Text style={styles.savedText}>Draft saved</Text>
-            </Animated.View>
-          ) : (
-            <View />
-          )}
-          {draftSaved || media.length > 0 ? (
-            <Touchable onPress={discardDraft} hitSlop={12} scaleTo={0.94} haptics="warning" accessibilityLabel="Discard draft" style={styles.discardBtn}>
-              <Ionicons name="trash-outline" size={15} color={colors.muted} />
-              <Text style={styles.discardText}>Discard</Text>
+        {showGif ? (
+          <Animated.View
+            entering={FadeInDown.duration(140)}
+            exiting={FadeOut.duration(100)}
+            style={styles.gifTray}
+          >
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.gifRow}
+              keyboardShouldPersistTaps="handled"
+            >
+              {GIF_PACK.map((g) => (
+                <Touchable key={g.id} onPress={() => addGif(g)} style={styles.gifItem}>
+                  <Image source={{ uri: g.url }} style={styles.gifImg} contentFit="cover" />
+                  <Text style={styles.gifLabel} numberOfLines={1}>
+                    {g.label}
+                  </Text>
+                </Touchable>
+              ))}
+            </ScrollView>
+          </Animated.View>
+        ) : null}
+
+        {/* Bottom bar */}
+        <View style={[styles.dock, { paddingBottom: insets.bottom + 8 }]}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.dockTools}
+            keyboardShouldPersistTaps="handled"
+          >
+            {supportsMedia && (
+              <>
+                <Tool
+                  icon="image-outline"
+                  label="Photos"
+                  active={media.some((m) => m.kind === "image")}
+                  onPress={() => void pickMedia("image")}
+                />
+                <Tool
+                  icon="videocam-outline"
+                  label="Video"
+                  active={media.some((m) => m.kind === "video")}
+                  onPress={() => void pickMedia("video")}
+                />
+                <Tool
+                  icon="happy-outline"
+                  label="GIF"
+                  active={showGif || media.some((m) => m.kind === "gif")}
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    setShowGif((v) => !v);
+                  }}
+                />
+              </>
+            )}
+
+            <Tool
+              icon="stats-chart-outline"
+              label="Poll"
+              active={kind === "poll"}
+              onPress={() => selectKind(kind === "poll" ? "update" : "poll")}
+            />
+            <Tool
+              icon="help-circle-outline"
+              label="Question"
+              active={kind === "question"}
+              onPress={() => selectKind(kind === "question" ? "update" : "question")}
+            />
+            <Tool
+              icon="trophy-outline"
+              label="Achievement"
+              active={kind === "achievement"}
+              onPress={() => selectKind(kind === "achievement" ? "update" : "achievement")}
+            />
+            <Tool
+              icon="calendar-outline"
+              label="Event"
+              active={kind === "event"}
+              onPress={() => selectKind(kind === "event" ? "update" : "event")}
+            />
+            <Tool
+              icon="clipboard-outline"
+              label="Requirement"
+              active={kind === "requirement"}
+              onPress={() => selectKind(kind === "requirement" ? "update" : "requirement")}
+            />
+            <Tool
+              icon="cube-outline"
+              label="Product"
+              active={kind === "product"}
+              onPress={() => selectKind(kind === "product" ? "update" : "product")}
+            />
+          </ScrollView>
+
+          <View style={styles.dockRight}>
+            {charLen > 0 && charLimit - charLen < 80 ? (
+              <Text
+                style={[
+                  styles.aiCount,
+                  charWarn && { color: colors.orange },
+                  charLen >= charLimit && { color: colors.danger },
+                ]}
+              >
+                {charLimit - charLen}
+              </Text>
+            ) : draftSaved ? (
+              <Text style={styles.savedText}>Saved</Text>
+            ) : null}
+            <Touchable
+              onPress={() => void recompose()}
+              disabled={aiBusy}
+              accessibilityLabel="Enhance post with AI"
+              hitSlop={8}
+              style={[styles.aiBtn, text.trim().length > 0 && styles.aiBtnOn]}
+            >
+              {aiBusy ? (
+                <ActivityIndicator size="small" color={colors.ai} />
+              ) : (
+                <Sparkles
+                  size={20}
+                  color={text.trim().length > 0 ? colors.ai : colors.muted3}
+                  strokeWidth={2.2}
+                />
+              )}
             </Touchable>
-          ) : null}
+            {draftSaved || media.length > 0 ? (
+              <Touchable
+                onPress={discardDraft}
+                hitSlop={8}
+                scaleTo={0.94}
+                haptics="warning"
+                accessibilityLabel="Discard draft"
+                style={styles.discardBtn}
+              >
+                <Trash2 size={18} color={colors.muted} strokeWidth={2} />
+              </Touchable>
+            ) : null}
+          </View>
         </View>
-      </KeyboardAvoidingView>
+      </View>
 
       {editing && editing.kind === "image" ? (
         <MediaEditor
@@ -1742,7 +1770,7 @@ function Tool({
   disabled,
   label,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   onPress: () => void;
   active?: boolean;
   disabled?: boolean;
@@ -1762,12 +1790,12 @@ function Tool({
       ]}
       hitSlop={4}
     >
-      <Ionicons
+      <AppIcon
         name={icon}
-        size={20}
+        size={22}
         color={active ? colors.blue : colors.muted}
+        strokeWidth={2}
       />
-      <Text style={[styles.toolLabel, active && styles.toolLabelOn]}>{label}</Text>
     </Touchable>
   );
 }
@@ -1780,7 +1808,7 @@ function IconField({
   placeholder,
   full,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   label: string;
   value: string;
   onChangeText: (v: string) => void;
@@ -1792,7 +1820,7 @@ function IconField({
   return (
     <View style={[styles.iconField, full && styles.iconFieldFull]}>
       <View style={styles.iconFieldHead}>
-        <Ionicons name={icon} size={13} color={colors.muted} />
+        <AppIcon name={icon} size={13} color={colors.muted} strokeWidth={2} />
         <Text style={styles.iconFieldLabel}>{label}</Text>
       </View>
       <TextInput
@@ -1812,75 +1840,93 @@ const useStyles = createThemedStyles((c) => ({
     backgroundColor: c.surface,
   },
 
-  /* Top bar */
   topBar: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
     justifyContent: "space-between" as const,
-    paddingHorizontal: 10,
-    paddingBottom: 10,
-    paddingTop: 2,
+    paddingHorizontal: 8,
+    paddingBottom: 8,
+    backgroundColor: c.surface,
   },
   closeHit: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
   topTitle: {
-    fontSize: 16,
-    fontWeight: "700" as const,
+    flex: 1,
+    textAlign: "center" as const,
+    fontSize: TYPE.emphasis,
+    lineHeight: LINE.emphasis,
+    fontFamily: FONT.semibold,
     color: c.text,
     letterSpacing: -0.3,
   },
   postBtn: {
     backgroundColor: c.blue,
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     paddingVertical: 8,
     borderRadius: 999,
-    minWidth: 68,
-    minHeight: 34,
+    minWidth: 72,
+    minHeight: 36,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    boxShadow: shadow(0, 3, 8, c.blue, 0.28),
   },
   postBtnOff: {
     opacity: 0.38,
-    boxShadow: "none",
   },
   postBtnText: {
     color: "#fff",
-    fontSize: 14,
-    fontWeight: "800" as const,
+    fontSize: TYPE.body,
+    lineHeight: LINE.body,
+    fontFamily: FONT.semibold,
     letterSpacing: -0.2,
   },
 
   scroll: {
-    paddingBottom: 24,
+    paddingBottom: 16,
+    paddingHorizontal: 16,
     flexGrow: 1,
   },
 
-  /* Post card (reference layout) */
-  card: {
-    marginHorizontal: 14,
-    marginTop: 12,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-    backgroundColor: c.card,
-    boxShadow: shadow(0, 4, 14, "#0F172A", 0.05),
+  identity: {
+    gap: 10,
+    paddingTop: 8,
+    paddingBottom: 8,
   },
-  cardHead: {
+  identityHit: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingTop: 14,
+    gap: 12,
   },
+  identityCopy: { flex: 1, minWidth: 0 },
+  identityNameRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 4,
+  },
+  identityHint: {
+    fontSize: TYPE.body,
+    lineHeight: LINE.body,
+    color: c.muted,
+    marginTop: 1,
+  },
+  pillRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    flexWrap: "wrap" as const,
+    gap: 8,
+    paddingLeft: 60,
+  },
+
+  card: {},
+  cardHead: {},
+  cardBody: {},
   /* Post as — you or one of your businesses */
   /* RFQ expiry presets */
-  expiryBlock: { paddingHorizontal: 14, paddingTop: 12, gap: 8 },
+  expiryBlock: { paddingTop: 4, gap: 8 },
   expiryLabel: {
     fontSize: 11,
     fontWeight: "800" as const,
@@ -1925,73 +1971,49 @@ const useStyles = createThemedStyles((c) => ({
   },
   needBizBtnText: { color: "#fff", fontSize: 14, fontWeight: "800" },
 
-  postAsRow: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingBottom: 10,
-  },
-  postAsLabel: {
-    fontSize: 11,
-    fontWeight: "800" as const,
-    letterSpacing: 0.4,
-    textTransform: "uppercase" as const,
-    color: c.muted,
-  },
-  postAsChips: { gap: 6, alignItems: "center" as const },
-  postAsChip: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 6,
-    maxWidth: 170,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: c.border,
-    backgroundColor: c.bg,
-  },
-  postAsChipOn: { borderColor: c.blue, backgroundColor: c.blueSoft },
-  postAsChipText: { fontSize: 14, fontWeight: "700" as const, color: c.muted, flexShrink: 1 },
-  postAsChipTextOn: { color: c.blue },
-  cardBody: {
-    paddingHorizontal: 14,
-    paddingBottom: 14,
-  },
+  postAsRow: {},
+  postAsLabel: {},
+  postAsChips: {},
+  postAsChip: {},
+  postAsChipOn: {},
+  postAsChipText: {},
+  postAsChipTextOn: {},
   authorName: {
-    flex: 1,
+    flexShrink: 1,
     minWidth: 0,
-    fontSize: 16,
-    fontWeight: "800" as const,
+    fontSize: TYPE.emphasis,
+    lineHeight: LINE.emphasis,
+    fontFamily: FONT.semibold,
     color: c.text,
     letterSpacing: -0.25,
   },
-  /* Neutral outlined pill, right-aligned — like the reference's "Public ⌄" */
   audience: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
     gap: 5,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
     borderRadius: 999,
-    paddingHorizontal: 11,
+    paddingHorizontal: 10,
     paddingVertical: 6,
     backgroundColor: c.card,
   },
   audienceText: {
-    fontSize: 12,
-    fontWeight: "700" as const,
+    fontSize: TYPE.body,
+    lineHeight: LINE.body,
+    fontFamily: FONT.medium,
     color: c.muted,
   },
 
   visMenu: {
     marginBottom: 10,
-    borderRadius: 14,
+    borderRadius: 16,
+    borderCurve: "continuous" as const,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
-    backgroundColor: c.card2,
+    backgroundColor: c.card,
     overflow: "hidden" as const,
+    boxShadow: shadow(0, 8, 20, "#111827", 0.08),
   },
   visItem: {
     flexDirection: "row" as const,
@@ -2007,9 +2029,16 @@ const useStyles = createThemedStyles((c) => ({
   },
   visItemText: {
     flex: 1,
-    fontSize: 14,
-    fontWeight: "600" as const,
+    fontSize: TYPE.body,
+    lineHeight: LINE.body,
+    fontFamily: FONT.medium,
     color: c.text,
+  },
+  visItemSub: {
+    fontSize: TYPE.body,
+    lineHeight: LINE.body,
+    color: c.muted,
+    marginTop: 1,
   },
 
   typeChipsScroll: {
@@ -2053,22 +2082,23 @@ const useStyles = createThemedStyles((c) => ({
   },
 
   headline: {
-    marginTop: 8,
-    fontSize: 18,
-    fontWeight: "800" as const,
+    marginTop: 6,
+    fontSize: 22,
+    lineHeight: 28,
+    fontFamily: FONT.bold,
     color: c.text,
-    letterSpacing: -0.4,
+    letterSpacing: -0.5,
     paddingVertical: 4,
   },
   body: {
-    marginTop: 4,
+    marginTop: 2,
     minHeight: 160,
-    fontSize: 16,
-    lineHeight: 25,
-    fontWeight: "400" as const,
+    fontSize: 18,
+    lineHeight: 26,
+    fontFamily: FONT.regular,
     color: c.text,
     letterSpacing: -0.2,
-    paddingVertical: 6,
+    paddingVertical: 8,
     paddingRight: 4,
   },
 
@@ -2165,9 +2195,8 @@ const useStyles = createThemedStyles((c) => ({
   /* Blocks */
   block: {
     marginTop: 14,
-    marginHorizontal: 14,
     gap: 10,
-    paddingTop: 12,
+    paddingTop: 14,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: c.border,
   },
@@ -2322,29 +2351,15 @@ const useStyles = createThemedStyles((c) => ({
   },
 
   gifTray: {
-    marginTop: 12,
-    marginHorizontal: 14,
-    paddingTop: 12,
+    paddingTop: 10,
+    paddingHorizontal: 16,
+    paddingBottom: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: c.border,
-    gap: 10,
-  },
-  /**
-   * Docked under the top rail: a full-width chrome band rather than an inset
-   * section. Drops the base style's top border (the rail already carries a
-   * bottom hairline — two in a row reads as a seam) and separates itself from
-   * the scrolling composer with its own bottom hairline instead.
-   */
-  gifTrayDocked: {
-    marginTop: 0,
-    marginHorizontal: 0,
-    paddingHorizontal: 14,
-    paddingBottom: 12,
-    borderTopWidth: 0,
     backgroundColor: c.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c.border,
+    gap: 8,
   },
+  gifTrayDocked: {},
   gifRow: {
     gap: 10,
     paddingBottom: 4,
@@ -2366,33 +2381,19 @@ const useStyles = createThemedStyles((c) => ({
     textAlign: "center" as const,
   },
 
-  /* Bottom-sheet chrome */
-  headerWrap: {
-    paddingBottom: 8,
-  },
-  grabberWrap: {
-    alignItems: "center" as const,
-    paddingTop: 6,
-    paddingBottom: 6,
-  },
-  grabber: {
-    width: 38,
-    height: 5,
-    borderRadius: 999,
-    backgroundColor: c.border,
-  },
+  headerWrap: {},
+  grabberWrap: {},
+  grabber: {},
 
-  /* Dock hint (shown when a type takes no media) */
   dockHint: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 6,
-    paddingHorizontal: 8,
-    minHeight: 48,
+    paddingHorizontal: 4,
+    minHeight: 44,
   },
   dockHintText: {
-    fontSize: 12,
-    fontWeight: "600" as const,
+    fontSize: TYPE.body,
+    lineHeight: LINE.body,
     color: c.muted3,
   },
   aiBtnLabel: {
@@ -2484,79 +2485,51 @@ const useStyles = createThemedStyles((c) => ({
     fontWeight: "800" as const,
   },
 
-  /* Footer — secondary actions + auto-save badge */
-  footer: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    minHeight: 44,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: c.border,
-    backgroundColor: c.surface,
-  },
-  savedPill: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 5,
-  },
+  footer: {},
+  savedPill: {},
   savedText: {
     fontSize: 12,
-    fontWeight: "700" as const,
+    fontFamily: FONT.medium,
     color: c.muted,
   },
   discardBtn: {
-    flexDirection: "row" as const,
+    width: 40,
+    height: 40,
     alignItems: "center" as const,
-    gap: 5,
-    minHeight: 40,
-    paddingHorizontal: 10,
-  },
-  discardText: {
-    fontSize: 12,
-    fontWeight: "700" as const,
-    color: c.muted,
-  },
-
-  /* Bottom tool rail — rounded floating dock (reference) */
-  // Top-mounted rail: it reads as one chrome block with the header, and the
-  // hairline plus the rail's own downward shadow say the composer scrolls
-  // beneath it. (Hairline separation is the house style — see lib/theme.ts.)
-  dockWrap: {
-    paddingHorizontal: 14,
-    paddingTop: 8,
-    paddingBottom: 10,
-    backgroundColor: c.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c.border,
-  },
-  dock: {
+    justifyContent: "center" as const,
     borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-    backgroundColor: c.card,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
+  },
+  discardText: {},
+
+  dockWrap: {},
+  dock: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    boxShadow: shadow(0, 3, 10, "#000", 0.06),
+    justifyContent: "space-between" as const,
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: c.border,
+    backgroundColor: c.surface,
   },
   dockScroll: { flex: 1 },
   dockTools: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    justifyContent: "flex-start" as const,
     gap: 4,
-    paddingRight: 6,
+    flex: 1,
+  },
+  dockRight: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 4,
   },
   toolBtn: {
-    width: 52,
-    height: 48,
-    borderRadius: 14,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    gap: 2,
   },
   toolBtnOn: {
     backgroundColor: c.blueSoft,
@@ -2592,13 +2565,11 @@ const useStyles = createThemedStyles((c) => ({
   },
   // Stacked like the other tools (icon over label) so "Enhance" never wraps.
   aiBtn: {
-    minWidth: 58,
-    minHeight: 48,
-    paddingHorizontal: 6,
-    borderRadius: 14,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    gap: 2,
   },
   aiBtnOn: {
     backgroundColor: c.softPurple,

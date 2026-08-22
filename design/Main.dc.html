@@ -1,0 +1,126 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <style>
+    body { margin: 0; font-family: Inter, system-ui, sans-serif; }
+    a { color: #1D4ED8; } a:hover { color: #1E40AF; }
+    .lbl { position: absolute; top: -26px; left: 0; font-size: 12px; font-weight: 600;
+           letter-spacing: .06em; text-transform: uppercase; color: #12B76A; }
+  </style>
+</helmet>
+
+<div style="position: relative; width: 390px; height: 844px; background: #F5F5F7; overflow: hidden;">
+  <div class="lbl">Option A · Near you, honestly</div>
+
+  <!-- Unchanged: greeting + location -->
+  <div style="display: flex; align-items: flex-start; gap: 12px; padding: 20px 20px 0 20px;">
+    <div style="flex-grow: 1; min-width: 0;">
+      <div style="font-size: 22px; font-weight: 700; color: #000; letter-spacing: -0.4px;">Hello, Venu</div>
+      <div style="display: flex; align-items: center; gap: 4px; margin-top: 4px;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#12B76A" stroke-width="2">
+          <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>
+        </svg>
+        <span style="font-size: 14px; color: #666;">Vijayawada</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8E8E93" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+      </div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.8">
+        <path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>
+      </svg>
+      <div style="width: 40px; height: 40px; border-radius: 999px; background: #EAF2FF;
+                  display: grid; place-items: center; font-size: 14px; font-weight: 600; color: #1D4ED8;">V</div>
+    </div>
+  </div>
+
+  <!-- Unchanged: search -->
+  <div style="display: flex; align-items: center; gap: 10px; margin: 16px 20px 0 20px;
+              height: 46px; padding: 0 14px; border-radius: 999px; background: #FFF; border: 1px solid #E8E8ED;">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8E8E93" stroke-width="2">
+      <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>
+    </svg>
+    <span style="font-size: 14px; color: #8E8E93;">Search a supplier, product, or city</span>
+  </div>
+
+  <!-- Unchanged: 3x2 tile grid -->
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 20px 20px 0 20px;">
+    <sc-for list="{{tiles}}" as="tile" hint-placeholder-count="6">
+      <div style="height: 92px; border-radius: 22px; background: #FFF; border: 1px solid #E8E8ED;
+                  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;">
+        <div style="width: 34px; height: 34px; border-radius: 12px; background: {{tile.tint}};"></div>
+        <span style="font-size: 12px; font-weight: 500; color: #000;">{{tile.label}}</span>
+      </div>
+    </sc-for>
+  </div>
+
+  <!-- REPLACES the fake map: real businesses, real distance, scannable -->
+  <div style="display: flex; align-items: baseline; justify-content: space-between; margin: 28px 20px 0 20px;">
+    <span style="font-size: 18px; font-weight: 600; color: #000; letter-spacing: -0.3px;">Near you</span>
+    <span style="font-size: 14px; font-weight: 500; color: #12B76A;">See all</span>
+  </div>
+
+  <div style="margin: 12px 20px 0 20px; border-radius: 22px; background: #FFF; border: 1px solid #E8E8ED; overflow: hidden;">
+    <sc-for list="{{nearby}}" as="biz" hint-placeholder-count="3">
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid #F0F0F3;">
+        <div style="width: 44px; height: 44px; border-radius: 14px; background: {{biz.tint}};
+                    display: grid; place-items: center; font-size: 13px; font-weight: 600; color: #666;">{{biz.initials}}</div>
+        <div style="flex-grow: 1; min-width: 0;">
+          <div style="font-size: 16px; font-weight: 600; color: #000;">{{biz.name}}</div>
+          <div style="font-size: 14px; color: #666; margin-top: 1px;">{{biz.meta}}</div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 3px;">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="#F59E0B">
+            <path d="M12 2l2.9 6.3 6.6.7-4.9 4.5 1.4 6.5L12 16.8 6 20l1.4-6.5L2.5 9l6.6-.7z"/>
+          </svg>
+          <span style="font-size: 14px; font-weight: 500; color: #000;">{{biz.rating}}</span>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+
+  <!-- The date stamp folds INTO the event, so the date has a subject -->
+  <div style="display: flex; align-items: center; gap: 12px; margin: 12px 20px 0 20px;
+              padding: 12px 14px; border-radius: 22px; background: #ECFDF5; border: 1px solid #D1FAE5;">
+    <div style="width: 46px; border-radius: 14px; background: #12B76A; padding: 6px 0; text-align: center;">
+      <div style="font-size: 11px; font-weight: 600; color: rgba(255,255,255,.9); line-height: 1.2;">SAT</div>
+      <div style="font-size: 20px; font-weight: 700; color: #FFF; line-height: 1.1;">14</div>
+    </div>
+    <div style="flex-grow: 1; min-width: 0;">
+      <div style="font-size: 16px; font-weight: 600; color: #000;">Vijayawada traders meet</div>
+      <div style="font-size: 14px; color: #12B76A; margin-top: 1px;">Sat 14 Sep · 6:00 PM</div>
+    </div>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#12B76A" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>
+  </div>
+</div>
+</x-dc>
+
+<script data-dc-script data-props='{}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      tiles: [
+        { label: 'Suppliers', tint: '#EAF2FF' },
+        { label: 'Products',  tint: '#ECFDF5' },
+        { label: 'Requirements', tint: '#FFFBEB' },
+        { label: 'Clubs',     tint: '#EAF2FF' },
+        { label: 'Events',    tint: '#ECFDF5' },
+        { label: 'More',      tint: '#F0F0F3' },
+      ],
+      nearby: [
+        { initials: 'SR', name: 'Sri Ramana Steels', meta: 'Steel · Gunadala, 2.1 km', rating: '4.6', tint: '#EAF2FF' },
+        { initials: 'AT', name: 'Annapurna Textiles', meta: 'Textiles · Governorpet, 3.4 km', rating: '4.4', tint: '#FFFBEB' },
+        { initials: 'KM', name: 'Kranthi Metals', meta: 'Fabrication · Auto Nagar, 5.0 km', rating: '4.2', tint: '#ECFDF5' },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

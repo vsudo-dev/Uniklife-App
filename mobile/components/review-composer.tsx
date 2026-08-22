@@ -21,7 +21,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
-import { Ionicons } from "@expo/vector-icons";
+import { X, Star } from "@/components/ui/app-icon";
 import { Touchable } from "@/components/ui/press";
 import {
   fetchMyBusinessReview,
@@ -125,7 +125,7 @@ export function ReviewComposer({
               style={s.close}
               accessibilityLabel="Close"
             >
-              <Ionicons name="close" size={22} color={colors.muted} />
+              <X size={22} color={colors.muted} strokeWidth={2.2} />
             </Touchable>
           </View>
 
@@ -144,10 +144,11 @@ export function ReviewComposer({
                 accessibilityLabel={`${n} star${n === 1 ? "" : "s"}`}
                 selected={rating === n}
               >
-                <Ionicons
-                  name={n <= rating ? "star" : "star-outline"}
+                <Star
                   size={32}
                   color={n <= rating ? colors.gold : colors.muted3}
+                  fill={n <= rating ? colors.gold : "none"}
+                  strokeWidth={1.8}
                 />
               </Touchable>
             ))}

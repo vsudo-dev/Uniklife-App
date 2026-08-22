@@ -17,7 +17,7 @@ import {
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
 import { ScreenEmpty } from "@/components/ui/layout";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon, X } from "@/components/ui/app-icon";
 import { router } from "expo-router";
 import { clearNotificationBadge } from "@/lib/push";
 import { useNotifications } from "@/providers/notifications-provider";
@@ -49,7 +49,7 @@ import { toastError, toastInfo } from "@/lib/feedback";
 
 const ICON: Record<
   NoticeType,
-  { name: keyof typeof Ionicons.glyphMap; colorKey: "blue" | "market" | "events" | "green" | "ai" | "danger" | "orange" | "muted" }
+  { name: string; colorKey: "blue" | "market" | "events" | "green" | "ai" | "danger" | "orange" | "muted" }
 > = {
   connection: { name: "person-add-outline", colorKey: "blue" },
   marketplace: { name: "storefront-outline", colorKey: "market" },
@@ -354,7 +354,7 @@ export default function Notifications() {
                     <Avatar name={n.actor} uri={n.actorAvatar} size={46} />
                   ) : (
                     <View style={[s.iconCircle, { backgroundColor: ic.bg }]}>
-                      <Ionicons name={ic.name} size={19} color={ic.color} />
+                      <AppIcon name={ic.name} size={19} color={ic.color} strokeWidth={2} />
                     </View>
                   )}
                   {!n.read ? <View style={s.statusDot} /> : null}
@@ -376,7 +376,7 @@ export default function Notifications() {
                     hitSlop={10}
                     style={s.dismiss}
                   >
-                    <Ionicons name="close" size={17} color={colors.muted3} />
+                    <X size={17} color={colors.muted3} strokeWidth={2.4} />
                   </Touchable>
                 </View>
               </Touchable>

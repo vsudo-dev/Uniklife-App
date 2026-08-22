@@ -15,7 +15,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Keyboard, StyleSheet, Text, TextInput, View } from "react-native";
 import { sheet } from "@/lib/sheet";
-import { Ionicons } from "@expo/vector-icons";
+import { ShieldCheck } from "@/components/ui/app-icon";
 import { Link, router } from "expo-router";
 import { AuthField } from "@/components/auth-field";
 import { AuthShell } from "@/components/auth-shell";
@@ -267,7 +267,7 @@ export default function Forgot() {
       {stage === "done" ? (
         <View style={s.done}>
           <View style={[s.doneIcon, { backgroundColor: colors.softMint }]}>
-            <Ionicons name="shield-checkmark-outline" size={24} color={colors.green} />
+            <ShieldCheck size={24} color={colors.green} strokeWidth={2.2} />
           </View>
           <Text style={[s.doneTitle, { color: colors.text }]}>Password updated</Text>
           <Text style={[s.doneCopy, { color: colors.muted }]}>

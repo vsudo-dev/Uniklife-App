@@ -5,7 +5,15 @@ import {
   Text,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  ClipboardList,
+  CheckCircle2,
+  ChevronRight,
+  Edit3,
+  Trash2,
+  Send,
+} from "@/components/ui/app-icon";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
@@ -167,7 +175,7 @@ export default function RfqDetailScreen() {
     return (
       <View style={s.page}>
         <View style={[s.centered, { paddingTop: H }]}>
-          <Ionicons name="clipboard-outline" size={42} color={colors.muted} />
+          <ClipboardList size={42} color={colors.muted} strokeWidth={1.8} />
           <Text style={s.emptyTitle}>Requirement not found</Text>
           <Text style={s.emptyCopy}>It may have been withdrawn or is no longer public.</Text>
           <Touchable onPress={() => backOr("/marketplace")} style={[s.primaryButton, { backgroundColor: colors.market }]}>
@@ -226,7 +234,7 @@ export default function RfqDetailScreen() {
             {facts.map(([icon, label, value], index) => (
               <View key={label} style={[s.factRow, index === facts.length - 1 && s.factRowLast]}>
                 <View style={s.factIcon}>
-                  <Ionicons name={icon} size={18} color={colors.market} />
+                  <AppIcon name={icon} size={18} color={colors.market} strokeWidth={2} />
                 </View>
                 <View style={s.factCopy}>
                   <Text style={s.factLabel}>{label}</Text>
@@ -251,7 +259,7 @@ export default function RfqDetailScreen() {
                 <View style={s.buyerNameRow}>
                   <Text style={s.buyerName} numberOfLines={1}>{rfq.buyer.name}</Text>
                   {rfq.buyer.verified ? (
-                    <Ionicons name="checkmark-circle" size={16} color={colors.blue} />
+                    <CheckCircle2 size={16} color={colors.blue} strokeWidth={2.2} />
                   ) : null}
                 </View>
                 <Text style={s.buyerCompany} numberOfLines={1}>
@@ -262,7 +270,7 @@ export default function RfqDetailScreen() {
                 </Text>
                 {rfq.postedAt ? <Text style={s.postedAbsolute}>{absoluteDate(rfq.postedAt, true)}</Text> : null}
               </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+              <ChevronRight size={18} color={colors.muted} strokeWidth={2.2} />
             </Touchable>
           ) : (
             <View style={s.buyerCard}>
@@ -277,12 +285,12 @@ export default function RfqDetailScreen() {
               <Text style={s.actionTitle}>Manage your requirement</Text>
               {statusOpen ? (
                 <Touchable onPress={() => setEditOpen(true)} style={s.secondaryButton}>
-                  <Ionicons name="create-outline" size={18} color={colors.text} />
+                  <Edit3 size={18} color={colors.text} strokeWidth={2} />
                   <Text style={s.secondaryButtonText}>Edit requirement</Text>
                 </Touchable>
               ) : null}
               <Touchable onPress={() => void withdraw()} disabled={withdrawing} style={s.dangerButton}>
-                <Ionicons name="trash-outline" size={18} color={colors.danger} />
+                <Trash2 size={18} color={colors.danger} strokeWidth={2} />
                 <Text style={s.dangerButtonText}>{withdrawing ? "Withdrawing…" : "Withdraw requirement"}</Text>
               </Touchable>
             </>
@@ -295,14 +303,14 @@ export default function RfqDetailScreen() {
           ) : !myId && !sessionLoading ? (
             <>
               <Touchable onPress={() => router.push("/(auth)/login" as never)} style={[s.primaryButton, { backgroundColor: colors.market }]}>
-                <Ionicons name="send-outline" size={18} color="#fff" />
+                <Send size={18} color="#fff" strokeWidth={2} />
                 <Text style={s.primaryButtonText}>Sign in to send quote</Text>
               </Touchable>
               <Text style={s.signInNote}>Details are public; sign in is only required to submit a quotation.</Text>
             </>
           ) : (
             <Touchable onPress={() => setQuoteOpen(true)} disabled={sessionLoading} style={[s.primaryButton, { backgroundColor: colors.market }, sessionLoading && s.buttonDisabled]}>
-              <Ionicons name="send-outline" size={18} color="#fff" />
+              <Send size={18} color="#fff" strokeWidth={2} />
               <Text style={s.primaryButtonText}>{sessionLoading ? "Checking account…" : "Send quote"}</Text>
             </Touchable>
           )}

@@ -14,7 +14,14 @@ import {
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  ChevronDown,
+  Building2,
+  X,
+  CheckCircle2,
+  ChevronRight,
+  Plus,
+} from "@/components/ui/app-icon";
 import Settings2 from "reicon-react-native/icons/Settings2";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -125,19 +132,19 @@ export function BusinessSwitcher({
                 </Text>
               </View>
             ) : null}
-            <Ionicons name="chevron-down" size={16} color={colors.muted} />
+            <ChevronDown size={16} color={colors.muted} strokeWidth={2.4} />
           </>
         ) : (
           <>
             <View style={s.emptyIcon}>
-              <Ionicons name="business-outline" size={16} color={colors.muted} />
+              <Building2 size={16} color={colors.muted} strokeWidth={2} />
             </View>
             {!compact ? (
               <Text style={s.triggerEmpty}>
                 {list.length ? "Select business" : "No businesses yet"}
               </Text>
             ) : null}
-            <Ionicons name="chevron-down" size={16} color={colors.muted} />
+            <ChevronDown size={16} color={colors.muted} strokeWidth={2.4} />
           </>
         )}
       </Touchable>
@@ -149,7 +156,7 @@ export function BusinessSwitcher({
           <View style={s.sheetHead}>
             <Text style={s.sheetTitle}>Your businesses</Text>
             <Touchable onPress={() => setOpen(false)} hitSlop={10} style={s.closeBtn}>
-              <Ionicons name="close" size={20} color={colors.muted} />
+              <X size={20} color={colors.muted} strokeWidth={2.4} />
             </Touchable>
           </View>
 
@@ -159,7 +166,7 @@ export function BusinessSwitcher({
           >
             {list.length === 0 ? (
               <View style={s.empty}>
-                <Ionicons name="business-outline" size={28} color={colors.muted3} />
+                <Building2 size={28} color={colors.muted3} strokeWidth={1.8} />
                 <Text style={s.emptyTitle}>No businesses yet</Text>
                 <Text style={s.emptyCopy}>
                   Create a business profile to open your workspace and catalogue.
@@ -193,9 +200,9 @@ export function BusinessSwitcher({
                     {busyId === b.id ? (
                       <ActivityIndicator size="small" color={colors.blue} />
                     ) : on ? (
-                      <Ionicons name="checkmark-circle" size={22} color={colors.blue} />
+                      <CheckCircle2 size={22} color={colors.blue} strokeWidth={2.2} />
                     ) : (
-                      <Ionicons name="chevron-forward" size={18} color={colors.muted3} />
+                      <ChevronRight size={18} color={colors.muted3} strokeWidth={2.2} />
                     )}
                   </Touchable>
                 );
@@ -221,7 +228,7 @@ export function BusinessSwitcher({
                 router.push("/businesses/new" as never);
               }}
             >
-              <Ionicons name="add" size={18} color="#fff" />
+              <Plus size={18} color="#fff" strokeWidth={2.4} />
               <Text style={s.createBtnText}>New business</Text>
             </Touchable>
           </View>

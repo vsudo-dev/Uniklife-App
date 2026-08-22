@@ -12,7 +12,7 @@
  */
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Clock, Copy } from "@/components/ui/app-icon";
 import { Touchable } from "@/components/ui/press";
 import {
   isOpenNow,
@@ -98,7 +98,7 @@ export function BusinessHoursEditor({
   return (
     <View style={s.wrap}>
       <View style={s.head}>
-        <Ionicons name="time-outline" size={15} color={colors.blue} />
+        <Clock size={15} color={colors.blue} strokeWidth={2} />
         <Text style={s.title}>Opening hours</Text>
         <View
           style={[
@@ -132,7 +132,7 @@ export function BusinessHoursEditor({
         accessibilityLabel="Copy Monday hours to Tuesday through Friday"
         style={s.copyRow}
       >
-        <Ionicons name="copy-outline" size={13} color={colors.blue} />
+        <Copy size={13} color={colors.blue} strokeWidth={2} />
         <Text style={s.copyText}>Copy Monday to Tue–Fri</Text>
       </Touchable>
 

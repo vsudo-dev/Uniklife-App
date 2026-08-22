@@ -9,7 +9,7 @@
  */
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { Building2, ArrowRight } from "@/components/ui/app-icon";
 import { router } from "expo-router";
 import { Touchable } from "@/components/ui/press";
 import {
@@ -46,7 +46,7 @@ export function CompleteProfileSheet({
 
         <View style={s.head}>
           <View style={s.headIcon}>
-            <Ionicons name="business-outline" size={20} color={colors.blue} />
+            <Building2 size={20} color={colors.blue} strokeWidth={2} />
           </View>
           <View style={s.headText}>
             <Text style={s.title}>Complete your business profile</Text>
@@ -58,37 +58,24 @@ export function CompleteProfileSheet({
           </View>
         </View>
 
-        {gate.hasBusiness && gate.total > 0 ? (
-          <View style={s.progressWrap}>
-            <View style={s.progressHead}>
-              <Text style={s.bizName} numberOfLines={1}>
-                {gate.businessName || "Your business"}
-              </Text>
-              <Text style={s.progressCount}>
-                {done}/{gate.total} done
-              </Text>
-            </View>
-            <View style={s.track}>
-              <View style={[s.fill, { width: `${pct}%`, backgroundColor: colors.blue }]} />
-            </View>
+        {/* Progress pill */}
+        <View style={s.meter}>
+          <View style={s.meterTrack}>
+            <View style={[s.meterFill, { width: `${pct}%`, backgroundColor: colors.blue }]} />
           </View>
-        ) : null}
+          <Text style={s.meterText}>
+            {done} of {gate.total} done ({pct}%)
+          </Text>
+        </View>
 
-        <ScrollView style={s.list} contentContainerStyle={s.listInner}>
-          {missing.map((f) => {
-            const meta = GATE_LABELS[f];
-            return (
-              <View key={f} style={s.row}>
-                <View style={[s.dot, { backgroundColor: colors.softOrange }]}>
-                  <Text style={[s.dotText, { color: colors.orange }]}>!</Text>
-                </View>
-                <View style={s.rowBody}>
-                  <Text style={s.rowTitle}>{meta.label}</Text>
-                  <Text style={s.rowHelp}>{meta.help}</Text>
-                </View>
-              </View>
-            );
-          })}
+        {/* Missing checklist */}
+        <ScrollView style={s.missingList} showsVerticalScrollIndicator={false}>
+          {missing.map((f) => (
+            <View key={f} style={s.missingRow}>
+              <View style={s.missingDot} />
+              <Text style={s.missingLabel}>{GATE_LABELS[f]?.label ?? f}</Text>
+            </View>
+          ))}
         </ScrollView>
 
         <View style={s.actions}>
@@ -106,7 +93,7 @@ export function CompleteProfileSheet({
             <Text style={s.btnPrimaryText}>
               {gate.hasBusiness ? "Complete profile" : "Create business"}
             </Text>
-            <Ionicons name="arrow-forward" size={15} color="#fff" />
+            <ArrowRight size={15} color="#fff" strokeWidth={2.4} />
           </Touchable>
         </View>
 
@@ -154,6 +141,14 @@ const useStyles = createThemedStyles((colors) => ({
   progressCount: { color: colors.muted3, fontSize: 11.5, fontWeight: "800" },
   track: { height: 6, borderRadius: 3, backgroundColor: colors.card2, overflow: "hidden" },
   fill: { height: "100%", borderRadius: 3 },
+  meter: { marginTop: 14, gap: 6 },
+  meterTrack: { height: 6, borderRadius: 3, backgroundColor: colors.card2, overflow: "hidden" },
+  meterFill: { height: "100%", borderRadius: 3 },
+  meterText: { color: colors.muted, fontSize: 12, fontWeight: "700" },
+  missingList: { marginTop: 14, maxHeight: 220 },
+  missingRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6 },
+  missingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.orange },
+  missingLabel: { color: colors.text, fontSize: 13, fontWeight: "600" },
   list: { marginTop: 14, maxHeight: 300 },
   listInner: { gap: 8, paddingBottom: 4 },
   row: {

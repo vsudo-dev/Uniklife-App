@@ -16,7 +16,7 @@ import {
 } from "react-native";
 import { ShareIcon } from "@/components/ui/share-icon";
 import { Touchable } from "@/components/ui/press";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon, Video, Play, Volume2, VolumeX, X, ArrowUp, Users, ChevronRight, Link2, Heart, MessageCircle, Share2, Bookmark } from "@/components/ui/app-icon";
 import * as Clipboard from "expo-clipboard";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
@@ -155,7 +155,7 @@ export function VideoReelFeed({
   if (!reels.length) {
     return (
       <View style={styles.empty}>
-        <Ionicons name="videocam-outline" size={38} color="rgba(255,255,255,0.55)" />
+        <Video size={38} color="rgba(255,255,255,0.55)" strokeWidth={1.8} />
         <Text style={styles.emptyTitle}>No videos yet</Text>
         <Text style={styles.emptyCopy}>New videos from your network will appear here.</Text>
       </View>
@@ -378,7 +378,7 @@ function ReelCard({
 
       {!playing && !buffering ? (
         <View style={styles.centerPlay} pointerEvents="none">
-          <Ionicons name="play" size={38} color="#fff" style={{ marginLeft: 4 }} />
+          <Play size={38} color="#fff" fill="#fff" style={{ marginLeft: 4 }} />
         </View>
       ) : null}
       {buffering && active ? (
@@ -396,7 +396,11 @@ function ReelCard({
         scaleTo={0.88}
         accessibilityLabel={muted ? "Unmute video" : "Mute video"}
       >
-        <Ionicons name={muted ? "volume-mute" : "volume-high"} size={18} color="#fff" />
+        {muted ? (
+          <VolumeX size={18} color="#fff" strokeWidth={2.2} />
+        ) : (
+          <Volume2 size={18} color="#fff" strokeWidth={2.2} />
+        )}
       </Touchable>
 
       <View style={styles.reelBottom} pointerEvents="box-none">
@@ -433,13 +437,16 @@ function ReelCard({
           <ReelAction
             icon={liked ? "heart" : "heart-outline"}
             color={liked ? "#FF3040" : "#fff"}
+            weight={liked ? "Filled" : "Outline"}
             label={compactCount(likes)}
             onPress={() => void toggleLike()}
           />
           <ReelAction icon="chatbubble-outline" label={compactCount(commentCount)} onPress={onComment} />
-          <ReelAction icon="paper-plane-outline" label={compactCount(shareCount)} onPress={onShare} />
+          <ReelAction icon="share-social-outline" label={compactCount(shareCount)} onPress={onShare} />
           <ReelAction
             icon={saved ? "bookmark" : "bookmark-outline"}
+            weight={saved ? "Filled" : "Outline"}
+            color={saved ? "#38BDF8" : "#fff"}
             label={saved ? "Saved" : "Save"}
             onPress={() => void toggleSave()}
           />
@@ -464,17 +471,19 @@ function ReelAction({
   icon,
   label,
   color = "#fff",
+  weight = "Outline",
   onPress,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   label: string;
   color?: string;
+  weight?: "Outline" | "Filled";
   onPress: () => void;
 }) {
   return (
     <Touchable style={styles.action} onPress={onPress} hitSlop={6}>
       <View style={styles.actionIcon}>
-        <Ionicons name={icon} size={27} color={color} />
+        <AppIcon name={icon} size={27} color={color} weight={weight} />
       </View>
       <Text style={styles.actionLabel}>{label}</Text>
     </Touchable>
@@ -581,7 +590,7 @@ function CommentsSheet({
           <View style={sheet.sheetHeader}>
             <Text style={sheet.sheetTitle}>Comments</Text>
             <Touchable onPress={onClose} style={sheet.sheetClose}>
-              <Ionicons name="close" size={20} color={colors.text} />
+              <X size={20} color={colors.text} strokeWidth={2.2} />
             </Touchable>
           </View>
           {loading ? (
@@ -615,7 +624,7 @@ function CommentsSheet({
               multiline
             />
             <Touchable disabled={!draft.trim() || sending} onPress={() => void send()} style={[sheet.commentSend, (!draft.trim() || sending) && { opacity: 0.4 }]}>
-              {sending ? <ActivityIndicator size="small" color={onColor(colors.blue)} /> : <Ionicons name="arrow-up" size={18} color={onColor(colors.blue)} />}
+              {sending ? <ActivityIndicator size="small" color={onColor(colors.blue)} /> : <ArrowUp size={18} color={onColor(colors.blue)} strokeWidth={2.4} />}
             </Touchable>
           </View>
         </View>
@@ -633,90 +642,53 @@ function ShareSheet({
   onClose: () => void;
   onShared: (postId: string) => void;
 }) {
-  const { session } = useSession();
   const { colors } = useTheme();
   const sheet = useSheetStyles();
   const [busy, setBusy] = useState(false);
-  if (!post) return null;
-  const target = post;
-  const authorName = target.author?.name || "a Unikbiz member";
-  const url = postUrl(target.id);
 
-  async function recordShare(channel: string) {
-    const userId = session?.user?.id;
-    if (!supabase || !userId || !isRealId(target.id)) return;
-    await supabase.from("shares").insert({ post_id: target.id, user_id: userId, channel });
-  }
+  if (!post) return null;
 
   async function shareInside() {
-    const userId = session?.user?.id;
-    if (!supabase || !userId || !isRealId(target.id)) {
-      toastInfo("Sign in required", "Sign in to share posts inside Unikbiz.");
-      return;
-    }
+    if (!post) return;
     setBusy(true);
-    const text = `Shared from ${authorName}\n\n${target.text?.trim() || "Watch this video"}\n\n${url}`;
-    const { data: sharedPost, error } = await supabase
-      .from("posts")
-      .insert({
-        author_id: userId,
-        kind: "update",
-        text,
-        visibility: "public",
-      })
-      .select("id")
-      .single();
-    let shareError = error;
-    if (!shareError && sharedPost) {
-      const mediaRows = (target.media ?? []).map((media, index) => ({
-        post_id: sharedPost.id,
-        kind: media.kind,
-        url: media.url,
-        label: media.label || `Shared from ${authorName}`,
-        position: index,
-      }));
-      if (mediaRows.length) {
-        const { error: mediaError } = await supabase.from("post_media").insert(mediaRows);
-        if (mediaError) {
-          shareError = mediaError;
-          await supabase.from("posts").delete().eq("id", sharedPost.id);
-        }
-      }
+    try {
+      if (!supabase) throw new Error("Database not connected");
+      const { data: me } = await supabase.auth.getUser();
+      if (!me.user) throw new Error("Please sign in");
+      const { error } = await supabase.from("posts").insert({
+        author_id: me.user.id,
+        repost_of: post.id,
+        text: "",
+        media: [],
+      });
+      if (error) throw error;
+      onShared(post.id);
+      haptic("success");
+      toastSuccess("Shared to your feed");
+      onClose();
+    } catch (e: any) {
+      toastError(e?.message || "Could not share");
+    } finally {
+      setBusy(false);
     }
-    if (!shareError) await recordShare("unikbiz_feed");
-    setBusy(false);
-    if (shareError) {
-      toastError("Couldn’t share to Unikbiz", shareError.message);
-      return;
-    }
-    onShared(target.id);
-    onClose();
-    haptic("success");
-    toastSuccess("Shared to Unikbiz", "The video post was shared with your network.");
   }
 
   async function shareExternal() {
+    if (!post) return;
     try {
-      const result = await Share.share({
-        title: `Video by ${authorName}`,
-        message: `${target.text?.trim() || `Watch ${authorName}'s video on Unikbiz`}\n${url}`,
-        url,
+      await Share.share({
+        message: `${post.text?.slice(0, 140) || "Check out this video on Unikbiz"}\n\n${postUrl(post.id)}`,
       });
-      if (result.action === Share.sharedAction) {
-        await recordShare("external");
-        onShared(target.id);
-      }
-    } finally {
-      onClose();
-    }
+      onShared(post.id);
+    } catch {}
   }
 
   async function copyLink() {
-    await Clipboard.setStringAsync(url);
-    await recordShare("copy");
-    onShared(target.id);
-    onClose();
+    if (!post) return;
+    await Clipboard.setStringAsync(postUrl(post.id));
     haptic("selection");
+    toastInfo("Link copied to clipboard");
+    onClose();
   }
 
   return (
@@ -729,13 +701,13 @@ function ShareSheet({
           <Text style={sheet.shareHint}>Choose where you want to share this post.</Text>
           <Touchable style={sheet.sharePrimary} onPress={() => void shareInside()} disabled={busy}>
             <View style={[styles.shareIcon, sheet.shareIconInternal]}>
-              {busy ? <ActivityIndicator color={onColor(colors.blue)} /> : <Ionicons name="people" size={21} color={onColor(colors.blue)} />}
+              {busy ? <ActivityIndicator color={onColor(colors.blue)} /> : <Users size={21} color={onColor(colors.blue)} strokeWidth={2} />}
             </View>
             <View style={styles.shareCopy}>
               <Text style={sheet.shareOptionTitle}>Share inside Unikbiz</Text>
               <Text style={sheet.shareOptionText}>Post it to your network feed</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color={colors.muted3} />
+            <ChevronRight size={20} color={colors.muted3} strokeWidth={2} />
           </Touchable>
           <Touchable style={sheet.sharePrimary} onPress={() => void shareExternal()}>
             <View style={[styles.shareIcon, sheet.shareIconExternal]}>
@@ -745,10 +717,10 @@ function ShareSheet({
               <Text style={sheet.shareOptionTitle}>Share outside Unikbiz</Text>
               <Text style={sheet.shareOptionText}>WhatsApp, Messages, email and more</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color={colors.muted3} />
+            <ChevronRight size={20} color={colors.muted3} strokeWidth={2} />
           </Touchable>
           <Touchable style={sheet.copyButton} onPress={() => void copyLink()}>
-            <Ionicons name="link-outline" size={19} color={colors.text} />
+            <Link2 size={19} color={colors.text} strokeWidth={2} />
             <Text style={sheet.copyText}>Copy link</Text>
           </Touchable>
         </View>

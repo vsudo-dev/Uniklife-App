@@ -10,10 +10,9 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import { Gift, Sparkles, Award } from "@/components/ui/app-icon";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Gift from "reicon-react-native/icons/Gift";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import { Btn } from "@/components/ui/press";
 import { alpha } from "@/lib/color";
@@ -76,7 +75,7 @@ export default function InviteCodeScreen() {
               style={s.hero}
             >
               <View style={[s.heroIcon, { backgroundColor: alpha(colors.blue, 0.16) }]}>
-                <Ionicons name="gift-outline" size={28} color={colors.blue} />
+                <Gift size={28} color={colors.blue} strokeWidth={2} />
               </View>
               <Text style={s.heroTitle}>
                 {referrerName} invited you to Unikbiz
@@ -94,13 +93,13 @@ export default function InviteCodeScreen() {
 
             {bonus ? (
               <View style={s.perk}>
-                <Ionicons name="sparkles-outline" size={18} color={colors.ai} />
+                <Sparkles size={18} color={colors.ai} strokeWidth={2} />
                 <Text style={s.perkText}>{bonus}</Text>
               </View>
             ) : null}
             {settings?.perActivatedInr ? (
               <View style={s.perk}>
-                <Ionicons name="ribbon-outline" size={18} color={colors.blue} />
+                <Award size={18} color={colors.blue} strokeWidth={2} />
                 <Text style={s.perkText}>
                   Activate your business profile — {firstName} earns{" "}
                   {formatInr(settings.perActivatedInr)}

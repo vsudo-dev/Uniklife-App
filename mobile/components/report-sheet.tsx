@@ -12,8 +12,8 @@ import {
 import { Touchable } from "@/components/ui/press";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
-import { Ionicons } from "@expo/vector-icons";
 import { REPORT_REASONS, submitReport } from "@/lib/feed";
+import { Flag, X } from "@/components/ui/app-icon";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
@@ -84,7 +84,7 @@ export function ReportSheet({
           <View style={styles.handle} />
           <View style={styles.header}>
             <View style={styles.flagIcon}>
-              <Ionicons name="flag" size={18} color={colors.danger} />
+              <Flag size={18} color={colors.danger} strokeWidth={2.2} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.title}>Report post</Text>
@@ -93,7 +93,7 @@ export function ReportSheet({
               </Text>
             </View>
             <Touchable onPress={resetAndClose} hitSlop={10} style={styles.close}>
-              <Ionicons name="close" size={20} color={colors.muted} />
+              <X size={20} color={colors.muted} strokeWidth={2.2} />
             </Touchable>
           </View>
 

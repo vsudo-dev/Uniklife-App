@@ -28,12 +28,19 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  Sparkles,
+  Send,
+  ArrowRight,
+  MessageSquare,
+  Copy,
+  RotateCw,
+} from "@/components/ui/app-icon";
 import * as Clipboard from "expo-clipboard";
 import { Stack, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
-import Sparkles from "reicon-react-native/icons/Sparkles";
 import {
   GlassHeader,
   GlassHeaderAction,
@@ -277,8 +284,7 @@ export default function UnikAiScreen() {
 
   /* The mark beside every answer: the persona's own icon and accent when one
      is speaking, the assistant's sparkles otherwise. */
-  const agentIcon = (agent?.icon ??
-    "sparkles") as keyof typeof Ionicons.glyphMap;
+  const agentIcon = agent?.icon ?? "sparkles";
   const agentColor = agent
     ? accentOf(agent.accent as AccentKey).fg
     : colors.ai;
@@ -367,7 +373,7 @@ export default function UnikAiScreen() {
               </Text>
 
               <View style={s.heroInput}>
-                <Ionicons name="sparkles" size={16} color={colors.ai} />
+                <Sparkles size={16} color={colors.ai} strokeWidth={2} />
                 <TextInput
                   value={input}
                   onChangeText={setInput}
@@ -385,7 +391,7 @@ export default function UnikAiScreen() {
                     (!input.trim() || thinking) && { opacity: 0.4 },
                   ]}
                 >
-                  <Ionicons name="send" size={16} color="#fff" />
+                  <Send size={16} color="#fff" strokeWidth={2} />
                 </Touchable>
               </View>
 
@@ -431,10 +437,11 @@ export default function UnikAiScreen() {
                         <View
                           style={[s.moduleIcon, { backgroundColor: ac.bg }]}
                         >
-                          <Ionicons
-                            name={m.icon as keyof typeof Ionicons.glyphMap}
+                          <AppIcon
+                            name={m.icon}
                             size={18}
                             color={ac.fg}
+                            strokeWidth={2}
                           />
                         </View>
                         <Text style={s.moduleTitle} numberOfLines={1}>
@@ -447,10 +454,10 @@ export default function UnikAiScreen() {
                           <Text style={[s.moduleGoText, { color: ac.fg }]}>
                             Run
                           </Text>
-                          <Ionicons
-                            name="arrow-forward"
+                          <ArrowRight
                             size={12}
                             color={ac.fg}
+                            strokeWidth={2.2}
                           />
                         </View>
                       </Touchable>
@@ -491,10 +498,10 @@ export default function UnikAiScreen() {
                             {p.tagline}
                           </Text>
                         </View>
-                        <Ionicons
-                          name="chatbubble-ellipses-outline"
+                        <MessageSquare
                           size={16}
                           color={ac.fg}
+                          strokeWidth={2}
                         />
                       </Touchable>
                     );
@@ -522,14 +529,15 @@ export default function UnikAiScreen() {
                       <View
                         style={[s.agentIcon, { backgroundColor: ac.bg }]}
                       >
-                        <Ionicons
+                        <AppIcon
                           name={
-                            (a.icon === "handshake-outline"
+                            a.icon === "handshake-outline"
                               ? "people-outline"
-                              : a.icon) as keyof typeof Ionicons.glyphMap
+                              : a.icon
                           }
                           size={20}
                           color={ac.fg}
+                          strokeWidth={2}
                         />
                       </View>
                       <Text style={s.agentName}>{a.name}</Text>
@@ -590,10 +598,11 @@ export default function UnikAiScreen() {
                 thinking ? (
                   <Animated.View entering={FadeInUp} style={s.thinking}>
                     <View style={s.aiHead}>
-                      <Ionicons
+                      <AppIcon
                         name={agentIcon}
                         size={12}
                         color={agentColor}
+                        strokeWidth={2}
                       />
                       <Text style={s.aiLabel}>{agent?.name ?? "Unik AI"}</Text>
                       {!streaming ? (
@@ -627,10 +636,11 @@ export default function UnikAiScreen() {
                           the house assistant's, so the label has to say which
                           of the two is speaking. */}
                       <View style={s.aiHead}>
-                        <Ionicons
+                        <AppIcon
                           name={agentIcon}
                           size={12}
                           color={agentColor}
+                          strokeWidth={2}
                         />
                         <Text style={s.aiLabel}>{agent?.name ?? "Unik AI"}</Text>
                       </View>
@@ -639,12 +649,12 @@ export default function UnikAiScreen() {
                     </View>
                     <View style={s.aiActions}>
                       <Touchable onPress={() => void copyMessage(item)} style={s.aiActionBtn} hitSlop={6}>
-                        <Ionicons name="copy-outline" size={13} color={colors.muted} />
+                        <Copy size={13} color={colors.muted} strokeWidth={2} />
                         <Text style={s.aiActionText}>Copy</Text>
                       </Touchable>
                       {index === messages.length - 1 && !thinking ? (
                         <Touchable onPress={() => void regenerate()} style={s.aiActionBtn} hitSlop={6}>
-                          <Ionicons name="refresh" size={13} color={colors.muted} />
+                          <RotateCw size={13} color={colors.muted} strokeWidth={2} />
                           <Text style={s.aiActionText}>Regenerate</Text>
                         </Touchable>
                       ) : null}
@@ -683,7 +693,7 @@ export default function UnikAiScreen() {
                   {thinking ? (
                     <ActivityIndicator color="#fff" size="small" />
                   ) : (
-                    <Ionicons name="send" size={16} color="#fff" />
+                    <Send size={16} color="#fff" strokeWidth={2} />
                   )}
                 </Touchable>
               </View>

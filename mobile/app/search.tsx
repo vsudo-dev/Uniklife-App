@@ -16,7 +16,7 @@ import {
 import { Touchable } from "@/components/ui/press";
 import { ScreenEmpty } from "@/components/ui/layout";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon, Search, XCircle, ChevronRight } from "@/components/ui/app-icon";
 import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
@@ -122,7 +122,7 @@ export default function SearchScreen() {
         contentContainerStyle={[s.content, { paddingTop: H + 16 }]}
       >
         <View style={s.box}>
-          <Ionicons name="search" color={colors.muted} size={20} />
+          <Search color={colors.muted} size={20} strokeWidth={2.2} />
           <TextInput
             autoFocus
             value={q}
@@ -136,7 +136,7 @@ export default function SearchScreen() {
           />
           {q.length > 0 ? (
             <Touchable onPress={() => setQ("")} hitSlop={8}>
-              <Ionicons name="close-circle" size={18} color={colors.muted3} />
+              <XCircle size={18} color={colors.muted3} strokeWidth={2} />
             </Touchable>
           ) : null}
         </View>
@@ -190,10 +190,11 @@ function HitRow({ hit, last }: { hit: SearchHit; last?: boolean }) {
         <Image source={{ uri: hit.imageUrl }} style={s.avatar} contentFit="cover" transition={120} cachePolicy="memory-disk" recyclingKey={hit.imageUrl} />
       ) : (
         <View style={[s.icon, { backgroundColor: colors.card2 }]}>
-          <Ionicons
-            name={SEARCH_KIND_ICON[hit.kind] as keyof typeof Ionicons.glyphMap}
+          <AppIcon
+            name={SEARCH_KIND_ICON[hit.kind]}
             size={19}
             color={colors.blue}
+            strokeWidth={2}
           />
         </View>
       )}
@@ -207,7 +208,7 @@ function HitRow({ hit, last }: { hit: SearchHit; last?: boolean }) {
           </Text>
         ) : null}
       </View>
-      <Ionicons name="chevron-forward" size={16} color={colors.muted3} />
+      <ChevronRight size={16} color={colors.muted3} strokeWidth={2.2} />
     </Touchable>
   );
 }

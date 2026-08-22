@@ -12,7 +12,19 @@ import { key, update } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { shareUrls } from "@/lib/share-links";
 import { Image } from "expo-image";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  GraduationCap,
+  Play,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  ExternalLink,
+  ChevronUp,
+  ChevronDown,
+  Lock,
+} from "@/components/ui/app-icon";
 import { router, useLocalSearchParams } from "expo-router";
 import { backOr } from "@/lib/navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -20,7 +32,6 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
-import GraduationCap from "reicon-react-native/icons/GraduationCap";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import { LessonPlayer } from "@/components/lesson-player";
 import {
@@ -277,7 +288,7 @@ export default function CourseDetailScreen() {
     return (
       <View style={s.page}>
         <View style={[s.centered, { flex: 1, paddingTop: H }]}>
-          <Ionicons name="school-outline" size={40} color={colors.muted} />
+          <GraduationCap size={40} color={colors.muted} strokeWidth={1.8} />
           <Text style={s.emptyTitle}>Course not found</Text>
           <Touchable onPress={() => backOr("/learning")} style={s.primaryBtn}>
             <Text style={s.primaryBtnText}>Go back</Text>
@@ -336,7 +347,7 @@ export default function CourseDetailScreen() {
               ) : null}
               <View style={s.posterScrim} />
               <View style={s.posterPlay}>
-                <Ionicons name="play" size={32} color="#0F172A" style={{ marginLeft: 3 }} />
+                <Play size={32} color="#0F172A" strokeWidth={2} fill="#0F172A" style={{ marginLeft: 3 }} />
               </View>
               <Text style={s.posterHint}>
                 {!enrolled && active && !active.isPreview
@@ -372,7 +383,7 @@ export default function CourseDetailScreen() {
               <View style={s.lessonBadgeRow}>
                 {done.has(active.id) ? (
                   <View style={s.doneBadge}>
-                    <Ionicons name="checkmark-circle" size={13} color={LEARN.solid} />
+                    <CheckCircle2 size={13} color={LEARN.solid} strokeWidth={2.2} />
                     <Text style={s.doneBadgeText}>Completed</Text>
                   </View>
                 ) : active.isPreview ? (
@@ -405,7 +416,7 @@ export default function CourseDetailScreen() {
               disabled={!prevLesson}
               onPress={() => prevLesson && selectLesson(prevLesson)}
             >
-              <Ionicons name="chevron-back" size={18} color={colors.text} />
+              <ChevronLeft size={18} color={colors.text} strokeWidth={2.2} />
               <Text style={s.navBtnText}>Prev</Text>
             </Touchable>
 
@@ -415,10 +426,10 @@ export default function CourseDetailScreen() {
                 onPress={() => void onCompleteLesson()}
                 disabled={completing || done.has(active!.id)}
               >
-                <Ionicons
-                  name={done.has(active!.id) ? "checkmark-circle" : "checkmark-circle-outline"}
+                <CheckCircle2
                   size={18}
                   color="#fff"
+                  strokeWidth={2.2}
                 />
                 <Text style={s.completeBtnText}>
                   {completing
@@ -446,7 +457,7 @@ export default function CourseDetailScreen() {
               onPress={() => nextLesson && selectLesson(nextLesson)}
             >
               <Text style={s.navBtnText}>Next</Text>
-              <Ionicons name="chevron-forward" size={18} color={colors.text} />
+              <ChevronRight size={18} color={colors.text} strokeWidth={2.2} />
             </Touchable>
           </View>
 
@@ -454,7 +465,7 @@ export default function CourseDetailScreen() {
           {nextLesson ? (
             <Touchable style={s.upNext} onPress={() => selectLesson(nextLesson)}>
               <View style={s.upNextIcon}>
-                <Ionicons name="play" size={14} color={LEARN.solid} />
+                <Play size={14} color={LEARN.solid} strokeWidth={2} fill={LEARN.solid} />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={s.upNextKicker}>Up next</Text>
@@ -462,7 +473,7 @@ export default function CourseDetailScreen() {
                   {nextLesson.title}
                 </Text>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+              <ChevronRight size={18} color={colors.muted} strokeWidth={2.2} />
             </Touchable>
           ) : null}
         </View>
@@ -559,13 +570,13 @@ export default function CourseDetailScreen() {
                   onPress={() => r.url && void Linking.openURL(r.url)}
                 >
                   <View style={s.resourceIcon}>
-                    <Ionicons name="document-attach-outline" size={18} color={LEARN.solid} />
+                    <FileText size={18} color={LEARN.solid} strokeWidth={2} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.resourceTitle}>{r.title || r.fileName || "Resource"}</Text>
                     <Text style={s.resourceMeta}>{r.kind}</Text>
                   </View>
-                  <Ionicons name="open-outline" size={18} color={colors.muted} />
+                  <ExternalLink size={18} color={colors.muted} strokeWidth={2} />
                 </Touchable>
               ))
             )}
@@ -643,11 +654,11 @@ function ModuleBlock({
             {modDone}/{module.lessons.length} lessons
           </Text>
         </View>
-        <Ionicons
-          name={open ? "chevron-up" : "chevron-down"}
-          size={18}
-          color={colors.muted}
-        />
+        {open ? (
+          <ChevronUp size={18} color={colors.muted} strokeWidth={2.2} />
+        ) : (
+          <ChevronDown size={18} color={colors.muted} strokeWidth={2.2} />
+        )}
       </Touchable>
       {open &&
         module.lessons.map((l) => {
@@ -660,19 +671,18 @@ function ModuleBlock({
               onPress={() => onSelect(l)}
               style={[s.lessonRow, isActive && s.lessonRowActive]}
             >
-              <Ionicons
-                name={
-                  isDone
-                    ? "checkmark-circle"
-                    : locked
-                      ? "lock-closed-outline"
-                      : lessonTypeIcon(l.type)
-                }
-                size={20}
-                color={
-                  isDone ? LEARN.solid : locked ? colors.muted : isActive ? LEARN.solid : colors.text
-                }
-              />
+              {isDone ? (
+                <CheckCircle2 size={20} color={LEARN.solid} strokeWidth={2.2} />
+              ) : locked ? (
+                <Lock size={20} color={colors.muted} strokeWidth={2} />
+              ) : (
+                <AppIcon
+                  name={lessonTypeIcon(l.type)}
+                  size={20}
+                  color={isActive ? LEARN.solid : colors.text}
+                  strokeWidth={2}
+                />
+              )}
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text
                   style={[s.lessonTitle, isActive && { color: LEARN.solid }]}
@@ -687,7 +697,12 @@ function ModuleBlock({
                 </Text>
               </View>
               {!locked && (
-                <Ionicons name="play" size={16} color={isActive ? LEARN.solid : colors.muted} />
+                <Play
+                  size={16}
+                  color={isActive ? LEARN.solid : colors.muted}
+                  strokeWidth={2}
+                  fill={isActive ? LEARN.solid : colors.muted}
+                />
               )}
             </Touchable>
           );

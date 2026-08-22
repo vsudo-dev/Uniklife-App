@@ -9,7 +9,7 @@
  */
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { Check } from "@/components/ui/app-icon";
 import Sparkles from "reicon-react-native/icons/Sparkles";
 import Clock from "reicon-react-native/icons/Clock";
 import Users from "reicon-react-native/icons/Users";
@@ -158,7 +158,7 @@ export function FeedFilterSheet({
                     on && { backgroundColor: colors.blue },
                   ]}
                 >
-                  {on ? <Ionicons name="checkmark" size={13} color="#FFFFFF" /> : null}
+                  {on ? <Check size={13} color="#FFFFFF" strokeWidth={2.8} /> : null}
                 </View>
               </Touchable>
             );

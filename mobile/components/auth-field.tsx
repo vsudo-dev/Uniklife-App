@@ -8,7 +8,7 @@ import {
   type TextInputProps,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon, Eye, EyeOff } from "@/components/ui/app-icon";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -20,7 +20,7 @@ import { useTheme } from "@/providers/theme-provider";
 type Props = TextInputProps & {
   label: string;
   isPassword?: boolean;
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: string;
   /** Optional: parent scrolls this field into view (once, no spam). */
   onFocusField?: () => void;
 };
@@ -64,10 +64,11 @@ export const AuthField = forwardRef<TextInput, Props>(function AuthField(
       </View>
 
       <Animated.View style={[styles.box, focused && styles.boxFocus, boxMotion]}>
-        <Ionicons
+        <AppIcon
           name={leadingIcon}
           size={18}
           color={focused ? colors.blue : colors.muted}
+          strokeWidth={2}
           style={styles.leadingIcon}
         />
         <TextInput
@@ -112,11 +113,11 @@ export const AuthField = forwardRef<TextInput, Props>(function AuthField(
             style={styles.eye}
             accessibilityLabel={show ? "Hide password" : "Show password"}
           >
-            <Ionicons
-              name={show ? "eye-off-outline" : "eye-outline"}
-              size={22}
-              color={show ? colors.blue : colors.muted}
-            />
+            {show ? (
+              <EyeOff size={22} color={colors.blue} strokeWidth={2} />
+            ) : (
+              <Eye size={22} color={colors.muted} strokeWidth={2} />
+            )}
           </Touchable>
         ) : null}
       </Animated.View>

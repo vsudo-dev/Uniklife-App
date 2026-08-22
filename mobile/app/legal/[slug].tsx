@@ -8,7 +8,7 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
-import { Ionicons } from "@expo/vector-icons";
+import { FileText } from "@/components/ui/app-icon";
 import { useLocalSearchParams } from "expo-router";
 import { backOr } from "@/lib/navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -70,7 +70,7 @@ export default function LegalDocScreen() {
     return (
       <View style={s.page}>
         <View style={[s.missing, { paddingTop: headerH + 40 }]}>
-          <Ionicons name="document-outline" size={28} color={colors.muted} />
+          <FileText size={28} color={colors.muted} strokeWidth={1.8} />
           <Text style={s.missingTitle}>Page not found</Text>
           <Text style={s.missingCopy} onPress={() => backOr("/legal")}>
             Go back

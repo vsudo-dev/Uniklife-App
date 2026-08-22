@@ -16,7 +16,28 @@ import { Touchable } from "@/components/ui/press";
 import { Image } from "expo-image";
 import * as Location from "expo-location";
 import { WebView } from "react-native-webview";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  Search,
+  XCircle,
+  MapPin,
+  CheckCircle2,
+  X,
+  MessageSquare,
+  Navigation,
+  ArrowRight,
+  Sparkles,
+  Rocket,
+  Star,
+  FilledStar,
+  Tag,
+  ThumbsUp,
+  ThumbsDown,
+  HelpCircle,
+  ChevronUp,
+  ChevronRight,
+  Phone,
+} from "@/components/ui/app-icon";
 import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
@@ -61,11 +82,11 @@ const FILTERS = ["All", "Verified", "Top rated", "With reviews", "Exporters", "M
 type ViewMode = "list" | "map" | "foryou";
 
 type SortKey = "relevance" | "rating" | "nearest" | "recent";
-const SORTS: { id: SortKey; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { id: "relevance", label: "Relevance", icon: "sparkles-outline" },
-  { id: "rating", label: "Top rated", icon: "star-outline" },
-  { id: "nearest", label: "Nearest", icon: "navigate-outline" },
-  { id: "recent", label: "Recent", icon: "time-outline" },
+const SORTS: { id: SortKey; label: string; icon: string }[] = [
+  { id: "relevance", label: "Relevance", icon: "sparkles" },
+  { id: "rating", label: "Top rated", icon: "star" },
+  { id: "nearest", label: "Nearest", icon: "navigation" },
+  { id: "recent", label: "Recent", icon: "time" },
 ];
 
 const SUBTITLE: Record<ViewMode, string> = {
@@ -359,7 +380,7 @@ export default function DirectoryScreen() {
         <View style={s.mapWrap}>
           <View style={{ paddingTop: H }}>
             <View style={s.mapSearchWrap}>
-              <Ionicons name="search" size={17} color={colors.muted} />
+              <Search size={17} color={colors.muted} strokeWidth={2} />
               <TextInput
                 value={query}
                 onChangeText={setQuery}
@@ -369,7 +390,7 @@ export default function DirectoryScreen() {
               />
               {query ? (
                 <Touchable onPress={() => setQuery("")} hitSlop={12} scaleTo={0.85} accessibilityLabel="Clear search">
-                  <Ionicons name="close-circle" size={17} color={colors.muted} />
+                  <XCircle size={17} color={colors.muted} strokeWidth={2} />
                 </Touchable>
               ) : null}
             </View>
@@ -449,7 +470,7 @@ export default function DirectoryScreen() {
                   ))}
                 </View>
                 <Touchable style={s.nearMeBtn} onPress={recenterMe} scaleTo={0.94} accessibilityLabel="Centre map on me">
-                  <Ionicons name="locate" size={14} color={colors.blue} />
+                  <Navigation size={14} color={colors.blue} strokeWidth={2} />
                   <Text style={s.nearMeText}>Near me</Text>
                 </Touchable>
               </View>
@@ -479,7 +500,7 @@ export default function DirectoryScreen() {
                           </View>
                         ) : null}
                         {selected.gst || selected.verified ? (
-                          <Ionicons name="checkmark-circle" size={15} color={colors.green} />
+                          <CheckCircle2 size={15} color={colors.green} strokeWidth={2.2} />
                         ) : null}
                       </View>
                       <Text style={s.cardName} numberOfLines={1}>
@@ -510,7 +531,7 @@ export default function DirectoryScreen() {
                       </View>
                     </View>
                     <Touchable onPress={() => setSelectedId(null)} hitSlop={12} scaleTo={0.85} accessibilityLabel="Close">
-                      <Ionicons name="close" size={18} color={colors.muted} />
+                      <X size={18} color={colors.muted} strokeWidth={2.2} />
                     </Touchable>
                   </View>
                   <View style={s.selActions}>
@@ -521,7 +542,7 @@ export default function DirectoryScreen() {
                       accessibilityLabel="Enquire"
                       style={[s.selSoft, !isRealId(selected.id) && { opacity: 0.5 }]}
                     >
-                      <Ionicons name="chatbubble-ellipses-outline" size={14} color={colors.blue} />
+                      <MessageSquare size={14} color={colors.blue} strokeWidth={2} />
                       <Text style={s.selSoftText}>Enquire</Text>
                     </Touchable>
                     <Touchable
@@ -535,7 +556,7 @@ export default function DirectoryScreen() {
                       }
                       style={[s.selPrimary, { backgroundColor: colors.blue }]}
                     >
-                      <Ionicons name="navigate" size={14} color={onColor(colors.blue)} />
+                      <Navigation size={14} color={onColor(colors.blue)} strokeWidth={2} />
                       <Text style={s.selPrimaryText}>Directions</Text>
                     </Touchable>
                     <Touchable
@@ -545,7 +566,7 @@ export default function DirectoryScreen() {
                       style={s.selGhost}
                     >
                       <Text style={s.selGhostText}>View</Text>
-                      <Ionicons name="arrow-forward" size={13} color={colors.text} />
+                      <ArrowRight size={13} color={colors.text} strokeWidth={2.2} />
                     </Touchable>
                   </View>
                 </View>
@@ -568,14 +589,10 @@ export default function DirectoryScreen() {
                         {p.logoUrl ? (
                           <Image source={{ uri: p.logoUrl }} style={s.nearLogo} contentFit="cover" />
                         ) : (
-                          <Ionicons name="location" size={13} color="#fff" />
+                          <MapPin size={13} color="#fff" strokeWidth={2} />
                         )}
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        {/* Badge is a SIBLING of the name, not text inside it: as a
-                            literal "✓" character it inherited the name's colour and
-                            weight and rendered as a flat black tick, and it was also
-                            subject to the same numberOfLines truncation as the name. */}
                         <View style={s.nameLine}>
                           <Text style={[s.nearName, s.nameShrink]} numberOfLines={1}>
                             {p.name}
@@ -617,7 +634,7 @@ export default function DirectoryScreen() {
           <View style={s.signalsCard}>
             <View style={s.signalsHead}>
               <View style={s.signalsTitle}>
-                <Ionicons name="sparkles" size={15} color="#7C3AED" />
+                <Sparkles size={15} color="#7C3AED" strokeWidth={2} />
                 <Text style={s.signalsTitleText}>Tuned from your live data</Text>
               </View>
               <Touchable onPress={() => router.push("/(tabs)/profile")} style={s.improveBtn} scaleTo={0.94} accessibilityLabel="Improve your profile">
@@ -684,7 +701,7 @@ export default function DirectoryScreen() {
           )}
 
           <View style={s.foryouFoot}>
-            <Ionicons name="rocket-outline" size={15} color={colors.blue} />
+            <Rocket size={15} color={colors.blue} strokeWidth={2} />
             <Text style={s.foryouFootText}>
               Picks use your city, category and real directory data — not demo placeholders.
             </Text>
@@ -708,7 +725,7 @@ export default function DirectoryScreen() {
           }
         >
           <View style={s.searchWrap}>
-            <Ionicons name="search" size={18} color={colors.muted} />
+            <Search size={18} color={colors.muted} strokeWidth={2} />
             <TextInput
               value={query}
               onChangeText={setQuery}
@@ -718,7 +735,7 @@ export default function DirectoryScreen() {
             />
             {query ? (
               <Touchable onPress={() => setQuery("")} hitSlop={12} scaleTo={0.85} accessibilityLabel="Clear search">
-                <Ionicons name="close-circle" size={18} color={colors.muted} />
+                <XCircle size={18} color={colors.muted} strokeWidth={2} />
               </Touchable>
             ) : null}
           </View>
@@ -752,7 +769,7 @@ export default function DirectoryScreen() {
                   accessibilityLabel={`Sort by ${so.label}`}
                   style={[s.sortChip, on && s.sortChipOn]}
                 >
-                  <Ionicons name={so.icon} size={13} color={on ? colors.blue : colors.muted} />
+                  <AppIcon name={so.icon} size={13} color={on ? colors.blue : colors.muted} strokeWidth={2} />
                   <Text style={[s.sortText, on && { color: colors.blue }]}>{so.label}</Text>
                 </Touchable>
               );
@@ -767,7 +784,7 @@ export default function DirectoryScreen() {
             >
               {categories.map((cat) => (
                 <Touchable key={cat} onPress={() => setQuery(cat)} scaleTo={0.94} accessibilityLabel={`Search ${cat}`} style={s.catChip}>
-                  <Ionicons name="pricetag-outline" size={11} color={colors.muted} />
+                  <Tag size={11} color={colors.muted} strokeWidth={2} />
                   <Text style={s.catChipText}>{cat}</Text>
                 </Touchable>
               ))}
@@ -857,7 +874,7 @@ function MapChip({
 
 const TYPE_META: Record<
   RecType,
-  { icon: keyof typeof Ionicons.glyphMap; label: string; color: string; tint: string; action: string }
+  { icon: string; label: string; color: string; tint: string; action: string }
 > = {
   business: { icon: "business", label: "Business", color: "#2563EB", tint: "#DBEAFE", action: "View" },
   product: { icon: "cube", label: "Product", color: "#0EA5E9", tint: "#E0F2FE", action: "View" },
@@ -889,7 +906,7 @@ function RecCard({
     <View style={s.recCard}>
       <View style={s.recTop}>
         <View style={[s.recIcon, { backgroundColor: meta.tint }]}>
-          <Ionicons name={meta.icon} size={18} color={meta.color} />
+          <AppIcon name={meta.icon} size={18} color={meta.color} strokeWidth={2} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={s.recBadges}>
@@ -912,18 +929,18 @@ function RecCard({
           ) : null}
         </View>
         <Touchable onPress={onDismiss} hitSlop={12} scaleTo={0.85} accessibilityLabel="Dismiss recommendation" style={s.recClose}>
-          <Ionicons name="close" size={16} color={colors.muted} />
+          <X size={16} color={colors.muted} strokeWidth={2.2} />
         </Touchable>
       </View>
 
       <Touchable onPress={onWhy} scaleTo={1} dimTo={0.6} accessibilityLabel="Why am I seeing this?" style={s.whyBtn}>
-        <Ionicons name="help-circle-outline" size={14} color={colors.muted} />
+        <HelpCircle size={14} color={colors.muted} strokeWidth={2} />
         <Text style={s.whyText}>Why am I seeing this?</Text>
-        <Ionicons
-          name={open ? "chevron-up" : "chevron-forward"}
-          size={12}
-          color={colors.muted}
-        />
+        {open ? (
+          <ChevronUp size={12} color={colors.muted} strokeWidth={2.2} />
+        ) : (
+          <ChevronRight size={12} color={colors.muted} strokeWidth={2.2} />
+        )}
       </Touchable>
       {open ? (
         <View style={s.reasons}>
@@ -939,14 +956,14 @@ function RecCard({
       <View style={s.recActions}>
         <Touchable onPress={onAction} scaleTo={0.95} haptics="medium" accessibilityLabel={meta.action} style={[s.recAction, { backgroundColor: colors.blue }]}>
           <Text style={s.recActionText}>{meta.action}</Text>
-          <Ionicons name="arrow-forward" size={13} color={onColor(colors.blue)} />
+          <ArrowRight size={13} color={onColor(colors.blue)} strokeWidth={2.2} />
         </Touchable>
         <View style={{ flex: 1 }} />
         <Touchable style={s.thumb} hitSlop={12} scaleTo={0.85} accessibilityLabel="Helpful" onPress={() => {}}>
-          <Ionicons name="thumbs-up-outline" size={16} color={colors.muted} />
+          <ThumbsUp size={16} color={colors.muted} strokeWidth={2} />
         </Touchable>
         <Touchable style={s.thumb} hitSlop={12} scaleTo={0.85} accessibilityLabel="Not helpful" onPress={onDismiss}>
-          <Ionicons name="thumbs-down-outline" size={16} color={colors.muted} />
+          <ThumbsDown size={16} color={colors.muted} strokeWidth={2} />
         </Touchable>
       </View>
     </View>
@@ -977,7 +994,7 @@ function BusinessCard({
     <Touchable onPress={onPress} scaleTo={0.97} accessibilityLabel={b.name} style={[s.card, b.isOwn && s.cardOwn]}>
       {b.isOwn ? (
         <View style={s.ownBadge}>
-          <Ionicons name="star" size={10} color="#fff" />
+          <FilledStar size={10} color="#fff" />
           <Text style={s.ownBadgeText}>Your business</Text>
         </View>
       ) : null}
@@ -1061,7 +1078,7 @@ function BusinessCard({
           )}
           {!b.isOwn && onCall ? (
             <Touchable onPress={onCall} scaleTo={0.9} haptics="medium" accessibilityLabel="Call business" style={s.actIcon}>
-              <Ionicons name="call-outline" size={16} color={colors.blue} />
+              <Phone size={16} color={colors.blue} strokeWidth={2} />
             </Touchable>
           ) : null}
         </View>

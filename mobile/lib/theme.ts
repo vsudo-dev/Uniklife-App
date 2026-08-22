@@ -8,57 +8,48 @@ export type ThemeMode = "light" | "dark";
  * Feature accents (market / learn / ai / events) stay the same in both themes.
  */
 export const light = {
-  /** App wash — web --bg */
-  bg: "#F5F5F7",
-  /** Elevated chrome / sheets — web --card */
+  /** App wash — modern clean slate */
+  bg: "#F8FAFC",
+  /** Elevated chrome / sheets */
   surface: "#FFFFFF",
-  /** Feed cards, list rows — web --card */
+  /** Feed cards, list rows */
   card: "#FFFFFF",
-  /** Nested / muted panels — web --card-2 */
-  card2: "#F0F0F3",
-  /**
-   * Primary ink. Pure black, per the UI blueprint — the near-black it replaced
-   * (#0A0A0B) reads slightly soft next to a true #666666 secondary and blunted
-   * the two-step hierarchy the system depends on.
-   */
-  text: "#000000",
-  /** Secondary ink — the blueprint's #666666. 5.74:1 on white. */
-  muted: "#666666",
-  /**
-   * Tertiary. Not in the blueprint, which defines only two levels, but the app
-   * has genuine third-rank text (timestamps, placeholder hints). Kept as the
-   * faintest step that still clears 3:1 for non-body text rather than inventing
-   * a fourth level.
-   */
-  muted3: "#8E8E93",
-  /** Hairline — web --line */
-  border: "#E8E8ED",
-  hairline: "#E8E8ED",
-  /** Stronger divider — web --line-strong */
-  borderStrong: "#D2D2D7",
-  /** Brand — web --brand */
-  blue: "#1D4ED8",
+  /** Nested / muted panels */
+  card2: "#F1F5F9",
+  /** Primary ink — deep obsidian slate */
+  text: "#0F172A",
+  /** Secondary ink — slate-500 */
+  muted: "#64748B",
+  /** Tertiary ink — slate-400 */
+  muted3: "#94A3B8",
+  /** Hairline border */
+  border: "#E2E8F0",
+  hairline: "#E2E8F0",
+  /** Stronger divider */
+  borderStrong: "#CBD5E1",
+  /** Brand blue */
+  blue: "#2563EB",
   /** Brand soft fill */
-  blueSoft: "#E8F0FE",
+  blueSoft: "#EFF6FF",
   green: "#10B981",
   orange: "#F59E0B",
   danger: "#EF4444",
   gold: "#F59E0B",
-  softBlue: "#EAF2FF",
+  softBlue: "#EFF6FF",
   softMint: "#ECFDF5",
   softOrange: "#FFFBEB",
   softGold: "#FFFBEB",
   softPurple: "#F5F3FF",
   softTeal: "#F0FDFA",
   softRed: "#FEF2F2",
-  /** Bottom tab / frosted chrome — solid white like web .ub-bottom-nav */
+  /** Bottom tab / frosted chrome */
   tabBar: "rgba(255,255,255,0.96)",
-  overlay: "rgba(10,10,11,0.50)",
+  overlay: "rgba(15, 23, 42, 0.54)",
   chrome: "#FFFFFF",
-  chromeVeil: "rgba(255,255,255,0.45)",
-  inputBg: "#F0F0F3",
+  chromeVeil: "rgba(255,255,255,0.65)",
+  inputBg: "#F1F5F9",
   white: "#FFFFFF",
-  /** Feature accents (same both themes — web @theme) */
+  /** Feature accents */
   learn: "#4F46E5",
   ai: "#7C3AED",
   events: "#0D9488",
@@ -66,53 +57,45 @@ export const light = {
 } as const;
 
 export const dark = {
-  /** OLED pure black — web --bg */
-  bg: "#000000",
-  /** Top bar / bottom nav / sheets — web --card + .ub-topbar dark */
-  surface: "#0C0C0E",
-  /** Primary cards — web --card */
-  card: "#0C0C0E",
-  /** Nested panels / chips — web --card-2 */
-  card2: "#16161A",
-  /**
-   * Primary ink, dark. The blueprint's #000000/#666666 describes a light surface;
-   * inverting the hex would be meaningless here, so what carries over is the
-   * RELATIONSHIP — primary at full contrast, secondary a clear step below.
-   */
-  text: "#FFFFFF",
-  /**
-   * Secondary, dark. #666666 on white is 5.74:1; #999999 on this page is 5.9:1,
-   * so secondary text sits the same distance below primary in both modes and the
-   * hierarchy reads identically.
-   */
-  muted: "#999999",
-  /** Tertiary — the same third rank as light mode, mirrored. */
-  muted3: "#6B6B70",
-  /** Hairline — web --line */
-  border: "#222228",
-  hairline: "#222228",
-  borderStrong: "#3A3A42",
-  /** Brand — web --brand dark */
+  /** Deep space midnight background */
+  bg: "#090D16",
+  /** Elevated surfaces */
+  surface: "#111827",
+  /** Primary cards */
+  card: "#111827",
+  /** Nested panels / chips */
+  card2: "#1E293B",
+  /** Primary ink, dark */
+  text: "#F8FAFC",
+  /** Secondary ink, dark */
+  muted: "#94A3B8",
+  /** Tertiary */
+  muted3: "#64748B",
+  /** Hairline */
+  border: "#1E293B",
+  hairline: "#1E293B",
+  borderStrong: "#334155",
+  /** Brand luminous blue */
   blue: "#3B82F6",
-  /** Brand soft (~14% brand on dark card) */
-  blueSoft: "#142844",
+  /** Brand soft (~16% brand on dark) */
+  blueSoft: "rgba(59, 130, 246, 0.16)",
   green: "#34D399",
   orange: "#FBBF24",
   danger: "#F87171",
   gold: "#FBBF24",
-  softBlue: "#0F1C33",
-  softMint: "#052E24",
-  softOrange: "#2A1F0A",
-  softGold: "#2A1F0A",
-  softPurple: "#1A1230",
-  softTeal: "#042F2E",
-  softRed: "#2A0F0F",
-  /** Solid nav like web dark .ub-bottom-nav */
-  tabBar: "rgba(12,12,14,0.98)",
-  overlay: "rgba(0,0,0,0.72)",
-  chrome: "#0C0C0E",
-  chromeVeil: "rgba(12,12,14,0.55)",
-  inputBg: "#16161A",
+  softBlue: "rgba(59, 130, 246, 0.14)",
+  softMint: "rgba(52, 211, 153, 0.14)",
+  softOrange: "rgba(251, 191, 36, 0.14)",
+  softGold: "rgba(251, 191, 36, 0.14)",
+  softPurple: "rgba(167, 139, 250, 0.14)",
+  softTeal: "rgba(45, 212, 191, 0.14)",
+  softRed: "rgba(248, 113, 113, 0.14)",
+  /** Solid nav */
+  tabBar: "rgba(17, 24, 39, 0.96)",
+  overlay: "rgba(0, 0, 0, 0.72)",
+  chrome: "#111827",
+  chromeVeil: "rgba(17, 24, 39, 0.65)",
+  inputBg: "#1E293B",
   white: "#FFFFFF",
   learn: "#818CF8",
   ai: "#A78BFA",

@@ -23,7 +23,7 @@ import {
 } from "react-native";
 import { sheet } from "@/lib/sheet";
 import { Touchable } from "@/components/ui/press";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon, Wrench, Rocket } from "@/components/ui/app-icon";
 import {
   checkForUpdate,
   getCurrentVersion,
@@ -149,7 +149,7 @@ function GateScreen({
 }: {
   colors: ReturnType<typeof useTheme>["colors"];
   brand: { appName: string; logoLetter: string; primaryColor: string };
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   title: string;
   message: string;
   primaryLabel: string;
@@ -166,7 +166,7 @@ function GateScreen({
   return (
     <View style={[styles.wrap, { backgroundColor: colors.bg }]}>
       <View style={[styles.badge, { backgroundColor: accent }]}>
-        <Ionicons name={icon} size={34} color="#fff" />
+        <AppIcon name={icon} size={34} color="#fff" strokeWidth={2} />
       </View>
       <Text style={[styles.brand, { color: colors.muted }]}>{brand.appName}</Text>
       <Text style={[styles.title, { color: colors.text }]}>{title}</Text>

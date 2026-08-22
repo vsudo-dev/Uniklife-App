@@ -46,7 +46,14 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  CheckCircle2,
+  MessageSquare,
+  UserPlus,
+  HelpCircle,
+  Share2,
+  MoreHorizontal,
+} from "@/components/ui/app-icon";
 import ChevronLeft from "reicon-react-native/icons/ChevronLeft";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
@@ -291,7 +298,7 @@ export function CommunityHeader({
             </Text>
             {verified ? (
               <View style={[s.chip, { backgroundColor: colors.softBlue }]}>
-                <Ionicons name="checkmark-circle" size={11} color={colors.blue} />
+                <CheckCircle2 size={11} color={colors.blue} strokeWidth={2.2} />
                 <Text style={[s.chipText, { color: colors.blue }]}>{tr("Official")}</Text>
               </View>
             ) : null}
@@ -326,7 +333,7 @@ export function CommunityHeader({
                 style={[s.primary, { backgroundColor: colors.blue }]}
                 accessibilityLabel={tr("Open group chat")}
               >
-                <Ionicons name="chatbubble-ellipses" size={15} color={ink} />
+                <MessageSquare size={15} color={ink} strokeWidth={2.2} />
                 <Text style={[s.primaryText, { color: ink }]}>{tr("Chat")}</Text>
               </Touchable>
             ) : (
@@ -338,7 +345,7 @@ export function CommunityHeader({
                 style={[s.primary, { backgroundColor: colors.blue }]}
                 accessibilityLabel={`${tr("Join club")}: ${name}`}
               >
-                <Ionicons name="person-add" size={15} color={ink} />
+                <UserPlus size={15} color={ink} strokeWidth={2.2} />
                 <Text style={[s.primaryText, { color: ink }]}>
                   {joining ? tr("Joining…") : tr("Join club")}
                 </Text>
@@ -349,7 +356,7 @@ export function CommunityHeader({
               style={s.secondary}
               accessibilityLabel={tr("Ask the club a question")}
             >
-              <Ionicons name="help-circle-outline" size={15} color={colors.text} />
+              <HelpCircle size={15} color={colors.text} strokeWidth={2} />
               <Text style={s.secondaryText}>{tr("Ask")}</Text>
             </Touchable>
             <Touchable
@@ -357,7 +364,7 @@ export function CommunityHeader({
               style={s.iconBtn}
               accessibilityLabel={tr("Share this club")}
             >
-              <Ionicons name="share-outline" size={16} color={colors.text} />
+              <Share2 size={16} color={colors.text} strokeWidth={2} />
             </Touchable>
           </View>
         </Animated.View>
@@ -396,7 +403,7 @@ export function CommunityHeader({
         </Animated.View>
 
         <BarButton onPress={onMore} label={tr("More options")}>
-          <Ionicons name="ellipsis-horizontal" size={19} color={colors.text} />
+          <MoreHorizontal size={19} color={colors.text} strokeWidth={2.2} />
         </BarButton>
       </View>
     </>

@@ -27,7 +27,29 @@ import Animated, {
 } from "react-native-reanimated";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  User,
+  CheckCircle2,
+  Clock,
+  Mail,
+  ShieldCheck,
+  Building2,
+  ChevronRight,
+  MessageSquare,
+  Globe,
+  Sparkles,
+  Briefcase,
+  Award,
+  Lock,
+  Package,
+  Star,
+  ExternalLink,
+  FilledStar,
+  X,
+  Check,
+  UserPlus,
+} from "@/components/ui/app-icon";
 import { router, useLocalSearchParams } from "expo-router";
 import { backOr } from "@/lib/navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -298,12 +320,12 @@ export default function PublicProfileScreen() {
     }
   }
 
-  if (loading) {
+  if (loading && !profile) {
     return (
       <View style={s.page}>
         <View style={[s.centered, { flex: 1, paddingTop: H }]}>
           <ActivityIndicator color={colors.blue} size="large" />
-          <Text style={s.loadingCopy}>Loading profile…</Text>
+          <Text style={s.loadingCopy}>Opening profile…</Text>
         </View>
         <GlassHeader title="Profile" />
       </View>
@@ -315,7 +337,7 @@ export default function PublicProfileScreen() {
       <View style={s.page}>
         <View style={[s.centered, { flex: 1, paddingTop: H }]}>
           <View style={s.emptyIcon}>
-            <Ionicons name="person-outline" size={32} color={colors.danger} />
+            <User size={32} color={colors.danger} strokeWidth={1.8} />
           </View>
           <Text style={s.emptyTitle}>{error || "Profile not found"}</Text>
           <Text style={s.emptySub}>
@@ -339,14 +361,12 @@ export default function PublicProfileScreen() {
         : conn === "incoming"
           ? "Accept"
           : "Connect";
-  const connectIcon: keyof typeof Ionicons.glyphMap =
+  const connectIcon: string =
     conn === "connected"
-      ? "checkmark"
+      ? "check"
       : conn === "requested"
-        ? "time-outline"
-        : conn === "incoming"
-          ? "person-add"
-          : "person-add-outline";
+        ? "clock"
+        : "user-plus";
 
   return (
     <View style={s.page}>
@@ -355,13 +375,6 @@ export default function PublicProfileScreen() {
         showsVerticalScrollIndicator={false}
         onScroll={onScroll}
         scrollEventThrottle={16}
-        /**
-         * No header offset here on purpose — the cover absorbs it below.
-         *
-         * Offsetting the scroller pushed the cover down as well, leaving page
-         * background behind the translucent header and a visible band above the
-         * photo. Content passing under the header is the point of a glass header.
-         */
         contentContainerStyle={{ paddingBottom: 48 + insets.bottom }}
         refreshControl={
           <RefreshControl
@@ -377,7 +390,6 @@ export default function PublicProfileScreen() {
         }
       >
         {/* ── Cover hero ── */}
-        {/* Height carries what the scroller gave up, so the image reaches the top. */}
         <View style={[s.coverWrap, { height: 168 + H }]}>
           {profile.coverUrl ? (
             <Image source={{ uri: profile.coverUrl }} style={s.cover} contentFit="cover" />
@@ -419,12 +431,13 @@ export default function PublicProfileScreen() {
                   <ActivityIndicator color={conn === "none" || conn === "incoming" ? "#fff" : colors.blue} size="small" />
                 ) : (
                   <>
-                    <Ionicons
+                    <AppIcon
                       name={connectIcon}
                       size={15}
                       color={
                         conn === "none" || conn === "incoming" ? "#fff" : colors.blue
                       }
+                      strokeWidth={2}
                     />
                     <Text
                       style={[
@@ -447,7 +460,7 @@ export default function PublicProfileScreen() {
                   }}
                   style={s.declineBtn}
                 >
-                  <Ionicons name="close" size={16} color={colors.muted} />
+                  <X size={16} color={colors.muted} strokeWidth={2.2} />
                 </Touchable>
               ) : null}
             </View>
@@ -455,19 +468,19 @@ export default function PublicProfileScreen() {
 
           {conn === "connected" ? (
             <View style={s.connBanner}>
-              <Ionicons name="checkmark-circle" size={14} color={colors.green} />
+              <CheckCircle2 size={14} color={colors.green} strokeWidth={2.2} />
               <Text style={s.connBannerText}>You are connected</Text>
             </View>
           ) : conn === "requested" ? (
             <View style={[s.connBanner, s.connBannerPending]}>
-              <Ionicons name="time-outline" size={14} color={colors.orange} />
+              <Clock size={14} color={colors.orange} strokeWidth={2} />
               <Text style={[s.connBannerText, { color: colors.orange }]}>
                 Request pending
               </Text>
             </View>
           ) : conn === "incoming" ? (
             <View style={[s.connBanner, s.connBannerPending]}>
-              <Ionicons name="mail-outline" size={14} color={colors.blue} />
+              <Mail size={14} color={colors.blue} strokeWidth={2} />
               <Text style={[s.connBannerText, { color: colors.blue }]}>
                 Wants to connect with you
               </Text>
@@ -477,13 +490,13 @@ export default function PublicProfileScreen() {
           <View style={s.nameRow}>
             <Text style={s.name}>{profile.name}</Text>
             {profile.verified ? (
-              <Ionicons name="checkmark-circle" size={20} color={colors.blue} />
+              <CheckCircle2 size={20} color={colors.blue} strokeWidth={2.2} />
             ) : null}
           </View>
 
           <View style={s.trustRow}>
             <View style={s.trustPill}>
-              <Ionicons name="shield-checkmark" size={12} color={colors.blue} />
+              <ShieldCheck size={12} color={colors.blue} strokeWidth={2} />
               <Text style={s.trustPillText}>Trust {trust.score}</Text>
             </View>
             <View style={s.levelDots}>
@@ -523,14 +536,14 @@ export default function PublicProfileScreen() {
                 )
               }
             >
-              <Ionicons name="business-outline" size={14} color={colors.blue} />
+              <Building2 size={14} color={colors.blue} strokeWidth={2} />
               <Text style={s.primaryBizName} numberOfLines={1}>
                 {primary.name}
               </Text>
               <View style={s.primaryChip}>
                 <Text style={s.primaryChipText}>Primary</Text>
               </View>
-              <Ionicons name="chevron-forward" size={14} color={colors.muted} />
+              <ChevronRight size={14} color={colors.muted} strokeWidth={2.2} />
             </Touchable>
           ) : null}
 
@@ -562,7 +575,7 @@ export default function PublicProfileScreen() {
                 <ActivityIndicator color="#fff" size="small" />
               ) : (
                 <>
-                  <Ionicons name="chatbubble" size={16} color="#fff" />
+                  <MessageSquare size={16} color="#fff" strokeWidth={2} />
                   <Text style={s.msgBtnText}>Message</Text>
                 </>
               )}
@@ -579,7 +592,7 @@ export default function PublicProfileScreen() {
                   if (href) void Linking.openURL(href);
                 }}
               >
-                <Ionicons name="globe-outline" size={18} color={colors.blue} />
+                <Globe size={18} color={colors.blue} strokeWidth={2} />
               </Touchable>
             ) : null}
           </View>
@@ -605,7 +618,7 @@ export default function PublicProfileScreen() {
           <View style={s.summaryCard}>
             <View style={s.summaryHead}>
               <View style={s.summaryIcon}>
-                <Ionicons name="sparkles" size={14} color={colors.ai} />
+                <Sparkles size={14} color={colors.ai} strokeWidth={2} />
               </View>
               <Text style={s.summaryTitle}>Profile summary</Text>
             </View>
@@ -653,7 +666,7 @@ export default function PublicProfileScreen() {
               <Section title="Experience">
                 <View style={s.expRow}>
                   <View style={s.expIcon}>
-                    <Ionicons name="briefcase-outline" size={18} color={colors.blue} />
+                    <Briefcase size={18} color={colors.blue} strokeWidth={2} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.expTitle}>{profile.role || "Member"}</Text>
@@ -706,7 +719,7 @@ export default function PublicProfileScreen() {
                 <View style={s.chips}>
                   {profile.certifications.map((c) => (
                     <View key={c} style={s.chip}>
-                      <Ionicons name="ribbon-outline" size={12} color={colors.orange} />
+                      <Award size={12} color={colors.orange} strokeWidth={2} />
                       <Text style={s.chipText}>{c}</Text>
                     </View>
                   ))}
@@ -719,7 +732,7 @@ export default function PublicProfileScreen() {
               trailing={
                 !isConnected ? (
                   <View style={s.lockHint}>
-                    <Ionicons name="lock-closed" size={11} color={colors.muted3} />
+                    <Lock size={11} color={colors.muted3} strokeWidth={2} />
                     <Text style={s.lockHintText}>Connect to view</Text>
                   </View>
                 ) : null
@@ -845,7 +858,7 @@ export default function PublicProfileScreen() {
                         ) : null}
                       </View>
                     </View>
-                    <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+                    <ChevronRight size={18} color={colors.muted} strokeWidth={2.2} />
                   </View>
                 </Touchable>
               ))
@@ -891,7 +904,7 @@ export default function PublicProfileScreen() {
                           contentFit="cover"
                         />
                       ) : (
-                        <Ionicons name="cube" size={28} color={colors.muted} />
+                        <Package size={28} color={colors.muted} strokeWidth={1.8} />
                       )}
                     </View>
                     <Text style={s.productTitle} numberOfLines={2}>
@@ -946,7 +959,7 @@ export default function PublicProfileScreen() {
                         {peer.name}
                       </Text>
                       {peer.verified ? (
-                        <Ionicons name="checkmark-circle" size={14} color={colors.blue} />
+                        <CheckCircle2 size={14} color={colors.blue} strokeWidth={2.2} />
                       ) : null}
                     </View>
                     <Text style={s.peerMeta} numberOfLines={1}>
@@ -954,7 +967,7 @@ export default function PublicProfileScreen() {
                         "Member"}
                     </Text>
                   </View>
-                  <Ionicons name="chevron-forward" size={16} color={colors.muted3} />
+                  <ChevronRight size={16} color={colors.muted3} strokeWidth={2.2} />
                 </Touchable>
               ))
             )}
@@ -982,14 +995,14 @@ function Meta({
   icon,
   label,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   label: string;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
   return (
     <View style={s.metaItem}>
-      <Ionicons name={icon} size={12} color={colors.muted} />
+      <AppIcon name={icon} size={12} color={colors.muted} strokeWidth={2} />
       <Text style={s.metaText}>{label}</Text>
     </View>
   );
@@ -1010,7 +1023,7 @@ function StatCard({
     <View style={s.statCard}>
       <View style={s.statValueRow}>
         <Text style={s.statValue}>{value}</Text>
-        {star ? <Ionicons name="star" size={12} color={colors.gold} /> : null}
+        {star ? <FilledStar size={12} color={colors.gold} /> : null}
       </View>
       <Text style={s.statLabel}>{label}</Text>
     </View>
@@ -1043,7 +1056,7 @@ function ContactRow({
   label,
   onPress,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   label: string;
   onPress?: () => void;
 }) {
@@ -1052,13 +1065,13 @@ function ContactRow({
   return (
     <Touchable style={s.contactRow} onPress={onPress} disabled={!onPress}>
       <View style={s.contactIcon}>
-        <Ionicons name={icon} size={16} color={colors.blue} />
+        <AppIcon name={icon} size={16} color={colors.blue} strokeWidth={2} />
       </View>
       <Text style={s.contactText} numberOfLines={1}>
         {label}
       </Text>
       {onPress ? (
-        <Ionicons name="open-outline" size={14} color={colors.muted3} />
+        <ExternalLink size={14} color={colors.muted3} strokeWidth={2} />
       ) : null}
     </Touchable>
   );
@@ -1069,7 +1082,7 @@ function EmptyBlock({
   title,
   sub,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   title: string;
   sub: string;
 }) {
@@ -1077,7 +1090,7 @@ function EmptyBlock({
   const s = useStyles();
   return (
     <View style={s.emptyBlock}>
-      <Ionicons name={icon} size={32} color={colors.muted3} />
+      <AppIcon name={icon} size={32} color={colors.muted3} strokeWidth={1.8} />
       <Text style={s.emptyBlockTitle}>{title}</Text>
       <Text style={s.muted}>{sub}</Text>
     </View>

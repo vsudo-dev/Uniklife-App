@@ -17,7 +17,7 @@ import { Touchable } from "@/components/ui/press";
 import { Image } from "expo-image";
 import { WebView } from "react-native-webview";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import { Play, ExternalLink, X, Youtube, Instagram, Video } from "@/components/ui/app-icon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { detectEmbed } from "@/lib/link-embed";
 import { createThemedStyles } from "@/lib/themed-styles";
@@ -64,10 +64,10 @@ export function LinkEmbed({ text }: { text?: string }) {
           <Image source={{ uri: embed.thumb }} style={StyleSheet.absoluteFill} contentFit="cover" />
           <View style={s.ytScrim} />
           <View style={s.ytPlay}>
-            <Ionicons name="play" size={26} color="#fff" style={{ marginLeft: 3 }} />
+            <Play size={26} color="#fff" fill="#fff" style={{ marginLeft: 3 }} />
           </View>
           <View style={s.ytBadge}>
-            <Ionicons name="logo-youtube" size={13} color="#FF0000" />
+            <Youtube size={13} color="#FF0000" />
             <Text style={s.ytBadgeText}>YouTube</Text>
           </View>
         </Touchable>
@@ -102,10 +102,10 @@ export function LinkEmbed({ text }: { text?: string }) {
           <Image source={{ uri: embed.thumb }} style={StyleSheet.absoluteFill} contentFit="cover" />
           <View style={s.ytScrim} />
           <View style={s.ytPlay}>
-            <Ionicons name="play" size={26} color="#fff" style={{ marginLeft: 3 }} />
+            <Play size={26} color="#fff" fill="#fff" style={{ marginLeft: 3 }} />
           </View>
           <View style={s.ytBadge}>
-            <Ionicons name="logo-instagram" size={13} color="#fff" />
+            <Instagram size={13} color="#fff" />
             <Text style={s.ytBadgeText}>Instagram {label}</Text>
           </View>
         </Touchable>
@@ -133,7 +133,7 @@ export function LinkEmbed({ text }: { text?: string }) {
           ) : null}
           <View style={s.ytScrim} />
           <View style={s.ytPlay}>
-            <Ionicons name="play" size={26} color="#fff" style={{ marginLeft: 3 }} />
+            <Play size={26} color="#fff" fill="#fff" style={{ marginLeft: 3 }} />
           </View>
           <View style={s.ytBadge}>
             <Text style={s.ytBadgeText}>Vimeo</Text>
@@ -160,7 +160,7 @@ export function LinkEmbed({ text }: { text?: string }) {
           {embed.label}
         </Text>
       </View>
-      <Ionicons name="open-outline" size={16} color={colors.muted} />
+      <ExternalLink size={16} color={colors.muted} strokeWidth={2} />
     </Touchable>
   );
 }
@@ -185,7 +185,7 @@ function EmbedPlayer({
   return (
     <View style={s.playerBackdrop}>
       <Touchable style={[s.playerClose, { top: insets.top + 8 }]} onPress={onClose} hitSlop={10}>
-        <Ionicons name="close" size={26} color="#fff" />
+        <X size={26} color="#fff" strokeWidth={2.4} />
       </Touchable>
       <View style={portrait ? s.playerFramePortrait : s.playerFrame}>
         <WebView
@@ -208,7 +208,7 @@ function YouTubePlayer({ id, onClose }: { id: string; onClose: () => void }) {
   return (
     <View style={s.playerBackdrop}>
       <Touchable style={[s.playerClose, { top: insets.top + 8 }]} onPress={onClose} hitSlop={10}>
-        <Ionicons name="close" size={26} color="#fff" />
+        <X size={26} color="#fff" strokeWidth={2.4} />
       </Touchable>
       <View style={s.playerFrame}>
         <WebView

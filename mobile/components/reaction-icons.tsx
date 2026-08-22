@@ -1,21 +1,9 @@
 /**
- * Reaction glyphs, split by surface — the split is the whole point.
- *
- * PICKING a reaction uses emoji: the tray and picker draw them at 22px on a
- * neutral or lightly-tinted background, where a full-colour glyph is expressive
- * and perfectly legible. Those are untouched.
- *
- * VIEWING who reacted uses monochrome shapes, because the summary draws small
- * discs filled with each reaction's own colour, and a coloured emoji on a
- * same-hue disc has no contrast — a red heart on red simply disappears. Monochrome
- * ink can be set to whatever the background needs:
- *
- *   ReactionChip   white glyph on the solid colour disc  (small, stacked)
- *   ReactionBadge  coloured glyph on a 12% wash of it    (larger, single)
- *   ReactionGlyph  bare shape in any ink                 (inline, beside a label)
+ * Modern Reaction glyphs (Google / Meta Facebook / X standard).
+ * High-precision vector silhouettes for monochrome chip badges and reaction actions.
  */
 import { Text, View } from "react-native";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { ThumbsUp, PartyPopper, Heart, Lightbulb, Sparkles } from "@/components/ui/app-icon";
 import type { ReactionKind } from "@/lib/types";
 import { REACTION_UI } from "@/lib/reactions";
 
@@ -31,7 +19,7 @@ type Props = {
   mutedColor: string;
 };
 
-/** Feed action react control — filled brand thumb when liked, emoji for others. */
+/** Feed action react control — modern stroke or active filled thumb when liked. */
 export function ReactGlyph({ kind, size = 19, mutedColor }: Props) {
   if (kind && kind !== "like") {
     const emoji = META[kind]?.emoji ?? "✨";
@@ -44,10 +32,11 @@ export function ReactGlyph({ kind, size = 19, mutedColor }: Props) {
 
   const active = kind === "like";
   return (
-    <MaterialCommunityIcons
-      name={active ? "thumb-up" : "thumb-up-outline"}
+    <ThumbsUp
       size={size}
       color={active ? META.like.color : mutedColor}
+      fill={active ? META.like.color : "none"}
+      strokeWidth={2}
     />
   );
 }
@@ -57,41 +46,24 @@ export function reactionColor(kind: ReactionKind | null | undefined, fallback: s
   return META[kind]?.color ?? fallback;
 }
 
-/**
- * Monochrome stand-ins for the emoji, per reaction.
- *
- * Emoji are full-colour glyphs, which is why they cannot sit on a solid disc of
- * their own hue — see ReactionChip. These single-colour shapes take the ink colour
- * they are given, so contrast is controllable at any size.
- */
-const GLYPH: Record<ReactionKind, keyof typeof MaterialCommunityIcons.glyphMap> = {
-  like: "thumb-up",
-  celebrate: "party-popper",
-  support: "heart",
-  insightful: "lightbulb-on",
-  interested: "star-four-points",
-};
+function RenderReactionIcon({ kind, size, color }: { kind: ReactionKind; size: number; color: string }) {
+  switch (kind) {
+    case "celebrate":
+      return <PartyPopper size={size} color={color} strokeWidth={2.2} />;
+    case "support":
+      return <Heart size={size} color={color} fill={color} strokeWidth={1.8} />;
+    case "insightful":
+      return <Lightbulb size={size} color={color} strokeWidth={2.2} />;
+    case "interested":
+      return <Sparkles size={size} color={color} strokeWidth={2.2} />;
+    case "like":
+    default:
+      return <ThumbsUp size={size} color={color} fill={color} strokeWidth={1.8} />;
+  }
+}
 
 /**
- * Stacked summary chip — coloured disc with a WHITE monochrome glyph.
- *
- * This previously drew the reaction's emoji on a disc filled with that reaction's
- * own colour, which destroys the glyph:
- *
- *   Love        red ❤️  on #E11D48 red     → invisible
- *   Celebrate   🎉      on #D97706 amber   → muddy
- *   Insightful  yellow 💡 on #0891B2 cyan  → poor
- *   Curious     yellow ✨ on #7C3AED violet → poor
- *   Like        👍      on #2563EB blue    → only one that worked, by accident
- *
- * A white glyph clears 3:1 against all five brand colours (measured: 3.19:1 for
- * amber up to 5.70:1 for violet), so every reaction reads at a glance in light and
- * dark mode alike. This is the same reason Facebook uses white symbols on its
- * reaction discs rather than the emoji.
- *
- * Default size is 20, not 15: at 15 with a 1.5px ring the inner area was 12px and
- * the emoji rendered at 8.25px — small enough to be a coloured smudge rather than
- * a symbol.
+ * Stacked summary chip — coloured disc with a WHITE modern vector glyph.
  */
 export function ReactionChip({
   kind,
@@ -116,24 +88,18 @@ export function ReactionChip({
         backgroundColor: m.color,
         alignItems: "center",
         justifyContent: "center",
-        // Ring is the surface colour behind the stack, so overlapping discs stay
-        // visually separate instead of merging into one blob.
         borderWidth: 1.5,
         borderColor: ringColor,
         marginLeft,
         zIndex,
       }}
     >
-      <MaterialCommunityIcons
-        name={GLYPH[kind] ?? GLYPH.like}
-        size={Math.round(size * 0.58)}
-        color="#FFFFFF"
-      />
+      <RenderReactionIcon kind={kind} size={Math.round(size * 0.58)} color="#FFFFFF" />
     </View>
   );
 }
 
-/** The monochrome shape for a reaction, in whatever ink the caller needs. */
+/** The monochrome vector shape for a reaction. */
 export function ReactionGlyph({
   kind,
   size = 14,
@@ -143,18 +109,10 @@ export function ReactionGlyph({
   size?: number;
   color: string;
 }) {
-  return (
-    <MaterialCommunityIcons name={GLYPH[kind] ?? GLYPH.like} size={size} color={color} />
-  );
+  return <RenderReactionIcon kind={kind} size={size} color={color} />;
 }
 
-/**
- * Single tinted chip — coloured glyph on a low-alpha wash of the same hue.
- *
- * The inverse treatment to ReactionChip and for the same reason: on a 10%-alpha
- * background a white glyph would vanish, so the ink carries the colour instead.
- * Used where one reaction is shown at a larger size (the who-reacted list).
- */
+/** Single tinted chip badge. */
 export function ReactionBadge({
   kind,
   size = 34,
@@ -174,11 +132,7 @@ export function ReactionBadge({
         justifyContent: "center",
       }}
     >
-      <MaterialCommunityIcons
-        name={GLYPH[kind] ?? GLYPH.like}
-        size={Math.round(size * 0.5)}
-        color={m.color}
-      />
+      <RenderReactionIcon kind={kind} size={Math.round(size * 0.5)} color={m.color} />
     </View>
   );
 }

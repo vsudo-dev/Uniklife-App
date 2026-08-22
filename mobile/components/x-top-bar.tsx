@@ -18,7 +18,7 @@ import { useMyTier } from "@/lib/tier-tag";
 import { useSearchOverlay } from "@/providers/search-provider";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { Menu, Search } from "@/components/ui/app-icon";
 import Bell from "reicon-react-native/icons/Bell";
 import {
   useAnimatedStyle,
@@ -106,14 +106,14 @@ export function XTopBar({
           style={styles.iconBtn}
           accessibilityLabel="Account and settings menu"
         >
-          {/* Three-line hamburger. Ionicons rather than reicon — the reicon set has no
-              hamburger glyph, only list/align variants that read as content. */}
-          <Ionicons name="menu" size={26} color={colors.text} />
+          {/* Modern 2026 stroke hamburger */}
+          <Menu size={24} color={colors.text} strokeWidth={2.2} />
         </Touchable>
 
         <View pointerEvents="none" style={styles.logoWrap}>
           <Text style={[styles.logo, { color: colors.text }]}>
             unik<Text style={{ color: colors.blue }}>biz</Text>
+            <Text style={{ color: colors.blue }}>.</Text>
           </Text>
           {/* Subscriber badge, locked to the wordmark like Amazon Prime or
               Flipkart Plus. A pill rather than coloured text because the wordmark
@@ -157,7 +157,7 @@ export function XTopBar({
               style={styles.iconBtn}
               accessibilityLabel="Search"
             >
-              <Ionicons name="search" size={22} color={colors.text} />
+              <Search size={22} color={colors.text} strokeWidth={2} />
             </Touchable>
           ) : null}
           <Touchable
@@ -213,10 +213,8 @@ const styles = sheet({
     paddingHorizontal: 14,
   },
   logoWrap: {
-    // Row + gap so the wordmark and its subscriber badge sit side by side; the
-    // absolute fill below keeps the pair optically centred in the bar.
     flexDirection: "row",
-    gap: 6,
+    gap: 7,
     position: "absolute",
     left: 0,
     right: 0,
@@ -226,8 +224,8 @@ const styles = sheet({
     justifyContent: "center",
   },
   tierPill: {
-    paddingHorizontal: 6,
-    paddingVertical: 3,
+    paddingHorizontal: 6.5,
+    paddingVertical: 2.5,
     borderRadius: 6,
     borderCurve: "continuous",
   },
@@ -235,12 +233,13 @@ const styles = sheet({
     fontSize: 9,
     fontWeight: "900",
     color: "#fff",
-    letterSpacing: 0.6,
+    letterSpacing: 0.7,
+    textTransform: "uppercase",
   },
   logo: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: "900",
-    letterSpacing: -0.8,
+    letterSpacing: -0.7,
   },
   actions: {
     flexDirection: "row",

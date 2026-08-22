@@ -11,7 +11,26 @@ import {
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  Gift,
+  ArrowRight,
+  Sparkles,
+  Trophy,
+  Clock,
+  Ticket,
+  Link2,
+  Check,
+  Copy,
+  TrendingUp,
+  ShieldCheck,
+  CheckCircle2,
+  User,
+  ChevronRight,
+  Send,
+  XCircle,
+  Flag,
+} from "@/components/ui/app-icon";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
@@ -25,7 +44,6 @@ import Animated, {
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
-import Gift from "reicon-react-native/icons/Gift";
 
 import type { ReiconProps } from "@/components/ui/tint-icon";
 import { shareIconFor } from "@/components/ui/share-icon";
@@ -69,30 +87,18 @@ const EARN_STATUS: Record<ReferralEarning["status"], string> = {
 };
 
 const DETAIL_TABS = [
-  {
-    id: "overview",
-    label: "Progress",
-    icon: "sparkles-outline",
-  },
-  {
-    id: "invites",
-    label: "Invites",
-    icon: "people-outline",
-  },
-  {
-    id: "earnings",
-    label: "Rewards",
-    icon: "wallet-outline",
-  },
+  { id: "overview", label: "Milestones", icon: "sparkles-outline" },
+  { id: "invites", label: "Invites", icon: "people-outline" },
+  { id: "earnings", label: "Rewards", icon: "gift-outline" },
   {
     id: "board",
-    label: "Leaders",
+    label: "Rankings",
     icon: "podium-outline",
   },
 ] as const satisfies readonly {
   id: TabId;
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
 }[];
 
 export default function ReferScreen() {
@@ -207,7 +213,7 @@ export default function ReferScreen() {
             colors={["#0F766E", "#4338CA"]}
             style={s.signInMark}
           >
-            <Ionicons name="gift-outline" size={32} color="#FFFFFF" />
+            <Gift size={32} color="#FFFFFF" strokeWidth={1.8} />
           </LinearGradient>
           <Text style={s.emptyTitle}>Your invite journey starts here</Text>
           <Text style={s.emptyCopy}>
@@ -220,7 +226,7 @@ export default function ReferScreen() {
             haptics="medium"
           >
             <Text style={s.primaryBtnText}>Sign in to continue</Text>
-            <Ionicons name="arrow-forward" size={17} color="#FFFFFF" />
+            <ArrowRight size={17} color="#FFFFFF" strokeWidth={2.2} />
           </Touchable>
         </View>
         <GlassHeader title="Invite & Earn" />
@@ -298,7 +304,7 @@ export default function ReferScreen() {
               <View style={s.journeyCard}>
                 <View style={s.journeyHead}>
                   <View style={s.journeyIcon}>
-                    <Ionicons name="sparkles" size={17} color="#99F6E4" />
+                    <Sparkles size={17} color="#99F6E4" strokeWidth={2} />
                   </View>
                   <View style={s.journeyCopy}>
                     <Text style={s.journeyEyebrow}>NEXT UNLOCK</Text>
@@ -332,7 +338,7 @@ export default function ReferScreen() {
 
                 <View style={s.journeyFoot}>
                   <View style={s.rewardLine}>
-                    <Ionicons name="gift-outline" size={14} color="#C4B5FD" />
+                    <Gift size={14} color="#C4B5FD" strokeWidth={1.8} />
                     <Text style={s.journeyReward} numberOfLines={1}>
                       {nextMile.rewardLabel}
                     </Text>
@@ -346,7 +352,7 @@ export default function ReferScreen() {
             ) : (
               <View style={s.journeyCard}>
                 <View style={s.allUnlockedIcon}>
-                  <Ionicons name="trophy" size={22} color="#FDE68A" />
+                  <Trophy size={22} color="#FDE68A" strokeWidth={2} />
                 </View>
                 <Text style={s.allUnlockedTitle}>
                   Every milestone unlocked
@@ -359,7 +365,7 @@ export default function ReferScreen() {
 
             {stats.pendingInr > 0 ? (
               <View style={s.pendingPill}>
-                <Ionicons name="time-outline" size={14} color="#FDE68A" />
+                <Clock size={14} color="#FDE68A" strokeWidth={2} />
                 <Text style={s.pendingPillText}>
                   {formatInr(stats.pendingInr)} awaiting approval
                 </Text>
@@ -378,7 +384,7 @@ export default function ReferScreen() {
               <Text style={s.shareStageTitle}>Send it. Track it. Earn.</Text>
             </View>
             <View style={s.passMark}>
-              <Ionicons name="ticket-outline" size={20} color={colors.events} />
+              <Ticket size={20} color={colors.events} strokeWidth={2} />
             </View>
           </View>
 
@@ -391,7 +397,7 @@ export default function ReferScreen() {
             }
           >
             <View style={s.linkTicketIcon}>
-              <Ionicons name="link" size={17} color={colors.events} />
+              <Link2 size={17} color={colors.events} strokeWidth={2} />
             </View>
             <View style={s.linkTicketCopy}>
               <Text style={s.linkUrl} numberOfLines={1}>
@@ -402,11 +408,11 @@ export default function ReferScreen() {
               </Text>
             </View>
             <View style={[s.copyBtn, copied && s.copyBtnDone]}>
-              <Ionicons
-                name={copied ? "checkmark" : "copy-outline"}
-                size={18}
-                color="#FFFFFF"
-              />
+              {copied ? (
+                <Check size={18} color="#FFFFFF" strokeWidth={2.4} />
+              ) : (
+                <Copy size={18} color="#FFFFFF" strokeWidth={2} />
+              )}
             </View>
           </Touchable>
 
@@ -508,10 +514,10 @@ export default function ReferScreen() {
 
         {stats.pendingInr > 0 ? (
           <View style={s.activityNote}>
-            <Ionicons
-              name="shield-checkmark-outline"
+            <ShieldCheck
               size={16}
               color={colors.gold}
+              strokeWidth={2}
             />
             <Text style={s.activityNoteText}>
               {formatInr(stats.pendingInr)} is being verified and will move to
@@ -520,7 +526,7 @@ export default function ReferScreen() {
           </View>
         ) : stats.rank != null ? (
           <View style={s.activityNote}>
-            <Ionicons name="trending-up" size={16} color={colors.events} />
+            <TrendingUp size={16} color={colors.events} strokeWidth={2} />
             <Text style={s.activityNoteText}>
               You&apos;re #{stats.rank} with {stats.activated} activated
               businesses. Keep the momentum going.
@@ -545,10 +551,11 @@ export default function ReferScreen() {
                 accessibilityRole="tab"
                 style={[s.modeTab, active && s.modeTabOn]}
               >
-                <Ionicons
+                <AppIcon
                   name={item.icon}
                   size={17}
                   color={active ? colors.events : colors.muted3}
+                  strokeWidth={2}
                 />
                 <Text
                   style={[s.modeTabText, active && s.modeTabTextOn]}
@@ -588,11 +595,11 @@ export default function ReferScreen() {
                         done ? s.mileIconDone : s.mileIconNext,
                       ]}
                     >
-                      <Ionicons
-                        name={done ? "checkmark" : "flag-outline"}
-                        size={17}
-                        color={done ? colors.green : colors.events}
-                      />
+                      {done ? (
+                        <Check size={17} color={colors.green} strokeWidth={2.4} />
+                      ) : (
+                        <Flag size={17} color={colors.events} strokeWidth={2} />
+                      )}
                     </View>
                     <View style={s.mileCopy}>
                       <Text style={s.mileTitle}>{milestone.title}</Text>
@@ -629,10 +636,10 @@ export default function ReferScreen() {
                   )}
                   {milestone.giftLabel ? (
                     <View style={s.mileGiftRow}>
-                      <Ionicons
-                        name="gift-outline"
+                      <Gift
                         size={13}
                         color={colors.muted3}
+                        strokeWidth={1.8}
                       />
                       <Text style={s.mileGift}>{milestone.giftLabel}</Text>
                     </View>
@@ -659,7 +666,7 @@ export default function ReferScreen() {
                   style={s.inviteRow}
                 >
                   <View style={s.inviteAvatar}>
-                    <Ionicons name="person" size={17} color={colors.muted} />
+                    <User size={17} color={colors.muted} strokeWidth={2} />
                   </View>
                   <View style={s.rowCopy}>
                     <Text style={s.inviteName} numberOfLines={1}>
@@ -703,7 +710,7 @@ export default function ReferScreen() {
               <View style={s.giftWrap}>
                 {stats.gifts.map((gift) => (
                   <View key={gift} style={s.giftChip}>
-                    <Ionicons name="gift" size={13} color={colors.events} />
+                    <Gift size={13} color={colors.events} strokeWidth={1.8} />
                     <Text style={s.giftChipText}>{gift}</Text>
                   </View>
                 ))}
@@ -724,12 +731,13 @@ export default function ReferScreen() {
                   style={s.earnRow}
                 >
                   <View style={s.earnIcon}>
-                    <Ionicons
+                    <AppIcon
                       name={
                         earning.amountInr > 0 ? "cash-outline" : "gift-outline"
                       }
                       size={18}
                       color={colors.events}
+                      strokeWidth={2}
                     />
                   </View>
                   <View style={s.rowCopy}>
@@ -854,7 +862,7 @@ export default function ReferScreen() {
           haptics="selection"
         >
           <View style={s.reputationIcon}>
-            <Ionicons name="trophy-outline" size={18} color={colors.gold} />
+            <Trophy size={18} color={colors.gold} strokeWidth={2} />
           </View>
           <View style={s.rowCopy}>
             <Text style={s.reputationLinkText}>Business reputation</Text>
@@ -862,7 +870,7 @@ export default function ReferScreen() {
               See your standing across Unikbiz
             </Text>
           </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.muted3} />
+          <ChevronRight size={18} color={colors.muted3} strokeWidth={2.2} />
         </Touchable>
       </Animated.ScrollView>
 
@@ -975,10 +983,10 @@ function SharePrimary({ onPress }: { onPress: () => void }) {
         />
       </Animated.View>
       <View style={s.sharePrimaryIcon}>
-        <Ionicons name="paper-plane" size={18} color="#FFFFFF" />
+        <Send size={18} color="#FFFFFF" strokeWidth={2} />
       </View>
       <Text style={s.sharePrimaryText}>Invite a business</Text>
-      <Ionicons name="arrow-forward" size={19} color="#FFFFFF" />
+      <ArrowRight size={19} color="#FFFFFF" strokeWidth={2.2} />
     </Touchable>
   );
 }
@@ -990,7 +998,7 @@ function ShareBtn({
   tone,
   onPress,
 }: {
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon?: string;
   glyph?: ComponentType<ReiconProps>;
   label: string;
   tone: string;
@@ -1008,7 +1016,7 @@ function ShareBtn({
         {Glyph ? (
           <Glyph size={20} color={tone} weight="Outline" />
         ) : icon ? (
-          <Ionicons name={icon} size={20} color={tone} />
+          <AppIcon name={icon} size={20} color={tone} strokeWidth={2} />
         ) : null}
       </View>
       <Text style={s.shareBtnText} numberOfLines={1}>
@@ -1023,7 +1031,7 @@ function RewardStep({
   value,
   label,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   value: string;
   label: string;
 }) {
@@ -1032,7 +1040,7 @@ function RewardStep({
   return (
     <View style={s.rewardStep}>
       <View style={s.rewardStepIcon}>
-        <Ionicons name={icon} size={14} color={colors.events} />
+        <AppIcon name={icon} size={14} color={colors.events} strokeWidth={2} />
       </View>
       <Text style={s.rewardStepValue} numberOfLines={2}>
         {value}
@@ -1049,7 +1057,7 @@ function ImpactMetric({
   value,
   accent,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   label: string;
   count?: number;
   value?: string;
@@ -1060,10 +1068,11 @@ function ImpactMetric({
   const valueStyle = [s.impactValue, accent && { color: colors.events }];
   return (
     <View style={s.impactMetric}>
-      <Ionicons
+      <AppIcon
         name={icon}
         size={15}
         color={accent ? colors.events : colors.muted3}
+        strokeWidth={2}
       />
       {count != null ? (
         <Counter value={count} style={valueStyle} />
@@ -1078,25 +1087,29 @@ function ImpactMetric({
 }
 
 function StatusPill({ status }: { status: ReferralInvite["status"] }) {
+  const { colors } = useTheme();
   const s = useStyles();
-  const icon =
-    status === "activated" || status === "rewarded"
-      ? "checkmark-circle"
-      : status === "rejected"
-        ? "close-circle"
-        : "time";
+  const isGood = status === "activated" || status === "rewarded";
+  const isBad = status === "rejected";
+
   return (
     <View
       style={[
         s.statusPill,
-        status === "activated" || status === "rewarded"
+        isGood
           ? s.statusGood
-          : status === "rejected"
+          : isBad
             ? s.statusBad
             : s.statusWait,
       ]}
     >
-      <Ionicons name={icon} size={12} style={s.statusPillIcon} />
+      {isGood ? (
+        <CheckCircle2 size={12} color={colors.green} strokeWidth={2.2} />
+      ) : isBad ? (
+        <XCircle size={12} color={colors.danger} strokeWidth={2.2} />
+      ) : (
+        <Clock size={12} color={colors.muted} strokeWidth={2.2} />
+      )}
       <Text style={s.statusPillText}>{STATUS_LABEL[status]}</Text>
     </View>
   );
@@ -1107,7 +1120,7 @@ function EmptyState({
   title,
   copy,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
   title: string;
   copy: string;
 }) {
@@ -1116,7 +1129,7 @@ function EmptyState({
   return (
     <View style={s.emptyBox}>
       <View style={s.emptyBoxIcon}>
-        <Ionicons name={icon} size={22} color={colors.events} />
+        <AppIcon name={icon} size={22} color={colors.events} strokeWidth={2} />
       </View>
       <Text style={s.emptyBoxTitle}>{title}</Text>
       <Text style={s.emptyBoxCopy}>{copy}</Text>

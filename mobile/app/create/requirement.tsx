@@ -30,20 +30,28 @@
  * opens their form directly. That keeps the brief's promise — nothing is asked
  * twice — without needing a signup change or a backfill.
  *
- * Labels are Telugu with English underneath, per the brief. The option chips are
- * Telugu only, which is how the mockups show them; the English lives in the
- * field hint so every question is still answerable by a member who reads English
- * more comfortably than Telugu.
+ * Labels are English keys resolved through t(), like the rest of the app, so the
+ * form follows whichever language the member picked in Settings.
+ *
+ * The two routing questions used to be the same ChipRow as "When?" and
+ * "Category". That is why the screen read as a generic form: every decision
+ * looked the same. They are now large choice cards; the four-option answers
+ * are a keypad; the rest lives in white cards. The writes are unchanged.
  */
 import { useEffect, useMemo, useState } from "react";
 import { router } from "expo-router";
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import Animated, { FadeInDown, LinearTransition } from "react-native-reanimated";
 import {
   BusinessPicker,
+  ChoicePair,
   ChipRow,
   CreateSheetScreen,
   Field,
+  FieldRow,
+  OptionGrid,
   PhotoRow,
+  SectionCard,
   TextField,
   uploadPhotos,
   type LocalPhoto,
@@ -60,7 +68,6 @@ import {
   FREQUENCY,
   NEEDED_WHEN,
   PLACEHOLDERS,
-  POST_MODES,
   PRICING_MODEL,
   TRADE_KINDS,
   WORK_DAYS,
@@ -68,15 +75,18 @@ import {
   type PostMode,
   type TradeKind,
 } from "@/lib/requirement-catalog";
+import { FEATURE, blockedReason } from "@/lib/entitlements";
+import { useSurfaces } from "@/lib/surfaces";
 import { supabase } from "@/lib/supabase";
 import { toastError, toastSuccess } from "@/lib/feedback";
 import { useSession } from "@/providers/session-provider";
 import { useT } from "@/providers/locale-provider";
 import { Touchable } from "@/components/ui/press";
 import { useTheme } from "@/providers/theme-provider";
+import { FONT, LINE, TYPE } from "@/lib/design";
 
-/** `Choice[]` → what ChipRow wants. Telugu in the pill, as the mockups show. */
-const chips = (list: Choice[], t: (s: string) => string) =>
+/** `Choice[]` → option tiles / chips, with each label run through t(). */
+const opts = (list: Choice[], t: (s: string) => string) =>
   list.map((c) => ({ id: c.value, label: t(c.label) }));
 
 export default function RequirementScreen() {
@@ -166,7 +176,26 @@ export default function RequirementScreen() {
     };
   }, [businessId]);
 
+  /* With a surface switched off every entry point to it is gone, so anyone here
+     followed a stale link. This screen posts BOTH requirements and listings, so
+     it watches both switches and only leaves when the one you are actually on is
+     off — killing listings should not evict a buyer mid-requirement. */
+  const surfaces = useSurfaces();
   const offering = mode === "offer";
+  useEffect(() => {
+    if (!surfaces.ready) return;
+    const allowed = offering ? surfaces.productCreate : surfaces.requirements;
+    if (allowed) return;
+    toastError(
+      t("Not available"),
+      offering
+        ? t("Listings are switched off right now.")
+        : t("Requirements are switched off right now."),
+    );
+    if (router.canGoBack()) router.back();
+    else router.replace("/marketplace" as never);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [surfaces.ready, surfaces.requirements, surfaces.productCreate, offering]);
   /* The only case where the second question still has to be asked on an offer. */
   const mustAskTradeKind = offering && tradeKindLoaded && !tradeKind;
   const showKindQuestion = !offering || mustAskTradeKind;
@@ -189,6 +218,26 @@ export default function RequirementScreen() {
     if (!userId || !businessId) return;
     setSaving(true);
     try {
+      /*
+        Ask before writing.
+
+        Plan limits are enforced by database triggers, so an over-limit member
+        who gets this far has their insert refused by Postgres and sees whatever
+        the driver reports. Worse, both paths write twice — a requirement row
+        then a post, a product then its media — and a denial on the second step
+        strands the first. Checking first turns that into one honest sentence.
+
+        Dropping this check was a regression introduced when the screen was
+        rebuilt around the four forms; it is deliberately the first thing in the
+        submit path.
+      */
+      const blocked = await blockedReason(
+        offering ? FEATURE.productCreate : FEATURE.rfqCreate,
+      );
+      if (blocked) {
+        toastError(t("Not on your plan"), blocked);
+        return;
+      }
       if (offering) {
         // Remember the answer so this member is never asked again.
         if (mustAskTradeKind && supabase) {
@@ -209,8 +258,47 @@ export default function RequirementScreen() {
           workDays: kind === "service" ? days : [],
           imageUrls: uploaded,
         });
-        if (res.error) return toastError("Could not post", res.error);
-        toastSuccess("Posted");
+        if (res.error) return toastError(t("Could not post"), res.error);
+
+        /*
+          The catalogue row is the record; this post is the announcement — the
+          same two-write shape the requirement path uses, and dropped in the same
+          rebuild. Without it a listing exists in the catalogue and is announced
+          to nobody.
+
+          kind is "update", not "product": post_kind has no product label, which
+          is why the original product screen used update here too.
+        */
+        const body = [
+          title.trim(),
+          price.trim() && `${t("Price")}: ${price.trim()}`,
+          kind === "product" && moq.trim() && `${t("Minimum order")}: ${moq.trim()}`,
+        ]
+          .filter(Boolean)
+          .join("\n");
+
+        const { data: post } = await supabase!
+          .from("posts")
+          .insert({
+            author_id: userId,
+            business_id: businessId,
+            kind: "update",
+            // Links the announcement to the catalogue row, so the feed can render
+            // it as a listing instead of a bare line of text (0147).
+            product_id: res.productId,
+            text: body || title.trim(),
+            visibility: "public",
+          })
+          .select("id")
+          .single();
+
+        if (post?.id && uploaded.length) {
+          await supabase!.from("post_media").insert(
+            uploaded.map((url, position) => ({ post_id: post.id, kind: "image", url, position })),
+          );
+        }
+
+        toastSuccess(t("Listing posted"), t("It is live in your catalogue."));
         router.replace("/marketplace");
         return;
       }
@@ -228,193 +316,310 @@ export default function RequirementScreen() {
         deliveryMode: kind === "service" ? whereNeed : null,
         deliverTo: kind === "product" ? deliverTo : null,
       });
-      if (res.error) return toastError("Could not post", res.error);
-      toastSuccess("Posted");
+      if (res.error || !res.rfqId) {
+        return toastError(t("Could not post"), res.error || t("Please try again"));
+      }
+
+      /*
+        The RFQ is the record; the post is how suppliers FIND it.
+
+        Rebuilding this screen around the four forms dropped this second write,
+        so requirements saved to the marketplace and then appeared nowhere — the
+        buyer got a success toast for something no supplier could see. The feed
+        post carries rfq_id, which is what links the two.
+      */
+      const urls = await uploadPhotos(photos);
+      const { data: post } = await supabase!
+        .from("posts")
+        .insert({
+          author_id: userId,
+          business_id: businessId,
+          kind: "requirement",
+          text: title.trim(),
+          rfq_id: res.rfqId,
+          // An open call for suppliers; a narrower audience defeats the point.
+          visibility: "public",
+        })
+        .select("id")
+        .single();
+
+      if (post?.id && urls.length) {
+        await supabase!.from("post_media").insert(
+          urls.map((url, position) => ({ post_id: post.id, kind: "image", url, position })),
+        );
+      }
+
+      toastSuccess(t("Requirement posted"), t("Suppliers can now send you quotes."));
       router.replace("/marketplace");
     } finally {
       setSaving(false);
     }
   }
 
+  const subtitle = offering
+    ? kind === "service"
+      ? t("Listing a service")
+      : t("Listing a product")
+    : kind === "service"
+      ? t("Looking for a service")
+      : t("Looking for a product");
+
+  const formKey = `${mode}-${kind}`;
+
   return (
     <CreateSheetScreen
       title={offering ? t("Post a listing") : t("Post a requirement")}
-      actionLabel={offering ? "Post listing" : "Post requirement"}
+      subtitle={subtitle}
+      actionLabel={offering ? t("Post listing") : t("Post requirement")}
+      actionIcon={offering ? "cube-outline" : "megaphone-outline"}
       canSubmit={canSubmit}
       submitting={saving}
       onSubmit={() => void onSubmit()}
     >
-      {businesses.length > 1 ? (
-        <BusinessPicker
-          businesses={businesses}
-          value={businessId}
-          onChange={setBusinessId}
-          emptyCopy="Add a business profile to post here."
-        />
-      ) : null}
+      <BusinessPicker
+        businesses={businesses}
+        value={businessId}
+        onChange={setBusinessId}
+        emptyCopy="Add a business profile to post here."
+      />
 
-      {/* ---- Question 1 ---- */}
       <Field label={t("What do you want to do?")}>
-        <ChipRow
-          options={POST_MODES.map((m) => ({ id: m.value, label: t(m.label) }))}
+        <ChoicePair
           value={mode}
-          onChange={(v) => setMode(v)}
+          onChange={setMode}
+          options={[
+            {
+              id: "need",
+              title: t("I need"),
+              hint: t("Ask verified sellers to quote"),
+              illustrationId: "post-requirement",
+            },
+            {
+              id: "offer",
+              title: t("I offer"),
+              hint: t("List what you sell or do"),
+              illustrationId: "list-sell",
+            },
+          ]}
         />
       </Field>
 
-      {/* ---- Question 2 ---- */}
       {showKindQuestion ? (
         <Field
-          label={t("What do you need?")}
+          label={offering ? t("What do you sell?") : t("What do you need?")}
           hint={
             mustAskTradeKind
-              ? "Product or service? Asked once, then remembered."
-              : "Product or service?"
+              ? t("Asked once, then remembered for this business.")
+              : undefined
           }
         >
-          <ChipRow
-            options={TRADE_KINDS.map((k) => ({ id: k.value, label: t(k.label) }))}
+          <ChoicePair
             value={kind}
-            onChange={(v) => setKind(v)}
+            onChange={setKind}
+            options={TRADE_KINDS.map((k) => ({
+              id: k.value,
+              title: t(k.label),
+              hint:
+                k.value === "product"
+                  ? t("Goods you can count or ship")
+                  : t("Work done for someone"),
+              illustrationId: k.value === "product" ? "marketplace" : "communities",
+            }))}
           />
         </Field>
       ) : null}
 
-      {/* ================= Form 1 · I need a product ================= */}
-      {!offering && kind === "product" ? (
-        <>
-          <Field label={t("What product do you need?")}>
-            <TextField
-              value={title}
-              onChangeText={setTitle}
-              placeholder={t(PLACEHOLDERS.needProduct)}
-            />
-          </Field>
-          <Field label={t("How many?")}>
-            <TextField
-              value={qty}
-              onChangeText={setQty}
-              placeholder={t(PLACEHOLDERS.needProductQty)}
-            />
-          </Field>
-          <Field label={t("When do you need it?")}>
-            <ChipRow options={chips(NEEDED_WHEN, t)} value={neededWhen} onChange={setNeededWhen} />
-          </Field>
-          <Field label={t("Deliver to (address)")}>
-            <TextField
-              value={deliverTo}
-              onChangeText={setDeliverTo}
-              placeholder={t(PLACEHOLDERS.deliverTo)}
-            />
-          </Field>
-        </>
-      ) : null}
+      <Animated.View
+        key={formKey}
+        entering={FadeInDown.duration(220)}
+        layout={LinearTransition}
+        style={{ gap: 14 }}
+      >
+        {/* ================= Form 1 · I need a product ================= */}
+        {!offering && kind === "product" ? (
+          <>
+            <SectionCard title={t("What product do you need?")}>
+              <TextField
+                value={title}
+                onChangeText={setTitle}
+                placeholder={t(PLACEHOLDERS.needProduct)}
+              />
+              <Field label={t("How many?")}>
+                <TextField
+                  value={qty}
+                  onChangeText={setQty}
+                  placeholder={t(PLACEHOLDERS.needProductQty)}
+                />
+              </Field>
+            </SectionCard>
+            <SectionCard title={t("When do you need it?")}>
+              <OptionGrid
+                options={opts(NEEDED_WHEN, t)}
+                value={neededWhen}
+                onChange={setNeededWhen}
+              />
+            </SectionCard>
+            <SectionCard title={t("Where should it go?")}>
+              <Field label={t("Deliver to")}>
+                <TextField
+                  value={deliverTo}
+                  onChangeText={setDeliverTo}
+                  placeholder={t(PLACEHOLDERS.deliverTo)}
+                />
+              </Field>
+              <Field label={t("City")}>
+                <TextField value={city} onChangeText={setCity} placeholder={t("Hyderabad")} />
+              </Field>
+            </SectionCard>
+          </>
+        ) : null}
 
-      {/* ================= Form 2 · I need a service ================= */}
-      {!offering && kind === "service" ? (
-        <>
-          <Field label={t("What service do you need?")}>
-            <TextField
-              value={title}
-              onChangeText={setTitle}
-              placeholder={t(PLACEHOLDERS.needService)}
-            />
-          </Field>
-          <Field label={t("How often?")}>
-            <ChipRow options={chips(FREQUENCY, t)} value={frequency} onChange={setFrequency} />
-          </Field>
-          <Field label={t("When?")}>
-            <ChipRow options={chips(NEEDED_WHEN, t)} value={neededWhen} onChange={setNeededWhen} />
-          </Field>
-          {/* The field the old form was missing entirely: a CA works online, an
-              electrician has to come to the shop. */}
-          <Field label={t("Where?")}>
-            <ChipRow options={chips(DELIVERY_MODE_NEED, t)} value={whereNeed} onChange={setWhereNeed} />
-          </Field>
-        </>
-      ) : null}
+        {/* ================= Form 2 · I need a service ================= */}
+        {!offering && kind === "service" ? (
+          <>
+            <SectionCard title={t("What service do you need?")}>
+              <TextField
+                value={title}
+                onChangeText={setTitle}
+                placeholder={t(PLACEHOLDERS.needService)}
+              />
+            </SectionCard>
+            <SectionCard title={t("How often?")}>
+              <OptionGrid
+                options={opts(FREQUENCY, t)}
+                value={frequency}
+                onChange={setFrequency}
+              />
+            </SectionCard>
+            <SectionCard title={t("When?")}>
+              <OptionGrid
+                options={opts(NEEDED_WHEN, t)}
+                value={neededWhen}
+                onChange={setNeededWhen}
+              />
+            </SectionCard>
+            <SectionCard
+              title={t("Where?")}
+              hint={t("A CA works online. An electrician comes to the shop.")}
+            >
+              <OptionGrid
+                options={opts(DELIVERY_MODE_NEED, t)}
+                value={whereNeed}
+                onChange={setWhereNeed}
+                columns={3}
+              />
+            </SectionCard>
+            <SectionCard title={t("City")}>
+              <TextField value={city} onChangeText={setCity} placeholder={t("Hyderabad")} />
+            </SectionCard>
+          </>
+        ) : null}
 
-      {/* ================= Form 3 · I offer a product ================= */}
-      {offering && kind === "product" ? (
-        <>
-          <Field label={t("What are you selling?")}>
-            <TextField
-              value={title}
-              onChangeText={setTitle}
-              placeholder={t(PLACEHOLDERS.offerProduct)}
+        {/* ================= Form 3 · I offer a product ================= */}
+        {offering && kind === "product" ? (
+          <>
+            <PhotoRow
+              photos={photos}
+              setPhotos={setPhotos}
+              max={4}
+              label={t("Photo")}
+              featured
+              required
             />
-          </Field>
-          <Field label={t("Price per unit")}>
-            <TextField
-              value={price}
-              onChangeText={setPrice}
-              placeholder="₹18,500"
-              keyboardType="numeric"
-            />
-          </Field>
-          <Field label={t("Minimum order")}>
-            <TextField value={moq} onChangeText={setMoq} placeholder="100" />
-          </Field>
-          <Field label={t("Where do you deliver?")}>
-            <ChipRow options={chips(DELIVERY_AREA, t)} value={area} onChange={setArea} />
-          </Field>
-        </>
-      ) : null}
+            <SectionCard title={t("What are you selling?")}>
+              <TextField
+                value={title}
+                onChangeText={setTitle}
+                placeholder={t(PLACEHOLDERS.offerProduct)}
+              />
+              <FieldRow>
+                <Field label={t("Price")} style={{ flex: 1 }}>
+                  <TextField
+                    value={price}
+                    onChangeText={setPrice}
+                    placeholder="18,500"
+                    keyboardType="numeric"
+                    prefix="₹"
+                  />
+                </Field>
+                <Field label={t("Minimum order")} style={{ flex: 1 }}>
+                  <TextField value={moq} onChangeText={setMoq} placeholder="100" />
+                </Field>
+              </FieldRow>
+            </SectionCard>
+            <SectionCard title={t("Where do you deliver?")}>
+              <OptionGrid
+                options={opts(DELIVERY_AREA, t)}
+                value={area}
+                onChange={setArea}
+                columns={3}
+              />
+              <Field label={t("City")}>
+                <TextField value={city} onChangeText={setCity} placeholder={t("Hyderabad")} />
+              </Field>
+            </SectionCard>
+          </>
+        ) : null}
 
-      {/* ================= Form 4 · I offer a service ================= */}
-      {offering && kind === "service" ? (
-        <>
-          <Field label={t("What service do you provide?")}>
-            <TextField
-              value={title}
-              onChangeText={setTitle}
-              placeholder={t(PLACEHOLDERS.offerService)}
+        {/* ================= Form 4 · I offer a service ================= */}
+        {offering && kind === "service" ? (
+          <>
+            <PhotoRow
+              photos={photos}
+              setPhotos={setPhotos}
+              max={4}
+              label={t("Photo")}
+              featured
+              required
             />
-          </Field>
-          <Field label={t("How do you charge?")}>
-            <ChipRow options={chips(PRICING_MODEL, t)} value={pricing} onChange={setPricing} />
-          </Field>
-          <Field label={t("Price")}>
-            <TextField
-              value={price}
-              onChangeText={setPrice}
-              placeholder="₹15,000"
-              keyboardType="numeric"
-            />
-          </Field>
-          <Field label={t("Where do you work?")}>
-            <ChipRow
-              options={chips(DELIVERY_MODE_OFFER, t)}
-              value={whereOffer}
-              onChange={setWhereOffer}
-            />
-          </Field>
-          {/*
-            Days, not timings. A weekday set is something search can filter on;
-            opening hours are a conversation the chat already handles. Multi-select,
-            so this is a row of toggles rather than a ChipRow.
-          */}
-          <Field label={t("Which days do you work?")}>
-            <DayToggles value={days} onChange={setDays} />
-          </Field>
-        </>
-      ) : null}
+            <SectionCard title={t("What service do you provide?")}>
+              <TextField
+                value={title}
+                onChangeText={setTitle}
+                placeholder={t(PLACEHOLDERS.offerService)}
+              />
+              <Field label={t("How do you charge?")}>
+                <OptionGrid
+                  options={opts(PRICING_MODEL, t)}
+                  value={pricing}
+                  onChange={setPricing}
+                  columns={3}
+                />
+              </Field>
+              <Field label={t("Price")}>
+                <TextField
+                  value={price}
+                  onChangeText={setPrice}
+                  placeholder="15,000"
+                  keyboardType="numeric"
+                  prefix="₹"
+                />
+              </Field>
+            </SectionCard>
+            <SectionCard title={t("Where do you work?")}>
+              <OptionGrid
+                options={opts(DELIVERY_MODE_OFFER, t)}
+                value={whereOffer}
+                onChange={setWhereOffer}
+                columns={3}
+              />
+              <Field label={t("City")}>
+                <TextField value={city} onChangeText={setCity} placeholder={t("Hyderabad")} />
+              </Field>
+            </SectionCard>
+            <SectionCard
+              title={t("Which days do you work?")}
+              hint={t("Days, not timings — search can filter on a weekday set.")}
+            >
+              <DayToggles value={days} onChange={setDays} />
+            </SectionCard>
+          </>
+        ) : null}
 
-      {/* Category follows the Product/Service answer: a service requirement filed
-          under "Textiles" helps nobody find it. */}
-      <Field label={t("Category")}>
-        <ChipRow options={chips(cats, t)} value={category} onChange={setCategory} />
-      </Field>
-
-      <Field label={t("City")}>
-        <TextField value={city} onChangeText={setCity} placeholder={t("Hyderabad")} />
-      </Field>
-
-      {/* The photo is the pitch on a listing, and required for one. A requirement
-          does not need one — suppliers respond with quotes. */}
-      {offering ? (
-        <PhotoRow photos={photos} setPhotos={setPhotos} max={4} label={t("Photo (required)")} />
-      ) : null}
+        <SectionCard title={t("Category")}>
+          <ChipRow options={opts(cats, t)} value={category} onChange={setCategory} />
+        </SectionCard>
+      </Animated.View>
     </CreateSheetScreen>
   );
 }
@@ -426,10 +631,6 @@ export default function RequirementScreen() {
  * this was first — gives seven separate chip containers each carrying their own
  * padding and border, so the row reads as seven controls rather than one. A day
  * picker is one control with seven states, so it is built as one here.
- *
- * Labelled in English on purpose: "Mon"/"Tue" are what a weekly planner reads
- * like to these members, and the Telugu forms are longer than the tap target
- * needs to be. The question above it is Telugu, which is where the meaning is.
  */
 function DayToggles({
   value,
@@ -441,7 +642,7 @@ function DayToggles({
   const { colors } = useTheme();
   const t = useT();
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+    <View style={{ flexDirection: "row", gap: 6 }}>
       {WORK_DAYS.map((d) => {
         const on = value.includes(d.value);
         return (
@@ -460,22 +661,20 @@ function DayToggles({
             selected={on}
             accessibilityLabel={t(d.label)}
             style={{
-              minWidth: 46,
-              paddingHorizontal: 10,
-              paddingVertical: 9,
-              borderRadius: 10,
+              flex: 1,
+              paddingVertical: 12,
+              borderRadius: 14,
               borderCurve: "continuous",
               alignItems: "center",
-              backgroundColor: on ? colors.blue : colors.card2,
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: on ? colors.blue : colors.border,
+              backgroundColor: on ? colors.softMint : colors.inputBg,
             }}
           >
             <Text
               style={{
-                fontSize: 13,
-                fontWeight: on ? "600" : "500",
-                color: on ? "#fff" : colors.text,
+                fontSize: TYPE.body,
+                lineHeight: LINE.body,
+                fontFamily: on ? FONT.semibold : FONT.medium,
+                color: on ? colors.green : colors.muted,
               }}
             >
               {t(d.label)}

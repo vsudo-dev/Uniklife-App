@@ -8,7 +8,7 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon, ChevronRight } from "@/components/ui/app-icon";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Judge from "reicon-react-native/icons/Judge";
@@ -54,10 +54,11 @@ export default function LegalHubScreen() {
             onPress={() => router.push(`/legal/${doc.slug}` as never)}
           >
             <View style={s.cardIcon}>
-              <Ionicons
-                name={doc.icon as keyof typeof Ionicons.glyphMap}
+              <AppIcon
+                name={doc.icon}
                 size={20}
                 color={colors.blue}
+                strokeWidth={2}
               />
             </View>
             <View style={{ flex: 1 }}>
@@ -65,7 +66,7 @@ export default function LegalHubScreen() {
               <Text style={s.cardSub}>{doc.summary}</Text>
               <Text style={s.cardMeta}>Last updated: {doc.updated}</Text>
             </View>
-            <Ionicons name="chevron-forward" size={17} color={colors.muted3} />
+            <ChevronRight size={17} color={colors.muted3} strokeWidth={2.2} />
           </Touchable>
         ))}
 

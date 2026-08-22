@@ -23,7 +23,18 @@ import {
 import { Touchable } from "@/components/ui/press";
 import { ScreenEmpty } from "@/components/ui/layout";
 import { Image } from "expo-image";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  Plus,
+  Search,
+  XCircle,
+  MessageSquare,
+  CheckCircle2,
+  Users,
+  Check,
+  MapPin,
+  ArrowRight,
+  UserPlus,
+} from "@/components/ui/app-icon";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
@@ -314,12 +325,6 @@ export function CommunitiesHub({
                     return;
                   }
                   setSegment("discover");
-                  requestAnimationFrame(() => {
-                    scrollRef.current?.scrollTo({
-                      y: Math.max(0, toolsY.current - H - 8),
-                      animated: true,
-                    });
-                  });
                 }}
                 style={s.welcomePrimary}
                 accessibilityLabel={joinedAll.length ? t("Open group chat") : t("Find a club")}
@@ -334,85 +339,13 @@ export function CommunitiesHub({
                 style={s.welcomeSecondary}
                 accessibilityLabel={t("Start a club")}
               >
-                <Ionicons name="add" size={17} color={colors.text} />
+                <Plus size={17} color={colors.text} strokeWidth={2.4} />
                 <Text style={s.welcomeSecondaryText}>{t("Start a club")}</Text>
               </Touchable>
             </View>
           </Animated.View>
 
-          {!filtering && joinedGroups.length > 0 ? (
-            <>
-              {/* "Continue / Pick up where you left off" assumed the reader
-                  already knew what was here. It is simply their clubs. */}
-              <Section title={t("Your clubs")} sub={t("Tap a club to open it")} />
-              <View style={s.continueList}>
-                {joinedGroups.map((c, i) => (
-                  <Animated.View
-                    key={c.id}
-                    entering={reduceMotion ? undefined : FadeInDown.delay(Math.min(i, 5) * 30).duration(200)}
-                  >
-                    <ContinueRow
-                      community={c}
-                      onOpen={() => open(c)}
-                      onChat={() => openTab(c, "chat")}
-                      onAsk={() => openTab(c, "discussions")}
-                    />
-                  </Animated.View>
-                ))}
-              </View>
-            </>
-          ) : null}
-
-          <Section
-            title={t("Your district club")}
-            sub={t("The official club for your area, run by Unikbiz")}
-          />
-          {myOfficial ? (
-            <DistrictCard
-              community={myOfficial}
-              onPress={() => open(myOfficial)}
-              onJoin={() => void onJoin(myOfficial)}
-              onChat={() => openTab(myOfficial, "chat")}
-            />
-          ) : (
-            <Empty
-              title={t("No district club yet")}
-              copy={t("Add your city to your profile and we will put you in your district's official club.")}
-            />
-          )}
-
-          {!filtering ? (
-            <>
-              <Section
-                title={t("Discover clubs")}
-                sub={t("Industry and topic groups worth joining")}
-              />
-              {discoverGroups.length === 0 ? (
-                <Empty
-                  title={t("You're in every club we have")}
-                  copy={t("Start one for your trade or city if you still need a room.")}
-                  actionLabel={t("Start a club")}
-                  onAction={() => setCreateOpen(true)}
-                />
-              ) : (
-                <View style={s.communityList}>
-                  {discoverGroups.map((c, i) => (
-                    <Animated.View
-                      key={c.id}
-                      entering={reduceMotion ? undefined : FadeInDown.delay(Math.min(i, 5) * 35).duration(220)}
-                    >
-                      <CommunityCard
-                        community={c}
-                        onPress={() => open(c)}
-                        onJoin={() => void onJoin(c)}
-                      />
-                    </Animated.View>
-                  ))}
-                </View>
-              )}
-            </>
-          ) : null}
-
+          {/* Search & Segment Filters (Top Positioned) */}
           <View
             style={s.communityTools}
             onLayout={(event) => {
@@ -420,7 +353,7 @@ export function CommunitiesHub({
             }}
           >
             <View style={s.searchBox}>
-              <Ionicons name="search" size={18} color={colors.muted} />
+              <Search size={18} color={colors.muted} strokeWidth={2} />
               <TextInput
                 value={query}
                 onChangeText={setQuery}
@@ -437,7 +370,7 @@ export function CommunitiesHub({
                   haptics={null}
                   accessibilityLabel={t("Clear club search")}
                 >
-                  <Ionicons name="close-circle" size={18} color={colors.muted} />
+                  <XCircle size={18} color={colors.muted} strokeWidth={2} />
                 </Touchable>
               ) : null}
             </View>
@@ -463,25 +396,19 @@ export function CommunitiesHub({
             </View>
           </View>
 
-          {filtering ? (
+          {/* Render Sections Based on Active Filter */}
+          {query.trim() ? (
             <>
               <Section
-                title={t("Matching clubs")}
-                sub={`${filteredGroups.length} ${filteredGroups.length === 1 ? t("club") : t("clubs")}`}
+                title={t("Search results")}
+                sub={`${filteredGroups.length} ${filteredGroups.length === 1 ? t("club") : t("clubs")} found`}
               />
               {filteredGroups.length === 0 ? (
                 <Empty
-                  title={query.trim() ? t("No clubs match that search") : t("No clubs here yet")}
-                  copy={
-                    segment === "joined"
-                      ? t("Join a club to keep its conversations one tap away.")
-                      : t("Try a different word, or see all clubs.")
-                  }
-                  actionLabel={t("Show all clubs")}
-                  onAction={() => {
-                    setQuery("");
-                    setSegment("all");
-                  }}
+                  title={t("No clubs match that search")}
+                  copy={t("Try a different keyword, category, or clear search.")}
+                  actionLabel={t("Clear search")}
+                  onAction={() => setQuery("")}
                 />
               ) : (
                 <View style={s.communityList}>
@@ -502,14 +429,144 @@ export function CommunitiesHub({
                 </View>
               )}
             </>
-          ) : groups.length === 0 ? (
-            <Empty
-              title={t("No clubs yet")}
-              copy={t("Clubs started by members appear here. Start the first one for your trade or your city.")}
-              actionLabel={t("Start a club")}
-              onAction={() => setCreateOpen(true)}
-            />
-          ) : null}
+          ) : segment === "joined" ? (
+            <>
+              <Section
+                title={t("My clubs")}
+                sub={`${joinedGroups.length} ${joinedGroups.length === 1 ? t("club") : t("clubs")} joined`}
+              />
+              {joinedGroups.length === 0 ? (
+                <Empty
+                  title={t("No clubs joined yet")}
+                  copy={t("Explore industry and topic groups below to connect with peers.")}
+                  actionLabel={t("Discover clubs")}
+                  onAction={() => setSegment("discover")}
+                />
+              ) : (
+                <View style={s.communityList}>
+                  {joinedGroups.map((c, i) => (
+                    <Animated.View
+                      key={c.id}
+                      entering={reduceMotion ? undefined : FadeInDown.delay(Math.min(i, 5) * 30).duration(200)}
+                    >
+                      <CommunityCard
+                        community={c}
+                        onPress={() => open(c)}
+                        onJoin={() => void onJoin(c)}
+                        onChat={() => openTab(c, "chat")}
+                        onAsk={() => openTab(c, "discussions")}
+                      />
+                    </Animated.View>
+                  ))}
+                </View>
+              )}
+            </>
+          ) : segment === "discover" ? (
+            <>
+              <Section
+                title={t("Discover clubs")}
+                sub={`${discoverGroups.length} ${discoverGroups.length === 1 ? t("club") : t("clubs")} to explore`}
+              />
+              {discoverGroups.length === 0 ? (
+                <Empty
+                  title={t("You're in every club!")}
+                  copy={t("Start a new club for your trade or city.")}
+                  actionLabel={t("Start a club")}
+                  onAction={() => setCreateOpen(true)}
+                />
+              ) : (
+                <View style={s.communityList}>
+                  {discoverGroups.map((c, i) => (
+                    <Animated.View
+                      key={c.id}
+                      entering={reduceMotion ? undefined : FadeInDown.delay(Math.min(i, 5) * 35).duration(220)}
+                    >
+                      <CommunityCard
+                        community={c}
+                        onPress={() => open(c)}
+                        onJoin={() => void onJoin(c)}
+                      />
+                    </Animated.View>
+                  ))}
+                </View>
+              )}
+            </>
+          ) : (
+            /* Default "All" view with clear single-pass hierarchy */
+            <>
+              {/* 1. Official District Hub */}
+              {myOfficial ? (
+                <>
+                  <Section
+                    title={t("Your district club")}
+                    sub={t("The official club for your area, run by Unikbiz")}
+                  />
+                  <DistrictCard
+                    community={myOfficial}
+                    onPress={() => open(myOfficial)}
+                    onJoin={() => void onJoin(myOfficial)}
+                    onChat={() => openTab(myOfficial, "chat")}
+                  />
+                </>
+              ) : null}
+
+              {/* 2. Joined Clubs */}
+              {joinedGroups.length > 0 ? (
+                <>
+                  <Section
+                    title={t("Your clubs")}
+                    sub={t("Tap a club to open chat or discussions")}
+                  />
+                  <View style={s.continueList}>
+                    {joinedGroups.map((c, i) => (
+                      <Animated.View
+                        key={c.id}
+                        entering={reduceMotion ? undefined : FadeInDown.delay(Math.min(i, 5) * 30).duration(200)}
+                      >
+                        <ContinueRow
+                          community={c}
+                          onOpen={() => open(c)}
+                          onChat={() => openTab(c, "chat")}
+                          onAsk={() => openTab(c, "discussions")}
+                        />
+                      </Animated.View>
+                    ))}
+                  </View>
+                </>
+              ) : null}
+
+              {/* 3. Discover Other Clubs */}
+              {discoverGroups.length > 0 ? (
+                <>
+                  <Section
+                    title={t("Discover clubs")}
+                    sub={t("Industry and topic groups worth joining")}
+                  />
+                  <View style={s.communityList}>
+                    {discoverGroups.map((c, i) => (
+                      <Animated.View
+                        key={c.id}
+                        entering={reduceMotion ? undefined : FadeInDown.delay(Math.min(i, 5) * 35).duration(220)}
+                      >
+                        <CommunityCard
+                          community={c}
+                          onPress={() => open(c)}
+                          onJoin={() => void onJoin(c)}
+                        />
+                      </Animated.View>
+                    ))}
+                  </View>
+                </>
+              ) : groups.length === 0 ? (
+                <Empty
+                  title={t("No clubs yet")}
+                  copy={t("Clubs started by members appear here. Start the first one for your trade or your city.")}
+                  actionLabel={t("Start a club")}
+                  onAction={() => setCreateOpen(true)}
+                />
+              ) : null}
+            </>
+          )}
         </Animated.ScrollView>
       )}
 
@@ -703,7 +760,7 @@ function ContinueRow({
         </View>
       </Touchable>
       <Touchable onPress={onChat} style={s.continueChat} accessibilityLabel={t("Chat now")}>
-        <Ionicons name="chatbubble-ellipses" size={15} color="#fff" />
+        <MessageSquare size={15} color="#fff" strokeWidth={2.2} />
         <Text style={s.continueChatText}>{t("Chat")}</Text>
       </Touchable>
       <Touchable onPress={onAsk} style={s.continueAsk} accessibilityLabel={t("Ask a question")}>
@@ -752,7 +809,7 @@ function DistrictCard({
                 {c.name}
               </Text>
               <View style={s.officialPill}>
-                <Ionicons name="checkmark-circle" size={11} color={colors.blue} />
+                <CheckCircle2 size={11} color={colors.blue} strokeWidth={2.2} />
                 <Text style={s.officialPillText}>{t("OFFICIAL")}</Text>
               </View>
             </View>
@@ -772,11 +829,11 @@ function DistrictCard({
           <Text style={[s.districtCtaText, c.joined && s.districtCtaGhostText]}>
             {c.joined ? "Chat now" : "Join your district"}
           </Text>
-          <Ionicons
-            name={c.joined ? "chatbubble-ellipses" : "arrow-forward"}
-            size={14}
-            color={c.joined ? colors.text : "#fff"}
-          />
+          {c.joined ? (
+            <MessageSquare size={14} color={colors.text} strokeWidth={2.2} />
+          ) : (
+            <ArrowRight size={14} color="#fff" strokeWidth={2.2} />
+          )}
         </Touchable>
       </View>
     </Touchable>
@@ -816,7 +873,7 @@ function CommunityCard({
            a patchwork of colours belonging to no palette this app uses. */
         <View style={[s.cardCover, { backgroundColor: colors.softBlue }]}>
           <View style={[s.cardCoverOrb, { backgroundColor: colors.blue + "14" }]} />
-          <Ionicons name="people" size={26} color={colors.blue} />
+          <Users size={26} color={colors.blue} strokeWidth={1.8} />
         </View>
       )}
       <View style={s.cardBody}>
@@ -828,7 +885,7 @@ function CommunityCard({
                 {c.name}
               </Text>
               {c.verified ? (
-                <Ionicons name="checkmark-circle" size={15} color={colors.blue} />
+                <CheckCircle2 size={15} color={colors.blue} strokeWidth={2.2} />
               ) : null}
             </View>
             <Text style={s.cardMeta} numberOfLines={1}>
@@ -837,7 +894,7 @@ function CommunityCard({
           </View>
           {c.joined ? (
             <View style={s.joinedPill}>
-              <Ionicons name="checkmark" size={11} color={colors.green} />
+              <Check size={11} color={colors.green} strokeWidth={2.4} />
               <Text style={s.joinedPillText}>{t("Joined")}</Text>
             </View>
           ) : c.membership === "Paid" ? (
@@ -858,7 +915,7 @@ function CommunityCard({
           </View>
           {c.location ? (
             <View style={s.signal}>
-              <Ionicons name="location-outline" size={13} color={colors.muted} />
+              <MapPin size={13} color={colors.muted} strokeWidth={2} />
               <Text style={s.signalText} numberOfLines={1}>{c.location}</Text>
             </View>
           ) : null}
@@ -867,7 +924,7 @@ function CommunityCard({
           {c.joined && onChat ? (
             <>
               <Touchable onPress={onChat} style={s.chatBtn} accessibilityLabel={`${t("Chat now")} ${c.name}`}>
-                <Ionicons name="chatbubble-ellipses-outline" size={16} color="#FFFFFF" />
+                <MessageSquare size={16} color="#FFFFFF" strokeWidth={2} />
                 <Text style={s.chatBtnText}>{t("Chat now")}</Text>
               </Touchable>
               {onAsk ? (
@@ -877,7 +934,7 @@ function CommunityCard({
               ) : (
                 <Touchable onPress={onPress} style={s.openBtn} accessibilityLabel={`${t("View")} ${c.name}`}>
                   <Text style={s.openBtnText}>{t("View")}</Text>
-                  <Ionicons name="arrow-forward" size={15} color={colors.text} />
+                  <ArrowRight size={15} color={colors.text} strokeWidth={2.4} />
                 </Touchable>
               )}
             </>
@@ -889,12 +946,12 @@ function CommunityCard({
                 style={s.joinFull}
                 accessibilityLabel={`${t("Join club")} ${c.name}`}
               >
-                <Ionicons name="person-add-outline" size={16} color="#FFFFFF" />
+                <UserPlus size={16} color="#FFFFFF" strokeWidth={2} />
                 <Text style={s.joinFullText}>{t("Join club")}</Text>
               </Touchable>
               <Touchable onPress={onPress} style={s.openBtn} accessibilityLabel={`${t("View")} ${c.name}`}>
                 <Text style={s.openBtnText}>{t("View")}</Text>
-                <Ionicons name="arrow-forward" size={15} color={colors.text} />
+                <ArrowRight size={15} color={colors.text} strokeWidth={2.4} />
               </Touchable>
             </>
           )}

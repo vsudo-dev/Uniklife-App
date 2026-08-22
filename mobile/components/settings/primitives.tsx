@@ -237,8 +237,8 @@ export function IdentityHero({
       <LinearGradient
         colors={
           isDark
-            ? ["#0F1C33", "#0C0C0E", "#0A1628"]
-            : ["#EEF4FF", "#FFFFFF", "#F8FAFF"]
+            ? ["#13203B", "#111827", "#0D1526"]
+            : ["#EFF6FF", "#FFFFFF", "#F8FAFC"]
         }
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
@@ -621,25 +621,25 @@ const usePrim = createThemedStyles((c) => ({
 
   railWrap: {
     paddingHorizontal: 14,
-    paddingTop: 12,
+    paddingTop: 10,
     paddingBottom: 6,
   },
   rail: {
     flexDirection: "row" as const,
     backgroundColor: c.card2,
-    borderRadius: 18,
-    padding: 5,
-    gap: 4,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 16,
+    padding: 4,
+    gap: 3,
+    borderWidth: 1,
     borderColor: c.border,
   },
   seg: {
     flex: 1,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    gap: 5,
-    paddingVertical: 10,
-    borderRadius: 13,
+    gap: 4,
+    paddingVertical: 8,
+    borderRadius: 12,
     minWidth: 0,
   },
   segText: {
@@ -648,9 +648,7 @@ const usePrim = createThemedStyles((c) => ({
     color: c.muted,
     letterSpacing: -0.1,
   },
-  /* Colour is supplied inline as onColor(accent) at the call site, because the
-     readable ink depends on which accent the segment is filled with. A literal
-     white here was dead — always overridden — and read as if it were the rule. */
+  /* Colour is supplied inline as onColor(accent) at the call site */
   segTextOn: {
     fontWeight: "800" as const,
   },

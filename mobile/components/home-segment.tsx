@@ -15,7 +15,7 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { sheet } from "@/lib/sheet";
 import Animated, { interpolate, useAnimatedStyle, withSpring, type SharedValue } from "react-native-reanimated";
-import { Ionicons } from "@expo/vector-icons";
+import { ChevronDown } from "@/components/ui/app-icon";
 import Compass from "reicon-react-native/icons/Compass";
 import { Touchable } from "@/components/ui/press";
 import { onColor } from "@/lib/color";
@@ -144,10 +144,10 @@ export function HomeSegment({
           >
             {feedLabel}
           </Text>
-          <Ionicons
-            name="chevron-down"
+          <ChevronDown
             size={13}
             color={onFeed ? ink : colors.muted}
+            strokeWidth={2.4}
             style={styles.chevron}
           />
         </Touchable>

@@ -26,7 +26,17 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import * as Location from "expo-location";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  MapPin,
+  CheckCircle2,
+  Maximize2,
+  X,
+  Crosshair,
+  Trash2,
+  Search,
+  ChevronDown,
+  ChevronRight,
+} from "@/components/ui/app-icon";
 import { Touchable } from "@/components/ui/press";
 import { buildPinPickerHtml } from "@/lib/businesses";
 import { onColor } from "@/lib/color";
@@ -234,11 +244,11 @@ export function BusinessLocationPicker({
   return (
     <View style={s.wrap}>
       <View style={s.head}>
-        <Ionicons name="location" size={15} color={colors.blue} />
+        <MapPin size={15} color={colors.blue} strokeWidth={2} />
         <Text style={s.title}>Map location</Text>
         {hasPin ? (
           <View style={s.pinnedPill}>
-            <Ionicons name="checkmark-circle" size={11} color={colors.green} />
+            <CheckCircle2 size={11} color={colors.green} strokeWidth={2.2} />
             <Text style={s.pinnedText}>Pinned</Text>
           </View>
         ) : (
@@ -277,7 +287,7 @@ export function BusinessLocationPicker({
           scaleTo={0.9}
           accessibilityLabel="Open full screen map to place the pin"
         >
-          <Ionicons name="expand-outline" size={14} color={colors.text} />
+          <Maximize2 size={14} color={colors.text} strokeWidth={2} />
           <Text style={s.expandText}>Full screen</Text>
         </Touchable>
       </View>
@@ -304,7 +314,7 @@ export function BusinessLocationPicker({
               scaleTo={0.88}
               accessibilityLabel="Close full screen map"
             >
-              <Ionicons name="close" size={22} color={colors.text} />
+              <X size={22} color={colors.text} strokeWidth={2.4} />
             </Touchable>
             <Text style={s.fullTitle} numberOfLines={1}>
               {hasPin ? "Drag the pin to adjust" : "Tap to place the pin"}
@@ -340,7 +350,7 @@ export function BusinessLocationPicker({
           {busy === "gps" ? (
             <ActivityIndicator size="small" color={colors.blue} />
           ) : (
-            <Ionicons name="locate" size={15} color={colors.blue} />
+            <Crosshair size={15} color={colors.blue} strokeWidth={2} />
           )}
           <Text style={s.gpsText}>Use my location</Text>
         </Touchable>
@@ -352,13 +362,13 @@ export function BusinessLocationPicker({
             scaleTo={0.94}
             accessibilityLabel="Remove map pin"
           >
-            <Ionicons name="trash-outline" size={14} color={colors.danger} />
+            <Trash2 size={14} color={colors.danger} strokeWidth={2} />
           </Touchable>
         ) : null}
       </View>
 
       <View style={s.searchRow}>
-        <Ionicons name="search" size={15} color={colors.muted3} />
+        <Search size={15} color={colors.muted3} strokeWidth={2} />
         <TextInput
           value={query}
           onChangeText={setQuery}
@@ -394,11 +404,11 @@ export function BusinessLocationPicker({
         accessibilityLabel="Enter coordinates manually"
         style={s.manualToggle}
       >
-        <Ionicons
-          name={manual ? "chevron-down" : "chevron-forward"}
-          size={13}
-          color={colors.muted}
-        />
+        {manual ? (
+          <ChevronDown size={13} color={colors.muted} strokeWidth={2.4} />
+        ) : (
+          <ChevronRight size={13} color={colors.muted} strokeWidth={2.4} />
+        )}
         <Text style={s.manualToggleText}>Enter coordinates manually</Text>
       </Touchable>
 

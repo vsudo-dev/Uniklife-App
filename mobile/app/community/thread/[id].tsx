@@ -21,7 +21,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Pin, Trash2, ArrowUp } from "@/components/ui/app-icon";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
@@ -131,7 +131,7 @@ export default function ThreadScreen() {
             ) : null}
             {thread.pinned ? (
               <View style={[s.tag, s.tagPin]}>
-                <Ionicons name="pin" size={10} color={colors.blue} />
+                <Pin size={10} color={colors.blue} strokeWidth={2} />
                 <Text style={[s.tagText, { color: colors.blue }]}>Pinned</Text>
               </View>
             ) : null}
@@ -151,7 +151,7 @@ export default function ThreadScreen() {
             </Text>
             {thread.mine ? (
               <Touchable onPress={removeThread} style={s.deleteBtn} hitSlop={8}>
-                <Ionicons name="trash-outline" size={14} color={colors.danger} />
+                <Trash2 size={14} color={colors.danger} strokeWidth={2} />
                 <Text style={s.deleteBtnText}>Delete</Text>
               </Touchable>
             ) : null}
@@ -218,7 +218,7 @@ export default function ThreadScreen() {
             disabled={sending || !draft.trim()}
             style={[s.send, (!draft.trim() || sending) && s.sendOff]}
           >
-            <Ionicons name="arrow-up" size={18} color="#fff" />
+            <ArrowUp size={18} color="#fff" strokeWidth={2.4} />
           </Touchable>
         </View>
       </View>
@@ -247,7 +247,7 @@ function ReplyRow({
           <Text style={s.replyTime}>{communityRelTime(reply.createdAt)}</Text>
           {reply.mine ? (
             <Touchable onPress={() => onDelete(reply)} hitSlop={8} style={s.replyDelete}>
-              <Ionicons name="trash-outline" size={13} color={colors.muted} />
+              <Trash2 size={13} color={colors.muted} strokeWidth={2} />
             </Touchable>
           ) : null}
         </View>

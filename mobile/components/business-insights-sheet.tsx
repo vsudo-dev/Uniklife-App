@@ -21,7 +21,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { Sparkles, X, AlertCircle, RefreshCw } from "@/components/ui/app-icon";
 import { Touchable } from "@/components/ui/press";
 import { alpha, onColor } from "@/lib/color";
 import {
@@ -77,7 +77,7 @@ export function BusinessInsightsSheet({
           <View style={s.handle} />
           <View style={s.head}>
             <View style={[s.headIcon, { backgroundColor: alpha(colors.ai, 0.14) }]}>
-              <Ionicons name="sparkles" size={18} color={colors.ai} />
+              <Sparkles size={18} color={colors.ai} strokeWidth={2.4} />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={s.title}>Business insights</Text>
@@ -91,7 +91,7 @@ export function BusinessInsightsSheet({
               style={s.close}
               accessibilityLabel="Close insights"
             >
-              <Ionicons name="close" size={22} color={colors.muted} />
+              <X size={22} color={colors.muted} strokeWidth={2.4} />
             </Touchable>
           </View>
 
@@ -145,10 +145,10 @@ export function BusinessInsightsSheet({
                   <View style={s.gapWrap}>
                     {data.gaps.map((g) => (
                       <View key={g.label} style={s.gapRow}>
-                        <Ionicons
-                          name="alert-circle-outline"
+                        <AlertCircle
                           size={16}
                           color={colors.gold}
+                          strokeWidth={2}
                         />
                         <Text style={s.gapText}>{g.label}</Text>
                         <Text style={s.gapWhere}>{g.where}</Text>
@@ -194,7 +194,7 @@ export function BusinessInsightsSheet({
                   <ActivityIndicator color={onColor(colors.ai)} />
                 ) : (
                   <>
-                    <Ionicons name="refresh" size={15} color={onColor(colors.ai)} />
+                    <RefreshCw size={15} color={onColor(colors.ai)} strokeWidth={2.2} />
                     <Text style={s.aiBtnText}>Re-analyse</Text>
                   </>
                 )}

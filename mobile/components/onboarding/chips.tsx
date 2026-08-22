@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Pressable, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Check } from "@/components/ui/app-icon";
 import Animated, {
   FadeIn,
   useAnimatedStyle,
@@ -56,7 +56,7 @@ function Chip({
       }}
       style={[s.chip, style]}
     >
-      {selected ? <Ionicons name="checkmark" size={14} color={colors.blue} /> : null}
+      {selected ? <Check size={14} color={colors.blue} strokeWidth={2.6} /> : null}
       <Text style={[s.chipText, selected && { color: colors.blue }]} numberOfLines={1}>
         {label}
       </Text>

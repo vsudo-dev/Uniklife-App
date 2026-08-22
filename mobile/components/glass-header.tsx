@@ -13,10 +13,10 @@
  */
 import type { ComponentType, ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sheet } from "@/lib/sheet";
 import { useGoBack } from "@/providers/back-provider";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon } from "@/components/ui/app-icon";
 import ChevronLeft from "reicon-react-native/icons/ChevronLeft";
 import Animated, {
   Extrapolation,
@@ -152,7 +152,7 @@ export function GlassHeader<Id extends string>({
 
 /**
  * Circular glass action button for the header's `actions` slot.
- * Prefer `icon` (reicon) for trendy chrome; `name` (Ionicons) kept for legacy call sites.
+ * Accepts modern Reicon component or icon string.
  */
 export function GlassHeaderAction({
   name,
@@ -161,7 +161,7 @@ export function GlassHeaderAction({
   label,
   color,
 }: {
-  name?: keyof typeof Ionicons.glyphMap;
+  name?: string;
   icon?: ComponentType<ReiconProps>;
   onPress: () => void;
   label: string;
@@ -181,7 +181,7 @@ export function GlassHeaderAction({
       {Icon ? (
         <Icon size={22} color={tint} weight="Outline" />
       ) : (
-        <Ionicons name={name ?? "ellipsis-horizontal"} size={21} color={tint} />
+        <AppIcon name={name ?? "ellipsis-horizontal"} size={21} color={tint} />
       )}
     </Touchable>
   );

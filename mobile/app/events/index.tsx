@@ -17,7 +17,22 @@ import Animated, {
 } from "react-native-reanimated";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  Search,
+  X,
+  Sparkles,
+  Navigation,
+  RotateCw,
+  Mic,
+  Plus,
+  Calendar,
+  Video,
+  MapPin,
+  ArrowRight,
+  Clock,
+  ChevronRight,
+} from "@/components/ui/app-icon";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import CalendarDays from "reicon-react-native/icons/CalendarDays";
@@ -57,7 +72,7 @@ type Filter =
 const FILTERS: {
   id: Filter;
   label: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: string;
 }[] = [
   { id: "all", label: "Discover", icon: "sparkles-outline" },
   { id: "schedule", label: "My schedule", icon: "calendar-clear-outline" },
@@ -262,7 +277,7 @@ export default function EventsScreen() {
 
         <View style={s.discovery}>
           <View style={s.search}>
-            <Ionicons name="search" size={18} color={colors.muted3} />
+            <Search size={18} color={colors.muted3} strokeWidth={2.2} />
             <TextInput
               value={query}
               onChangeText={setQuery}
@@ -280,7 +295,7 @@ export default function EventsScreen() {
                 hitSlop={8}
                 accessibilityLabel="Clear event search"
               >
-                <Ionicons name="close" size={16} color={colors.muted} />
+                <X size={16} color={colors.muted} strokeWidth={2.2} />
               </Touchable>
             ) : null}
           </View>
@@ -302,12 +317,13 @@ export default function EventsScreen() {
                   selected={selected}
                   accessibilityLabel={`Show ${item.label} events`}
                 >
-                  <Ionicons
+                  <AppIcon
                     name={item.icon}
                     size={14}
                     color={
                       selected ? onColor(colors.events) : colors.muted
                     }
+                    strokeWidth={2}
                   />
                   <Text
                     style={[s.filterText, selected && s.filterTextOn]}
@@ -343,7 +359,7 @@ export default function EventsScreen() {
               contentContainerStyle={s.cityRow}
             >
               <View style={s.cityLead}>
-                <Ionicons name="navigate" size={13} color={colors.events} />
+                <Navigation size={13} color={colors.events} strokeWidth={2} />
                 <Text style={s.cityLeadText}>Explore cities</Text>
               </View>
               {cities.map((city) => (
@@ -369,7 +385,7 @@ export default function EventsScreen() {
                   style={s.resetButton}
                   haptics="selection"
                 >
-                  <Ionicons name="refresh" size={13} color={colors.muted} />
+                  <RotateCw size={13} color={colors.muted} strokeWidth={2} />
                   <Text style={s.resetText}>Reset</Text>
                 </Touchable>
               )}
@@ -426,10 +442,10 @@ export default function EventsScreen() {
                 </View>
               ) : (
                 <View style={s.featuredOnly}>
-                  <Ionicons
-                    name="sparkles-outline"
+                  <Sparkles
                     size={18}
                     color={colors.events}
+                    strokeWidth={2}
                   />
                   <Text style={s.featuredOnlyText}>
                     This featured event is the next experience on the calendar.
@@ -458,7 +474,7 @@ export default function EventsScreen() {
               style={StyleSheet.absoluteFill}
             />
             <View style={s.hostIcon}>
-              <Ionicons name="mic" size={21} color={colors.events} />
+              <Mic size={21} color={colors.events} strokeWidth={2} />
             </View>
             <View style={s.hostCopy}>
               <Text style={s.hostEyebrow}>CREATE A MOMENT</Text>
@@ -468,7 +484,7 @@ export default function EventsScreen() {
               </Text>
             </View>
             <View style={s.hostArrow}>
-              <Ionicons name="add" size={20} color={colors.text} />
+              <Plus size={20} color={colors.text} strokeWidth={2.2} />
             </View>
           </Touchable>
         </Animated.View>
@@ -663,21 +679,29 @@ function FeaturedEvent({
           </Text>
           <View style={s.featuredMeta}>
             <View style={s.featuredMetaItem}>
-              <Ionicons
-                name="calendar-outline"
+              <Calendar
                 size={14}
                 color="rgba(255,255,255,0.82)"
+                strokeWidth={2}
               />
               <Text style={s.featuredMetaText} numberOfLines={1}>
                 {formatEventWhenShort(event)}
               </Text>
             </View>
             <View style={s.featuredMetaItem}>
-              <Ionicons
-                name={online ? "videocam-outline" : "location-outline"}
-                size={14}
-                color="rgba(255,255,255,0.82)"
-              />
+              {online ? (
+                <Video
+                  size={14}
+                  color="rgba(255,255,255,0.82)"
+                  strokeWidth={2}
+                />
+              ) : (
+                <MapPin
+                  size={14}
+                  color="rgba(255,255,255,0.82)"
+                  strokeWidth={2}
+                />
+              )}
               <Text style={s.featuredMetaText} numberOfLines={1}>
                 {online ? "Online" : event.city || "In person"}
               </Text>
@@ -689,10 +713,10 @@ function FeaturedEvent({
             </Text>
             <View style={s.featuredAction}>
               <Text style={s.featuredActionText}>Open overview</Text>
-              <Ionicons
-                name="arrow-forward"
+              <ArrowRight
                 size={14}
                 color={colors.events}
+                strokeWidth={2.2}
               />
             </View>
           </View>
@@ -756,11 +780,19 @@ function EventRow({
             <Text style={s.eventDateMonth}>{parts.month}</Text>
           </View>
           <View style={s.eventModeIcon}>
-            <Ionicons
-              name={online ? "videocam" : "location"}
-              size={13}
-              color="#fff"
-            />
+            {online ? (
+              <Video
+                size={13}
+                color="#fff"
+                strokeWidth={2}
+              />
+            ) : (
+              <MapPin
+                size={13}
+                color="#fff"
+                strokeWidth={2}
+              />
+            )}
           </View>
         </View>
 
@@ -793,10 +825,10 @@ function EventRow({
             {event.host}
           </Text>
           <View style={s.eventMetaRow}>
-            <Ionicons
-              name="time-outline"
+            <Clock
               size={13}
               color={colors.muted}
+              strokeWidth={2}
             />
             <Text style={s.eventMeta} numberOfLines={1}>
               {formatEventWhenShort(event)}
@@ -807,10 +839,10 @@ function EventRow({
               {online ? "Online event" : event.city || "In person"}
             </Text>
             <Text style={s.eventPrice}>{event.price || "Free"}</Text>
-            <Ionicons
-              name="chevron-forward"
+            <ChevronRight
               size={15}
               color={colors.muted3}
+              strokeWidth={2.2}
             />
           </View>
         </View>
@@ -844,11 +876,19 @@ function EmptyEvents({
   return (
     <Animated.View entering={FadeIn.duration(260)} style={s.empty}>
       <View style={s.emptyIcon}>
-        <Ionicons
-          name={scheduled ? "calendar-clear-outline" : "search-outline"}
-          size={28}
-          color={colors.events}
-        />
+        {scheduled ? (
+          <Calendar
+            size={28}
+            color={colors.events}
+            strokeWidth={1.8}
+          />
+        ) : (
+          <Search
+            size={28}
+            color={colors.events}
+            strokeWidth={1.8}
+          />
+        )}
       </View>
       <Text style={s.emptyTitle}>
         {scheduled ? "Your schedule is open" : "No events match"}

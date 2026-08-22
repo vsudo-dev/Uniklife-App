@@ -22,7 +22,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
-import { Ionicons } from "@expo/vector-icons";
+import { X } from "@/components/ui/app-icon";
 import { Touchable } from "@/components/ui/press";
 import { toastError, toastSuccess } from "@/lib/feedback";
 import { haptic } from "@/lib/haptics";
@@ -126,7 +126,7 @@ export function QuoteReviseSheet({
               accessibilityLabel="Close"
               style={s.closeBtn}
             >
-              <Ionicons name="close" size={19} color={colors.muted as string} />
+              <X size={19} color={colors.muted as string} strokeWidth={2.2} />
             </Touchable>
           </View>
 

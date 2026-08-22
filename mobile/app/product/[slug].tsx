@@ -23,7 +23,23 @@ import { Touchable } from "@/components/ui/press";
 import { sharePayload, shareUrls } from "@/lib/share-links";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  Package,
+  Images,
+  ShieldCheck,
+  MapPin,
+  FilledStar,
+  Clock,
+  Briefcase,
+  FileText,
+  MessageSquare,
+  Store,
+  CheckCircle2,
+  ChevronRight,
+  Star,
+  X,
+} from "@/components/ui/app-icon";
 import { router, useLocalSearchParams } from "expo-router";
 import { backOr } from "@/lib/navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -191,7 +207,7 @@ export default function ProductDetailScreen() {
     return (
       <View style={s.page}>
         <View style={[s.centered, { paddingTop: H }]}>
-          <Ionicons name="cube-outline" size={40} color={colors.muted} />
+          <Package size={40} color={colors.muted} strokeWidth={1.8} />
           <Text style={s.emptyTitle}>Product not found</Text>
           <Touchable onPress={() => backOr("/marketplace")} style={[s.primaryBtn, { backgroundColor: market }]}>
             <Text style={s.primaryBtnText}>Go back</Text>
@@ -232,13 +248,13 @@ export default function ProductDetailScreen() {
           )}
           {!heroUrl ? (
             <View style={s.noPhoto}>
-              <Ionicons name="cube" size={34} color={colors.muted} style={{ opacity: 0.6 }} />
+              <Package size={34} color={colors.muted} strokeWidth={1.8} style={{ opacity: 0.6 }} />
               <Text style={s.noPhotoText}>No photos yet</Text>
             </View>
           ) : null}
           {imageUrls.length > 1 ? (
             <View style={s.countBadge}>
-              <Ionicons name="images-outline" size={11} color="#fff" />
+              <Images size={11} color="#fff" strokeWidth={2} />
               <Text style={s.countBadgeText}>
                 {activeMedia + 1} / {imageUrls.length}
               </Text>
@@ -269,13 +285,13 @@ export default function ProductDetailScreen() {
           <View style={s.chipRow}>
             {product.sellerVerified !== false ? (
               <View style={[s.chip, s.chipBrand]}>
-                <Ionicons name="shield-checkmark" size={11} color={colors.blue} />
+                <ShieldCheck size={11} color={colors.blue} strokeWidth={2.2} />
                 <Text style={[s.chipText, { color: colors.blue }]}>Verified supplier</Text>
               </View>
             ) : null}
             {product.city ? (
               <View style={s.chip}>
-                <Ionicons name="location-outline" size={11} color={colors.muted} />
+                <MapPin size={11} color={colors.muted} strokeWidth={2} />
                 <Text style={s.chipText}>{product.city}</Text>
               </View>
             ) : null}
@@ -295,12 +311,12 @@ export default function ProductDetailScreen() {
 
           <View style={s.statRow}>
             <View style={s.statItem}>
-              <Ionicons name="star" size={13} color={colors.gold} />
+              <FilledStar size={13} color={colors.gold} />
               <Text style={s.statStrong}>{ratingLabel}</Text>
             </View>
             {product.response ? (
               <View style={s.statItem}>
-                <Ionicons name="time-outline" size={13} color={colors.muted} />
+                <Clock size={13} color={colors.muted} strokeWidth={2} />
                 <Text style={s.statMuted}>Replies {product.response}</Text>
               </View>
             ) : null}
@@ -315,22 +331,22 @@ export default function ProductDetailScreen() {
           <View style={s.ctaCol}>
             {isOwn ? (
               <Touchable style={[s.primaryCta, { backgroundColor: market }]} onPress={visitBusiness}>
-                <Ionicons name="briefcase-outline" size={17} color="#fff" />
+                <Briefcase size={17} color="#fff" strokeWidth={2} />
                 <Text style={s.primaryCtaText}>Manage in business</Text>
               </Touchable>
             ) : (
               <Touchable style={[s.primaryCta, { backgroundColor: market }]} onPress={() => setEnquiryOpen(true)}>
-                <Ionicons name="document-text-outline" size={17} color="#fff" />
+                <FileText size={17} color="#fff" strokeWidth={2} />
                 <Text style={s.primaryCtaText}>Request quote</Text>
               </Touchable>
             )}
             <View style={s.ctaSplit}>
               <Touchable style={s.softCta} onPress={() => void messageSeller()} disabled={chatBusy}>
-                <Ionicons name="chatbubble-outline" size={16} color={colors.text} />
+                <MessageSquare size={16} color={colors.text} strokeWidth={2} />
                 <Text style={s.softCtaText}>{chatBusy ? "Opening…" : "Chat"}</Text>
               </Touchable>
               <Touchable style={s.softCta} onPress={visitBusiness}>
-                <Ionicons name="storefront-outline" size={16} color={colors.text} />
+                <Store size={16} color={colors.text} strokeWidth={2} />
                 <Text style={s.softCtaText}>Business</Text>
               </Touchable>
             </View>
@@ -345,14 +361,14 @@ export default function ProductDetailScreen() {
                   {product.seller}
                 </Text>
                 {product.sellerVerified !== false ? (
-                  <Ionicons name="checkmark-circle" size={14} color={colors.blue} />
+                  <CheckCircle2 size={14} color={colors.blue} strokeWidth={2.2} />
                 ) : null}
               </View>
               <Text style={s.sellerMeta} numberOfLines={1}>
                 {[product.sellerCategory, product.city].filter(Boolean).join(" · ") || "Business on Unikbiz"}
               </Text>
             </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            <ChevronRight size={18} color={colors.muted} strokeWidth={2.2} />
           </Touchable>
         </View>
 
@@ -377,7 +393,7 @@ export default function ProductDetailScreen() {
             <Text style={s.panelTitle}>Seller</Text>
             {product.sellerRating != null && product.sellerRating > 0 ? (
               <View style={s.trustPill}>
-                <Ionicons name="shield-checkmark" size={11} color={colors.green} />
+                <ShieldCheck size={11} color={colors.green} strokeWidth={2.2} />
                 <Text style={s.trustText}>Trust {Math.round(product.sellerRating * 20)}</Text>
               </View>
             ) : null}
@@ -390,7 +406,7 @@ export default function ProductDetailScreen() {
                   {product.seller}
                 </Text>
                 {product.sellerVerified !== false ? (
-                  <Ionicons name="checkmark-circle" size={15} color={colors.blue} />
+                  <CheckCircle2 size={15} color={colors.blue} strokeWidth={2.2} />
                 ) : null}
               </View>
               <Text style={s.sellerMeta} numberOfLines={1}>
@@ -417,12 +433,12 @@ export default function ProductDetailScreen() {
           <View style={s.panelHead}>
             <Text style={s.panelTitle}>Reviews</Text>
             <View style={s.statItem}>
-              <Ionicons name="star" size={13} color={colors.gold} />
+              <FilledStar size={13} color={colors.gold} />
               <Text style={s.statStrong}>{product.rating > 0 ? product.rating.toFixed(1) : "—"}</Text>
             </View>
           </View>
           <View style={s.emptyReviews}>
-            <Ionicons name="star-outline" size={22} color={colors.muted} />
+            <Star size={22} color={colors.muted} strokeWidth={1.8} />
             <Text style={s.emptyReviewsText}>
               No marketplace reviews yet. Buyers rate after deals — scores update this product automatically.
             </Text>
@@ -588,7 +604,7 @@ function GalleryViewer({
           style={[viewerStyles.close, { top: insets.top + 8 }]}
           hitSlop={10}
         >
-          <Ionicons name="close" size={26} color="#fff" />
+          <X size={26} color="#fff" strokeWidth={2.4} />
         </Touchable>
         <View style={[viewerStyles.counter, { bottom: insets.bottom + 16 }]}>
           <Text style={viewerStyles.counterText}>

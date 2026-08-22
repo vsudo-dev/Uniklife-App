@@ -41,7 +41,7 @@ import {
   View,
 } from "react-native";
 import { router } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon, Search, XCircle, ChevronRight } from "@/components/ui/app-icon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
 import { Touchable } from "@/components/ui/press";
@@ -75,9 +75,9 @@ const LABEL: Record<SearchKind, string> = {
   course: "Courses",
 };
 
-const ICON: Record<SearchKind, keyof typeof Ionicons.glyphMap> = {
+const ICON: Record<SearchKind, string> = {
   business: "business-outline",
-  product: "cube-outline",
+  product: "bag-handle-outline",
   rfq: "document-text-outline",
   person: "person-outline",
   community: "people-outline",
@@ -221,7 +221,7 @@ function SearchOverlay({
       <View style={[s.sheet, { paddingTop: Math.max(insets.top, 12) }]}>
         <View style={s.bar}>
           <View style={s.field}>
-            <Ionicons name="search" size={18} color={colors.muted3 as string} />
+            <Search size={18} color={colors.muted3 as string} strokeWidth={2} />
             <TextInput
               ref={inputRef}
               value={q}
@@ -235,7 +235,7 @@ function SearchOverlay({
             />
             {q.length > 0 ? (
               <Touchable onPress={() => setQ("")} hitSlop={8} accessibilityLabel="Clear">
-                <Ionicons name="close-circle" size={18} color={colors.muted3 as string} />
+                <XCircle size={18} color={colors.muted3 as string} strokeWidth={2} />
               </Touchable>
             ) : null}
           </View>
@@ -282,10 +282,11 @@ function SearchOverlay({
                     <Avatar name={item.hit.title} uri={item.hit.imageUrl} size={36} />
                   ) : (
                     <View style={s.rowIcon}>
-                      <Ionicons
+                      <AppIcon
                         name={ICON[item.hit.kind]}
                         size={17}
                         color={colors.blue as string}
+                        strokeWidth={2}
                       />
                     </View>
                   )}
@@ -299,7 +300,7 @@ function SearchOverlay({
                       </Text>
                     ) : null}
                   </View>
-                  <Ionicons name="chevron-forward" size={15} color={colors.muted3 as string} />
+                  <ChevronRight size={15} color={colors.muted3 as string} strokeWidth={2} />
                 </Touchable>
               )
             }

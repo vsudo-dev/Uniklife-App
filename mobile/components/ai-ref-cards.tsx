@@ -9,7 +9,7 @@
  * a route a model writes is a route that can 404.
  */
 import { Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon, ExternalLink } from "@/components/ui/app-icon";
 import { router } from "expo-router";
 import { Touchable } from "@/components/ui/press";
 import type { AiRef } from "@/lib/ai";
@@ -62,12 +62,12 @@ export function AiRefCards({ refs }: { refs: AiRef[] }) {
               accessibilityLabel={`Open ${r.title}${r.subtitle ? `, ${r.subtitle}` : ""}`}
             >
               <View style={[s.icon, { backgroundColor: m.bg }]}>
-                <Ionicons name={m.icon} size={11} color={m.fg} />
+                <AppIcon name={m.icon} size={11} color={m.fg} strokeWidth={2.4} />
               </View>
               <Text style={s.title} numberOfLines={1}>
                 {r.title}
               </Text>
-              <Ionicons name="open-outline" size={11} color={colors.muted3} />
+              <ExternalLink size={11} color={colors.muted3} strokeWidth={2.4} />
             </Touchable>
           );
         })}

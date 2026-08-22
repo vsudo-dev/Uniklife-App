@@ -18,10 +18,26 @@ import Animated, {
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Clipboard from "expo-clipboard";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  Search,
+  XCircle,
+  Flame,
+  Zap,
+  ChevronRight,
+  GraduationCap,
+  Play,
+  CheckCircle2,
+  Heart,
+  FilledHeart,
+  FilledStar,
+  Users,
+  Award,
+  Copy,
+  BookOpen,
+} from "@/components/ui/app-icon";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import GraduationCap from "reicon-react-native/icons/GraduationCap";
 import { Avatar } from "@/components/avatar";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import {
@@ -344,7 +360,7 @@ export default function LearningScreen() {
           {(tab === "home" || tab === "catalog") && (
             <View style={s.searchBlock}>
               <View style={s.search}>
-                <Ionicons name="search" size={18} color={colors.muted} />
+                <Search size={18} color={colors.muted} strokeWidth={2.2} />
                 <TextInput
                   value={query}
                   onChangeText={setQuery}
@@ -355,7 +371,7 @@ export default function LearningScreen() {
                 />
                 {query.length > 0 && (
                   <Touchable onPress={() => setQuery("")} hitSlop={8}>
-                    <Ionicons name="close-circle" size={18} color={colors.muted} />
+                    <XCircle size={18} color={colors.muted} strokeWidth={2} />
                   </Touchable>
                 )}
               </View>
@@ -619,7 +635,7 @@ export default function LearningScreen() {
                   · {shown.points} pts
                 </Text>
                 <View style={s.youMeta}>
-                  <Ionicons name="flame" size={14} color={LEARN.solid} />
+                  <Flame size={14} color={LEARN.solid} strokeWidth={2} />
                   <Text style={s.youMetaText}>{shown.streak}d streak</Text>
                   <Text style={s.youMetaDot}>·</Text>
                   <Text style={s.youMetaText}>
@@ -665,10 +681,10 @@ export default function LearningScreen() {
         onTabChange={setTab}
         actions={
           <View style={s.statPill}>
-            <Ionicons name="flame" size={13} color={LEARN.solid} />
+            <Flame size={13} color={LEARN.solid} strokeWidth={2} />
             <Text style={s.statPillText}>{shown.streak}d</Text>
             <Text style={s.statPillDot}>·</Text>
-            <Ionicons name="flash" size={13} color={LEARN.solid} />
+            <Zap size={13} color={LEARN.solid} strokeWidth={2} />
             <Text style={s.statPillText}>{shown.points}</Text>
           </View>
         }
@@ -717,7 +733,7 @@ function ProgressCard({
   onPress: () => void;
 }) {
   const s = useStyles();
-  const items: { icon: keyof typeof Ionicons.glyphMap; label: string; value: number }[] = [
+  const items: { icon: string; label: string; value: number }[] = [
     { icon: "flame", label: "Streak", value: shown.streak },
     { icon: "flash", label: "Points", value: shown.points },
     { icon: "checkmark-circle", label: "Lessons", value: shown.lessonsCompleted },
@@ -730,14 +746,14 @@ function ProgressCard({
           <Text style={s.progressLabel}>YOUR PROGRESS</Text>
           <View style={s.progressLink}>
             <Text style={s.progressLinkText}>Leaderboard</Text>
-            <Ionicons name="chevron-forward" size={13} color={LEARN.solid} />
+            <ChevronRight size={13} color={LEARN.solid} strokeWidth={2.2} />
           </View>
         </View>
         <View style={s.progressRow}>
           {items.map((it) => (
             <View key={it.label} style={s.progressStat}>
               <View style={s.progressIcon}>
-                <Ionicons name={it.icon} size={15} color={LEARN.solid} />
+                <AppIcon name={it.icon} size={15} color={LEARN.solid} strokeWidth={2} />
               </View>
               <Text style={s.progressValue}>
                 {it.value >= 1000 ? `${(it.value / 1000).toFixed(1)}k` : it.value}
@@ -802,7 +818,7 @@ function FeaturedHero({
         </View>
         <View style={s.heroActions}>
           <Touchable onPress={onOpen} style={s.heroPrimary}>
-            <Ionicons name="play" size={16} color={LEARN.solid} />
+            <Play size={16} color={LEARN.solid} strokeWidth={2} fill={LEARN.solid} />
             <Text style={s.heroPrimaryText}>
               {enrolled ? "Continue course" : "Start learning"}
             </Text>
@@ -854,11 +870,11 @@ function ContinueCard({
           <Image source={{ uri: course.coverUrl }} style={s.continueCover} contentFit="cover" />
         ) : (
           <View style={[s.continueCover, s.continueFallback]}>
-            <Ionicons name="school" size={22} color={LEARN.solid} />
+            <GraduationCap size={22} color={LEARN.solid} strokeWidth={2} />
           </View>
         )}
         <View style={s.continuePlay}>
-          <Ionicons name="play" size={14} color={LEARN.solid} />
+          <Play size={14} color={LEARN.solid} strokeWidth={2} fill={LEARN.solid} />
         </View>
         {pct > 0 && (
           <View style={s.continuePct}>
@@ -915,12 +931,12 @@ function CourseCard({
           <Image source={{ uri: course.coverUrl }} style={s.cardCover} contentFit="cover" />
         ) : (
           <LinearGradient colors={[LEARN.soft, "#DBEAFE"]} style={[s.cardCover, s.cardCoverFallback]}>
-            <Ionicons name="school" size={28} color={LEARN.solid} />
+            <GraduationCap size={28} color={LEARN.solid} strokeWidth={2} />
           </LinearGradient>
         )}
         {enrolled && (
           <View style={s.enrolledBadge}>
-            <Ionicons name="checkmark-circle" size={12} color="#fff" />
+            <CheckCircle2 size={12} color="#fff" strokeWidth={2.2} />
             <Text style={s.enrolledBadgeText}>Enrolled</Text>
           </View>
         )}
@@ -931,11 +947,11 @@ function CourseCard({
             style={[s.heart, wishlisted && s.heartOn]}
             accessibilityLabel={wishlisted ? "Remove from wishlist" : "Save to wishlist"}
           >
-            <Ionicons
-              name={wishlisted ? "heart" : "heart-outline"}
-              size={16}
-              color={wishlisted ? "#fff" : "#fff"}
-            />
+            {wishlisted ? (
+              <FilledHeart size={16} color="#fff" />
+            ) : (
+              <Heart size={16} color="#fff" strokeWidth={2} />
+            )}
           </Touchable>
         )}
         <LinearGradient
@@ -979,16 +995,16 @@ function CourseCard({
           <View style={s.cardStats}>
             {course.rating > 0 ? (
               <Text style={s.cardStat}>
-                <Ionicons name="star" size={12} color="#F59E0B" /> {course.rating.toFixed(1)}
+                <FilledStar size={12} color="#F59E0B" /> {course.rating.toFixed(1)}
               </Text>
             ) : null}
             <Text style={s.cardStat}>
-              <Ionicons name="people" size={12} color={colors.muted} /> {course.learnerCount || 0}
+              <Users size={12} color={colors.muted} strokeWidth={2} /> {course.learnerCount || 0}
             </Text>
           </View>
           {continueMode || enrolled ? (
             <View style={s.cardBtn}>
-              <Ionicons name="play" size={13} color="#fff" />
+              <Play size={13} color="#fff" strokeWidth={2} fill="#fff" />
               <Text style={s.cardBtnText}>{pct >= 100 ? "Review" : "Continue"}</Text>
             </View>
           ) : (
@@ -1042,7 +1058,7 @@ function CertificateCard({
           style={StyleSheet.absoluteFill}
         />
         <View style={s.certBadge}>
-          <Ionicons name="ribbon" size={12} color="#fff" />
+          <Award size={12} color="#fff" strokeWidth={2} />
           <Text style={s.certBadgeText}>Certificate</Text>
         </View>
       </View>
@@ -1053,12 +1069,12 @@ function CertificateCard({
         <Text style={s.certIssued}>Issued {issued}</Text>
         <View style={s.certFooter}>
           <Touchable onPress={copyCode} style={s.certCode} hitSlop={6}>
-            <Ionicons name="copy-outline" size={12} color={LEARN.text} />
+            <Copy size={12} color={LEARN.text} strokeWidth={2} />
             <Text style={s.certCodeText}>{cert.verifyCode}</Text>
           </Touchable>
           <View style={s.certOpen}>
             <Text style={s.certOpenText}>Open course</Text>
-            <Ionicons name="chevron-forward" size={13} color={LEARN.solid} />
+            <ChevronRight size={13} color={LEARN.solid} strokeWidth={2.2} />
           </View>
         </View>
       </View>
@@ -1081,7 +1097,7 @@ function Empty({
   const s = useStyles();
   return (
     <View style={s.empty}>
-      <Ionicons name="book-outline" size={36} color={colors.muted} />
+      <BookOpen size={36} color={colors.muted} strokeWidth={1.8} />
       <Text style={s.emptyTitle}>{title}</Text>
       <Text style={s.emptyCopy}>{copy}</Text>
       {cta && onCta ? (

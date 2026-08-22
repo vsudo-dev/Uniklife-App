@@ -8,8 +8,8 @@ import {
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
-import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Rocket, X, CheckCircle2, Download } from "@/components/ui/app-icon";
 import { shadow } from "@/lib/shadow";
 import { downloadAndInstall, type AndroidRelease, type CurrentVersion } from "@/lib/app-update";
 import { toastError } from "@/lib/feedback";
@@ -68,7 +68,7 @@ export function UpdateSheet({
 
         <View style={s.head}>
           <View style={s.iconWrap}>
-            <Ionicons name="rocket" size={22} color={colors.blue} />
+            <Rocket size={22} color={colors.blue} strokeWidth={2} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={s.title}>Update available</Text>
@@ -79,7 +79,7 @@ export function UpdateSheet({
           </View>
           {!busy ? (
             <Touchable onPress={onClose} hitSlop={8}>
-              <Ionicons name="close" size={22} color={colors.muted} />
+              <X size={22} color={colors.muted} strokeWidth={2.2} />
             </Touchable>
           ) : null}
         </View>
@@ -105,7 +105,7 @@ export function UpdateSheet({
           </View>
         ) : launched ? (
           <View style={s.launchedBlock}>
-            <Ionicons name="checkmark-circle" size={18} color={colors.green} />
+            <CheckCircle2 size={18} color={colors.green} fill={colors.green} />
             <Text style={s.launchedText}>
               Follow the on-screen installer to finish. If prompted, allow installs from Unikbiz.
             </Text>
@@ -129,7 +129,7 @@ export function UpdateSheet({
                   <ActivityIndicator color="#fff" size="small" />
                 ) : (
                   <>
-                    <Ionicons name="download" size={16} color="#fff" />
+                    <Download size={16} color="#fff" strokeWidth={2.2} />
                     <Text style={s.updateText}>Update now</Text>
                   </>
                 )}

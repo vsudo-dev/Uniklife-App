@@ -93,6 +93,26 @@ export function isNativeLangId(v: string): v is NativeLangId {
  */
 export const UI: Partial<Record<LocaleId, Record<string, string>>> = {
   te: {
+    /* Posting guards + results. */
+    "Not available": "అందుబాటులో లేదు",
+    "Requirements are switched off right now.": "అవసరాలు ప్రస్తుతం ఆఫ్‌లో ఉన్నాయి.",
+    "Listings are switched off right now.": "లిస్టింగ్‌లు ప్రస్తుతం ఆఫ్‌లో ఉన్నాయి.",
+    "Not on your plan": "మీ ప్లాన్‌లో లేదు",
+    "Please try again": "దయచేసి మళ్లీ ప్రయత్నించండి",
+    "Requirement posted": "అవసరం పోస్ట్ చేయబడింది",
+    "Suppliers can now send you quotes.": "సప్లయర్లు ఇప్పుడు మీకు కోట్లు పంపగలరు.",
+    "Listing posted": "లిస్టింగ్ పోస్ట్ చేయబడింది",
+    "It is live in your catalogue.": "ఇది మీ కేటలాగ్‌లో లైవ్‌లో ఉంది.",
+    /* Explore lead card + live strip. */
+    "Happening now": "ఇప్పుడు జరుగుతున్నవి",
+    "Open now": "ఇప్పుడు ఓపెన్",
+    "New": "కొత్తది",
+    "Send a quote": "కోట్ పంపండి",
+    "View event": "ఈవెంట్ చూడండి",
+    "View profile": "ప్రొఫైల్ చూడండి",
+    /* Explore desk. */
+    "Hello, {name}": "హలో, {name}",
+    "Hello": "హలో",
     /* Post a Requirement — the four-form model. */
     "Post a listing": "లిస్టింగ్ పోస్ట్ చేయండి",
     "What do you need?": "ఏం కావాలి?",

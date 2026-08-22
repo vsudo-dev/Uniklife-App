@@ -264,10 +264,22 @@ export async function createCatalogueProduct(input: {
   imageUrls?: string[];
 }): Promise<{ productId?: string; error?: string }> {
   if (!supabase) return { error: "Marketplace offline" };
-  // Honour the business chosen in the composer. Picking the first one owned by the
-  // user silently put the product in the wrong catalogue for anyone running two.
-  let bizQuery = supabase.from("businesses").select("id").eq("owner_id", input.userId);
+  /*
+    Honour the business chosen in the composer. Picking the first one owned by the
+    user silently put the product in the wrong catalogue for anyone running two.
+
+    The lookup no longer filters on owner_id when a business was passed. The
+    composer offers every business `canEditBusiness` allows — owner, co_owner,
+    admin and manager — so a manager could pick their business, submit, and be
+    told "Add a business profile first to list products", because this query only
+    matched rows they OWNED. The picker and the write disagreed about who may
+    post. RLS on products is the real authority on that, and it sees the caller;
+    this query only has to resolve WHICH catalogue. Without an explicit choice it
+    still falls back to one the caller owns.
+  */
+  let bizQuery = supabase.from("businesses").select("id");
   if (input.businessId) bizQuery = bizQuery.eq("id", input.businessId);
+  else bizQuery = bizQuery.eq("owner_id", input.userId);
   const { data: biz } = await bizQuery.limit(1).maybeSingle();
   if (!biz?.id) {
     return {

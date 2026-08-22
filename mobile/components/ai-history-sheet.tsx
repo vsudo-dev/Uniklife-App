@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { Plus, MessageSquare, Pencil, Trash2 } from "@/components/ui/app-icon";
 import { Touchable } from "@/components/ui/press";
 import {
   AI_HISTORY_DAYS,
@@ -118,7 +118,7 @@ export function AiHistorySheet({
             }}
             accessibilityRole="button"
           >
-            <Ionicons name="add" size={15} color={colors.ai} />
+            <Plus size={15} color={colors.ai} strokeWidth={2.4} />
             <Text style={[s.newText, { color: colors.ai }]}>New chat</Text>
           </Touchable>
         </View>
@@ -155,10 +155,10 @@ export function AiHistorySheet({
                         accessibilityRole="button"
                         accessibilityLabel={`Open ${t.title}`}
                       >
-                        <Ionicons
-                          name="chatbubble-ellipses-outline"
+                        <MessageSquare
                           size={15}
                           color={active ? colors.ai : colors.muted3}
+                          strokeWidth={2}
                         />
                         <Text style={[s.rowTitle, active && { color: colors.text }]} numberOfLines={1}>
                           {t.title}
@@ -170,7 +170,7 @@ export function AiHistorySheet({
                         onPress={() => promptRename(t)}
                         accessibilityLabel="Rename conversation"
                       >
-                        <Ionicons name="pencil" size={13} color={colors.muted3} />
+                        <Pencil size={13} color={colors.muted3} strokeWidth={2} />
                       </Touchable>
                       <Touchable
                         style={s.iconBtn}
@@ -178,7 +178,7 @@ export function AiHistorySheet({
                         onPress={() => confirmDelete(t)}
                         accessibilityLabel="Delete conversation"
                       >
-                        <Ionicons name="trash-outline" size={13} color={colors.danger} />
+                        <Trash2 size={13} color={colors.danger} strokeWidth={2} />
                       </Touchable>
                     </View>
                   );

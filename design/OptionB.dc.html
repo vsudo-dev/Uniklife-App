@@ -1,0 +1,132 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <style>
+    body { margin: 0; font-family: Inter, system-ui, sans-serif; }
+    a { color: #1D4ED8; } a:hover { color: #1E40AF; }
+    .lbl { position: absolute; top: -26px; left: 0; font-size: 12px; font-weight: 600;
+           letter-spacing: .06em; text-transform: uppercase; color: #1D4ED8; }
+  </style>
+</helmet>
+
+<div style="position: relative; width: 390px; height: 844px; background: #F5F5F7; overflow: hidden;">
+  <div class="lbl">Option B · One thing to act on</div>
+
+  <!-- Unchanged: greeting + location -->
+  <div style="display: flex; align-items: flex-start; gap: 12px; padding: 20px 20px 0 20px;">
+    <div style="flex-grow: 1; min-width: 0;">
+      <div style="font-size: 22px; font-weight: 700; color: #000; letter-spacing: -0.4px;">Hello, Venu</div>
+      <div style="display: flex; align-items: center; gap: 4px; margin-top: 4px;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#12B76A" stroke-width="2">
+          <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>
+        </svg>
+        <span style="font-size: 14px; color: #666;">Vijayawada</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8E8E93" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+      </div>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.8">
+        <path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>
+      </svg>
+      <div style="width: 40px; height: 40px; border-radius: 999px; background: #EAF2FF;
+                  display: grid; place-items: center; font-size: 14px; font-weight: 600; color: #1D4ED8;">V</div>
+    </div>
+  </div>
+
+  <!-- Unchanged: search -->
+  <div style="display: flex; align-items: center; gap: 10px; margin: 16px 20px 0 20px;
+              height: 46px; padding: 0 14px; border-radius: 999px; background: #FFF; border: 1px solid #E8E8ED;">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8E8E93" stroke-width="2">
+      <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>
+    </svg>
+    <span style="font-size: 14px; color: #8E8E93;">Search a supplier, product, or city</span>
+  </div>
+
+  <!-- REPLACES the whole band: the single live thing worth acting on, up top -->
+  <div style="margin: 20px 20px 0 20px; padding: 16px; border-radius: 22px; background: #FFF; border: 1px solid #E8E8ED;">
+    <div style="display: flex; align-items: center; gap: 8px;">
+      <span style="display: inline-block; width: 7px; height: 7px; border-radius: 999px; background: #12B76A;"></span>
+      <span style="font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: #12B76A;">Open now</span>
+      <span style="flex-grow: 1;"></span>
+      <span style="font-size: 14px; color: #8E8E93;">2h left</span>
+    </div>
+
+    <div style="font-size: 18px; font-weight: 600; color: #000; margin-top: 10px; letter-spacing: -0.3px; text-wrap: pretty;">
+      500 metres cotton twill wanted
+    </div>
+    <div style="font-size: 14px; color: #666; margin-top: 4px;">
+      Annapurna Textiles · Vijayawada · 3 quotes so far
+    </div>
+
+    <div style="display: flex; gap: 8px; margin-top: 14px;">
+      <div style="flex-grow: 1; height: 44px; border-radius: 999px; background: #1D4ED8;
+                  display: grid; place-items: center; font-size: 14px; font-weight: 600; color: #FFF;">Send a quote</div>
+      <div style="width: 44px; height: 44px; border-radius: 999px; background: #F0F0F3;
+                  display: grid; place-items: center;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.8">
+          <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4L3 21l1.1-4.9A8.4 8.4 0 1 1 21 11.5z"/>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- Unchanged: 3x2 tile grid, now clearly the browse layer beneath the action -->
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 28px 20px 0 20px;">
+    <sc-for list="{{tiles}}" as="tile" hint-placeholder-count="6">
+      <div style="height: 92px; border-radius: 22px; background: #FFF; border: 1px solid #E8E8ED;
+                  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;">
+        <div style="width: 34px; height: 34px; border-radius: 12px; background: {{tile.tint}};"></div>
+        <span style="font-size: 12px; font-weight: 500; color: #000;">{{tile.label}}</span>
+      </div>
+    </sc-for>
+  </div>
+
+  <!-- A compact strip, not a hero: three live items, no fake geography -->
+  <div style="display: flex; align-items: baseline; justify-content: space-between; margin: 28px 20px 0 20px;">
+    <span style="font-size: 18px; font-weight: 600; color: #000; letter-spacing: -0.3px;">Happening now</span>
+    <span style="font-size: 14px; font-weight: 500; color: #1D4ED8;">See all</span>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px; margin: 12px 20px 0 20px;">
+    <sc-for list="{{live}}" as="row" hint-placeholder-count="3">
+      <div style="display: flex; align-items: center; gap: 10px; padding: 11px 14px;
+                  border-radius: 18px; background: #FFF; border: 1px solid #E8E8ED;">
+        <span style="display: inline-block; width: 6px; height: 6px; border-radius: 999px; background: {{row.dot}};"></span>
+        <span style="flex-grow: 1; min-width: 0; font-size: 14px; color: #000;">{{row.text}}</span>
+        <span style="font-size: 14px; color: #8E8E93;">{{row.when}}</span>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+
+<script data-dc-script data-props='{}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      tiles: [
+        { label: 'Suppliers', tint: '#EAF2FF' },
+        { label: 'Products',  tint: '#ECFDF5' },
+        { label: 'Requirements', tint: '#FFFBEB' },
+        { label: 'Clubs',     tint: '#EAF2FF' },
+        { label: 'Events',    tint: '#ECFDF5' },
+        { label: 'More',      tint: '#F0F0F3' },
+      ],
+      live: [
+        { dot: '#F59E0B', text: 'Kranthi Metals posted a requirement', when: '12m' },
+        { dot: '#1D4ED8', text: 'Vijayawada traders meet · Sat 14 Sep', when: '2d' },
+        { dot: '#12B76A', text: 'Sri Ramana Steels joined the network', when: '4h' },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

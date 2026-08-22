@@ -1,0 +1,31 @@
+{
+  "artboards": [
+    { "file": "Current.dc.html", "x": 0, "y": 0, "w": 390, "h": 844, "title": "Shipping today" },
+    { "file": "Main.dc.html", "x": 490, "y": 0, "w": 390, "h": 844, "title": "Option A · Near you" },
+    { "file": "OptionB.dc.html", "x": 980, "y": 0, "w": 390, "h": 844, "title": "Option B · One action" }
+  ],
+  "annotations": [
+    {
+      "id": "diagnosis",
+      "x": 0,
+      "y": -190,
+      "w": 390,
+      "text": "What's actually wrong\n\nThe map is not a map. Only two businesses ever show, at two hardcoded positions, on a decorative SVG of nowhere. A member in Guntur and one in Vijayawada see the same picture.\n\nThe date stamp has no subject — a big mint 14 tells you nothing about what happens on the 14th.\n\nBoth are clinic-home furniture that carried no Unikbiz meaning across."
+    },
+    {
+      "id": "option-a",
+      "x": 490,
+      "y": -190,
+      "w": 390,
+      "text": "Option A — say the true thing\n\nThe map's real job was 'who is near me'. A list answers that honestly: name, trade, area, actual distance, rating. Three fit where two pins did.\n\nThe date folds into the event row, so the number has a subject.\n\nTradeoff: less visually striking. It is a list where a picture used to be."
+    },
+    {
+      "id": "option-b",
+      "x": 980,
+      "y": -190,
+      "w": 390,
+      "text": "Option B — lead with the decision\n\nExplore's real job is arguably not browsing but catching the one live thing worth acting on. So the open requirement goes top, above the grid, with the action on it.\n\nBrowse tiles drop below it; activity becomes a compact strip.\n\nTradeoff: a bigger change, and it leans on there being something live to show. Needs a good empty state."
+    }
+  ],
+  "launch": { "view": "canvas" }
+}

@@ -20,8 +20,12 @@ import {
 import { createCommunity } from "@/lib/communities";
 import { toastError, toastSuccess } from "@/lib/feedback";
 import { purgeAfterDelete } from "@/lib/purge";
+import { supabase } from "@/lib/supabase";
+import { useSession } from "@/providers/session-provider";
 
 export default function CommunityScreen() {
+  const { session } = useSession();
+  const userId = session?.user?.id ?? null;
   const [name, setName] = useState("");
   const [category, setCategory] = useState("Business");
   const [blurb, setBlurb] = useState("");
@@ -44,6 +48,30 @@ export default function CommunityScreen() {
         toastError("Could not create", res.error || "Please try again");
         return;
       }
+      /*
+        Announce it, the way every other create screen does.
+
+        This was the one create flow that wrote no feed post at all: a new club
+        existed but nobody was told, so it could only be found by browsing the
+        clubs tab. The community row is the record; this is the announcement, and
+        community_id (0147) is what lets the feed render it as a club card.
+        Best-effort — a club that exists but was not announced is far better than
+        a create that fails at the last step.
+      */
+      if (userId && supabase) {
+        try {
+          await supabase.from("posts").insert({
+            author_id: userId,
+            kind: "update",
+            community_id: res.community.id,
+            text: [name.trim(), blurb.trim()].filter(Boolean).join("\n\n") || name.trim(),
+            visibility: "public",
+          });
+        } catch {
+          /* announcement is not worth failing the create over */
+        }
+      }
+
       // The communities list is cached; without this the new group is missing until the
       // cache expires, which reads as the create having failed.
       purgeAfterDelete("community");

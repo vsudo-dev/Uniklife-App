@@ -25,7 +25,13 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { captureRef } from "react-native-view-shot";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  AppIcon,
+  X,
+  Minus,
+  Plus,
+  RefreshCw,
+} from "@/components/ui/app-icon";
 import {
   CROP_ASPECTS,
   FRAME_STYLES,
@@ -243,11 +249,11 @@ export function MediaEditor({ visible, uri, onClose, onDone }: Props) {
     }
   }
 
-  const tabs: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-    { id: "crop", label: "Crop", icon: "crop-outline" },
-    { id: "zoom", label: "Zoom", icon: "search-outline" },
-    { id: "filters", label: "Filters", icon: "color-filter-outline" },
-    { id: "style", label: "Style", icon: "color-palette-outline" },
+  const tabs: { id: Tab; label: string; icon: string }[] = [
+    { id: "crop", label: "Crop", icon: "crop" },
+    { id: "zoom", label: "Zoom", icon: "search" },
+    { id: "filters", label: "Filters", icon: "sliders" },
+    { id: "style", label: "Style", icon: "palette" },
   ];
 
   return (
@@ -259,7 +265,7 @@ export function MediaEditor({ visible, uri, onClose, onDone }: Props) {
         {/* Header */}
         <View style={styles.header}>
           <Touchable onPress={onClose} style={styles.headerBtn} hitSlop={10}>
-            <Ionicons name="close" size={22} color="#F8FAFC" />
+            <X size={22} color="#F8FAFC" strokeWidth={2.4} />
           </Touchable>
           <Text style={styles.headerTitle}>Edit photo</Text>
           <Touchable
@@ -327,7 +333,7 @@ export function MediaEditor({ visible, uri, onClose, onDone }: Props) {
             const on = tab === t.id;
             return (
               <Touchable key={t.id} onPress={() => setTab(t.id)} style={[styles.tab, on && styles.tabOn]}>
-                <Ionicons name={t.icon} size={18} color={on ? "#fff" : "#94A3B8"} />
+                <AppIcon name={t.icon} size={18} color={on ? "#fff" : "#94A3B8"} strokeWidth={2} />
                 <Text style={[styles.tabText, on && styles.tabTextOn]}>{t.label}</Text>
               </Touchable>
             );
@@ -360,7 +366,7 @@ export function MediaEditor({ visible, uri, onClose, onDone }: Props) {
             <View style={styles.zoomBlock}>
               <Text style={styles.hint}>Pinch the photo or use the slider</Text>
               <View style={styles.sliderRow}>
-                <Ionicons name="remove" size={18} color="#94A3B8" />
+                <Minus size={18} color="#94A3B8" strokeWidth={2} />
                 <View style={styles.sliderTrack}>
                   {[1, 1.5, 2, 2.5, 3].map((v) => (
                     <Touchable
@@ -372,10 +378,10 @@ export function MediaEditor({ visible, uri, onClose, onDone }: Props) {
                     </Touchable>
                   ))}
                 </View>
-                <Ionicons name="add" size={18} color="#94A3B8" />
+                <Plus size={18} color="#94A3B8" strokeWidth={2} />
               </View>
               <Touchable onPress={resetTransform} style={styles.resetBtn}>
-                <Ionicons name="refresh-outline" size={16} color="#E2E8F0" />
+                <RefreshCw size={16} color="#E2E8F0" strokeWidth={2} />
                 <Text style={styles.resetText}>Reset</Text>
               </Touchable>
             </View>

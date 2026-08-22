@@ -79,6 +79,32 @@ export type FeedPost = {
   reactors?: Reactor[];
   /** Live poll payload when kind is poll or post has post_polls row */
   poll?: Poll;
+  /**
+   * What this post announces, when it announces something.
+   *
+   * `rfq` has existed since the start, which is why a requirement renders a real
+   * card while a product or an event arrived as a bare line of text — posts had
+   * no way to say what they were about. Migration 0147 added the links; these are
+   * the hydrated rows behind them. All optional: an ordinary status update has
+   * none of them.
+   */
+  event?: {
+    id: string;
+    title: string;
+    slug?: string;
+    startsAt?: string;
+    venue?: string;
+    city?: string;
+    coverUrl?: string;
+    mode?: string;
+  };
+  community?: {
+    id: string;
+    name: string;
+    slug?: string;
+    memberCount?: number;
+    avatarUrl?: string;
+  };
   /** Linked marketplace RFQ (web attachment.type === "rfq") */
   rfq?: {
     rfqId?: string;

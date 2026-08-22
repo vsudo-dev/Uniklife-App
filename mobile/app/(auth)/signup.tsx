@@ -22,7 +22,16 @@ import {
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  ChevronLeft,
+  Gift,
+  CheckCircle2,
+  XCircle,
+  Link2,
+  CheckSquare,
+  Square,
+  Circle,
+} from "@/components/ui/app-icon";
 import { Link, router, useLocalSearchParams } from "expo-router";
 import { backOr } from "@/lib/navigation";
 import { useBackIntercept } from "@/providers/back-provider";
@@ -388,7 +397,7 @@ export default function Signup() {
       {step < FINISH ? (
         <View style={s.header}>
           <Touchable onPress={back} hitSlop={12} style={s.iconBtn} accessibilityLabel="Back">
-            <Ionicons name="chevron-back" size={22} color={colors.text} />
+            <ChevronLeft size={22} color={colors.text} strokeWidth={2.4} />
           </Touchable>
           <Progress value={step / (FINISH - 1)} />
           {isPersonalize ? (
@@ -452,7 +461,7 @@ export default function Signup() {
                 referral_invites at signup yet, on web or here. */}
             {refCode ? (
               <View style={s.refNote}>
-                <Ionicons name="gift-outline" size={16} color={colors.blue} />
+                <Gift size={16} color={colors.blue} strokeWidth={2} />
                 <Text style={s.refNoteText}>Joining with invite {refCode}</Text>
               </View>
             ) : null}
@@ -490,11 +499,11 @@ export default function Signup() {
                 {hChecking ? (
                   <ActivityIndicator size="small" color={colors.muted} />
                 ) : hOk === true ? (
-                  <Ionicons name="checkmark-circle" size={14} color={colors.green} />
+                  <CheckCircle2 size={14} color={colors.green} strokeWidth={2.2} />
                 ) : hOk === false ? (
-                  <Ionicons name="close-circle" size={14} color={colors.danger} />
+                  <XCircle size={14} color={colors.danger} strokeWidth={2} />
                 ) : (
-                  <Ionicons name="link-outline" size={14} color={colors.muted3} />
+                  <Link2 size={14} color={colors.muted3} strokeWidth={2} />
                 )}
                 <Text
                   style={[
@@ -579,11 +588,19 @@ export default function Signup() {
                 acceptedTerms ? "Checked" : "Not checked"
               }`}
             >
-              <Ionicons
-                name={acceptedTerms ? "checkbox" : "square-outline"}
-                size={20}
-                color={acceptedTerms ? colors.blue : colors.muted}
-              />
+              {acceptedTerms ? (
+                <CheckSquare
+                  size={20}
+                  color={colors.blue}
+                  strokeWidth={2.2}
+                />
+              ) : (
+                <Square
+                  size={20}
+                  color={colors.muted}
+                  strokeWidth={1.8}
+                />
+              )}
               <Text style={[s.consentText, { color: colors.muted }]}>
                 I agree to the{" "}
                 <Text
@@ -859,7 +876,11 @@ function FinishView({ step: aiIdx }: { step: number }) {
           const active = i === aiIdx;
           return (
             <Animated.View key={label} entering={FadeInDown.duration(240)} style={s.finishRow}>
-              <Ionicons name={done ? "checkmark-circle" : "ellipse-outline"} size={18} color={done ? colors.green : colors.blue} />
+              {done ? (
+                <CheckCircle2 size={18} color={colors.green} strokeWidth={2.2} />
+              ) : (
+                <Circle size={18} color={colors.blue} strokeWidth={2} />
+              )}
               <Text style={[s.finishRowText, active && { color: colors.text, fontWeight: "800" }]}>{label}</Text>
             </Animated.View>
           );

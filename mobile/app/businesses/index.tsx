@@ -18,7 +18,7 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
-import { Ionicons } from "@expo/vector-icons";
+import { Building2, FilledStar, Star, ChevronRight } from "@/components/ui/app-icon";
 import { Stack, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Buildings from "reicon-react-native/icons/Buildings";
@@ -129,7 +129,7 @@ export default function BusinessesManage() {
         ) : list.length === 0 ? (
           <View style={s.empty}>
             <View style={s.emptyIcon}>
-              <Ionicons name="business-outline" size={28} color={colors.blue} />
+              <Building2 size={28} color={colors.blue} strokeWidth={2} />
             </View>
             <Text style={s.emptyTitle}>Create your first business</Text>
             <Text style={s.emptyCopy}>
@@ -164,7 +164,7 @@ export default function BusinessesManage() {
                         </Text>
                         {active ? (
                           <View style={s.activePill}>
-                            <Ionicons name="star" size={9} color="#fff" />
+                            <FilledStar size={9} color="#fff" />
                             <Text style={s.activePillText}>Primary</Text>
                           </View>
                         ) : null}
@@ -191,13 +191,13 @@ export default function BusinessesManage() {
                         )}
                         {b.rating > 0 ? (
                           <View style={s.tag}>
-                            <Ionicons name="star" size={10} color={colors.gold} />
+                            <FilledStar size={10} color={colors.gold} />
                             <Text style={s.tagText}>{b.rating.toFixed(1)}</Text>
                           </View>
                         ) : null}
                       </View>
                     </View>
-                    <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+                    <ChevronRight size={18} color={colors.muted} strokeWidth={2.2} />
                   </Touchable>
                   <View style={s.cardActions}>
                     {!active ? (
@@ -207,7 +207,7 @@ export default function BusinessesManage() {
                           void setActiveBusinessId(b.id, myId).then(() => setActiveId(b.id));
                         }}
                       >
-                        <Ionicons name="star-outline" size={13} color={colors.blue} />
+                        <Star size={13} color={colors.blue} strokeWidth={2} />
                         <Text style={s.secondaryText}>Make primary</Text>
                       </Touchable>
                     ) : null}
