@@ -393,6 +393,19 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   two in step by trigger until the old column is dropped, because two columns
   describing one fact drift the moment a writer forgets one of them. **Applied.**
 
+### Released
+- **Release 1.2.39 (141)**, and the web deployed to Cloudflare. Migrations 0172-0182
+  are applied and `admin-import` is redeployed.
+- `0182_drop_business_conversations.sql` finally drops `conversations.business_id`,
+  now that neither client selects it. Held back from 0172 on purpose: dropping it
+  then would have returned HTTP 400 on every inbox load, tying a schema change to a
+  large client rewrite landing in the same second.
+- `0181_message_preview_and_unread.sql` — a system note read as "New message" in the
+  inbox, and people who had left a thread kept accruing an unread badge they could
+  not clear by any action available to them. Both flagged independently by the two
+  UI rewrites. Three conversations already carrying the wrong preview were
+  recomputed from their real last message.
+
 ### Verified
 Against the live database, with every test row removed and the counts checked
 afterwards:
