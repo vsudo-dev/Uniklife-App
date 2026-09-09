@@ -218,6 +218,13 @@ lost real money, and one of them was reachable by anyone on the internet.
   own; one key holding both is how a signup bonus quietly becomes a sales
   commission.
 
+### Released
+- **Release 1.2.37 (139)** — the affiliate programme on mobile, published to R2
+  and offered to every device below 139. The web is deployed to Cloudflare, and
+  migrations 0162-0168 plus the checkout, webhook, verify-payment, ai-gateway,
+  admin-ops, api-gateway, storage, integrations and integrations-dispatch edge
+  functions are live.
+
 ### Verified
 Against the live database, with every test row deleted afterwards and the
 cleanup asserted:
