@@ -155,6 +155,13 @@ they fix were still happening to real members.
   did nothing. The card is **disabled** rather than deleted — the image is a
   custom upload that only this row references — and its href and kind were
   repointed at the directory so it cannot 404 if anyone re-enables it.
+- **The web is deployed** to Cloudflare Workers (`npm run cf:deploy`, opennextjs).
+  There is no CI here, so pushing to Git deploys nothing — the two are separate
+  steps and it is easy to believe a push shipped something. Verified on the live
+  domain rather than the workers.dev URL: `unikbiz.com` serves 153 Ionicons, zero
+  mentions of the removed feature, and `/marketplace`, `/product/…` and `/rfq/…`
+  all return 404. The sitemap and `llms.txt` no longer publish a single URL that
+  404s, which they had been doing to crawlers since 0151.
 - **Release 1.2.36 (138)** built and published to R2 at
   `app/android/unikbiz-1.2.36-138.apk`, and the in-app update manifest points
   at it. Build ordering was checked before publishing (source 19:27 < bundle
