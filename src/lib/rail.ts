@@ -37,9 +37,10 @@ export type RailModuleId =
   // leaderboard
   | "standing"
   | "points-guide"
-  // refer
-  | "invite-link"
-  | "invite-progress";
+  // refer & affiliates
+  | "affiliate-partner"
+  | "affiliate-offers"
+  | "affiliate-payouts";
 
 /** Pages that own their full width — no rail at all. */
 export const RAIL_HIDDEN_PREFIXES = [
@@ -86,7 +87,10 @@ const PLANS: { prefix: string; modules: RailModuleId[] }[] = [
   },
   {
     prefix: "/refer",
-    modules: ["invite-link", "invite-progress", "people"],
+    /* All three read one shared snapshot of the programme (see
+       @/lib/use-affiliate-home) — three cards here is three sections of the
+       same answer, not three round trips. */
+    modules: ["affiliate-partner", "affiliate-offers", "affiliate-payouts"],
   },
   {
     prefix: "/explore",

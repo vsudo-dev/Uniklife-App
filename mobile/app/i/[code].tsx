@@ -6,6 +6,20 @@
  * titled with the raw invite code. Mirrors the web InviteLanding: resolve who
  * the code belongs to, park the code for signup attribution, then send the
  * visitor to signup (or straight to the feed if they are already a member).
+ *
+ * ONE LINK, TWO PROGRAMMES
+ *
+ * The same string can be both an invite code and an affiliate code —
+ * `affiliate_join` deliberately reuses a member's existing referral code so a
+ * link they already shared keeps working. So this screen records BOTH, into
+ * separate stores that never see each other's ledger:
+ *
+ *   rememberRefCode   → `ub-ref-code`, claimed at signup for the invite bonus
+ *   captureAffiliate… → `ub-aff` + one `affiliate_clicks` row, read at checkout
+ *
+ * Each side no-ops when the code does not belong to it, so a plain invite link
+ * writes no click and an affiliate link with no invite row still shows the
+ * generic welcome.
  */
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
@@ -15,6 +29,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import { Btn } from "@/components/ui/press";
+import { captureAffiliateFromLink } from "@/lib/affiliates";
 import { alpha } from "@/lib/color";
 import {
   formatInr,
@@ -30,7 +45,7 @@ export default function InviteCodeScreen() {
   const { colors } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
-  const { code } = useLocalSearchParams<{ code: string }>();
+  const { code, offer } = useLocalSearchParams<{ code: string; offer?: string }>();
   const { session } = useSession();
   const signedIn = !!session?.user?.id;
   const H = glassHeaderHeight(insets.top);
@@ -39,6 +54,18 @@ export default function InviteCodeScreen() {
   const [referrerName, setReferrerName] = useState("A Uniklife member");
   const [resolved, setResolved] = useState(String(code ?? "").toUpperCase());
   const [settings, setSettings] = useState<ReferralProgramSettings | null>(null);
+
+  // The affiliate half runs first and does not wait on the invite lookup: the
+  // click is only worth counting if it is recorded when it happened, and the
+  // RPC quietly returns ok:false for a code that is not an active partner's.
+  useEffect(() => {
+    const raw = String(code ?? "").trim();
+    if (!raw) return;
+    captureAffiliateFromLink(raw, {
+      offerSlug: typeof offer === "string" ? offer : null,
+      landedOn: `/i/${raw}`,
+    });
+  }, [code, offer]);
 
   useEffect(() => {
     let alive = true;

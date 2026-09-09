@@ -23,6 +23,8 @@ import { langName, nativeLangNative } from "@/lib/i18n";
 import { isGuestAllowedPath, pathAfterLogout, safeNextPath } from "@/lib/business-mode";
 import { toast, useStore } from "@/lib/store";
 import { signOutUser } from "@/lib/supabase/auth";
+import { resetAffiliateHome } from "@/lib/use-affiliate-home";
+import { clearAffiliate } from "@/lib/affiliates";
 import { flipTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { FastLink } from "./nav-progress";
@@ -94,6 +96,11 @@ export function AccountMenu() {
     } catch {
       /* local session clear still navigates */
     }
+    /* The affiliate cache lives at module scope, so on a shared device it would
+       otherwise survive into the next person's session and show them someone
+       else's balance. */
+    resetAffiliateHome();
+    clearAffiliate();
     toast("Signed out", "info");
     // Private pages → login; explore → stay as guest
     router.replace(pathAfterLogout(pathname));

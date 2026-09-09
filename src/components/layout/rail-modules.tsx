@@ -14,12 +14,10 @@ import {
   ArrowUpRight,
   CalendarPlus,
   Check,
-  ClipboardList,
   Copy,
-  Gift,
+  Handshake,
   Plus,
   Share2,
-  Sparkles,
   Store,
   Trophy,
   Users,
@@ -36,7 +34,14 @@ import { profilePath } from "@/lib/profiles";
 import { communityPathSlug } from "@/lib/entities";
 import { districtStateCode, resolveDistrict } from "@/lib/districts";
 import { POINT_GUIDE } from "@/lib/leaderboard";
-import { absoluteInviteUrl, ensureMyReferralCode } from "@/lib/referrals";
+import {
+  commissionLabel,
+  estimatedEarning,
+  formatInr,
+  offerLink,
+  shareCopy,
+} from "@/lib/affiliates";
+import { AFFILIATE_MIN_PAYOUT_INR, useAffiliateHome } from "@/lib/use-affiliate-home";
 import { copyTextToClipboard } from "@/lib/posts";
 import { openComposer, openCreateSheet, toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -630,107 +635,257 @@ export function PointsGuideModule() {
   );
 }
 
-/* ─── Refer ────────────────────────────────────────────────────────────── */
+/* ─── Affiliate programme ──────────────────────────────────────────────
+ *
+ * Three cards, ONE read.
+ *
+ * Each of these used to call the affiliate loader for itself. Standing on
+ * /refer — which renders all three of them beside the portal — therefore fired
+ * the same offers/balances/ledger queries FOUR times per page load, and the
+ * four answers could disagree with each other: the rail could still be saying
+ * "not joined" seconds after the portal said "pending". They now share
+ * `useAffiliateHome`, which fetches once per member, hands the same snapshot to
+ * every subscriber, and refetches for all of them when the portal changes
+ * something.
+ *
+ * Two modules that used to sit here are gone: the invite link and the "how
+ * rewards work" ladder. No rail plan referenced either, and the ladder walked
+ * through milestones the database has never had.
+ */
 
-export function InviteLinkModule() {
-  const authUser = useStore((s) => s.authUser);
-  const name = useStore((s) => s.userProfile.name);
-  const [code, setCode] = useState<string | null>(null);
+function AffiliateStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl bg-card-2 px-2.5 py-2">
+      <p className="text-[10px] font-semibold text-ink-3">{label}</p>
+      <p className="mt-0.5 text-[13px] font-extrabold tabular-nums tracking-tight text-ink">{value}</p>
+    </div>
+  );
+}
+
+export function AffiliatePartnerModule() {
+  const { home } = useAffiliateHome();
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    let alive = true;
-    if (!authUser?.id) return;
-    void ensureMyReferralCode(authUser.id, name).then((c) => {
-      if (alive) setCode(c);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [authUser?.id, name]);
+  /* Nothing to say while it loads, and nothing to invent if the read failed —
+     the portal is where a failure gets explained, not a sidebar card. */
+  if (!home || home.error) return null;
 
-  const url = code ? absoluteInviteUrl(code) : "";
+  const partner = home.partner;
 
-  async function copy() {
-    if (!url) return;
-    const ok = await copyTextToClipboard(url);
+  if (!partner) {
+    return (
+      <RailCard>
+        <div className="flex items-center gap-2.5">
+          <span className="flex size-8 items-center justify-center rounded-xl bg-brand/10 text-brand">
+            <Handshake className="size-4" strokeWidth={2} />
+          </span>
+          <h2 className="text-[13px] font-bold tracking-tight text-ink">Partner programme</h2>
+        </div>
+        <p className="mt-2 text-[12px] leading-relaxed text-ink-3">
+          {home.offers.length
+            ? `${home.offers.length} offers pay a commission when someone buys through your link. Join once, then pick the ones you want to sell.`
+            : "Join once, then pick the offers you want to sell. Each one carries its own rate."}
+        </p>
+        <FastLink href="/refer" className={cn(btn("soft", "sm"), "mt-2.5 w-full")}>
+          See what pays
+        </FastLink>
+      </RailCard>
+    );
+  }
+
+  if (partner.status !== "active") {
+    const pending = partner.status === "pending";
+    return (
+      <RailCard>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[13px] font-bold tracking-tight text-ink">Partner programme</h2>
+          <span className={cn("pill", pending ? "bg-warning/10 text-warning" : "bg-danger/10 text-danger")}>
+            {pending ? "Under review" : "Not active"}
+          </span>
+        </div>
+        <p className="mt-2 text-[12px] leading-relaxed text-ink-3">
+          {pending
+            ? "Your application is with the team. Your links start earning once it is approved."
+            : partner.statusNote || "Your partner account is not active, so links do not earn right now."}
+        </p>
+        <FastLink href="/refer" className={cn(btn("soft", "sm"), "mt-2.5 w-full")}>
+          Open the portal
+        </FastLink>
+      </RailCard>
+    );
+  }
+
+  const code = partner.code;
+
+  async function copyCode() {
+    const ok = await copyTextToClipboard(code);
     if (!ok) {
-      toast("Could not copy the link", "danger");
+      toast("Could not copy the code", "danger");
       return;
     }
     setCopied(true);
-    toast("Invite link copied", "success");
+    toast("Partner code copied", "success");
     window.setTimeout(() => setCopied(false), 1600);
   }
 
-  async function share() {
-    if (!url) return;
-    if (typeof navigator !== "undefined" && navigator.share) {
-      try {
-        await navigator.share({ title: "Join me on Uniklife", url });
-        return;
-      } catch {
-        /* dismissed — fall through to copy */
-      }
-    }
-    await copy();
-  }
-
   return (
-    <RailCard className="border-gold/20 bg-gradient-to-br from-gold/[0.07] via-card to-card">
-      <div className="flex items-center gap-2.5">
-        <span className="flex size-8 items-center justify-center rounded-xl bg-gold/15 text-gold">
-          <Gift className="size-4" strokeWidth={2} />
-        </span>
-        <h2 className="text-[13px] font-bold tracking-tight text-ink">Your invite link</h2>
+    <RailCard>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[13px] font-bold tracking-tight text-ink">Partner programme</h2>
+        <span className="pill bg-success/10 text-success">Active</span>
       </div>
-      <p className="mt-2.5 truncate rounded-xl bg-card-2/80 px-2.5 py-2 font-mono text-[11px] text-ink-2">
-        {code ? url.replace(/^https?:\/\//, "") : "Preparing your link…"}
-      </p>
-      <div className="mt-2 flex gap-1.5">
+
+      <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-card-2 px-2.5 py-2">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold text-ink-3">Your code</p>
+          <p className="truncate font-mono text-[13px] font-extrabold tracking-wide text-ink">{code}</p>
+        </div>
         <button
           type="button"
-          onClick={() => void copy()}
-          disabled={!code}
-          className={cn(btn("soft", "sm"), "flex-1")}
+          onClick={() => void copyCode()}
+          className={cn(btn("soft", "sm"), "shrink-0")}
         >
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
           {copied ? "Copied" : "Copy"}
         </button>
-        <button
-          type="button"
-          onClick={() => void share()}
-          disabled={!code}
-          className={cn(btn("market", "sm"), "flex-1")}
-        >
-          <Share2 className="size-3.5" /> Share
-        </button>
       </div>
+
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <AffiliateStat label="Available" value={formatInr(home.balances.availableInr)} />
+        <AffiliateStat label="Pending" value={formatInr(home.balances.pendingInr)} />
+      </div>
+
+      <FastLink href="/refer" className={cn(btn("soft", "sm"), "mt-2.5 w-full")}>
+        Open the portal
+      </FastLink>
     </RailCard>
   );
 }
 
-export function InviteProgressModule() {
+export function AffiliateOffersModule() {
+  const { home } = useAffiliateHome();
+  const partner = home?.partner ?? null;
+
+  const live = (home?.offers ?? []).filter((o) => o.canPromote);
+  /* With nothing approved yet, listing what to go and activate is more use
+     than an empty list of links. */
+  const shown = (live.length ? live : (home?.offers ?? [])).slice(0, 3);
+
+  if (!home || home.error || !partner || partner.status !== "active" || !shown.length) return null;
+
+  const code = partner.code;
+
   return (
     <RailCard>
-      <RailHeader title="How rewards work" href="/refer" action="Details" />
-      <ol className="mt-1 space-y-2.5">
-        {[
-          { step: "Share your link", body: "Anyone who signs up through it is credited to you." },
-          { step: "They activate", body: "Rewards unlock once the business is set up and verified." },
-          { step: "You both earn", body: "Milestones and rewards land on your Invite & Earn page." },
-        ].map((s, i) => (
-          <li key={s.step} className="flex gap-2.5">
-            <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-brand/10 text-[10px] font-black tabular-nums text-brand">
-              {i + 1}
-            </span>
-            <span className="min-w-0">
-              <span className="block text-[12.5px] font-semibold text-ink">{s.step}</span>
-              <span className="block text-[11.5px] leading-relaxed text-ink-3">{s.body}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
+      <RailHeader title="Your offers" href="/refer" action="All" />
+      <ul className="mt-1 space-y-2">
+        {shown.map((offer) => {
+          const earn = estimatedEarning(offer);
+          const link = offer.canPromote ? offerLink(offer, code) : null;
+          return (
+            <li key={offer.id} className="rounded-xl bg-card-2 px-2.5 py-2">
+              <p className="truncate text-[12.5px] font-semibold text-ink" title={offer.title}>
+                {offer.title}
+              </p>
+              <p className="mt-0.5 text-[11px] text-ink-3">
+                {commissionLabel(offer)}
+                {earn > 0 ? ` · ${formatInr(earn)} a sale` : ""}
+              </p>
+              {link ? (
+                <div className="mt-1.5 flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await copyTextToClipboard(link);
+                      toast(ok ? "Share link copied" : "Could not copy the link", ok ? "success" : "danger");
+                    }}
+                    className={cn(btn("soft", "sm"), "flex-1")}
+                  >
+                    <Copy className="size-3.5" /> Link
+                  </button>
+                  <a
+                    href={shareCopy(offer, code).whatsapp}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={cn(btn("soft", "sm"), "flex-1")}
+                  >
+                    <Share2 className="size-3.5" /> Share
+                  </a>
+                </div>
+              ) : (
+                <p className="mt-1 text-[11px] font-semibold text-brand">
+                  {offer.enrollment?.status === "pending"
+                    ? "Application in review"
+                    : offer.requiresApplication
+                      ? "Apply in the portal"
+                      : "Activate in the portal"}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </RailCard>
+  );
+}
+
+export function AffiliatePayoutStatusModule() {
+  const { home } = useAffiliateHome();
+  const partner = home?.partner ?? null;
+
+  if (!home || home.error || !partner || partner.status !== "active") return null;
+
+  const hasDestination =
+    partner.payoutMethod === "upi" ? Boolean(partner.payoutUpi) : Boolean(partner.payoutBankAcc);
+  const available = home.balances.availableInr;
+  const latest = home.payouts[0] ?? null;
+
+  return (
+    <RailCard>
+      <RailHeader title="Payouts" href="/refer?tab=payouts" action="Manage" />
+      <div className="mt-1 space-y-2">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-[12px] text-ink-3">Available</span>
+          <span className="text-[15px] font-extrabold tabular-nums tracking-tight text-ink">
+            {formatInr(available)}
+          </span>
+        </div>
+
+        {!hasDestination ? (
+          <p className="text-[11.5px] leading-relaxed text-warning">
+            No payout destination yet — add a UPI ID or bank account before your first withdrawal.
+          </p>
+        ) : available >= AFFILIATE_MIN_PAYOUT_INR ? (
+          <p className="text-[11.5px] leading-relaxed text-ink-3">
+            Enough to withdraw. The team settles requests by hand.
+          </p>
+        ) : (
+          <p className="text-[11.5px] leading-relaxed text-ink-3">
+            {formatInr(AFFILIATE_MIN_PAYOUT_INR)} is the minimum payout.
+            {home.balances.pendingInr > 0
+              ? ` ${formatInr(home.balances.pendingInr)} is still clearing its refund window.`
+              : ""}
+          </p>
+        )}
+
+        {latest && (
+          <div className="rounded-xl bg-card-2 px-2.5 py-2">
+            <p className="text-[10px] font-semibold text-ink-3">Last request</p>
+            <p className="mt-0.5 text-[12px] font-semibold text-ink">
+              {formatInr(latest.amountInr)}
+              <span className="ml-1.5 font-medium text-ink-3">
+                {latest.status === "paid"
+                  ? `paid${latest.netPaidInr === null ? "" : ` · ${formatInr(latest.netPaidInr)} net`}`
+                  : latest.status === "rejected"
+                    ? "rejected"
+                    : latest.status === "processing"
+                      ? "being processed"
+                      : "awaiting settlement"}
+              </span>
+            </p>
+          </div>
+        )}
+      </div>
     </RailCard>
   );
 }

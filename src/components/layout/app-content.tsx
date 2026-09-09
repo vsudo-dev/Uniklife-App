@@ -51,6 +51,10 @@ export function AppContent({ children }: { children: React.ReactNode }) {
     pathname === "/course" ||
     pathname?.startsWith("/course/");
 
+  const wideAffiliate =
+    pathname === "/refer" ||
+    pathname?.startsWith("/refer");
+
   /* There is no /product route to widen any more: the standalone product page
      went with the marketplace (migration 0151). A catalogue item is a tab on
      its business profile, which uses the ordinary column width. */
@@ -70,7 +74,9 @@ export function AppContent({ children }: { children: React.ReactNode }) {
             : wideManage
               ? "max-w-6xl"
               : "max-w-3xl lg:max-w-4xl"
-          : "max-w-[1120px]",
+          : wideAffiliate
+            ? "max-w-[1380px]"
+            : "max-w-[1120px]",
       )}
     >
       <div
@@ -87,7 +93,9 @@ export function AppContent({ children }: { children: React.ReactNode }) {
             "min-w-0",
             hideRail
               ? "w-full"
-              : "flex-1 xl:max-w-[680px]",
+              : wideAffiliate
+                ? "flex-1 min-w-0"
+                : "flex-1 xl:max-w-[680px]",
           )}
         >
           {children}

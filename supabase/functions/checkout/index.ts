@@ -142,7 +142,13 @@ Deno.serve(async (req) => {
   const user = await callerUser(req);
   if (!user) return json({ error: "Unauthorized" }, 401);
 
-  let body: { planKey?: string; cycle?: string; couponCode?: string | null };
+  let body: {
+    planKey?: string;
+    cycle?: string;
+    couponCode?: string | null;
+    affiliateCode?: string | null;
+    affiliateOffer?: string | null;
+  };
   try {
     body = await req.json();
   } catch {
@@ -152,6 +158,8 @@ Deno.serve(async (req) => {
   const planKey = String(body.planKey ?? "").trim();
   const cycle: Cycle = body.cycle === "yearly" ? "yearly" : "monthly";
   const couponCode = body.couponCode ? String(body.couponCode).trim().toUpperCase() : null;
+  const affiliateCode = body.affiliateCode ? String(body.affiliateCode).trim() : "";
+  const affiliateOffer = body.affiliateOffer ? String(body.affiliateOffer).trim() : "";
   if (!planKey) return json({ error: "planKey is required" }, 400);
 
   const sb = serviceClient();
@@ -355,8 +363,38 @@ Deno.serve(async (req) => {
    * Written once and reused for the Razorpay update below, because that update
    * replaces `meta` wholesale rather than merging into it.
    */
+  /**
+   * Who gets the credit for this sale, decided now rather than at capture.
+   *
+   * The code arrives from the buyer's browser, so it is checked rather than
+   * believed: `affiliate_resolve` confirms the partner is active, that they
+   * hold an approved enrolment for this offer, and that they are not the buyer.
+   * A code that fails any of those is dropped silently — a purchase must never
+   * fail because someone's referral link was stale.
+   *
+   * Only the resolved ids are stamped. Nothing about the commission is decided
+   * here; the rate is read from the offer at capture, so editing an offer
+   * between checkout and settlement cannot be used to change what a sale paid.
+   */
+  let affiliate: { code: string; offer: string | null } | null = null;
+  if (affiliateCode) {
+    const { data: resolved } = await sb.rpc("affiliate_resolve", {
+      p_code: affiliateCode,
+      p_offer_slug: affiliateOffer || null,
+      p_buyer_id: user.id,
+    });
+    const r = (resolved ?? {}) as Record<string, unknown>;
+    if (r.ok === true) {
+      affiliate = {
+        code: String(r.code ?? affiliateCode),
+        offer: r.offer_slug ? String(r.offer_slug) : null,
+      };
+    }
+  }
+
   const payMeta: Record<string, unknown> = {
     coupon_id: couponId,
+    affiliate,
     recorded_at: new Date().toISOString(),
     period_end: keepPeriodEnd,
     proration: proration

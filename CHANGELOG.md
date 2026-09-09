@@ -7,7 +7,301 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-09 — The affiliate programme, rebuilt so it cannot mint money
+
+An affiliate system had been drafted and committed but never applied. Reading
+it before applying it was the whole story: three of its decisions would have
+lost real money, and one of them was reachable by anyone on the internet.
+
+### Security
+- **A stranger could have minted commission and withdrawn it.** The draft's
+  `record_affiliate_conversion` was granted to `anon`, took the sale amount as
+  a function argument, and credited the partner's balance from that argument.
+  Anyone could have called it in a loop with a known affiliate code and drawn
+  the proceeds. It is dropped, and the replacement is reachable only by the
+  service role.
+- **A partner could have written their own balance.** The draft's row-level
+  policy allowed `user_id = auth.uid()` on every column of
+  `affiliate_partners`, including `pending_balance_inr`. RLS cannot restrict
+  columns — only column grants can — so a partner now holds `UPDATE` on exactly
+  nine payout and tax fields and nothing else. Verified by reading the grants
+  back out of the catalogue rather than by reading the policy.
+- **Nothing was idempotent.** The same order id could be recorded repeatedly,
+  crediting each time. Credits are now unique on the payment that caused them,
+  so a webhook retry is free.
+- **A leak of my own, caught by audit rather than by design.** Supabase's
+  default privileges grant `EXECUTE` on every new function to `anon`, and
+  `revoke ... from public` does not undo a grant to a named role. That left
+  `affiliate_resolve` callable anonymously — an oracle for testing whether an
+  affiliate code exists. Every function is now audited by role, and only the
+  click tracker is reachable by `anon`.
+
+### Added
+- **The programme itself**, in the platform's own terms. An **offer** is a thing
+  worth promoting: a membership plan, a course, an event, a cohort, or Uniklife
+  itself. A partner **applies per offer** and staff approve — the piece the
+  draft was missing, and the thing that stops a general "join once" scheme from
+  putting a ₹35,000 cohort in front of someone who has never seen it. Only an
+  approved enrolment earns.
+- **Balances are derived, never stored.** `affiliate_balances` is a view over
+  the ledger. A cached balance column is a number that can disagree with the
+  truth, and the disagreement is always discovered after the payout.
+- **Attribution is decided at checkout, not at capture.** The code travels with
+  the checkout request, is resolved against a live partner with an approved
+  enrolment and a buyer who is not the partner, and is stamped onto the payment.
+  Capture then reads a decision the platform already verified — which is why it
+  can afford to be strict, and why a stale referral link can never fail a
+  purchase.
+- **Affiliate links stopped being dropped on arrival.** Links pointed at real
+  pages, but only `/signup` ever read `?ref=` out of the URL. A partner could
+  send someone to the exact page they were selling and earn nothing. Capture is
+  now mounted once in the root layout and covers every route.
+- **Recurring commission actually recurs.** An offer can promise "20% for 12
+  months"; the first design paid only the first payment, because a renewal is a
+  fresh checkout months later from a browser whose stored code has expired. The
+  relationship is now remembered rather than the click, with the window measured
+  from the FIRST credited payment so renewing cannot extend it.
+- **India's rules are in the schema, not in a policy document.** Section 194H
+  TDS is recorded per payout with its rate and reason (2% past ₹20,000 in a
+  financial year, **20% with no PAN on file** — the one that costs a partner
+  most and is easiest to forget), deducted on commission excluding GST per CBDT
+  Circular 23/2017. GSTIN is a field from day one because its presence changes
+  what is paid. No 206AB non-filer check: those sections were omitted with
+  effect from 1 April 2025.
+- **One level, permanently.** There is no column for an affiliate's affiliate
+  and the migration says there must never be one. Paying people to recruit
+  earners is what the Prize Chits and Money Circulation Schemes (Banning) Act
+  1978 exists to stop.
+- `docs/AFFILIATE_MARKET_RESEARCH.md` — the research the numbers came from:
+  commission bands by product type, why 12 months rather than lifetime, a
+  60-day window, a ₹1,000 payout floor (the international $50 norm would mean a
+  partner who sold two tickets never gets paid), and the India-specific tax and
+  payout mechanics.
+- **The admin console, rewritten against the new schema.** Six tabs in the order
+  the work happens: **Offers** (what may be sold, and the full commission terms
+  — percent or flat, recurring months, cookie and hold windows, landing path,
+  **payment link**, whether an application is required, the eligibility note,
+  and the swipe copy a partner sells with), **Applications** (the per-offer
+  approval queue — who may sell what, approve or reject with a note the partner
+  reads), **Partners**, **Ledger**, **Payouts**, and the old referral scheme.
+  This is where staff answer the two questions the programme exists to answer:
+  how much each thing pays, and what is required to sell it.
+- **The commission field now argues its own case.** Beside the rate sits the
+  band the research supports for that kind of offer — recorded course 30%,
+  cohort 15%, membership 20%, event 10% or a flat amount per ticket — with the
+  reason, a one-tap "use the suggested rate", and the rupee figure one sale
+  actually hands the partner, because "20%" and "₹600" are not equally easy to
+  sanity-check. Going over the band warns; over 50% is blocked in the form
+  because the database refuses it anyway.
+- **Recording a sale made through an external payment link.** Courses, events
+  and cohorts are sold on a gateway the platform cannot see, so staff enter the
+  partner code, the offer and what the buyer paid; the commission is computed in
+  the database from the offer's own rate, and the gateway reference is what stops
+  the same sale being credited twice.
+- **TDS is surfaced before the money leaves, and never applied on its own.** The
+  settle dialog shows the partner's PAN and GSTIN, what has been paid to them so
+  far this financial year, and the suggested s.194H rate with its reason —
+  **20% when no PAN is on file** in danger colours, since that is the deduction
+  that costs a partner most and is the easiest to forget. The field starts at
+  zero; a person presses "use this". Paying less than the suggestion is allowed
+  and says so, because the figure recorded here is what the partner reconciles
+  against their Form 26AS. Net payable after TDS is shown in full.
+
+### Changed
+- **The seeded catalogue is real.** The draft seeded six invented products — an
+  export blueprint at ₹2,999, a ₹35,000 cohort, a ₹2,499 summit — none of which
+  exist. A partner portal listing things nobody can buy is worse than an empty
+  one, because the partner shares the link before finding out. Offers are seeded
+  from `subscription_plans` instead, which is the only thing this platform
+  currently sells: Pro and Max, the two active paid plans. Courses and events
+  are deliberately not seeded — both exist, and every one of them is free today,
+  so there is no sale to take a commission from.
+- **Generated links go to pages that exist.** The draft emitted `/programmes`
+  and `/checkout`; neither is a route in this app, so every cohort link and
+  every payment link without an explicit URL was a 404.
+- **A failed read no longer looks like an empty programme.** The old console
+  destructured every response and checked none of them, so a permission error
+  and "nobody has joined" rendered identically — an empty table. The read now
+  returns its first error, the console says so at the top, and it blanks its own
+  KPIs to dashes rather than printing zeros that read like facts.
+- **The two systems stopped being averaged together.** The old console's
+  headline figures were affiliate numbers `||` old-referral numbers — one of
+  them was literally "affiliate GMV, or failing that the old paid total times
+  three" — which produced a number nobody could reconstruct or defend. Affiliate
+  KPIs are now only affiliate rows; the old referral scheme keeps its own tab
+  with its own totals, still fully administrable because it is the only
+  attribution that has ever actually paid anyone here.
+- **The ledger no longer implies a credit can be edited.** Staff cannot change
+  the amount on an existing credit, deliberately, so the console offers no
+  pencil: a wrong credit is reversed with a required reason and a corrected
+  entry is recorded, prefilled from the row that was reversed. Both rows stay.
+- **An offer's slug is locked once it exists.** `saveOffer` upserts on the slug,
+  so editing that field would have quietly created a second offer rather than
+  renaming the first — while every link a partner had already shared kept
+  pointing at the old one.
+- **The member-facing portal, rewritten against the new schema.** `/refer` was
+  still talking to the old shape — a dashboard loader, `affiliate_campaigns`,
+  `pending_balance_inr` — none of which exists any more. It now renders whichever
+  of four states the member is actually in: **not joined** (the offer catalogue
+  as the pitch, with what each offer would really pay, and one join action —
+  offers load even signed out, so the case is made with real numbers rather than
+  a promise), **under review** (said plainly, with the team's note, and none of
+  the earnings furniture, because zeros beside "your earnings" read as a broken
+  page rather than an empty one), **suspended or rejected** (the same treatment
+  with the reason staff recorded), and **active** — the working portal: apply or
+  activate per offer, the share link and the payment link, WhatsApp swipe copy,
+  the ledger and payouts.
+- **"Milestones & Perks" was deleted rather than ported.** It promised ₹1,000 at
+  five activations, ₹5,000 at twenty and ₹15,000 at fifty, in hardcoded JSX,
+  matching no table, no rule and no code anywhere. A partner portal that shows
+  money the platform has not agreed to pay is worse than no portal.
+- **The ledger now explains why money is not spendable yet.** Each pending credit
+  carries the date its refund window closes ("clears on 8 Oct 2026"), so an
+  available balance of ₹0 beside a list of credits reads as a hold rather than a
+  bug. Approved, paid and reversed rows each say what they mean, and a reversed
+  commission is struck through instead of quietly disappearing from the total.
+- **The payout panel says what actually leaves.** Available balance against the
+  ₹1,000 floor, the destination form (UPI or bank, plus PAN and an optional
+  GSTIN) with the reason the PAN matters, and a history showing the TDS
+  deducted, its rate, and the net that reached the partner.
+- **One page load now makes one read of the programme.** `/refer` renders the
+  portal and three rail cards, and each of the four called the loader for itself
+  — four identical round trips per page load, and four snapshots that could
+  disagree with each other, so the rail could still say "not joined" seconds
+  after the portal said "pending". All four now share `useAffiliateHome`, which
+  joins an in-flight request rather than duplicating it, caches per member, and
+  pushes a fresh snapshot to every subscriber when the portal joins, applies to
+  an offer, saves payout details or requests a payout.
+- **Two dead rail modules removed.** `InviteLinkModule` and
+  `InviteProgressModule` were registered but referenced by no rail plan, and the
+  second walked through the same invented milestone ladder.
+- **A link is only ever shown when it would earn.** Every URL comes from
+  `offerLink`/`offerPaymentLink` and only on an approved enrolment; an offer the
+  partner cannot promote shows what state it is in and what happens next, not a
+  link that would credit nobody.
+- **The Expo app's half, rewritten to the same contract.** `mobile/lib/affiliates.ts`
+  was still reading `pending_balance_inr` off `affiliate_partners` — a column
+  that no longer exists — calling the dropped `get_or_create_affiliate_partner`,
+  listing `affiliate_campaigns`, and INSERTing payout rows straight from the
+  client, which the new column grants revoke outright. Every one of those was a
+  silent failure on a device: a partner would have seen a working screen showing
+  ₹0 forever. It now mirrors the web layer function for function and type for
+  type — `loadAffiliateHome`, `joinAffiliateProgramme`, `applyToOffer`,
+  `savePayoutDetails`, `requestPayout`, `offerLink`, `commissionLabel`,
+  `estimatedEarning`, `shareCopy` — so the two can be read side by side, with
+  the browser-only parts swapped for the app's storage layer.
+- **The app's `/refer` screen is now two programmes, not one blended one.** It
+  had been rendering affiliate campaign cards inside the invite-and-earn ledger
+  and showing an affiliate balance under the heading "available balance" beside
+  invite rewards, so a member could not tell which pot a number came from or
+  which rules applied to it. A switch at the top of the screen now picks one:
+  **Invite friends** (the original scheme — milestones, invites, rewards,
+  rankings, all untouched, and still the only attribution that has ever fired)
+  or **Affiliate partner** (offers, commissions, payouts). Nothing below the
+  switch is shared — separate hero, separate tabs, separate totals — because a
+  single "earnings" figure spanning both would be true of neither.
+- **The app says why a balance is ₹0 while credits are sitting there.** Each
+  pending commission carries the date its refund window closes ("clears on
+  8 Oct 2026"), and the ledger explains the hold in words rather than leaving
+  the partner to reconcile two numbers that look contradictory.
+- **Apply and Activate are different words in the app too.** An offer with
+  `requires_application` opens a short pitch sheet; one without it activates on
+  a single tap and the button says so, rather than making a partner wait for an
+  approval that was never going to be asked for.
+- **A tapped invite link now records both kinds of credit.** `/i/<code>` only
+  ever parked the old referral code. The same string is very often also an
+  affiliate code — `affiliate_join` deliberately reuses a member's existing
+  referral code so links already in circulation keep working — so the landing
+  screen now also remembers the affiliate attribution and records the click
+  through `affiliate_track_click`. The two are stored under separate keys
+  (`ub-ref-code` and `ub-aff`) and each side no-ops when the code is not its
+  own; one key holding both is how a signup bonus quietly becomes a sales
+  commission.
+
+### Verified
+Against the live database, with every test row deleted afterwards and the
+cleanup asserted:
+
+| Rule | Result |
+|---|---|
+| A pending payment credits nothing | refused |
+| A successful ₹4,999 payment at 20% | ₹999.80 |
+| Capturing the same payment twice | one credit |
+| A pending credit is drawable | no |
+| Approving makes it drawable | yes |
+| A partner buying through their own link | refused |
+| An unapproved enrolment | earns nothing |
+| A refund | removes the money again |
+| A renewal carrying no code | pays the original partner |
+| A renewal past 12 months | pays nothing |
+| A suspended partner | earns nothing further |
+
+### Database
+- `0161_affiliate_system.sql` — **emptied to a no-op.** It was committed but
+  never applied, and its table names collide with the replacement, so
+  `create table if not exists` would have silently won the race on a fresh
+  database and left the exploitable shape behind. A migration that is dangerous
+  only depending on the order it runs in is worse than one that is simply gone.
+  Kept as a numbered file so the sequence has no hole and the reasoning is
+  findable.
+- `0162_affiliate_programme.sql` — schema, RLS, column grants, balances view. **Applied.**
+- `0163_affiliate_functions.sql` — join, apply, click, resolve, capture, payout, staff actions. **Applied.**
+- `0164_affiliate_seed_membership_offers.sql` — offers from real plans. **Applied.**
+- `0165_affiliate_recurring.sql` — renewals pay the original partner. **Applied.**
+- `0166_affiliate_commission_cap.sql` — an optional rupee ceiling per conversion. **Applied.** Course prices on one Indian platform span ₹499 to ₹3,00,000, so a percentage with no bound means one fraudulent high-ticket sale can owe more than a month of real commission, and the ledger will be perfectly correct about it. Where the cap bites, the reason is written onto the credit, so a partner paid less than the headline rate has the answer on the row.
+- `0167_affiliate_payout_tax_fields.sql` — settlement now stores the TDS rate that was actually chosen, and any GST component. **Applied.** 0162 added both columns with a comment explaining why the rate must be recorded per payout; 0163 then wrote neither, leaving the console to infer a rate back out of the amount. That inference cannot tell "0% because under the ₹20,000 threshold" from "0% because nobody entered anything". The old five-argument signature is dropped rather than left callable.
+- `0168_affiliate_partner_stats.sql` — a partner can see their own click counts. **Applied.** Click rows stay staff-only because they carry a visitor key, but without any click number a partner cannot tell "nobody opens my link" from "people open it and do not buy", and those have opposite fixes. The function returns aggregates and never rows.
+- Edge functions `checkout`, `payments-webhook` and `verify-payment` **deployed**
+  — checkout resolves and stamps the partner; both confirmation paths capture,
+  and either firing is safe.
+
+### Key files
+- `src/lib/affiliates.ts` — member data layer, links, share copy, attribution
+- `src/lib/affiliates-admin.ts` — staff data layer, including the advisory TDS rate
+- `src/components/growth/affiliate-capture.tsx` — reads `?ref=` on every route
+- `src/components/growth/growth-screen.tsx` — the partner portal, rebuilt around the three questions a partner actually arrives with: what can I promote, what have I earned, when do I get paid
+- `src/lib/use-affiliate-home.ts` — one cached read per page. `/refer` was making four identical round trips, because the screen and each of three rail cards loaded the dashboard independently, and they could disagree with each other on screen
+- `src/components/admin/referrals-admin.tsx` and companions — the staff console: offers, applications, partners, ledger, payouts. The old invite-and-earn scheme is kept in its own clearly-labelled section rather than blended into shared totals, which is what the previous console did with `||` fallbacks and produced numbers nobody could explain
+- `src/components/admin/referrals-admin.tsx` — the console: KPIs, six tabs, the
+  ledger and payout dialogs (rewritten from 1,532 lines)
+- `src/components/admin/affiliate-offer-modal.tsx` — the offer editor and the
+  commission-band guidance
+- `src/components/admin/affiliate-bits.tsx` — shared tones, offer-kind metadata
+  and bands, the financial-year helper, the decision-note dialog
+- `src/components/admin/legacy-referrals.tsx` — the old invite-and-earn scheme,
+  loading and failing on its own
+- `src/components/growth/growth-screen.tsx` — the member portal (rewritten): the
+  four partner states, per-offer apply/activate, ledger and payouts
+- `src/lib/use-affiliate-home.ts` (new) — the one shared read of the programme,
+  and the ₹1,000 payout floor mirrored from `affiliate_request_payout`
+- `src/components/layout/rail-modules.tsx` — three affiliate rail cards on that
+  one read; the two dead invite modules removed
+- `src/components/layout/right-rail.tsx`, `src/lib/rail.ts` — module registry and
+  the `/refer` rail plan
+- `mobile/lib/affiliates.ts` — the app's data layer (rewritten): offers,
+  balances from the view, join/apply/payout RPCs, links, share copy, and the
+  `ub-aff` attribution helpers on the expo-sqlite storage layer
+- `mobile/app/refer/index.tsx` — the app's screen (rewritten): the programme
+  switch, the old invite tabs kept intact, and the affiliate portal's offers,
+  commission ledger and payouts
+- `mobile/app/i/[code].tsx` — the invite landing, now recording the affiliate
+  click alongside the referral code
+
+---
+
 ## 2026-09-09 — The marketplace is gone, and members stop measuring themselves
+
+### Added
+- **Market research for the affiliate system we are about to build.** Before writing any of it, a survey of how affiliate programmes actually work for courses, coaching, memberships and event tickets — twelve platforms' published terms (Teachable, Thinkific, Kajabi, Podia, Circle, Skool, LearnWorlds, Systeme.io, GoHighLevel, Graphy, Exly and the course marketplaces), plus the India-specific money and legal mechanics that decide whether we can pay a commission at all.
+
+  The findings that change the design: pay **12 months, not lifetime**, on memberships — the two operators with the most data, Kajabi and Circle, have both moved off flat lifetime onto a bounty plus a rolling-window ladder, and an Indian membership at ₹1,000–5,000 a year cannot carry a permanent haircut. Commission bands differ by what the product costs us to deliver, so a recorded course (30%) and a cohort with mentor hours (15%) and an event ticket with a venue behind it (10%) cannot share one number. Attribution is last-click on a 60-day cookie, but the cookie is the weak leg in India — WhatsApp browsers and app handoffs lose it — so the referral is also bound to the user row for 90 days and to a referral code that survives everything.
+
+  The India section is the part that constrains the build rather than informing it. Commission is TDS at 2% under s.194H once one affiliate crosses ₹20,000 in a year, 20% without a PAN, deducted on the amount excluding GST; 206AB was omitted last April so there is no filing-status check to write. Affiliates with a GSTIN invoice us commission plus 18% and unregistered ones do not, which has to be a field on the affiliate from day one. And **no second tier**: paying anyone for recruiting other affiliates walks into the Prize Chits and Money Circulation Schemes (Banning) Act, which state enforcement material explicitly reads onto "referral marketing" front-ends. Payouts go over RazorpayX on UPI, verified by reverse penny drop, which also hands us a bank-verified name to match against the PAN.
+
+  Six questions are left open rather than guessed at — chiefly whether our affiliates need compulsory GST registration as agents (practitioner opinion is genuinely split) and whether commission comes out of the creator's share or ours.
+
+### Key files
+- `docs/AFFILIATE_MARKET_RESEARCH.md` (new)
 
 ### Fixed
 - **Posting a requirement failed outright, and the button to start one opened an empty box.** Two separate breaks on the same path, both in the store.

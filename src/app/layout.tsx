@@ -3,6 +3,7 @@ import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import { JsonLd } from "@/components/seo/json-ld";
 import { PwaRoot } from "@/components/pwa/pwa-root";
+import { AffiliateCapture } from "@/components/growth/affiliate-capture";
 import {
   absoluteFromSeo,
   fetchSeoSettings,
@@ -146,6 +147,9 @@ export default async function RootLayout({
       <body suppressHydrationWarning>
         {children}
         <PwaRoot />
+        {/* Reads ?ref= on any landing page; see the component for why it is
+            here rather than only on /signup. */}
+        <AffiliateCapture />
       </body>
     </html>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { supabase } from "@/lib/supabase/client";
+import { peekAffiliate } from "@/lib/affiliates";
 import type { BillingCycle, Plan, PlanId } from "@/lib/plans";
 
 /* ---------------------------------------------------------------------------
@@ -859,11 +860,21 @@ export async function completeCheckout(input: {
   // subscription granting happen in the `checkout` edge function under the
   // service role. The browser can no longer write payments / user_subscriptions
   // (RLS 0051), so a plan cannot be self-granted for free.
+  /* Who sent this buyer, if anyone did.
+   *
+   * Read here rather than passed in, so every existing call site attributes
+   * correctly without being touched. The server does not trust it: it resolves
+   * the code against an active partner with an approved enrolment, and drops it
+   * otherwise. A stale link can therefore never fail a purchase. */
+  const attribution = peekAffiliate();
+
   const { data, error } = await supabase.functions.invoke("checkout", {
     body: {
       planKey: input.planKey,
       cycle: input.cycle,
       couponCode: input.couponCode ?? null,
+      affiliateCode: attribution?.code ?? null,
+      affiliateOffer: attribution?.offer ?? null,
     },
   });
   if (error) {

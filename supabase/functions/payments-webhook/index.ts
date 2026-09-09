@@ -95,6 +95,15 @@ Deno.serve(async (req) => {
       // honours the renewal date a prorated upgrade paid to keep.
       if (pay && (pay as { user_id?: string }).user_id) {
         await grantFromPayment(sb, pay as PaidPayment, internalId);
+
+      /* The sale is real, so the referring partner can be credited.
+       *
+       * Deliberately after the grant and deliberately not awaited for its
+       * result: a commission that fails to record is a support ticket, while a
+       * subscription that fails to activate is a customer who paid for nothing.
+       * The function is idempotent on payment_id, so the other confirmation
+       * path firing too cannot double-credit. */
+      await sb.rpc("affiliate_capture_payment", { p_payment_id: internalId }).catch(() => {});
       }
     }
   }

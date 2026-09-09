@@ -2,6 +2,9 @@
 
 import { usePathname } from "next/navigation";
 import {
+  AffiliateOffersModule,
+  AffiliatePartnerModule,
+  AffiliatePayoutStatusModule,
   AiBriefModule,
   CommunitiesDiscoverModule,
   CommunitiesYoursModule,
@@ -11,8 +14,6 @@ import {
   EventHostModule,
   EventsUpcomingModule,
   EventsYoursModule,
-  InviteLinkModule,
-  InviteProgressModule,
   PeopleModule,
   PointsGuideModule,
   StandingModule,
@@ -39,8 +40,9 @@ const MODULES: Record<RailModuleId, () => React.ReactElement | null> = {
   "event-host": EventHostModule,
   standing: StandingModule,
   "points-guide": PointsGuideModule,
-  "invite-link": InviteLinkModule,
-  "invite-progress": InviteProgressModule,
+  "affiliate-partner": AffiliatePartnerModule,
+  "affiliate-offers": AffiliateOffersModule,
+  "affiliate-payouts": AffiliatePayoutStatusModule,
 };
 
 /**

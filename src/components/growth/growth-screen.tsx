@@ -1,947 +1,1352 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+/**
+ * The affiliate partner portal — the member-facing half of the programme.
+ *
+ * WHAT THIS SCREEN IS FOR
+ *
+ * A partner arrives with three questions, and the screen is arranged around
+ * them: what can I promote, what have I earned, and when do I get paid.
+ *
+ * The old version answered none of them honestly. It read a schema where a
+ * balance was a column, showed one "available" number that was really the
+ * pending one, and closed with a Milestones tab promising ₹1,000 at five
+ * activations — a reward with no row, no rule and no code anywhere behind it.
+ * A partner portal that shows money the platform has not agreed to pay is
+ * worse than no portal, so that tab is gone rather than ported.
+ *
+ * THE STATES IT HAS TO RENDER, in order of how often they are hit:
+ *
+ *   not joined   the catalogue as a pitch — what each offer would pay — and one
+ *                join action. Offers load for signed-out visitors too, so the
+ *                case for joining is made with real numbers, not a promise.
+ *   pending      said plainly, with the team's note if there is one. No
+ *                earnings furniture: zeros next to "your earnings" read as a
+ *                broken page, not an empty one.
+ *   suspended /  the same treatment, with whatever reason staff recorded.
+ *   rejected
+ *   active       the working portal: per-offer apply/activate, links, ledger,
+ *                payouts.
+ *
+ * Every rupee on this screen comes from the data layer. The only commission
+ * arithmetic is `estimatedEarning`/`commissionLabel`, which the data layer
+ * owns, because a second implementation of the rate maths is a second answer
+ * to "what am I owed" and the partner will find the disagreement first.
+ */
+
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  Award,
-  ArrowRight,
+  AlertTriangle,
   BadgeCheck,
-  Ban,
-  BookOpen,
-  Calendar,
   Check,
-  CheckCircle2,
   Clock,
   Copy,
+  CreditCard,
   Crown,
-  Download,
   ExternalLink,
-  Gift,
+  Globe2,
   GraduationCap,
+  Handshake,
   IndianRupee,
-  Layers,
   Link2,
   Loader2,
   Mail,
-  MessageCircle,
-  QrCode,
+  RefreshCw,
   Rocket,
   Share2,
   ShieldCheck,
   Sparkles,
   Ticket,
   TrendingUp,
-  Trophy,
-  UserCheck,
-  Users,
   Wallet,
-  X,
-  Zap,
+  type LucideIcon,
 } from "@/components/ui/icons";
-import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Field, Modal } from "@/components/ui/modal";
-import { ProgressRing } from "@/components/ui/progress-ring";
+import { Tabs } from "@/components/ui/tabs";
+import { Pill, type Tone } from "@/components/admin/widgets";
+import { FastLink } from "@/components/layout/nav-progress";
+import {
+  applyToOffer,
+  commissionLabel,
+  estimatedEarning,
+  formatInr,
+  joinAffiliateProgramme,
+  offerLink,
+  offerPaymentLink,
+  requestPayout,
+  savePayoutDetails,
+  shareCopy,
+  type AffiliateConversion,
+  type AffiliatePartner,
+  type AffiliatePayout,
+  type OfferKind,
+  type OfferWithStanding,
+  type PartnerStatus,
+} from "@/lib/affiliates";
+import { AFFILIATE_MIN_PAYOUT_INR, useAffiliateHome } from "@/lib/use-affiliate-home";
+import { copyTextToClipboard } from "@/lib/posts";
 import { toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import {
-  type AffiliateCampaign,
-  type AffiliateConversion,
-  type AffiliateDashboardData,
-  type CampaignPillar,
-  buildAffiliatePaymentUrl,
-  buildAffiliateTrackingUrl,
-  getMarketingSwipeCopy,
-  loadAffiliateDashboard,
-  requestAffiliatePayout,
-  saveAffiliatePayoutDetails,
-} from "@/lib/affiliates";
 
-const PILLAR_TABS: { id: CampaignPillar | "all"; label: string; icon: typeof BookOpen }[] = [
-  { id: "all", label: "All Opportunities", icon: Sparkles },
-  { id: "course", label: "Courses", icon: GraduationCap },
-  { id: "event", label: "Events & Summits", icon: Ticket },
-  { id: "membership", label: "Memberships", icon: Crown },
-  { id: "programme", label: "Programmes", icon: Rocket },
-];
+const KIND_META: Record<OfferKind, { label: string; icon: LucideIcon }> = {
+  course: { label: "Course", icon: GraduationCap },
+  event: { label: "Event", icon: Ticket },
+  membership: { label: "Membership", icon: Crown },
+  programme: { label: "Programme", icon: Rocket },
+  platform: { label: "Platform", icon: Globe2 },
+};
 
-export function GrowthScreen() {
-  const authUser = useStore((s) => s.authUser);
-  const profile = useStore((s) => s.userProfile);
+const PARTNER_STATE: Record<PartnerStatus, { tone: Tone; label: string; body: string }> = {
+  pending: {
+    tone: "warning",
+    label: "Under review",
+    body: "Your application is with the team. We check that a partner can describe what they are selling before their links can earn — you will see the portal open up here once it is approved.",
+  },
+  active: { tone: "success", label: "Active partner", body: "" },
+  suspended: {
+    tone: "danger",
+    label: "Suspended",
+    body: "Your partner account is suspended, so links do not earn while this stands. Existing approved credits are unaffected.",
+  },
+  rejected: {
+    tone: "danger",
+    label: "Not approved",
+    body: "Your application was not approved. You can reply to the note below and ask the team to look again.",
+  },
+};
 
-  const [data, setData] = useState<AffiliateDashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [activePillar, setActivePillar] = useState<CampaignPillar | "all">("all");
-  const [copiedLink, setCopiedLink] = useState<string | null>(null);
+function fmtDate(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
 
-  // Modals
-  const [qrModalOpen, setQrModalOpen] = useState(false);
-  const [payoutModalOpen, setPayoutModalOpen] = useState(false);
-  const [bankModalOpen, setBankModalOpen] = useState(false);
-  const [swipeModalCampaign, setSwipeModalCampaign] = useState<AffiliateCampaign | null>(null);
+async function copyWithToast(text: string, label: string): Promise<void> {
+  const ok = await copyTextToClipboard(text);
+  toast(ok ? `${label} copied` : "Could not copy — long-press to copy instead", ok ? "success" : "danger");
+}
 
-  // Payout Form States
-  const [payoutMethod, setPayoutMethod] = useState<"upi" | "bank">("upi");
-  const [upiId, setUpiId] = useState("");
-  const [bankName, setBankName] = useState("");
-  const [bankAcc, setBankAcc] = useState("");
-  const [bankIfsc, setBankIfsc] = useState("");
-  const [beneficiary, setBeneficiary] = useState("");
-  const [panGst, setPanGst] = useState("");
-  const [savingBanking, setSavingBanking] = useState(false);
+/* ────────────────────────────────────────────────────────── offer card ── */
 
-  // Withdrawal Request States
-  const [withdrawalAmount, setWithdrawalAmount] = useState("");
-  const [submittingWithdrawal, setSubmittingWithdrawal] = useState(false);
+function OfferTerms({ offer }: { offer: OfferWithStanding }) {
+  const earn = estimatedEarning(offer);
+  const recurring =
+    (offer.kind === "membership" || offer.kind === "programme") && offer.recurringMonths !== 0;
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await loadAffiliateDashboard(authUser?.id);
-      setData(res);
-      if (res.partner) {
-        setPayoutMethod(res.partner.payoutMethod || "upi");
-        setUpiId(res.partner.payoutUpi || "");
-        setBankName(res.partner.payoutBankName || "");
-        setBankAcc(res.partner.payoutBankAcc || "");
-        setBankIfsc(res.partner.payoutBankIfsc || "");
-        setBeneficiary(res.partner.payoutBeneficiary || "");
-        setPanGst(res.partner.panOrGst || "");
-      }
-    } catch (e) {
-      toast("Failed to load affiliate partner state", "danger");
-    } finally {
-      setLoading(false);
-    }
-  }, [authUser?.id]);
-
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
-
-  const partner = data?.partner;
-  const affiliateCode = partner?.code || (profile.handle ? profile.handle.toUpperCase() : "PARTNER-UB");
-
-  // Filter campaigns
-  const filteredCampaigns = useMemo(() => {
-    if (!data?.campaigns) return [];
-    if (activePillar === "all") return data.campaigns;
-    return data.campaigns.filter((c) => c.targetType === activePillar);
-  }, [data?.campaigns, activePillar]);
-
-  // Copy helper
-  const copyToClipboard = async (text: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedLink(text);
-      toast(`${label} copied to clipboard`, "success");
-      setTimeout(() => setCopiedLink(null), 2000);
-    } catch {
-      toast("Could not copy link", "danger");
-    }
-  };
-
-  // WhatsApp share
-  const shareToWhatsApp = (campaign: AffiliateCampaign) => {
-    const link = buildAffiliatePaymentUrl(campaign, affiliateCode);
-    const swipes = getMarketingSwipeCopy(campaign, affiliateCode, link);
-    const url = `https://wa.me/?text=${encodeURIComponent(swipes.whatsapp)}`;
-    window.open(url, "_blank", "noopener,noreferrer");
-  };
-
-  // Save banking
-  const handleSaveBanking = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!partner?.id) return;
-    setSavingBanking(true);
-    try {
-      const res = await saveAffiliatePayoutDetails(partner.id, {
-        method: payoutMethod,
-        upi: upiId,
-        bankName,
-        bankAcc,
-        bankIfsc,
-        beneficiary,
-        panOrGst: panGst,
-      });
-      if (!res.ok) throw new Error(res.error || "Failed to save banking details");
-      toast("Payout details saved successfully", "success");
-      setBankModalOpen(false);
-      void loadData();
-    } catch (e) {
-      toast((e as Error).message || "Failed to save details", "danger");
-    } finally {
-      setSavingBanking(false);
-    }
-  };
-
-  // Request payout
-  const handleRequestPayout = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!partner?.id) return;
-    const amt = Number(withdrawalAmount);
-    if (!amt || amt <= 0) {
-      toast("Please enter a valid withdrawal amount", "danger");
-      return;
-    }
-    if (amt > partner.pendingBalanceInr) {
-      toast("Requested amount exceeds your available balance", "danger");
-      return;
-    }
-
-    const addr =
-      partner.payoutMethod === "upi"
-        ? partner.payoutUpi
-        : `${partner.payoutBankName} (A/C: ${partner.payoutBankAcc}, IFSC: ${partner.payoutBankIfsc})`;
-
-    if (!addr) {
-      toast("Please configure your payout method first", "danger");
-      setPayoutModalOpen(false);
-      setBankModalOpen(true);
-      return;
-    }
-
-    setSubmittingWithdrawal(true);
-    try {
-      const res = await requestAffiliatePayout(
-        partner.id,
-        amt,
-        partner.payoutMethod,
-        addr,
-      );
-      if (!res.ok) throw new Error(res.error || "Failed to submit payout request");
-      toast(`Withdrawal request for ₹${amt.toLocaleString("en-IN")} submitted`, "success");
-      setPayoutModalOpen(false);
-      setWithdrawalAmount("");
-      void loadData();
-    } catch (e) {
-      toast((e as Error).message || "Withdrawal failed", "danger");
-    } finally {
-      setSubmittingWithdrawal(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center py-28 text-center">
-        <Loader2 className="size-8 animate-spin text-brand" />
-        <p className="mt-3 text-sm font-semibold text-ink-3">Loading Affiliate & Partner Studio…</p>
+  return (
+    <>
+      <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-card-2 px-3 py-2.5">
+        <div className="min-w-0">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-ink-3">Commission</p>
+          <p className="truncate text-[13px] font-bold text-ink">{commissionLabel(offer)}</p>
+        </div>
+        {earn > 0 && (
+          <div className="shrink-0 text-right">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-ink-3">You earn</p>
+            <p className="text-[13px] font-extrabold tabular-nums text-brand">{formatInr(earn)}</p>
+          </div>
+        )}
       </div>
+
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        <Pill tone="muted">
+          <Clock className="size-3" /> {offer.cookieDays}-day click window
+        </Pill>
+        {recurring && (
+          <Pill tone="brand">
+            <RefreshCw className="size-3" />
+            {offer.recurringMonths === null ? "Recurring" : `Recurring ${offer.recurringMonths} months`}
+          </Pill>
+        )}
+        {offer.holdDays > 0 && <Pill tone="muted">Clears after {offer.holdDays} days</Pill>}
+        {offer.badgeLabel && <Pill tone="info">{offer.badgeLabel}</Pill>}
+      </div>
+
+      {offer.eligibilityNote && (
+        <p className="mt-2 text-[11.5px] leading-relaxed text-ink-3">{offer.eligibilityNote}</p>
+      )}
+    </>
+  );
+}
+
+function OfferCard({
+  offer,
+  code,
+  partnerStatus,
+  busy,
+  onApply,
+  onSwipe,
+}: {
+  offer: OfferWithStanding;
+  code: string | null;
+  partnerStatus: PartnerStatus | null;
+  busy: boolean;
+  onApply: (offer: OfferWithStanding) => void;
+  onSwipe: (offer: OfferWithStanding) => void;
+}) {
+  const meta = KIND_META[offer.kind];
+  const Icon = meta.icon;
+  const enrol = offer.enrollment;
+  const applyLabel = offer.requiresApplication ? "Apply to promote" : "Activate this offer";
+
+  /* A link is only ever built from a real code on an approved enrolment — an
+     unapproved offer has no link to show, not a dead one. */
+  const link = offer.canPromote && code ? offerLink(offer, code) : null;
+  const payLink = offer.canPromote && code ? offerPaymentLink(offer, code) : null;
+  const share = offer.canPromote && code ? shareCopy(offer, code) : null;
+
+  return (
+    <Card className="flex flex-col p-4">
+      <div className="flex items-start justify-between gap-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
+          <Icon className="size-4.5" strokeWidth={2} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-ink-3">{meta.label}</p>
+          <h3 className="text-[14px] font-bold leading-snug tracking-tight text-ink">{offer.title}</h3>
+        </div>
+        {offer.priceInr > 0 && (
+          <span className="shrink-0 text-[13px] font-bold tabular-nums text-ink-2">
+            {formatInr(offer.priceInr)}
+          </span>
+        )}
+      </div>
+
+      {offer.summary && (
+        <p className="mt-2 line-clamp-2 text-[12.5px] leading-relaxed text-ink-3">{offer.summary}</p>
+      )}
+
+      <OfferTerms offer={offer} />
+
+      {/* What this partner can do about it, right now. */}
+      <div className="mt-3 border-t border-line pt-3">
+        {!partnerStatus ? (
+          <p className="text-[12px] text-ink-3">Join the programme to promote this offer.</p>
+        ) : partnerStatus !== "active" ? (
+          <p className="text-[12px] text-ink-3">
+            Opens once your partner account is approved.
+          </p>
+        ) : offer.canPromote && link && payLink && share ? (
+          <div className="space-y-2">
+            <p className="truncate rounded-lg bg-card-2 px-2.5 py-1.5 font-mono text-[11px] text-ink-2" title={link}>
+              {link.replace(/^https?:\/\//, "")}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => void copyWithToast(link, "Share link")}
+                className={cn(btn("soft", "sm"), "flex-1")}
+              >
+                <Link2 className="size-3.5" /> Copy link
+              </button>
+              <button
+                type="button"
+                onClick={() => void copyWithToast(payLink, "Payment link")}
+                className={cn(btn("soft", "sm"), "flex-1")}
+              >
+                <CreditCard className="size-3.5" /> Payment link
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <a
+                href={share.whatsapp}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={cn(btn("primary", "sm"), "flex-1")}
+              >
+                <Share2 className="size-3.5" /> WhatsApp
+              </a>
+              <button
+                type="button"
+                onClick={() => onSwipe(offer)}
+                className={cn(btn("outline", "sm"), "flex-1")}
+              >
+                <Sparkles className="size-3.5" /> Swipe copy
+              </button>
+            </div>
+          </div>
+        ) : enrol?.status === "pending" ? (
+          <div className="space-y-1.5">
+            <Pill tone="warning">
+              <Clock className="size-3" /> Application in review
+            </Pill>
+            <p className="text-[12px] text-ink-3">
+              Sent {fmtDate(enrol.createdAt)}. Your link starts earning on this offer the moment it
+              is approved.
+            </p>
+          </div>
+        ) : enrol?.status === "rejected" ? (
+          <div className="space-y-2">
+            <Pill tone="danger">Not approved</Pill>
+            {enrol.decisionNote && (
+              <p className="text-[12px] leading-relaxed text-ink-3">{enrol.decisionNote}</p>
+            )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onApply(offer)}
+              className={cn(btn("soft", "sm"), "w-full")}
+            >
+              Apply again
+            </button>
+          </div>
+        ) : enrol?.status === "paused" ? (
+          <div className="space-y-1.5">
+            <Pill tone="muted">Paused</Pill>
+            <p className="text-[12px] text-ink-3">
+              {enrol.decisionNote || "The team paused this offer for now. Nothing you have already earned is affected."}
+            </p>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onApply(offer)}
+            className={cn(btn("primary", "sm"), "w-full")}
+          >
+            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Handshake className="size-3.5" />}
+            {applyLabel}
+          </button>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────── the ledger ── */
+
+function conversionState(c: AffiliateConversion): { tone: Tone; label: string; note: string } {
+  switch (c.status) {
+    case "approved":
+      return { tone: "success", label: "Approved", note: "Cleared — counts towards what you can draw." };
+    case "paid":
+      return { tone: "info", label: "Paid", note: "Settled in a payout." };
+    case "reversed":
+      return { tone: "danger", label: "Reversed", note: c.note || "The sale was refunded or cancelled." };
+    default:
+      return {
+        tone: "warning",
+        label: "Pending",
+        note: c.matureAt
+          ? `Clears on ${fmtDate(c.matureAt)} — held until the refund window closes.`
+          : "Held until the refund window closes.",
+      };
+  }
+}
+
+function LedgerTab({
+  conversions,
+  pendingInr,
+  reversedInr,
+}: {
+  conversions: AffiliateConversion[];
+  pendingInr: number;
+  reversedInr: number;
+}) {
+  if (!conversions.length) {
+    return (
+      <EmptyState
+        icon={TrendingUp}
+        title="No credited sales yet"
+        description="Every sale that comes through one of your approved offer links appears here — what it sold for, what you earned on it, and when that money clears."
+      />
     );
   }
 
-  const defaultShareUrl = `https://unikbiz.com/i/${encodeURIComponent(affiliateCode)}`;
-
   return (
-    <div className="mx-auto max-w-6xl space-y-7 px-4 py-8 sm:px-6">
-      {/* Top Hero Banner */}
-      <div className="relative overflow-hidden rounded-3xl border border-line bg-gradient-to-br from-card via-card to-brand/5 p-6 sm:p-8 shadow-soft">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="max-w-2xl space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-brand/10 px-3 py-1 text-xs font-bold text-brand">
-                <Crown className="size-3.5" /> Official Partner Program
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-bold text-emerald-600">
-                <CheckCircle2 className="size-3" /> Active Ambassador
-              </span>
-            </div>
-            <h1 className="text-2xl font-black tracking-tight text-ink sm:text-3xl">
-              Promote Courses, Events & Memberships. Earn Generous Commissions.
-            </h1>
-            <p className="text-sm leading-relaxed text-ink-3">
-              Share individual courses, event passes, and executive programmes with founders and leaders.
-              Get paid directly via UPI or Bank Transfer every time someone enrolls or purchases.
-            </p>
-          </div>
-
-          {/* Quick Affiliate Link Card */}
-          <div className="flex shrink-0 flex-col gap-3 rounded-2xl border border-line bg-card p-4 sm:min-w-[340px] shadow-sm">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-ink-3">Your Partner Code</span>
-              <span className="font-mono font-extrabold text-brand text-sm">{affiliateCode}</span>
-            </div>
-
-            <div className="flex items-center gap-2 rounded-xl border border-line bg-card-2/50 px-3 py-2 text-xs">
-              <span className="truncate font-mono text-ink-2">{defaultShareUrl}</span>
-              <button
-                type="button"
-                onClick={() => copyToClipboard(defaultShareUrl, "General partner link")}
-                className="ml-auto text-brand hover:text-brand-dark"
-                title="Copy link"
-              >
-                {copiedLink === defaultShareUrl ? (
-                  <Check className="size-4 text-success" />
-                ) : (
-                  <Copy className="size-4" />
-                )}
-              </button>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const url = `https://wa.me/?text=${encodeURIComponent(`Join me on Uniklife: ${defaultShareUrl} (Code: ${affiliateCode})`)}`;
-                  window.open(url, "_blank", "noopener,noreferrer");
-                }}
-                className={cn(btn("primary", "sm"), "flex-1 justify-center bg-emerald-600 hover:bg-emerald-700 font-bold")}
-              >
-                <MessageCircle className="size-3.5" /> Share WhatsApp
-              </button>
-              <button
-                type="button"
-                onClick={() => setQrModalOpen(true)}
-                className={cn(btn("soft", "sm"), "p-2")}
-                title="View QR Code"
-              >
-                <QrCode className="size-4 text-ink-2" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* KPI Stats Bar */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:gap-4">
-        {/* Total Earned */}
-        <div className="rounded-2xl border border-line bg-card p-4 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-semibold text-ink-3">
-            <span>Total Earnings</span>
-            <div className="grid size-7 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600">
-              <IndianRupee className="size-4" />
-            </div>
-          </div>
-          <p className="mt-2 text-2xl font-black tracking-tight text-ink sm:text-3xl">
-            ₹{(data?.stats.totalEarnedInr ?? 0).toLocaleString("en-IN")}
+    <div className="space-y-3">
+      {pendingInr > 0 && (
+        <Card className="flex items-start gap-2.5 p-3.5">
+          <Clock className="mt-0.5 size-4 shrink-0 text-warning" />
+          <p className="text-[12.5px] leading-relaxed text-ink-2">
+            <span className="font-semibold text-ink">{formatInr(pendingInr)} is still pending.</span>{" "}
+            A credit is held until its refund window closes — the date is on each row below. Only
+            approved credits count towards what you can withdraw, which is why an available balance
+            can read {formatInr(0)} while there is money in this list.
           </p>
-          <span className="text-[11px] font-semibold text-emerald-600 mt-1 block">
-            Lifetime accumulated
-          </span>
-        </div>
+        </Card>
+      )}
 
-        {/* Available Balance */}
-        <div className="rounded-2xl border border-line bg-card p-4 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-semibold text-ink-3">
-            <span>Pending Clearance</span>
-            <div className="grid size-7 place-items-center rounded-lg bg-brand/10 text-brand">
-              <Clock className="size-4" />
-            </div>
-          </div>
-          <p className="mt-2 text-2xl font-black tracking-tight text-brand sm:text-3xl">
-            ₹{(data?.stats.pendingBalanceInr ?? 0).toLocaleString("en-IN")}
-          </p>
-          <div className="mt-1 flex items-center justify-between">
-            <span className="text-[11px] text-ink-3">Available for payout</span>
-            {(data?.stats.pendingBalanceInr ?? 0) > 0 && (
-              <button
-                type="button"
-                onClick={() => setPayoutModalOpen(true)}
-                className="text-[11px] font-extrabold text-brand hover:underline"
-              >
-                Withdraw →
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Total Paid Out */}
-        <div className="rounded-2xl border border-line bg-card p-4 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-semibold text-ink-3">
-            <span>Settled Payouts</span>
-            <div className="grid size-7 place-items-center rounded-lg bg-blue-500/10 text-blue-600">
-              <Wallet className="size-4" />
-            </div>
-          </div>
-          <p className="mt-2 text-2xl font-black tracking-tight text-ink sm:text-3xl">
-            ₹{(data?.stats.totalPaidInr ?? 0).toLocaleString("en-IN")}
-          </p>
-          <span className="text-[11px] text-ink-3 mt-1 block">
-            Direct to UPI / Bank
-          </span>
-        </div>
-
-        {/* Total Sales / Conversions */}
-        <div className="rounded-2xl border border-line bg-card p-4 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-semibold text-ink-3">
-            <span>Sales & Conversions</span>
-            <div className="grid size-7 place-items-center rounded-lg bg-purple-500/10 text-purple-600">
-              <TrendingUp className="size-4" />
-            </div>
-          </div>
-          <p className="mt-2 text-2xl font-black tracking-tight text-ink sm:text-3xl">
-            {data?.stats.salesCount ?? 0}
-          </p>
-          <span className="text-[11px] font-semibold text-purple-600 mt-1 block">
-            ~{data?.stats.estimatedConversionRate ?? 0}% Conversion Rate
-          </span>
-        </div>
-      </div>
-
-      {/* Main Content Sections: Campaigns, Conversions, Payouts */}
-      <div className="space-y-6">
-        {/* Section Header & Pillar Filter Tabs */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-line pb-4">
-          <div>
-            <h2 className="text-lg font-bold text-ink sm:text-xl">
-              Campaigns & Direct Payment Links
-            </h2>
-            <p className="text-xs text-ink-3">
-              Activate products and share direct payment links to earn immediate commissions
-            </p>
-          </div>
-
-          {/* Pillar Switcher */}
-          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-line bg-card p-1">
-            {PILLAR_TABS.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activePillar === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActivePillar(tab.id)}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition",
-                    isActive
-                      ? "bg-brand text-white shadow-sm"
-                      : "text-ink-3 hover:bg-card-2 hover:text-ink",
-                  )}
-                >
-                  <Icon className="size-3.5" />
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Campaigns Grid */}
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {filteredCampaigns.map((campaign) => {
-            const trackingUrl = buildAffiliateTrackingUrl(campaign, affiliateCode);
-            const paymentUrl = buildAffiliatePaymentUrl(campaign, affiliateCode);
-            const isCopyTrackActive = copiedLink === trackingUrl;
-            const isCopyPayActive = copiedLink === paymentUrl;
-
-            return (
-              <div
-                key={campaign.id}
-                className="flex flex-col justify-between rounded-2xl border border-line bg-card p-5 transition hover:border-brand/40 hover:shadow-soft"
-              >
-                <div className="space-y-3">
-                  {/* Top Badges */}
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="rounded-full bg-card-2 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-ink-2">
-                      {campaign.targetType}
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-black text-emerald-600">
-                      <Sparkles className="size-3" />
-                      {campaign.badgeLabel ||
-                        (campaign.commissionType === "percentage"
-                          ? `${campaign.commissionValue}% Commission`
-                          : `₹${campaign.commissionValue} Flat`)}
-                    </span>
-                  </div>
-
-                  {/* Title & Description */}
-                  <div>
-                    <h3 className="font-extrabold text-ink text-base leading-snug">
-                      {campaign.title}
-                    </h3>
-                    <p className="mt-1 line-clamp-2 text-xs text-ink-3">
-                      {campaign.description}
-                    </p>
-                  </div>
-
-                  {/* Price & Projected Commission */}
-                  <div className="flex items-center justify-between rounded-xl border border-line bg-card-2/40 px-3.5 py-2 text-xs">
-                    <div>
-                      <span className="text-[10px] text-ink-3 uppercase font-bold">Price</span>
-                      <p className="font-extrabold text-ink">
-                        {campaign.priceInr > 0
-                          ? `₹${campaign.priceInr.toLocaleString("en-IN")}`
-                          : "Free Entry"}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-[10px] text-emerald-600 uppercase font-bold">
-                        You Earn
-                      </span>
-                      <p className="font-black text-emerald-600 text-sm">
-                        {campaign.commissionType === "percentage"
-                          ? `₹${Math.round((campaign.priceInr * campaign.commissionValue) / 100).toLocaleString("en-IN")} / sale`
-                          : `₹${campaign.commissionValue.toLocaleString("en-IN")} / sale`}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Actions & Links */}
-                <div className="mt-4 space-y-2 border-t border-line/60 pt-3">
-                  {/* Direct Payment Link Action */}
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => copyToClipboard(paymentUrl, "Direct Payment Link")}
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-[12.5px]">
+            <thead className="border-b border-line bg-card-2 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+              <tr>
+                <th className="px-3 py-2.5">Date</th>
+                <th className="px-3 py-2.5">Offer</th>
+                <th className="px-3 py-2.5 text-right">Sale</th>
+                <th className="px-3 py-2.5 text-right">You earned</th>
+                <th className="px-3 py-2.5">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {conversions.map((c) => {
+                const state = conversionState(c);
+                return (
+                  <tr key={c.id}>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-ink-3">{fmtDate(c.createdAt)}</td>
+                    <td className="px-3 py-2.5">
+                      <p className="font-semibold text-ink">{c.offerTitle || "Sale"}</p>
+                      {c.source === "manual" && (
+                        <p className="text-[11px] text-ink-3">Recorded by the team</p>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-ink-2">
+                      {formatInr(c.saleInr)}
+                    </td>
+                    <td
                       className={cn(
-                        btn("primary", "sm"),
-                        "flex-1 justify-center font-bold text-xs shadow-sm bg-brand hover:bg-brand-dark",
+                        "whitespace-nowrap px-3 py-2.5 text-right font-bold tabular-nums",
+                        c.status === "reversed" ? "text-ink-3 line-through" : "text-ink",
                       )}
                     >
-                      {isCopyPayActive ? <Check className="size-3.5" /> : <Link2 className="size-3.5" />}
-                      Copy Payment Link
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => shareToWhatsApp(campaign)}
-                      className="grid size-8 place-items-center rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm"
-                      title="Share to WhatsApp with Swipes"
-                    >
-                      <MessageCircle className="size-4" />
-                    </button>
-                  </div>
-
-                  {/* Secondary Actions */}
-                  <div className="flex items-center justify-between text-xs pt-1">
-                    <button
-                      type="button"
-                      onClick={() => copyToClipboard(trackingUrl, "Landing page link")}
-                      className="text-ink-3 hover:text-ink font-medium"
-                    >
-                      {isCopyTrackActive ? "✓ Tracking link copied" : "Copy Page Link"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSwipeModalCampaign(campaign)}
-                      className="font-bold text-brand hover:underline"
-                    >
-                      Swipe Copy Kit →
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+                      {formatInr(c.commissionInr)}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <Pill tone={state.tone}>{state.label}</Pill>
+                      <p className="mt-1 text-[11px] leading-relaxed text-ink-3">{state.note}</p>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-      </div>
+      </Card>
 
-      {/* Conversion Ledger & Banking Grid */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Conversion & Attributed Sales Ledger (2 cols) */}
-        <div className="space-y-3 lg:col-span-2">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-bold text-ink">
-              Recent Attributed Conversions ({data?.conversions.length ?? 0})
-            </h3>
-            <span className="text-xs text-ink-3">Live verified sales</span>
-          </div>
-
-          <div className="overflow-hidden rounded-2xl border border-line bg-card shadow-sm">
-            {(data?.conversions.length ?? 0) === 0 ? (
-              <div className="p-10 text-center text-xs text-ink-3">
-                No conversions yet. Share your course and event links to start earning!
-              </div>
-            ) : (
-              <div className="scrollbar-thin overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-line bg-card-2/50 text-[11px] font-bold text-ink-3 uppercase">
-                    <tr>
-                      <th className="px-4 py-2.5">Date</th>
-                      <th className="px-4 py-2.5">Product</th>
-                      <th className="px-4 py-2.5">Buyer</th>
-                      <th className="px-4 py-2.5">Sale</th>
-                      <th className="px-4 py-2.5">Commission</th>
-                      <th className="px-4 py-2.5 text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {data?.conversions.map((conv) => (
-                      <tr key={conv.id} className="hover:bg-card-2/40">
-                        <td className="whitespace-nowrap px-4 py-2.5 text-ink-3">
-                          {conv.createdAt ? new Date(conv.createdAt).toLocaleDateString("en-IN") : "—"}
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <p className="truncate font-semibold text-ink max-w-[150px]">
-                            {conv.campaignTitle || conv.targetType}
-                          </p>
-                          <span className="text-[10px] text-ink-3 capitalize">{conv.targetType}</span>
-                        </td>
-                        <td className="px-4 py-2.5 text-ink-2">
-                          {conv.buyerName || conv.buyerEmail || "Verified Buyer"}
-                        </td>
-                        <td className="px-4 py-2.5 font-mono font-bold text-ink">
-                          ₹{conv.saleAmountInr.toLocaleString("en-IN")}
-                        </td>
-                        <td className="px-4 py-2.5 font-mono font-bold text-emerald-600">
-                          +₹{conv.commissionAmountInr.toLocaleString("en-IN")}
-                        </td>
-                        <td className="px-4 py-2.5 text-right">
-                          <span
-                            className={cn(
-                              "rounded-full px-2 py-0.5 text-[10.5px] font-bold uppercase",
-                              conv.status === "approved" || conv.status === "paid"
-                                ? "bg-emerald-500/10 text-emerald-600"
-                                : conv.status === "cancelled"
-                                ? "bg-danger/10 text-danger"
-                                : "bg-warning/10 text-warning",
-                            )}
-                          >
-                            {conv.status}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Banking & Payouts Card (1 col) */}
-        <div className="space-y-4">
-          <div className="rounded-2xl border border-line bg-card p-5 shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Wallet className="size-4 text-brand" />
-                <h3 className="font-bold text-ink text-sm">Payout Settings</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setBankModalOpen(true)}
-                className="text-xs font-bold text-brand hover:underline"
-              >
-                {partner?.payoutUpi || partner?.payoutBankAcc ? "Edit" : "+ Setup"}
-              </button>
-            </div>
-
-            {partner?.payoutMethod === "upi" && partner.payoutUpi ? (
-              <div className="rounded-xl border border-line bg-card-2/40 p-3 text-xs space-y-1">
-                <span className="text-ink-3 font-semibold">Configured UPI ID:</span>
-                <p className="font-mono font-bold text-ink text-sm">{partner.payoutUpi}</p>
-                <span className="text-[10.5px] text-emerald-600 font-semibold">Instant settlement active</span>
-              </div>
-            ) : partner?.payoutMethod === "bank" && partner.payoutBankAcc ? (
-              <div className="rounded-xl border border-line bg-card-2/40 p-3 text-xs space-y-1">
-                <span className="text-ink-3 font-semibold">{partner.payoutBankName || "Bank Account"}:</span>
-                <p className="font-mono font-bold text-ink">A/C: {partner.payoutBankAcc}</p>
-                <p className="text-[11px] font-mono text-ink-3">IFSC: {partner.payoutBankIfsc}</p>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-line bg-card-2/30 p-3.5 text-center text-xs space-y-2">
-                <p className="text-ink-3">No payout method configured yet.</p>
-                <button
-                  type="button"
-                  onClick={() => setBankModalOpen(true)}
-                  className={cn(btn("primary", "sm"), "w-full justify-center font-bold")}
-                >
-                  Set UPI / Bank Details
-                </button>
-              </div>
-            )}
-
-            <button
-              type="button"
-              disabled={(partner?.pendingBalanceInr ?? 0) < 500}
-              onClick={() => setPayoutModalOpen(true)}
-              className={cn(btn("primary", "md"), "w-full justify-center font-bold bg-emerald-600 hover:bg-emerald-700 shadow-sm")}
-            >
-              <IndianRupee className="size-4" /> Request Payout Withdrawal
-            </button>
-            <p className="text-[11px] text-center text-ink-3">
-              Minimum payout threshold: ₹500 · Settled within 24-48 hours
-            </p>
-          </div>
-
-          {/* Payouts History */}
-          <div className="rounded-2xl border border-line bg-card p-4 shadow-sm space-y-3">
-            <h4 className="text-xs font-bold text-ink">Payout Settlement History</h4>
-            {(data?.payouts.length ?? 0) === 0 ? (
-              <p className="text-center py-4 text-xs text-ink-3">No withdrawal requests yet.</p>
-            ) : (
-              <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                {data?.payouts.map((p) => (
-                  <div
-                    key={p.id}
-                    className="flex items-center justify-between gap-2 rounded-xl bg-card-2/50 p-2.5 text-xs"
-                  >
-                    <div>
-                      <p className="font-mono font-extrabold text-ink">
-                        ₹{p.amountInr.toLocaleString("en-IN")}
-                      </p>
-                      <p className="text-[10px] text-ink-3">
-                        {p.transactionRef ? `Ref: ${p.transactionRef}` : p.payoutChannel.toUpperCase()}
-                      </p>
-                    </div>
-                    <span
-                      className={cn(
-                        "rounded-full px-2 py-0.5 text-[10px] font-bold uppercase",
-                        p.status === "completed"
-                          ? "bg-emerald-500/15 text-emerald-600"
-                          : p.status === "rejected"
-                          ? "bg-danger/10 text-danger"
-                          : "bg-warning/10 text-warning",
-                      )}
-                    >
-                      {p.status}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Bank / UPI Setup Modal */}
-      {bankModalOpen && (
-        <Modal
-          open={bankModalOpen}
-          onClose={() => setBankModalOpen(false)}
-          title="Payout & Settlement Details"
-          className="max-w-md"
-        >
-          <form onSubmit={handleSaveBanking} className="space-y-4 pt-2">
-            <div className="flex rounded-xl border border-line p-1 bg-card-2">
-              <button
-                type="button"
-                onClick={() => setPayoutMethod("upi")}
-                className={cn(
-                  "flex-1 py-1.5 text-xs font-bold rounded-lg transition",
-                  payoutMethod === "upi" ? "bg-card text-brand shadow-sm" : "text-ink-3",
-                )}
-              >
-                UPI ID (Instant)
-              </button>
-              <button
-                type="button"
-                onClick={() => setPayoutMethod("bank")}
-                className={cn(
-                  "flex-1 py-1.5 text-xs font-bold rounded-lg transition",
-                  payoutMethod === "bank" ? "bg-card text-brand shadow-sm" : "text-ink-3",
-                )}
-              >
-                Bank Transfer (NEFT/IMPS)
-              </button>
-            </div>
-
-            {payoutMethod === "upi" ? (
-              <Field label="UPI ID / VPA">
-                <input
-                  className="input w-full font-mono text-sm"
-                  placeholder="e.g. founder@okhdfcbank"
-                  value={upiId}
-                  onChange={(e) => setUpiId(e.target.value)}
-                  required
-                />
-                <p className="text-[11px] text-ink-3 mt-1">Direct instant credit to your GPay, PhonePe or Paytm UPI.</p>
-              </Field>
-            ) : (
-              <div className="space-y-3">
-                <Field label="Beneficiary Name">
-                  <input
-                    className="input w-full text-xs"
-                    placeholder="Account holder name"
-                    value={beneficiary}
-                    onChange={(e) => setBeneficiary(e.target.value)}
-                    required
-                  />
-                </Field>
-                <Field label="Bank Name">
-                  <input
-                    className="input w-full text-xs"
-                    placeholder="e.g. HDFC Bank, ICICI Bank"
-                    value={bankName}
-                    onChange={(e) => setBankName(e.target.value)}
-                    required
-                  />
-                </Field>
-                <div className="grid grid-cols-2 gap-2">
-                  <Field label="Account Number">
-                    <input
-                      className="input w-full font-mono text-xs"
-                      placeholder="Account number"
-                      value={bankAcc}
-                      onChange={(e) => setBankAcc(e.target.value)}
-                      required
-                    />
-                  </Field>
-                  <Field label="IFSC Code">
-                    <input
-                      className="input w-full font-mono text-xs uppercase"
-                      placeholder="e.g. HDFC0001234"
-                      value={bankIfsc}
-                      onChange={(e) => setBankIfsc(e.target.value)}
-                      required
-                    />
-                  </Field>
-                </div>
-              </div>
-            )}
-
-            <Field label="PAN / GSTIN (Optional for TDS compliance)">
-              <input
-                className="input w-full font-mono text-xs uppercase"
-                placeholder="Optional"
-                value={panGst}
-                onChange={(e) => setPanGst(e.target.value)}
-              />
-            </Field>
-
-            <div className="flex items-center justify-end gap-2 border-t border-line pt-3">
-              <button type="button" onClick={() => setBankModalOpen(false)} className={btn("ghost", "sm")}>
-                Cancel
-              </button>
-              <button type="submit" disabled={savingBanking} className={btn("primary", "sm")}>
-                {savingBanking ? <Loader2 className="size-3.5 animate-spin" /> : <SaveIcon className="size-3.5" />}
-                Save Payout Details
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
-
-      {/* Withdrawal Request Modal */}
-      {payoutModalOpen && (
-        <Modal
-          open={payoutModalOpen}
-          onClose={() => setPayoutModalOpen(false)}
-          title="Withdraw Earnings"
-          className="max-w-md"
-        >
-          <form onSubmit={handleRequestPayout} className="space-y-4 pt-2">
-            <div className="rounded-xl border border-line bg-card-2 p-3 text-xs space-y-1">
-              <div className="flex justify-between">
-                <span className="text-ink-3">Available Balance:</span>
-                <span className="font-mono font-extrabold text-ink">
-                  ₹{(partner?.pendingBalanceInr ?? 0).toLocaleString("en-IN")}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-ink-3">Payout Destination:</span>
-                <span className="font-mono font-bold text-brand truncate max-w-[200px]">
-                  {partner?.payoutMethod === "upi" ? partner.payoutUpi : partner?.payoutBankAcc}
-                </span>
-              </div>
-            </div>
-
-            <Field label="Withdrawal Amount (₹)">
-              <input
-                type="number"
-                min="500"
-                max={partner?.pendingBalanceInr ?? 0}
-                className="input w-full font-mono text-base font-bold"
-                placeholder="Minimum ₹500"
-                value={withdrawalAmount}
-                onChange={(e) => setWithdrawalAmount(e.target.value)}
-                required
-              />
-            </Field>
-
-            <div className="flex items-center justify-end gap-2 border-t border-line pt-3">
-              <button type="button" onClick={() => setPayoutModalOpen(false)} className={btn("ghost", "sm")}>
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={submittingWithdrawal || !withdrawalAmount}
-                className={cn(btn("primary", "sm"), "bg-emerald-600 hover:bg-emerald-700 font-bold")}
-              >
-                {submittingWithdrawal ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-                Confirm Withdrawal
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
-
-      {/* QR Code Modal */}
-      {qrModalOpen && (
-        <Modal
-          open={qrModalOpen}
-          onClose={() => setQrModalOpen(false)}
-          title="Partner Referral QR Code"
-          className="max-w-xs text-center"
-        >
-          <div className="space-y-3 py-3">
-            <div className="mx-auto grid size-48 place-items-center rounded-2xl border border-line bg-white p-2">
-              <img
-                src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(defaultShareUrl)}`}
-                alt="Partner QR"
-                className="size-44"
-              />
-            </div>
-            <p className="font-mono text-xs font-bold text-ink">{affiliateCode}</p>
-            <p className="text-[11px] text-ink-3">Scan to open partner checkout and registration.</p>
-          </div>
-        </Modal>
-      )}
-
-      {/* Marketing Swipe Kit Modal */}
-      {swipeModalCampaign && (
-        <Modal
-          open={!!swipeModalCampaign}
-          onClose={() => setSwipeModalCampaign(null)}
-          title={`Marketing Swipes · ${swipeModalCampaign.title}`}
-          className="max-w-lg"
-        >
-          <div className="space-y-4 pt-2 text-xs">
-            <p className="text-ink-3">
-              Copy pre-written promotional copy to post in your WhatsApp groups, Telegram channels, and LinkedIn:
-            </p>
-
-            {(() => {
-              const paymentLink = buildAffiliatePaymentUrl(swipeModalCampaign, affiliateCode);
-              const swipes = getMarketingSwipeCopy(swipeModalCampaign, affiliateCode, paymentLink);
-
-              return (
-                <div className="space-y-3">
-                  <div className="rounded-xl border border-line bg-card-2 p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-emerald-600 flex items-center gap-1">
-                        <MessageCircle className="size-3.5" /> WhatsApp & Telegram Format
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => copyToClipboard(swipes.whatsapp, "WhatsApp swipe")}
-                        className="font-bold text-brand hover:underline"
-                      >
-                        Copy
-                      </button>
-                    </div>
-                    <pre className="whitespace-pre-wrap font-sans text-xs text-ink-2 bg-card p-2 rounded-lg border border-line/60">
-                      {swipes.whatsapp}
-                    </pre>
-                  </div>
-
-                  <div className="rounded-xl border border-line bg-card-2 p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-blue-600 flex items-center gap-1">
-                        <Mail className="size-3.5" /> Email Pitch Format
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => copyToClipboard(swipes.email, "Email swipe")}
-                        className="font-bold text-brand hover:underline"
-                      >
-                        Copy
-                      </button>
-                    </div>
-                    <pre className="whitespace-pre-wrap font-sans text-xs text-ink-2 bg-card p-2 rounded-lg border border-line/60">
-                      {swipes.email}
-                    </pre>
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-        </Modal>
+      {reversedInr > 0 && (
+        <p className="px-1 text-[11.5px] text-ink-3">
+          {formatInr(reversedInr)} has been reversed — those sales were refunded or cancelled, so the
+          credit was taken back.
+        </p>
       )}
     </div>
   );
 }
 
-function SaveIcon({ className }: { className?: string }) {
-  return <Check className={className} />;
+/* ────────────────────────────────────────────────────────────── payouts ── */
+
+function payoutState(p: AffiliatePayout): { tone: Tone; label: string } {
+  if (p.status === "paid") return { tone: "success", label: "Paid" };
+  if (p.status === "rejected") return { tone: "danger", label: "Rejected" };
+  if (p.status === "processing") return { tone: "info", label: "Processing" };
+  return { tone: "warning", label: "Requested" };
+}
+
+function destinationLine(partner: AffiliatePartner): string | null {
+  if (partner.payoutMethod === "upi") return partner.payoutUpi;
+  if (!partner.payoutBankAcc) return null;
+  const tail = partner.payoutBankAcc.slice(-4);
+  return `${partner.payoutBankName || "Bank"} ····${tail}${partner.payoutBankIfsc ? ` · ${partner.payoutBankIfsc}` : ""}`;
+}
+
+/* ──────────────────────────────────────────────────────────── the screen ── */
+
+export function GrowthScreen() {
+  const authUser = useStore((s) => s.authUser);
+  const { home, reload } = useAffiliateHome();
+
+  const [joining, setJoining] = useState(false);
+  const [busyOffer, setBusyOffer] = useState<string | null>(null);
+  const [applyFor, setApplyFor] = useState<OfferWithStanding | null>(null);
+  const [pitch, setPitch] = useState("");
+  const [swipeFor, setSwipeFor] = useState<OfferWithStanding | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [payoutOpen, setPayoutOpen] = useState(false);
+
+  const partner = home?.partner ?? null;
+  const balances = home?.balances ?? null;
+  const offers = useMemo(() => home?.offers ?? [], [home]);
+  const code = partner?.code ?? null;
+
+  /* Payout details form — seeded from the partner, re-seeded when it changes. */
+  const [method, setMethod] = useState<"upi" | "bank">("upi");
+  const [upi, setUpi] = useState("");
+  const [bankName, setBankName] = useState("");
+  const [bankAcc, setBankAcc] = useState("");
+  const [bankIfsc, setBankIfsc] = useState("");
+  const [beneficiary, setBeneficiary] = useState("");
+  const [pan, setPan] = useState("");
+  const [gstin, setGstin] = useState("");
+  const [savingDetails, setSavingDetails] = useState(false);
+
+  const [amount, setAmount] = useState("");
+  const [requesting, setRequesting] = useState(false);
+
+  useEffect(() => {
+    if (!partner) return;
+    setMethod(partner.payoutMethod);
+    setUpi(partner.payoutUpi ?? "");
+    setBankName(partner.payoutBankName ?? "");
+    setBankAcc(partner.payoutBankAcc ?? "");
+    setBankIfsc(partner.payoutBankIfsc ?? "");
+    setBeneficiary(partner.payoutBeneficiary ?? "");
+    setPan(partner.pan ?? "");
+    setGstin(partner.gstin ?? "");
+  }, [partner]);
+
+  async function handleJoin() {
+    if (!authUser?.id) {
+      toast("Sign in to join the programme", "danger");
+      return;
+    }
+    setJoining(true);
+    const res = await joinAffiliateProgramme();
+    if (res.ok) {
+      toast("You have joined — the team reviews new partners before links go live", "success");
+      await reload();
+    } else {
+      toast(res.error || "Could not join the programme", "danger");
+    }
+    setJoining(false);
+  }
+
+  async function submitApply(offer: OfferWithStanding, note?: string) {
+    setBusyOffer(offer.id);
+    const res = await applyToOffer(offer.slug, note);
+    if (res.ok) {
+      toast(
+        offer.requiresApplication
+          ? "Application sent — the team will decide on this offer"
+          : `${offer.title} is active. Your link earns from now on.`,
+        "success",
+      );
+      setApplyFor(null);
+      setPitch("");
+      await reload();
+    } else {
+      toast(res.error || "Could not apply to this offer", "danger");
+    }
+    setBusyOffer(null);
+  }
+
+  function onApply(offer: OfferWithStanding) {
+    if (offer.requiresApplication) {
+      setPitch(offer.enrollment?.pitch ?? "");
+      setApplyFor(offer);
+      return;
+    }
+    void submitApply(offer);
+  }
+
+  async function handleSaveDetails(e: FormEvent) {
+    e.preventDefault();
+    setSavingDetails(true);
+    const res = await savePayoutDetails({
+      method,
+      upi,
+      bankName,
+      bankAcc,
+      bankIfsc,
+      beneficiary,
+      pan,
+      gstin,
+    });
+    if (res.ok) {
+      toast("Payout details saved", "success");
+      setDetailsOpen(false);
+      await reload();
+    } else {
+      toast(res.error || "Could not save your payout details", "danger");
+    }
+    setSavingDetails(false);
+  }
+
+  async function handleRequestPayout(e: FormEvent) {
+    e.preventDefault();
+    const value = Number(amount);
+    if (!Number.isFinite(value) || value <= 0) {
+      toast("Enter the amount you want paid out", "danger");
+      return;
+    }
+    setRequesting(true);
+    const res = await requestPayout(value);
+    if (res.ok) {
+      toast("Payout requested — the team settles these by hand", "success");
+      setPayoutOpen(false);
+      setAmount("");
+      await reload();
+    } else {
+      toast(res.error || "Could not request that payout", "danger");
+    }
+    setRequesting(false);
+  }
+
+  /* ── loading ─────────────────────────────────────────────────────────── */
+
+  if (!home) {
+    return (
+      <div className="flex flex-col items-center justify-center py-28 text-center">
+        <Loader2 className="size-7 animate-spin text-brand" />
+        <p className="mt-3 text-sm font-medium text-ink-3">Loading the partner programme…</p>
+      </div>
+    );
+  }
+
+  /* ── the read failed: say so, do not render zeros ─────────────────────── */
+
+  if (home.error) {
+    return (
+      <EmptyState
+        icon={AlertTriangle}
+        title="We could not load the affiliate programme"
+        description={`Your offers, earnings and payouts are all fine — this page just could not read them (${home.error}). Try again in a moment.`}
+        action={
+          <button type="button" onClick={() => void reload()} className={btn("primary", "md")}>
+            <RefreshCw className="size-4" /> Try again
+          </button>
+        }
+      />
+    );
+  }
+
+  const state = partner ? PARTNER_STATE[partner.status] : null;
+  const isActive = partner?.status === "active";
+  const hasDestination = partner
+    ? partner.payoutMethod === "upi"
+      ? Boolean(partner.payoutUpi)
+      : Boolean(partner.payoutBankAcc)
+    : false;
+  const available = balances?.availableInr ?? 0;
+  const canRequest = isActive && hasDestination && available >= AFFILIATE_MIN_PAYOUT_INR;
+  const promotable = offers.filter((o) => o.canPromote).length;
+
+  /* ── not joined: the catalogue is the pitch ──────────────────────────── */
+
+  if (!partner) {
+    return (
+      <div className="space-y-5">
+        <Card className="p-5 sm:p-6">
+          <Pill tone="brand">
+            <Sparkles className="size-3" /> Partner programme
+          </Pill>
+          <h1 className="mt-2.5 text-[22px] font-extrabold tracking-tight text-ink sm:text-2xl">
+            Earn on what you already recommend
+          </h1>
+          <p className="mt-2 max-w-2xl text-[13.5px] leading-relaxed text-ink-3">
+            Join once, then apply to the offers you actually want to sell. Each one carries its own
+            rate, its own click window, and a link that credits you when someone buys through it.
+          </p>
+
+          <ol className="mt-4 grid gap-3 sm:grid-cols-3">
+            {[
+              { t: "Join the programme", b: "One application. The team reviews new partners before any link earns." },
+              { t: "Pick your offers", b: "Apply per offer — some activate instantly, some the team approves." },
+              { t: "Share and get paid", b: `Credits clear their refund window, then you draw them once you are past ${formatInr(AFFILIATE_MIN_PAYOUT_INR)}.` },
+            ].map((s, i) => (
+              <li key={s.t} className="rounded-xl bg-card-2 p-3">
+                <span className="flex size-6 items-center justify-center rounded-full bg-brand/10 text-[11px] font-bold text-brand">
+                  {i + 1}
+                </span>
+                <p className="mt-2 text-[13px] font-semibold text-ink">{s.t}</p>
+                <p className="mt-1 text-[12px] leading-relaxed text-ink-3">{s.b}</p>
+              </li>
+            ))}
+          </ol>
+
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            {authUser?.id ? (
+              <button
+                type="button"
+                disabled={joining}
+                onClick={() => void handleJoin()}
+                className={btn("primary", "lg")}
+              >
+                {joining ? <Loader2 className="size-4 animate-spin" /> : <Handshake className="size-4" />}
+                Join the partner programme
+              </button>
+            ) : (
+              <FastLink href="/login" className={btn("primary", "lg")}>
+                <Handshake className="size-4" /> Sign in to join
+              </FastLink>
+            )}
+            <span className="text-[12px] text-ink-3">
+              Free to join · one level only, never a chain of recruits
+            </span>
+          </div>
+        </Card>
+
+        <div>
+          <h2 className="mb-2.5 px-1 text-[15px] font-bold tracking-tight text-ink">
+            What you could promote
+          </h2>
+          {offers.length ? (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {offers.map((offer) => (
+                <OfferCard
+                  key={offer.id}
+                  offer={offer}
+                  code={null}
+                  partnerStatus={null}
+                  busy={false}
+                  onApply={onApply}
+                  onSwipe={setSwipeFor}
+                />
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              icon={Ticket}
+              title="No offers are open right now"
+              description="The team opens offers as courses, events and cohorts go on sale. Join anyway and they will appear here the moment they do."
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  /* ── joined but not active: state, note, and nothing that cannot work ── */
+
+  if (!isActive && state) {
+    return (
+      <div className="space-y-5">
+        <Card className="p-5 sm:p-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <Pill tone={state.tone}>
+              {partner.status === "pending" ? <Clock className="size-3" /> : <AlertTriangle className="size-3" />}
+              {state.label}
+            </Pill>
+            <span className="text-[12px] text-ink-3">Applied {fmtDate(partner.appliedAt)}</span>
+          </div>
+          <h1 className="mt-2.5 text-[20px] font-extrabold tracking-tight text-ink">
+            {partner.status === "pending" ? "Your partner application is being reviewed" : "Your partner account is not active"}
+          </h1>
+          <p className="mt-2 max-w-2xl text-[13.5px] leading-relaxed text-ink-3">{state.body}</p>
+
+          {partner.statusNote && (
+            <div className="mt-3 rounded-xl border border-line bg-card-2 p-3">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-ink-3">Note from the team</p>
+              <p className="mt-1 text-[13px] leading-relaxed text-ink-2">{partner.statusNote}</p>
+            </div>
+          )}
+
+          <p className="mt-4 text-[12px] text-ink-3">
+            Your partner code is{" "}
+            <span className="font-mono font-bold text-ink-2">{partner.code}</span> — it is reserved
+            for you, but it does not earn until the account is active.
+          </p>
+        </Card>
+
+        <div>
+          <h2 className="mb-2.5 px-1 text-[15px] font-bold tracking-tight text-ink">
+            What you will be able to promote
+          </h2>
+          {offers.length ? (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {offers.map((offer) => (
+                <OfferCard
+                  key={offer.id}
+                  offer={offer}
+                  code={null}
+                  partnerStatus={partner.status}
+                  busy={false}
+                  onApply={onApply}
+                  onSwipe={setSwipeFor}
+                />
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              icon={Ticket}
+              title="No offers are open right now"
+              description="Offers appear here as the team opens them."
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  /* ── active: the working portal ──────────────────────────────────────── */
+
+  const tiles: { label: string; value: string; sub: string; strong?: boolean }[] = [
+    {
+      label: "Available now",
+      value: formatInr(balances?.availableInr ?? 0),
+      sub: `You can request this today · minimum ${formatInr(AFFILIATE_MIN_PAYOUT_INR)}`,
+      strong: true,
+    },
+    {
+      label: "Pending",
+      value: formatInr(balances?.pendingInr ?? 0),
+      sub: "Credited, still inside the refund window",
+    },
+    {
+      label: "In a payout",
+      value: formatInr(balances?.lockedInr ?? 0),
+      sub: "Requested — held until it settles",
+    },
+    {
+      label: "Paid to you",
+      value: formatInr(balances?.paidInr ?? 0),
+      sub: `Approved to date ${formatInr(balances?.approvedInr ?? 0)}`,
+    },
+  ];
+
+  return (
+    <div className="space-y-5">
+      {/* Who you are in the programme */}
+      <Card className="p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <Pill tone="success">
+                <BadgeCheck className="size-3" /> Active partner
+              </Pill>
+              {partner.tier !== "standard" && (
+                <Pill tone="brand">
+                  <Crown className="size-3" /> {partner.tier} tier
+                </Pill>
+              )}
+              <span className="text-[12px] text-ink-3">
+                Partner since {fmtDate(partner.approvedAt || partner.appliedAt)}
+              </span>
+            </div>
+            <h1 className="mt-2 text-[20px] font-extrabold tracking-tight text-ink">
+              Affiliate partner portal
+            </h1>
+            <p className="mt-1 text-[13px] text-ink-3">
+              {promotable > 0
+                ? `${promotable} of ${offers.length} offers are live on your code.`
+                : "Apply to an offer below to switch your links on."}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 rounded-xl border border-line bg-card-2 px-3 py-2">
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-ink-3">Partner code</p>
+              <p className="font-mono text-[15px] font-extrabold tracking-wide text-ink">{partner.code}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void copyWithToast(partner.code, "Partner code")}
+              className={cn(btn("soft", "sm"), "shrink-0")}
+            >
+              <Copy className="size-3.5" /> Copy
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          {tiles.map((t) => (
+            <div key={t.label} className="rounded-xl bg-card-2 p-3">
+              <p className="text-[11px] font-semibold text-ink-3">{t.label}</p>
+              <p
+                className={cn(
+                  "mt-0.5 text-[19px] font-extrabold tabular-nums tracking-tight",
+                  t.strong ? "text-brand" : "text-ink",
+                )}
+              >
+                {t.value}
+              </p>
+              <p className="mt-1 text-[11px] leading-relaxed text-ink-3">{t.sub}</p>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Tabs
+        urlKey="tab"
+        items={[
+          {
+            id: "offers",
+            label: "Offers",
+            badge: offers.length,
+            content: offers.length ? (
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {offers.map((offer) => (
+                  <OfferCard
+                    key={offer.id}
+                    offer={offer}
+                    code={code}
+                    partnerStatus={partner.status}
+                    busy={busyOffer === offer.id}
+                    onApply={onApply}
+                    onSwipe={setSwipeFor}
+                  />
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                icon={Ticket}
+                title="No offers are open right now"
+                description="The team opens offers as courses, events and cohorts go on sale. This page will show them the moment they do."
+              />
+            ),
+          },
+          {
+            id: "earnings",
+            label: "Earnings",
+            badge: home.conversions.length,
+            content: (
+              <LedgerTab
+                conversions={home.conversions}
+                pendingInr={balances?.pendingInr ?? 0}
+                reversedInr={balances?.reversedInr ?? 0}
+              />
+            ),
+          },
+          {
+            id: "payouts",
+            label: "Payouts",
+            badge: home.payouts.length,
+            content: (
+              <div className="space-y-3">
+                <div className="grid gap-3 lg:grid-cols-2">
+                  {/* Draw what has cleared */}
+                  <Card className="p-4">
+                    <div className="flex items-center gap-2">
+                      <Wallet className="size-4 text-brand" />
+                      <h3 className="text-[14px] font-bold tracking-tight text-ink">Withdraw</h3>
+                    </div>
+                    <p className="mt-3 text-[26px] font-extrabold tabular-nums tracking-tight text-brand">
+                      {formatInr(available)}
+                    </p>
+                    <p className="mt-1 text-[12px] leading-relaxed text-ink-3">
+                      Approved credits, less anything already paid or sitting in a request. The
+                      minimum payout is {formatInr(AFFILIATE_MIN_PAYOUT_INR)}.
+                    </p>
+
+                    {!hasDestination ? (
+                      <button
+                        type="button"
+                        onClick={() => setDetailsOpen(true)}
+                        className={cn(btn("primary", "md"), "mt-3 w-full")}
+                      >
+                        <CreditCard className="size-4" /> Add payout details first
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!canRequest}
+                        onClick={() => {
+                          setAmount(String(Math.floor(available)));
+                          setPayoutOpen(true);
+                        }}
+                        className={cn(btn("primary", "md"), "mt-3 w-full")}
+                      >
+                        <IndianRupee className="size-4" />
+                        {available >= AFFILIATE_MIN_PAYOUT_INR
+                          ? `Request ${formatInr(available)}`
+                          : `${formatInr(AFFILIATE_MIN_PAYOUT_INR)} minimum to withdraw`}
+                      </button>
+                    )}
+                  </Card>
+
+                  {/* Where the money goes */}
+                  <Card className="p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck className="size-4 text-brand" />
+                        <h3 className="text-[14px] font-bold tracking-tight text-ink">Payout details</h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setDetailsOpen(true)}
+                        className={btn("soft", "sm")}
+                      >
+                        {hasDestination ? "Edit" : "Add"}
+                      </button>
+                    </div>
+
+                    {hasDestination ? (
+                      <dl className="mt-3 space-y-2 text-[12.5px]">
+                        <div className="flex items-center justify-between gap-3">
+                          <dt className="text-ink-3">{partner.payoutMethod === "upi" ? "UPI" : "Bank"}</dt>
+                          <dd className="truncate font-mono font-semibold text-ink">
+                            {destinationLine(partner)}
+                          </dd>
+                        </div>
+                        {partner.payoutBeneficiary && (
+                          <div className="flex items-center justify-between gap-3">
+                            <dt className="text-ink-3">Beneficiary</dt>
+                            <dd className="truncate font-semibold text-ink">{partner.payoutBeneficiary}</dd>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between gap-3">
+                          <dt className="text-ink-3">PAN</dt>
+                          <dd className="font-mono font-semibold text-ink">
+                            {partner.pan || <span className="text-warning">Not given</span>}
+                          </dd>
+                        </div>
+                        {partner.gstin && (
+                          <div className="flex items-center justify-between gap-3">
+                            <dt className="text-ink-3">GSTIN</dt>
+                            <dd className="font-mono font-semibold text-ink">{partner.gstin}</dd>
+                          </div>
+                        )}
+                      </dl>
+                    ) : (
+                      <p className="mt-3 text-[12.5px] leading-relaxed text-ink-3">
+                        Add a UPI ID or a bank account before your first withdrawal. Nothing can be
+                        paid out until there is somewhere to send it.
+                      </p>
+                    )}
+
+                    <p className="mt-3 text-[11.5px] leading-relaxed text-ink-3">
+                      Commission is taxable income and TDS is deducted at source. Give your PAN — a
+                      payout without one is deducted at the higher no-PAN rate, and the deduction
+                      shows against your PAN in Form 26AS.
+                    </p>
+                  </Card>
+                </div>
+
+                {/* History */}
+                {home.payouts.length ? (
+                  <Card className="overflow-hidden">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-[12.5px]">
+                        <thead className="border-b border-line bg-card-2 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+                          <tr>
+                            <th className="px-3 py-2.5">Requested</th>
+                            <th className="px-3 py-2.5 text-right">Amount</th>
+                            <th className="px-3 py-2.5 text-right">TDS</th>
+                            <th className="px-3 py-2.5 text-right">Net paid</th>
+                            <th className="px-3 py-2.5">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-line">
+                          {home.payouts.map((p) => {
+                            const s = payoutState(p);
+                            return (
+                              <tr key={p.id}>
+                                <td className="whitespace-nowrap px-3 py-2.5 text-ink-3">
+                                  {fmtDate(p.requestedAt)}
+                                  <span className="block text-[11px] uppercase">{p.channel}</span>
+                                </td>
+                                <td className="whitespace-nowrap px-3 py-2.5 text-right font-bold tabular-nums text-ink">
+                                  {formatInr(p.amountInr)}
+                                </td>
+                                <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-ink-2">
+                                  {p.tdsInr > 0 ? (
+                                    <>
+                                      −{formatInr(p.tdsInr)}
+                                      {p.tdsRatePct > 0 && (
+                                        <span className="block text-[11px] text-ink-3">
+                                          {p.tdsRatePct}%
+                                        </span>
+                                      )}
+                                    </>
+                                  ) : (
+                                    "—"
+                                  )}
+                                </td>
+                                <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-ink-2">
+                                  {p.netPaidInr === null ? "—" : formatInr(p.netPaidInr)}
+                                </td>
+                                <td className="px-3 py-2.5">
+                                  <Pill tone={s.tone}>{s.label}</Pill>
+                                  {p.reference && (
+                                    <p className="mt-1 font-mono text-[11px] text-ink-3">{p.reference}</p>
+                                  )}
+                                  {p.rejectReason && (
+                                    <p className="mt-1 text-[11px] leading-relaxed text-danger">
+                                      {p.rejectReason}
+                                    </p>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </Card>
+                ) : (
+                  <EmptyState
+                    icon={Wallet}
+                    title="No payouts yet"
+                    description={`Once ${formatInr(AFFILIATE_MIN_PAYOUT_INR)} of approved credits is available, request it here. Every settlement lands in this list with the TDS deducted and what reached you.`}
+                    compact
+                  />
+                )}
+              </div>
+            ),
+          },
+        ]}
+      />
+
+      {/* ── Apply to an offer ─────────────────────────────────────────── */}
+      {applyFor && (
+        <Modal
+          open
+          onClose={() => setApplyFor(null)}
+          title={`Apply to promote ${applyFor.title}`}
+          sub="The team reads this before approving. One or two lines is enough."
+          size="md"
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submitApply(applyFor, pitch);
+            }}
+            className="space-y-4"
+          >
+            <div className="rounded-xl bg-card-2 p-3 text-[12.5px] leading-relaxed text-ink-2">
+              <p className="font-semibold text-ink">{commissionLabel(applyFor)}</p>
+              <p className="mt-1 text-ink-3">
+                {applyFor.cookieDays}-day click window
+                {applyFor.holdDays > 0 && ` · credits clear after ${applyFor.holdDays} days`}
+              </p>
+            </div>
+
+            <Field label="How will you promote this?" hint="Optional">
+              <textarea
+                className="input min-h-24"
+                placeholder="e.g. I run a WhatsApp group of 400 shop owners in Guntur and cover one topic a week."
+                value={pitch}
+                onChange={(e) => setPitch(e.target.value)}
+              />
+            </Field>
+
+            <div className="flex justify-end gap-2 border-t border-line pt-3">
+              <button
+                type="button"
+                className={btn("soft", "sm")}
+                onClick={() => setApplyFor(null)}
+                disabled={busyOffer === applyFor.id}
+              >
+                Cancel
+              </button>
+              <button type="submit" className={btn("primary", "sm")} disabled={busyOffer === applyFor.id}>
+                {busyOffer === applyFor.id ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Handshake className="size-3.5" />
+                )}
+                Send application
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* ── Swipe copy ────────────────────────────────────────────────── */}
+      {swipeFor && code && (
+        <Modal
+          open
+          onClose={() => setSwipeFor(null)}
+          title={`Swipe copy · ${swipeFor.title}`}
+          sub="Written for you, with your link already in it."
+          size="md"
+        >
+          {(() => {
+            const copy = shareCopy(swipeFor, code);
+            return (
+              <div className="space-y-3">
+                <pre className="whitespace-pre-wrap rounded-xl border border-line bg-card-2 p-3 font-sans text-[12.5px] leading-relaxed text-ink-2">
+                  {copy.plain}
+                </pre>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void copyWithToast(copy.plain, "Message")}
+                    className={cn(btn("soft", "sm"), "flex-1")}
+                  >
+                    <Copy className="size-3.5" /> Copy message
+                  </button>
+                  <a
+                    href={copy.whatsapp}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={cn(btn("primary", "sm"), "flex-1")}
+                  >
+                    <Share2 className="size-3.5" /> WhatsApp
+                  </a>
+                  <a href={copy.email} className={cn(btn("outline", "sm"), "flex-1")}>
+                    <Mail className="size-3.5" /> Email
+                  </a>
+                </div>
+                <p className="text-[11.5px] leading-relaxed text-ink-3">
+                  The link inside credits you for {swipeFor.cookieDays} days after someone opens it.
+                </p>
+              </div>
+            );
+          })()}
+        </Modal>
+      )}
+
+      {/* ── Payout details ────────────────────────────────────────────── */}
+      {detailsOpen && (
+        <Modal
+          open
+          onClose={() => setDetailsOpen(false)}
+          title="Payout details"
+          sub="Where your commission is sent, and the PAN it is reported against."
+          size="md"
+        >
+          <form onSubmit={handleSaveDetails} className="space-y-4">
+            <div className="flex rounded-xl bg-card-2 p-1">
+              {(["upi", "bank"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMethod(m)}
+                  className={cn("seg-tab flex-1", method === m ? "seg-tab-active" : "seg-tab-idle")}
+                >
+                  {m === "upi" ? "UPI" : "Bank transfer"}
+                </button>
+              ))}
+            </div>
+
+            {method === "upi" ? (
+              <Field label="UPI ID">
+                <input
+                  className="input font-mono"
+                  placeholder="name@okaxis"
+                  value={upi}
+                  onChange={(e) => setUpi(e.target.value)}
+                  required
+                />
+              </Field>
+            ) : (
+              <div className="space-y-3">
+                <Field label="Account holder's name">
+                  <input
+                    className="input"
+                    placeholder="As printed in the bank's records"
+                    value={beneficiary}
+                    onChange={(e) => setBeneficiary(e.target.value)}
+                    required
+                  />
+                </Field>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Bank">
+                    <input
+                      className="input"
+                      placeholder="HDFC Bank"
+                      value={bankName}
+                      onChange={(e) => setBankName(e.target.value)}
+                    />
+                  </Field>
+                  <Field label="IFSC">
+                    <input
+                      className="input font-mono uppercase"
+                      placeholder="HDFC0001234"
+                      value={bankIfsc}
+                      onChange={(e) => setBankIfsc(e.target.value.toUpperCase())}
+                      required
+                    />
+                  </Field>
+                </div>
+                <Field label="Account number">
+                  <input
+                    className="input font-mono"
+                    value={bankAcc}
+                    onChange={(e) => setBankAcc(e.target.value)}
+                    required
+                  />
+                </Field>
+              </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="PAN" hint="For TDS">
+                <input
+                  className="input font-mono uppercase"
+                  placeholder="ABCDE1234F"
+                  value={pan}
+                  onChange={(e) => setPan(e.target.value.toUpperCase())}
+                />
+              </Field>
+              <Field label="GSTIN" hint="Optional">
+                <input
+                  className="input font-mono uppercase"
+                  placeholder="If you are registered"
+                  value={gstin}
+                  onChange={(e) => setGstin(e.target.value.toUpperCase())}
+                />
+              </Field>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-line pt-3">
+              <button
+                type="button"
+                className={btn("soft", "sm")}
+                onClick={() => setDetailsOpen(false)}
+                disabled={savingDetails}
+              >
+                Cancel
+              </button>
+              <button type="submit" className={btn("primary", "sm")} disabled={savingDetails}>
+                {savingDetails ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+                Save details
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* ── Request a payout ──────────────────────────────────────────── */}
+      {payoutOpen && (
+        <Modal
+          open
+          onClose={() => setPayoutOpen(false)}
+          title="Request a payout"
+          size="sm"
+        >
+          <form onSubmit={handleRequestPayout} className="space-y-4">
+            <div className="space-y-1.5 rounded-xl bg-card-2 p-3 text-[12.5px]">
+              <div className="flex justify-between gap-3">
+                <span className="text-ink-3">Available</span>
+                <span className="font-bold tabular-nums text-ink">{formatInr(available)}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-ink-3">Minimum</span>
+                <span className="font-semibold tabular-nums text-ink-2">{formatInr(AFFILIATE_MIN_PAYOUT_INR)}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-ink-3">Sent to</span>
+                <span className="truncate font-mono font-semibold text-ink-2">
+                  {destinationLine(partner) || "—"}
+                </span>
+              </div>
+            </div>
+
+            <Field label="Amount">
+              <input
+                className="input font-bold tabular-nums"
+                type="number"
+                inputMode="numeric"
+                min={AFFILIATE_MIN_PAYOUT_INR}
+                max={Math.floor(available)}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                required
+              />
+            </Field>
+
+            <p className="text-[11.5px] leading-relaxed text-ink-3">
+              The team settles payouts by hand and records the TDS deducted against this request.
+              Until it is settled, the amount is held out of your available balance.
+            </p>
+
+            <div className="flex justify-end gap-2 border-t border-line pt-3">
+              <button
+                type="button"
+                className={btn("soft", "sm")}
+                onClick={() => setPayoutOpen(false)}
+                disabled={requesting}
+              >
+                Cancel
+              </button>
+              <button type="submit" className={btn("primary", "sm")} disabled={requesting}>
+                {requesting ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <ExternalLink className="size-3.5" />
+                )}
+                Request payout
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </div>
+  );
 }

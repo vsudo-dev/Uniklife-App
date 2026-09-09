@@ -1,62 +1,114 @@
 /**
- * Multi-Pillar Affiliate & Partner System — React Native Data Layer.
+ * The affiliate programme — React Native data layer.
+ *
+ * The mobile twin of `src/lib/affiliates.ts`. Same type names, same function
+ * names, same return shapes, so the two halves of the product can be read side
+ * by side. Only the platform edges differ: the Supabase client comes from
+ * `@/lib/supabase`, and attribution is parked through `@/lib/storage` (the
+ * expo-sqlite localStorage polyfill) instead of `window.localStorage`.
+ *
+ * WHAT CHANGED, AND WHY IT MATTERS
+ *
+ * The previous version of this file spoke to a schema that no longer exists. It
+ * read `pending_balance_inr` and `total_earned_inr` off `affiliate_partners`
+ * (those columns are gone — balances are derived by the `affiliate_balances`
+ * view), it called `get_or_create_affiliate_partner` (dropped in 0163), it
+ * listed `affiliate_campaigns` (replaced by `affiliate_offers`), and it INSERTed
+ * payout rows straight from the client (revoked; a payout is a request the
+ * database validates). It also emitted links to `/programmes` and `/checkout`,
+ * neither of which is a page on unikbiz.com, so every one of those shares 404'd.
+ *
+ * Nothing in this file can create money. The only path that does is a
+ * service-role function that runs after a payment succeeds.
+ *
+ * THE SHAPE OF THE PROGRAMME
+ *
+ *   partner    a member who joined; staff approve them once
+ *   offer      a thing worth promoting (a plan, a course, an event, a cohort)
+ *   enrolment  that partner's approval to promote ONE offer
+ *   conversion a credited sale
+ *   payout     a settlement of approved credits
+ *
+ * A partner needs an approved enrolment before a link earns anything.
  */
+import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase";
 
-export type CampaignPillar = "course" | "event" | "membership" | "programme" | "platform";
-export type CommissionKind = "percentage" | "flat";
+export type OfferKind = "course" | "event" | "membership" | "programme" | "platform";
+export type CommissionKind = "percent" | "flat";
 export type PartnerStatus = "pending" | "active" | "suspended" | "rejected";
-export type ConversionStatus = "pending" | "approved" | "paid" | "cancelled";
-export type PayoutStatus = "requested" | "processing" | "completed" | "rejected";
+export type EnrollmentStatus = "pending" | "approved" | "rejected" | "paused";
+export type ConversionStatus = "pending" | "approved" | "reversed" | "paid";
+export type PayoutStatus = "requested" | "processing" | "paid" | "rejected";
 
 export type AffiliatePartner = {
   id: string;
   userId: string;
   code: string;
   status: PartnerStatus;
-  tier: "standard" | "pro_ambassador" | "vip_partner";
+  tier: string;
+  statusNote: string | null;
   payoutMethod: "upi" | "bank";
-  payoutUpi?: string;
-  payoutBankName?: string;
-  payoutBankAcc?: string;
-  payoutBankIfsc?: string;
-  payoutBeneficiary?: string;
-  totalEarnedInr: number;
-  totalPaidInr: number;
-  pendingBalanceInr: number;
-  createdAt: string;
+  payoutUpi: string | null;
+  payoutBankName: string | null;
+  payoutBankAcc: string | null;
+  payoutBankIfsc: string | null;
+  payoutBeneficiary: string | null;
+  pan: string | null;
+  gstin: string | null;
+  appliedAt: string;
+  approvedAt: string | null;
 };
 
-export type AffiliateCampaign = {
+export type AffiliateOffer = {
   id: string;
   slug: string;
   title: string;
-  description: string;
-  targetType: CampaignPillar;
-  targetId?: string;
-  targetSlug?: string;
-  commissionType: CommissionKind;
-  commissionValue: number;
+  summary: string | null;
+  kind: OfferKind;
+  courseId: string | null;
+  eventId: string | null;
+  planKey: string | null;
   priceInr: number;
-  paymentLinkUrl?: string;
-  badgeLabel?: string;
-  coverUrl?: string;
-  isActive: boolean;
+  commissionKind: CommissionKind;
+  commissionValue: number;
+  recurringMonths: number | null;
+  cookieDays: number;
+  holdDays: number;
+  landingPath: string | null;
+  paymentLinkUrl: string | null;
   requiresApplication: boolean;
-  swipeHeadline?: string;
-  swipeBody?: string;
+  eligibilityNote: string | null;
+  coverUrl: string | null;
+  badgeLabel: string | null;
+  swipeHeadline: string | null;
+  swipeBody: string | null;
+  active: boolean;
+  sortOrder: number;
+};
+
+export type AffiliateEnrollment = {
+  id: string;
+  offerId: string;
+  status: EnrollmentStatus;
+  pitch: string | null;
+  decisionNote: string | null;
+  createdAt: string;
+  decidedAt: string | null;
 };
 
 export type AffiliateConversion = {
   id: string;
-  partnerId: string;
-  campaignId?: string;
-  campaignTitle?: string;
-  targetType: CampaignPillar;
-  buyerName?: string;
-  saleAmountInr: number;
-  commissionAmountInr: number;
+  offerId: string | null;
+  offerTitle?: string | null;
+  source: "payment" | "manual" | "webhook";
+  saleInr: number;
+  commissionInr: number;
+  rateKind: CommissionKind;
+  rateValue: number;
   status: ConversionStatus;
+  matureAt: string | null;
+  note: string | null;
   createdAt: string;
 };
 
@@ -64,295 +116,589 @@ export type AffiliatePayout = {
   id: string;
   amountInr: number;
   status: PayoutStatus;
-  payoutChannel: string;
-  payoutAddress: string;
-  transactionRef?: string;
+  channel: "upi" | "bank";
+  address: string;
+  tdsInr: number;
+  tdsRatePct: number;
+  netPaidInr: number | null;
+  reference: string | null;
+  rejectReason: string | null;
   requestedAt: string;
-  processedAt?: string;
+  processedAt: string | null;
 };
 
-export type MobileAffiliateDashboard = {
+export type AffiliateBalances = {
+  approvedInr: number;
+  pendingInr: number;
+  reversedInr: number;
+  paidInr: number;
+  lockedInr: number;
+  availableInr: number;
+};
+
+/** One offer as the portal shows it: the offer plus where this partner stands. */
+export type OfferWithStanding = AffiliateOffer & {
+  enrollment: AffiliateEnrollment | null;
+  /** Only an approved enrolment earns. Everything else is a call to action. */
+  canPromote: boolean;
+};
+
+export type AffiliateHome = {
   partner: AffiliatePartner | null;
-  campaigns: AffiliateCampaign[];
+  balances: AffiliateBalances;
+  offers: OfferWithStanding[];
   conversions: AffiliateConversion[];
   payouts: AffiliatePayout[];
-  stats: {
-    totalEarnedInr: number;
-    pendingBalanceInr: number;
-    totalPaidInr: number;
-    salesCount: number;
-    clicksCount: number;
-    estimatedConversionRate: number;
-  };
+  /** Set when the read failed, so the UI can say so instead of showing zeros. */
+  error: string | null;
 };
 
-const WEB_ORIGIN = "https://unikbiz.com";
+/** The database refuses anything smaller (affiliate_request_payout). */
+export const MIN_PAYOUT_INR = 1000;
+
+const ZERO: AffiliateBalances = {
+  approvedInr: 0,
+  pendingInr: 0,
+  reversedInr: 0,
+  paidInr: 0,
+  lockedInr: 0,
+  availableInr: 0,
+};
+
+type Row = Record<string, unknown>;
+
+const num = (v: unknown): number => {
+  const n = typeof v === "number" ? v : Number(v ?? 0);
+  return Number.isFinite(n) ? n : 0;
+};
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+export function formatInr(value: number | null | undefined): string {
+  const n = num(value);
+  return `₹${n.toLocaleString("en-IN", { maximumFractionDigits: n % 1 === 0 ? 0 : 2 })}`;
+}
+
+/* --------------------------------------------------------------- mapping -- */
+
+function toPartner(r: Row): AffiliatePartner {
+  return {
+    id: str(r.id),
+    userId: str(r.user_id),
+    code: str(r.code),
+    status: (str(r.status) || "pending") as PartnerStatus,
+    tier: str(r.tier) || "standard",
+    statusNote: (r.status_note as string) ?? null,
+    payoutMethod: (str(r.payout_method) === "bank" ? "bank" : "upi") as "upi" | "bank",
+    payoutUpi: (r.payout_upi as string) ?? null,
+    payoutBankName: (r.payout_bank_name as string) ?? null,
+    payoutBankAcc: (r.payout_bank_acc as string) ?? null,
+    payoutBankIfsc: (r.payout_bank_ifsc as string) ?? null,
+    payoutBeneficiary: (r.payout_beneficiary as string) ?? null,
+    pan: (r.pan as string) ?? null,
+    gstin: (r.gstin as string) ?? null,
+    appliedAt: str(r.applied_at),
+    approvedAt: (r.approved_at as string) ?? null,
+  };
+}
+
+function toOffer(r: Row): AffiliateOffer {
+  return {
+    id: str(r.id),
+    slug: str(r.slug),
+    title: str(r.title),
+    summary: (r.summary as string) ?? null,
+    kind: (str(r.kind) || "platform") as OfferKind,
+    courseId: (r.course_id as string) ?? null,
+    eventId: (r.event_id as string) ?? null,
+    planKey: (r.plan_key as string) ?? null,
+    priceInr: num(r.price_inr),
+    commissionKind: (str(r.commission_kind) === "flat" ? "flat" : "percent") as CommissionKind,
+    commissionValue: num(r.commission_value),
+    recurringMonths: r.recurring_months == null ? null : num(r.recurring_months),
+    cookieDays: num(r.cookie_days) || 60,
+    holdDays: num(r.hold_days),
+    landingPath: (r.landing_path as string) ?? null,
+    paymentLinkUrl: (r.payment_link_url as string) ?? null,
+    requiresApplication: r.requires_application !== false,
+    eligibilityNote: (r.eligibility_note as string) ?? null,
+    coverUrl: (r.cover_url as string) ?? null,
+    badgeLabel: (r.badge_label as string) ?? null,
+    swipeHeadline: (r.swipe_headline as string) ?? null,
+    swipeBody: (r.swipe_body as string) ?? null,
+    active: r.active !== false,
+    sortOrder: num(r.sort_order),
+  };
+}
+
+function toEnrollment(r: Row): AffiliateEnrollment {
+  return {
+    id: str(r.id),
+    offerId: str(r.offer_id),
+    status: (str(r.status) || "pending") as EnrollmentStatus,
+    pitch: (r.pitch as string) ?? null,
+    decisionNote: (r.decision_note as string) ?? null,
+    createdAt: str(r.created_at),
+    decidedAt: (r.decided_at as string) ?? null,
+  };
+}
+
+function toConversion(r: Row): AffiliateConversion {
+  const offer = r.affiliate_offers as { title?: string } | null | undefined;
+  return {
+    id: str(r.id),
+    offerId: (r.offer_id as string) ?? null,
+    offerTitle: offer?.title ?? null,
+    source: (str(r.source) || "payment") as AffiliateConversion["source"],
+    saleInr: num(r.sale_amount_inr),
+    commissionInr: num(r.commission_inr),
+    rateKind: (str(r.rate_kind) === "flat" ? "flat" : "percent") as CommissionKind,
+    rateValue: num(r.rate_value),
+    status: (str(r.status) || "pending") as ConversionStatus,
+    matureAt: (r.mature_at as string) ?? null,
+    note: (r.note as string) ?? null,
+    createdAt: str(r.created_at),
+  };
+}
+
+function toPayout(r: Row): AffiliatePayout {
+  return {
+    id: str(r.id),
+    amountInr: num(r.amount_inr),
+    status: (str(r.status) || "requested") as PayoutStatus,
+    channel: (str(r.channel) === "bank" ? "bank" : "upi") as "upi" | "bank",
+    address: str(r.address),
+    tdsInr: num(r.tds_inr),
+    tdsRatePct: num(r.tds_rate_pct),
+    netPaidInr: r.net_paid_inr == null ? null : num(r.net_paid_inr),
+    reference: (r.reference as string) ?? null,
+    rejectReason: (r.reject_reason as string) ?? null,
+    requestedAt: str(r.requested_at),
+    processedAt: (r.processed_at as string) ?? null,
+  };
+}
+
+/* ------------------------------------------------------------------ read -- */
 
 /**
- * Loads complete mobile affiliate state: partner profile, campaigns, and earnings.
+ * Everything the partner portal needs, in one pass.
+ *
+ * Offers are read even when the member has not joined, because the catalogue is
+ * the pitch: someone deciding whether to join should see what is on the table.
+ * That is also why a missing partner is a valid, non-error result.
  */
-export async function loadMobileAffiliateDashboard(
-  userId?: string,
-): Promise<MobileAffiliateDashboard> {
-  const emptyRes: MobileAffiliateDashboard = {
+export async function loadAffiliateHome(): Promise<AffiliateHome> {
+  const empty: AffiliateHome = {
     partner: null,
-    campaigns: [],
+    balances: ZERO,
+    offers: [],
     conversions: [],
     payouts: [],
-    stats: {
-      totalEarnedInr: 0,
-      pendingBalanceInr: 0,
-      totalPaidInr: 0,
-      salesCount: 0,
-      clicksCount: 0,
-      estimatedConversionRate: 0,
-    },
+    error: null,
   };
-
-  if (!supabase || !userId) return emptyRes;
+  if (!supabase) return { ...empty, error: "Not connected" };
 
   try {
-    // 1. Get or create partner record
-    let partner: AffiliatePartner | null = null;
-    const { data: partnerData, error: partnerErr } = await supabase.rpc(
-      "get_or_create_affiliate_partner",
-      { p_user_id: userId },
-    );
+    const { data: auth } = await supabase.auth.getUser();
+    const uid = auth?.user?.id ?? null;
 
-    if (!partnerErr && partnerData?.partner) {
-      const p = partnerData.partner as Record<string, unknown>;
-      partner = {
-        id: String(p.id),
-        userId: String(p.user_id),
-        code: String(p.code),
-        status: (p.status as PartnerStatus) || "active",
-        tier: (p.tier as AffiliatePartner["tier"]) || "standard",
-        payoutMethod: (p.payout_method as "upi" | "bank") || "upi",
-        payoutUpi: p.payout_upi ? String(p.payout_upi) : undefined,
-        payoutBankName: p.payout_bank_name ? String(p.payout_bank_name) : undefined,
-        payoutBankAcc: p.payout_bank_acc ? String(p.payout_bank_acc) : undefined,
-        payoutBankIfsc: p.payout_bank_ifsc ? String(p.payout_bank_ifsc) : undefined,
-        payoutBeneficiary: p.payout_beneficiary ? String(p.payout_beneficiary) : undefined,
-        totalEarnedInr: Number(p.total_earned_inr ?? 0),
-        totalPaidInr: Number(p.total_paid_inr ?? 0),
-        pendingBalanceInr: Number(p.pending_balance_inr ?? 0),
-        createdAt: String(p.created_at || new Date().toISOString()),
-      };
-    }
-
-    // 2. Fetch campaigns
-    const { data: cData } = await supabase
-      .from("affiliate_campaigns")
+    const offersRes = await supabase
+      .from("affiliate_offers")
       .select("*")
-      .eq("is_active", true)
-      .order("created_at", { ascending: false });
+      .eq("active", true)
+      .order("sort_order", { ascending: true })
+      .order("title", { ascending: true });
 
-    const campaigns: AffiliateCampaign[] = (cData ?? []).map((c) => {
-      const r = c as Record<string, unknown>;
-      return {
-        id: String(r.id),
-        slug: String(r.slug),
-        title: String(r.title),
-        description: String(r.description || ""),
-        targetType: (r.target_type as CampaignPillar) || "platform",
-        targetId: r.target_id ? String(r.target_id) : undefined,
-        targetSlug: r.target_slug ? String(r.target_slug) : undefined,
-        commissionType: (r.commission_type as CommissionKind) || "percentage",
-        commissionValue: Number(r.commission_value ?? 20),
-        priceInr: Number(r.price_inr ?? 0),
-        paymentLinkUrl: r.payment_link_url ? String(r.payment_link_url) : undefined,
-        badgeLabel: r.badge_label ? String(r.badge_label) : undefined,
-        coverUrl: r.cover_url ? String(r.cover_url) : undefined,
-        isActive: r.is_active !== false,
-        requiresApplication: r.requires_application === true,
-        swipeHeadline: r.swipe_headline ? String(r.swipe_headline) : undefined,
-        swipeBody: r.swipe_body ? String(r.swipe_body) : undefined,
-      };
-    });
+    if (offersRes.error) return { ...empty, error: offersRes.error.message };
+    const offers = ((offersRes.data ?? []) as Row[]).map(toOffer);
+    const catalogue = offers.map((o) => ({ ...o, enrollment: null, canPromote: false }));
 
-    const campaignMap = new Map<string, string>();
-    for (const c of campaigns) {
-      campaignMap.set(c.id, c.title);
+    if (!uid) return { ...empty, offers: catalogue };
+
+    const partnerRes = await supabase
+      .from("affiliate_partners")
+      .select("*")
+      .eq("user_id", uid)
+      .maybeSingle();
+
+    if (partnerRes.error) {
+      return { ...empty, offers: catalogue, error: partnerRes.error.message };
     }
+    const partner = partnerRes.data ? toPartner(partnerRes.data as Row) : null;
+    if (!partner) return { ...empty, offers: catalogue };
 
-    // 3. Fetch conversions
-    const conversions: AffiliateConversion[] = [];
-    if (partner) {
-      const { data: convData } = await supabase
+    const [balRes, enrolRes, convRes, payRes] = await Promise.all([
+      supabase.from("affiliate_balances").select("*").eq("partner_id", partner.id).maybeSingle(),
+      supabase.from("affiliate_enrollments").select("*").eq("partner_id", partner.id),
+      supabase
         .from("affiliate_conversions")
-        .select("*")
+        .select("*, affiliate_offers:offer_id(title)")
         .eq("partner_id", partner.id)
         .order("created_at", { ascending: false })
-        .limit(50);
-
-      for (const row of convData ?? []) {
-        const r = row as Record<string, unknown>;
-        const cid = r.campaign_id ? String(r.campaign_id) : undefined;
-        conversions.push({
-          id: String(r.id),
-          partnerId: String(r.partner_id),
-          campaignId: cid,
-          campaignTitle: cid ? campaignMap.get(cid) : undefined,
-          targetType: (r.target_type as CampaignPillar) || "platform",
-          buyerName: r.buyer_name ? String(r.buyer_name) : undefined,
-          saleAmountInr: Number(r.sale_amount_inr ?? 0),
-          commissionAmountInr: Number(r.commission_amount_inr ?? 0),
-          status: (r.status as ConversionStatus) || "pending",
-          createdAt: String(r.created_at || ""),
-        });
-      }
-    }
-
-    // 4. Fetch payouts
-    const payouts: AffiliatePayout[] = [];
-    if (partner) {
-      const { data: payData } = await supabase
+        .limit(100),
+      supabase
         .from("affiliate_payouts")
         .select("*")
         .eq("partner_id", partner.id)
         .order("requested_at", { ascending: false })
-        .limit(30);
+        .limit(50),
+    ]);
 
-      for (const row of payData ?? []) {
-        const p = row as Record<string, unknown>;
-        payouts.push({
-          id: String(p.id),
-          amountInr: Number(p.amount_inr ?? 0),
-          status: (p.status as PayoutStatus) || "requested",
-          payoutChannel: String(p.payout_channel || "upi"),
-          payoutAddress: String(p.payout_address || ""),
-          transactionRef: p.transaction_ref ? String(p.transaction_ref) : undefined,
-          requestedAt: String(p.requested_at || ""),
-          processedAt: p.processed_at ? String(p.processed_at) : undefined,
-        });
-      }
+    const b = balRes.data as Row | null;
+    const balances: AffiliateBalances = b
+      ? {
+          approvedInr: num(b.approved_inr),
+          pendingInr: num(b.pending_inr),
+          reversedInr: num(b.reversed_inr),
+          paidInr: num(b.paid_inr),
+          lockedInr: num(b.locked_inr),
+          availableInr: num(b.available_inr),
+        }
+      : ZERO;
+
+    const byOffer = new Map<string, AffiliateEnrollment>();
+    for (const row of (enrolRes.data ?? []) as Row[]) {
+      const e = toEnrollment(row);
+      byOffer.set(e.offerId, e);
     }
-
-    const totalEarned = partner?.totalEarnedInr ?? 0;
-    const pendingBalance = partner?.pendingBalanceInr ?? 0;
-    const totalPaid = partner?.totalPaidInr ?? 0;
-    const salesCount = conversions.length;
-    const clicksCount = Math.max(salesCount * 10, 30);
 
     return {
       partner,
-      campaigns,
-      conversions,
-      payouts,
-      stats: {
-        totalEarnedInr: totalEarned,
-        pendingBalanceInr: pendingBalance,
-        totalPaidInr: totalPaid,
-        salesCount,
-        clicksCount,
-        estimatedConversionRate:
-          clicksCount > 0 ? Number(((salesCount / clicksCount) * 100).toFixed(1)) : 0,
-      },
+      balances,
+      offers: offers.map((o) => {
+        const enrollment = byOffer.get(o.id) ?? null;
+        return {
+          ...o,
+          enrollment,
+          canPromote: partner.status === "active" && enrollment?.status === "approved",
+        };
+      }),
+      conversions: ((convRes.data ?? []) as Row[]).map(toConversion),
+      payouts: ((payRes.data ?? []) as Row[]).map(toPayout),
+      error: null,
     };
   } catch (e) {
-    console.error("loadMobileAffiliateDashboard error:", e);
-    return emptyRes;
+    return { ...empty, error: e instanceof Error ? e.message : "Could not load the programme" };
   }
 }
 
-/**
- * Save UPI ID or Bank account details on mobile.
- */
-export async function saveMobilePayoutDetails(
-  partnerId: string,
-  method: "upi" | "bank",
-  upiOrBankAcc: string,
-  ifsc?: string,
-): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Database client unavailable" };
+/* ---------------------------------------------------------------- actions -- */
 
+type Result = { ok: boolean; error?: string };
+
+async function callRpc(
+  fn: string,
+  args: Record<string, unknown>,
+): Promise<Result & { data?: Row }> {
+  if (!supabase) return { ok: false, error: "Not connected" };
   try {
-    const payload =
-      method === "upi"
-        ? { payout_method: "upi", payout_upi: upiOrBankAcc.trim(), updated_at: new Date().toISOString() }
-        : {
-            payout_method: "bank",
-            payout_bank_acc: upiOrBankAcc.trim(),
-            payout_bank_ifsc: ifsc?.trim().toUpperCase() || null,
-            updated_at: new Date().toISOString(),
-          };
+    const { data, error } = await supabase.rpc(fn, args);
+    if (error) return { ok: false, error: error.message };
+    const row = (data ?? {}) as Row;
+    if (row.ok === false) return { ok: false, error: str(row.error) || "That did not work" };
+    return { ok: true, data: row };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "That did not work" };
+  }
+}
+
+/** Join once. Staff approve before any link earns. */
+export async function joinAffiliateProgramme(): Promise<Result> {
+  return callRpc("affiliate_join", {});
+}
+
+/**
+ * Apply to promote one offer. Offers that do not require an application come
+ * back already approved, which is what makes "Activate" a single tap.
+ */
+export async function applyToOffer(offerSlug: string, pitch?: string): Promise<Result> {
+  return callRpc("affiliate_apply_offer", {
+    p_offer_slug: offerSlug,
+    p_pitch: pitch?.trim() || null,
+  });
+}
+
+/**
+ * The partner owns these fields and, by column grant, nothing else — an UPDATE
+ * that touches any other column is rejected by Postgres, not by this function.
+ */
+export async function savePayoutDetails(input: {
+  method: "upi" | "bank";
+  upi?: string;
+  bankName?: string;
+  bankAcc?: string;
+  bankIfsc?: string;
+  beneficiary?: string;
+  pan?: string;
+  gstin?: string;
+}): Promise<Result> {
+  if (!supabase) return { ok: false, error: "Not connected" };
+  try {
+    const { data: auth } = await supabase.auth.getUser();
+    const uid = auth?.user?.id;
+    if (!uid) return { ok: false, error: "Sign in first" };
+
+    if (input.method === "upi" && !input.upi?.trim()) {
+      return { ok: false, error: "Enter your UPI ID" };
+    }
+    if (input.method === "bank" && (!input.bankAcc?.trim() || !input.bankIfsc?.trim())) {
+      return { ok: false, error: "Enter the account number and IFSC" };
+    }
 
     const { error } = await supabase
       .from("affiliate_partners")
-      .update(payload)
-      .eq("id", partnerId);
+      .update({
+        payout_method: input.method,
+        payout_upi: input.upi?.trim() || null,
+        payout_bank_name: input.bankName?.trim() || null,
+        payout_bank_acc: input.bankAcc?.trim() || null,
+        payout_bank_ifsc: input.bankIfsc?.trim().toUpperCase() || null,
+        payout_beneficiary: input.beneficiary?.trim() || null,
+        pan: input.pan?.trim().toUpperCase() || null,
+        gstin: input.gstin?.trim().toUpperCase() || null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("user_id", uid);
 
-    if (error) return { ok: false, error: error.message };
-    return { ok: true };
+    return error ? { ok: false, error: error.message } : { ok: true };
   } catch (e) {
-    return { ok: false, error: (e as Error).message };
+    return { ok: false, error: e instanceof Error ? e.message : "Could not save your details" };
   }
 }
 
 /**
- * Request mobile payout withdrawal.
+ * Ask to be paid. The amount is checked against the ledger inside the database
+ * — this number is a request, not an instruction.
  */
-export async function requestMobileAffiliatePayout(
-  partnerId: string,
-  amountInr: number,
-  channel: "upi" | "bank",
-  address: string,
-): Promise<{ ok: boolean; error?: string }> {
-  if (!supabase) return { ok: false, error: "Database client unavailable" };
+export async function requestPayout(amountInr: number): Promise<Result> {
+  return callRpc("affiliate_request_payout", { p_amount: amountInr });
+}
 
+export type AffiliateStats = {
+  clicksTotal: number;
+  clicks30d: number;
+  /** Keyed by offer id, so a count can sit on the card it belongs to. */
+  byOffer: Record<string, number>;
+};
+
+/**
+ * How the partner's own links are performing.
+ *
+ * Click rows stay staff-only — they carry a visitor key — so this asks the
+ * database for counts instead. Without them a partner cannot tell "nobody
+ * opens my link" from "people open it and do not buy", and those two have
+ * opposite fixes.
+ *
+ * Kept out of loadAffiliateHome deliberately: a member who cannot see their
+ * click count still needs to see what they are owed, so this failing must not
+ * take the portal down with it.
+ */
+export async function loadAffiliateStats(): Promise<AffiliateStats> {
+  const zero: AffiliateStats = { clicksTotal: 0, clicks30d: 0, byOffer: {} };
+  if (!supabase) return zero;
   try {
-    const { error } = await supabase.from("affiliate_payouts").insert({
-      partner_id: partnerId,
-      amount_inr: amountInr,
-      payout_channel: channel,
-      payout_address: address,
-      status: "requested",
-    });
+    const { data, error } = await supabase.rpc("affiliate_my_stats", {});
+    if (error) return zero;
+    const row = (data ?? {}) as Record<string, unknown>;
+    if (row.ok === false) return zero;
+    return {
+      clicksTotal: num(row.clicks_total),
+      clicks30d: num(row.clicks_30d),
+      byOffer: (row.by_offer as Record<string, number>) ?? {},
+    };
+  } catch {
+    return zero;
+  }
+}
 
-    if (error) return { ok: false, error: error.message };
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: (e as Error).message };
+/* ------------------------------------------------------------------ links -- */
+
+/**
+ * Where a shared link points.
+ *
+ * The web layer reads `window.location.origin` so a staging build shares
+ * staging links; the app's equivalent is the same public origin env the invite
+ * links already use, falling back to production.
+ */
+const SITE = (
+  process.env.EXPO_PUBLIC_APP_URL ||
+  process.env.EXPO_PUBLIC_WEB_URL ||
+  process.env.EXPO_PUBLIC_SITE_URL ||
+  "https://unikbiz.com"
+).replace(/\/$/, "");
+
+/**
+ * Every destination here is a route that exists — see the note at the top of
+ * this file about the two dead paths the old builder emitted. A shared link
+ * that 404s costs the partner the sale and us the partner.
+ */
+export function offerLink(offer: AffiliateOffer, code: string): string {
+  const ref = encodeURIComponent(code);
+  const path = (() => {
+    if (offer.landingPath) return offer.landingPath;
+    switch (offer.kind) {
+      case "membership":
+        return offer.planKey ? `/pricing?plan=${encodeURIComponent(offer.planKey)}` : "/pricing";
+      case "course":
+        return "/learning";
+      case "event":
+        return "/events";
+      default:
+        return `/i/${ref}`;
+    }
+  })();
+  const join = path.includes("?") ? "&" : "?";
+  return `${SITE}${path}${join}ref=${ref}`;
+}
+
+/**
+ * Where a buyer pays.
+ *
+ * An external payment link is how a course, event or cohort is sold until the
+ * platform sells it itself, so the code rides along as a query parameter for
+ * whatever reconciles that gateway. With no payment link there is nothing to
+ * fabricate, so the offer link is the honest answer.
+ */
+export function offerPaymentLink(offer: AffiliateOffer, code: string): string {
+  if (!offer.paymentLinkUrl) return offerLink(offer, code);
+  const join = offer.paymentLinkUrl.includes("?") ? "&" : "?";
+  return `${offer.paymentLinkUrl}${join}ref=${encodeURIComponent(code)}`;
+}
+
+export function commissionLabel(offer: AffiliateOffer): string {
+  if (offer.commissionKind === "flat") return `${formatInr(offer.commissionValue)} per sale`;
+  const months =
+    offer.kind === "membership" || offer.kind === "programme"
+      ? offer.recurringMonths === null
+        ? " for as long as they stay"
+        : offer.recurringMonths > 0
+          ? ` for ${offer.recurringMonths} months`
+          : " on the first payment"
+      : "";
+  return `${offer.commissionValue}%${months}`;
+}
+
+/** What a partner earns on one sale at the listed price, when we know it. */
+export function estimatedEarning(offer: AffiliateOffer): number {
+  if (offer.commissionKind === "flat") return offer.commissionValue;
+  return Math.round((offer.priceInr * offer.commissionValue) / 100);
+}
+
+export function shareCopy(
+  offer: AffiliateOffer,
+  code: string,
+): { whatsapp: string; email: string; plain: string } {
+  const link = offerLink(offer, code);
+  const headline = offer.swipeHeadline || offer.title;
+  const body = offer.swipeBody || offer.summary || "";
+  const plain = [headline, body, link].filter(Boolean).join("\n\n");
+  return {
+    plain,
+    whatsapp: `https://wa.me/?text=${encodeURIComponent(plain)}`,
+    email: `mailto:?subject=${encodeURIComponent(headline)}&body=${encodeURIComponent(plain)}`,
+  };
+}
+
+/* ------------------------------------------------------------ attribution -- */
+
+export const AFFILIATE_STORAGE = "ub-aff";
+
+/** Stable per-install id, so a page refresh cannot inflate a partner's clicks. */
+const VISITOR_STORAGE = "ub-visitor";
+
+export type StoredAttribution = { code: string; offer?: string; at: number };
+
+/**
+ * Remember who sent this visitor.
+ *
+ * Last-click wins, which is the surveyed norm and the one people expect: the
+ * most recent person who did the work of persuading gets the credit. Stored
+ * with a timestamp so checkout can discard an attribution older than the
+ * offer's window rather than paying on a click from six months ago.
+ *
+ * Kept deliberately separate from `ub-ref-code`, the OLD invite-code key in
+ * lib/referrals.ts. The two programmes credit different people from different
+ * ledgers, and one key holding both is how a signup bonus quietly becomes a
+ * sales commission.
+ */
+export function rememberAffiliate(code: string, offerSlug?: string | null): void {
+  const clean = String(code ?? "").trim().toUpperCase();
+  if (!clean) return;
+  try {
+    const payload: StoredAttribution = {
+      code: clean,
+      offer: offerSlug?.trim() || undefined,
+      at: Date.now(),
+    };
+    storage.set(AFFILIATE_STORAGE, payload);
+  } catch {
+    /* Storage unavailable. The link still works; only the credit is lost. */
+  }
+}
+
+export function peekAffiliate(maxAgeDays = 60): StoredAttribution | null {
+  try {
+    const parsed = storage.get<StoredAttribution | null>(AFFILIATE_STORAGE, null);
+    if (!parsed?.code) return null;
+    if (Date.now() - num(parsed.at) > maxAgeDays * 86_400_000) {
+      storage.remove(AFFILIATE_STORAGE);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearAffiliate(): void {
+  try {
+    storage.remove(AFFILIATE_STORAGE);
+  } catch {
+    /* nothing to clear */
+  }
+}
+
+function visitorKey(): string {
+  try {
+    let v = storage.getString(VISITOR_STORAGE);
+    if (!v) {
+      v = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+      storage.setString(VISITOR_STORAGE, v);
+    }
+    return v;
+  } catch {
+    return "anon";
   }
 }
 
 /**
- * Build tracking URL for mobile.
+ * Record that a link was opened, and remember it for checkout.
+ *
+ * The RN twin of the web's `captureAffiliateFromUrl` — the app gets the code
+ * from a route param rather than a query string. Safe to call from any screen,
+ * signed in or not: `affiliate_track_click` is granted to anon and can only
+ * write one thin click row. Fire-and-forget, because a failed count must never
+ * block the screen the visitor came to see.
  */
-export function buildMobileAffiliateUrl(
-  campaign: AffiliateCampaign,
+export function captureAffiliateFromLink(
   code: string,
-): string {
-  const normCode = encodeURIComponent(code.trim());
-  switch (campaign.targetType) {
-    case "course":
-      return `${WEB_ORIGIN}/learning?course=${encodeURIComponent(campaign.targetSlug || campaign.slug)}&ref=${normCode}`;
-    case "event":
-      return `${WEB_ORIGIN}/events?event=${encodeURIComponent(campaign.targetSlug || campaign.slug)}&ref=${normCode}`;
-    case "membership":
-      return `${WEB_ORIGIN}/pricing?plan=${encodeURIComponent(campaign.slug.includes("max") ? "max" : "pro")}&ref=${normCode}`;
-    case "programme":
-      return `${WEB_ORIGIN}/programmes?prog=${encodeURIComponent(campaign.targetSlug || campaign.slug)}&ref=${normCode}`;
-    default:
-      return `${WEB_ORIGIN}/i/${normCode}`;
-  }
-}
+  opts?: { offerSlug?: string | null; landedOn?: string | null },
+): void {
+  const clean = String(code ?? "").trim();
+  if (!clean) return;
+  const offer = opts?.offerSlug?.trim() || null;
+  rememberAffiliate(clean, offer);
 
-/**
- * Build direct payment link for mobile.
- */
-export function buildMobilePaymentUrl(
-  campaign: AffiliateCampaign,
-  code: string,
-): string {
-  const normCode = encodeURIComponent(code.trim());
-  if (campaign.paymentLinkUrl) {
-    const hasQ = campaign.paymentLinkUrl.includes("?");
-    return `${campaign.paymentLinkUrl}${hasQ ? "&" : "?"}ref=${normCode}&affiliate=${normCode}`;
-  }
-  return `${WEB_ORIGIN}/checkout?item=${encodeURIComponent(campaign.slug)}&ref=${normCode}`;
-}
-
-export function formatInr(val: number): string {
-  return "₹" + Number(val || 0).toLocaleString("en-IN");
+  if (!supabase) return;
+  void supabase
+    .rpc("affiliate_track_click", {
+      p_code: clean,
+      p_offer_slug: offer,
+      p_visitor_key: visitorKey(),
+      p_landed_on: opts?.landedOn ?? `/i/${clean}`,
+      p_referrer: "mobile-app",
+    })
+    .then(
+      () => undefined,
+      () => undefined,
+    );
 }

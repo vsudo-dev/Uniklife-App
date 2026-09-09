@@ -97,6 +97,9 @@ Deno.serve(async (req) => {
   // grantFromPayment honours the renewal date checkout stamped on the payment —
   // a prorated same-cycle upgrade keeps its existing date instead of getting a
   // fresh term it did not pay for.
+  /* Same credit, same guarantees, on whichever path confirms first. */
+  await sb.rpc("affiliate_capture_payment", { p_payment_id: internalId }).catch(() => {});
+
   const p = pay as PaidPayment;
   const { periodEnd } = await grantFromPayment(sb, p, internalId);
 
