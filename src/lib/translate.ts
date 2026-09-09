@@ -254,7 +254,7 @@ export async function translateWithGoogle(
     // Hard timeout so a slow/hung upstream can't pin a server worker open
     // (resource-exhaustion / DoS guard). Host is hardcoded above — no SSRF.
     const res = await fetch(url, {
-      headers: { "User-Agent": "Unikbiz/1.0" },
+      headers: { "User-Agent": "Uniklife/1.0" },
       next: { revalidate: 0 },
       signal: AbortSignal.timeout(8000),
     });

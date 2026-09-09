@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { MapPin, MessageCircle, Users } from "lucide-react";
+import { MapPin, MessageCircle, Users } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip } from "@/components/ui/badge";
 import { communityPathSlug } from "@/lib/entities";

@@ -4,7 +4,7 @@ import { LEGAL_CONTACT } from "@/lib/legal-content";
 
 export const metadata: Metadata = {
   title: "Delete your account",
-  description: "How to delete your Unikbiz account and what happens to your data.",
+  description: "How to delete your Uniklife account and what happens to your data.",
   alternates: { canonical: "/delete-account" },
 };
 
@@ -15,7 +15,7 @@ export default function DeleteAccountPage() {
     <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:py-14">
       <p className="text-[11px] font-bold tracking-wide text-ink-3 uppercase">Account</p>
       <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
-        Delete your Unikbiz account
+        Delete your Uniklife account
       </h1>
       <p className="mt-2 text-[14px] text-ink-2">
         You can permanently delete your account and associated data at any time. Deletion
@@ -26,7 +26,7 @@ export default function DeleteAccountPage() {
         <section className="rounded-2xl border border-line bg-card p-4">
           <h2 className="text-base font-bold text-ink">Option 1 — In the app or on the web</h2>
           <ol className="mt-2 list-decimal space-y-1 pl-5">
-            <li>Sign in to Unikbiz (mobile app or unikbiz.com).</li>
+            <li>Sign in to Uniklife (mobile app or unikbiz.com).</li>
             <li>
               Open <strong className="text-ink">Settings → Security &amp; privacy</strong>.
             </li>

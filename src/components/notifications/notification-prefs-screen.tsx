@@ -11,8 +11,8 @@ import {
   MessageCircle,
   Smartphone,
   Trash2,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+} from "@/components/ui/icons";
+import type { LucideIcon } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -216,11 +216,11 @@ function BrowserPushRow() {
     },
     subscribed: {
       title: "Push is on for this device",
-      desc: "You'll get notifications even when Unikbiz isn't open in a tab.",
+      desc: "You'll get notifications even when Uniklife isn't open in a tab.",
     },
     unsubscribed: {
       title: "Turn on push for this device",
-      desc: "Get notified when Unikbiz isn't open. Each browser and device is enrolled separately.",
+      desc: "Get notified when Uniklife isn't open. Each browser and device is enrolled separately.",
     },
   };
 

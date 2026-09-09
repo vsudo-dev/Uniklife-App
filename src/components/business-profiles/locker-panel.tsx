@@ -27,7 +27,7 @@ import {
   Trash2,
   Upload,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { FilePreview, familyIcon, previewFamily } from "@/components/media/file-preview";
 import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";

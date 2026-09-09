@@ -1,7 +1,7 @@
 "use client";
 
-import type { LucideIcon } from "lucide-react";
-import { ArrowLeft, ArrowRight, Check, Loader2 } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
+import { ArrowLeft, ArrowRight, Check, Loader2 } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/store";

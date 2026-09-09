@@ -23,6 +23,8 @@ const MAX_ATTEMPTS = 6;
 const EVENT_BATCH = 500;
 const DELIVERY_BATCH = 200;
 
+import { indexAutomations, runAutomationsForEvent, type Automation } from "./automations.ts";
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -48,11 +50,12 @@ Deno.serve(async (req) => {
   let fannedOut = 0;
   let connectorsRun = 0;
   let processedEvents = 0;
+  let automationsRun = 0;
 
   if (mode === "drain") {
     const { data: events } = await sb
       .from("domain_events")
-      .select("id, topic, aggregate_type, aggregate_id, payload, created_at")
+      .select("id, topic, aggregate_type, aggregate_id, actor_id, payload, created_at")
       .is("processed_at", null)
       .order("created_at", { ascending: true })
       .limit(EVENT_BATCH);
@@ -60,10 +63,13 @@ Deno.serve(async (req) => {
     const list = (events ?? []) as Array<Record<string, unknown>>;
     if (list.length) {
       // Load active endpoints + connectors once.
-      const [{ data: endpoints }, { data: connectors }] = await Promise.all([
+      const [{ data: endpoints }, { data: connectors }, { data: autos }] = await Promise.all([
         sb.from("webhook_endpoints").select("id, events, active").eq("active", true),
         sb.from("connectors").select("*").eq("enabled", true),
+        // Enabled only — the partial index in 0149 serves exactly this query.
+        sb.from("automations").select("id, name, trigger_topic, graph").eq("enabled", true),
       ]);
+      const autosByTopic = indexAutomations((autos ?? []) as Automation[]);
       const eps = (endpoints ?? []) as Array<Record<string, unknown>>;
       const conns = (connectors ?? []) as Array<Record<string, unknown>>;
 
@@ -95,6 +101,15 @@ Deno.serve(async (req) => {
             await runConnector(sb, c, topic, envelope).catch(() => {});
           }
         }
+        // Automations share this pass and this cursor. Running them anywhere
+        // else would race the processed_at mark below.
+        automationsRun += await runAutomationsForEvent(
+          sb,
+          autosByTopic.get(topic) ?? [],
+          { id: String(ev.id), actor_id: (ev.actor_id as string | null) ?? null },
+          envelope,
+          runConnector,
+        );
       }
 
       if (deliveries.length) {
@@ -122,6 +137,7 @@ Deno.serve(async (req) => {
     processedEvents,
     fannedOut,
     connectorsRun,
+    automationsRun,
     delivered: delivered.attempted,
     succeeded: delivered.succeeded,
     failed: delivered.failed,
@@ -174,10 +190,10 @@ async function deliverDue(sb: ReturnType<typeof serviceClient>) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Unikbiz-Event": String(d.topic),
-          "X-Unikbiz-Signature": `t=${ts},v1=${sig}`,
-          "X-Unikbiz-Delivery": String(d.id),
-          "User-Agent": "Unikbiz-Webhooks/1.0",
+          "X-Uniklife-Event": String(d.topic),
+          "X-Uniklife-Signature": `t=${ts},v1=${sig}`,
+          "X-Uniklife-Delivery": String(d.id),
+          "User-Agent": "Uniklife-Webhooks/1.0",
         },
         body: bodyStr,
         signal: AbortSignal.timeout(10000),
@@ -241,11 +257,11 @@ async function runConnector(
         detail = "No webhook_url";
       } else {
         const bodyStr = JSON.stringify(envelope);
-        const headers: Record<string, string> = { "Content-Type": "application/json", "User-Agent": "Unikbiz-Connectors/1.0", "X-Unikbiz-Event": topic };
+        const headers: Record<string, string> = { "Content-Type": "application/json", "User-Agent": "Uniklife-Connectors/1.0", "X-Uniklife-Event": topic };
         const secret = String(conn.secret || "");
         if (secret) {
           const ts = Math.floor(Date.now() / 1000).toString();
-          headers["X-Unikbiz-Signature"] = `t=${ts},v1=${await hmacSha256Hex(secret, `${ts}.${bodyStr}`)}`;
+          headers["X-Uniklife-Signature"] = `t=${ts},v1=${await hmacSha256Hex(secret, `${ts}.${bodyStr}`)}`;
         }
         const res = await fetch(url, { method: "POST", headers, body: bodyStr, signal: AbortSignal.timeout(10000) });
         ok = res.ok;

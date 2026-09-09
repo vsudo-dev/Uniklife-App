@@ -38,7 +38,7 @@ import {
   Trash2,
   Upload,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {

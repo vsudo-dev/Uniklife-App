@@ -29,7 +29,7 @@ import {
   FileVideo,
   Loader2,
   Presentation,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 
 export type PreviewFamily =

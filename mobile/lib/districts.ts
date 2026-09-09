@@ -1,5 +1,5 @@
 /**
- * District registry — the administrative list, as Unikbiz recognises it.
+ * District registry — the administrative list, as Uniklife recognises it.
  *
  * A verbatim mirror of the web app's `src/lib/districts.ts`. It is pure data and
  * pure functions (no web-only imports), duplicated here the same way the legal

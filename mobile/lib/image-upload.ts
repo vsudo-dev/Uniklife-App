@@ -22,7 +22,8 @@ export type ImageSlot =
   | "community_cover"
   | "event_logo"
   | "event_cover"
-  | "product_photo";
+  | "product_photo"
+  | "catalogue_item";
 
 type Preset = {
   aspect: [number, number];
@@ -43,6 +44,8 @@ const PRESETS: Record<ImageSlot, Preset> = {
   event_logo: { aspect: [1, 1], outW: 512, outH: 512, service: "logos", quality: 0.9 },
   event_cover: { aspect: [3, 1], outW: 1500, outH: 500, service: "covers", quality: 0.88 },
   product_photo: { aspect: [1, 1], outW: 1200, outH: 1200, service: "products", quality: 0.9 },
+  /* A catalogue photograph — square, like a WhatsApp Business catalogue tile. */
+  catalogue_item: { aspect: [1, 1], outW: 1200, outH: 1200, service: "catalogue", quality: 0.9 },
 };
 
 export type PickUploadResult = { url?: string; error?: string; canceled?: boolean };

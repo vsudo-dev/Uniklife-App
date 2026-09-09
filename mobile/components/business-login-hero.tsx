@@ -61,7 +61,7 @@ export function BusinessLoginHero({ safeTop }: { safeTop: number }) {
             <Text style={styles.brandMarkText}>U</Text>
           </LinearGradient>
           <Text style={styles.brandText}>
-            Unik<Text style={styles.brandAccent}>biz</Text>
+            Unik<Text style={styles.brandAccent}>life</Text>
           </Text>
         </View>
         <View style={styles.businessPill}>
@@ -70,7 +70,7 @@ export function BusinessLoginHero({ safeTop }: { safeTop: number }) {
         </View>
       </View>
 
-      <View style={styles.rails} accessibilityLabel="Businesses growing with Unikbiz">
+      <View style={styles.rails} accessibilityLabel="Businesses growing with Uniklife">
         <MarqueeRail
           row={0}
           direction="right"

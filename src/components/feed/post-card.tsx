@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   Bookmark,
   ChevronLeft,
@@ -26,12 +26,11 @@ import {
   Users,
   Vote,
   UsersRound,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip, Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { EnquiryModal } from "@/components/actions/enquiry-modal";
-import { QuoteModal } from "@/components/market/quote-modal";
 import { ReportModal } from "@/components/actions/report-modal";
 import { EditPostModal } from "@/components/feed/edit-post-modal";
 import { ShareSheet } from "@/components/feed/share-sheet";
@@ -493,150 +492,6 @@ export function PostCard({
           fallbackLabel={mediaAttachment.label}
           fallbackGrad={mediaAttachment.grad}
           onOpen={openMediaAt}
-        />
-      )}
-
-      {post.attachment?.type === "rfq" && (
-        <div className="mt-3 overflow-hidden rounded-2xl border border-market/25 bg-gradient-to-br from-market/[0.08] via-card to-card">
-          <div className="flex items-center justify-between gap-2 border-b border-market/15 px-3.5 py-2.5">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-market/15 text-market">
-                <ClipboardList className="size-4" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[11px] font-bold tracking-wide text-market uppercase">
-                  Requirement
-                </p>
-                <p className="truncate text-[12px] font-semibold text-ink">
-                  {[post.attachment.category, post.attachment.closes].filter(Boolean).join(" · ") ||
-                    "Open RFQ"}
-                </p>
-              </div>
-            </div>
-            <Chip className="shrink-0 bg-success/10 font-semibold text-success">Open</Chip>
-          </div>
-          <div className="grid grid-cols-1 gap-2 px-3.5 py-3 sm:grid-cols-3">
-            <div className="rounded-xl bg-card/80 px-3 py-2 ring-1 ring-line/70">
-              <p className="text-[10px] font-semibold tracking-wide text-ink-3 uppercase">Quantity</p>
-              <p className="mt-0.5 text-[13px] font-bold text-ink">{post.attachment.qty || "—"}</p>
-            </div>
-            <div className="rounded-xl bg-card/80 px-3 py-2 ring-1 ring-line/70">
-              <p className="text-[10px] font-semibold tracking-wide text-ink-3 uppercase">Budget</p>
-              <p className="mt-0.5 text-[13px] font-bold text-ink">{post.attachment.budget || "—"}</p>
-            </div>
-            <div className="rounded-xl bg-card/80 px-3 py-2 ring-1 ring-line/70">
-              <p className="text-[10px] font-semibold tracking-wide text-ink-3 uppercase">Deliver to</p>
-              <p className="mt-0.5 text-[13px] font-bold text-ink">
-                {post.attachment.city || "—"}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center justify-between gap-3 border-t border-market/10 px-3.5 py-2.5">
-            <p className="text-[11px] font-medium text-ink-3">
-              {post.attachment.responses === 0
-                ? "No quotes yet — be the first"
-                : `${post.attachment.responses} supplier${post.attachment.responses === 1 ? "" : "s"} responded`}
-            </p>
-            <button type="button" onClick={() => setQuoteOpen(true)} className={btn("market", "sm")}>
-              Respond with quote
-            </button>
-          </div>
-        </div>
-      )}
-
-      <footer className="relative z-10 mt-2.5 border-t border-line pt-1">
-        {/*
-          One row, not two.
-
-          The reaction tally used to sit on a line of its own above the actions,
-          which cost a full row of height and left an obvious gap in the middle
-          of every card. The tally now leads the same row the buttons are on,
-          and the comment / share totals ride on their own buttons instead of
-          being repeated as sentences — so nothing was lost with the row.
-        */}
-        <div className="flex items-center gap-0.5">
-          <ReactionSummary post={post} className="mr-1 shrink-0" />
-          <div className="min-w-0 flex-1">
-            <ReactionButton post={post} compact />
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowComments((v) => !v)}
-            className="flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink sm:text-xs"
-          >
-            <MessageCircle className="size-3.5 shrink-0 sm:size-4" />
-            <span className="hidden truncate sm:inline">Comment</span>
-            {commentCount > 0 && (
-              <span className="tabular-nums text-ink-3">{commentCount}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setShareOpen(true)}
-            className="flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink sm:text-xs"
-          >
-            <Share2 className="size-3.5 shrink-0 sm:size-4" />
-            <span className="hidden truncate sm:inline">Share</span>
-            {post.shares > 0 && (
-              <span className="tabular-nums text-ink-3">{post.shares}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => toggleSave(post.id)}
-            className={cn(
-              "flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold transition hover:bg-card-2 sm:text-xs",
-              post.saved ? "text-brand" : "text-ink-2 hover:text-ink",
-            )}
-          >
-            <Bookmark className={cn("size-3.5 shrink-0 sm:size-4", post.saved && "fill-brand")} />
-            <span className="hidden truncate sm:inline">{post.saved ? "Saved" : "Save"}</span>
-          </button>
-        </div>
-
-        {showComments && (
-          <div className="mt-3 space-y-3 border-t border-line pt-3">
-            {post.commentList.map((c) => (
-              <div key={c.id} className="flex items-start gap-2.5">
-                <Avatar name={c.author.name} src={c.author.avatarUrl} size={30} />
-                <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm bg-card-2 px-3 py-2">
-                  <p className="text-xs font-bold">{c.author.name}</p>
-                  <p className="text-[13px] text-ink">{c.text}</p>
-                </div>
-              </div>
-            ))}
-            <div className="flex items-center gap-2.5">
-              <Avatar name={meLabel} src={userProfile.avatarUrl || undefined} size={30} />
-              <div className="relative flex-1">
-                <input
-                  className="input py-2 pr-10"
-                  placeholder="Add a comment…"
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && submitComment()}
-                />
-                <button
-                  onClick={submitComment}
-                  aria-label="Send comment"
-                  className="absolute top-1/2 right-2 -translate-y-1/2 text-brand disabled:text-ink-3"
-                  disabled={!draft.trim()}
-                >
-                  <Send className="size-4" />
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </footer>
-
-      {post.attachment?.type === "rfq" && (
-        <QuoteModal
-          open={quoteOpen}
-          onClose={() => setQuoteOpen(false)}
-          rfqId={post.attachment.rfqId || post.id}
-          rfqTitle={post.text.slice(0, 80)}
-          buyerName={post.author.company || post.author.name}
-          defaultItem={post.attachment.qty && post.attachment.qty !== "—" ? post.attachment.qty : ""}
         />
       )}
 

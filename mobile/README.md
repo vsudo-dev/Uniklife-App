@@ -1,6 +1,6 @@
-# Unikbiz Mobile
+# Uniklife Mobile
 
-Native iOS and Android client for Unikbiz. This is a separate Expo app so it can evolve like a product-native social app while the Next.js app continues to serve web, public pages and administration. Both clients share the same cloud backend.
+Native iOS and Android client for Uniklife. This is a separate Expo app so it can evolve like a product-native social app while the Next.js app continues to serve web, public pages and administration. Both clients share the same cloud backend.
 
 ## Run it
 

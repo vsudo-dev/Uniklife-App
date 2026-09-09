@@ -1,5 +1,5 @@
 /**
- * Unikbiz mobile signup — animated, step-by-step (web onboarding parity).
+ * Uniklife mobile signup — animated, step-by-step (web onboarding parity).
  *
  *   Mandatory:  Account (name · username · email · password) → Verify (email OTP)
  *   Skippable:  role → goals → interests → industry → location → experience →
@@ -792,7 +792,7 @@ export default function Signup() {
       /* ---- Expectations ---- */
       case "expectations":
         return (
-          <StepShell eyebrow="Expectations" title="What do you expect from Unikbiz?" sub={`${draft.expectations.length} selected`}>
+          <StepShell eyebrow="Expectations" title="What do you expect from Uniklife?" sub={`${draft.expectations.length} selected`}>
             <Chips options={EXPECTATIONS} isSelected={(o) => draft.expectations.includes(o)} onToggle={(o) => toggleMulti("expectations", o)} />
           </StepShell>
         );
@@ -868,7 +868,7 @@ function FinishView({ step: aiIdx }: { step: number }) {
       <Animated.View entering={FadeIn.duration(400)} style={s.finishBadge}>
         <ActivityIndicator size="large" color="#fff" />
       </Animated.View>
-      <Text style={s.finishTitle}>Personalizing Unikbiz</Text>
+      <Text style={s.finishTitle}>Personalizing Uniklife</Text>
       <View style={s.finishList}>
         {AI_LOAD_STEPS.map((label, i) => {
           if (i > aiIdx) return null;

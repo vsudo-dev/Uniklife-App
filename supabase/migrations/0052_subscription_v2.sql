@@ -35,7 +35,7 @@ insert into public.subscription_plans
   (key, code, name, tagline, monthly, yearly, popular, is_public, active,
    ai_credits, storage, badge_text, grace_period_days, sort_order, highlights)
 values
-  ('free', 'free', 'Free', 'Explore Unikbiz and get your business online',
+  ('free', 'free', 'Free', 'Explore Uniklife and get your business online',
    0, 0, false, true, true, '0', '100 MB', null, 3, 0,
    '["Browse feed, businesses, events & public LMS","10 posts / month","10 connections / month","1 basic business profile","3 catalogue items","100 MB storage"]'::jsonb),
   ('pro', 'pro', 'Pro', 'For active founders, SMEs & professionals',

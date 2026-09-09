@@ -1,4 +1,4 @@
-import { BadgeCheck } from "lucide-react";
+import { BadgeCheck } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import { TRUST_LEVELS, trustBand, type TrustLevel } from "@/lib/trust";
 

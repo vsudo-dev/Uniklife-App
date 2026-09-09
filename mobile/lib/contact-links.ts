@@ -63,5 +63,5 @@ export function whatsappHref(phone?: string | null, message?: string): string | 
  */
 export function whatsappIntro(businessName: string, context?: string): string {
   const where = context ? ` about ${context}` : "";
-  return `Hello ${businessName}, I found you on Unikbiz and would like to enquire${where}.`;
+  return `Hello ${businessName}, I found you on Uniklife and would like to enquire${where}.`;
 }

@@ -46,8 +46,8 @@ function digitsOf(v: string | null | undefined): string {
 
 function noAccountMessage(channel: Channel): string {
   return channel === "email"
-    ? "No Unikbiz account uses this email. Create an account to get started."
-    : "No Unikbiz account uses this number. Create an account to get started.";
+    ? "No Uniklife account uses this email. Create an account to get started."
+    : "No Uniklife account uses this number. Create an account to get started.";
 }
 
 type Lookup = { ok: boolean; userId: string | null };
@@ -178,9 +178,9 @@ async function sendViaProvider(
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            from: from || "Unikbiz <onboarding@resend.dev>",
+            from: from || "Uniklife <onboarding@resend.dev>",
             to: [to],
-            subject: subject || "Your Unikbiz code",
+            subject: subject || "Your Uniklife code",
             html: bodyHtml || bodyText,
             text: bodyText,
           }),
@@ -201,7 +201,7 @@ async function sendViaProvider(
           body: JSON.stringify({
             personalizations: [{ to: [{ email: to }] }],
             from: { email: from || "noreply@unikbiz.com" },
-            subject: subject || "Your Unikbiz code",
+            subject: subject || "Your Uniklife code",
             content: [
               { type: "text/plain", value: bodyText },
               { type: "text/html", value: bodyHtml || bodyText },
@@ -223,9 +223,9 @@ async function sendViaProvider(
             Accept: "application/json",
           },
           body: JSON.stringify({
-            sender: { email: from || "noreply@unikbiz.com", name: "Unikbiz" },
+            sender: { email: from || "noreply@unikbiz.com", name: "Uniklife" },
             to: [{ email: to }],
-            subject: subject || "Your Unikbiz code",
+            subject: subject || "Your Uniklife code",
             htmlContent: bodyHtml || bodyText,
             textContent: bodyText,
           }),
@@ -245,9 +245,9 @@ async function sendViaProvider(
             "X-Requested-With": "XMLHttpRequest",
           },
           body: JSON.stringify({
-            from: { email: from || "no-reply@unikbiz.com", name: "Unikbiz" },
+            from: { email: from || "no-reply@unikbiz.com", name: "Uniklife" },
             to: [{ email: to }],
-            subject: subject || "Your Unikbiz code",
+            subject: subject || "Your Uniklife code",
             text: bodyText,
             html: bodyHtml || bodyText,
           }),
@@ -498,10 +498,10 @@ Deno.serve(async (req) => {
           ? "auth.otp.whatsapp"
           : "auth.otp.sms";
     const tpl = await loadTemplate(tplKey);
-    const vars = { otp: code, app_name: "Unikbiz", minutes: String(minutes) };
-    const subject = render(String(tpl?.subject || "Your Unikbiz code: {{otp}}"), vars);
+    const vars = { otp: code, app_name: "Uniklife", minutes: String(minutes) };
+    const subject = render(String(tpl?.subject || "Your Uniklife code: {{otp}}"), vars);
     const bodyText = render(
-      String(tpl?.body_text || "Your Unikbiz code is {{otp}}. Valid {{minutes}} min."),
+      String(tpl?.body_text || "Your Uniklife code is {{otp}}. Valid {{minutes}} min."),
       vars,
     );
     const bodyHtml = render(

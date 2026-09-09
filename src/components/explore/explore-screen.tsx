@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   ArrowRight,
   Building2,
@@ -19,13 +19,12 @@ import {
   Shirt,
   ShoppingBasket,
   Sparkles,
-  Store,
   Truck,
   Users,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { EmptyState } from "@/components/ui/empty-state";
-import { BusinessCard } from "@/components/market/market-cards";
+import { BusinessCard } from "@/components/business/business-card";
 import { OpenOrJoinButton } from "@/components/actions/buttons";
 import { PersonCard } from "@/components/people/person-card";
 import { CommunityCard, CommunityRow } from "@/components/communities/community-card";
@@ -60,13 +59,6 @@ const DESTINATIONS: {
     hint: "Verified businesses",
     icon: LayoutGrid,
     tone: "bg-brand/10 text-brand group-hover:bg-brand group-hover:text-white",
-  },
-  {
-    href: "/marketplace",
-    label: "Marketplace",
-    hint: "Products & quotes",
-    icon: Store,
-    tone: "bg-market/15 text-market group-hover:bg-market group-hover:text-white",
   },
   {
     href: "/communities",

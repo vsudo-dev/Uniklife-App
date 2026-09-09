@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz — 0066_message_soft_delete.sql
+--  Uniklife — 0066_message_soft_delete.sql
 --  WhatsApp / Hangouts style delete-for-everyone:
 --  keep the row, set deleted_at + body.deleted so clients show
 --  “This message was deleted” instead of removing the bubble.

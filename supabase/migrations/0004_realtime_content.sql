@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz V3 — 0004_realtime_content.sql
+--  Uniklife V3 — 0004_realtime_content.sql
 --  Stream the public content tables so the app updates live: list screens
 --  subscribe to postgres_changes and refetch on any insert/update/delete.
 --  RLS still governs which rows each subscriber may see.

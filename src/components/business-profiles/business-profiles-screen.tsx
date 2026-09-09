@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   Sparkles,
   Star,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import { Chip, Verified } from "@/components/ui/badge";
@@ -398,17 +398,13 @@ function BusinessCard({
   // Account-level, not per business — see useMyPlanLabel.
   const planText = useMyPlanLabel();
   const workspaceHref = b.slug
-    ? `/businesses/${encodeURIComponent(b.slug)}/workspace`
-    : `/businesses/${encodeURIComponent(b.id)}/workspace`;
+    ? `/businesses/${encodeURIComponent(b.slug)}/settings`
+    : `/businesses/${encodeURIComponent(b.id)}/settings`;
   const publicHref = b.slug
     ? `/business/${encodeURIComponent(b.slug)}`
     : `/business/${encodeURIComponent(b.id)}`;
   const settingsHref = `${workspaceHref}?tab=settings`;
 
-  const ratingLabel =
-    b.reviewCount > 0 && typeof b.rating === "number" && Number.isFinite(b.rating)
-      ? b.rating.toFixed(1)
-      : "—";
 
   const statusChip = statusMeta(b);
 
@@ -505,11 +501,6 @@ function BusinessCard({
         <div className="ub-biz-stats">
           <Stat label="Followers" value={b.followerCount ?? 0} />
           <Stat label="Fans" value={b.fanCount ?? 0} />
-          <Stat
-            label="Rating"
-            value={ratingLabel}
-            icon={<Star className="size-3 text-gold" fill="currentColor" />}
-          />
           <Stat label="Trust" value={b.trustScore ?? "—"} />
         </div>
 

@@ -7,6 +7,7 @@
  * highlight, a coloured ground shadow. They are the colour; the tile stays white.
  */
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Image } from "expo-image";
 import Svg, {
   Circle,
   Defs,
@@ -17,8 +18,20 @@ import Svg, {
   Stop,
 } from "react-native-svg";
 
+export const EXPLORE_3D_ASSETS: Partial<Record<ExploreIllustrationId, any>> = {
+  ai: require("@/assets/explore/ai.webp"),
+  communities: require("@/assets/explore/communities.webp"),
+  directory: require("@/assets/explore/directory.webp"),
+  events: require("@/assets/explore/events.webp"),
+  refer: require("@/assets/explore/refer.webp"),
+  learning: require("@/assets/explore/learning.webp"),
+  leaderboard: require("@/assets/explore/leaderboard.webp"),
+  "business-live": require("@/assets/explore/directory.webp"),
+  "event-live": require("@/assets/explore/events.webp"),
+  more: require("@/assets/explore/ai.webp"),
+};
+
 export type ExploreIllustrationId =
-  | "marketplace"
   | "directory"
   | "communities"
   | "events"
@@ -26,11 +39,7 @@ export type ExploreIllustrationId =
   | "learning"
   | "leaderboard"
   | "refer"
-  | "post-requirement"
-  | "find-supplier"
-  | "list-sell"
   | "more"
-  | "rfq-live"
   | "business-live"
   | "event-live";
 
@@ -44,13 +53,6 @@ type IllustrationConfig = {
 };
 
 export const ILLUSTRATION_CONFIG: Record<ExploreIllustrationId, IllustrationConfig> = {
-  marketplace: {
-    accent: "#F5A523",
-    gradient: ["#F5A523", "#EA7A12"],
-    darkGradient: ["#451A03", "#7C2D12"],
-    glowColor: "rgba(245, 165, 35, 0.35)",
-    badgeColor: "#F5A523",
-  },
   directory: {
     accent: "#3B82F6",
     gradient: ["#5B9BFF", "#2563EB"],
@@ -100,40 +102,12 @@ export const ILLUSTRATION_CONFIG: Record<ExploreIllustrationId, IllustrationConf
     glowColor: "rgba(236, 72, 153, 0.35)",
     badgeColor: "#EC4899",
   },
-  "post-requirement": {
-    accent: "#F97316",
-    gradient: ["#FDBA74", "#EA580C"],
-    darkGradient: ["#431407", "#7C2D12"],
-    glowColor: "rgba(249, 115, 22, 0.4)",
-    badgeColor: "#F97316",
-  },
-  "find-supplier": {
-    accent: "#2563EB",
-    gradient: ["#93C5FD", "#1D4ED8"],
-    darkGradient: ["#172554", "#1E3A8A"],
-    glowColor: "rgba(37, 99, 235, 0.4)",
-    badgeColor: "#2563EB",
-  },
-  "list-sell": {
-    accent: "#EAB308",
-    gradient: ["#FDE047", "#CA8A04"],
-    darkGradient: ["#422006", "#713F12"],
-    glowColor: "rgba(234, 179, 8, 0.35)",
-    badgeColor: "#EAB308",
-  },
   more: {
     accent: "#8B5CF6",
     gradient: ["#C4B5FD", "#7C3AED"],
     darkGradient: ["#2E1065", "#4C1D95"],
     glowColor: "rgba(139, 92, 246, 0.35)",
     badgeColor: "#8B5CF6",
-  },
-  "rfq-live": {
-    accent: "#F97316",
-    gradient: ["#FDBA74", "#EA580C"],
-    darkGradient: ["#431407", "#7C2D12"],
-    glowColor: "rgba(249, 115, 22, 0.3)",
-    badgeColor: "#F97316",
   },
   "business-live": {
     accent: "#3B82F6",
@@ -162,38 +136,8 @@ function SceneSvg({
   const vb = 48;
 
   switch (id) {
-    case "marketplace":
-      return (
-        <Svg width={size} height={size} viewBox={`0 0 ${vb} ${vb}`} fill="none">
-          <Defs>
-            <SvgGradient id={`${uid}-bag`} x1="12" y1="14" x2="36" y2="42" gradientUnits="userSpaceOnUse">
-              <Stop offset="0%" stopColor="#FFD089" />
-              <Stop offset="55%" stopColor="#F5A523" />
-              <Stop offset="100%" stopColor="#E07A10" />
-            </SvgGradient>
-          </Defs>
-          <Ellipse cx="24" cy="42" rx="12" ry="3.2" fill="#F5A523" opacity="0.22" />
-          <Path
-            d="M16 18C16 18 17.2 12.5 24 12.5C30.8 12.5 32 18 32 18"
-            stroke="#C97810"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            fill="none"
-          />
-          <Path
-            d="M13.5 18.5H34.5L32.2 39C31.9 41.2 30 42.5 27.8 42.5H20.2C18 42.5 16.1 41.2 15.8 39L13.5 18.5Z"
-            fill={`url(#${uid}-bag)`}
-          />
-          <Path d="M24 18.5V39.5" stroke="#FFF6E5" strokeWidth="1.6" strokeLinecap="round" opacity="0.55" />
-          <Path d="M16.2 22H31.8" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" opacity="0.45" />
-          <Circle cx="33.5" cy="14.5" r="3.2" fill="#FBBF24" />
-          <Path d="M33.5 13V16M32 14.5H35" stroke="#FFFFFF" strokeWidth="1" strokeLinecap="round" />
-        </Svg>
-      );
-
     case "directory":
     case "business-live":
-    case "find-supplier":
       return (
         <Svg width={size} height={size} viewBox={`0 0 ${vb} ${vb}`} fill="none">
           <Defs>
@@ -333,39 +277,6 @@ function SceneSvg({
         </Svg>
       );
 
-    case "post-requirement":
-    case "rfq-live":
-      return (
-        <Svg width={size} height={size} viewBox={`0 0 ${vb} ${vb}`} fill="none">
-          <Defs>
-            <SvgGradient id={`${uid}-horn`} x1="14" y1="12" x2="40" y2="34" gradientUnits="userSpaceOnUse">
-              <Stop offset="0%" stopColor="#FED7AA" />
-              <Stop offset="100%" stopColor="#EA580C" />
-            </SvgGradient>
-          </Defs>
-          <Ellipse cx="24" cy="43" rx="13" ry="3" fill="#F97316" opacity="0.2" />
-          <Path d="M14 18L36 10V34L14 26V18Z" fill={`url(#${uid}-horn)`} />
-          <Rect x="8" y="17.5" width="7" height="9" rx="2" fill="#FB923C" />
-          <Path d="M18 27.5V37C18 38.1 18.9 39 20 39H23C24.1 39 25 38.1 25 37V30" fill="#C2410C" />
-          <Path d="M38.5 16C41 18.6 41 25.4 38.5 28" stroke="#FDBA74" strokeWidth="2.2" strokeLinecap="round" />
-          <Path d="M41.5 13C45.2 16.8 45.2 27.2 41.5 31" stroke="#FED7AA" strokeWidth="1.8" strokeLinecap="round" />
-          <Ellipse cx="22" cy="20" rx="3.2" ry="1.6" fill="#FFFFFF" opacity="0.4" />
-        </Svg>
-      );
-
-    case "list-sell":
-      return (
-        <Svg width={size} height={size} viewBox={`0 0 ${vb} ${vb}`} fill="none">
-          <Ellipse cx="24" cy="43" rx="13" ry="3" fill="#EAB308" opacity="0.22" />
-          <Path d="M10 20L24 13L38 20V36C38 37.7 36.7 39 35 39H13C11.3 39 10 37.7 10 36V20Z" fill="#FACC15" />
-          <Path d="M10 20L24 27L38 20" stroke="#CA8A04" strokeWidth="1.8" fill="none" />
-          <Path d="M24 27V39" stroke="#CA8A04" strokeWidth="1.8" />
-          <Path d="M10 20L24 13L38 20L24 27L10 20Z" fill="#FDE047" />
-          <Rect x="20" y="8" width="14" height="7" rx="2" fill="#F59E0B" />
-          <Circle cx="23.5" cy="11.5" r="1.3" fill="#FEF3C7" />
-        </Svg>
-      );
-
     case "more":
       return (
         <Svg width={size} height={size} viewBox={`0 0 ${vb} ${vb}`} fill="none">
@@ -402,7 +313,7 @@ function SceneSvg({
 
 /**
  * Colourful 3D object, no chrome. Sits on the white tile the way the clinic
- * icons sit on theirs.
+ * icons sit on theirs. Uses high-fidelity WebP 3D rendered assets with SVG fallback.
  */
 export function SceneIcon({
   id,
@@ -413,6 +324,19 @@ export function SceneIcon({
   size?: number;
   style?: StyleProp<ViewStyle>;
 }) {
+  const asset = EXPLORE_3D_ASSETS[id];
+  if (asset) {
+    return (
+      <View style={[{ width: size, height: size, alignItems: "center", justifyContent: "center" }, style]}>
+        <Image
+          source={asset}
+          style={{ width: size, height: size }}
+          contentFit="contain"
+          transition={150}
+        />
+      </View>
+    );
+  }
   return (
     <View style={[{ width: size, height: size }, style]}>
       <SceneSvg id={id} size={size} />
@@ -437,8 +361,11 @@ export function IllustrativeIconBadge({
   glow?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const cfg = ILLUSTRATION_CONFIG[id] || ILLUSTRATION_CONFIG.marketplace;
+  const cfg = ILLUSTRATION_CONFIG[id] || ILLUSTRATION_CONFIG.directory;
   const radius = Math.round(size * 0.32);
+  const asset = EXPLORE_3D_ASSETS[id];
+  const iconSize = Math.round(size * 0.88);
+
   return (
     <View
       style={[
@@ -459,7 +386,15 @@ export function IllustrativeIconBadge({
         style,
       ]}
     >
-      <SceneSvg id={id} size={Math.round(size * 0.92)} />
+      {asset ? (
+        <Image
+          source={asset}
+          style={{ width: iconSize, height: iconSize }}
+          contentFit="contain"
+        />
+      ) : (
+        <SceneSvg id={id} size={Math.round(size * 0.92)} />
+      )}
     </View>
   );
 }

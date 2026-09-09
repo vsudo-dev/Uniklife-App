@@ -1,129 +1,80 @@
 /**
- * Create a community — its own screen, matching the web sheet.
- *
- * Only what a new community needs. This used to sit behind a "post to communities /
- * create one" toggle inside the post composer, so creating a group meant first finding
- * the composer, then a chip, then a mode switch.
- *
- * Nothing here can make a community official — that flag is staff-only and pinned by a
- * database trigger, so a member-created community is always unverified regardless of
- * what any client sends.
+ * Communities are officially managed by platform admins.
+ * Users can browse and join channels, but cannot create their own.
  */
-import { useState } from "react";
+import { View, Text, StyleSheet } from "react-native";
 import { router } from "expo-router";
-import {
-  ChipRow,
-  CreateSheetScreen,
-  Field,
-  TextField,
-} from "@/components/create-sheet";
-import { createCommunity } from "@/lib/communities";
-import { toastError, toastSuccess } from "@/lib/feedback";
-import { purgeAfterDelete } from "@/lib/purge";
-import { supabase } from "@/lib/supabase";
-import { useSession } from "@/providers/session-provider";
+import { CreateSheetScreen } from "@/components/create-sheet";
+import { ShieldCheck, ArrowRight } from "@/components/ui/app-icon";
 
 export default function CommunityScreen() {
-  const { session } = useSession();
-  const userId = session?.user?.id ?? null;
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState("Business");
-  const [blurb, setBlurb] = useState("");
-  const [location, setLocation] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  const canSubmit = name.trim().length > 1;
-
-  async function submit() {
-    if (!canSubmit) return;
-    setSaving(true);
-    try {
-      const res = await createCommunity({
-        name: name.trim(),
-        category: category.trim() || "Business",
-        blurb: blurb.trim() || undefined,
-        location: location.trim() || undefined,
-      });
-      if (res.error || !res.community) {
-        toastError("Could not create", res.error || "Please try again");
-        return;
-      }
-      /*
-        Announce it, the way every other create screen does.
-
-        This was the one create flow that wrote no feed post at all: a new club
-        existed but nobody was told, so it could only be found by browsing the
-        clubs tab. The community row is the record; this is the announcement, and
-        community_id (0147) is what lets the feed render it as a club card.
-        Best-effort — a club that exists but was not announced is far better than
-        a create that fails at the last step.
-      */
-      if (userId && supabase) {
-        try {
-          await supabase.from("posts").insert({
-            author_id: userId,
-            kind: "update",
-            community_id: res.community.id,
-            text: [name.trim(), blurb.trim()].filter(Boolean).join("\n\n") || name.trim(),
-            visibility: "public",
-          });
-        } catch {
-          /* announcement is not worth failing the create over */
-        }
-      }
-
-      // The communities list is cached; without this the new group is missing until the
-      // cache expires, which reads as the create having failed.
-      purgeAfterDelete("community");
-      toastSuccess(`${name.trim()} created`);
-      router.replace(`/community/${res.community.slug}` as never);
-    } finally {
-      setSaving(false);
-    }
-  }
-
   return (
     <CreateSheetScreen
-      title="Create a community"
-      subtitle="A space for your industry, city or trade"
-      actionLabel="Create community"
-      actionIcon="people-outline"
-      canSubmit={canSubmit}
-      submitting={saving}
-      onSubmit={() => void submit()}
+      title="Official Communities"
+      subtitle="Curated by Unikbiz platform administrators"
+      actionLabel="Explore Communities"
+      actionIcon="arrow-forward"
+      canSubmit={true}
+      submitting={false}
+      onSubmit={() => {
+        router.replace("/(tabs)/clubs" as never);
+      }}
     >
-      <Field label="Community name">
-        <TextField
-          value={name}
-          onChangeText={setName}
-          placeholder="Kochi Textile Exporters"
-          autoFocus
-        />
-      </Field>
-
-      <Field label="Category">
-        <ChipRow
-          options={["Business", "Industry", "City", "Trade", "Learning"].map((c) => ({
-            id: c,
-            label: c,
-          }))}
-          value={category}
-          onChange={setCategory}
-        />
-      </Field>
-
-      <Field label="What is it for?">
-        <TextField
-          value={blurb}
-          onChangeText={setBlurb}
-          placeholder="Who should join and what you will discuss."
-          multiline
-        />
-      </Field>
-
-      <Field label="Based in" hint="Optional">
-        <TextField value={location} onChangeText={setLocation} placeholder="Kochi" />
-      </Field>
+      <View style={s.noticeCard}>
+        <View style={s.iconCircle}>
+          <ShieldCheck size={28} color="#2563EB" />
+        </View>
+        <Text style={s.noticeTitle}>Admin-Curated Channels</Text>
+        <Text style={s.noticeText}>
+          To maintain high trust, verified directory quality, and fraud prevention across Indian business clusters, community channels are exclusively created and verified by Unikbiz administrators.
+        </Text>
+        <Text style={s.noticeSubtext}>
+          You can freely browse, search, and 1-tap join any official district or industry channel.
+        </Text>
+      </View>
     </CreateSheetScreen>
   );
 }
+
+const s = StyleSheet.create({
+  noticeCard: {
+    alignItems: "center",
+    padding: 24,
+    borderRadius: 20,
+    backgroundColor: "rgba(37,99,235,0.06)",
+    borderWidth: 1,
+    borderColor: "rgba(37,99,235,0.18)",
+    marginVertical: 12,
+  },
+  iconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: "rgba(37,99,235,0.12)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+  },
+  noticeTitle: {
+    fontSize: 17,
+    fontWeight: "800",
+    color: "#0F172A",
+    marginBottom: 8,
+    textAlign: "center",
+  },
+  noticeText: {
+    fontSize: 13,
+    lineHeight: 20,
+    color: "#475569",
+    textAlign: "center",
+    marginBottom: 10,
+  },
+  noticeSubtext: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: "#2563EB",
+    fontWeight: "600",
+    textAlign: "center",
+  },
+});
+

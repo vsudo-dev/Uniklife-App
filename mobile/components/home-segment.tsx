@@ -1,22 +1,27 @@
 /**
- * Home's pane switch — a two-segment capsule: Explore · the feed.
+ * Home's pane switch — a two-segment capsule: the feed · Explore.
  *
  * Home used to carry a four-chip filter row (For You / Following / Trending /
- * Latest) with a sliding underline, and Explore was a bottom tab. Explore has
- * come up here as the left half of this capsule, and the four feed modes went
- * behind the right half's chevron, so the top of Home now answers one question
- * — browse or read — instead of four.
+ * Latest) with a sliding underline, and Explore was a bottom tab. Both now live
+ * in this one capsule, so the top of Home answers one question — read or browse
+ * — instead of four.
  *
- * The right segment is labelled with the ACTIVE feed mode, not the word "Feed":
- * a picker whose trigger doesn't say what is selected forces you to open it to
+ * The feed comes FIRST and opens first: Home is the feed, and Explore is where
+ * you go from it. Putting discovery in front of the thing people opened the app
+ * for made the feed feel like a second screen.
+ *
+ * The feed segment is labelled with the ACTIVE mode, not the word "Feed": a
+ * picker whose trigger doesn't say what is selected forces you to open it to
  * find out where you are.
  */
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { sheet } from "@/lib/sheet";
 import Animated, { interpolate, useAnimatedStyle, withSpring, type SharedValue } from "react-native-reanimated";
-import { ChevronDown } from "@/components/ui/app-icon";
-import Compass from "reicon-react-native/icons/Compass";
+import {
+  ChevronDown,
+  Compass,
+} from "@/components/ui/app-icon";
 import { Touchable } from "@/components/ui/press";
 import { onColor } from "@/lib/color";
 import { shadow } from "@/lib/shadow";
@@ -47,7 +52,7 @@ export function HomeSegment({
   feedIcon: React.ComponentType<ReiconProps>;
   onOpenFilters: () => void;
   /**
-   * 0 = Explore, 1 = feed. When set, the capsule thumb tracks the pager
+   * 0 = feed, 1 = Explore. When set, the capsule thumb tracks the pager
    * instead of jumping after the page has already changed.
    */
   progress?: SharedValue<number>;
@@ -65,7 +70,7 @@ export function HomeSegment({
   const thumb = useAnimatedStyle(() => {
     const x = progress
       ? interpolate(progress.value, [0, 1], [0, segW], "clamp")
-      : withSpring(onFeed ? segW : 0, SPRING);
+      : withSpring(onFeed ? 0 : segW, SPRING);
     return {
       width: segW,
       transform: [{ translateX: x }],
@@ -94,29 +99,6 @@ export function HomeSegment({
             thumb,
           ]}
         />
-
-        <Touchable
-          onPress={() => onPane("explore")}
-          scaleTo={1}
-          dimTo={onFeed ? 0.7 : 1}
-          haptics={onFeed ? "segment" : null}
-          style={styles.seg}
-          accessibilityRole="tab"
-          selected={!onFeed}
-          accessibilityLabel="Explore"
-        >
-          <Compass
-            size={15}
-            weight={onFeed ? "Outline" : "Filled"}
-            color={onFeed ? colors.muted : ink}
-          />
-          <Text
-            style={[styles.label, { color: onFeed ? colors.muted : ink }]}
-            numberOfLines={1}
-          >
-            Explore
-          </Text>
-        </Touchable>
 
         <Touchable
           /* Tapping the inactive half switches to it; tapping the active half
@@ -150,6 +132,29 @@ export function HomeSegment({
             strokeWidth={2.4}
             style={styles.chevron}
           />
+        </Touchable>
+
+        <Touchable
+          onPress={() => onPane("explore")}
+          scaleTo={1}
+          dimTo={onFeed ? 1 : 0.7}
+          haptics={onFeed ? "segment" : null}
+          style={styles.seg}
+          accessibilityRole="tab"
+          selected={!onFeed}
+          accessibilityLabel="Explore"
+        >
+          <Compass
+            size={15}
+            weight={onFeed ? "Outline" : "Filled"}
+            color={onFeed ? colors.muted : ink}
+          />
+          <Text
+            style={[styles.label, { color: onFeed ? colors.muted : ink }]}
+            numberOfLines={1}
+          >
+            Explore
+          </Text>
         </Touchable>
       </View>
     </View>

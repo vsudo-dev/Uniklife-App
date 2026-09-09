@@ -4,7 +4,7 @@ import { LeaderboardScreen } from "@/components/leaderboard/leaderboard-screen";
 export const metadata: Metadata = {
   title: "Leaderboard",
   description:
-    "Business reputation rankings — fans, trust and real contribution across the Unikbiz ecosystem.",
+    "Business reputation rankings — fans, trust and real contribution across the Uniklife ecosystem.",
 };
 
 export default function LeaderboardPage() {

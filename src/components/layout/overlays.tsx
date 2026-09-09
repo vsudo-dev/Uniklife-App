@@ -20,14 +20,10 @@ const ComposerModal = dynamic(
   () => import("@/components/feed/composer-modal").then((m) => m.ComposerModal),
   { ssr: false },
 );
-/* Requirement / Product / Create community. Deferred like the rest: none of them is
-   on screen at first paint, and the product sheet pulls in the catalogue writer. */
+/* Create community / Host an event. Deferred like the rest: neither is on screen
+   at first paint, and the event sheet pulls in the whole date-and-venue form. */
 const CreateSheets = dynamic(
   () => import("@/components/create/create-sheets").then((m) => m.CreateSheets),
-  { ssr: false },
-);
-const CompareBar = dynamic(
-  () => import("@/components/market/compare-bar").then((m) => m.CompareBar),
   { ssr: false },
 );
 const FloatingDock = dynamic(
@@ -62,16 +58,16 @@ export function AppOverlays() {
   const wantCreateMenu = useEverTrue(useStore((s) => s.createMenu));
   const wantComposer = useEverTrue(useStore((s) => s.composer.open));
   const wantSheets = useEverTrue(useStore((s) => s.createSheet.kind !== null));
-  const wantCompare = useEverTrue(useStore((s) => s.compare.length > 0));
   const wantViewer = useEverTrue(useStore((s) => s.viewer.open));
 
   return (
     <>
       <FloatingDock />
-      {wantCompare ? <CompareBar /> : null}
       {wantComposer ? <ComposerModal /> : null}
-      {/* Requirement / Product / Create community open here rather than inside the
-          composer — each writes to its own table and carries its own rules. */}
+      {/* Create community / Host an event open here rather than inside the
+          composer — each carries rules a status box has no room for. The
+          product-comparison bar that used to sit above these went with the
+          marketplace in 0151. */}
       {wantSheets ? <CreateSheets /> : null}
       {wantCreateMenu ? <CreateMenu /> : null}
       {wantPalette ? <CommandPalette /> : null}

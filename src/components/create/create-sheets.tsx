@@ -27,17 +27,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  Building2,
-  CalendarPlus,
-  ClipboardList,
-  ImagePlus,
-  Loader2,
-  Package,
-  Plus,
-  UsersRound,
-  X,
-} from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { btn } from "@/components/ui/button";
 import {
@@ -53,14 +42,15 @@ import { cn } from "@/lib/utils";
 
 import { useT } from "@/components/i18n/use-t";
 import {
-  categoriesFor,
-  DELIVERY_MODE_NEED,
-  FREQUENCY,
-  NEEDED_WHEN,
-  PLACEHOLDERS,
-  TRADE_KINDS,
-  type TradeKind,
-} from "@/lib/requirement-catalog";
+  BadgeCheck,
+  Building2,
+  CalendarPlus,
+  ImagePlus,
+  Loader2,
+  Plus,
+  UsersRound,
+  X,
+} from "@/components/ui/icons";
 
 /** Uploads the picked images and returns them in the shape a post expects. */
 async function toMedia(pics: Pic[], userId: string | null) {
@@ -290,653 +280,46 @@ function ImageRow({
 /* Requirement                                                         */
 /* ------------------------------------------------------------------ */
 
-function RequirementSheet() {
-  const tr = useT();
-  const authUserId = useStore((st) => st.authUser?.id ?? null);
-  const { items, loading } = useMyBusinesses();
-  const [businessId, setBusinessId] = useState("");
-  const [title, setTitle] = useState("");
-  const [details, setDetails] = useState("");
-  /**
-   * Product or service — the question that decides which form this is.
-   *
-   * The old sheet could only express a product requirement: it asked for a
-   * quantity and a budget, which is a form a salon owner or a caterer cannot
-   * fill in. Mobile asks this same question with the same two values.
-   */
-  const [rfqKind, setRfqKind] = useState<TradeKind>("product");
-  const [category, setCategory] = useState(categoriesFor("product")[0].value);
-  /* Form 1 + Form 2 share "when"; the rest is one or the other. */
-  const [neededWhen, setNeededWhen] = useState(NEEDED_WHEN[0].value);
-  const [frequency, setFrequency] = useState(FREQUENCY[0].value);
-  const [whereNeed, setWhereNeed] = useState(DELIVERY_MODE_NEED[0].value);
-  const [qty, setQty] = useState("");
-  const [budget, setBudget] = useState("");
-  const [city, setCity] = useState("");
-  const [deadline, setDeadline] = useState("");
-  const [pics, setPics] = useState<Pic[]>([]);
-  /** Progressive disclosure — see the note on the form body. */
-  const [more, setMore] = useState(false);
-  const [saving, setSaving] = useState(false);
+/*
+  RequirementSheet and ProductSheet lived here and are gone.
 
-  useEffect(() => {
-    if (!businessId && items.length) setBusinessId(items[0].id);
-  }, [items, businessId]);
-
-  /**
-   * Opening values: what the assistant was asked for, then where you are.
-   *
-   * ONE EFFECT, ON PURPOSE. This was two — the prefill, and a separate
-   * "default Deliver-to to your profile city" — and the second quietly beat
-   * the first. Both run in the same commit, so the default's closure still saw
-   * `city` as "" even though the prefill had just set it, and being later it
-   * won. Someone in Guntur who asked the assistant for cotton in Hyderabad got
-   * a form addressed to Guntur: wrong in the field that decides which
-   * suppliers can serve the requirement, and wrong silently, because the form
-   * looked filled in.
-   *
-   * Collapsing them removes the ordering question rather than answering it.
-   * Precedence is stated once, in reading order.
-   *
-   * Runs once per opened sheet (`applied`), so it never fights someone typing.
-   */
-  const prefill = useStore((st) => st.createSheet.prefill);
-  const myCity = useStore((st) => st.userProfile.city);
-  const applied = useRef(false);
-
-  useEffect(() => {
-    if (applied.current) return;
-    /* Wait for whichever source this sheet is going to have. Applying an empty
-       default first and correcting it after would flash the wrong city. */
-    if (!prefill && !myCity) return;
-    applied.current = true;
-
-    if (prefill?.title) setTitle(prefill.title);
-    if (prefill?.quantity) setQty(prefill.quantity);
-    if (prefill?.budget) setBudget(prefill.budget);
-    if (prefill?.details) {
-      setDetails(prefill.details);
-      /* Opened, because a field that arrives filled in but hidden is worse
-         than one left empty — you cannot check what you cannot see. */
-      setMore(true);
-    }
-
-    /* Named `nextCity`, not `city` — a local shadowing the state of the same
-       name inside the effect that sets it is exactly where the original bug
-       hid. */
-    const nextCity = prefill?.city || myCity;
-    if (nextCity) setCity(nextCity);
-  }, [prefill, myCity]);
-
-  useEffect(() => {
-    // Category lists differ per kind, so a pick left over from the other list
-    // would submit a service requirement filed under "Textiles".
-    const list = categoriesFor(rfqKind);
-    setCategory((cur) => (list.some((x) => x.value === cur) ? cur : list[0].value));
-  }, [rfqKind]);
-
-  const canPost = title.trim().length > 0 && !!businessId;
-
-  async function submit() {
-    if (!canPost) return;
-    setSaving(true);
-    try {
-      const media = await toMedia(pics, authUserId);
-      await submitCreate({
-        type: "requirement",
-        text: [title.trim(), details.trim()].filter(Boolean).join("\n\n"),
-        category,
-        qty,
-        budget,
-        city,
-        deadline,
-        rfqKind,
-        neededWhen,
-        // Null on the form that does not ask, so 0146 CHECK constraints pass.
-        frequency: rfqKind === "service" ? frequency : null,
-        deliveryMode: rfqKind === "service" ? whereNeed : null,
-        deliverTo: rfqKind === "product" ? city : null,
-        postAsBusinessId: businessId,
-        media,
-        // A requirement is an open call for suppliers; a narrower audience would defeat
-        // the point of raising one.
-        visibility: "public",
-      });
-      toast("Requirement posted — suppliers can now quote", "success");
-      closeCreateSheet();
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  if (loading) {
-    return (
-      <div className="grid place-items-center py-10">
-        <Loader2 className="size-5 animate-spin text-ink-3" />
-      </div>
-    );
-  }
-  if (!items.length) return <NoBusiness what="Requirements" />;
-
-  return (
-    <div className="space-y-3">
-      {/* FOUR FIELDS, THEN A DOOR.
-
-          This asked for nine at once — business, title, details, category,
-          quantity, budget, city, closing date, photos — which is a form that
-          looks like paperwork before you have typed anything. Owners who are
-          not fast typists on a phone abandon that, and a requirement never
-          posted is worth nothing to either side of this marketplace.
-
-          The four here are the ones a supplier genuinely cannot quote without:
-          what, how many, where, and roughly what budget. Everything else has a
-          working default — category falls back, the closing date has one, the
-          business is picked automatically when you only have one — so it can
-          wait behind a disclosure for the people who want it.
-
-          Nothing was removed. It is the same form; it just stops demanding all
-          of itself up front. */}
-
-      {/* The one exception to hiding things: when you run more than one
-          business, which of them is asking is not a detail. Posting a
-          requirement under the wrong company is an expensive mistake to make
-          silently, so the picker stays up front. With a single business it is
-          just a label, and it can wait with the rest. */}
-      {items.length > 1 ? (
-        <BusinessPicker items={items} value={businessId} onChange={setBusinessId} />
-      ) : null}
-
-      {/* THE QUESTION THAT DECIDES THE REST OF THE FORM.
-
-          Everything below used to assume a product: a quantity and a budget.
-          A salon owner does not buy by the metre and a caterer prices monthly,
-          so neither could describe what they actually needed. This is the same
-          question mobile asks, with the same two values, so a requirement
-          raised on either client means the same thing in the database. */}
-      <div>
-        <span className="mb-1.5 block text-xs font-semibold text-ink-2">{tr("What do you need?")}</span>
-        <div className="flex gap-2">
-          {TRADE_KINDS.map((k) => (
-            <button
-              key={k.value}
-              type="button"
-              onClick={() => setRfqKind(k.value)}
-              aria-pressed={rfqKind === k.value}
-              className={`flex-1 rounded-xl border px-3 py-2.5 text-sm transition ${
-                rfqKind === k.value
-                  ? "border-brand bg-brand/10 font-semibold text-brand"
-                  : "border-line bg-card-2/40 font-medium text-ink-2 hover:bg-card-2"
-              }`}
-            >
-              {tr(k.label)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <label className="block">
-        <span className="mb-1.5 block text-xs font-semibold text-ink-2">
-          {rfqKind === "service" ? tr("What service do you need?") : tr("What product do you need?")}
-        </span>
-        <input
-          className="input"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder={
-            rfqKind === "service"
-              ? tr(PLACEHOLDERS.needService)
-              : tr(PLACEHOLDERS.needProduct)
-          }
-          autoFocus
-        />
-      </label>
-
-      {/* Form 1 asks how many and where to deliver; Form 2 asks how often and
-          where the work happens. "Where" is the field whose absence broke the
-          service case entirely — a CA works online, an electrician has to come
-          to the shop, and the old form could not tell them apart. */}
-      <div className="grid gap-3 sm:grid-cols-2">
-        {rfqKind === "product" ? (
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold text-ink-2">{tr("How many?")}</span>
-            <input
-              className="input"
-              value={qty}
-              onChange={(e) => setQty(e.target.value)}
-              placeholder={tr(PLACEHOLDERS.needProductQty)}
-            />
-          </label>
-        ) : (
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold text-ink-2">{tr("How often?")}</span>
-            <select className="input" value={frequency} onChange={(e) => setFrequency(e.target.value)}>
-              {FREQUENCY.map((f) => (
-                <option key={f.value} value={f.value}>
-                  {tr(f.label)}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-
-        {rfqKind === "product" ? (
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold text-ink-2">{tr("Deliver to")}</span>
-            <input
-              className="input"
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              placeholder="Vijayawada"
-            />
-          </label>
-        ) : (
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold text-ink-2">{tr("Where?")}</span>
-            <select className="input" value={whereNeed} onChange={(e) => setWhereNeed(e.target.value)}>
-              {DELIVERY_MODE_NEED.map((d) => (
-                <option key={d.value} value={d.value}>
-                  {tr(d.label)}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-semibold text-ink-2">{tr("When do you need it?")}</span>
-          <select className="input" value={neededWhen} onChange={(e) => setNeededWhen(e.target.value)}>
-            {NEEDED_WHEN.map((w) => (
-              <option key={w.value} value={w.value}>
-                {tr(w.label)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-semibold text-ink-2">
-            Budget <span className="font-medium text-ink-3">· optional</span>
-          </span>
-          <input className="input" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="₹2,00,000" />
-        </label>
-      </div>
-
-      {more ? (
-        <div className="space-y-3 rounded-xl border border-line bg-card-2/40 p-3">
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold text-ink-2">Details</span>
-            <textarea
-              className="input min-h-24 resize-y"
-              value={details}
-              onChange={(e) => setDetails(e.target.value)}
-              placeholder="Specifications, quality expectations, delivery terms…"
-            />
-          </label>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-ink-2">Category</span>
-              {/* Categories follow the Product/Service answer: the industrial list
-                  had no salon, no catering and no photography in it, and a service
-                  requirement filed under "Textiles" helps nobody find it. */}
-              <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
-                {categoriesFor(rfqKind).map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {tr(c.label)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-ink-2">Quotes close</span>
-              <input
-                type="date"
-                className="input"
-                value={deadline}
-                onChange={(e) => setDeadline(e.target.value)}
-              />
-            </label>
-          </div>
-
-          {items.length <= 1 ? (
-            <BusinessPicker items={items} value={businessId} onChange={setBusinessId} />
-          ) : null}
-          <ImageRow pics={pics} setPics={setPics} label="Reference photos" />
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setMore(true)}
-          className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-line py-2.5 text-[12.5px] font-bold text-ink-2 transition hover:border-line-strong hover:bg-card-2 hover:text-ink"
-        >
-          <Plus className="size-3.5" />
-          Add more details
-          <span className="font-medium text-ink-3">· specs, photos, closing date</span>
-        </button>
-      )}
-
-      <div className="flex justify-end gap-2 border-t border-line pt-3">
-        <button type="button" className={btn("soft", "md")} onClick={closeCreateSheet} disabled={saving}>
-          Cancel
-        </button>
-        <button
-          type="button"
-          className={btn("primary", "md", "disabled:opacity-40")}
-          disabled={!canPost || saving}
-          onClick={() => void submit()}
-        >
-          {saving ? <Loader2 className="size-4 animate-spin" /> : <ClipboardList className="size-4" />}
-          Post requirement
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Product                                                             */
-/* ------------------------------------------------------------------ */
-
-function ProductSheet() {
-  const authUserId = useStore((st) => st.authUser?.id ?? null);
-  const { items, loading } = useMyBusinesses();
-  const [businessId, setBusinessId] = useState("");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [price, setPrice] = useState("");
-  const [unit, setUnit] = useState("");
-  const [moq, setMoq] = useState("");
-  const [pics, setPics] = useState<Pic[]>([]);
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (!businessId && items.length) setBusinessId(items[0].id);
-  }, [items, businessId]);
-
-  const canSave = title.trim().length > 0 && !!businessId;
-
-  async function submit() {
-    if (!canSave) return;
-    setSaving(true);
-    try {
-      // Uploaded once and reused for both writes — uploading twice would double the
-      // storage bill and give the catalogue and the feed different copies of the photo.
-      const media = await toMedia(pics, authUserId);
-
-      const { saveProduct } = await import("@/lib/catalogue");
-      const res = await saveProduct({
-        businessId,
-        title: title.trim(),
-        description: description.trim() || undefined,
-        price: price.trim() ? Number(price.replace(/[^\d.]/g, "")) || null : null,
-        unit: unit.trim() || undefined,
-        moq: moq.trim() || undefined,
-        active: true,
-        media: media.map((m) => ({ url: m.url })),
-      });
-      if (res.error) {
-        toast(res.error, "danger");
-        return;
-      }
-      // The catalogue row is the record; the post is how anyone finds out it exists.
-      await submitCreate({
-        type: "product",
-        text: description.trim(),
-        title: title.trim(),
-        price,
-        postAsBusinessId: businessId,
-        media,
-        visibility: "public",
-      });
-      toast("Product added to your catalogue", "success");
-      closeCreateSheet();
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  if (loading) {
-    return (
-      <div className="grid place-items-center py-10">
-        <Loader2 className="size-5 animate-spin text-ink-3" />
-      </div>
-    );
-  }
-  if (!items.length) return <NoBusiness what="Products" />;
-
-  return (
-    <div className="space-y-3">
-      <BusinessPicker items={items} value={businessId} onChange={setBusinessId} />
-
-      <label className="block">
-        <span className="mb-1.5 block text-xs font-semibold text-ink-2">Product or service</span>
-        <input
-          className="input"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Cotton twill fabric — 240 GSM"
-          autoFocus
-        />
-      </label>
-
-      <label className="block">
-        <span className="mb-1.5 block text-xs font-semibold text-ink-2">Description</span>
-        <textarea
-          className="input min-h-24 resize-y"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="What it is, what it is used for, what makes it good."
-        />
-      </label>
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-semibold text-ink-2">Price</span>
-          <input className="input" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="₹180" />
-        </label>
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-semibold text-ink-2">Per</span>
-          <input className="input" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="metre" />
-        </label>
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-semibold text-ink-2">Min. order</span>
-          <input className="input" value={moq} onChange={(e) => setMoq(e.target.value)} placeholder="100 m" />
-        </label>
-      </div>
-
-      <ImageRow pics={pics} setPics={setPics} label="Photos" />
-
-      <div className="flex justify-end gap-2 border-t border-line pt-3">
-        <button type="button" className={btn("soft", "md")} onClick={closeCreateSheet} disabled={saving}>
-          Cancel
-        </button>
-        <button
-          type="button"
-          className={btn("primary", "md", "disabled:opacity-40")}
-          disabled={!canSave || saving}
-          onClick={() => void submit()}
-        >
-          {saving ? <Loader2 className="size-4 animate-spin" /> : <Package className="size-4" />}
-          Add product
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Create community                                                    */
-/* ------------------------------------------------------------------ */
+  The marketplace they wrote into was removed in migration 0151 — there is no
+  rfqs or products table for them to post to. What is left is the feed: an
+  update with images or video, a question, an achievement, a poll, and the two
+  social surfaces (a club, an event). Nothing here trades any more.
+*/
 
 function CommunitySheet() {
   const router = useRouter();
-  const myCity = useStore((s) => s.userProfile.city);
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState("Business");
-  const [blurb, setBlurb] = useState("");
-  const [membership, setMembership] = useState<"public" | "approval_required">("public");
-  const [saving, setSaving] = useState(false);
-
-  /* Where it belongs, asked here rather than guessed from the name later.
-     Prefilled from the member's own city — the usual answer — and always
-     editable, including to "not tied to one state" for a national or topic
-     community. */
-  const home = useMemo(() => resolveDistrict(myCity), [myCity]);
-  const [stateName, setStateName] = useState<string>(home ? STATE_LABEL[home.state] : "");
-  const [district, setDistrict] = useState<string>(home?.name ?? "");
-
-  const stateCode = useMemo(
-    () => STATE_CODES.find((c) => STATE_LABEL[c] === stateName) ?? null,
-    [stateName],
-  );
-  /** Districts are only listed for states Unikbiz has a registry for. */
-  const districtOptions = useMemo(
-    () => (stateCode ? districtsForState(stateCode) : []),
-    [stateCode],
-  );
-
-  const canCreate = name.trim().length > 1;
-
-  async function submit() {
-    if (!canCreate) return;
-    setSaving(true);
-    try {
-      await submitCreate({
-        type: "community",
-        name: name.trim(),
-        category: category.trim() || "Business",
-        text: blurb.trim(),
-        state: stateName || undefined,
-        district: district.trim() || undefined,
-        communityScope: "none",
-      });
-      toast(`${name.trim()} created`, "success");
-      closeCreateSheet();
-      router.push("/communities");
-    } finally {
-      setSaving(false);
-    }
-  }
 
   return (
-    <div className="space-y-3">
-      <label className="block">
-        <span className="mb-1.5 block text-xs font-semibold text-ink-2">Community name</span>
-        <input
-          className="input"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Kochi Textile Exporters"
-          autoFocus
-        />
-      </label>
-
-      <label className="block">
-        <span className="mb-1.5 block text-xs font-semibold text-ink-2">Category</span>
-        <input
-          className="input"
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          placeholder="Business"
-        />
-      </label>
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-semibold text-ink-2">State</span>
-          <select
-            className="input"
-            value={stateName}
-            onChange={(e) => {
-              setStateName(e.target.value);
-              setDistrict("");
-            }}
-          >
-            <option value="">Not tied to one state</option>
-            {statesForCountry("IN").map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-semibold text-ink-2">
-            District <span className="font-medium text-ink-3">· optional</span>
-          </span>
-          {districtOptions.length ? (
-            <select
-              className="input"
-              value={district}
-              onChange={(e) => setDistrict(e.target.value)}
-            >
-              <option value="">All of {stateName}</option>
-              {districtOptions.map((d) => (
-                <option key={d.name} value={d.name}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              className="input"
-              value={district}
-              onChange={(e) => setDistrict(e.target.value)}
-              placeholder={stateName ? "District or city" : "Pick a state first"}
-              disabled={!stateName}
-            />
-          )}
-        </label>
+    <div className="space-y-4 py-4 px-2 text-center">
+      <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-brand/10 text-brand">
+        <BadgeCheck className="size-7" />
       </div>
-
-      <label className="block">
-        <span className="mb-1.5 block text-xs font-semibold text-ink-2">What is it for?</span>
-        <textarea
-          className="input min-h-20 resize-y"
-          value={blurb}
-          onChange={(e) => setBlurb(e.target.value)}
-          placeholder="Who should join and what you will discuss."
-        />
-      </label>
-
       <div>
-        <span className="mb-1.5 block text-xs font-semibold text-ink-2">Who can join</span>
-        <div className="flex gap-2">
-          {(
-            [
-              { id: "public" as const, label: "Anyone can join" },
-              { id: "approval_required" as const, label: "Approve each member" },
-            ]
-          ).map((o) => (
-            <button
-              key={o.id}
-              type="button"
-              onClick={() => setMembership(o.id)}
-              className={cn(
-                "rounded-full px-3 py-1.5 text-xs font-semibold transition",
-                membership === o.id ? "bg-ink text-bg" : "bg-card-2 text-ink-2 hover:text-ink",
-              )}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
+        <h3 className="text-base font-extrabold text-ink">Official Platform Channels</h3>
+        <p className="mt-1.5 text-xs leading-relaxed text-ink-3">
+          To maintain verified directory quality, strict fraud prevention, and trustworthy cluster networking across Indian business hubs, community channels are exclusively created and verified by Unikbiz administrators.
+        </p>
+        <p className="mt-2 text-xs font-semibold text-brand">
+          You can freely browse, search, and 1-tap join any official district or industry channel.
+        </p>
       </div>
 
-      <div className="flex justify-end gap-2 border-t border-line pt-3">
-        <button type="button" className={btn("soft", "md")} onClick={closeCreateSheet} disabled={saving}>
-          Cancel
+      <div className="flex justify-end gap-2 border-t border-line pt-4">
+        <button type="button" className={btn("soft", "md")} onClick={closeCreateSheet}>
+          Close
         </button>
         <button
           type="button"
-          className={btn("primary", "md", "disabled:opacity-40")}
-          disabled={!canCreate || saving}
-          onClick={() => void submit()}
+          className={btn("primary", "md")}
+          onClick={() => {
+            closeCreateSheet();
+            router.push("/communities");
+          }}
         >
-          {saving ? <Loader2 className="size-4 animate-spin" /> : <UsersRound className="size-4" />}
-          Create community
+          Explore Channels
         </button>
       </div>
     </div>
@@ -1117,7 +500,7 @@ const SHEET_META = {
   },
   product: {
     title: "Add a product or service",
-    sub: "Goes into your catalogue and the marketplace",
+    sub: "Goes into your business catalogue",
   },
   community: {
     title: "Create a community",
@@ -1135,8 +518,6 @@ export function CreateSheets() {
 
   return (
     <Modal open={!!kind} onClose={closeCreateSheet} title={meta?.title ?? ""} sub={meta?.sub}>
-      {kind === "requirement" && <RequirementSheet />}
-      {kind === "product" && <ProductSheet />}
       {kind === "community" && <CommunitySheet />}
       {kind === "event" && <EventSheet />}
     </Modal>

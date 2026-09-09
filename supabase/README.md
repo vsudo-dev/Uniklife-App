@@ -1,4 +1,4 @@
-# Supabase — Unikbiz V3 backend
+# Supabase — Uniklife V3 backend
 
 Everything needed to stand up the backend. The full plan and the front-end
 integration guide live in [`../docs/BACKEND.md`](../docs/BACKEND.md).

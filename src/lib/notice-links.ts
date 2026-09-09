@@ -31,8 +31,6 @@ export function noticeHref(
       switch (et) {
         case "event":
           return `/event/${encodeURIComponent(eid)}`;
-        case "product":
-          return `/product/${encodeURIComponent(eid)}`;
         case "business":
           return `/business/${encodeURIComponent(eid)}`;
         case "community":
@@ -42,9 +40,6 @@ export function noticeHref(
           return `/course/${encodeURIComponent(eid)}`;
         case "post":
           return `/post/${encodeURIComponent(eid)}`;
-        case "rfq":
-        case "requirement":
-          return "/marketplace";
         case "enquiry":
         case "message":
         case "conversation":
@@ -76,8 +71,6 @@ export function noticeHref(
           : "/explore";
       case "event":
         return eid ? `/event/${encodeURIComponent(eid)}` : "/events";
-      case "marketplace":
-        return eid ? `/product/${encodeURIComponent(eid)}` : "/marketplace";
       case "business":
         return eid ? `/business/${encodeURIComponent(eid)}` : "/directory";
       case "community":
@@ -116,9 +109,7 @@ export function noticeActionHref(
       case "pay":
         return "/billing";
       case "quote":
-        return n.entityType === "rfq" || n.entityType === "requirement"
-          ? "/marketplace"
-          : noticeHref(n);
+        return noticeHref(n);
       case "review":
       case "view":
       case "connect":
@@ -134,48 +125,48 @@ export function noticeActionHref(
 /**
  * Does this notice still lead anywhere?
  *
- * Every notification is a link, and `noticeHref` above routes several of them
- * into switchable sections — `product` to `/product/…`, `course` to
- * `/course/…`, and `rfq` to the marketplace, whose Requirements tab may be
- * gone. Those pages are wrapped in `SurfaceGate`, so the tap lands on "isn't
- * available": worse than not listing the notice, because it reads as something
- * the member failed to open.
+ * Two different reasons a notice can be a dead link, and they are not the same
+ * kind of dead.
+ *
+ * Learning is SWITCHABLE. Its pages exist; an admin has turned the section off.
+ * So it is asked about at call time, and a notice becomes tappable again the
+ * moment the section comes back.
+ *
+ * The marketplace is GONE — the product, RFQ and marketplace pages were all
+ * deleted with the feature. No setting brings them back, so those notices are
+ * dead permanently and are judged here rather than passed in. Rows for them
+ * still sit in the database from before the removal, which is exactly why this
+ * check has to keep naming them long after the code that created them left.
  *
  * Lives here, next to the routing it mirrors, because three places need the
  * same answer and they must not drift: the inbox that lists notices, and the
  * topbar and sidebar badges that count them. A badge counting rows the inbox
  * hides is a number the member cannot clear by any action available to them.
  *
- * Checked on `entityType` first because that is what the router switches on,
- * with the path as a backstop for cases it grows later. The RFQ case needs the
- * entity test specifically: its href is `/marketplace`, which survives, so a
- * path test alone would never catch it.
- *
- * Kept pure — surfaces are passed in — so the badge components can call it
- * without this module reaching for a hook.
+ * Kept pure — the learning switch is passed in — so the badge components can
+ * call it without this module reaching for a hook.
  */
+const REMOVED_ENTITIES = new Set([
+  "product",
+  "rfq",
+  "requirement",
+  "quotation",
+  "quote",
+  "marketplace",
+]);
+
 export function noticeLeadsSomewhere(
   n: Pick<Notice, "type" | "entityType" | "entityId" | "actorId" | "actorHandle" | "actor">,
-  surfaces: { products: boolean; requirements: boolean; learning: boolean },
+  surfaces: { learning: boolean },
 ): boolean {
   const entity = (n.entityType || "").toLowerCase().trim();
-  const href = noticeHref(n);
+
+  /* Left over from the marketplace. Nowhere to send anyone. */
+  if (REMOVED_ENTITIES.has(entity) || n.type === "marketplace") return false;
 
   if (
     !surfaces.learning &&
-    (n.type === "learning" ||
-      entity === "course" ||
-      entity === "learning" ||
-      href.startsWith("/course/"))
-  ) {
-    return false;
-  }
-  if (!surfaces.products && (entity === "product" || href.startsWith("/product/"))) {
-    return false;
-  }
-  if (
-    !surfaces.requirements &&
-    (entity === "rfq" || entity === "requirement" || href.startsWith("/rfq/"))
+    (n.type === "learning" || entity === "course" || entity === "learning")
   ) {
     return false;
   }

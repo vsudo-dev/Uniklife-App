@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Loader2, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Loader2, TriangleAlert } from "@/components/ui/icons";
 import { BusinessProfile } from "@/components/business/business-profile";
 import { btn } from "@/components/ui/button";
 import { fetchBusinessByKey, findBusinessLocal } from "@/lib/businesses";
@@ -64,7 +64,7 @@ export function BusinessPageClient({ slug }: { slug: string }) {
   }, [key, authUser?.id]);
 
   useEffect(() => {
-    if (business?.name) document.title = `${business.name} · Unikbiz`;
+    if (business?.name) document.title = `${business.name} · Uniklife`;
   }, [business?.name]);
 
   useEffect(() => {
@@ -100,8 +100,8 @@ export function BusinessPageClient({ slug }: { slug: string }) {
           <Link href="/explore" className={btn("outline", "md")}>
             <ArrowLeft className="size-4" /> Explore
           </Link>
-          <Link href="/marketplace" className={btn("primary", "md")}>
-            Marketplace
+          <Link href="/directory" className={btn("primary", "md")}>
+            Directory
           </Link>
         </div>
       </div>

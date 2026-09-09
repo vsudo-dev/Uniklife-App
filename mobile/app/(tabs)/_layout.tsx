@@ -23,7 +23,7 @@ export default function TabLayout() {
       /**
        * Back from a secondary tab returns to the primary tab instead of leaving
        * the app — the behaviour every Android user expects and the reason back on
-       * Clubs should not quit.
+       * Learning should not quit.
        *
        * "initialRoute" rather than the bottom-tab default of "firstRoute": the
        * admin can disable tabs remotely, so the first DECLARED route may be hidden
@@ -43,12 +43,15 @@ export default function TabLayout() {
         title: undefined,
       }}
     >
-      <Tabs.Screen name="home" options={{ title: "Home", href: href("home") }} />
-      {/* Clubs sits where Explore used to. Explore is now the left half of the
-          Home capsule; communities earned the permanent slot. */}
-      <Tabs.Screen name="clubs" options={{ title: "Clubs", href: href("clubs") }} />
-      <Tabs.Screen name="create" options={{ title: "Create", href: href("create") }} />
-      <Tabs.Screen name="messages" options={{ title: "Messages", href: href("messages") }} />
+      {/* "Feed", because that is what the screen shows — Explore is its other
+          half, on the capsule at the top. */}
+      <Tabs.Screen name="home" options={{ title: "Feed", href: href("home") }} />
+      {/* Learning took the Clubs slot. Clubs keeps its own route at
+          /communities, reached from Explore and from every link already
+          pointing there. */}
+      <Tabs.Screen name="learning" options={{ title: "Learning", href: href("learning") }} />
+      {/* Communities hub: District & Category channels */}
+      <Tabs.Screen name="clubs" options={{ title: "Communities", href: href("clubs") }} />
       <Tabs.Screen name="profile" options={{ title: "Profile", href: href("profile") }} />
     </Tabs>
   );

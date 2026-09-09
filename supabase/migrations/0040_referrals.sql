@@ -91,7 +91,7 @@ values (
   jsonb_build_object(
     'enabled', true,
     'heroTitle', 'Invite businesses. Earn together.',
-    'heroSubtitle', 'Share Unikbiz with founders you trust — when they join and activate, you both earn cash and gifts.',
+    'heroSubtitle', 'Share Uniklife with founders you trust — when they join and activate, you both earn cash and gifts.',
     'perSignupInr', 100,
     'perActivatedInr', 400,
     'inviteeBonusLabel', '7 days Premium free',
@@ -99,7 +99,7 @@ values (
     'currency', 'INR',
     'termsPath', '/content/legal/referral-terms',
     'privacyPath', '/content/legal/privacy',
-    'endPageTitle', 'You''re invited to Unikbiz',
+    'endPageTitle', 'You''re invited to Uniklife',
     'endPageBody', 'India''s business network — marketplace, CRM, communities and growth tools. Join free with this invite.',
     'endPageCta', 'Accept invite & join free'
   )

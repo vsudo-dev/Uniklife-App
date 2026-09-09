@@ -1,4 +1,4 @@
-# Unikbiz — The Complete User Guide
+# Uniklife — The Complete User Guide
 
 > **Every screen, every section, from a member's point of view.**
 > This guide covers the whole product as a person using it experiences it: what
@@ -7,7 +7,7 @@
 > requires a platform role.
 
 **Applies to:** the web app at `unikbiz.com` (desktop + mobile browser + installable
-PWA) and the Unikbiz Android app. Both run on the same account and the same data —
+PWA) and the Uniklife Android app. Both run on the same account and the same data —
 post from your phone, it is on the web a second later.
 
 ---
@@ -15,7 +15,7 @@ post from your phone, it is on the web a second later.
 ## Table of contents
 
 **Part 0 — [Orientation](#part-0--orientation)**
-· [What Unikbiz is](#01-what-unikbiz-is) · [Who it's for](#02-who-its-for) · [Where it runs](#03-where-it-runs) · [The vocabulary](#04-the-vocabulary-you-need)
+· [What Uniklife is](#01-what-unikbiz-is) · [Who it's for](#02-who-its-for) · [Where it runs](#03-where-it-runs) · [The vocabulary](#04-the-vocabulary-you-need)
 
 **Part 1 — [Getting in](#part-1--getting-in)**
 · [Landing page](#11-the-landing-page-) · [Sign up](#12-sign-up-signup) · [Verify (OTP)](#13-verify-your-email-otp) · [Log in](#14-log-in-login) · [Forgot password](#15-forgot-password-forgot) · [Onboarding wizard](#16-the-onboarding-wizard) · [Invite links](#17-invite-links-icode)
@@ -63,9 +63,9 @@ post from your phone, it is on the web a second later.
 
 # Part 0 — Orientation
 
-## 0.1 What Unikbiz is
+## 0.1 What Uniklife is
 
-Unikbiz is a **business operating system for Indian businesses**. It is one account
+Uniklife is a **business operating system for Indian businesses**. It is one account
 that carries five things most owners currently run in five different places:
 
 | The job | Where it used to live | Where it lives now |
@@ -128,7 +128,7 @@ Six words carry most of the product. Learn these and the whole app reads plainly
 ## 1.1 The landing page (`/`)
 
 **What it is.** The public front door — the only page you see with no account.
-It explains what Unikbiz is, and is the page Google reads to understand the brand.
+It explains what Uniklife is, and is the page Google reads to understand the brand.
 
 **What's on it.** A hero, feature sections, and calls to action into signup. The
 layout is publisher-editable, so it changes over time without the app changing.
@@ -140,7 +140,7 @@ reachable without an account.
 **Why it's useful.** If you already have a session, you never see this page — you
 land on the feed. It exists for the person deciding whether to join, and for
 search engines, so that when a supplier googles your business name and lands on
-your Unikbiz page, the domain around it has substance.
+your Uniklife page, the domain around it has substance.
 
 ## 1.2 Sign up (`/signup`)
 
@@ -386,7 +386,7 @@ rich preview card automatically.
 
 ### Why this section is useful
 
-The feed is the **compounding** part of Unikbiz. Directory listings are passive;
+The feed is the **compounding** part of Uniklife. Directory listings are passive;
 posting is active. A supplier who posts a photo of a finished run once a week is
 the supplier buyers remember when a requirement comes up. It also feeds the
 [points system](#43-points--reputation), so consistent posting climbs your
@@ -1297,7 +1297,7 @@ All of these work without an account and are search-indexable.
 
 | Page | Route | What it's for |
 |---|---|---|
-| **About** | `/about` | Plain, checkable statements of who Unikbiz is and what it does |
+| **About** | `/about` | Plain, checkable statements of who Uniklife is and what it does |
 | **Contact** | `/contact` | How to reach a human — address, phone, email |
 | **FAQ** | `/faq` | The questions that actually get asked |
 | **Legal hub** | `/legal` | Index of all policies |

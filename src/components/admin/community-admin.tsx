@@ -4,21 +4,40 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Archive,
   ArrowLeft,
+  ArrowUpDown,
   BadgeCheck,
   Ban,
+  Building2,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
+  Factory,
+  Globe,
+  Hash,
+  Laptop,
+  Layers,
   Loader2,
+  MapPin,
   MessageSquare,
   Pencil,
+  Radio,
   RefreshCw,
+  Search,
+  Share2,
   ShieldAlert,
+  Sparkles,
+  Store,
+  Tag,
   Trash2,
+  Truck,
   UserPlus,
   Users,
   UsersRound,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import { Field, Modal } from "@/components/ui/modal";
@@ -65,6 +84,53 @@ type MemberRow = {
   avatarUrl?: string;
   trust?: number;
 };
+
+type FilterKey = "all" | "districts" | "manufacturing" | "tech" | "trade" | "services" | "official" | "suspended";
+
+const FILTER_TABS: { id: FilterKey; label: string; icon: typeof Globe }[] = [
+  { id: "all", label: "All Channels", icon: Globe },
+  { id: "districts", label: "District Hubs", icon: MapPin },
+  { id: "manufacturing", label: "Manufacturing", icon: Factory },
+  { id: "tech", label: "Tech & IT", icon: Laptop },
+  { id: "trade", label: "Trade & Retail", icon: Store },
+  { id: "services", label: "Services & Logistics", icon: Truck },
+  { id: "official", label: "Official / Verified", icon: BadgeCheck },
+  { id: "suspended", label: "Suspended", icon: ShieldAlert },
+];
+
+const POPULAR_DISTRICTS = [
+  "Coimbatore",
+  "Chennai",
+  "Bengaluru",
+  "Mumbai",
+  "Pune",
+  "Surat",
+  "Tirupur",
+  "Ahmedabad",
+  "Hyderabad",
+  "Delhi-NCR",
+  "Kochi",
+  "Kolkata",
+  "Rajkot",
+  "Ludhiana",
+  "Indore",
+];
+
+const PRESET_CATEGORIES = [
+  { label: "Manufacturing & Industrial", icon: Factory, defaultBlurb: "Premier industrial cluster network for manufacturers, fabrication, foundry, machinery & precision engineering." },
+  { label: "Tech, IT & Software", icon: Laptop, defaultBlurb: "Official tech ecosystem channel for SaaS founders, IT services, engineers, AI & digital innovators." },
+  { label: "District Business Hub", icon: MapPin, defaultBlurb: "Official verified district business council connecting local enterprises, trade chambers & suppliers." },
+  { label: "Trade & Retail", icon: Store, defaultBlurb: "B2B wholesale, merchant trade, FMCG distribution & retail network." },
+  { label: "Services & Logistics", icon: Truck, defaultBlurb: "Supply chain operators, freight forwarding, commercial warehousing & business services." },
+];
+
+const PRESET_AVATARS = [
+  { label: "Manufacturing", url: "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=200&auto=format&fit=crop&q=80" },
+  { label: "Tech & IT", url: "https://images.unsplash.com/photo-1518770660439-4636190af475?w=200&auto=format&fit=crop&q=80" },
+  { label: "District Hub", url: "https://images.unsplash.com/photo-1596176530529-78163a4f7af2?w=200&auto=format&fit=crop&q=80" },
+  { label: "Trade & Retail", url: "https://images.unsplash.com/photo-1472851294608-062f824d29cc?w=200&auto=format&fit=crop&q=80" },
+  { label: "Logistics", url: "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?w=200&auto=format&fit=crop&q=80" },
+];
 
 function mapRow(r: Record<string, unknown>): AdminCommunity {
   const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
@@ -119,6 +185,8 @@ export function CommunityAdmin() {
   const [selected, setSelected] = useState<AdminCommunity | null>(null);
   const [q, setQ] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
+  const [activeFilter, setActiveFilter] = useState<FilterKey>("all");
+  const [sortBy, setSortBy] = useState<"members" | "newest" | "name" | "trust">("members");
 
   const load = useCallback(async () => {
     if (!supabase) {
@@ -180,21 +248,71 @@ export function CommunityAdmin() {
     };
   }, [load]);
 
+  const isMfg = (c: AdminCommunity) =>
+    /manuf|industr|textil|fabri|foundr|metal|chem|auto|machin|engineer/i.test(`${c.category} ${c.name} ${c.type}`);
+  const isTech = (c: AdminCommunity) =>
+    /tech|softw|it\b|digit|saas|ai\b|cloud|cyber|code|app|comput/i.test(`${c.category} ${c.name} ${c.type}`);
+  const isTrade = (c: AdminCommunity) =>
+    /trade|retail|wholesale|fmcg|d2c|e-comm|goods|market|distribut/i.test(`${c.category} ${c.name} ${c.type}`);
+  const isServices = (c: AdminCommunity) =>
+    /service|logist|freight|supply|consult|finance|legal|warehous/i.test(`${c.category} ${c.name} ${c.type}`);
+  const isDistrict = (c: AdminCommunity) => Boolean(c.district) || c.type === "District";
+
+  const tabCounts = useMemo(() => {
+    return {
+      all: rows.length,
+      districts: rows.filter(isDistrict).length,
+      manufacturing: rows.filter(isMfg).length,
+      tech: rows.filter(isTech).length,
+      trade: rows.filter(isTrade).length,
+      services: rows.filter(isServices).length,
+      official: rows.filter((c) => c.verified).length,
+      suspended: rows.filter((c) => c.adminStatus !== "active").length,
+    };
+  }, [rows]);
+
   const filtered = useMemo(() => {
+    let list = rows;
+
+    if (activeFilter === "districts") {
+      list = list.filter(isDistrict);
+    } else if (activeFilter === "manufacturing") {
+      list = list.filter(isMfg);
+    } else if (activeFilter === "tech") {
+      list = list.filter(isTech);
+    } else if (activeFilter === "trade") {
+      list = list.filter(isTrade);
+    } else if (activeFilter === "services") {
+      list = list.filter(isServices);
+    } else if (activeFilter === "official") {
+      list = list.filter((c) => c.verified);
+    } else if (activeFilter === "suspended") {
+      list = list.filter((c) => c.adminStatus !== "active");
+    }
+
     const t = q.trim().toLowerCase();
-    if (!t) return rows;
-    return rows.filter(
-      (c) =>
-        c.name.toLowerCase().includes(t) ||
-        (c.category || "").toLowerCase().includes(t) ||
-        (c.ownerName || "").toLowerCase().includes(t) ||
-        (c.location || "").toLowerCase().includes(t),
-    );
-  }, [rows, q]);
+    if (t) {
+      list = list.filter(
+        (c) =>
+          c.name.toLowerCase().includes(t) ||
+          (c.slug || "").toLowerCase().includes(t) ||
+          (c.category || "").toLowerCase().includes(t) ||
+          (c.district || "").toLowerCase().includes(t) ||
+          (c.ownerName || "").toLowerCase().includes(t) ||
+          (c.location || "").toLowerCase().includes(t),
+      );
+    }
+
+    return [...list].sort((a, b) => {
+      if (sortBy === "members") return b.memberCountNum - a.memberCountNum;
+      if (sortBy === "newest") return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+      if (sortBy === "name") return a.name.localeCompare(b.name);
+      if (sortBy === "trust") return (b.trust ?? 0) - (a.trust ?? 0);
+      return 0;
+    });
+  }, [rows, activeFilter, q, sortBy]);
 
   const totalMembers = rows.reduce((n, c) => n + c.memberCountNum, 0);
-  const suspended = rows.filter((c) => c.adminStatus === "suspended").length;
-  const archived = rows.filter((c) => c.adminStatus === "archived").length;
 
   if (selected) {
     return (
@@ -209,8 +327,8 @@ export function CommunityAdmin() {
   return (
     <div className="space-y-4">
       <SectionHead
-        title="Community management"
-        sub="Live communities — members, status, moderation"
+        title="Community & Channel Management"
+        sub="Telegram-style business channels, district hubs, subscriber broadcasts, and official verifications"
         actions={
           <>
             <button type="button" className={btn("ghost", "sm")} onClick={() => void load()} disabled={loading}>
@@ -218,80 +336,214 @@ export function CommunityAdmin() {
               Refresh
             </button>
             <button type="button" className={btn("primary", "sm")} onClick={() => setCreateOpen(true)}>
-              <BadgeCheck className="size-3.5" /> New official community
+              <BadgeCheck className="size-3.5" /> + New Official Channel
             </button>
           </>
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Communities" value={loading ? "…" : String(rows.length)} icon={UsersRound} tone="info" />
-        <Kpi label="Members (sum)" value={loading ? "…" : String(totalMembers)} icon={Users} tone="brand" />
-        <Kpi label="Suspended" value={loading ? "…" : String(suspended)} icon={ShieldAlert} tone="danger" />
-        <Kpi label="Archived" value={loading ? "…" : String(archived)} icon={Archive} tone="muted" />
+      {/* KPI Dashboard */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <Kpi label="Total Channels" value={loading ? "…" : String(rows.length)} icon={Radio} tone="brand" />
+        <Kpi
+          label="Total Subscribers"
+          value={loading ? "…" : totalMembers > 9999 ? `${(totalMembers / 1000).toFixed(1)}k` : String(totalMembers)}
+          icon={Users}
+          tone="brand"
+        />
+        <Kpi label="District Hubs" value={loading ? "…" : String(tabCounts.districts)} icon={MapPin} tone="info" />
+        <Kpi label="Manufacturing" value={loading ? "…" : String(tabCounts.manufacturing)} icon={Factory} tone="warning" />
+        <Kpi label="Tech & IT" value={loading ? "…" : String(tabCounts.tech)} icon={Laptop} tone="ai" />
+        <Kpi label="Verified Official" value={loading ? "…" : String(tabCounts.official)} icon={BadgeCheck} tone="success" />
       </div>
 
-      <input
-        className="input input-search-sm max-w-md"
-        style={{ paddingLeft: "0.875rem" }}
-        placeholder="Search name, owner, category, city…"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-      />
+      {/* Filter Tabs Bar */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        {FILTER_TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeFilter === tab.id;
+          const count = tabCounts[tab.id];
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveFilter(tab.id)}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition",
+                active
+                  ? "bg-brand text-white shadow-sm"
+                  : "bg-card text-ink-2 hover:bg-card-2 border border-line hover:text-ink",
+              )}
+            >
+              <Icon className="size-3.5" />
+              <span>{tab.label}</span>
+              <span
+                className={cn(
+                  "ml-0.5 rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums",
+                  active ? "bg-white/20 text-white" : "bg-card-2 text-ink-3",
+                )}
+              >
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Search & Sort Controls */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="relative flex-1 min-w-[280px] max-w-md">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-ink-3" />
+          <input
+            className="input input-search-sm w-full pl-9"
+            placeholder="Search channel name, @slug, district, category, city, owner…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          {q && (
+            <button
+              type="button"
+              onClick={() => setQ("")}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-ink-3 hover:text-ink"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-medium text-ink-3 flex items-center gap-1">
+            <ArrowUpDown className="size-3.5" /> Sort:
+          </span>
+          <select
+            className="input py-1 text-xs"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+          >
+            <option value="members">Most Subscribers</option>
+            <option value="newest">Newest First</option>
+            <option value="name">Alphabetical (A-Z)</option>
+            <option value="trust">Highest Trust</option>
+          </select>
+        </div>
+      </div>
 
       {loading && rows.length === 0 ? (
         <div className="flex items-center justify-center gap-2 py-16 text-ink-3">
-          <Loader2 className="size-5 animate-spin" /> Loading communities…
+          <Loader2 className="size-5 animate-spin" /> Loading channels…
         </div>
       ) : filtered.length === 0 ? (
         <div className="card p-10 text-center text-[13px] text-ink-3">
           {rows.length === 0
-            ? "No communities yet. Users can create them from the app."
-            : "No communities match your search."}
+            ? "No channels yet. Create your first official Telegram-style business channel above."
+            : "No channels match your current filter and search."}
         </div>
       ) : (
-        <Table head={["Community", "District", "Owner", "Members", "Category", "Status", "Actions"]}>
-          {filtered.map((c) => (
-            <tr key={c.id} className="cursor-pointer hover:bg-card-2/50" onClick={() => setSelected(c)}>
-              <td className="px-4 py-2.5">
-                <div className="flex items-center gap-2.5">
-                  <Avatar name={c.name} src={c.avatarUrl} size={30} shape="squircle" />
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-1 truncate font-semibold">
-                      <span className="truncate">{c.name}</span>
-                      {/* The one distinction that matters on this screen: platform-run
-                          or member-run. Everything else is secondary to it. */}
+        <Table head={["Channel / DP", "Cluster / District", "Category & Type", "Subscribers", "Owner", "Status", "Actions"]}>
+          {filtered.map((c) => {
+            const publicHref = `/community/${communityPathSlug(c)}`;
+            return (
+              <tr key={c.id} className="cursor-pointer hover:bg-card-2/50 transition-colors" onClick={() => setSelected(c)}>
+                <td className="px-4 py-2.5">
+                  <div className="flex items-center gap-3">
+                    {/* Telegram-style Circular DP */}
+                    <div className="relative shrink-0">
+                      <Avatar name={c.name} src={c.avatarUrl} size={42} shape="circle" ring={c.verified} />
                       {c.verified && (
-                        <BadgeCheck className="size-3.5 shrink-0 text-brand" aria-label="Official" />
+                        <div
+                          className="absolute -bottom-0.5 -right-0.5 rounded-full bg-card p-0.5 shadow-sm"
+                          title="Verified Official Channel"
+                        >
+                          <BadgeCheck className="size-3.5 fill-brand text-card" />
+                        </div>
                       )}
-                      {c.hidden && <Pill tone="muted">Hidden</Pill>}
-                    </p>
-                    <p className="truncate font-mono text-[10px] text-ink-3">{c.slug}</p>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 truncate font-semibold text-ink">
+                        <span className="truncate">{c.name}</span>
+                        {c.hidden && <Pill tone="muted" className="text-[10px]">Hidden</Pill>}
+                      </p>
+                      <div className="flex items-center gap-1 text-[11px] text-ink-3">
+                        <span className="font-mono text-[10px]">@{c.slug}</span>
+                        <a
+                          href={publicHref}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-ink-3 hover:text-brand"
+                          onClick={(e) => e.stopPropagation()}
+                          title="Open public channel"
+                        >
+                          <ExternalLink className="size-2.5" />
+                        </a>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </td>
-              <td className="px-4 py-2.5 text-[12px]">
-                {c.district ? (
-                  <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">
-                    {c.district}
+                </td>
+
+                {/* District Badge */}
+                <td className="px-4 py-2.5 text-[12px]">
+                  {c.district ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2.5 py-0.5 text-[11px] font-bold text-brand">
+                      <MapPin className="size-3" />
+                      {c.district}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-ink-3">Multi-city / Global</span>
+                  )}
+                </td>
+
+                {/* Category & Type */}
+                <td className="px-4 py-2.5 text-[12px]">
+                  <div>
+                    <span className="font-semibold text-ink-2">{c.category}</span>
+                    <p className="text-[10px] text-ink-3">{c.type || (c.district ? "District Hub" : "Channel")}</p>
+                  </div>
+                </td>
+
+                {/* Subscriber Count */}
+                <td className="px-4 py-2.5">
+                  <span className="inline-flex items-center gap-1 font-bold tabular-nums text-ink text-[13px]">
+                    <Users className="size-3 text-ink-3" />
+                    {c.memberCountNum.toLocaleString("en-IN")}
                   </span>
-                ) : (
-                  <span className="text-ink-3">—</span>
-                )}
-              </td>
-              <td className="px-4 py-2.5 text-[12px] text-ink-2">{c.ownerName ?? "—"}</td>
-              <td className="px-4 py-2.5 font-semibold tabular-nums">{c.memberCountNum}</td>
-              <td className="px-4 py-2.5 text-[12px] text-ink-2">{c.category}</td>
-              <td className="px-4 py-2.5">
-                <Pill tone={STATUS_TONE[c.adminStatus]}>{c.adminStatus}</Pill>
-              </td>
-              <td className="px-4 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
-                <button type="button" className={btn("soft", "sm")} onClick={() => setSelected(c)}>
-                  Manage
-                </button>
-              </td>
-            </tr>
-          ))}
+                </td>
+
+                {/* Owner */}
+                <td className="px-4 py-2.5 text-[12px] text-ink-2">
+                  {c.verified && !c.ownerName ? (
+                    <span className="text-brand font-medium">Unikbiz Official</span>
+                  ) : (
+                    c.ownerName ?? "—"
+                  )}
+                </td>
+
+                {/* Status */}
+                <td className="px-4 py-2.5">
+                  <Pill tone={STATUS_TONE[c.adminStatus]}>{c.adminStatus}</Pill>
+                </td>
+
+                {/* Actions */}
+                <td className="px-4 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      className={btn("soft", "sm")}
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(communityInviteUrl(communityPathSlug(c)));
+                        toast("Channel link copied", "success");
+                      }}
+                      title="Copy channel invite link"
+                    >
+                      <Copy className="size-3" />
+                    </button>
+                    <button type="button" className={btn("primary", "sm")} onClick={() => setSelected(c)}>
+                      Manage
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
         </Table>
       )}
 
@@ -477,11 +729,11 @@ function AdminCommunityDetail({
   return (
     <div className="space-y-4">
       <button type="button" onClick={onBack} className="inline-flex items-center gap-1 text-xs font-semibold text-ink-2 hover:text-ink">
-        <ArrowLeft className="size-4" /> All communities
+        <ArrowLeft className="size-4" /> All communities & channels
       </button>
 
       <div className="card overflow-hidden">
-        <div className="relative h-16 bg-gradient-to-br from-community/30 to-msg/20">
+        <div className="relative h-24 bg-gradient-to-r from-brand/30 via-msg/20 to-brand/10">
           {community.coverUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={community.coverUrl} alt="" className="absolute inset-0 size-full object-cover" />
@@ -489,7 +741,14 @@ function AdminCommunityDetail({
         </div>
         <div className="p-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <Avatar name={community.name} src={community.avatarUrl} size={56} shape="squircle" className="-mt-10 ring-4 ring-card" />
+            <div className="relative -mt-12">
+              <Avatar name={community.name} src={community.avatarUrl} size={64} shape="circle" ring={official} className="ring-4 ring-card shadow-md" />
+              {official && (
+                <div className="absolute -bottom-1 -right-1 rounded-full bg-card p-0.5 shadow-sm">
+                  <BadgeCheck className="size-4 fill-brand text-card" />
+                </div>
+              )}
+            </div>
             <div className="flex flex-wrap gap-2">
               {status === "suspended" ? (
                 <button type="button" className={btn("primary", "sm")} disabled={busy} onClick={() => void setAdminStatus("active")}>
@@ -510,27 +769,43 @@ function AdminCommunityDetail({
                 </button>
               )}
               <button type="button" className={btn("soft", "sm")} onClick={() => setEditOpen(true)}>
-                <Pencil className="size-3.5" /> Edit
+                <Pencil className="size-3.5" /> Edit Channel
               </button>
               <button type="button" className={btn("soft", "sm")} onClick={() => setDeleteOpen(true)}>
                 <Trash2 className="size-3.5 text-danger" />
               </button>
             </div>
           </div>
-          <p className="mt-2 flex flex-wrap items-center gap-2 text-base font-extrabold">
-            {community.name}
-            {official && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-bold text-brand">
-                <BadgeCheck className="size-3" /> Official
-              </span>
-            )}
-            <Pill tone={STATUS_TONE[status]}>{status}</Pill>
-          </p>
-          <p className="text-[12px] text-ink-3">
-            {community.category} · {community.memberCountNum} members · {community.location || "—"} · Owner:{" "}
-            {community.ownerName || "—"}
-            {districtValue ? ` · District: ${districtValue}` : ""}
-          </p>
+          <div className="mt-3">
+            <p className="flex flex-wrap items-center gap-2 text-lg font-extrabold text-ink">
+              {community.name}
+              {official && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2.5 py-0.5 text-[11px] font-bold text-brand">
+                  <BadgeCheck className="size-3.5" /> Official Channel
+                </span>
+              )}
+              <Pill tone={STATUS_TONE[status]}>{status}</Pill>
+            </p>
+            <p className="mt-0.5 text-[12px] font-mono text-ink-3 flex items-center gap-2">
+              <span>@{community.slug}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(`@${community.slug}`);
+                  toast("Handle copied", "success");
+                }}
+                className="text-ink-3 hover:text-brand"
+                title="Copy handle"
+              >
+                <Copy className="size-3" />
+              </button>
+            </p>
+            <p className="mt-1 text-[12px] text-ink-3">
+              {community.category} · {community.memberCountNum.toLocaleString("en-IN")} subscribers · {community.location || "Multi-city"} · Owner:{" "}
+              {community.ownerName || (official ? "Unikbiz Official" : "—")}
+              {districtValue ? ` · District: ${districtValue}` : ""}
+            </p>
+          </div>
 
           {/* Official + district, together, because the district only means anything
               while the community is official — that is the condition the importer
@@ -538,9 +813,9 @@ function AdminCommunityDetail({
           <div className="mt-3 space-y-2 rounded-xl bg-card-2 p-3">
             <label className="flex items-center justify-between gap-3">
               <span className="text-[12px]">
-                <span className="font-semibold">Official community</span>
+                <span className="font-semibold">Official Telegram Channel</span>
                 <span className="block text-[11px] text-ink-3">
-                  Shows members a verified badge. Platform-run, not member-run.
+                  Shows members a verified badge. Platform-run, official directory channel.
                 </span>
               </span>
               <Switch
@@ -552,10 +827,9 @@ function AdminCommunityDetail({
             </label>
             <label className="flex items-center justify-between gap-3">
               <span className="text-[12px]">
-                <span className="font-semibold">Visible to members</span>
+                <span className="font-semibold">Visible in Channel Directory</span>
                 <span className="block text-[11px] text-ink-3">
-                  Off hides it from every member-facing list. Members and
-                  auto-joins keep accumulating; nothing is deleted.
+                  Off hides it from member-facing lists. Subscribers and auto-joins keep accumulating.
                 </span>
               </span>
               <Switch
@@ -565,46 +839,70 @@ function AdminCommunityDetail({
                 onToggle={() => void setHiddenFlag(!hidden)}
               />
             </label>
-            <div className="flex items-end gap-2">
-              <Field
-                label="District"
-                hint={official ? "Members whose city or business is in this district join automatically" : "Set once the community is official"}
-              >
-                <input
-                  className="input py-1.5 text-[12px]"
-                  value={districtDraft}
-                  disabled={!official || verifyBusy}
-                  onChange={(e) => setDistrictDraft(e.target.value)}
-                  placeholder="Ernakulam"
-                />
-              </Field>
-              <button
-                type="button"
-                className={btn("soft", "sm", "mb-0.5 disabled:opacity-40")}
-                disabled={!official || verifyBusy || districtDraft.trim() === (districtValue ?? "")}
-                onClick={() => void saveDistrict()}
-              >
-                Save
-              </button>
+            <div className="space-y-1.5 pt-1">
+              <div className="flex items-end gap-2">
+                <Field
+                  label="Official District Assignment"
+                  hint={official ? "Members in this district automatically subscribe to this channel" : "Set once channel is official"}
+                >
+                  <input
+                    className="input py-1.5 text-[12px]"
+                    value={districtDraft}
+                    disabled={!official || verifyBusy}
+                    onChange={(e) => setDistrictDraft(e.target.value)}
+                    placeholder="e.g. Coimbatore"
+                  />
+                </Field>
+                <button
+                  type="button"
+                  className={btn("soft", "sm", "mb-0.5 disabled:opacity-40")}
+                  disabled={!official || verifyBusy || districtDraft.trim() === (districtValue ?? "")}
+                  onClick={() => void saveDistrict()}
+                >
+                  Save
+                </button>
+              </div>
+
+              {/* Quick district suggestions */}
+              {official && (
+                <div className="flex flex-wrap items-center gap-1 pt-1">
+                  <span className="text-[10px] text-ink-3 font-semibold mr-1">Quick pick:</span>
+                  {POPULAR_DISTRICTS.slice(0, 8).map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setDistrictDraft(d)}
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-[10px] font-medium transition",
+                        districtDraft.trim().toLowerCase() === d.toLowerCase()
+                          ? "bg-brand text-white"
+                          : "bg-card text-ink-3 hover:bg-card-2 hover:text-ink border border-line",
+                      )}
+                    >
+                      {d}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
           <div className="mt-2 flex flex-wrap gap-1.5 border-t border-line pt-3">
             <a href={publicHref} target="_blank" rel="noreferrer" className={btn("soft", "sm")}>
-              <ExternalLink className="size-3.5" /> Open public page
+              <ExternalLink className="size-3.5" /> Open public channel
             </a>
             <button
               type="button"
               className={btn("soft", "sm")}
               onClick={() => {
                 void navigator.clipboard?.writeText(communityInviteUrl(communityPathSlug(community)));
-                toast("Invite link copied", "success");
+                toast("Channel invite link copied", "success");
               }}
             >
-              Copy invite link
+              <Copy className="size-3.5" /> Copy invite link
             </button>
             <button type="button" className={btn("community", "sm")} onClick={() => setAddOpen(true)}>
-              <UserPlus className="size-3.5" /> Add member
+              <UserPlus className="size-3.5" /> Add subscriber
             </button>
           </div>
         </div>
@@ -627,6 +925,7 @@ function AdminCommunityDetail({
       </div>
 
       <Tabs
+        urlKey="tab"
         items={[
           {
             id: "overview",
@@ -923,6 +1222,9 @@ function EditModal({
   const [blurb, setBlurb] = useState(community.blurb ?? "");
   const [category, setCategory] = useState(community.category ?? "");
   const [location, setLocation] = useState(community.location ?? "");
+  const [avatarUrl, setAvatarUrl] = useState(community.avatarUrl ?? "");
+  const [coverUrl, setCoverUrl] = useState(community.coverUrl ?? "");
+  const [type, setType] = useState(community.type ?? "Industry");
 
   useEffect(() => {
     if (!open) return;
@@ -930,13 +1232,47 @@ function EditModal({
     setBlurb(community.blurb ?? "");
     setCategory(community.category ?? "");
     setLocation(community.location ?? "");
+    setAvatarUrl(community.avatarUrl ?? "");
+    setCoverUrl(community.coverUrl ?? "");
+    setType(community.type ?? "Industry");
   }, [open, community]);
+
+  async function handleSave() {
+    updateCommunity(community.id, {
+      name: name.trim(),
+      blurb: blurb.trim(),
+      category: category.trim(),
+      location: location.trim(),
+      avatarUrl: avatarUrl.trim() || undefined,
+      coverUrl: coverUrl.trim() || undefined,
+      type: type.trim() || undefined,
+    });
+
+    if (supabase && /^[0-9a-f-]{36}$/i.test(community.id)) {
+      await supabase
+        .from("communities")
+        .update({
+          name: name.trim(),
+          blurb: blurb.trim() || null,
+          category: category.trim(),
+          location: location.trim() || null,
+          avatar_url: avatarUrl.trim() || null,
+          cover_url: coverUrl.trim() || null,
+          type: type.trim() || null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", community.id);
+    }
+    toast("Channel updated successfully", "success");
+    onSaved();
+  }
 
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title="Edit community"
+      title="Edit Channel Details"
+      sub="Modify Telegram channel branding, DP, category, and bio"
       footer={
         <div className="flex gap-2">
           <button type="button" className={btn("outline", "md", "flex-1")} onClick={onClose}>
@@ -945,33 +1281,60 @@ function EditModal({
           <button
             type="button"
             className={btn("primary", "md", "flex-1")}
-            onClick={() => {
-              updateCommunity(community.id, {
-                name: name.trim(),
-                blurb: blurb.trim(),
-                category: category.trim(),
-                location: location.trim(),
-              });
-              onSaved();
-            }}
+            onClick={() => void handleSave()}
           >
-            Save
+            Save Changes
           </button>
         </div>
       }
     >
       <div className="space-y-3">
-        <Field label="Name">
+        {/* Live Channel Preview */}
+        <div className="flex items-center gap-3 rounded-xl bg-card-2 p-3 border border-line">
+          <Avatar name={name || "Channel"} src={avatarUrl} size={48} shape="circle" ring />
+          <div className="min-w-0 flex-1">
+            <p className="font-bold truncate text-ink">{name || "Channel Title"}</p>
+            <p className="text-[11px] text-ink-3 truncate font-mono">@{community.slug}</p>
+            <p className="text-[11px] text-brand truncate font-medium">{category || "Category"}</p>
+          </div>
+        </div>
+
+        <Field label="Channel Name">
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label="Description">
-          <textarea className="input min-h-24 resize-y" value={blurb} onChange={(e) => setBlurb(e.target.value)} />
+
+        <Field label="Avatar / DP Image URL" hint="Direct image link (circular preview above)">
+          <input
+            className="input"
+            value={avatarUrl}
+            onChange={(e) => setAvatarUrl(e.target.value)}
+            placeholder="https://..."
+          />
         </Field>
+
+        <Field label="Cover Banner URL" hint="Optional banner image">
+          <input
+            className="input"
+            value={coverUrl}
+            onChange={(e) => setCoverUrl(e.target.value)}
+            placeholder="https://..."
+          />
+        </Field>
+
         <Field label="Category">
           <input className="input" value={category} onChange={(e) => setCategory(e.target.value)} />
         </Field>
-        <Field label="Location">
+
+        <Field label="Channel Type" hint="e.g. Broadcast Channel, District Hub, Industry Network">
+          <input className="input" value={type} onChange={(e) => setType(e.target.value)} />
+        </Field>
+
+        <Field label="Location / City">
           <input className="input" value={location} onChange={(e) => setLocation(e.target.value)} />
+        </Field>
+
+        <Field label="Description / Bio">
+          <textarea className="input min-h-20 resize-y" value={blurb} onChange={(e) => setBlurb(e.target.value)} />
         </Field>
       </div>
     </Modal>
@@ -1054,7 +1417,9 @@ function NewOfficialCommunityModal({
 }) {
   const [name, setName] = useState("");
   const [district, setDistrict] = useState("");
-  const [category, setCategory] = useState("Business");
+  const [category, setCategory] = useState("Manufacturing & Industrial");
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [coverUrl, setCoverUrl] = useState("");
   const [blurb, setBlurb] = useState("");
   const [saving, setSaving] = useState(false);
   const [taken, setTaken] = useState<{ district: string; name: string }[]>([]);
@@ -1063,8 +1428,10 @@ function NewOfficialCommunityModal({
     if (!open) return;
     setName("");
     setDistrict("");
-    setCategory("Business");
-    setBlurb("");
+    setCategory("Manufacturing & Industrial");
+    setAvatarUrl(PRESET_AVATARS[0].url);
+    setCoverUrl("");
+    setBlurb(PRESET_CATEGORIES[0].defaultBlurb);
     void import("@/lib/community-official").then(async ({ listOfficialDistricts }) => {
       setTaken(await listOfficialDistricts());
     });
@@ -1082,6 +1449,8 @@ function NewOfficialCommunityModal({
         name,
         district: district.trim() || undefined,
         category,
+        avatarUrl: avatarUrl.trim() || undefined,
+        coverUrl: coverUrl.trim() || undefined,
         blurb,
       });
       if (res.error) {
@@ -1090,8 +1459,8 @@ function NewOfficialCommunityModal({
       }
       toast(
         district.trim()
-          ? `${name} created — official community for ${district.trim()}`
-          : `${name} created as an official community`,
+          ? `${name} created — official channel for ${district.trim()}`
+          : `${name} created as official Telegram channel`,
         "success",
       );
       onCreated();
@@ -1105,64 +1474,166 @@ function NewOfficialCommunityModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="New official community"
-      sub="Verified on creation. Members see it marked Official."
+      title="Create Official Channel"
+      sub="Create an official Telegram-style business channel or district community"
     >
-      <div className="space-y-3">
-        <Field label="Name">
+      <div className="space-y-3.5">
+        {/* Live Channel DP Preview */}
+        <div className="flex items-center gap-3 rounded-xl bg-card-2 p-3 border border-line">
+          <div className="relative">
+            <Avatar name={name || "Channel"} src={avatarUrl} size={52} shape="circle" ring />
+            <div className="absolute -bottom-0.5 -right-0.5 rounded-full bg-card p-0.5 shadow-sm">
+              <BadgeCheck className="size-4 fill-brand text-card" />
+            </div>
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="font-bold truncate text-ink">{name || "Official Channel Name"}</p>
+            <p className="text-[11px] text-ink-3 truncate">
+              {district ? `📍 ${district}` : "Multi-City"} · {category || "Category"}
+            </p>
+            <p className="text-[10px] text-brand font-semibold">✓ Verified Official Channel</p>
+          </div>
+        </div>
+
+        {/* Quick Category Presets */}
+        <div>
+          <label className="text-[11px] font-bold text-ink-2 uppercase tracking-wide">
+            Channel Category Presets
+          </label>
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            {PRESET_CATEGORIES.map((cat) => {
+              const Icon = cat.icon;
+              const active = category === cat.label;
+              return (
+                <button
+                  key={cat.label}
+                  type="button"
+                  onClick={() => {
+                    setCategory(cat.label);
+                    if (!blurb || PRESET_CATEGORIES.some((p) => p.defaultBlurb === blurb)) {
+                      setBlurb(cat.defaultBlurb);
+                    }
+                  }}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition",
+                    active
+                      ? "bg-brand text-white shadow-xs"
+                      : "bg-card-2 text-ink-2 hover:bg-card border border-line",
+                  )}
+                >
+                  <Icon className="size-3" />
+                  {cat.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Channel Name */}
+        <Field label="Channel Name">
           <input
             className="input"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Ernakulam Business Network"
+            placeholder="e.g. Coimbatore Manufacturing Network"
           />
         </Field>
 
-        <Field
-          label="District"
-          hint="Optional — imported users from this district join automatically"
-        >
-          <input
-            className={cn("input", clash && "border-danger/50")}
-            value={district}
-            onChange={(e) => setDistrict(e.target.value)}
-            placeholder="Ernakulam"
-          />
-        </Field>
-        {clash && (
-          <p className="text-[11px] font-semibold text-danger">
-            {clash.name} is already the official community for {clash.district}.
-          </p>
-        )}
+        {/* DP Presets */}
+        <div>
+          <Field label="Display Picture (DP) URL" hint="Paste custom URL or select a preset below">
+            <input
+              className="input"
+              value={avatarUrl}
+              onChange={(e) => setAvatarUrl(e.target.value)}
+              placeholder="https://..."
+            />
+          </Field>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] text-ink-3 font-semibold mr-1">Preset DP:</span>
+            {PRESET_AVATARS.map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => setAvatarUrl(p.url)}
+                className={cn(
+                  "rounded-full px-2 py-0.5 text-[10px] font-medium transition",
+                  avatarUrl === p.url
+                    ? "bg-brand text-white"
+                    : "bg-card-2 text-ink-3 hover:text-ink border border-line",
+                )}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
 
-        <Field label="Category">
-          <input
-            className="input"
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            placeholder="Business"
-          />
-        </Field>
+        {/* District Quick-Pick */}
+        <div>
+          <Field
+            label="District Assignment"
+            hint="Optional — users in this district automatically subscribe to this channel"
+          >
+            <input
+              className={cn("input", clash && "border-danger/50")}
+              value={district}
+              onChange={(e) => setDistrict(e.target.value)}
+              placeholder="e.g. Coimbatore, Chennai, Bengaluru"
+            />
+          </Field>
+          {clash && (
+            <p className="text-[11px] font-semibold text-danger mt-1">
+              ⚠️ {clash.name} is already the official community for {clash.district}.
+            </p>
+          )}
+          <div className="mt-1.5 flex flex-wrap items-center gap-1">
+            <span className="text-[10px] text-ink-3 font-semibold mr-1">Quick pick:</span>
+            {POPULAR_DISTRICTS.map((d) => {
+              const isTaken = taken.some((t) => t.district.toLowerCase() === d.toLowerCase());
+              const selected = district.trim().toLowerCase() === d.toLowerCase();
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => {
+                    setDistrict(d);
+                    if (!name) setName(`${d} Business Hub`);
+                  }}
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-[10px] font-medium transition",
+                    selected
+                      ? "bg-brand text-white font-bold"
+                      : isTaken
+                        ? "bg-card-2/50 text-ink-3 line-through opacity-60"
+                        : "bg-card-2 text-ink-3 hover:text-ink hover:bg-card border border-line",
+                  )}
+                  title={isTaken ? `${d} is already claimed` : `Set district to ${d}`}
+                >
+                  {d}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
-        <Field label="Description" hint="Optional">
+        <Field label="Description / Bio" hint="Optional summary visible to members">
           <textarea
             className="input min-h-20 resize-y"
             value={blurb}
             onChange={(e) => setBlurb(e.target.value)}
-            placeholder="What this community is for."
+            placeholder="What this channel is for."
           />
         </Field>
 
-        {taken.length > 0 && (
-          <div className="rounded-xl bg-card-2 p-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">
-              Districts already covered
-            </p>
-            <p className="mt-1 text-[11px] text-ink-2">
-              {taken.map((t) => t.district).join(" · ")}
-            </p>
-          </div>
-        )}
+        <Field label="Cover Banner URL" hint="Optional banner image URL">
+          <input
+            className="input"
+            value={coverUrl}
+            onChange={(e) => setCoverUrl(e.target.value)}
+            placeholder="https://..."
+          />
+        </Field>
 
         <div className="flex justify-end gap-2 border-t border-line pt-3">
           <button type="button" onClick={onClose} className={btn("soft", "md")} disabled={saving}>
@@ -1175,7 +1646,7 @@ function NewOfficialCommunityModal({
             className={btn("primary", "md", "disabled:opacity-40")}
           >
             {saving ? <Loader2 className="size-4 animate-spin" /> : <BadgeCheck className="size-4" />}
-            Create
+            Create Official Channel
           </button>
         </div>
       </div>

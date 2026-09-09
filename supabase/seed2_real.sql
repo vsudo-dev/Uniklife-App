@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz V3 — seed2_real.sql
+--  Uniklife V3 — seed2_real.sql
 --  Real content data referencing the REAL auth users (run setup-auth.mjs first).
 --  Idempotent-ish: deletes its own rows before inserting. Uses handle lookups.
 -- ============================================================================
@@ -46,7 +46,7 @@ insert into posts (author_id, kind, text, visibility, like_count, comment_count,
 -- 5. Notifications for the admin user (real, RLS-gated to them)
 delete from notifications where user_id = pid('venu-kalyan');
 insert into notifications (user_id, type, text, actor_id, actions, priority, count, read, created_at) values
- (pid('venu-kalyan'), 'payment', 'Payment failed for your Unikbiz Pro renewal. Update your UPI to avoid interruption.', null, '{pay}', 'critical', null, false, now() - interval '8 minutes'),
+ (pid('venu-kalyan'), 'payment', 'Payment failed for your Uniklife Pro renewal. Update your UPI to avoid interruption.', null, '{pay}', 'critical', null, false, now() - interval '8 minutes'),
  (pid('venu-kalyan'), 'business', '12 suppliers responded to your RFQ “Brass inserts M4–M8”.', null, '{view}', 'important', 12, false, now() - interval '20 minutes'),
  (pid('venu-kalyan'), 'business', 'UrbanKart Retail accepted your quotation QT-2841 — start the order.', pid('sandeep-verma'), '{chat,view}', 'important', null, false, now() - interval '35 minutes'),
  (pid('venu-kalyan'), 'security', 'New login from Chrome on Windows · Hyderabad. Was this you?', null, '{review}', 'critical', null, false, now() - interval '1 hour'),

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Heart, Loader2, RefreshCw, Ticket, UserMinus, Users } from "lucide-react";
+import { Heart, Loader2, RefreshCw, Ticket, UserMinus, Users } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import { confirmDialog } from "@/lib/confirm";

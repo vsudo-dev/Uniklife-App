@@ -310,19 +310,19 @@ export function emptyTemplate(channel: CommChannel = "email"): CommTemplate {
       channel === "email"
         ? `<div style="font-family:system-ui,sans-serif;line-height:1.5">
   <h2>Hi {{name}},</h2>
-  <p>Welcome to Unikbiz.</p>
-  <p style="margin-top:24px">— Team Unikbiz</p>
+  <p>Welcome to Uniklife.</p>
+  <p style="margin-top:24px">— Team Uniklife</p>
 </div>`
-        : "Hi {{name}}, welcome to Unikbiz.",
-    body_text: "Hi {{name}}, welcome to Unikbiz.",
+        : "Hi {{name}}, welcome to Uniklife.",
+    body_text: "Hi {{name}}, welcome to Uniklife.",
     variables: ["name"],
     rich_card:
       channel === "whatsapp"
         ? {
             type: "button",
             header: "",
-            body: "Hi {{name}}, thanks for connecting on Unikbiz.",
-            footer: "Unikbiz",
+            body: "Hi {{name}}, thanks for connecting on Uniklife.",
+            footer: "Uniklife",
             buttons: [{ type: "url", text: "Open app", url: "https://unikbiz.com" }],
           }
         : {},
@@ -760,7 +760,7 @@ export async function generateTemplateWithAi(input: {
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (!base || !token) return { error: "Sign in required for AI templates" };
 
-  const prompt = `Create a ${input.channel} message template for Unikbiz (India B2B platform).
+  const prompt = `Create a ${input.channel} message template for Uniklife (India B2B platform).
 Purpose: ${input.purpose}
 Tone: ${input.tone || "professional, friendly, concise"}
 Use {{variable}} placeholders (name, company, otp, link, amount, date).

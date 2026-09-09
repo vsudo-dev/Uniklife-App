@@ -27,9 +27,7 @@
  * once instead of a guess made per screen.
  */
 import type { ComponentType } from "react";
-import Share from "reicon-react-native/icons/Share";
-import Share3 from "reicon-react-native/icons/Share3";
-import ShareCircle from "reicon-react-native/icons/ShareCircle";
+import { Share, Share3, ShareCircle } from "@/components/ui/app-icon";
 import type { ReiconProps } from "@/components/ui/tint-icon";
 
 /**

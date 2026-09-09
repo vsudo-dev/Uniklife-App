@@ -48,7 +48,7 @@ import {
   Type,
   Variable,
   Wand2,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field, Modal } from "@/components/ui/modal";
@@ -81,7 +81,8 @@ import {
   deleteCommVariable,
   duplicateOf,
   emptyDesign,
-  EVENT_GROUPS,
+  eventGroupsFor,
+  eventInGroup,
   generateEmailDraft,
   lintTemplate,
   listCommEvents,
@@ -318,8 +319,8 @@ function EventCatalogue({
         </button>
       </div>
 
-      {EVENT_GROUPS.map((group) => {
-        const rows = visible.filter((e) => e.group_key === group.key);
+      {eventGroupsFor(visible).map((group) => {
+        const rows = visible.filter((e) => eventInGroup(e, group.key));
         if (!rows.length) return null;
         return (
           <div key={group.key} className="space-y-2">
@@ -423,7 +424,6 @@ const CUSTOM_GROUPS = [
   { key: "custom", label: "Custom" },
   { key: "lifecycle", label: "Lifecycle" },
   { key: "subscription", label: "Subscriptions & billing" },
-  { key: "marketplace", label: "Marketplace" },
   { key: "engagement", label: "Engagement" },
   { key: "system", label: "System" },
 ];
@@ -989,7 +989,7 @@ function TemplateEditor({
                     className="input"
                     value={form.from_name}
                     onChange={(e) => set("from_name", e.target.value)}
-                    placeholder="Unikbiz"
+                    placeholder="Uniklife"
                   />
                 </Field>
                 <Field label="Reply-to">
@@ -1251,7 +1251,7 @@ function newBlock(type: EmailBlock["type"]): EmailBlock {
     case "text":
       return { ...base, text: "Write your message here." };
     case "button":
-      return { ...base, text: "Open Unikbiz", url: "{{app_url}}", variant: "solid", align: "left" };
+      return { ...base, text: "Open Uniklife", url: "{{app_url}}", variant: "solid", align: "left" };
     case "list":
       return { ...base, items: ["First point", "Second point"] };
     case "panel":
@@ -1793,8 +1793,8 @@ function SettingsTab({
           onChange={(e) => set("event_key", e.target.value)}
         >
           <option value="">— Untagged (never sends) —</option>
-          {EVENT_GROUPS.map((g) => {
-            const rows = events.filter((e) => e.group_key === g.key);
+          {eventGroupsFor(events).map((g) => {
+            const rows = events.filter((e) => eventInGroup(e, g.key));
             if (!rows.length) return null;
             return (
               <optgroup key={g.key} label={g.label}>

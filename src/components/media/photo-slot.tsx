@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Camera, ImagePlus, Loader2, Trash2 } from "lucide-react";
+import { Camera, ImagePlus, Loader2, Trash2 } from "@/components/ui/icons";
 import { ImageCropEditor } from "@/components/media/image-crop-editor";
 import { btn } from "@/components/ui/button";
 import { slotPreset, type ImageSlot } from "@/lib/image-presets";

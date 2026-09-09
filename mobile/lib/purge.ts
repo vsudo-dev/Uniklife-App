@@ -31,7 +31,6 @@ export type DeletedKind =
   | "event"
   | "community"
   | "post"
-  | "product"
   | "business"
   | "message";
 
@@ -47,8 +46,7 @@ const AFFECTED: Record<DeletedKind, string[]> = {
   community: ["community", "communities", "home-feed"],
   // A post shows in the feed, on its author's profile, and on any public profile.
   post: ["home-feed", "my-profile", "public-profile", "post"],
-  product: ["product", "marketplace", "business", "my-businesses"],
-  business: ["business", "my-businesses", "directory", "workspace"],
+  business: ["business", "my-businesses", "directory", "catalogue"],
   // Deleting a message changes the inbox's last-message preview, not just the thread.
   message: ["chat", "conversations"],
 };

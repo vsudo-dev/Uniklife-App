@@ -35,7 +35,6 @@ import {
   ChevronRight,
   LayoutGrid,
   ArrowLeftRight,
-  Package,
 } from "@/components/ui/app-icon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
@@ -63,14 +62,12 @@ import {
   dedupeIdentityLines,
   fetchConnectionCount,
   fetchMyPosts,
-  fetchProfileProducts,
   fetchMyProfile,
   fetchProfileBusinesses,
   profileCompletion,
   trustFromProfile,
   updateMyProfile,
   type ProfileBusiness,
-  type ProfileProduct,
   type PublicProfile,
 } from "@/lib/profiles";
 import type { FeedPost } from "@/lib/types";
@@ -87,19 +84,13 @@ type TabId =
   | "overview"
   | "business"
   | "posts"
-  | "products"
-  | "reviews"
-  | "analytics"
   | "learning";
 
 /* `gate` names the surface switch a tab needs; the rest are always present. */
-const TABS: { id: TabId; label: string; gate?: "products" | "learning" }[] = [
+const TABS: { id: TabId; label: string; gate?: "learning" }[] = [
   { id: "overview", label: "Overview" },
   { id: "business", label: "Business" },
   { id: "posts", label: "Posts" },
-  { id: "products", label: "Products", gate: "products" },
-  { id: "reviews", label: "Reviews" },
-  { id: "analytics", label: "Analytics" },
   { id: "learning", label: "Learning", gate: "learning" },
 ];
 
@@ -112,7 +103,6 @@ export default function Profile() {
   const headerH = glassHeaderHeight(insets.top);
   const { session, patchMe } = useSession();
   const userId = session?.user?.id ?? null;
-
 
 
   // Primary business = profiles.active_business_id (same as web) — not just the
@@ -144,9 +134,6 @@ export default function Profile() {
         fetchMyPosts(userId!),
         fetchConnectionCount(userId!),
       ]);
-      // Products hang off the businesses, so they need the business rows — which
-      // is why this second wave exists at all.
-      const prods = await fetchProfileProducts(biz, { includeInactive: true });
       // Same profiles row useMe() reads. Hand it over rather than letting the top
       // bar issue its own round trip for a row we already have, and so an edit made
       // here is reflected in the app-wide name/avatar immediately.
@@ -155,7 +142,6 @@ export default function Profile() {
         profile: p,
         businesses: biz,
         activeId: aId,
-        products: prods,
         posts: myPosts,
         connections: conn,
       };
@@ -167,7 +153,6 @@ export default function Profile() {
   // Local override so the focus re-read of the Primary shows immediately without
   // refetching the whole profile.
   const activeId = activeIdOverride ?? bundle?.activeId ?? null;
-  const products = bundle?.products ?? [];
   const posts = bundle?.posts ?? [];
   const connections = bundle?.connections ?? 0;
   const [wantedTab, setTab] = useState<TabId>("overview");
@@ -197,8 +182,8 @@ export default function Profile() {
     (activeId ? businesses.find((b) => b.id === activeId) : null) ?? businesses[0] ?? null;
   const others = businesses.filter((b) => b.id !== primary?.id);
   const metrics = useMemo(
-    () => computeProfileMetrics({ products, business: primary }),
-    [products, primary],
+    () => computeProfileMetrics({ business: primary }),
+    [primary],
   );
   const completion = profileCompletion(profile, primary, metrics.productCount);
   const trust = trustFromProfile(profile, primary, metrics);
@@ -233,7 +218,7 @@ export default function Profile() {
         sharePayload({
           title: name,
           lines: [
-            `${name}${handle ? ` (@${handle})` : ""} on Unikbiz`,
+            `${name}${handle ? ` (@${handle})` : ""} on Uniklife`,
             profile?.headline || null,
           ],
           url: shareUrls.profile(key),
@@ -440,15 +425,6 @@ export default function Profile() {
                   {profile?.city ? (
                     <Chip icon="location-outline" label={profile.city} />
                   ) : null}
-                  <Chip
-                    icon="star"
-                    label={
-                      metrics.rating != null
-                        ? `${metrics.rating.toFixed(1)} (${metrics.reviewCount})`
-                        : "No ratings"
-                    }
-                  />
-                  <Chip icon="cube-outline" label={`${metrics.productCount} products`} />
                   {others.length > 0 ? (
                     <Chip icon="business-outline" label={`+${others.length} more`} />
                   ) : null}
@@ -468,12 +444,10 @@ export default function Profile() {
                   ) : null}
                 </View>
 
-                {/* Stats rail — Connections · Posts · Products · Reviews */}
+                {/* Stats rail — Connections · Posts */}
                 <View style={s.statsRail}>
                   <StatTile label="Connections" value={String(connections)} />
                   <StatTile label="Posts" value={String(posts.length)} />
-                  <StatTile label="Products" value={String(metrics.productCount)} />
-                  <StatTile label="Reviews" value={String(metrics.reviewCount)} />
                 </View>
               </View>
             </View>
@@ -515,11 +489,6 @@ export default function Profile() {
                     {(profile?.about || "").length < 40 ? (
                       <View style={s.tipChip}>
                         <Text style={s.tipText}>Longer about</Text>
-                      </View>
-                    ) : null}
-                    {metrics.productCount === 0 ? (
-                      <View style={s.tipChip}>
-                        <Text style={s.tipText}>List products</Text>
                       </View>
                     ) : null}
                     {(profile?.certifications.length || 0) < 2 ? (
@@ -572,11 +541,7 @@ export default function Profile() {
                 const badge =
                   t.id === "posts"
                     ? posts.length
-                    : t.id === "products"
-                      ? metrics.productCount
-                      : t.id === "reviews"
-                        ? metrics.reviewCount
-                        : 0;
+                    : 0;
                 return (
                   <Touchable
                     key={t.id}
@@ -615,49 +580,14 @@ export default function Profile() {
             {tab === "posts" && (
               <PostsPanel
                 posts={posts}
-                onCreate={() => router.navigate("/(tabs)/create")}
-              />
-            )}
-            {tab === "products" && (
-              <ProductsPanel
-                products={products}
-                metrics={metrics}
-                // The product form, like the workspace and marketplace use. This
-                // used to open the businesses LIST, leaving "Add product" one more
-                // navigation away from adding a product; the form's business
-                // picker already offers "Create your business" when there is none.
-                onAdd={
-                  surfaces.productCreate
-                    ? () => router.push("/create/product" as never)
-                    : undefined
-                }
-              />
-            )}
-            {tab === "reviews" && (
-              <EmptyPanel
-                icon="star-outline"
-                title={
-                  metrics.reviewCount
-                    ? `${metrics.reviewCount} marketplace reviews`
-                    : "No reviews yet"
-                }
-                sub="Buyer deal reviews appear here once partners rate your products."
-              />
-            )}
-            {tab === "analytics" && (
-              <EmptyPanel
-                icon="bar-chart-outline"
-                title="Your analytics"
-                sub="Reach, profile views and engagement — open full analytics for charts."
-                cta="Open analytics"
-                onCta={() => router.push("/analytics" as never)}
+                onCreate={() => router.navigate("/create/post" as never)}
               />
             )}
             {tab === "learning" && (
               <EmptyPanel
                 icon="school-outline"
                 title="Learning progress"
-                sub="Courses, streaks and certificates from Unikbiz Learning."
+                sub="Courses, streaks and certificates from Uniklife Learning."
                 cta="Open Learning"
                 onCta={() => router.push("/learning" as never)}
               />
@@ -899,11 +829,6 @@ function OverviewPanel({
             </View>
             {primary.blurb ? <Text style={s.bizBlurb}>{primary.blurb}</Text> : null}
             <View style={s.metricGrid}>
-              <MiniMetric label="Products" value={String(metrics.productCount)} />
-              <MiniMetric
-                label="Rating"
-                value={metrics.rating != null ? metrics.rating.toFixed(1) : "—"}
-              />
               <MiniMetric label="GST" value={primary.gst ? "Yes" : "—"} />
             </View>
           </View>
@@ -1004,13 +929,13 @@ function BusinessPanel({
       <EmptyPanel
         icon="business-outline"
         title="No business yet"
-        sub="Create a business profile to unlock catalogue, GST trust and marketplace."
+        sub="Create a business profile to unlock catalogue, GST trust and enquiries."
         cta="Create business"
         onCta={() => router.push("/businesses/new" as never)}
       />
     );
   }
-  const workspaceSlug = primary.slug || primary.id;
+  const businessSlug = primary.slug || primary.id;
   return (
     <View style={s.panelStack}>
       <View style={s.section}>
@@ -1032,12 +957,6 @@ function BusinessPanel({
           {primary.blurb ? <Text style={s.bizBlurb}>{primary.blurb}</Text> : null}
 
           <View style={s.metricGrid4}>
-            <MetricTile label="Catalogue" value={String(metrics.productCount)} hint="Listings" />
-            <MetricTile
-              label="Rating"
-              value={metrics.rating != null ? metrics.rating.toFixed(1) : "—"}
-              hint={metrics.reviewCount ? `${metrics.reviewCount} reviews` : "No reviews"}
-            />
             <MetricTile label="Avg response" value={metrics.responseLabel} hint="From chat" />
             <MetricTile
               label="Reply rate"
@@ -1066,15 +985,15 @@ function BusinessPanel({
             style={s.manageBiz}
             onPress={() =>
               router.push(
-                `/businesses/${encodeURIComponent(workspaceSlug)}/workspace` as never,
+                `/businesses/${encodeURIComponent(businessSlug)}/settings` as never,
               )
             }
             scaleTo={0.98}
             haptics="medium"
-            accessibilityLabel="Open workspace"
+            accessibilityLabel="Edit business page"
           >
             <LayoutGrid size={16} color={onColor(colors.blue)} strokeWidth={2} />
-            <Text style={s.manageBizText}>Open workspace</Text>
+            <Text style={s.manageBizText}>Edit business page</Text>
           </Touchable>
           <Touchable
             style={[s.manageBiz, { backgroundColor: colors.blueSoft, marginTop: 8 }]}
@@ -1117,84 +1036,6 @@ function PostsPanel({
       ) : (
         posts.map((p, i) => (
           <PostCard key={p.id} post={p} index={i} variant="card" />
-        ))
-      )}
-    </View>
-  );
-}
-
-function ProductsPanel({
-  products,
-  metrics,
-  onAdd,
-}: {
-  products: ProfileProduct[];
-  metrics: ReturnType<typeof computeProfileMetrics>;
-  /** Undefined while product posting is switched off — the catalogue stays readable. */
-  onAdd?: () => void;
-}) {
-  const { colors } = useTheme();
-  const s = useStyles();
-
-  return (
-    <View style={s.panelStack}>
-      <View style={s.productsHead}>
-        <View>
-          <Text style={s.sectionTitle}>Your catalogue</Text>
-          <Text style={s.muted}>
-            {metrics.productCount} listing{metrics.productCount === 1 ? "" : "s"}
-            {metrics.rating != null
-              ? ` · ${metrics.rating.toFixed(1)}★`
-              : " · no reviews yet"}
-          </Text>
-        </View>
-        {onAdd ? (
-          <Touchable
-            style={s.marketBtn}
-            onPress={onAdd}
-            scaleTo={0.95}
-            haptics="medium"
-            accessibilityLabel="Add product"
-          >
-            <Text style={s.marketBtnText}>Add product</Text>
-          </Touchable>
-        ) : null}
-      </View>
-      {products.length === 0 ? (
-        <EmptyPanel
-          icon="cube-outline"
-          title="No products listed"
-          sub={
-            onAdd
-              ? "Add a product to grow your catalogue and collect reviews."
-              : "Product posting is switched off right now."
-          }
-          cta={onAdd ? "Add first product" : undefined}
-          onCta={onAdd}
-        />
-      ) : (
-        products.map((p) => (
-          <View key={p.id} style={s.productCard}>
-            {p.imageUrl ? (
-              <Image source={{ uri: p.imageUrl }} style={s.productImg} contentFit="cover" />
-            ) : (
-              <View style={[s.productImg, s.productImgFallback]}>
-                <Package size={22} color={colors.muted} strokeWidth={1.8} />
-              </View>
-            )}
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={s.productTitle} numberOfLines={2}>
-                {p.title}
-              </Text>
-              <Text style={s.productPrice}>
-                {p.price}
-                {p.unit ? ` ${p.unit}` : ""}
-              </Text>
-              <Text style={s.productMeta} numberOfLines={1}>
-                {[p.moq, p.city].filter(Boolean).join(" · ") || "Catalogue item"}
-              </Text>
-            </View>
-          </View>
         ))
       )}
     </View>

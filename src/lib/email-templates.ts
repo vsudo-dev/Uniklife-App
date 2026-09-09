@@ -46,7 +46,6 @@ export const EVENT_GROUPS: { key: string; label: string; hint: string }[] = [
   { key: "lifecycle", label: "Lifecycle", hint: "Signup, follow-up, win-back" },
   { key: "auth", label: "Account & security", hint: "Codes, verification, password" },
   { key: "subscription", label: "Subscriptions & billing", hint: "Plans, renewals, receipts" },
-  { key: "marketplace", label: "Marketplace", hint: "RFQs, quotes, orders" },
   { key: "engagement", label: "Engagement", hint: "Follows, communities, events" },
   { key: "system", label: "System", hint: "Staff, announcements" },
   /* Custom events default to group_key='custom'. Without this row the catalogue
@@ -54,6 +53,31 @@ export const EVENT_GROUPS: { key: string; label: string; hint: string }[] = [
      a created event nowhere at all. */
   { key: "custom", label: "Your own", hint: "Events you created" },
 ];
+
+/** The group an event lands in when its `group_key` matches no known group —
+    retired groups (the old marketplace one) or a key written straight into the
+    table. Both the catalogue and the "Send on" dropdown iterate the group list,
+    so without this bucket such an event would render nowhere and its templates
+    would be unreachable. */
+export const FALLBACK_EVENT_GROUP = {
+  key: "__other",
+  label: "Other",
+  hint: "Events from a group that no longer exists",
+};
+
+/** EVENT_GROUPS, plus the fallback bucket only when some event needs it. */
+export function eventGroupsFor(events: { group_key: string }[]) {
+  const known = new Set(EVENT_GROUPS.map((g) => g.key));
+  const orphans = events.some((e) => !known.has(e.group_key));
+  return orphans ? [...EVENT_GROUPS, FALLBACK_EVENT_GROUP] : EVENT_GROUPS;
+}
+
+/** True when `event` belongs in `groupKey` — the fallback bucket claims
+    everything the known groups do not. */
+export function eventInGroup(event: { group_key: string }, groupKey: string) {
+  if (groupKey !== FALLBACK_EVENT_GROUP.key) return event.group_key === groupKey;
+  return !EVENT_GROUPS.some((g) => g.key === event.group_key);
+}
 
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
 
@@ -442,7 +466,7 @@ Tone: ${input.tone}
 Allowed "type" values: heading, text, button, list, panel, otp, divider, spacer.
 Use these variables verbatim where they fit: ${tokens || "{{user_first_name}}, {{app_name}}, {{app_url}}"}
 4 to 7 blocks. Double quotes only. No trailing commas.`
-    : `Write a transactional email for Unikbiz, an Indian B2B platform for MSMEs.
+    : `Write a transactional email for Uniklife, an Indian B2B platform for MSMEs.
 
 Event: ${input.eventName || input.eventKey || "general"}
 Brief: ${input.brief}

@@ -68,7 +68,7 @@ export const FEATURE_FLAGS: FeatureFlag[] = [
   { key: "voice_search", label: "Voice search", desc: "Web Speech API search in the palette", enabled: false, rollout: 0, env: "Dev" },
   { key: "community_voice", label: "Community voice rooms", desc: "Live audio rooms inside communities", enabled: false, rollout: 0, env: "Dev" },
   { key: "razorpay_payments", label: "Razorpay payments", desc: "In-app checkout & settlements", enabled: false, rollout: 0, env: "Dev" },
-  { key: "nearby_map", label: "Marketplace nearby map", desc: "PostGIS geo discovery", enabled: false, rollout: 0, env: "Dev" },
+  { key: "nearby_map", label: "Directory nearby map", desc: "PostGIS geo discovery", enabled: false, rollout: 0, env: "Dev" },
   { key: "learning_certs", label: "Blockchain certificates", desc: "Verifiable course certificates", enabled: false, rollout: 0, env: "Dev" },
   { key: "new_feed_rank", label: "New feed ranking", desc: "Engagement + recency A/B test", enabled: false, rollout: 0, env: "Dev" },
 ];

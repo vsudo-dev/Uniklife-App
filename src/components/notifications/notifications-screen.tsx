@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { useRouter } from "next/navigation";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   CalendarDays,
   Check,
@@ -18,7 +18,7 @@ import {
   UserPlus,
   Users,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Chip } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -221,7 +221,7 @@ function NoticeList({ items }: { items: Notice[] }) {
     return (
       <EmptyState
         title="You're all caught up"
-        description="Connection requests, marketplace activity and system alerts appear here. Tapping one opens it and clears it from this list. Alerts auto-delete after 15 days."
+        description="Connection requests, business activity and system alerts appear here. Tapping one opens it and clears it from this list. Alerts auto-delete after 15 days."
       />
     );
   }
@@ -276,6 +276,7 @@ export function NotificationsScreen() {
       </div>
 
       <Tabs
+        urlKey="tab"
         items={[
           { id: "all", label: "All", badge: unread || undefined, content: <NoticeList items={notifications} /> },
           {
@@ -289,11 +290,6 @@ export function NotificationsScreen() {
             content: (
               <NoticeList items={notifications.filter((n) => has(n, "business", "connection"))} />
             ),
-          },
-          {
-            id: "marketplace",
-            label: "Marketplace",
-            content: <NoticeList items={notifications.filter((n) => has(n, "marketplace"))} />,
           },
           {
             id: "ai",

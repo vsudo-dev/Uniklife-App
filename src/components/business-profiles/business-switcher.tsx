@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { Building2, Check, ChevronDown, Plus, Settings2 } from "lucide-react";
+import { Building2, Check, ChevronDown, Plus, Settings2 } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import {
   listMyBusinesses,
@@ -118,7 +118,7 @@ export function BusinessSwitcher({
     setOpen(false);
     if (!stayOnManage) {
       const slug = b.slug || b.id;
-      router.push(`/businesses/${encodeURIComponent(slug)}/workspace`);
+      router.push(`/businesses/${encodeURIComponent(slug)}/settings`);
     }
   }
 

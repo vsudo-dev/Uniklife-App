@@ -23,13 +23,13 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
       <header className="border-b border-line">
         <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between px-4">
           <Link href="/" className="text-[15px] font-extrabold tracking-tight">
-            Unikbiz
+            Uniklife
           </Link>
           <Link
             href="/login"
             className="rounded-full bg-brand px-4 py-1.5 text-[12.5px] font-bold text-white transition hover:opacity-90"
           >
-            Open Unikbiz
+            Open Uniklife
           </Link>
         </div>
       </header>
@@ -38,7 +38,7 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
 
       <footer className="border-t border-line py-6">
         <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-center gap-x-3 gap-y-1.5 px-4 text-[12px] text-ink-3">
-          <span className="font-medium">© 2026 Unikbiz</span>
+          <span className="font-medium">© 2026 Uniklife</span>
           <span aria-hidden>·</span>
           {FOOTER_LINKS.map((l) => (
             <Link key={l.href} href={l.href} className="font-medium transition hover:text-ink">

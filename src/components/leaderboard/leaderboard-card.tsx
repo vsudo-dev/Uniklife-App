@@ -9,7 +9,7 @@ import {
   Sparkles,
   TrendingDown,
   TrendingUp,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import { CountUp } from "@/components/ui/count-up";

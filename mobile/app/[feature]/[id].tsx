@@ -3,7 +3,7 @@
  *
  * This file used to be a scaffold placeholder: a gradient cover, the raw id as
  * the title, and invented copy ("A full native detail experience connected to
- * the same Unikbiz profile, commerce and community data"), plus a Message button
+ * the same Uniklife profile, commerce and community data"), plus a Message button
  * that just opened the messages tab. Because the Android App Link intent filter
  * claims every unikbiz.com path, it caught real shared links for routes the app
  * had not implemented — /post/<uuid> among them — and rendered them as a

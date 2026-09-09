@@ -18,7 +18,7 @@ import {
   ShieldCheck,
   Trash2,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import { confirmDialog } from "@/lib/confirm";
@@ -55,8 +55,6 @@ export type AdminBusiness = {
   status: BizStatus;
   trustScore: number;
   healthScore: number;
-  rating: number;
-  reviewCount: number;
   followerCount: number;
   fanCount: number;
   planKey: string;
@@ -66,7 +64,7 @@ export type AdminBusiness = {
   ownerEmail?: string;
   createdAt?: string;
   updatedAt?: string;
-  productCount?: number;
+  catalogueCount?: number;
   memberCount?: number;
 };
 
@@ -120,8 +118,6 @@ function mapBiz(r: Record<string, unknown>): AdminBusiness {
     status,
     trustScore: n(r.trust_score),
     healthScore: n(r.health_score),
-    rating: n(r.rating),
-    reviewCount: n(r.review_count),
     followerCount: n(r.follower_count),
     fanCount: n(r.fan_count),
     planKey: s(r.plan_key, "free"),
@@ -179,12 +175,12 @@ export function BusinessesAdmin() {
     const ownerIds = [...new Set(mapped.map((b) => b.ownerId).filter(Boolean))] as string[];
     const ids = mapped.map((b) => b.id).filter(Boolean);
 
-    const [profilesRes, productsRes, membersRes] = await Promise.all([
+    const [profilesRes, catalogueRes, membersRes] = await Promise.all([
       ownerIds.length
         ? supabase.from("profiles").select("id, name, email").in("id", ownerIds)
         : Promise.resolve({ data: [] as { id: string; name?: string; email?: string }[] }),
       ids.length
-        ? supabase.from("products").select("business_id").in("business_id", ids)
+        ? supabase.from("catalogue_items").select("business_id").in("business_id", ids)
         : Promise.resolve({ data: [] as { business_id: string }[] }),
       ids.length
         ? supabase
@@ -204,10 +200,13 @@ export function BusinessesAdmin() {
         },
       ]),
     );
-    const productCount = new Map<string, number>();
-    for (const p of productsRes.data ?? []) {
-      const bid = String((p as { business_id: string }).business_id);
-      productCount.set(bid, (productCount.get(bid) ?? 0) + 1);
+    // Catalogue rows, not products: 0151 dropped the marketplace table and 0153
+    // replaced it with catalogue_items, so this count is now "how much has this
+    // business put in its shopfront".
+    const catalogueCount = new Map<string, number>();
+    for (const c of catalogueRes.data ?? []) {
+      const bid = String((c as { business_id: string }).business_id);
+      catalogueCount.set(bid, (catalogueCount.get(bid) ?? 0) + 1);
     }
     const memberCount = new Map<string, number>();
     for (const m of membersRes.data ?? []) {
@@ -221,7 +220,7 @@ export function BusinessesAdmin() {
         b.ownerName = o?.name ?? "—";
         b.ownerEmail = o?.email || undefined;
       }
-      b.productCount = productCount.get(b.id) ?? 0;
+      b.catalogueCount = catalogueCount.get(b.id) ?? 0;
       b.memberCount = memberCount.get(b.id) ?? (b.ownerId ? 1 : 0);
     }
 
@@ -601,7 +600,7 @@ function BusinessDetail({
     const ok = await confirmDialog({
       title: `Permanently delete “${local.name}”?`,
       description:
-        "Removes the business record (products and members cascade). The owner user profile is kept. This cannot be undone.",
+        "Removes the business record (catalogue and members cascade). The owner user profile is kept. This cannot be undone.",
       detail: local.name,
       tone: "danger",
       confirmLabel: "Delete forever",
@@ -737,9 +736,8 @@ function BusinessDetail({
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Products" value={String(local.productCount ?? 0)} icon={FileText} tone="warning" />
+        <Kpi label="Catalogue" value={String(local.catalogueCount ?? 0)} icon={FileText} tone="warning" />
         <Kpi label="Team" value={String(local.memberCount ?? members.length)} icon={Users} tone="brand" />
-        <Kpi label="Reviews" value={String(local.reviewCount)} icon={BadgeCheck} tone="info" />
         <Kpi label="Followers" value={String(local.followerCount)} icon={Building2} tone="success" />
       </div>
 

@@ -49,8 +49,6 @@ export type MyBusiness = {
   healthScore: number;
   followerCount: number;
   fanCount: number;
-  rating: number;
-  reviewCount: number;
   planKey: string;
   planValidUntil: string | null;
   status: BusinessStatus;
@@ -82,18 +80,6 @@ export type CreateBusinessInput = {
   phone?: string;
   email?: string;
   published?: boolean;
-};
-
-export type BusinessEnquiry = {
-  id: string;
-  productId: string | null;
-  businessId: string;
-  fromUserId: string;
-  quantity: string;
-  message: string;
-  status: string;
-  conversationId: string | null;
-  createdAt: string;
 };
 
 const ROLE_LABEL: Record<BusinessMemberRole, string> = {
@@ -172,8 +158,6 @@ function mapRow(row: Record<string, unknown>, role: BusinessMemberRole): MyBusin
     healthScore: n(row.health_score),
     followerCount: n(row.follower_count),
     fanCount: n(row.fan_count),
-    rating: n(row.rating),
-    reviewCount: n(row.review_count),
     planKey: s(row.plan_key, "free") || "free",
     planValidUntil: s(row.plan_valid_until) || null,
     status: (s(row.status, "active") as BusinessStatus) || "active",
@@ -461,68 +445,13 @@ export async function updateMyBusiness(
   return error ? { error: error.message } : {};
 }
 
-export async function loadBusinessEnquiries(
-  businessId: string,
-): Promise<BusinessEnquiry[]> {
-  if (!supabase || !businessId) return [];
-  const { data } = await supabase
-    .from("product_enquiries")
-    .select("*")
-    .eq("business_id", businessId)
-    .order("created_at", { ascending: false })
-    .limit(50);
-  return (data ?? []).map((r) => {
-    const row = r as Record<string, unknown>;
-    return {
-      id: s(row.id),
-      productId: row.product_id ? s(row.product_id) : null,
-      businessId: s(row.business_id),
-      fromUserId: s(row.from_user_id),
-      quantity: s(row.quantity),
-      message: s(row.message),
-      status: s(row.status, "new") || "new",
-      conversationId: row.conversation_id ? s(row.conversation_id) : null,
-      createdAt: s(row.created_at),
-    };
-  });
-}
-
-export async function loadBusinessProducts(businessId: string): Promise<
-  {
-    id: string;
-    title: string;
-    price: string;
-    unit?: string;
-    moq?: string;
-    city?: string;
-    imageUrl?: string;
-  }[]
-> {
-  if (!supabase || !businessId) return [];
-  const { data } = await supabase
-    .from("products")
-    .select("id, title, name, price, unit, moq, city, image_url, cover_url")
-    .is("deleted_at", null)
-    .eq("business_id", businessId)
-    .order("updated_at", { ascending: false })
-    .limit(40);
-
-  return (data ?? []).map((r) => {
-    const row = r as Record<string, unknown>;
-    const price = n(row.price);
-    return {
-      id: s(row.id),
-      title: s(row.title) || s(row.name, "Product"),
-      price: price > 0 ? `₹${price.toLocaleString("en-IN")}` : s(row.price) || "On quote",
-      unit: s(row.unit) || undefined,
-      moq: s(row.moq) || undefined,
-      city: s(row.city) || undefined,
-      imageUrl: s(row.image_url) || s(row.cover_url) || undefined,
-    };
-  });
-}
-
-export function workspacePath(slug: string, tab?: string): string {
-  if (!tab || tab === "dashboard") return `/businesses/${slug}/workspace`;
-  return `/businesses/${slug}/workspace?tab=${tab}`;
+/**
+ * Where an owner edits their business.
+ *
+ * Was the Workspace — a dashboard, CRM, leads and commerce tabs, most of it
+ * pointing at things that no longer exist. Settings is the two jobs that are
+ * left: the details the directory shows, and the catalogue.
+ */
+export function businessSettingsPath(slug: string): string {
+  return `/businesses/${slug}/settings`;
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   ArrowLeft,
   BadgeCheck,
@@ -22,7 +22,7 @@ import {
   Ticket,
   Trash2,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { checkPermission } from "@/lib/platform-rbac";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
@@ -418,6 +418,7 @@ export function EventDetail({
 
       {/* Tabs — only real surfaces */}
       <Tabs
+        urlKey="tab"
         items={[
           {
             id: "overview",
@@ -725,7 +726,7 @@ function Organizer({
               {event.host}
               {isHost ? " (you)" : ""}
             </p>
-            <p className="mt-0.5 text-[12px] text-ink-3">Event organizer · Unikbiz</p>
+            <p className="mt-0.5 text-[12px] text-ink-3">Event organizer · Uniklife</p>
           </div>
           {!isHost && (
             <button type="button" onClick={onContact} className={btn("events", "sm")}>

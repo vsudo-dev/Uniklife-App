@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Loader2, MailX } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, MailX } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import {
   canInitialize,
@@ -156,7 +156,7 @@ function UnsubscribeInner() {
               <MailX className="size-6" />
             </span>
             <h1 className="text-lg font-extrabold tracking-tight">
-              Unsubscribe from Unikbiz email?
+              Unsubscribe from Uniklife email?
             </h1>
             <p className="mx-auto mt-2 max-w-sm text-[13px] leading-relaxed text-ink-2">
               You will stop receiving updates, digests and announcements.
@@ -201,7 +201,7 @@ function UnsubscribeInner() {
                 Manage all notifications
               </Link>
               <Link href="/" className={btn("primary", "md")}>
-                Back to Unikbiz
+                Back to Uniklife
               </Link>
             </div>
           </>

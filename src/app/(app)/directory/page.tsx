@@ -8,9 +8,9 @@ export async function generateMetadata(): Promise<Metadata> {
   return pageMetadataFromSeo(seo, {
     title: "Business Directory",
     description:
-      "Discover verified businesses across India on Unikbiz — suppliers, manufacturers, exporters and partners with trust signals, locations and hours.",
+      "Discover verified businesses across India on Uniklife — suppliers, manufacturers, exporters and partners with trust signals, locations and hours.",
     path: "/directory",
-    keywords: "business directory, MSME India, suppliers, verified businesses, B2B, Unikbiz",
+    keywords: "business directory, MSME India, suppliers, verified businesses, B2B, Uniklife",
   });
 }
 

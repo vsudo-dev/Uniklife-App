@@ -21,8 +21,8 @@ import {
   CheckCircle2,
   ChevronRight,
   Plus,
+  Settings2,
 } from "@/components/ui/app-icon";
-import Settings2 from "reicon-react-native/icons/Settings2";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
@@ -40,7 +40,7 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
 type Props = {
-  /** Stay on current screen after switch (don't open workspace). */
+  /** Stay on current screen after switch (don't open settings). */
   stayOnManage?: boolean;
   /** Compact trigger (icon-only). */
   compact?: boolean;
@@ -98,7 +98,7 @@ export function BusinessSwitcher({
     setOpen(false);
     onSwitched?.(b);
     if (!stayOnManage) {
-      router.push(`/businesses/${encodeURIComponent(b.slug || b.id)}/workspace` as never);
+      router.push(`/businesses/${encodeURIComponent(b.slug || b.id)}/settings` as never);
     }
   }
 
@@ -169,7 +169,7 @@ export function BusinessSwitcher({
                 <Building2 size={28} color={colors.muted3} strokeWidth={1.8} />
                 <Text style={s.emptyTitle}>No businesses yet</Text>
                 <Text style={s.emptyCopy}>
-                  Create a business profile to open your workspace and catalogue.
+                  Create a business profile to add your details and catalogue.
                 </Text>
               </View>
             ) : (

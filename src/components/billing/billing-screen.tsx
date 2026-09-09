@@ -11,7 +11,7 @@ import {
   Loader2,
   Sparkles,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Chip } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { useEntitlements } from "@/lib/entitlements";
@@ -201,7 +201,7 @@ export function BillingScreen() {
     <div className="space-y-4">
       <div>
         <h2 className="page-title text-xl">Billing & plan</h2>
-        <p className="page-sub">Live subscription from your Unikbiz account.</p>
+        <p className="page-sub">Live subscription from your Uniklife account.</p>
       </div>
 
       <div className="card overflow-hidden">

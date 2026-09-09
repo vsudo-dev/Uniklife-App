@@ -15,7 +15,7 @@ import {
   ShieldAlert,
   Trash2,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { confirmDialog } from "@/lib/confirm";
 import {

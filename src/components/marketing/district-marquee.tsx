@@ -16,7 +16,7 @@
  * prefers-reduced-motion.
  */
 
-import { MapPin } from "lucide-react";
+import { MapPin } from "@/components/ui/icons";
 
 const DISTRICTS = [
   "Hyderabad", "Visakhapatnam", "Warangal", "Vijayawada", "Karimnagar",

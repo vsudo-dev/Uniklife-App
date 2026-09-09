@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   Archive,
   ArrowLeft,
@@ -16,11 +16,10 @@ import {
   GitMerge,
   Megaphone,
   Sparkles,
-  Store,
   Trash2,
   TrendingUp,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/tabs";
@@ -129,6 +128,7 @@ export function CommunityDetail({ community, onBack }: { community: Community; o
       </div>
 
       <Tabs
+        urlKey="tab"
         items={[
           {
             id: "overview",
@@ -143,23 +143,24 @@ export function CommunityDetail({ community, onBack }: { community: Community; o
                     </div>
                   </Panel>
                   {/*
-                    Active(7d), GMV and open-report counts were hardcoded
-                    ("1.2k", "₹42L"). There is no aggregate behind them, and an
-                    invented number in an admin console is worse than a blank —
-                    staff read these as measurements. Shown as em dashes until a
-                    real aggregate exists.
+                    Active(7d) and the open-report count were hardcoded ("1.2k").
+                    There is no aggregate behind them, and an invented number in
+                    an admin console is worse than a blank — staff read these as
+                    measurements. Shown as em dashes until a real aggregate
+                    exists. Three tiles, so the grid goes one-up on phones and a
+                    single row of three from `sm` — a 2-column grid would leave a
+                    half-empty second row.
                   */}
-                  <div className="grid grid-cols-2 gap-3 lg:col-span-2">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:col-span-2">
                     <Kpi label="Members" value={community.members} icon={Users} tone="brand" />
                     <Kpi label="Active (7d)" value="—" icon={TrendingUp} tone="success" />
-                    <Kpi label="Marketplace GMV" value="—" icon={Store} tone="warning" />
                     <Kpi label="Open reports" value="—" icon={Flag} tone="danger" />
                   </div>
                 </div>
                 <Panel title="AI summary">
                   <p className="text-[13px] leading-relaxed text-ink-2">
                     <Sparkles className="mr-1 inline size-3.5 text-ai" />
-                    Strong, low-spam community with healthy marketplace activity and steady weekly growth. Moderation load is light.
+                    Strong, low-spam community with healthy day-to-day activity and steady weekly growth. Moderation load is light.
                     Recommend converting to an Official community and seeding 2 expert AMAs to lift engagement.
                   </p>
                 </Panel>
@@ -392,7 +393,7 @@ function SettingsTab() {
       </Panel>
       <Panel title="Modules">
         <div className="flex flex-wrap gap-1.5">
-          {["Feed", "Marketplace", "Events", "Learning", "Jobs", "Mentorship", "AI Assistant"].map((m) => (
+          {["Feed", "Events", "Learning", "Jobs", "Mentorship", "AI Assistant"].map((m) => (
             <Pill key={m} tone="success"><Check className="size-3" /> {m}</Pill>
           ))}
         </div>

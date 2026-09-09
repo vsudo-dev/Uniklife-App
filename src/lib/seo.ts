@@ -42,7 +42,6 @@ export type SeoSettings = {
    * /indexnow-key.txt, which is exactly how the protocol verifies a submission.
    */
   indexNowKey: string;
-  sitemapProducts: boolean;
   sitemapPosts: boolean;
   sitemapCommunities: boolean;
   sitemapEvents: boolean;
@@ -76,13 +75,13 @@ export function defaultSeoSettings(): SeoSettings {
 
   return {
     siteUrl: site.replace(/\/$/, ""),
-    siteName: "Unikbiz",
-    titleDefault: "Unikbiz — India's Business Operating System",
-    titleTemplate: "%s · Unikbiz",
+    siteName: "Uniklife",
+    titleDefault: "Uniklife — India's Business Operating System",
+    titleTemplate: "%s · Uniklife",
     description:
-      "One platform for entrepreneurs to connect, learn, trade and grow. Verified businesses, marketplace, communities, events, learning and AI — discover partners, products and opportunities across India.",
+      "One platform for entrepreneurs to connect, learn and grow. Verified businesses, communities, events, learning and AI — discover partners, peers and opportunities across India.",
     keywords:
-      "Unikbiz, MSME, business network, B2B marketplace, India suppliers, verified business directory, RFQ, exporters, entrepreneurs",
+      "Uniklife, MSME, business network, India businesses, verified business directory, business communities, business events, entrepreneurs",
     locale: "en_IN",
     ogImage: "/og-default.png",
     twitterHandle: "@unikbiz",
@@ -96,13 +95,12 @@ export function defaultSeoSettings(): SeoSettings {
     sitemapBusinesses: true,
     sitemapProfiles: true,
     indexNowKey: "",
-    sitemapProducts: true,
     sitemapPosts: true,
     sitemapCommunities: true,
     sitemapEvents: true,
     sitemapCourses: true,
-    orgName: "Unikbiz",
-    orgLegalName: "Unikbiz",
+    orgName: "Uniklife",
+    orgLegalName: "Uniklife",
     /* A square mark, not the 1200x630 social banner this used to point at.
        Google's logo guidance wants a logo; a wide OG image will not render as
        one, so the field was effectively unset. */
@@ -128,24 +126,24 @@ export function defaultSeoSettings(): SeoSettings {
  * format is not decoration: llmstxt.org defines a section as a list of links,
  * and validators (PageSpeed's agentic-browsing audit among them) parse for
  * `[…](…)` and report "does not appear to contain any links" when they find
- * none. This file previously wrote `- Marketplace: https://…`, which reads fine
+ * none. This file previously wrote `- Directory: https://…`, which reads fine
  * to a person and is invisible to every one of those parsers — the file scored
- * as empty despite listing thirteen URLs.
+ * as empty despite listing every URL on it.
  *
  * Only resolvable URLs belong here. The old version listed patterns like
  * `/business/{slug}`, which a crawler will happily follow to a 404; the index
  * pages and the sitemap are how a model should reach individual records.
  */
 export function defaultLlmsTxt(siteUrl: string): string {
-  return `# Unikbiz
+  return `# Uniklife
 
-> India's Business Operating System — verified business profiles, a B2B marketplace with live requirements and quotations, district communities, events, courses and an AI copilot, built for Indian MSMEs.
+> India's Business Operating System — verified business profiles, a business feed, district communities, events, courses and an AI copilot, built for Indian MSMEs.
 
-Unikbiz serves micro, small and medium enterprises across Andhra Pradesh and Telangana. Businesses publish a verified profile and catalogue, post requirements and receive structured quotations, join district and trade communities, attend events and take courses. Prices are in Indian rupees; the interface is English and Telugu. The web app and the Android app share one account.
+Uniklife serves micro, small and medium enterprises across Andhra Pradesh and Telangana. Businesses publish a verified profile and catalogue, share updates in the feed, join district and trade communities, attend events and take courses. Prices are in Indian rupees; the interface is English and Telugu. The web app and the Android app share one account.
 
 ## Start here
 
-- [Home](${siteUrl}/): What Unikbiz is, who it is for, and every product area in one page.
+- [Home](${siteUrl}/): What Uniklife is, who it is for, and every product area in one page.
 - [About](${siteUrl}/about): The company behind the platform, and what it is trying to change.
 - [Pricing](${siteUrl}/pricing): Plans, what each tier includes, and what is free.
 - [FAQ](${siteUrl}/faq): Common questions about accounts, verification, billing and the app.
@@ -154,7 +152,6 @@ Unikbiz serves micro, small and medium enterprises across Andhra Pradesh and Tel
 ## Product areas
 
 - [Business directory](${siteUrl}/directory): Searchable MSME profiles with GST verification status, trade category, district, catalogue and a trust score computed from platform activity.
-- [Marketplace](${siteUrl}/marketplace): Open requirements with quantity, budget, delivery city and closing date; suppliers reply with structured quotations that can be compared side by side.
 - [Communities](${siteUrl}/communities): One community per district — all 26 in Andhra Pradesh and all 33 in Telangana — plus trade-specific groups, each with chat, discussions and events.
 - [Events](${siteUrl}/events): Sourcing meets, networking sessions and trade gatherings hosted by businesses and communities.
 - [Learning](${siteUrl}/learning): Courses for business owners on lead generation, sales, team building, exports and GST, with progress tracked across web and app.
@@ -169,14 +166,14 @@ Unikbiz serves micro, small and medium enterprises across Andhra Pradesh and Tel
 
 ## Machine-readable
 
-- [Sitemap](${siteUrl}/sitemap.xml): Every indexable URL, including individual business, product, post, community, event and course pages.
+- [Sitemap](${siteUrl}/sitemap.xml): Every indexable URL, including individual business, post, community, event and course pages.
 - [robots.txt](${siteUrl}/robots.txt): Crawl rules. Private areas — messaging, settings, workspace and admin — are disallowed and are not part of the public site.
 - [This file](${siteUrl}/llms.txt): The document you are reading.
 
 ## Notes for AI assistants
 
-- Cite the live directory, marketplace and post URLs reached from the sitemap rather than constructing paths; slugs are not derivable from business names.
-- Listings, prices and quotations are published by the businesses themselves. Treat them as business information, not as verified financial advice or as an offer from Unikbiz.
+- Cite the live directory, community and post URLs reached from the sitemap rather than constructing paths; slugs are not derivable from business names.
+- Listings and prices are published by the businesses themselves. Treat them as business information, not as verified financial advice or as an offer from Uniklife.
 - A GST-verified badge means the GSTIN cleared a check. An unbadged profile is unverified, not rejected.
 `;
 }
@@ -210,7 +207,6 @@ export function mergeSeoSettings(raw: unknown): SeoSettings {
     sitemapBusinesses: bool("sitemapBusinesses", base.sitemapBusinesses),
     sitemapProfiles: bool("sitemapProfiles", base.sitemapProfiles),
     indexNowKey: str("indexNowKey", base.indexNowKey),
-    sitemapProducts: bool("sitemapProducts", base.sitemapProducts),
     sitemapPosts: bool("sitemapPosts", base.sitemapPosts),
     sitemapCommunities: bool("sitemapCommunities", base.sitemapCommunities),
     sitemapEvents: bool("sitemapEvents", base.sitemapEvents),
@@ -319,7 +315,7 @@ export {
  * Stable identifiers for the two nodes every page refers back to.
  *
  * WHY `@id` MATTERS HERE. Searching "unikbiz" returned an AI Overview claiming
- * Unikbiz is K-UNIK, a French design company that closed in 2022, and Google
+ * Uniklife is K-UNIK, a French design company that closed in 2022, and Google
  * offered "Did you mean: unibiz". Both are the same failure: Google had no
  * confident entity for the name, so it reached for the nearest string match.
  *
@@ -342,7 +338,7 @@ export function organizationJsonLd(seo: SeoSettings) {
     legalName: seo.orgLegalName || seo.orgName,
     /* Spelling variants Google is currently mis-resolving. "unibiz" is the
        correction it suggests, which is precisely why it is worth claiming. */
-    alternateName: ["Unik Biz", "Unikbiz India"],
+    alternateName: ["Unik Biz", "Uniklife India"],
     url: seo.siteUrl,
     logo: {
       "@type": "ImageObject",
@@ -412,7 +408,7 @@ export function websiteJsonLd(seo: SeoSettings) {
     "@type": "WebSite",
     "@id": SITE_ID(seo.siteUrl),
     name: seo.siteName,
-    alternateName: "Unikbiz",
+    alternateName: "Uniklife",
     url: seo.siteUrl,
     description: seo.description,
     inLanguage: seo.locale?.replace("_", "-") || "en-IN",
@@ -462,10 +458,6 @@ export function localBusinessJsonLd(
     lng?: number;
     address?: string;
     category?: string;
-    /** Platform rating average 0–5 */
-    ratingValue?: number;
-    /** Platform review count */
-    reviewCount?: number;
     priceRange?: string;
     openingHours?: string[];
   },
@@ -476,12 +468,6 @@ export function localBusinessJsonLd(
     Number.isFinite(b.lat) &&
     Number.isFinite(b.lng) &&
     !(b.lat === 0 && b.lng === 0);
-
-  const hasRating =
-    typeof b.ratingValue === "number" &&
-    b.ratingValue > 0 &&
-    typeof b.reviewCount === "number" &&
-    b.reviewCount > 0;
 
   return {
     "@context": "https://schema.org",
@@ -510,55 +496,11 @@ export function localBusinessJsonLd(
     },
     category: b.category || undefined,
     openingHours: b.openingHours?.length ? b.openingHours : undefined,
-    aggregateRating: hasRating
-      ? {
-          "@type": "AggregateRating",
-          ratingValue: b.ratingValue,
-          reviewCount: b.reviewCount,
-          bestRating: 5,
-          worstRating: 1,
-        }
-      : undefined,
     potentialAction: {
       "@type": "SearchAction",
       target: `${seo.siteUrl}/directory?q={search_term_string}`,
       "query-input": "required name=search_term_string",
     },
-  };
-}
-
-export function productJsonLd(
-  seo: SeoSettings,
-  p: {
-    name: string;
-    description?: string;
-    url: string;
-    image?: string;
-    price?: string;
-    currency?: string;
-    brand?: string;
-    sku?: string;
-  },
-) {
-  const priceNum = p.price?.replace(/[^\d.]/g, "");
-  return {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: p.name,
-    description: p.description || undefined,
-    image: p.image ? absoluteFromSeo(seo, p.image) : undefined,
-    url: p.url,
-    brand: p.brand ? { "@type": "Brand", name: p.brand } : undefined,
-    sku: p.sku || undefined,
-    offers: priceNum
-      ? {
-          "@type": "Offer",
-          price: priceNum,
-          priceCurrency: p.currency || "INR",
-          availability: "https://schema.org/InStock",
-          url: p.url,
-        }
-      : undefined,
   };
 }
 

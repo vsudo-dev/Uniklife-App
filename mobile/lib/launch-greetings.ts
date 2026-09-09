@@ -1,5 +1,5 @@
 /**
- * Dynamic, time-aware & randomized inspiring greetings for Unikbiz startup splash.
+ * Dynamic, time-aware & randomized inspiring greetings for Uniklife startup splash.
  */
 
 export type LaunchGreeting = {
@@ -10,13 +10,13 @@ export type LaunchGreeting = {
 
 const GUEST_GREETINGS: { title: string; subtitles: string[]; badge: string }[] = [
   {
-    title: "Welcome to Unikbiz",
+    title: "India's Business Operating System",
     subtitles: [
       "Empowering next-gen entrepreneurs",
       "Your high-trust business network",
       "Connecting verified enterprises",
     ],
-    badge: "INDIA'S BUSINESS OS",
+    badge: "BUSINESS OS",
   },
   {
     title: "Connect. Collaborate. Scale.",
@@ -25,16 +25,7 @@ const GUEST_GREETINGS: { title: string; subtitles: string[]; badge: string }[] =
       "Where ambitious founders unite",
       "High-trust trade and networking",
     ],
-    badge: "ENTERPRISE NETWORK",
-  },
-  {
-    title: "India's Premier Business OS",
-    subtitles: [
-      "Direct leads, trusted partners, real growth",
-      "Accelerating local and national trade",
-      "Verified commerce at your fingertips",
-    ],
-    badge: "GROWTH PLATFORM",
+    badge: "ENTERPRISE",
   },
   {
     title: "Powering Modern Enterprise",
@@ -43,7 +34,7 @@ const GUEST_GREETINGS: { title: string; subtitles: string[]; badge: string }[] =
       "Join thousands of growing businesses",
       "Your gateway to scalable connections",
     ],
-    badge: "VERIFIED ECOSYSTEM",
+    badge: "VERIFIED",
   },
 ];
 

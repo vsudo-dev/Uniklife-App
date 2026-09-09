@@ -9,7 +9,7 @@ import {
   Send,
   Sparkles,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Wordmark } from "@/components/layout/logo";
 import { MARKETING_PHOTOS } from "@/components/marketing/photo-manifest";
 import { BoldLead, Emphasis, EmphasisLines, iconFor } from "@/components/marketing/landing-atoms";
@@ -52,7 +52,7 @@ const EDITORIAL_PHOTO = MARKETING_PHOTOS["msme-community-network"];
 
 function NetworkPreview() {
   return (
-    <div className="lp-network-preview" aria-label="Unikbiz business network preview">
+    <div className="lp-network-preview" aria-label="Uniklife business network preview">
       <span className="lp-live-pill"><i /> Network pulse · live</span>
       <span aria-hidden className="lp-network-halo lp-network-halo-a" />
       <span aria-hidden className="lp-network-halo lp-network-halo-b" />
@@ -151,7 +151,7 @@ export function CinematicHero({ c }: { c: HeroContent }) {
         <span aria-hidden className="lp-cinema-orbit lp-cinema-orbit-b" />
 
         <header className="lp-nav">
-          <Link href="/" aria-label="Unikbiz home">
+          <Link href="/" aria-label="Uniklife home">
             {/* Ink on the light nav. The white/on-dark pair was for the old
                 photo hero — on the white blur bar it was invisible. */}
             <Wordmark
@@ -162,7 +162,7 @@ export function CinematicHero({ c }: { c: HeroContent }) {
           </Link>
           <nav className="lp-nav-links" aria-label="Landing page">
             {/* In-page anchors must stay plain <a>. next/link intercepts the
-                click and routes, which on a "#marketplace" href re-renders the
+                click and routes, which on a "#unik-ai" href re-renders the
                 route instead of scrolling — the nav would appear to do nothing.
                 A stored link is an anchor whenever it starts with "#". */}
             {c.navLinks.map((l) =>
@@ -269,7 +269,7 @@ export function CinematicHero({ c }: { c: HeroContent }) {
                 {c.signals[0]}
               </span>
             ) : null}
-            <div className="lp-hero-frame" role="img" aria-label="Preview of the Unikbiz workspace">
+            <div className="lp-hero-frame" role="img" aria-label="Preview of the Uniklife directory">
               <HeroFrame />
             </div>
             {/* The static row carries EVERY rail item, in order. On wide
@@ -317,8 +317,7 @@ export function CinematicHero({ c }: { c: HeroContent }) {
  * UI change, ships hundreds of kilobytes as the LCP's neighbour, and needs an
  * image binding the Worker doesn't have. This mock is a few hundred bytes of
  * markup that always matches the current palette, and it deliberately shows
- * the three surfaces the sections below go on to sell: the feed, the
- * marketplace numbers, and a quote moving. Purely decorative — the wrapper
+ * the surfaces the sections below go on to sell. Purely decorative — the wrapper
  * carries the accessible name.
  */
 function HeroFrame() {
@@ -337,21 +336,21 @@ function HeroFrame() {
         </div>
         <div className="lp-frame-main">
           <div className="lp-frame-stats">
-            <div><strong>Requirement</strong><small>Post the exact need</small></div>
-            <div><strong>Quotations</strong><small>Compare on one screen</small></div>
-            <div><strong>Roadmap</strong><small>Track every real stage</small></div>
+            <div><strong>Directory</strong><small>Search trade and district</small></div>
+            <div><strong>Profile</strong><small>Catalogue and proof</small></div>
+            <div><strong>Communities</strong><small>Your district club</small></div>
           </div>
           <div className="lp-frame-post">
-            <span className="lp-frame-avatar">IN</span>
+            <span className="lp-frame-avatar">AT</span>
             <div>
-              <b>Packaging requirement · Hyderabad</b>
-              <p>Food-grade boxes · recurring supply · delivery date set</p>
+              <b>Aarohi Textiles · Hyderabad</b>
+              <p>Manufacturer · 42 catalogue items · replies within a day</p>
             </div>
-            <em>Open</em>
+            <em>Verified</em>
           </div>
           <div className="lp-frame-quote">
-            <span>Price · MOQ · lead time</span>
-            <b>Quotation ready ✓</b>
+            <span>GST · reviews · business hours</span>
+            <b>Profile checked ✓</b>
           </div>
         </div>
       </div>
@@ -360,7 +359,7 @@ function HeroFrame() {
 }
 
 /**
- * How discovery turns into a deal.
+ * How discovery turns into a working relationship.
  *
  * The hero's scroll cue points at `#network-flow`, so this keeps that id.
  */

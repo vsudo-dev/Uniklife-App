@@ -447,13 +447,13 @@ function defaultTitle(type: string): string {
     business: "Business update",
     event: "Event update",
     community: "Community update",
-    system: "Unikbiz update",
+    system: "Uniklife update",
     security: "Security alert",
     payment: "Payment update",
     learning: "Learning update",
     ai: "Unik AI",
   };
-  return map[type] ?? "Unikbiz";
+  return map[type] ?? "Uniklife";
 }
 
 /* ---------------------------------- push ---------------------------------- */

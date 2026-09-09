@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   ArrowLeft,
   MoreHorizontal,
@@ -10,7 +10,7 @@ import {
   PanelRightOpen,
   Phone,
   PictureInPicture2,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import type { Person } from "@/lib/mock";

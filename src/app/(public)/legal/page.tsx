@@ -4,7 +4,7 @@ import { LEGAL_CONTACT, LEGAL_DOC_LIST } from "@/lib/legal-content";
 
 export const metadata: Metadata = {
   title: "Legal",
-  description: "Unikbiz policies: terms, privacy, cancellation & refunds, and FAQ.",
+  description: "Uniklife policies: terms, privacy, cancellation & refunds, and FAQ.",
   alternates: { canonical: "/legal" },
 };
 
@@ -23,7 +23,7 @@ export default function LegalHubPage() {
         Legal & policies
       </h1>
       <p className="mt-2 text-[14px] text-ink-2">
-        Everything that governs your use of Unikbiz on the web and in our mobile apps.
+        Everything that governs your use of Uniklife on the web and in our mobile apps.
       </p>
 
       <div className="mt-8 grid gap-3 sm:grid-cols-2">

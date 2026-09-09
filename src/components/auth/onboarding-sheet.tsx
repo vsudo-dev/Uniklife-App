@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useState } from "react";
-import { Sparkles, X } from "lucide-react";
+import { Sparkles, X } from "@/components/ui/icons";
 import { Modal } from "@/components/ui/modal";
 import { SignupCard } from "@/components/auth/signup-card";
 import {
@@ -29,7 +29,7 @@ const DEFAULT_META: PersonalizeStepMeta = {
   displayStep: 1,
   pct: 0,
   phase: "profile",
-  title: "Tune Unikbiz to your business",
+  title: "Tune Uniklife to your business",
   sub: "Progress is saved — continue where you left off.",
   eyebrow: "Personalize",
 };
@@ -63,7 +63,7 @@ export function OnboardingSheet({
     meta.localStep === 0
       ? afterPayment
         ? "Customize your experience"
-        : "Tune Unikbiz to your business"
+        : "Tune Uniklife to your business"
       : meta.title;
   const heroSub =
     meta.localStep === 0

@@ -7,7 +7,6 @@ import {
   Linking,
   RefreshControl,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -23,12 +22,10 @@ import {
   MapPin,
   CheckCircle2,
   X,
-  MessageSquare,
   Navigation,
   ArrowRight,
   Sparkles,
   Rocket,
-  Star,
   FilledStar,
   Tag,
   ThumbsUp,
@@ -44,11 +41,9 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
-import Buildings from "reicon-react-native/icons/Buildings";
 import { Avatar } from "@/components/avatar";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
-import { EnquirySheet } from "@/components/enquiry-sheet";
 import {
   buildMapHtml,
   businessPathSlug,
@@ -60,7 +55,6 @@ import {
   kindOf,
   KIND_META,
   relativeUpdated,
-  todayHoursLabel,
   type DirectoryBusiness,
   type MapPinLite,
 } from "@/lib/businesses";
@@ -71,26 +65,25 @@ import {
   type RecCat,
   type RecType,
 } from "@/lib/directory-recs";
-import { isRealId } from "@/lib/rfq";
 import { ScreenEmpty } from "@/components/ui/layout";
 import { alpha, onColor } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useSurfaces } from "@/lib/surfaces";
 import { useTheme } from "@/providers/theme-provider";
 
-const FILTERS = ["All", "Verified", "Top rated", "With reviews", "Exporters", "Mapped"] as const;
+const FILTERS = ["All", "Verified", "Exporters", "Mapped"] as const;
 type ViewMode = "list" | "map" | "foryou";
 
-type SortKey = "relevance" | "rating" | "nearest" | "recent";
+type SortKey = "relevance" | "trusted" | "nearest" | "recent";
 const SORTS: { id: SortKey; label: string; icon: string }[] = [
   { id: "relevance", label: "Relevance", icon: "sparkles" },
-  { id: "rating", label: "Top rated", icon: "star" },
+  { id: "trusted", label: "Most trusted", icon: "shield-checkmark" },
   { id: "nearest", label: "Nearest", icon: "navigation" },
   { id: "recent", label: "Recent", icon: "time" },
 ];
 
 const SUBTITLE: Record<ViewMode, string> = {
-  list: "Real businesses on Unikbiz — yours appears first.",
+  list: "Real businesses on Uniklife — yours appears first.",
   map: "Live pins — suppliers, buyers and partners near you.",
   foryou: "AI picks that grow your business — with reasons you can see.",
 };
@@ -127,7 +120,6 @@ export default function DirectoryScreen() {
   const [me, setMe] = useState(INDIA_CENTER);
   const [meReal, setMeReal] = useState(false);
   const [sort, setSort] = useState<SortKey>("relevance");
-  const [enquiryBiz, setEnquiryBiz] = useState<DirectoryBusiness | null>(null);
 
   // Map controls
   const webRef = useRef<WebView>(null);
@@ -243,12 +235,11 @@ export default function DirectoryScreen() {
   const shown = useMemo(() => {
     const arr = [...filtered];
     const own = (b: DirectoryBusiness) => Number(!!b.isOwn);
-    const trust = (b: DirectoryBusiness) =>
-      (b.rating || 0) * 20 + (b.reviews || 0) * 2 + (b.gst ? 5 : 0) + (b.verified ? 3 : 0);
+    const trust = (b: DirectoryBusiness) => (b.gst ? 5 : 0) + (b.verified ? 3 : 0);
     const time = (b: DirectoryBusiness) => (b.updatedAt ? new Date(b.updatedAt).getTime() : 0);
     arr.sort((a, b) => {
       if (own(a) !== own(b)) return own(b) - own(a);
-      if (sort === "rating") return trust(b) - trust(a);
+      if (sort === "trusted") return trust(b) - trust(a);
       if (sort === "recent") return time(b) - time(a);
       if (sort === "nearest") return distanceOf(a) - distanceOf(b);
       return 0;
@@ -365,12 +356,10 @@ export default function DirectoryScreen() {
       recs.filter(
         (r) =>
           !hiddenRecs[r.id] &&
-          (r.type !== "product" || surfaces.products) &&
-          (r.type !== "lead" || surfaces.requirements) &&
           (r.type !== "course" || surfaces.learning) &&
           (recCat === "all" || r.cat === recCat),
       ),
-    [recs, hiddenRecs, recCat, surfaces.products, surfaces.requirements, surfaces.learning],
+    [recs, hiddenRecs, recCat, surfaces.learning],
   );
 
   return (
@@ -507,9 +496,6 @@ export default function DirectoryScreen() {
                         {selected.name}
                       </Text>
                       <View style={s.selMetaRow}>
-                        {selected.rating > 0 ? (
-                          <Text style={s.rating}>★ {selected.rating.toFixed(1)}</Text>
-                        ) : null}
                         {selectedDist != null && selectedDist < 20000 ? (
                           <Text style={s.cardMeta}>
                             {selectedDist < 10 ? selectedDist.toFixed(1) : Math.round(selectedDist)} km
@@ -535,16 +521,6 @@ export default function DirectoryScreen() {
                     </Touchable>
                   </View>
                   <View style={s.selActions}>
-                    <Touchable
-                      onPress={() => setEnquiryBiz(selected)}
-                      disabled={!isRealId(selected.id)}
-                      scaleTo={0.94}
-                      accessibilityLabel="Enquire"
-                      style={[s.selSoft, !isRealId(selected.id) && { opacity: 0.5 }]}
-                    >
-                      <MessageSquare size={14} color={colors.blue} strokeWidth={2} />
-                      <Text style={s.selSoftText}>Enquire</Text>
-                    </Touchable>
                     <Touchable
                       scaleTo={0.94}
                       haptics="medium"
@@ -681,7 +657,7 @@ export default function DirectoryScreen() {
           ) : shownRecs.length === 0 ? (
             <Empty
               title="Nothing here yet"
-              copy="When more businesses, products, communities and events are live, picks appear here. Complete your business profile to personalize."
+              copy="When more businesses, communities and events are live, picks appear here. Complete your business profile to personalize."
               actionLabel="Complete profile"
               onAction={() => router.push("/(tabs)/profile")}
             />
@@ -813,7 +789,6 @@ export default function DirectoryScreen() {
                   business={b}
                   me={me}
                   onPress={() => router.push(`/business/${businessPathSlug(b)}` as never)}
-                  onEnquire={() => setEnquiryBiz(b)}
                   onCall={
                     b.phone
                       ? () => void Linking.openURL(`tel:${b.phone!.replace(/\s/g, "")}`)
@@ -836,17 +811,6 @@ export default function DirectoryScreen() {
           setView(id);
         }}
       />
-
-      {enquiryBiz ? (
-        <EnquirySheet
-          visible
-          onClose={() => setEnquiryBiz(null)}
-          businessId={enquiryBiz.id}
-          productTitle={enquiryBiz.name}
-          sellerName={[enquiryBiz.category, enquiryBiz.city].filter(Boolean).join(" · ")}
-          onSent={() => setEnquiryBiz(null)}
-        />
-      ) : null}
     </View>
   );
 }
@@ -877,8 +841,6 @@ const TYPE_META: Record<
   { icon: string; label: string; color: string; tint: string; action: string }
 > = {
   business: { icon: "business", label: "Business", color: "#2563EB", tint: "#DBEAFE", action: "View" },
-  product: { icon: "cube", label: "Product", color: "#0EA5E9", tint: "#E0F2FE", action: "View" },
-  lead: { icon: "pricetag", label: "RFQ / Lead", color: "#D97706", tint: "#FEF3C7", action: "View RFQ" },
   community: { icon: "people", label: "Community", color: "#10B981", tint: "#D1FAE5", action: "Open" },
   event: { icon: "calendar", label: "Event", color: "#EC4899", tint: "#FCE7F3", action: "Open" },
   course: { icon: "school", label: "Course", color: "#14B8A6", tint: "#CCFBF1", action: "Open" },
@@ -974,20 +936,17 @@ function BusinessCard({
   business: b,
   me,
   onPress,
-  onEnquire,
   onCall,
 }: {
   business: DirectoryBusiness;
   me: { lat: number; lng: number };
   onPress: () => void;
-  onEnquire: () => void;
   onCall?: () => void;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
 
   const dist = hasCoords(b) ? distanceKm(me, { lat: b.lat, lng: b.lng }) : null;
-  const canEnquire = isRealId(b.id);
   const open = isOpenNow(b.hours);
 
   return (
@@ -1017,13 +976,7 @@ function BusinessCard({
               {b.category} · {b.city}
             </Text>
             <View style={s.cardStats}>
-              {b.rating > 0 ? (
-                <Text style={s.rating}>
-                  ★ {b.rating.toFixed(1)} ({b.reviews})
-                </Text>
-              ) : (
-                <Text style={s.cardMeta}>New</Text>
-              )}
+              <Text style={s.cardMeta}>New</Text>
               {dist != null && dist < 500 ? (
                 <Text style={s.cardMeta}> · {dist < 10 ? dist.toFixed(1) : Math.round(dist)} km</Text>
               ) : null}
@@ -1066,14 +1019,13 @@ function BusinessCard({
             </Touchable>
           ) : (
             <Touchable
-              onPress={onEnquire}
-              disabled={!canEnquire}
+              onPress={onPress}
               scaleTo={0.94}
               haptics="medium"
-              accessibilityLabel="Enquire"
-              style={[s.actPrimary, { backgroundColor: colors.blue }, !canEnquire && { opacity: 0.5 }]}
+              accessibilityLabel="Open business"
+              style={[s.actPrimary, { backgroundColor: colors.blue }]}
             >
-              <Text style={s.actPrimaryText}>Enquire</Text>
+              <Text style={s.actPrimaryText}>Open</Text>
             </Touchable>
           )}
           {!b.isOwn && onCall ? (

@@ -6,7 +6,7 @@
  * The assistant was wearing the generic four-point sparkle every AI feature
  * shipped since 2023 — it says "there is an AI here" and nothing about which
  * one. This is drawn from the product instead: a **U** aperture that reads as
- * the Unikbiz initial, with a signal arc rising out of it. Business, then
+ * the Uniklife initial, with a signal arc rising out of it. Business, then
  * intelligence, in that order.
  *
  * `filled` paints it on the brand gradient for headers and avatars; unfilled is

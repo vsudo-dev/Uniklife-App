@@ -30,8 +30,8 @@
  * more than any single icon choice.
  */
 
-import Verified from "reicon-react-native/icons/Verified";
 import { useTheme } from "@/providers/theme-provider";
+import { Verified } from "@/components/ui/app-icon";
 
 export function VerifiedBadge({
   size = 15,

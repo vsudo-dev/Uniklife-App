@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Info, Sparkles, Trophy, Zap } from "lucide-react";
+import { ArrowUpRight, Info, Sparkles, Trophy, Zap } from "@/components/ui/icons";
 import { POINT_GUIDE } from "@/lib/leaderboard";
 import { cn } from "@/lib/utils";
 
@@ -22,7 +22,7 @@ export function PointsGuide() {
             How you earn points
           </h2>
           <p className="mt-1 text-[13px] leading-relaxed text-ink-3">
-            Rankings reward real business activity — posts, community, marketplace, directory,
+            Rankings reward real business activity — posts, community, directory,
             learning and events all feed reputation.
           </p>
         </div>
@@ -98,8 +98,8 @@ export function PointsGuide() {
         </span>
         <p className="text-[12.5px] leading-relaxed text-ink-3">
           <span className="font-semibold text-ink-2">Fair ranking. </span>
-          Business growth and marketplace outcomes outweigh social vanity. Abuse, spam and fake
-          reviews are removed and can cost reputation.
+          Business growth and community contribution outweigh social vanity. Abuse and spam are
+          removed and can cost reputation.
         </p>
         <Sparkles className="mt-0.5 size-4 shrink-0 text-gold/70" />
       </div>

@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import type { LucideIcon } from "lucide-react";
-import { Bell, CreditCard, Languages, RefreshCw, Settings as SettingsIcon, Shield } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
+import { Bell, CreditCard, Languages, RefreshCw, Settings as SettingsIcon, Shield } from "@/components/ui/icons";
 import { SettingsScreen } from "./settings-screen";
 import { SETTINGS_TABS } from "./tabs";
 import { BillingScreen } from "@/components/billing/billing-screen";

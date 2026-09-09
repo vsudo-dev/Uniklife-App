@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   AiBriefModule,
   CommunitiesDiscoverModule,
@@ -13,13 +13,9 @@ import {
   EventsYoursModule,
   InviteLinkModule,
   InviteProgressModule,
-  MarketPostModule,
-  OpenRfqsModule,
   PeopleModule,
   PointsGuideModule,
-  RfqsMineModule,
   StandingModule,
-  SuppliersModule,
 } from "@/components/layout/rail-modules";
 import { type NavGate } from "@/lib/nav";
 import { railPlanFor, type RailModuleId } from "@/lib/rail";
@@ -34,7 +30,6 @@ const MODULES: Record<RailModuleId, () => React.ReactElement | null> = {
   "ai-brief": AiBriefModule,
   people: PeopleModule,
   "events-upcoming": EventsUpcomingModule,
-  "open-rfqs": OpenRfqsModule,
   "communities-yours": CommunitiesYoursModule,
   "communities-discover": CommunitiesDiscoverModule,
   "community-peers": CommunityPeersModule,
@@ -42,9 +37,6 @@ const MODULES: Record<RailModuleId, () => React.ReactElement | null> = {
   "community-create": CommunityCreateModule,
   "events-yours": EventsYoursModule,
   "event-host": EventHostModule,
-  "rfqs-mine": RfqsMineModule,
-  "market-post": MarketPostModule,
-  suppliers: SuppliersModule,
   standing: StandingModule,
   "points-guide": PointsGuideModule,
   "invite-link": InviteLinkModule,
@@ -59,10 +51,6 @@ const MODULES: Record<RailModuleId, () => React.ReactElement | null> = {
  * sitting beside every page in the app.
  */
 const MODULE_GATE: Partial<Record<RailModuleId, NavGate>> = {
-  "open-rfqs": "requirements",
-  "rfqs-mine": "requirements",
-  "market-post": "requirements",
-  suppliers: "products",
 };
 
 /**
@@ -74,12 +62,8 @@ const MODULE_GATE: Partial<Record<RailModuleId, NavGate>> = {
  */
 export function RightRail() {
   const pathname = usePathname() || "/";
-  /* The marketplace rail follows the tab, which lives in the URL so it can be
-     linked to and so the rail — rendered by the layout, not the screen — can
-     see it at all. */
-  const tab = useSearchParams().get("tab");
   const surfaces = useSurfaces();
-  const plan = railPlanFor(pathname, tab).filter((id) => {
+  const plan = railPlanFor(pathname).filter((id) => {
     const gate = MODULE_GATE[id];
     return !gate || surfaces[gate];
   });
@@ -115,7 +99,6 @@ export function RightRail() {
           {[
             { href: "/settings", label: "Settings" },
             { href: "/pricing", label: "Pricing" },
-            { href: "/workspace", label: "Workspace" },
           ].map((l) => (
             <FastLink
               key={l.href}
@@ -126,7 +109,7 @@ export function RightRail() {
             </FastLink>
           ))}
           <span className="w-full pt-1 text-[10px] text-ink-3">
-            © {new Date().getFullYear()} Unikbiz · Built for Indian business
+            © {new Date().getFullYear()} Uniklife · Built for Indian business
           </span>
         </nav>
       </div>

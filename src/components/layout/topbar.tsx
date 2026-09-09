@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Bell, MessageCircle, Search } from "lucide-react";
+import { Bell, MessageCircle, Search } from "@/components/ui/icons";
 import { CountBadge } from "@/components/ui/badge";
 import { isBusinessWorkspacePath } from "@/lib/business-mode";
 import { openPalette, useStore } from "@/lib/store";
@@ -112,7 +112,7 @@ export function TopBar() {
           <FastLink
             href={signedIn ? "/home" : "/explore"}
             className="shrink-0 rounded-lg active:opacity-80 lg:hidden"
-            aria-label="Unikbiz home"
+            aria-label="Uniklife home"
           >
             <Wordmark />
           </FastLink>

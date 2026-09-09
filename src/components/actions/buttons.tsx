@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Clock3, Heart, Loader2, Ticket, UserMinus, UserPlus, X } from "lucide-react";
+import { Check, Clock3, Heart, Loader2, Ticket, UserMinus, UserPlus, X } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import {
   acceptConnectionByName,

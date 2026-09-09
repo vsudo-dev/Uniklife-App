@@ -1,4 +1,4 @@
-/* api-gateway — public REST API for Unikbiz, authenticated by an API key.
+/* api-gateway — public REST API for Uniklife, authenticated by an API key.
 
    Auth:   Authorization: Bearer ub_live_xxx   (hashed + matched against api_keys)
    Scopes: each route needs a scope (e.g. businesses:read) present on the key.
@@ -9,9 +9,7 @@
      /v1/ping                 → key identity + scopes
      /v1/businesses           → ?limit=&city=&category=
      /v1/businesses/:slug
-     /v1/products             → ?limit=&business_id=
      /v1/posts                → ?limit=
-     /v1/rfqs                 → ?limit=&status=
      /v1/users                → ?limit=&q=&city=&plan=&status=&verified=&since=
      /v1/users/:id|:handle    → one member, every variable
      /v1/plans                → plan catalogue (price, cycle, AI credits, storage)
@@ -115,12 +113,12 @@ Deno.serve(async (req) => {
         }
       }
     } else if (path === "/" || path === "/v1/ping") {
-      res = reply({ ok: true, key: { name: key.name, env: key.env, scopes: key.scopes }, message: "Unikbiz API v1" });
+      res = reply({ ok: true, key: { name: key.name, env: key.env, scopes: key.scopes }, message: "Uniklife API v1" });
     } else if (path === "/v1/businesses") {
       const guard = need("businesses:read");
       if (guard) { res = guard; }
       else {
-        let q = sb.from("businesses").select("id, slug, name, category, city, verified, trust_score, rating, review_count, created_at").order("created_at", { ascending: false }).limit(num(url.searchParams.get("limit"), 20));
+        let q = sb.from("businesses").select("id, slug, name, category, city, verified, trust_score, created_at").order("created_at", { ascending: false }).limit(num(url.searchParams.get("limit"), 20));
         const city = url.searchParams.get("city");
         const category = url.searchParams.get("category");
         if (city) q = q.ilike("city", `%${city}%`);
@@ -133,34 +131,14 @@ Deno.serve(async (req) => {
       if (guard) { res = guard; }
       else {
         const slug = decodeURIComponent(path.split("/v1/businesses/")[1]);
-        const { data, error } = await sb.from("businesses").select("id, slug, name, category, city, blurb, verified, gst, gstin, trust_score, rating, review_count, phone, email, website, created_at").or(`slug.eq.${slug},id.eq.${slug}`).maybeSingle();
+        const { data, error } = await sb.from("businesses").select("id, slug, name, category, city, blurb, verified, gst, gstin, trust_score, phone, email, website, created_at").or(`slug.eq.${slug},id.eq.${slug}`).maybeSingle();
         res = error ? reply({ error: error.message }, 400) : data ? reply({ data }) : reply({ error: "Not found" }, 404);
-      }
-    } else if (path === "/v1/products") {
-      const guard = need("products:read");
-      if (guard) { res = guard; }
-      else {
-        let q = sb.from("products").select("id, slug, title, price, currency, city, business_id, active, created_at").is("deleted_at", null).order("created_at", { ascending: false }).limit(num(url.searchParams.get("limit"), 20));
-        const biz = url.searchParams.get("business_id");
-        if (biz) q = q.eq("business_id", biz);
-        const { data, error } = await q;
-        res = error ? reply({ error: error.message }, 400) : reply({ data: data ?? [], count: (data ?? []).length });
       }
     } else if (path === "/v1/posts") {
       const guard = need("posts:read");
       if (guard) { res = guard; }
       else {
         const { data, error } = await sb.from("posts").select("id, kind, text, like_count, comment_count, share_count, created_at").is("deleted_at", null).eq("visibility", "public").order("created_at", { ascending: false }).limit(num(url.searchParams.get("limit"), 20));
-        res = error ? reply({ error: error.message }, 400) : reply({ data: data ?? [], count: (data ?? []).length });
-      }
-    } else if (path === "/v1/rfqs") {
-      const guard = need("rfqs:read");
-      if (guard) { res = guard; }
-      else {
-        let q = sb.from("rfqs").select("id, title, category, city, budget, status, quote_count, closes_at, created_at").is("deleted_at", null).order("created_at", { ascending: false }).limit(num(url.searchParams.get("limit"), 20));
-        const st = url.searchParams.get("status");
-        if (st) q = q.eq("status", st);
-        const { data, error } = await q;
         res = error ? reply({ error: error.message }, 400) : reply({ data: data ?? [], count: (data ?? []).length });
       }
     } else if (path === "/v1/users") {
@@ -496,7 +474,7 @@ function shapePlatform(bag: Record<string, Record<string, unknown>>) {
   const branding = (app.branding ?? {}) as Record<string, unknown>;
   const billing = (bag.billing ?? {}) as Record<string, unknown>;
   return {
-    name: branding.appName ?? "Unikbiz",
+    name: branding.appName ?? "Uniklife",
     tagline: branding.tagline ?? "",
     logo_url: branding.iconUrl ?? "",
     primary_color: branding.primaryColor ?? null,
@@ -529,14 +507,17 @@ async function platformStats(sb: ReturnType<typeof svc>) {
     return (apply ? apply(q) : q).then((r) => r.count ?? 0, () => 0);
   };
 
-  const [users, newUsers24h, businesses, verifiedBusinesses, products, posts, rfqs, paying, aiRows] = await Promise.all([
+  // `products` and `rfqs` were counted here until 0151 dropped both. The thing
+  // a business lists today is a catalogue item (0153), so that is what replaces
+  // the product count; requirements are ordinary posts now and are already
+  // inside the posts total.
+  const [users, newUsers24h, businesses, verifiedBusinesses, catalogueItems, posts, paying, aiRows] = await Promise.all([
     head("profiles"),
     head("profiles", (q) => q.gte("created_at", since24h)),
     head("businesses"),
     head("businesses", (q) => q.eq("verified", true)),
-    head("products", (q) => q.is("deleted_at", null)),
+    head("catalogue_items"),
     head("posts", (q) => q.is("deleted_at", null)),
-    head("rfqs", (q) => q.is("deleted_at", null)),
     head("user_subscriptions", (q) => q.neq("plan_key", "free").eq("status", "active")),
     sb.from("ai_usage_events").select("total_tokens, cost_usd, created_at").gte("created_at", since30d).then((r) => r.data ?? [], () => []),
   ]);
@@ -551,9 +532,8 @@ async function platformStats(sb: ReturnType<typeof svc>) {
     new_users_24h: newUsers24h,
     businesses,
     verified_businesses: verifiedBusinesses,
-    products,
+    catalogue_items: catalogueItems,
     posts,
-    rfqs,
     paying_subscribers: paying,
     ai_tokens: {
       last_24h: sum(last24h, "total_tokens"),

@@ -4,8 +4,8 @@
  * Surface gates — whether a whole section of the product exists right now.
  *
  * Entitlements answer "does this member's plan include it". Surfaces answer a
- * blunter question: is the Products tab, the Requirements tab, the Learning
- * section, or product posting switched on for the platform at all. Staff flip
+ * blunter question: is the catalogue, requirement posting, the Learning
+ * section, or catalogue posting switched on for the platform at all. Staff flip
  * them on Plans & feature flags → Feature flags, and the next resolve picks it
  * up with no deploy.
  *
@@ -14,10 +14,10 @@
  *  · A section is visible unless the server has positively said otherwise.
  *    `resolve_user_access` fails closed — an offline phone or an older database
  *    resolves to an empty entitlement map — and if that emptiness meant "hide",
- *    a dropped request would take the marketplace off the app. A key that is
- *    absent therefore reads as on; only `enabled: false` hides anything.
+ *    a dropped request would take Learning off the app. A key that is absent
+ *    therefore reads as on; only `enabled: false` hides anything.
  *
- *  · Product posting is the opposite: absent reads as off. It ships disabled,
+ *  · Catalogue posting is the opposite: absent reads as off. It ships disabled,
  *    so failing open would put a half-finished feature in front of members on
  *    exactly the requests we know least about.
  *
@@ -29,13 +29,13 @@ import { useMemo } from "react";
 import { FEATURE, useEntitlements, type UserAccess } from "@/lib/entitlements";
 
 export type Surfaces = {
-  /** Marketplace products — the tab, product pages, every product rail. */
+  /** Business catalogues — the profile tab, catalogue counts, catalogue rails. */
   products: boolean;
-  /** Requirements (RFQ) — the tab, requirement pages, the composer. */
+  /** Requirement posts — the composer kind and the feed filter for them. */
   requirements: boolean;
   /** Learning (LMS) — courses, lessons and the Learn nav group. */
   learning: boolean;
-  /** Product posting — the Create tile, workspace actions, home prompts. */
+  /** Catalogue posting — the Create tile and the home prompts. */
   productCreate: boolean;
   /** False until the first resolve lands; the flags above are usable either way. */
   ready: boolean;

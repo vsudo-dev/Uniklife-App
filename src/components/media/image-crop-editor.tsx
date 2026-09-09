@@ -7,7 +7,7 @@ import {
   RotateCcw,
   ZoomIn,
   ZoomOut,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import {

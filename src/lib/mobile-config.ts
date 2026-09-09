@@ -17,7 +17,7 @@ export const MOBILE_SETTINGS_KEY = "mobile_app";
  * a stored `explore` flag as the clubs flag so an older published payload does
  * not silently switch the tab back on — see mobile/lib/mobile-config.
  */
-export type MobileTab = "home" | "clubs" | "create" | "messages" | "profile";
+export type MobileTab = "home" | "learning" | "clubs" | "profile";
 
 export type MobileHeroSlide = {
   id: string;
@@ -97,7 +97,7 @@ export function defaultMobileConfig(): MobileConfig {
     version: 1,
     publishedAt: null,
     branding: {
-      appName: "Unikbiz",
+      appName: "Uniklife",
       tagline: "India's Business Operating System",
       primaryColor: "#2563EB",
       secondaryColor: "#7C3AED",
@@ -125,9 +125,8 @@ export function defaultMobileConfig(): MobileConfig {
     },
     screens: {
       home: true,
+      learning: true,
       clubs: true,
-      create: true,
-      messages: true,
       profile: true,
     },
     heroSlides: [
@@ -175,7 +174,7 @@ export function defaultMobileConfig(): MobileConfig {
     minAppVersion: "3.0.0",
     forceUpdate: false,
     maintenanceMode: false,
-    maintenanceMessage: "We're upgrading Unikbiz. Back shortly.",
+    maintenanceMessage: "We're upgrading Uniklife. Back shortly.",
     supportEmail: "support@unikbiz.com",
     supportPhone: "",
     storeUrlIos: "https://apps.apple.com/app/unikbiz",
@@ -198,10 +197,19 @@ export function mergeMobileConfig(base: MobileConfig, patch: Partial<MobileConfi
    * sixth tab after a stored payload round-trips. The legacy key is re-attached at
    * publish time only — see `toStoredMobileConfig`.
    */
-  const { explore: legacyExplore, ...storedScreens } = (patch.screens ??
-    {}) as Partial<MobileScreens> & { explore?: boolean };
+  const {
+    explore: legacyExplore,
+    create: _legacyCreate,
+    messages: _legacyMessages,
+    ...storedScreens
+  } = (patch.screens ?? {}) as Partial<MobileScreens> & {
+    explore?: boolean;
+    create?: boolean;
+    messages?: boolean;
+  };
   const screens: MobileScreens = {
     ...base.screens,
+    // `explore` was this slot two renames ago; `clubs` is its current name.
     ...(typeof legacyExplore === "boolean" ? { clubs: legacyExplore } : {}),
     ...storedScreens,
   };
@@ -241,10 +249,28 @@ export function enabledGallery(cfg: MobileConfig): MobileGalleryItem[] {
  * So both keys go out, always mirroring each other. Drop the `explore` half once
  * pre-1.1.98 installs are gone.
  */
+/**
+ * Publish with the legacy keys still attached.
+ *
+ * Older builds read `explore` for what is now `clubs`, and read `create` and
+ * `messages` for tabs that have since moved out of the bar. Writing them all
+ * means a device that has not updated keeps the tab set its own build expects
+ * instead of losing a tab to a key it has never heard of.
+ */
 export function toStoredMobileConfig(
   cfg: MobileConfig,
-): MobileConfig & { screens: MobileScreens & { explore: boolean } } {
-  return { ...cfg, screens: { ...cfg.screens, explore: cfg.screens.clubs } };
+): MobileConfig & {
+  screens: MobileScreens & { explore: boolean; create: boolean; messages: boolean };
+} {
+  return {
+    ...cfg,
+    screens: {
+      ...cfg.screens,
+      explore: cfg.screens.clubs,
+      create: true,
+      messages: true,
+    },
+  };
 }
 
 export function enabledTabs(cfg: MobileConfig): Array<keyof MobileScreens> {

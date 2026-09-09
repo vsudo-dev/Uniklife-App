@@ -8,7 +8,7 @@ import {
   MapPin,
   Ticket,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { RegisterButton } from "@/components/actions/buttons";
 import { EventCountdownChip } from "@/components/events/event-countdown";

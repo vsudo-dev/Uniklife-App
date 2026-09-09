@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Megaphone, X } from "lucide-react";
+import { Megaphone, X } from "@/components/ui/icons";
 import { getPublishedCms, type CmsDocument } from "@/lib/cms";
 import { isExternalHref } from "@/lib/feed-promo";
 import { cn } from "@/lib/utils";

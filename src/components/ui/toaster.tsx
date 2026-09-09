@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertCircle, Check, Info, Sparkles, X } from "lucide-react";
+import { AlertCircle, Check, Info, Sparkles, X } from "@/components/ui/icons";
 import { bindToastAudioUnlock } from "@/lib/toast-sound";
 import { dismissToast, useStore, type Toast } from "@/lib/store";
 import { cn } from "@/lib/utils";

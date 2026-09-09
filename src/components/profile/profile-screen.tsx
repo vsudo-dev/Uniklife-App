@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   Award,
   Building2,
@@ -16,7 +16,6 @@ import {
   MapPin,
   MessageSquare,
   GraduationCap,
-  Package,
   PenLine,
   Phone,
   Play,
@@ -26,7 +25,7 @@ import {
   Star,
   Users,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip, TrustBadge, TrustScore, Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
@@ -41,21 +40,14 @@ import {
   useHeroPassed,
   type ProfileSection,
 } from "@/components/profile/sticky-profile-nav";
-import { UserAnalyticsDashboard } from "@/components/analytics/user-analytics-dashboard";
 import { PostCard } from "@/components/feed/post-card";
-import { ProductCard } from "@/components/market/market-cards";
-import { ProductModal } from "@/components/business-profiles/product-modal";
-import type { Product } from "@/lib/mock";
-import type { Listing } from "@/lib/catalogue";
 import {
   computeBusinessMetrics,
   openComposer,
-  productLiveRating,
   toast,
   updateUserProfile,
   useStore,
   type BusinessMetrics,
-  type DealReview,
   type FeedPost,
   type UserBusiness,
   type UserProfile,
@@ -74,9 +66,9 @@ import { cn } from "@/lib/utils";
 /** Business edits live only on Business Profiles / workspace — not on personal profile. */
 function businessEditHref(business: Pick<UserBusiness, "slug" | "id"> | MyBusiness): string {
   const slug = ("slug" in business ? business.slug : "")?.trim();
-  if (slug) return `/businesses/${encodeURIComponent(slug)}/workspace?tab=edit`;
+  if (slug) return `/businesses/${encodeURIComponent(slug)}/settings`;
   if (business.id && /^[0-9a-f-]{36}$/i.test(business.id)) {
-    return `/businesses/${encodeURIComponent(business.id)}/workspace?tab=edit`;
+    return `/businesses/${encodeURIComponent(business.id)}/settings`;
   }
   return "/businesses";
 }
@@ -88,7 +80,7 @@ function publicBusinessHref(b: Pick<MyBusiness, "slug" | "id">): string {
 }
 
 /** Honest profile completion from filled fields only (no inflated base). */
-function profileCompletion(profile: UserProfile, business: UserBusiness, productCount: number): number {
+function profileCompletion(profile: UserProfile, business: UserBusiness): number {
   let score = 0;
   if (profile.name.trim()) score += 5;
   if (profile.handle?.trim()) score += 5;
@@ -114,7 +106,6 @@ function profileCompletion(profile: UserProfile, business: UserBusiness, product
   if (business.phone?.trim() || business.email?.trim()) score += 3;
   if (typeof business.lat === "number" && typeof business.lng === "number") score += 6;
   if (business.hours) score += 4;
-  if (productCount > 0) score += 5;
   if (business.gst) score += 3;
   return Math.min(100, score);
 }
@@ -314,19 +305,11 @@ function Overview({
             <p className="mt-3 text-[13px] leading-relaxed text-ink-2">{business.blurb}</p>
           ) : null}
           {business.name ? (
-            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-line/70 pt-3">
-              <div className="rounded-xl bg-card-2/60 px-2.5 py-2 text-center">
-                <p className="text-[15px] font-extrabold tabular-nums text-ink">
-                  {metrics.productCount}
-                </p>
-                <p className="text-[10px] font-medium text-ink-3">Products</p>
-              </div>
-              <div className="rounded-xl bg-card-2/60 px-2.5 py-2 text-center">
-                <p className="text-[15px] font-extrabold tabular-nums text-ink">
-                  {metrics.rating != null ? metrics.rating.toFixed(1) : "—"}
-                </p>
-                <p className="text-[10px] font-medium text-ink-3">Rating</p>
-              </div>
+            /* GST is the only figure left in this strip: the product count went
+               with the marketplace (0151) and the rating with the review tables
+               (0155), so the grid is a single full-width tile rather than a
+               three-column row with two holes in it. */
+            <div className="mt-3 grid grid-cols-1 gap-2 border-t border-line/70 pt-3">
               <div className="rounded-xl bg-card-2/60 px-2.5 py-2 text-center">
                 <p className="text-[15px] font-extrabold text-ink">
                   {business.gst ? "Yes" : "—"}
@@ -395,15 +378,11 @@ function Overview({
 function BusinessTab({
   business,
   metrics,
-  onAddProduct,
 }: {
   business: UserBusiness;
   metrics: BusinessMetrics;
-  onAddProduct: () => void;
 }) {
   const manageHref = businessEditHref(business);
-  /* Catalogue figures and the add button belong to switchable sections. */
-  const surfaces = useSurfaces();
   return (
     <div className="space-y-4">
       <div className="card overflow-hidden">
@@ -445,23 +424,7 @@ function BusinessTab({
           <p className="mt-3 text-sm leading-relaxed text-ink-2">{business.blurb}</p>
 
           {/* Behaviour metrics — read-only, public to counterparties */}
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {surfaces.products ? (
-              <MetricTile
-                label="Catalogue"
-                value={String(metrics.productCount)}
-                hint="From products listed"
-              />
-            ) : null}
-            <MetricTile
-              label="Rating"
-              value={metrics.rating != null ? metrics.rating.toFixed(1) : "—"}
-              hint={
-                metrics.reviewCount
-                  ? `${metrics.reviewCount} marketplace review${metrics.reviewCount === 1 ? "" : "s"}`
-                  : "No deal reviews yet"
-              }
-            />
+          <div className="mt-4 grid grid-cols-2 gap-2">
             <MetricTile
               label="Avg response"
               value={metrics.responseLabel}
@@ -474,8 +437,8 @@ function BusinessTab({
             />
           </div>
           <p className="mt-2 text-[10px] leading-relaxed text-ink-3">
-            These four stats are calculated from real activity (listings, deal ratings, chat
-            replies). Buyers and partners see the same numbers — you cannot set them manually.
+            Both stats are calculated from how you actually answer your chats. Buyers and
+            partners see the same numbers — you cannot set them manually.
           </p>
 
           <dl className="mt-4 grid gap-2 border-t border-line pt-4 sm:grid-cols-2">
@@ -490,22 +453,9 @@ function BusinessTab({
         </div>
       </div>
 
-      {surfaces.products ? (
-      <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
-        <div>
-          <p className="text-sm font-bold">Product catalogue</p>
-          <p className="text-xs text-ink-3">
-            {metrics.productCount} live listing{metrics.productCount === 1 ? "" : "s"} · ratings from
-            buyer reviews
-          </p>
-        </div>
-        {surfaces.productCreate ? (
-          <button type="button" onClick={onAddProduct} className={btn("market", "sm")}>
-            <Package className="size-3.5" /> Add product
-          </button>
-        ) : null}
-      </div>
-      ) : null}
+      {/* The product catalogue card stood here. It counted rows in `products`,
+          which 0151 dropped, and its replacement — the business catalogue from
+          0153 — is edited on the business page itself, not from this profile. */}
     </div>
   );
 }
@@ -541,212 +491,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
    Products tab (own catalogue + edit)
 --------------------------------------------------------------------------- */
 
-function productToListing(p: Product, businessId: string): Listing {
-  const realId = p.dbId || (/^[0-9a-f-]{36}$/i.test(p.id) ? p.id : "");
-  const rawMedia =
-    p.media?.map((m) => ({ id: m.id, url: m.url, kind: m.kind || "image" })) ??
-    p.imageUrls?.map((url) => ({ id: undefined as string | undefined, url, kind: "image" })) ??
-    [];
-  const media = rawMedia
-    .filter((m) => m.url)
-    .map((m, i) => ({
-      id: m.id && /^[0-9a-f-]{36}$/i.test(m.id) ? m.id : "",
-      url: m.url,
-      kind: m.kind || "image",
-      position: i,
-    }));
-  const priceNum = Number(String(p.price).replace(/[^0-9.]/g, ""));
-  return {
-    id: realId || p.id,
-    businessId: p.businessId || businessId,
-    kind: "product",
-    title: p.title,
-    slug: p.slug || "",
-    description: p.description || "",
-    price: Number.isFinite(priceNum) ? priceNum : null,
-    currency: "INR",
-    active: true,
-    createdAt: "",
-    city: p.city || "",
-    featured: p.featured === true,
-    unit: p.unit || "",
-    moq: p.moq || "",
-    pricingModel: null,
-    duration: "",
-    deliveryMode: null,
-    serviceArea: "",
-    deliverables: [],
-    media,
-  };
-}
 
-function ProductsTab({
-  businessName,
-  companyName,
-  onAdd,
-}: {
-  businessName: string;
-  companyName: string;
-  onAdd: () => void;
-}) {
-  const products = useStore((s) => s.products);
-  const dealReviews = useStore((s) => s.dealReviews);
-  const business = useStore((s) => s.userBusiness);
-  const profile = useStore((s) => s.userProfile);
-  const responseSamples = useStore((s) => s.responseSamples);
-  const replyStats = useStore((s) => s.replyStats);
-  const metrics = useMemo(
-    () =>
-      computeBusinessMetrics({
-        products,
-        userBusiness: business,
-        userProfile: profile,
-        dealReviews,
-        responseSamples,
-        replyStats,
-      }),
-    [products, business, profile, dealReviews, responseSamples, replyStats],
-  );
-  const [editId, setEditId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-
-  const mine = useMemo(() => {
-    const names = new Set([businessName, companyName].filter(Boolean));
-    const list = products.filter(
-      (p) =>
-        names.has(p.seller) ||
-        (!!business.id && p.businessId === business.id),
-    );
-    // Featured first (max 2)
-    return [...list].sort((a, b) => Number(!!b.featured) - Number(!!a.featured));
-  }, [products, businessName, companyName, business.id]);
-  const featured = useMemo(
-    () => mine.filter((p) => p.featured).slice(0, 2),
-    [mine],
-  );
-
-  const editing = products.find((p) => p.id === editId) ?? null;
-  const businessId =
-    business.id && /^[0-9a-f-]{36}$/i.test(business.id) ? business.id : "";
-  const canEditCloud = !!businessId;
-
-  function openAdd() {
-    if (canEditCloud) setCreating(true);
-    else onAdd();
-  }
-
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-sm font-bold">Your catalogue</p>
-          <p className="text-[11px] text-ink-3">
-            {metrics.productCount} listing{metrics.productCount === 1 ? "" : "s"}
-            {metrics.rating != null
-              ? ` · ${metrics.rating.toFixed(1)}★ from ${metrics.reviewCount} review${metrics.reviewCount === 1 ? "" : "s"}`
-              : " · no reviews yet"}
-          </p>
-        </div>
-        <button type="button" onClick={openAdd} className={btn("market", "sm")}>
-          Add product
-        </button>
-      </div>
-
-      {mine.length === 0 ? (
-        <div className="card p-8 text-center">
-          <Package className="mx-auto size-8 text-ink-3" />
-          <p className="mt-2 text-sm font-semibold">No products listed</p>
-          <p className="mt-1 text-xs text-ink-3">Add a product to grow your catalogue count and collect reviews.</p>
-          <button type="button" onClick={openAdd} className={btn("market", "sm", "mt-3")}>
-            Add first product
-          </button>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {featured.length > 0 && (
-            <div className="space-y-2">
-              <p className="flex items-center gap-1.5 text-[12px] font-bold text-ink-2">
-                <Star className="size-3.5 fill-current text-gold" />
-                Featured on your profile
-              </p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {featured.map((p) => {
-                  const live = productLiveRating(p.id, dealReviews, p.rating);
-                  return (
-                    <div key={`feat-${p.id}`} className="relative">
-                      <ProductCard
-                        product={{
-                          ...p,
-                          rating: live.count > 0 ? live.rating : 0,
-                        }}
-                      />
-                      <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 rounded-full bg-gold/95 px-2 py-0.5 text-[10px] font-bold text-ink shadow-soft">
-                        <Star className="size-2.5 fill-current" /> Featured
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-          <div className="grid gap-3 sm:grid-cols-2">
-            {mine.map((p) => {
-              const live = productLiveRating(p.id, dealReviews, p.rating);
-              const display = {
-                ...p,
-                rating: live.count > 0 ? live.rating : 0,
-                response: metrics.responseLabel === "No data yet" ? "—" : metrics.responseLabel,
-              };
-              return (
-                <div key={p.id} className="relative">
-                  <ProductCard product={display} />
-                  {p.featured ? (
-                    <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 rounded-full bg-gold/95 px-2 py-0.5 text-[10px] font-bold text-ink shadow-soft">
-                      <Star className="size-2.5 fill-current" /> Featured
-                    </span>
-                  ) : null}
-                  <div className="pointer-events-none absolute bottom-3 left-3.5 right-3.5 z-[1]">
-                    <p className="rounded-lg bg-card/90 px-2 py-1 text-[10px] font-medium text-ink-3 backdrop-blur-sm">
-                      {live.count > 0
-                        ? `${live.rating.toFixed(1)}★ · ${live.count} review${live.count === 1 ? "" : "s"}`
-                        : "No reviews yet — rating appears after deals"}
-                    </p>
-                  </div>
-                  <div className="absolute top-2.5 right-11 z-10 flex gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setEditId(p.id)}
-                      className="flex size-7 items-center justify-center rounded-lg bg-black/50 text-white backdrop-blur-sm transition hover:bg-black/70"
-                      aria-label="Edit product"
-                      title="Edit product"
-                    >
-                      <PenLine className="size-3.5" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {canEditCloud && (
-        <ProductModal
-          open={creating || !!editing}
-          onClose={() => {
-            setCreating(false);
-            setEditId(null);
-          }}
-          businessId={businessId}
-          product={editing ? productToListing(editing, businessId) : null}
-          onSaved={() => {
-            void import("@/lib/supabase/live").then((m) => m.refetchNow());
-          }}
-        />
-      )}
-    </div>
-  );
-}
 
 /* ---------------------------------------------------------------------------
    Other tabs
@@ -772,24 +517,8 @@ function AchievementsRow({
     items.push({
       icon: Rocket,
       label: "Exporter",
-      sub: "Export-ready on Unikbiz",
+      sub: "Export-ready on Uniklife",
       cls: "bg-events/10 text-events",
-    });
-  }
-  if (metrics.reviewCount > 0) {
-    items.push({
-      icon: Handshake,
-      label: `${metrics.reviewCount} deal review${metrics.reviewCount === 1 ? "" : "s"}`,
-      sub: metrics.rating != null ? `Avg ${metrics.rating.toFixed(1)}★ from buyers` : "From marketplace deals",
-      cls: "bg-gold/10 text-gold",
-    });
-  }
-  if (metrics.productCount > 0) {
-    items.push({
-      icon: Package,
-      label: `${metrics.productCount} product${metrics.productCount === 1 ? "" : "s"}`,
-      sub: "Live in your catalogue",
-      cls: "bg-market/10 text-market",
     });
   }
   if (metrics.repliedCount > 0) {
@@ -917,70 +646,6 @@ function ProfileLearningTab() {
   );
 }
 
-/** Profile analytics — live Supabase metrics + analyst insights. */
-function AnalyticsTab() {
-  return <UserAnalyticsDashboard compact />;
-}
-
-function ReviewsTab({ reviews }: { reviews: DealReview[] }) {
-  if (reviews.length === 0) {
-    return (
-      <div className="card p-8 text-center">
-        <Star className="mx-auto size-8 text-ink-3" />
-        <p className="mt-2 text-sm font-semibold">No marketplace reviews yet</p>
-        <p className="mt-1 text-xs text-ink-3">
-          When buyers rate deals on your products, their reviews and your average rating appear
-          here for everyone to see.
-        </p>
-      </div>
-    );
-  }
-
-  const avg =
-    Math.round((reviews.reduce((n, r) => n + r.rating, 0) / reviews.length) * 10) / 10;
-
-  return (
-    <div className="space-y-3">
-      <div className="card flex flex-wrap items-center gap-4 p-4">
-        <div>
-          <p className="text-[11px] font-medium text-ink-3">Average rating</p>
-          <p className="flex items-center gap-1.5 text-2xl font-extrabold tabular-nums">
-            {avg.toFixed(1)}
-            <Star className="size-5 fill-warning text-warning" />
-          </p>
-        </div>
-        <div className="min-w-0 flex-1 text-xs text-ink-3">
-          Based on {reviews.length} marketplace review{reviews.length === 1 ? "" : "s"} from
-          counterparties — not self-edited.
-        </div>
-      </div>
-
-      {reviews.map((r) => (
-        <div key={r.id} className="card p-4">
-          <div className="flex items-center gap-1">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <Star
-                key={i}
-                className={cn(
-                  "size-3.5",
-                  i < r.rating ? "fill-warning text-warning" : "text-line-strong",
-                )}
-              />
-            ))}
-          </div>
-          <p className="mt-1.5 text-[12px] font-semibold text-ink-2">{r.productTitle}</p>
-          {r.text ? (
-            <p className="mt-1.5 text-sm leading-relaxed text-ink-2">“{r.text}”</p>
-          ) : null}
-          <p className="mt-2 text-[11px] font-semibold text-ink-3">
-            {r.from} · {new Date(r.createdAt).toLocaleDateString("en-IN", { month: "short", year: "numeric" })}
-          </p>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /* ---------------------------------------------------------------------------
    Profile screen
 --------------------------------------------------------------------------- */
@@ -992,10 +657,8 @@ export function ProfileScreen() {
   const conn = useStore((s) => s.conn);
   const profile = useStore((s) => s.userProfile);
   const business = useStore((s) => s.userBusiness);
-  const products = useStore((s) => s.products);
   /* Sections an admin switched off never reach the tab row or the stat strip. */
   const surfaces = useSurfaces();
-  const dealReviews = useStore((s) => s.dealReviews);
   const responseSamples = useStore((s) => s.responseSamples);
   const replyStats = useStore((s) => s.replyStats);
   const messageThreads = useStore((s) => s.convOrder.length);
@@ -1043,21 +706,12 @@ export function ProfileScreen() {
   const metrics = useMemo(
     () =>
       computeBusinessMetrics({
-        products,
-        userBusiness: business,
-        userProfile: profile,
-        dealReviews,
         responseSamples,
         replyStats,
       }),
-    [products, business, profile, dealReviews, responseSamples, replyStats],
+    [responseSamples, replyStats],
   );
 
-  const catalogueReviews = useMemo(() => {
-    const names = new Set([business.name, profile.company].filter(Boolean));
-    const ids = new Set(products.filter((p) => names.has(p.seller)).map((p) => p.id));
-    return dealReviews.filter((r) => ids.has(r.productId));
-  }, [business.name, profile.company, products, dealReviews]);
   const mine = storePosts.filter(
     (p) =>
       (!!authUser?.id && p.authorId === authUser.id) ||
@@ -1072,15 +726,13 @@ export function ProfileScreen() {
     (n, p) => n + (p.comments || 0) + (p.commentList?.length || 0),
     0,
   );
-  const completionClamped = profileCompletion(profile, business, metrics.productCount);
+  const completionClamped = profileCompletion(profile, business);
   const trustScore = Math.min(
     99,
     40 +
       (business.gst ? 15 : 0) +
       (business.exporter ? 8 : 0) +
-      Math.min(20, metrics.reviewCount * 4) +
-      Math.round(metrics.responseRate * 0.15) +
-      Math.min(10, metrics.productCount * 2),
+      Math.round(metrics.responseRate * 0.15),
   );
   const trustLevel = Math.min(5, Math.max(1, Math.ceil(trustScore / 20))) as 1 | 2 | 3 | 4 | 5;
 
@@ -1110,27 +762,23 @@ export function ProfileScreen() {
     }
   }
 
-  /* Products and Learning are switchable sections, so their tabs come and go
-     with the platform switch rather than always sitting in the row. */
+  /* Learning is a switchable section, so its tab comes and goes with the
+     platform switch rather than always sitting in the row.
+
+     Products went with the marketplace (0151). Analytics went because members
+     do not measure themselves here — reach and engagement are the platform's
+     to read, not a scoreboard on someone's own profile. The admin console
+     still has the full picture. */
   const PROFILE_TABS: (ProfileSection & { id: string })[] = [
     { id: "overview", label: "Overview" },
     { id: "business", label: "Business" },
     { id: "posts", label: "Posts", badge: allMine.length || undefined },
-    ...(surfaces.products
-      ? [{ id: "products", label: "Products", badge: metrics.productCount || undefined }]
-      : []),
-    { id: "reviews", label: "Reviews", badge: catalogueReviews.length || undefined },
-    { id: "analytics", label: "Analytics" },
     ...(surfaces.learning ? [{ id: "learning", label: "Learning" }] : []),
   ];
 
   const STATS = [
     { label: "Connections", value: String(connections), icon: Users },
     { label: "Posts", value: String(allMine.length), icon: MessageSquare },
-    ...(surfaces.products
-      ? [{ label: "Products", value: String(metrics.productCount), icon: Package }]
-      : []),
-    { label: "Reviews", value: String(metrics.reviewCount), icon: Star },
   ];
 
   return (
@@ -1270,15 +918,6 @@ export function ProfileScreen() {
               <span className="inline-flex items-center gap-1 rounded-full bg-card-2 px-2.5 py-1 text-[11px] font-medium text-ink-2">
                 <Clock className="size-3 shrink-0 text-ink-3" /> {metrics.responseLabel}
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-card-2 px-2.5 py-1 text-[11px] font-medium text-ink-2">
-                <Star className="size-3 shrink-0 fill-warning text-warning" />
-                {metrics.rating != null
-                  ? `${metrics.rating.toFixed(1)} (${metrics.reviewCount})`
-                  : "No ratings"}
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-card-2 px-2.5 py-1 text-[11px] font-medium text-ink-2">
-                <Package className="size-3 shrink-0 text-ink-3" /> {metrics.productCount} products
-              </span>
               {otherBusinesses.length > 0 && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-card-2 px-2.5 py-1 text-[11px] font-semibold text-ink-2">
                   <Building2 className="size-3 shrink-0 text-ink-3" /> +{otherBusinesses.length} more
@@ -1348,9 +987,6 @@ export function ProfileScreen() {
                 {profile.about.length < 40 && (
                   <Chip className="bg-card-2 text-[10px] font-semibold text-ink-2">Longer about</Chip>
                 )}
-                {metrics.productCount === 0 && (
-                  <Chip className="bg-card-2 text-[10px] font-semibold text-ink-2">List products</Chip>
-                )}
                 {profile.certifications.length < 2 && (
                   <Chip className="bg-card-2 text-[10px] font-semibold text-ink-2">Certifications</Chip>
                 )}
@@ -1399,11 +1035,7 @@ export function ProfileScreen() {
           />
         )}
         {tab === "business" && (
-          <BusinessTab
-            business={business}
-            metrics={metrics}
-            onAddProduct={() => openComposer("product")}
-          />
+          <BusinessTab business={business} metrics={metrics} />
         )}
         {tab === "posts" && (
           <div className="space-y-4">
@@ -1424,15 +1056,6 @@ export function ProfileScreen() {
             )}
           </div>
         )}
-        {tab === "products" && (
-          <ProductsTab
-            businessName={business.name}
-            companyName={profile.company}
-            onAdd={() => openComposer("product")}
-          />
-        )}
-        {tab === "reviews" && <ReviewsTab reviews={catalogueReviews} />}
-        {tab === "analytics" && <AnalyticsTab />}
         {tab === "learning" && <ProfileLearningTab />}
       </div>
 

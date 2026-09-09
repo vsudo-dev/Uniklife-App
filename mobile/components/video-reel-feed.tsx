@@ -31,7 +31,7 @@ import { toastError, toastInfo, toastSuccess } from "@/lib/feedback";
 import { haptic } from "@/lib/haptics";
 import { useVideoAspect } from "@/lib/video-aspect";
 import { setPostReaction } from "@/lib/feed";
-import { isRealId } from "@/lib/rfq";
+import { isRealId } from "@/lib/ids";
 import { profilePath, toggleSavedPost } from "@/lib/profiles";
 import { supabase } from "@/lib/supabase";
 import type { FeedPost, PostMedia, Profile, ReactionKind } from "@/lib/types";
@@ -260,7 +260,7 @@ function ReelCard({
   onShare: () => void;
 }) {
   const { session } = useSession();
-  const author = reel.post.author ?? { id: reel.post.author_id || "", name: "Unikbiz member" };
+  const author = reel.post.author ?? { id: reel.post.author_id || "", name: "Uniklife member" };
   const [playing, setPlaying] = useState(false);
   const [buffering, setBuffering] = useState(true);
   const [time, setTime] = useState(0);
@@ -677,7 +677,7 @@ function ShareSheet({
     if (!post) return;
     try {
       await Share.share({
-        message: `${post.text?.slice(0, 140) || "Check out this video on Unikbiz"}\n\n${postUrl(post.id)}`,
+        message: `${post.text?.slice(0, 140) || "Check out this video on Uniklife"}\n\n${postUrl(post.id)}`,
       });
       onShared(post.id);
     } catch {}
@@ -704,7 +704,7 @@ function ShareSheet({
               {busy ? <ActivityIndicator color={onColor(colors.blue)} /> : <Users size={21} color={onColor(colors.blue)} strokeWidth={2} />}
             </View>
             <View style={styles.shareCopy}>
-              <Text style={sheet.shareOptionTitle}>Share inside Unikbiz</Text>
+              <Text style={sheet.shareOptionTitle}>Share inside Uniklife</Text>
               <Text style={sheet.shareOptionText}>Post it to your network feed</Text>
             </View>
             <ChevronRight size={20} color={colors.muted3} strokeWidth={2} />
@@ -714,7 +714,7 @@ function ShareSheet({
               <ShareIcon kind="media" size={21} color={onColor(colors.text)} />
             </View>
             <View style={styles.shareCopy}>
-              <Text style={sheet.shareOptionTitle}>Share outside Unikbiz</Text>
+              <Text style={sheet.shareOptionTitle}>Share outside Uniklife</Text>
               <Text style={sheet.shareOptionText}>WhatsApp, Messages, email and more</Text>
             </View>
             <ChevronRight size={20} color={colors.muted3} strokeWidth={2} />

@@ -85,7 +85,7 @@ export const DEFAULT_REFERRAL_SETTINGS: ReferralProgramSettings = {
   enabled: true,
   heroTitle: "Invite businesses. Earn together.",
   heroSubtitle:
-    "Share Unikbiz with founders you trust — when they join and activate, you both earn cash and gifts.",
+    "Share Uniklife with founders you trust — when they join and activate, you both earn cash and gifts.",
   perSignupInr: 100,
   perActivatedInr: 400,
   inviteeBonusLabel: "7 days Premium free",
@@ -181,9 +181,9 @@ function defaultMilestones(): ReferralMilestone[] {
       id: "m2",
       title: "25 activated",
       requiredActivated: 25,
-      rewardLabel: "₹2,500 bonus",
+      rewardLabel: "₹2,500 bonus + 5,000 AI credits",
       rewardInr: 2500,
-      giftLabel: "Marketplace boost",
+      giftLabel: "5,000 AI credits",
       sortOrder: 2,
       active: true,
     },
@@ -524,7 +524,7 @@ export async function resolveInviteCode(code: string): Promise<{
   const generic = {
     ok: true,
     code: normalized,
-    referrerName: "A Unikbiz member",
+    referrerName: "A Uniklife member",
     settings,
   };
   if (!normalized) {
@@ -544,7 +544,7 @@ export async function resolveInviteCode(code: string): Promise<{
       ok: true,
       code: s(row.code, normalized),
       referrerId: s(row.user_id) || undefined,
-      referrerName: s(profile?.name, "A Unikbiz member"),
+      referrerName: s(profile?.name, "A Uniklife member"),
       settings,
     };
   } catch {

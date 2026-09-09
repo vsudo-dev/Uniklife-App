@@ -109,7 +109,6 @@ export type Product = {
   moq: string;
   seller: string;
   city: string;
-  rating: number;
   response: string;
   /** Fallback gradient when no image */
   grad: string;
@@ -124,7 +123,6 @@ export type Product = {
   sellerVerified?: boolean;
   sellerLogoUrl?: string;
   sellerCategory?: string;
-  sellerRating?: number;
   /** Pinned on business + personal profile (max 2 per business) */
   featured?: boolean;
 };
@@ -137,8 +135,6 @@ export type Business = {
   name: string;
   category: string;
   city: string;
-  rating: number;
-  reviews: number;
   response: string;
   years: number;
   gst: boolean;
@@ -452,7 +448,6 @@ export type Course = {
   duration: string;
   level: string;
   price: string;
-  rating: number;
   learners: string;
   grad: string;
   /** Cover image — used for the shared-link preview card. */

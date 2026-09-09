@@ -27,7 +27,7 @@ import {
   Trash2,
   UserPlus,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
@@ -453,6 +453,7 @@ export function CommunityProfile({ community: initial }: { community: Community 
       </div>
 
       <Tabs
+        urlKey="tab"
         defaultId="feed"
         items={[
           {
@@ -1823,7 +1824,7 @@ function AddMembersModal({
       open={open}
       onClose={onClose}
       title="Add members"
-      sub="Search people on Unikbiz and invite them into this community"
+      sub="Search people on Uniklife and invite them into this community"
       size="lg"
       footer={
         <button type="button" className={btn("soft", "md", "w-full")} onClick={onClose}>

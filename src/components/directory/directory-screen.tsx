@@ -11,12 +11,12 @@ import {
   Search,
   Star,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { EmptyState } from "@/components/ui/empty-state";
-import { BusinessCard } from "@/components/market/market-cards";
+import { BusinessCard } from "@/components/business/business-card";
 import { MapView } from "@/components/maps/map-view";
 import { SkeletonGrid } from "@/components/ui/skeleton";
-import { AskAiButton, AskAiPanel, supplierMatch } from "@/components/market/ask-ai-panel";
+import { AskAiButton, AskAiPanel, supplierMatch } from "@/components/business/ask-ai-panel";
 import { matchesIntent, type MarketIntent } from "@/lib/market-intent";
 import { RecommendView } from "@/components/recommend/recommend-screen";
 import { btn } from "@/components/ui/button";
@@ -31,8 +31,6 @@ import { cn } from "@/lib/utils";
 const FILTERS = [
   { id: "All", label: "All" },
   { id: "Verified", label: "Verified" },
-  { id: "Top rated", label: "Top rated" },
-  { id: "With reviews", label: "With reviews" },
   { id: "Exporters", label: "Exporters" },
   { id: "Mapped", label: "On map" },
 ] as const;
@@ -86,9 +84,8 @@ export function DirectoryScreen() {
   const [view, setView] = useState<View>("list");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<string>("All");
-  /* Same assistant as the marketplace — one component, one behaviour. Here the
-     job is relationship-matching rather than sourcing, so the examples differ
-     but the contract does not: it filters, it shows its working, it never acts. */
+  /* The assistant's contract: it filters, it shows its working, it never acts
+     on anyone's behalf. */
   const [askOpen, setAskOpen] = useState(false);
   const [intent, setIntent] = useState<MarketIntent | null>(null);
 
@@ -148,15 +145,13 @@ export function DirectoryScreen() {
         filter === "All" ||
         (filter === "Verified" && (b.gst || b.verified)) ||
         (filter === "Exporters" && b.exporter) ||
-        (filter === "Top rated" && b.rating >= 4.0 && b.reviews > 0) ||
-        (filter === "With reviews" && b.reviews > 0) ||
         (filter === "Mapped" && b.lat !== 0 && b.lng !== 0);
       return matchesQuery && matchesFilter;
     });
     return [...filtered].sort((a, b) => {
       if (!!b.isOwn !== !!a.isOwn) return Number(!!b.isOwn) - Number(!!a.isOwn);
-      const score = (x: typeof a) =>
-        (x.rating || 0) * 20 + (x.reviews || 0) * 2 + (x.gst ? 5 : 0) + (x.verified ? 3 : 0);
+      /* Ranked on what the platform verified, not on how anyone scored them. */
+      const score = (x: typeof a) => (x.gst ? 5 : 0) + (x.verified ? 3 : 0);
       return score(b) - score(a);
     });
   }, [q, filter, directory]);
@@ -165,9 +160,9 @@ export function DirectoryScreen() {
      are visible at once rather than one silently replacing the other. */
   const shownFinal = applyIntent(shown);
 
-  /* Same reasoning as the marketplace: an empty list before the first payload
-     is "not loaded yet", not "you have nothing". */
-  /* Businesses specifically — see the note in marketplace-screen. */
+  /* An empty list before the first payload is "not loaded yet", not "there is
+     nothing here" — and it is the businesses payload specifically that decides
+     which of those this screen is looking at. */
   const loading = !useStore((s) => s.hydrated.businesses);
 
     const hasFilters = filter !== "All" || query.trim().length > 0;
@@ -177,7 +172,6 @@ export function DirectoryScreen() {
       <AskAiPanel
         open={askOpen}
         onClose={() => setAskOpen(false)}
-        surface="directory"
         matchCount={intent ? shownFinal.length : null}
         matches={intent ? shownFinal.slice(0, 4).map(supplierMatch) : []}
         matchNoun="supplier"
@@ -273,7 +267,7 @@ export function DirectoryScreen() {
               ) : null}
             </div>
 
-            {/* One AI entry point, the same component the marketplace uses. */}
+            {/* One AI entry point on this screen, not a second search box. */}
             <div className="flex flex-wrap items-center gap-2">
               <AskAiButton onClick={() => setAskOpen(true)} />
               {intent ? (

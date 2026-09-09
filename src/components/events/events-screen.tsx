@@ -15,7 +15,7 @@ import {
   Users,
   Video,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { EventCard } from "@/components/events/event-card";
@@ -50,7 +50,7 @@ function eventTime(e: EventItem): number {
 }
 
 /**
- * Events — Framer/Figma product layout (matches Directory / Marketplace).
+ * Events — Framer/Figma product layout (matches Directory).
  * Events teal accent; equal-height grids; clean search + filters.
  */
 /**

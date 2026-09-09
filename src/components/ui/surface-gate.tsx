@@ -28,7 +28,7 @@
  * The flash it avoided was the smaller problem by a wide margin.
  */
 
-import { Lock } from "lucide-react";
+import { Lock } from "@/components/ui/icons";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useSurfaces, type Surfaces } from "@/lib/surfaces";
 

@@ -17,7 +17,7 @@ import {
   Target,
   User,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import {
   attachReferralOnSignup,
@@ -133,7 +133,7 @@ function strength(pw: string): { pct: number; label: string; cls: string } {
 const COPY: Record<StepId, { title: string; sub: string; eyebrow?: string }> = {
   welcome: {
     eyebrow: "Business community",
-    title: "Welcome to Unikbiz",
+    title: "Welcome to Uniklife",
     sub: "India's AI-powered business community — for founders, owners and professionals.",
   },
   account: {
@@ -149,12 +149,12 @@ const COPY: Record<StepId, { title: string; sub: string; eyebrow?: string }> = {
   role: {
     eyebrow: "Personalization",
     title: "Your business role",
-    sub: "Select one — shapes how Unikbiz introduces you.",
+    sub: "Select one — shapes how Uniklife introduces you.",
   },
   goals: {
     eyebrow: "Goals",
     title: "What are you looking for?",
-    sub: "Multi-select. Powers feed, marketplace and AI from day one.",
+    sub: "Multi-select. Powers feed, recommendations and AI from day one.",
   },
   interests: {
     eyebrow: "Interests",
@@ -183,7 +183,7 @@ const COPY: Record<StepId, { title: string; sub: string; eyebrow?: string }> = {
   },
   expectations: {
     eyebrow: "Expectations",
-    title: "What do you expect from Unikbiz?",
+    title: "What do you expect from Uniklife?",
     sub: "Multi-select — trains recommendations and AI guidance.",
   },
   topics: {
@@ -203,8 +203,8 @@ const COPY: Record<StepId, { title: string; sub: string; eyebrow?: string }> = {
   },
   ai: {
     eyebrow: "Almost ready",
-    title: "Personalizing Unikbiz",
-    sub: "Feed · Marketplace · Communities · Events · Learning · AI",
+    title: "Personalizing Uniklife",
+    sub: "Feed · Directory · Communities · Events · Learning · AI",
   },
 };
 
@@ -576,7 +576,7 @@ export function SignupCard({
     markOnboardingDoneLocal();
     clearOnboardingSkippedLocal();
     clearPersonalizeCursorLocal();
-    toast(`Welcome to Unikbiz, ${draft.name.split(" ")[0] || "there"} 🎉`, "success");
+    toast(`Welcome to Uniklife, ${draft.name.split(" ")[0] || "there"} 🎉`, "success");
     exitToApp("/home?onboarded=1");
   }
 
@@ -595,8 +595,8 @@ export function SignupCard({
       ? {
           eyebrow: afterPayment ? "You're subscribed" : "Personalize",
           title: afterPayment
-            ? "Customize your Unikbiz experience"
-            : "Finish personalizing Unikbiz",
+            ? "Customize your Uniklife experience"
+            : "Finish personalizing Uniklife",
           sub: afterPayment
             ? "Payment is done — set role, goals and interests so the feed and AI match your business."
             : "A few quick steps. You can skip and return anytime.",
@@ -700,7 +700,7 @@ export function SignupCard({
             <ul className="mt-3.5 space-y-2">
               {[
                 "Founders, suppliers and manufacturers",
-                "B2B marketplace with RFQs and trusted trade",
+                "Verified business profiles and catalogues",
                 "AI assistant tuned to your industry",
               ].map((t) => (
                 <li key={t} className="flex items-start gap-2 text-[13px] text-ink-2">
@@ -1184,7 +1184,7 @@ export function SignupCard({
           <div className="rounded-[12px] border border-line bg-card-2/40 px-3 py-2.5">
             <p className="text-[10px] font-bold tracking-wide text-ink-3 uppercase">Used for</p>
             <p className="mt-1 text-[11.5px] leading-snug text-ink-2">
-              Nearby businesses · Local marketplace · City communities · Events · Local
+              Nearby businesses · City communities · Events · Local
               recommendations
             </p>
           </div>
@@ -1541,7 +1541,7 @@ export function SignupCard({
             })}
           </ul>
           <div className="flex flex-wrap justify-center gap-1.5">
-            {["Feed", "Marketplace", "Communities", "Events", "Learning", "AI"].map((t) => (
+            {["Feed", "Directory", "Communities", "Events", "Learning", "AI"].map((t) => (
               <span
                 key={t}
                 className="rounded-full border border-line bg-card px-2.5 py-1 text-[10px] font-semibold text-ink-3"

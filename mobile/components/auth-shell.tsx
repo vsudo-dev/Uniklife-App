@@ -151,7 +151,7 @@ export function AuthShell({
             </LinearGradient>
           </AnimatedView>
           <Text style={[styles.brand, { color: colors.text }]}>
-            Unik<Text style={{ color: colors.blue }}>biz</Text>
+            Unik<Text style={{ color: colors.blue }}>life</Text>
           </Text>
           <View style={[styles.eyebrowPill, { backgroundColor: colors.blueSoft }]}>
             <ShieldCheck size={12} color={colors.blue} strokeWidth={2.2} />

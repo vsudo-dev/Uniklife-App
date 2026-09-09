@@ -142,11 +142,11 @@ export default function SearchScreen() {
         </View>
 
         {term.length < 2 ? (
-          <Text style={s.hint}>{t("Search the Unikbiz network.")}</Text>
+          <Text style={s.hint}>{t("Search the Uniklife network.")}</Text>
         ) : loading && total === 0 ? (
           <View style={s.loading}>
             <ActivityIndicator color={colors.blue} />
-            <Text style={s.loadingText}>{t("Searching the Unikbiz network…")}</Text>
+            <Text style={s.loadingText}>{t("Searching the Uniklife network…")}</Text>
           </View>
         ) : showEmpty ? (
           <ScreenEmpty

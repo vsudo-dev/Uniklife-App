@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, Bell, Search, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Bell, Search, ShieldCheck } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Wordmark } from "@/components/layout/logo";
 import { toast, useStore } from "@/lib/store";

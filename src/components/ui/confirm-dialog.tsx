@@ -10,7 +10,7 @@ import {
   PencilLine,
   Trash2,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import {
   getConfirmState,

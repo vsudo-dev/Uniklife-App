@@ -51,13 +51,9 @@ export function AppContent({ children }: { children: React.ReactNode }) {
     pathname === "/course" ||
     pathname?.startsWith("/course/");
 
-  /* Product full view — gallery + buy box need a wide, rail-free stage. */
-  const wideProduct =
-    pathname === "/product" || pathname?.startsWith("/product/");
-
-  /* The marketplace needs enough main-column width for a real 3/4-up catalogue
-     while retaining its contextual right rail. */
-  const wideMarketplace = pathname === "/marketplace";
+  /* There is no /product route to widen any more: the standalone product page
+     went with the marketplace (migration 0151). A catalogue item is a tab on
+     its business profile, which uses the ordinary column width. */
 
   return (
     <main
@@ -69,14 +65,12 @@ export function AppContent({ children }: { children: React.ReactNode }) {
         "mx-auto w-full px-3 pt-3 pb-[calc(9.25rem+env(safe-area-inset-bottom,0px))] sm:px-4 sm:pt-3 sm:pb-28 lg:px-5 lg:pb-20",
         "max-md:transition-[padding] max-md:duration-200",
         hideRail
-          ? wideLms || wideProduct
+          ? wideLms
             ? "max-w-[1280px]"
             : wideManage
               ? "max-w-6xl"
               : "max-w-3xl lg:max-w-4xl"
-          : wideMarketplace
-            ? "max-w-[1480px]"
-            : "max-w-[1120px]",
+          : "max-w-[1120px]",
       )}
     >
       <div
@@ -93,9 +87,7 @@ export function AppContent({ children }: { children: React.ReactNode }) {
             "min-w-0",
             hideRail
               ? "w-full"
-              : wideMarketplace
-                ? "flex-1"
-                : "flex-1 xl:max-w-[680px]",
+              : "flex-1 xl:max-w-[680px]",
           )}
         >
           {children}

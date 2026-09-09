@@ -98,11 +98,9 @@ export function FreeAccessBanner() {
 
   return (
     <View style={s.wrap}>
-      <Touchable
-        onPress={() => router.push("/settings?tab=billing" as never)}
+      <View
         style={s.row}
-        scaleTo={0.99}
-        accessibilityLabel={`You have ${plan} free${ends ? ` until ${ends}` : ""}. See your plan.`}
+        accessibilityLabel={`You have ${plan} free${ends ? ` until ${ends}` : ""}.`}
       >
         <View style={s.icon}>
           <Sparkles size={13} color={colors.blue} strokeWidth={2.4} />
@@ -115,7 +113,7 @@ export function FreeAccessBanner() {
             {config.note ?? "Enjoy the higher limits — nothing to pay, nothing to cancel."}
           </Text>
         </View>
-      </Touchable>
+      </View>
       <Touchable
         onPress={() => {
           publishDismissed(true);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, Pencil } from "lucide-react";
+import { Loader2, Pencil } from "@/components/ui/icons";
 import { Field, Modal } from "@/components/ui/modal";
 import { btn } from "@/components/ui/button";
 import { editPost, type FeedPost, type Visibility } from "@/lib/store";

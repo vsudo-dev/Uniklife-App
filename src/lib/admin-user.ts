@@ -3,7 +3,7 @@
 /* ---------------------------------------------------------------------------
    Admin — single-user detail bundle + plan grant.
 
-   These read/write ANOTHER user's private rows (posts, products, RFQs,
+   These read/write ANOTHER user's private rows (posts,
    payments, devices, subscription, activity). RLS forbids that from the
    browser, so everything routes through the `admin-ops` edge function under the
    service role, gated by platform-staff permissions and audit-logged there.
@@ -50,31 +50,6 @@ export type AdminUserPost = {
   edited_at: string | null;
 };
 
-export type AdminUserProduct = {
-  id: string;
-  slug: string | null;
-  title: string;
-  price: number | null;
-  currency: string | null;
-  city: string | null;
-  active: boolean | null;
-  created_at: string;
-  business_id: string;
-  business_name: string;
-};
-
-export type AdminUserRfq = {
-  id: string;
-  title: string;
-  category: string | null;
-  city: string | null;
-  budget: string | null;
-  status: string;
-  quote_count: number;
-  closes_at: string | null;
-  created_at: string;
-};
-
 export type AdminUserPayment = {
   id: string;
   plan_key: string;
@@ -115,10 +90,8 @@ export type AdminUserView = {
   subscription: AdminUserSubscription | null;
   comp: AdminUserComp | null;
   security: AdminUserSecurity;
-  counts: { posts: number; products: number; rfqs: number; payments: number; devices: number };
+  counts: { posts: number; payments: number; devices: number };
   posts: AdminUserPost[];
-  products: AdminUserProduct[];
-  rfqs: AdminUserRfq[];
   payments: AdminUserPayment[];
   devices: AdminUserDevice[];
   activity: AdminUserActivity[];
@@ -163,10 +136,8 @@ export async function fetchAdminUserView(
         lastSignInAt: null,
         emailConfirmed: false,
       },
-      counts: res.counts ?? { posts: 0, products: 0, rfqs: 0, payments: 0, devices: 0 },
+      counts: res.counts ?? { posts: 0, payments: 0, devices: 0 },
       posts: res.posts ?? [],
-      products: res.products ?? [],
-      rfqs: res.rfqs ?? [],
       payments: res.payments ?? [],
       devices: res.devices ?? [],
       activity: res.activity ?? [],

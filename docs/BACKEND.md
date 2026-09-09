@@ -1,4 +1,4 @@
-# Unikbiz V3 — Backend Plan (Supabase)
+# Uniklife V3 — Backend Plan (Supabase)
 
 **The single place** where every deferred "Phase-2 / backend" item across all V3
 specs is collected, and the plan to build it in **Supabase** (Postgres + Auth +

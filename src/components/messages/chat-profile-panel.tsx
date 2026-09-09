@@ -12,7 +12,7 @@ import {
   Phone,
   ShieldCheck,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { TrustScore, Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";

@@ -4,7 +4,7 @@ import { OnboardingResume } from "@/components/auth/onboarding-resume";
 
 export const metadata: Metadata = {
   title: "Business personalization",
-  description: "Personalize Unikbiz for your business role, goals and industry.",
+  description: "Personalize Uniklife for your business role, goals and industry.",
 };
 
 export default function OnboardingPage() {

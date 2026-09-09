@@ -29,11 +29,11 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     title: c.name,
     description:
       c.blurb ||
-      `${c.name} — ${[c.category, c.location].filter(Boolean).join(" · ")} community on Unikbiz`,
+      `${c.name} — ${[c.category, c.location].filter(Boolean).join(" · ")} community on Uniklife`,
     path: `/community/${slug}`,
     // Banner reads better than the DP in a wide card; fall back to the DP.
     image: c.coverUrl || c.avatarUrl,
-    keywords: [c.name, c.category, c.location, "community", "Unikbiz"]
+    keywords: [c.name, c.category, c.location, "community", "Uniklife"]
       .filter(Boolean)
       .join(", "),
   });

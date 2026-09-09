@@ -22,6 +22,9 @@ export type NoticeAction =
 
 export type NoticeType =
   | "connection"
+  /* Retired with the marketplace, but notices of this type are still sitting in
+     the database from before it went. The type has to keep naming them or the
+     rows cannot be read at all; nothing creates a new one. */
   | "marketplace"
   | "business"
   | "event"
@@ -178,8 +181,6 @@ export function noticeHref(n: LiveNotice): string {
       switch (et) {
         case "event":
           return `/event/${encodeURIComponent(eid)}`;
-        case "product":
-          return `/product/${encodeURIComponent(eid)}`;
         case "business":
           return `/business/${encodeURIComponent(eid)}`;
         case "community":
@@ -189,9 +190,6 @@ export function noticeHref(n: LiveNotice): string {
           return `/course/${encodeURIComponent(eid)}`;
         case "post":
           return `/post/${encodeURIComponent(eid)}`;
-        case "rfq":
-        case "requirement":
-          return "/marketplace";
         case "enquiry":
         case "message":
         case "conversation":
@@ -223,8 +221,6 @@ export function noticeHref(n: LiveNotice): string {
           : "/directory";
       case "event":
         return eid ? `/event/${encodeURIComponent(eid)}` : "/events";
-      case "marketplace":
-        return "/marketplace";
       case "business":
         return eid ? `/business/${encodeURIComponent(eid)}` : "/directory";
       case "community":

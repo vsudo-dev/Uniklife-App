@@ -1,0 +1,1592 @@
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  ActivityIndicator,
+  Linking,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { Touchable } from "@/components/ui/press";
+import { toastInfo } from "@/lib/feedback";
+import Animated, {
+  FadeIn,
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from "react-native-reanimated";
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
+import * as Clipboard from "expo-clipboard";
+import {
+  AppIcon,
+  Search,
+  XCircle,
+  Flame,
+  Zap,
+  ChevronRight,
+  GraduationCap,
+  Play,
+  CheckCircle2,
+  Heart,
+  FilledHeart,
+  Users,
+  Award,
+  Copy,
+  BookOpen,
+} from "@/components/ui/app-icon";
+import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Avatar } from "@/components/avatar";
+import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
+import {
+  enrollInCourse,
+  fetchCoursesProgress,
+  fetchLearningLeaderboard,
+  fetchMyCertificates,
+  fetchMyLearningScore,
+  fetchPublishedCourses,
+  fetchUserEnrollments,
+  fetchWishlistCourseIds,
+  formatPrice,
+  LEARN,
+  toggleCourseWishlist,
+  type CourseProgress,
+  type LmsCertificate,
+  type LmsCourseShell,
+  type MyLearningScore,
+} from "@/lib/lms";
+import {
+  loadLearningStats,
+  pushLocalScoreToLeaderboard,
+} from "@/lib/lms-gamify";
+import { key, update } from "@/lib/query-cache";
+import { useCached } from "@/lib/use-cached";
+import { haptic } from "@/lib/haptics";
+import { useSession } from "@/providers/session-provider";
+import { useEntitlements } from "@/lib/entitlements";
+import { planMeetsCourse } from "@/lib/lms";
+import { useSurfaces } from "@/lib/surfaces";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
+
+type HubTab = "home" | "catalog" | "mine" | "wishlist" | "certificates" | "board";
+
+const TABS: { id: HubTab; label: string }[] = [
+  { id: "home", label: "Home" },
+  { id: "catalog", label: "Explore" },
+  { id: "mine", label: "My learning" },
+  { id: "wishlist", label: "Wishlist" },
+  { id: "certificates", label: "Certificates" },
+  { id: "board", label: "Leaders" },
+];
+
+export function LearningHub({
+  /** Header wording — the tab and the pushed route can differ. */
+  title = "Learning",
+  /** Rendered as a bottom tab: no back chevron, and room for the floating bar. */
+  inTab = false,
+}: {
+  title?: string;
+  inTab?: boolean;
+} = {}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+
+  const insets = useSafeAreaInsets();
+  const { session } = useSession();
+  const userId = session?.user?.id ?? null;
+  const { plan } = useEntitlements(userId);
+
+  /* Learning is switchable platform-wide. Its nav entries go with it, so
+     reaching this screen with the switch off means a deep link or a stale
+     back-stack — turn around rather than render a hub nobody may use. */
+  const surfaces = useSurfaces();
+  useEffect(() => {
+    if (!surfaces.ready || surfaces.learning) return;
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)/home" as never);
+  }, [surfaces.ready, surfaces.learning]);
+
+  /**
+   * Derived from the cached bundle, NOT local state.
+   *
+   * This was `useState<LmsCourseShell[]>([])` and setCourses was never called once
+   * — a leftover from moving this screen onto useCached. The fetcher put the list in
+   * `hub.courses` and nothing ever copied it across, so `courses` stayed [] forever
+   * and every list derived from it (mine, wishlist, filtered, popular, categories)
+   * was empty. The whole page rendered its empty states with one published course
+   * sitting in the database. It typechecks perfectly, which is exactly why it
+   * survived: nothing about an unused setter is a type error.
+   */
+  /**
+   * The whole Learning hub in one cached bundle.
+   *
+   * This screen was the slowest in the app: four SEQUENTIAL waves of requests
+   * (courses+stats, then the four per-user lists, then progress, then the
+   * leaderboard) before anything rendered — roughly 4 x 195ms of pure waiting on
+   * top of a spinner, on every single visit.
+   *
+   * Only course progress genuinely depends on an earlier result (it needs the
+   * enrolled ids), so everything else now goes out at once: two waves instead of
+   * four. Combined with the cache, a revisit renders immediately.
+   */
+  const LEARNING_KEY = key("learning-hub", userId);
+  const {
+    data: hub,
+    loading,
+    refresh: load,
+  } = useCached(
+    LEARNING_KEY,
+    async () => {
+      const [list, st, ids, wl, certs, score, board] = await Promise.all([
+        fetchPublishedCourses(),
+        loadLearningStats(),
+        userId ? fetchUserEnrollments(userId) : Promise.resolve([] as string[]),
+        userId ? fetchWishlistCourseIds(userId) : Promise.resolve([] as string[]),
+        userId ? fetchMyCertificates(userId) : Promise.resolve([] as LmsCertificate[]),
+        userId
+          ? fetchMyLearningScore(userId)
+          : Promise.resolve(null as MyLearningScore | null),
+        fetchLearningLeaderboard(25),
+      ]);
+      void pushLocalScoreToLeaderboard(st);
+      // The only real dependency in the set.
+      const progress =
+        userId && ids.length
+          ? await fetchCoursesProgress(userId, ids)
+          : ({} as Record<string, CourseProgress>);
+      return {
+        courses: list,
+        stats: st,
+        enrolledIds: ids,
+        wishlistIds: wl,
+        certificates: certs,
+        serverScore: score,
+        leaders: board,
+        progressMap: progress,
+      };
+    },
+    { ttl: 60_000, persist: true },
+  );
+  const courses = hub?.courses ?? [];
+  const enrolledIds = hub?.enrolledIds ?? [];
+  const wishlistIds = hub?.wishlistIds ?? [];
+  const certificates = hub?.certificates ?? [];
+  const progressMap = hub?.progressMap ?? {};
+  const leaders = hub?.leaders ?? [];
+  const stats = hub?.stats ?? null;
+  const serverScore = hub?.serverScore ?? null;
+
+  /** Optimistic wishlist edit, written through the cache so it survives a re-read. */
+  const patchWishlist = useCallback(
+    (fn: (prev: string[]) => string[]) => {
+      update<typeof hub>(LEARNING_KEY, (cur) =>
+        cur ? { ...cur, wishlistIds: fn(cur.wishlistIds) } : cur,
+      );
+    },
+    [LEARNING_KEY],
+  );
+  const [refreshing, setRefreshing] = useState(false);
+  const [tab, setTab] = useState<HubTab>("home");
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("All");
+  const [enrolling, setEnrolling] = useState<string | null>(null);
+
+  const H = glassHeaderHeight(insets.top, { tabs: true });
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollY.value = e.contentOffset.y;
+    },
+  });
+
+
+  async function refresh() {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }
+
+  // Server score is authoritative; local stats are a pre-hydration hint.
+  const shown = {
+    streak: serverScore?.streak ?? stats?.streak ?? 0,
+    points: serverScore?.points ?? stats?.points ?? 0,
+    lessonsCompleted: serverScore?.lessonsCompleted ?? stats?.lessonsCompleted ?? 0,
+    coursesCompleted: serverScore?.coursesCompleted ?? stats?.coursesCompleted ?? 0,
+  };
+
+  const enrolledSet = useMemo(() => new Set(enrolledIds), [enrolledIds]);
+  const wishlistSet = useMemo(() => new Set(wishlistIds), [wishlistIds]);
+
+  const mine = useMemo(
+    () => courses.filter((c) => enrolledSet.has(c.id)),
+    [courses, enrolledSet],
+  );
+  const wishlistCourses = useMemo(
+    () => courses.filter((c) => wishlistSet.has(c.id)),
+    [courses, wishlistSet],
+  );
+
+  const headerTabs = useMemo(
+    () =>
+      TABS.map((t) => {
+        const badge =
+          t.id === "mine"
+            ? mine.length
+            : t.id === "wishlist"
+              ? wishlistCourses.length
+              : t.id === "certificates"
+                ? certificates.length
+                : 0;
+        return badge > 0 ? { id: t.id, label: `${t.label} ${badge}` } : t;
+      }),
+    [mine.length, wishlistCourses.length, certificates.length],
+  );
+
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of courses) {
+      if (c.category?.trim()) set.add(c.category.trim());
+      else if (c.level?.trim()) set.add(c.level.trim());
+    }
+    return ["All", ...Array.from(set).sort((a, b) => a.localeCompare(b))];
+  }, [courses]);
+
+  const featured = useMemo(() => {
+    const list = [...courses];
+    list.sort(
+      (a, b) =>
+        (b.learnerCount || 0) - (a.learnerCount || 0),
+    );
+    return list[0] ?? null;
+  }, [courses]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return courses.filter((c) => {
+      if (category !== "All") {
+        const cat = (c.category || c.level || "").trim();
+        if (cat !== category) return false;
+      }
+      if (!q) return true;
+      return (
+        c.title.toLowerCase().includes(q) ||
+        c.mentorName.toLowerCase().includes(q) ||
+        (c.description || "").toLowerCase().includes(q) ||
+        (c.category || "").toLowerCase().includes(q)
+      );
+    });
+  }, [courses, query, category]);
+
+  const popular = useMemo(() => {
+    return [...filtered]
+      .sort((a, b) => (b.learnerCount || 0) - (a.learnerCount || 0))
+      .slice(0, 8);
+  }, [filtered]);
+
+  async function enroll(courseId: string) {
+    if (!userId) return;
+    /* Plan gate, same as the course screen: a member below the course's tier is
+       pointed at the web pricing page rather than bounced off a raw enrolment
+       error. The server trigger is the real guard; this is the courteous
+       version of it. There is no plan screen in the app to send them to. */
+    const course = courses.find((c) => c.id === courseId);
+    if (course && !planMeetsCourse(plan, course.minPlan)) {
+      toastInfo(
+        "This course needs a higher plan",
+        "Plans are managed on the web — opening unikbiz.com/pricing.",
+      );
+      void Linking.openURL("https://unikbiz.com/pricing");
+      return;
+    }
+    // Press tick is owned by the Touchable that invoked this; the success tick
+    // below is the completion confirm.
+    setEnrolling(courseId);
+    const ok = await enrollInCourse(userId, courseId);
+    setEnrolling(null);
+    if (ok) {
+      haptic("success");
+      update<typeof hub>(LEARNING_KEY, (cur) =>
+        cur
+          ? {
+              ...cur,
+              enrolledIds: cur.enrolledIds.includes(courseId)
+                ? cur.enrolledIds
+                : [...cur.enrolledIds, courseId],
+            }
+          : cur,
+      );
+    }
+  }
+
+  async function onToggleWishlist(courseId: string) {
+    if (!userId) return;
+    // Press tick is owned by the Touchable that invoked this.
+    // Optimistic — flip immediately, reconcile with the server result.
+    const wasSaved = wishlistSet.has(courseId);
+    patchWishlist((prev) =>
+      wasSaved ? prev.filter((id) => id !== courseId) : [...prev, courseId],
+    );
+    const next = await toggleCourseWishlist(userId, courseId);
+    patchWishlist((prev) => {
+      const without = prev.filter((id) => id !== courseId);
+      return next ? [...without, courseId] : without;
+    });
+  }
+
+  function openCourse(c: LmsCourseShell) {
+    haptic("selection");
+    router.push(`/course/${c.slug || c.id}` as never);
+  }
+
+  const canWishlist = !!userId;
+
+  return (
+    <View style={s.page}>
+      {loading ? (
+        <ActivityIndicator color={LEARN.solid} style={{ marginTop: H + 48 }} />
+      ) : (
+        <Animated.ScrollView
+          contentInsetAdjustmentBehavior="never"
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{
+            paddingTop: H,
+            // On the tab the floating glass bar sits over the bottom of the page.
+            paddingBottom: (inTab ? 96 : 40) + insets.bottom,
+            paddingHorizontal: 14,
+          }}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void refresh()}
+              tintColor={LEARN.solid}
+              progressViewOffset={H}
+            />
+          }
+        >
+          {/* Search + categories (home / explore) */}
+          {(tab === "home" || tab === "catalog") && (
+            <View style={s.searchBlock}>
+              <View style={s.search}>
+                <Search size={18} color={colors.muted} strokeWidth={2.2} />
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Search courses, mentors, skills…"
+                  placeholderTextColor={colors.muted}
+                  style={s.searchInput}
+                  returnKeyType="search"
+                />
+                {query.length > 0 && (
+                  <Touchable onPress={() => setQuery("")} hitSlop={8}>
+                    <XCircle size={18} color={colors.muted} strokeWidth={2} />
+                  </Touchable>
+                )}
+              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={s.catRow}
+              >
+                {categories.map((cat) => {
+                  const on = category === cat;
+                  return (
+                    <Touchable
+                      key={cat}
+                      onPress={() => {
+                        setCategory(cat);
+                        if (tab === "home") setTab("catalog");
+                      }}
+                      haptics={on ? null : "selection"}
+                      selected={on}
+                      scaleTo={0.94}
+                      dimTo={on ? 1 : 0.65}
+                      accessibilityLabel={cat}
+                      style={[s.cat, on && s.catOn]}
+                    >
+                      <Text style={[s.catText, on && s.catTextOn]}>{cat}</Text>
+                    </Touchable>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
+
+          {/* HOME */}
+          {tab === "home" && (
+            <>
+              {userId && (shown.points > 0 || shown.streak > 0 || mine.length > 0) && (
+                <ProgressCard shown={shown} onPress={() => setTab("board")} />
+              )}
+
+              {mine.length > 0 && (
+                <Section
+                  title="Continue learning"
+                  sub="Pick up where you left off"
+                  actionLabel="See all"
+                  onAction={() => setTab("mine")}
+                >
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 10 }}
+                  >
+                    {mine.slice(0, 6).map((c) => (
+                      <ContinueCard
+                        key={c.id}
+                        course={c}
+                        progress={progressMap[c.id] ?? null}
+                        onPress={() => openCourse(c)}
+                      />
+                    ))}
+                  </ScrollView>
+                </Section>
+              )}
+
+              {featured && (
+                <FeaturedHero
+                  course={featured}
+                  enrolled={enrolledSet.has(featured.id)}
+                  enrolling={enrolling === featured.id}
+                  onOpen={() => openCourse(featured)}
+                  onEnroll={() => void enroll(featured.id)}
+                />
+              )}
+
+              <Section
+                title="Popular courses"
+                sub={`${courses.length} published on Uniklife`}
+                actionLabel="Browse all"
+                onAction={() => setTab("catalog")}
+              >
+                <View style={s.grid}>
+                  {(popular.length ? popular : filtered).map((c) => (
+                    <CourseCard
+                      key={c.id}
+                      course={c}
+                      enrolled={enrolledSet.has(c.id)}
+                      enrolling={enrolling === c.id}
+                      progress={progressMap[c.id] ?? null}
+                      wishlisted={wishlistSet.has(c.id)}
+                      canWishlist={canWishlist}
+                      onOpen={() => openCourse(c)}
+                      onEnroll={() => void enroll(c.id)}
+                      onToggleWishlist={() => void onToggleWishlist(c.id)}
+                    />
+                  ))}
+                </View>
+                {!courses.length && (
+                  <Empty
+                    title="No courses yet"
+                    copy="Published courses from the web LMS will appear here."
+                  />
+                )}
+              </Section>
+            </>
+          )}
+
+          {/* EXPLORE / CATALOG */}
+          {tab === "catalog" && (
+            <Section
+              title="Course library"
+              sub={
+                query || category !== "All"
+                  ? `${filtered.length} match${filtered.length === 1 ? "" : "es"}`
+                  : "All published courses"
+              }
+            >
+              <View style={s.grid}>
+                {filtered.map((c) => (
+                  <CourseCard
+                    key={c.id}
+                    course={c}
+                    enrolled={enrolledSet.has(c.id)}
+                    enrolling={enrolling === c.id}
+                    progress={progressMap[c.id] ?? null}
+                    wishlisted={wishlistSet.has(c.id)}
+                    canWishlist={canWishlist}
+                    onOpen={() => openCourse(c)}
+                    onEnroll={() => void enroll(c.id)}
+                    onToggleWishlist={() => void onToggleWishlist(c.id)}
+                  />
+                ))}
+              </View>
+              {!filtered.length && (
+                <Empty title="No matches" copy="Try another search or category." />
+              )}
+            </Section>
+          )}
+
+          {/* MY LEARNING */}
+          {tab === "mine" && (
+            <Section
+              title="My learning"
+              sub={
+                mine.length
+                  ? `${mine.length} enrolled · keep your streak alive`
+                  : "Enroll to build your library"
+              }
+            >
+              {mine.length === 0 ? (
+                <Empty
+                  title="No enrollments yet"
+                  copy="Browse the catalog and enroll — your streak starts with the first completed lesson."
+                  cta="Browse courses"
+                  onCta={() => setTab("catalog")}
+                />
+              ) : (
+                <View style={s.grid}>
+                  {mine.map((c) => (
+                    <CourseCard
+                      key={c.id}
+                      course={c}
+                      enrolled
+                      continueMode
+                      enrolling={false}
+                      progress={progressMap[c.id] ?? null}
+                      wishlisted={wishlistSet.has(c.id)}
+                      canWishlist={canWishlist}
+                      onOpen={() => openCourse(c)}
+                      onEnroll={() => {}}
+                      onToggleWishlist={() => void onToggleWishlist(c.id)}
+                    />
+                  ))}
+                </View>
+              )}
+            </Section>
+          )}
+
+          {/* WISHLIST */}
+          {tab === "wishlist" && (
+            <Section
+              title="Wishlist"
+              sub={
+                wishlistCourses.length
+                  ? `${wishlistCourses.length} saved course${wishlistCourses.length === 1 ? "" : "s"}`
+                  : "Save courses to come back to"
+              }
+            >
+              {wishlistCourses.length === 0 ? (
+                <Empty
+                  title={userId ? "Your wishlist is empty" : "Sign in to save courses"}
+                  copy={
+                    userId
+                      ? "Tap the heart on any course to save it here for later."
+                      : "Saved courses sync across the app and web once you sign in."
+                  }
+                  cta="Browse courses"
+                  onCta={() => setTab("catalog")}
+                />
+              ) : (
+                <View style={s.grid}>
+                  {wishlistCourses.map((c) => (
+                    <CourseCard
+                      key={c.id}
+                      course={c}
+                      enrolled={enrolledSet.has(c.id)}
+                      enrolling={enrolling === c.id}
+                      progress={progressMap[c.id] ?? null}
+                      wishlisted
+                      canWishlist={canWishlist}
+                      onOpen={() => openCourse(c)}
+                      onEnroll={() => void enroll(c.id)}
+                      onToggleWishlist={() => void onToggleWishlist(c.id)}
+                    />
+                  ))}
+                </View>
+              )}
+            </Section>
+          )}
+
+          {/* CERTIFICATES */}
+          {tab === "certificates" && (
+            <Section
+              title="Certificates"
+              sub={certificates.length ? `${certificates.length} earned` : "Complete a course to earn one"}
+            >
+              {certificates.length === 0 ? (
+                <Empty
+                  title="No certificates yet"
+                  copy="Finish every lesson in a course to unlock its completion certificate."
+                  cta="Go to my courses"
+                  onCta={() => setTab("mine")}
+                />
+              ) : (
+                <View style={{ gap: 12 }}>
+                  {certificates.map((cert) => (
+                    <CertificateCard
+                      key={cert.id}
+                      cert={cert}
+                      onOpen={() =>
+                        cert.courseSlug &&
+                        router.push(`/course/${cert.courseSlug}` as never)
+                      }
+                    />
+                  ))}
+                </View>
+              )}
+            </Section>
+          )}
+
+          {/* LEADERBOARD */}
+          {tab === "board" && (
+            <Section
+              title="Learning leaders"
+              sub="Ranked by LMS points — separate from global reputation"
+            >
+              <View style={s.youCard}>
+                <Text style={s.youLabel}>You</Text>
+                <Text style={s.youScore}>
+                  {leaders.find((r) => r.userId === userId)
+                    ? `#${leaders.find((r) => r.userId === userId)!.rank}`
+                    : "—"}{" "}
+                  · {shown.points} pts
+                </Text>
+                <View style={s.youMeta}>
+                  <Flame size={14} color={LEARN.solid} strokeWidth={2} />
+                  <Text style={s.youMetaText}>{shown.streak}d streak</Text>
+                  <Text style={s.youMetaDot}>·</Text>
+                  <Text style={s.youMetaText}>
+                    {shown.lessonsCompleted} lessons · {shown.coursesCompleted} courses
+                  </Text>
+                </View>
+                <Text style={s.ptsHint}>+4 pts / lesson · +30 pts / course</Text>
+              </View>
+              {leaders.map((row) => (
+                <View
+                  key={row.userId}
+                  style={[s.leaderRow, row.userId === userId && s.leaderMe]}
+                >
+                  <Text style={s.rank}>#{row.rank}</Text>
+                  <Avatar name={row.name} uri={row.avatarUrl || undefined} size={40} />
+                  <View style={s.leaderInfo}>
+                    <Text style={s.leaderName} numberOfLines={1}>
+                      {row.name}
+                    </Text>
+                    <Text style={s.leaderMeta}>
+                      {row.lessonsCompleted} lessons · {row.streak}d streak
+                    </Text>
+                  </View>
+                  <Text style={s.leaderPts}>{row.points} pts</Text>
+                </View>
+              ))}
+              {!leaders.length && (
+                <Empty
+                  title="Leaderboard warming up"
+                  copy="Complete lessons to earn points and appear here."
+                />
+              )}
+            </Section>
+          )}
+        </Animated.ScrollView>
+      )}
+
+      <GlassHeader
+        title={title}
+        back={!inTab}
+        scrollY={scrollY}
+        tabs={headerTabs}
+        activeTab={tab}
+        onTabChange={setTab}
+        actions={
+          <View style={s.statPill}>
+            <Flame size={13} color={LEARN.solid} strokeWidth={2} />
+            <Text style={s.statPillText}>{shown.streak}d</Text>
+            <Text style={s.statPillDot}>·</Text>
+            <Zap size={13} color={LEARN.solid} strokeWidth={2} />
+            <Text style={s.statPillText}>{shown.points}</Text>
+          </View>
+        }
+      />
+    </View>
+  );
+}
+
+function Section({
+  title,
+  sub,
+  actionLabel,
+  onAction,
+  children,
+}: {
+  title: string;
+  sub?: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  children: ReactNode;
+}) {
+  const s = useStyles();
+  return (
+    <View style={s.section}>
+      <View style={s.sectionHead}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={s.sectionTitle}>{title}</Text>
+          {sub ? <Text style={s.sectionSub}>{sub}</Text> : null}
+        </View>
+        {actionLabel && onAction ? (
+          <Touchable onPress={onAction} hitSlop={8}>
+            <Text style={s.sectionAction}>{actionLabel}</Text>
+          </Touchable>
+        ) : null}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+function ProgressCard({
+  shown,
+  onPress,
+}: {
+  shown: { streak: number; points: number; lessonsCompleted: number; coursesCompleted: number };
+  onPress: () => void;
+}) {
+  const s = useStyles();
+  const items: { icon: string; label: string; value: number }[] = [
+    { icon: "flame", label: "Streak", value: shown.streak },
+    { icon: "flash", label: "Points", value: shown.points },
+    { icon: "checkmark-circle", label: "Lessons", value: shown.lessonsCompleted },
+    { icon: "school", label: "Courses", value: shown.coursesCompleted },
+  ];
+  return (
+    <Animated.View entering={FadeIn.duration(240)}>
+      <Touchable onPress={onPress} style={s.progressCard}>
+        <View style={s.progressHead}>
+          <Text style={s.progressLabel}>YOUR PROGRESS</Text>
+          <View style={s.progressLink}>
+            <Text style={s.progressLinkText}>Leaderboard</Text>
+            <ChevronRight size={13} color={LEARN.solid} strokeWidth={2.2} />
+          </View>
+        </View>
+        <View style={s.progressRow}>
+          {items.map((it) => (
+            <View key={it.label} style={s.progressStat}>
+              <View style={s.progressIcon}>
+                <AppIcon name={it.icon} size={15} color={LEARN.solid} strokeWidth={2} />
+              </View>
+              <Text style={s.progressValue}>
+                {it.value >= 1000 ? `${(it.value / 1000).toFixed(1)}k` : it.value}
+                {it.label === "Streak" ? "d" : ""}
+              </Text>
+              <Text style={s.progressStatLabel}>{it.label}</Text>
+            </View>
+          ))}
+        </View>
+      </Touchable>
+    </Animated.View>
+  );
+}
+
+function FeaturedHero({
+  course,
+  enrolled,
+  enrolling,
+  onOpen,
+  onEnroll,
+}: {
+  course: LmsCourseShell;
+  enrolled: boolean;
+  enrolling: boolean;
+  onOpen: () => void;
+  onEnroll: () => void;
+}) {
+  const s = useStyles();
+  return (
+    <Touchable onPress={onOpen} style={s.hero}>
+      {course.coverUrl ? (
+        <Image source={{ uri: course.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+      ) : null}
+      <LinearGradient
+        colors={
+          course.coverUrl
+            ? ["rgba(15,23,42,0.92)", "rgba(15,23,42,0.55)", "rgba(15,23,42,0.3)"]
+            : [LEARN.solid, "#1D4ED8", "#7C3AED"]
+        }
+        start={{ x: 0, y: 0.5 }}
+        end={{ x: 1, y: 0.5 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <View style={s.heroInner}>
+        <View style={s.heroChip}>
+          <Text style={s.heroChipText}>Featured course</Text>
+        </View>
+        <Text style={s.heroTitle} numberOfLines={2}>
+          {course.title}
+        </Text>
+        <Text style={s.heroDesc} numberOfLines={3}>
+          {course.description ||
+            "A practical course for Uniklife operators and founders — watch, practice, earn points."}
+        </Text>
+        <View style={s.heroMeta}>
+          <Text style={s.heroMetaText}>{course.mentorName}</Text>
+          {course.duration ? <Text style={s.heroMetaText}> · {course.duration}</Text> : null}
+          <Text style={s.heroMetaText}> · {formatPrice(course)}</Text>
+        </View>
+        <View style={s.heroActions}>
+          <Touchable onPress={onOpen} style={s.heroPrimary}>
+            <Play size={16} color={LEARN.solid} strokeWidth={2} fill={LEARN.solid} />
+            <Text style={s.heroPrimaryText}>
+              {enrolled ? "Continue course" : "Start learning"}
+            </Text>
+          </Touchable>
+          {!enrolled && (
+            <Touchable onPress={onEnroll} style={s.heroSecondary} disabled={enrolling}>
+              <Text style={s.heroSecondaryText}>
+                {enrolling ? "Enrolling…" : "Enroll free access"}
+              </Text>
+            </Touchable>
+          )}
+        </View>
+      </View>
+    </Touchable>
+  );
+}
+
+function ProgressBar({ pct }: { pct: number }) {
+  const s = useStyles();
+  return (
+    <View style={s.progressTrack}>
+      <View style={[s.progressFill, { width: `${Math.min(100, Math.max(0, pct))}%` }]} />
+    </View>
+  );
+}
+
+function ContinueCard({
+  course,
+  progress,
+  onPress,
+}: {
+  course: LmsCourseShell;
+  progress: CourseProgress | null;
+  onPress: () => void;
+}) {
+  const s = useStyles();
+  const pct = progress?.pct ?? 0;
+  const label =
+    pct >= 100
+      ? "Completed"
+      : pct > 0
+        ? `${pct}%${progress?.total ? ` · ${progress.completed}/${progress.total}` : ""}`
+        : "Not started";
+
+  return (
+    <Touchable onPress={onPress} style={s.continueCard}>
+      <View>
+        {course.coverUrl ? (
+          <Image source={{ uri: course.coverUrl }} style={s.continueCover} contentFit="cover" />
+        ) : (
+          <View style={[s.continueCover, s.continueFallback]}>
+            <GraduationCap size={22} color={LEARN.solid} strokeWidth={2} />
+          </View>
+        )}
+        <View style={s.continuePlay}>
+          <Play size={14} color={LEARN.solid} strokeWidth={2} fill={LEARN.solid} />
+        </View>
+        {pct > 0 && (
+          <View style={s.continuePct}>
+            <Text style={s.continuePctText}>{pct}%</Text>
+          </View>
+        )}
+      </View>
+      <Text style={s.continueTitle} numberOfLines={2}>
+        {course.title}
+      </Text>
+      <Text style={s.continueMeta} numberOfLines={1}>
+        {course.mentorName}
+      </Text>
+      <View style={s.continueBar}>
+        <ProgressBar pct={pct} />
+      </View>
+      <Text style={s.continueLabel}>{label}</Text>
+    </Touchable>
+  );
+}
+
+function CourseCard({
+  course,
+  enrolled,
+  enrolling,
+  continueMode,
+  progress,
+  wishlisted,
+  canWishlist,
+  onOpen,
+  onEnroll,
+  onToggleWishlist,
+}: {
+  course: LmsCourseShell;
+  enrolled: boolean;
+  enrolling: boolean;
+  continueMode?: boolean;
+  progress: CourseProgress | null;
+  wishlisted: boolean;
+  canWishlist: boolean;
+  onOpen: () => void;
+  onEnroll: () => void;
+  onToggleWishlist: () => void;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  const pct = progress?.pct ?? 0;
+  const showProgress = (continueMode || enrolled) && pct > 0;
+
+  return (
+    <Touchable onPress={onOpen} style={s.card}>
+      <View>
+        {course.coverUrl ? (
+          <Image source={{ uri: course.coverUrl }} style={s.cardCover} contentFit="cover" />
+        ) : (
+          <LinearGradient colors={[LEARN.soft, "#DBEAFE"]} style={[s.cardCover, s.cardCoverFallback]}>
+            <GraduationCap size={28} color={LEARN.solid} strokeWidth={2} />
+          </LinearGradient>
+        )}
+        {enrolled && (
+          <View style={s.enrolledBadge}>
+            <CheckCircle2 size={12} color="#fff" strokeWidth={2.2} />
+            <Text style={s.enrolledBadgeText}>Enrolled</Text>
+          </View>
+        )}
+        {canWishlist && (
+          <Touchable
+            onPress={onToggleWishlist}
+            hitSlop={8}
+            style={[s.heart, wishlisted && s.heartOn]}
+            accessibilityLabel={wishlisted ? "Remove from wishlist" : "Save to wishlist"}
+          >
+            {wishlisted ? (
+              <FilledHeart size={16} color="#fff" />
+            ) : (
+              <Heart size={16} color="#fff" strokeWidth={2} />
+            )}
+          </Touchable>
+        )}
+        <LinearGradient
+          colors={["transparent", "rgba(0,0,0,0.55)"]}
+          style={s.cardCoverScrim}
+          pointerEvents="none"
+        />
+        <View style={s.cardCoverFoot} pointerEvents="none">
+          <Text style={s.cardCat} numberOfLines={1}>
+            {course.category || course.level || "Course"}
+          </Text>
+          <Text style={s.cardPrice}>{formatPrice(course)}</Text>
+        </View>
+      </View>
+
+      <View style={s.cardBody}>
+        <Text style={s.cardTitle} numberOfLines={2}>
+          {course.title}
+        </Text>
+        <Text style={s.cardMentor} numberOfLines={1}>
+          {course.mentorName}
+          {course.duration ? ` · ${course.duration}` : ""}
+        </Text>
+        {course.description ? (
+          <Text style={s.cardDesc} numberOfLines={2}>
+            {course.description}
+          </Text>
+        ) : null}
+
+        {showProgress && (
+          <View style={s.cardProgress}>
+            <View style={s.cardProgressHead}>
+              <Text style={s.cardProgressLabel}>Progress</Text>
+              <Text style={s.cardProgressPct}>{pct}%</Text>
+            </View>
+            <ProgressBar pct={pct} />
+          </View>
+        )}
+
+        <View style={s.cardFooter}>
+          <View style={s.cardStats}>
+            <Text style={s.cardStat}>
+              <Users size={12} color={colors.muted} strokeWidth={2} /> {course.learnerCount || 0}
+            </Text>
+          </View>
+          {continueMode || enrolled ? (
+            <View style={s.cardBtn}>
+              <Play size={13} color="#fff" strokeWidth={2} fill="#fff" />
+              <Text style={s.cardBtnText}>{pct >= 100 ? "Review" : "Continue"}</Text>
+            </View>
+          ) : (
+            <Touchable
+              onPress={onEnroll}
+              style={[s.cardBtn, s.cardBtnOutline]}
+              disabled={enrolling}
+            >
+              <Text style={[s.cardBtnText, { color: LEARN.solid }]}>
+                {enrolling ? "…" : "Enroll"}
+              </Text>
+            </Touchable>
+          )}
+        </View>
+      </View>
+    </Touchable>
+  );
+}
+
+function CertificateCard({
+  cert,
+  onOpen,
+}: {
+  cert: LmsCertificate;
+  onOpen: () => void;
+}) {
+  const s = useStyles();
+  const issued = cert.issuedAt
+    ? new Date(cert.issuedAt).toLocaleDateString("en-IN", {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+      })
+    : "";
+
+  async function copyCode() {
+    await Clipboard.setStringAsync(cert.verifyCode);
+    haptic("success");
+  }
+
+  return (
+    <Touchable onPress={onOpen} style={s.cert}>
+      <View style={s.certCoverWrap}>
+        {cert.coverUrl ? (
+          <Image source={{ uri: cert.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+        ) : (
+          <LinearGradient colors={[LEARN.solid, "#1D4ED8"]} style={StyleSheet.absoluteFill} />
+        )}
+        <LinearGradient
+          colors={["transparent", "rgba(0,0,0,0.65)"]}
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={s.certBadge}>
+          <Award size={12} color="#fff" strokeWidth={2} />
+          <Text style={s.certBadgeText}>Certificate</Text>
+        </View>
+      </View>
+      <View style={s.certBody}>
+        <Text style={s.certTitle} numberOfLines={2}>
+          {cert.courseTitle}
+        </Text>
+        <Text style={s.certIssued}>Issued {issued}</Text>
+        <View style={s.certFooter}>
+          <Touchable onPress={copyCode} style={s.certCode} hitSlop={6}>
+            <Copy size={12} color={LEARN.text} strokeWidth={2} />
+            <Text style={s.certCodeText}>{cert.verifyCode}</Text>
+          </Touchable>
+          <View style={s.certOpen}>
+            <Text style={s.certOpenText}>Open course</Text>
+            <ChevronRight size={13} color={LEARN.solid} strokeWidth={2.2} />
+          </View>
+        </View>
+      </View>
+    </Touchable>
+  );
+}
+
+function Empty({
+  title,
+  copy,
+  cta,
+  onCta,
+}: {
+  title: string;
+  copy: string;
+  cta?: string;
+  onCta?: () => void;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  return (
+    <View style={s.empty}>
+      <BookOpen size={36} color={colors.muted} strokeWidth={1.8} />
+      <Text style={s.emptyTitle}>{title}</Text>
+      <Text style={s.emptyCopy}>{copy}</Text>
+      {cta && onCta ? (
+        <Touchable onPress={onCta} style={s.emptyBtn}>
+          <Text style={s.emptyBtnText}>{cta}</Text>
+        </Touchable>
+      ) : null}
+    </View>
+  );
+}
+
+const useStyles = createThemedStyles((colors) => ({
+  page: { flex: 1, backgroundColor: colors.bg },
+  statPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: LEARN.soft,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: LEARN.border,
+    marginRight: 4,
+  },
+  statPillText: { fontSize: 12, fontWeight: "800", color: LEARN.text },
+  statPillDot: { color: LEARN.border, fontWeight: "700" },
+
+  searchBlock: { marginTop: 14, gap: 10 },
+  search: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: colors.card,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    minHeight: 46,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+  },
+  searchInput: { flex: 1, color: colors.text, fontSize: 14, fontWeight: "500" },
+  catRow: { gap: 8, paddingVertical: 2 },
+  cat: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: colors.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+  },
+  catOn: { backgroundColor: LEARN.solid, borderColor: LEARN.solid },
+  catText: { fontSize: 12, fontWeight: "700", color: colors.muted },
+  catTextOn: { color: "#fff" },
+
+  /* Your progress card */
+  progressCard: {
+    marginTop: 16,
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    borderCurve: "continuous",
+    padding: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: LEARN.border,
+  },
+  progressHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+  progressLabel: {
+    fontSize: 11,
+    fontWeight: "900",
+    letterSpacing: 0.8,
+    color: LEARN.text,
+  },
+  progressLink: { flexDirection: "row", alignItems: "center", gap: 2 },
+  progressLinkText: { fontSize: 12, fontWeight: "800", color: LEARN.solid },
+  progressRow: { flexDirection: "row", gap: 8 },
+  progressStat: { flex: 1, alignItems: "center", gap: 4 },
+  progressIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    borderCurve: "continuous",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: LEARN.soft,
+  },
+  progressValue: {
+    fontSize: 16,
+    fontWeight: "900",
+    color: colors.text,
+    letterSpacing: -0.3,
+    fontVariant: ["tabular-nums"],
+  },
+  progressStatLabel: { fontSize: 11, fontWeight: "700", color: colors.muted },
+
+  section: { marginTop: 18 },
+  sectionHead: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    marginBottom: 12,
+    gap: 8,
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: colors.text,
+    letterSpacing: -0.3,
+  },
+  sectionSub: { fontSize: 12, color: colors.muted, marginTop: 2, fontWeight: "500" },
+  sectionAction: { fontSize: 14, fontWeight: "700", color: LEARN.solid, marginTop: 2 },
+
+  hero: {
+    marginTop: 16,
+    borderRadius: 18,
+    borderCurve: "continuous",
+    overflow: "hidden",
+    minHeight: 220,
+    backgroundColor: LEARN.solid,
+  },
+  heroInner: { padding: 18 },
+  heroChip: {
+    alignSelf: "flex-start",
+    backgroundColor: "rgba(255,255,255,0.18)",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  heroChipText: { color: "#fff", fontSize: 11, fontWeight: "800" },
+  heroTitle: {
+    marginTop: 10,
+    color: "#fff",
+    fontSize: 22,
+    fontWeight: "900",
+    letterSpacing: -0.5,
+    lineHeight: 28,
+  },
+  heroDesc: {
+    marginTop: 8,
+    color: "rgba(255,255,255,0.82)",
+    fontSize: 14,
+    lineHeight: 19,
+    fontWeight: "500",
+  },
+  heroMeta: { flexDirection: "row", flexWrap: "wrap", marginTop: 10 },
+  heroMetaText: { color: "rgba(255,255,255,0.85)", fontSize: 12, fontWeight: "600" },
+  heroActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 16 },
+  heroPrimary: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "#fff",
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 12,
+    borderCurve: "continuous",
+  },
+  heroPrimaryText: { color: LEARN.solid, fontWeight: "800", fontSize: 14 },
+  heroSecondary: {
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 12,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.3)",
+    backgroundColor: "rgba(255,255,255,0.1)",
+  },
+  heroSecondaryText: { color: "#fff", fontWeight: "800", fontSize: 14 },
+
+  /* Continue rail cards */
+  continueCard: {
+    width: 176,
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    borderCurve: "continuous",
+    overflow: "hidden",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+    paddingBottom: 12,
+  },
+  continueCover: { height: 96, width: "100%", backgroundColor: LEARN.soft },
+  continueFallback: { alignItems: "center", justifyContent: "center" },
+  continuePlay: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  continuePct: {
+    position: "absolute",
+    bottom: 8,
+    left: 8,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  continuePctText: { color: "#fff", fontSize: 11, fontWeight: "900" },
+  continueTitle: {
+    marginTop: 9,
+    paddingHorizontal: 11,
+    fontSize: 14,
+    fontWeight: "800",
+    color: colors.text,
+    lineHeight: 17,
+  },
+  continueMeta: {
+    marginTop: 3,
+    paddingHorizontal: 11,
+    fontSize: 12,
+    color: colors.muted,
+    fontWeight: "600",
+  },
+  continueBar: { paddingHorizontal: 11, marginTop: 9 },
+  continueLabel: {
+    marginTop: 6,
+    paddingHorizontal: 11,
+    fontSize: 11,
+    fontWeight: "800",
+    color: LEARN.text,
+  },
+
+  /* Shared progress bar */
+  progressTrack: {
+    height: 5,
+    borderRadius: 999,
+    backgroundColor: colors.hairline,
+    overflow: "hidden",
+  },
+  progressFill: { height: "100%", borderRadius: 999, backgroundColor: LEARN.solid },
+
+  /* Course cards */
+  grid: { gap: 12 },
+  card: {
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    borderCurve: "continuous",
+    overflow: "hidden",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.hairline,
+  },
+  cardCover: { height: 158, width: "100%", backgroundColor: LEARN.soft },
+  cardCoverFallback: { alignItems: "center", justifyContent: "center" },
+  cardCoverScrim: { position: "absolute", left: 0, right: 0, bottom: 0, height: 64 },
+  cardCoverFoot: {
+    position: "absolute",
+    left: 12,
+    right: 12,
+    bottom: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  cardCat: {
+    color: "#fff",
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.4,
+    textTransform: "uppercase",
+    backgroundColor: "rgba(0,0,0,0.35)",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    overflow: "hidden",
+    maxWidth: "62%",
+  },
+  cardPrice: {
+    fontSize: 12,
+    fontWeight: "900",
+    color: colors.text,
+    // Was hardcoded #fff, so in dark mode this put near-white ink on a white
+    // pill. The other whites on this card sit on scrims and stay literal.
+    backgroundColor: colors.card,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+    overflow: "hidden",
+  },
+  enrolledBadge: {
+    position: "absolute",
+    top: 10,
+    left: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: colors.green,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  enrolledBadgeText: { color: "#fff", fontSize: 11, fontWeight: "800" },
+  heart: {
+    position: "absolute",
+    top: 10,
+    right: 10,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.4)",
+  },
+  heartOn: { backgroundColor: "#F43F5E" },
+  cardBody: { padding: 13 },
+  cardTitle: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: colors.text,
+    letterSpacing: -0.3,
+    lineHeight: 21,
+  },
+  cardMentor: { marginTop: 4, fontSize: 12, color: colors.muted, fontWeight: "600" },
+  cardDesc: {
+    marginTop: 7,
+    fontSize: 12,
+    lineHeight: 18,
+    color: colors.muted,
+    fontWeight: "500",
+  },
+  cardProgress: { marginTop: 12, gap: 6 },
+  cardProgressHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  cardProgressLabel: { fontSize: 11, fontWeight: "800", color: colors.muted },
+  cardProgressPct: { fontSize: 11, fontWeight: "900", color: LEARN.solid },
+  cardFooter: {
+    marginTop: 13,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  cardStats: { flexDirection: "row", alignItems: "center", gap: 12 },
+  cardStat: { fontSize: 12, fontWeight: "700", color: colors.muted },
+  cardBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: LEARN.solid,
+    paddingHorizontal: 15,
+    paddingVertical: 9,
+    borderRadius: 11,
+    borderCurve: "continuous",
+  },
+  cardBtnOutline: {
+    backgroundColor: LEARN.soft,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: LEARN.border,
+  },
+  cardBtnText: { color: "#fff", fontWeight: "800", fontSize: 12 },
+
+  /* Certificate cards */
+  cert: {
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    borderCurve: "continuous",
+    overflow: "hidden",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: LEARN.border,
+  },
+  certCoverWrap: { height: 108, width: "100%", backgroundColor: LEARN.soft },
+  certBadge: {
+    position: "absolute",
+    top: 10,
+    left: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: colors.gold,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  certBadgeText: { color: "#fff", fontSize: 11, fontWeight: "800" },
+  certBody: { padding: 14 },
+  certTitle: {
+    fontSize: 14,
+    fontWeight: "900",
+    color: colors.text,
+    letterSpacing: -0.2,
+    lineHeight: 20,
+  },
+  certIssued: { marginTop: 4, fontSize: 12, color: colors.muted, fontWeight: "600" },
+  certFooter: {
+    marginTop: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  certCode: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: LEARN.soft,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 9,
+  },
+  certCodeText: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: LEARN.text,
+    fontVariant: ["tabular-nums"],
+  },
+  certOpen: { flexDirection: "row", alignItems: "center", gap: 2 },
+  certOpenText: { fontSize: 12, fontWeight: "800", color: LEARN.solid },
+
+  /* Leaderboard */
+  youCard: {
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    borderCurve: "continuous",
+    padding: 14,
+    marginBottom: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: LEARN.border,
+  },
+  youLabel: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: colors.muted,
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+  },
+  youScore: {
+    marginTop: 4,
+    fontSize: 18,
+    fontWeight: "900",
+    color: colors.text,
+    letterSpacing: -0.3,
+  },
+  youMeta: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6, flexWrap: "wrap" },
+  youMetaText: { fontSize: 12, fontWeight: "600", color: colors.muted },
+  youMetaDot: { color: colors.hairline },
+  ptsHint: { marginTop: 8, fontSize: 11, fontWeight: "600", color: LEARN.text },
+
+  leaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: colors.card,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+  },
+  leaderMe: { backgroundColor: LEARN.soft },
+  rank: { width: 32, fontSize: 14, fontWeight: "800", color: colors.muted },
+  leaderInfo: { flex: 1, minWidth: 0 },
+  leaderName: { fontSize: 14, fontWeight: "800", color: colors.text },
+  leaderMeta: { fontSize: 12, fontWeight: "600", color: colors.muted, marginTop: 2 },
+  leaderPts: { fontSize: 14, fontWeight: "800", color: LEARN.solid },
+
+  empty: {
+    alignItems: "center",
+    paddingVertical: 36,
+    paddingHorizontal: 24,
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    borderCurve: "continuous",
+  },
+  emptyTitle: { marginTop: 10, fontSize: 16, fontWeight: "800", color: colors.text },
+  emptyCopy: {
+    marginTop: 6,
+    fontSize: 14,
+    color: colors.muted,
+    textAlign: "center",
+    lineHeight: 19,
+  },
+  emptyBtn: {
+    marginTop: 14,
+    backgroundColor: LEARN.solid,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderCurve: "continuous",
+  },
+  emptyBtnText: { color: "#fff", fontWeight: "800", fontSize: 14 },
+}));

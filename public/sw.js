@@ -1,4 +1,4 @@
-/* Unikbiz PWA service worker — app-like shell, careful networking.
+/* Uniklife PWA service worker — app-like shell, careful networking.
    Strategy:
    · Icons / offline shell: cache-first
    · App JS/CSS: network-first (avoid stale UI after deploys / data renames)
@@ -156,7 +156,7 @@ self.addEventListener("push", (event) => {
     }
   }
 
-  const title = payload.title || "Unikbiz";
+  const title = payload.title || "Uniklife";
   const body = payload.body || "You have a new notification.";
   const data = payload.data || {};
 

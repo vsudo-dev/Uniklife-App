@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Maximize2, MessageCircle, X } from "lucide-react";
+import { Maximize2, MessageCircle, X } from "@/components/ui/icons";
 import { ConversationList } from "@/components/messages/conversation-list";
 import { ChatPopout } from "@/components/messages/chat-popout";
 import {

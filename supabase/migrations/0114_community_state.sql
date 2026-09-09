@@ -9,7 +9,7 @@
 --  stateless. A column cannot drift like that, and it lets the create form
 --  record the state a member picks rather than guess it back later.
 --
---  Names below are the official district list Unikbiz recognises: Andhra
+--  Names below are the official district list Uniklife recognises: Andhra
 --  Pradesh 25 (24 districts plus Vijayawada, carried as a city) and Telangana
 --  33. They match src/lib/districts.ts row for row — if one changes, change
 --  both.

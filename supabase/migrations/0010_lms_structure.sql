@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz V3 — 0010_lms_structure.sql
+--  Uniklife V3 — 0010_lms_structure.sql
 --  Full LMS: course status, richer lessons (multi video source), resources.
 -- ============================================================================
 

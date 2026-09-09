@@ -1,5 +1,6 @@
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
+  Zap,
   BarChart3,
   Bell,
   Blocks,
@@ -29,7 +30,7 @@ import {
   Users,
   UsersRound,
   Wallet,
-} from "lucide-react";
+} from "@/components/ui/icons";
 
 export type AdminNavItem = { slug: string; label: string; icon: LucideIcon };
 export type AdminNavGroup = { label: string; items: AdminNavItem[] };
@@ -42,7 +43,6 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { slug: "", label: "Overview", icon: LayoutDashboard },
       { slug: "users", label: "Users", icon: Users },
       { slug: "businesses", label: "Businesses", icon: Building2 },
-      { slug: "marketplace", label: "Marketplace", icon: Store },
       { slug: "communities", label: "Communities", icon: UsersRound },
       { slug: "learning", label: "Learning", icon: GraduationCap },
       { slug: "events", label: "Events", icon: CalendarDays },
@@ -83,6 +83,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { slug: "seo", label: "SEO & AI discovery", icon: Search },
       { slug: "reports", label: "Reports", icon: ClipboardList },
       { slug: "integrations", label: "API & Integrations", icon: Blocks },
+      { slug: "automations", label: "Automations", icon: Zap },
     ],
   },
 ];

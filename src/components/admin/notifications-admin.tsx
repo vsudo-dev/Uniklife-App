@@ -23,8 +23,8 @@ import {
   Send,
   Smartphone,
   XCircle,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+} from "@/components/ui/icons";
+import type { LucideIcon } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Field } from "@/components/ui/modal";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -58,8 +58,11 @@ const CHANNEL_META: { key: string; label: string; icon: LucideIcon }[] = [
   { key: "whatsapp", label: "WhatsApp", icon: MessageCircle },
 ];
 
+/* Categories offered when composing. Stored deliveries may carry a category
+   that is no longer offered here (the retired marketplace one); nothing looks a
+   delivery's type up in this list, so those rows still render as they were. */
 const TYPES = [
-  "system", "security", "marketplace", "business", "community",
+  "system", "security", "business", "community",
   "event", "connection", "payment", "learning", "ai",
 ];
 
@@ -509,7 +512,7 @@ function Composer({ onSent }: { onSent: () => void }) {
             </select>
           </Field>
           <Field label="Title" hint="Push title and email subject">
-            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New quote received" />
+            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Your verification is complete" />
           </Field>
         </div>
 

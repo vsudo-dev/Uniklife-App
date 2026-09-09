@@ -1,7 +1,7 @@
 -- 0005_seed_demo.sql — demo content as a migration (idempotent).
 
 -- ============================================================================
---  Unikbiz V3 — seed.sql   (loaded by `supabase db reset`, after migrations)
+--  Uniklife V3 — seed.sql   (loaded by `supabase db reset`, after migrations)
 --
 --  Seeds PUBLIC content only — businesses, products, communities, courses,
 --  events, challenges, live sessions. Owner/author/host FKs are left NULL
@@ -50,7 +50,7 @@ on conflict (slug) do nothing;
 
 -- Events ---------------------------------------------------------------------
 insert into events (title, slug, host_name, starts_at, mode, city, attendee_count) values
- ('MSME Export Summit 2026','msme-export-summit-2026','FIEO × Unikbiz','2026-07-24 10:00:00+05:30','In-person','Mumbai',1240),
+ ('MSME Export Summit 2026','msme-export-summit-2026','FIEO × Uniklife','2026-07-24 10:00:00+05:30','In-person','Mumbai',1240),
  ('Founder Growth Circle — Monthly Meetup','founder-growth-circle-monthly-meetup','ScaleUp Studio','2026-07-19 18:00:00+05:30','In-person','Bengaluru',180),
  ('GST for D2C Brands — Live Q&A','gst-for-d2c-brands-live-q-a','ClearBooks','2026-07-21 16:00:00+05:30','Online',null,3400),
  ('Textile Sourcing Expo','textile-sourcing-expo','Surat Textile Exporters','2026-08-02 10:00:00+05:30','In-person','Surat',2100)

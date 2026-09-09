@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, ArrowDown } from "lucide-react";
+import { Loader2, ArrowDown } from "@/components/ui/icons";
 import { haptic } from "@/lib/haptics";
 import { MOBILE_PHONE_MQ } from "@/lib/use-mobile-scroll-chrome";
 import { cn } from "@/lib/utils";

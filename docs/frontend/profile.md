@@ -247,7 +247,7 @@ Person records available to `/profile/[username]` (`allPeople` = `me` + 8 `peopl
 | icon | label | sub | style class |
 | --- | --- | --- | --- |
 | Award | "Verified Exporter" | "IEC on record" | bg-brand/10 text-brand |
-| Handshake | "50+ Deals Closed" | "via Unikbiz Marketplace" | bg-gold/10 text-gold |
+| Handshake | "50+ Deals Closed" | "via Uniklife Marketplace" | bg-gold/10 text-gold |
 | Rocket | "Community Builder" | "Hyderabad Business Network" | bg-community/10 text-community |
 
 **`ANALYTICS`** (`:71–80`) — 8 fixed analytics tiles, Analytics tab (all values hardcoded strings):

@@ -1,4 +1,4 @@
-# Unikbiz — Frontend Specs (source of truth for the DB schema)
+# Uniklife — Frontend Specs (source of truth for the DB schema)
 
 These documents capture **exactly what the current frontend shows the user and how it
 behaves**, extracted from the real component code (not assumptions). They are the

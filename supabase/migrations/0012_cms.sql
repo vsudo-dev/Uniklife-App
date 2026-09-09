@@ -90,29 +90,29 @@ insert into cms_documents (kind, slug, title, summary, body, status, sort_order,
 (
   'legal', 'terms',
   'Terms of Service',
-  'Rules for using Unikbiz',
-  E'# Terms of Service\n\nWelcome to Unikbiz. By using the platform you agree to these terms.\n\n## Accounts\nYou are responsible for activity under your account and must keep credentials secure.\n\n## Acceptable use\nNo fraud, spam, counterfeit listings, or harassment. We may suspend accounts that violate these rules.\n\n## Marketplace\nListings must be accurate. Payments, GST and fulfilment remain the responsibility of the trading parties unless otherwise stated.\n\n## Changes\nWe may update these terms; continued use means you accept the revised version.\n',
+  'Rules for using Uniklife',
+  E'# Terms of Service\n\nWelcome to Uniklife. By using the platform you agree to these terms.\n\n## Accounts\nYou are responsible for activity under your account and must keep credentials secure.\n\n## Acceptable use\nNo fraud, spam, counterfeit listings, or harassment. We may suspend accounts that violate these rules.\n\n## Marketplace\nListings must be accurate. Payments, GST and fulfilment remain the responsibility of the trading parties unless otherwise stated.\n\n## Changes\nWe may update these terms; continued use means you accept the revised version.\n',
   'published', 0, now()
 ),
 (
   'legal', 'privacy',
   'Privacy Policy',
   'How we handle your data',
-  E'# Privacy Policy\n\nWe collect account, business and usage data to operate Unikbiz.\n\n## What we collect\nProfile details, business verification data, posts, messages metadata, and product analytics.\n\n## How we use it\nTo provide the product, improve features, prevent abuse, and meet legal obligations.\n\n## Sharing\nWe do not sell personal data. Processors (hosting, payments, analytics) only receive what they need to operate.\n\n## Your rights\nContact support to request export or deletion where applicable under law.\n',
+  E'# Privacy Policy\n\nWe collect account, business and usage data to operate Uniklife.\n\n## What we collect\nProfile details, business verification data, posts, messages metadata, and product analytics.\n\n## How we use it\nTo provide the product, improve features, prevent abuse, and meet legal obligations.\n\n## Sharing\nWe do not sell personal data. Processors (hosting, payments, analytics) only receive what they need to operate.\n\n## Your rights\nContact support to request export or deletion where applicable under law.\n',
   'published', 1, now()
 ),
 (
   'legal', 'refund',
   'Refund Policy',
   'Subscriptions and marketplace refunds',
-  E'# Refund Policy\n\n## Subscriptions\nPaid plans may be refunded within 7 days of first charge if usage is minimal. Contact support with your invoice.\n\n## Marketplace\nProduct refunds follow the seller’s policy and applicable consumer law. Unikbiz facilitates discovery; the contract of sale is between buyer and seller unless escrow is enabled.\n',
+  E'# Refund Policy\n\n## Subscriptions\nPaid plans may be refunded within 7 days of first charge if usage is minimal. Contact support with your invoice.\n\n## Marketplace\nProduct refunds follow the seller’s policy and applicable consumer law. Uniklife facilitates discovery; the contract of sale is between buyer and seller unless escrow is enabled.\n',
   'published', 2, now()
 ),
 (
   'page', 'about',
-  'About Unikbiz',
+  'About Uniklife',
   'India’s business operating system',
-  E'# About Unikbiz\n\nUnikbiz helps MSMEs and growing companies network, trade, learn, and operate in one place.\n\n- Verified business profiles\n- Marketplace & RFQs\n- Communities & events\n- Learning and AI tools\n\nBuilt for India’s business reality — GST, trust, and multi-language reach.\n',
+  E'# About Uniklife\n\nUniklife helps MSMEs and growing companies network, trade, learn, and operate in one place.\n\n- Verified business profiles\n- Marketplace & RFQs\n- Communities & events\n- Learning and AI tools\n\nBuilt for India’s business reality — GST, trust, and multi-language reach.\n',
   'published', 0, now()
 ),
 (
@@ -124,9 +124,9 @@ insert into cms_documents (kind, slug, title, summary, body, status, sort_order,
 ),
 (
   'blog', 'welcome-to-unikbiz',
-  'Welcome to Unikbiz',
+  'Welcome to Uniklife',
   'What you can do in the first week',
-  E'# Welcome to Unikbiz\n\nComplete your business profile, join one community, list a product or RFQ, and invite your team.\n\nTip: enable feed showcase cards from **Admin → CMS** to spotlight campaigns on the home rail.\n',
+  E'# Welcome to Uniklife\n\nComplete your business profile, join one community, list a product or RFQ, and invite your team.\n\nTip: enable feed showcase cards from **Admin → CMS** to spotlight campaigns on the home rail.\n',
   'published', 0, now()
 ),
 (
@@ -154,14 +154,14 @@ insert into cms_documents (kind, slug, title, summary, body, status, sort_order,
   'email', 'welcome',
   'Welcome email',
   'Sent after signup',
-  E'Subject: Welcome to Unikbiz\n\nHi {{name}},\n\nYour account is ready. Complete your business profile to get discovered by buyers.\n\n— Team Unikbiz\n',
+  E'Subject: Welcome to Uniklife\n\nHi {{name}},\n\nYour account is ready. Complete your business profile to get discovered by buyers.\n\n— Team Uniklife\n',
   'published', 0, now()
 ),
 (
   'email', 'password-reset',
   'Password reset',
   'Auth recovery template',
-  E'Subject: Reset your Unikbiz password\n\nHi {{name}},\n\nUse this link to set a new password: {{reset_url}}\nIf you did not request this, you can ignore this email.\n',
+  E'Subject: Reset your Uniklife password\n\nHi {{name}},\n\nUse this link to set a new password: {{reset_url}}\nIf you did not request this, you can ignore this email.\n',
   'draft', 1, null
 )
 on conflict (kind, slug) do nothing;

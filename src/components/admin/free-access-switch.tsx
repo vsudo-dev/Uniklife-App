@@ -20,7 +20,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Gift, Loader2 } from "lucide-react";
+import { Gift, Loader2 } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { confirmDialog } from "@/lib/confirm";
 import {

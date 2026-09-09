@@ -23,7 +23,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Sparkles, X } from "lucide-react";
+import { Sparkles, X } from "@/components/ui/icons";
 import { useEntitlements } from "@/lib/entitlements";
 import { freeAccessEndsLabel, freeAccessPlanLabel, useFreeAccess } from "@/lib/free-access";
 import { hasUserFlag, setUserFlag } from "@/lib/user-flags";

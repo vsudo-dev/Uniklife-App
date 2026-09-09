@@ -124,7 +124,7 @@ export const TIMEZONES = [
 ];
 
 /* What localization covers — reassurance chips. */
-export const SCOPE = ["Entire UI", "Notifications", "Emails & SMS", "Marketplace", "Communities", "Courses", "AI assistant", "Search", "Invoices", "Certificates", "Reports"];
+export const SCOPE = ["Entire UI", "Notifications", "Emails & SMS", "Communities", "Courses", "AI assistant", "Search", "Invoices", "Certificates", "Reports"];
 
 /* ---------------------------------------------------------------------------
    UI string table — keyed by the English label so callers can wrap any label
@@ -222,7 +222,6 @@ export const UI: Partial<Record<LocaleId, Record<string, string>>> = {
     Workspace: "వర్క్‌స్పేస్",
     "Grow my business": "మీ వ్యాపారాన్ని పెంచుకోండి",
     Explore: "అన్వేషించు",
-    Marketplace: "మార్కెట్‌ప్లేస్",
     "Nearby & Maps": "సమీపంలో & మ్యాప్‌లు",
     Messages: "సందేశాలు",
     Inbox: "ఇన్‌బాక్స్",
@@ -255,7 +254,6 @@ export const UI: Partial<Record<LocaleId, Record<string, string>>> = {
     Workspace: "वर्कस्पेस",
     "Grow my business": "अपना व्यापार बढ़ाएँ",
     Explore: "एक्सप्लोर",
-    Marketplace: "मार्केटप्लेस",
     "Nearby & Maps": "आस-पास और मैप्स",
     Messages: "संदेश",
     Inbox: "इनबॉक्स",

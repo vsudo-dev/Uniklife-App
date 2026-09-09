@@ -16,7 +16,7 @@ import {
   Save,
   Video,
   Zap,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { toast } from "@/lib/store";
 import { supabase } from "@/lib/supabase/client";

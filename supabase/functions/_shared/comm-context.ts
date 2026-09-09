@@ -80,7 +80,7 @@ export async function baseVars(
   profile: Record<string, unknown> | null,
 ): Promise<Record<string, string>> {
   const base = appUrl();
-  const appName = Deno.env.get("APP_NAME") ?? "Unikbiz";
+  const appName = Deno.env.get("APP_NAME") ?? "Uniklife";
   const fullName = String(profile?.name ?? "").trim();
   const uid = String(profile?.id ?? "");
   const prefsUrl = `${base}/settings/notifications`;

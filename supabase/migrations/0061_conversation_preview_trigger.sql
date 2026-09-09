@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz — 0061_conversation_preview_trigger.sql
+--  Uniklife — 0061_conversation_preview_trigger.sql
 --  Keep conversations.last_message honest after a message is deleted.
 --  Deleting the newest message previously left its text sitting in the inbox
 --  preview — deleted content must not linger anywhere. Doing this in the DB

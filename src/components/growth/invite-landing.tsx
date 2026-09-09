@@ -11,7 +11,7 @@ import {
   Scale,
   Sparkles,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import {
   formatInr,
@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
  */
 export function InviteLanding({ code }: { code: string }) {
   const [loading, setLoading] = useState(true);
-  const [referrerName, setReferrerName] = useState("A Unikbiz member");
+  const [referrerName, setReferrerName] = useState("A Uniklife member");
   const [resolvedCode, setResolvedCode] = useState(code.toUpperCase());
   const [settings, setSettings] = useState<ReferralProgramSettings | null>(null);
 
@@ -71,7 +71,7 @@ export function InviteLanding({ code }: { code: string }) {
             {s.endPageTitle}
           </h1>
           <p className="text-[14px] leading-relaxed text-ink-2">
-            <strong className="text-ink">{referrerName}</strong> invited you to Unikbiz.
+            <strong className="text-ink">{referrerName}</strong> invited you to Uniklife.
             {s.endPageBody ? ` ${s.endPageBody}` : null}
           </p>
           <p className="font-mono text-[12px] font-bold text-brand">Code · {resolvedCode}</p>
@@ -79,7 +79,7 @@ export function InviteLanding({ code }: { code: string }) {
             {s.endPageCta}
           </Link>
           <p className="text-[12px] text-ink-3">
-            Already on Unikbiz?{" "}
+            Already on Uniklife?{" "}
             <Link
               href={`/login?ref=${encodeURIComponent(resolvedCode)}&next=/home`}
               className="font-semibold text-brand hover:underline"
@@ -107,7 +107,7 @@ export function InviteLanding({ code }: { code: string }) {
           <Perk
             icon={Building2}
             title="Business OS"
-            body="Marketplace, CRM, catalogue, communities"
+            body="Catalogue, CRM, communities, learning"
           />
           <Perk
             icon={Users}

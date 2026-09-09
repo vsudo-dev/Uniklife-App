@@ -107,7 +107,7 @@ export function UpdateSheet({
           <View style={s.launchedBlock}>
             <CheckCircle2 size={18} color={colors.green} fill={colors.green} />
             <Text style={s.launchedText}>
-              Follow the on-screen installer to finish. If prompted, allow installs from Unikbiz.
+              Follow the on-screen installer to finish. If prompted, allow installs from Uniklife.
             </Text>
           </View>
         ) : null}

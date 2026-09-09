@@ -17,12 +17,8 @@
  */
 
 import { Pressable, Text, View } from "react-native";
+import { Fire, GemSparkle, GraduationCap, Sparkles, User } from "@/components/ui/app-icon";
 import { LinearGradient } from "expo-linear-gradient";
-import Fire from "reicon-react-native/icons/Fire";
-import GemSparkle from "reicon-react-native/icons/GemSparkle";
-import GraduationCap from "reicon-react-native/icons/GraduationCap";
-import Sparkles from "reicon-react-native/icons/Sparkles";
-import User from "reicon-react-native/icons/User";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import {

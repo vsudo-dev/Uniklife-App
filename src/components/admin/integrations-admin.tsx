@@ -21,7 +21,7 @@ import {
   Webhook,
   Workflow,
   Zap,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Switch } from "@/components/ui/switch";
@@ -139,6 +139,7 @@ export function IntegrationsAdmin() {
       ) : null}
 
       <Tabs
+        urlKey="tab"
         items={[
           { id: "keys", label: "API Keys", content: <KeysTab catalog={catalog} onChange={loadOverview} /> },
           { id: "webhooks", label: "Webhooks", content: <WebhooksTab catalog={catalog} onChange={loadOverview} /> },
@@ -161,7 +162,7 @@ function KeysTab({ catalog, onChange }: { catalog: IntegrationsCatalog; onChange
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [env, setEnv] = useState<"live" | "test">("live");
-  const [scopes, setScopes] = useState<string[]>(["businesses:read", "products:read"]);
+  const [scopes, setScopes] = useState<string[]>(["businesses:read", "posts:read"]);
   const [busy, setBusy] = useState(false);
   const [revealed, setRevealed] = useState<string | null>(null);
 
@@ -587,7 +588,7 @@ function WebhooksTab({ catalog, onChange }: { catalog: IntegrationsCatalog; onCh
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-[12px] text-ink-3">We POST signed events (HMAC-SHA256 in <code className="text-[11px]">X-Unikbiz-Signature</code>) to your URLs, with retries.</p>
+        <p className="text-[12px] text-ink-3">We POST signed events (HMAC-SHA256 in <code className="text-[11px]">X-Uniklife-Signature</code>) to your URLs, with retries.</p>
         <button type="button" className={btn("primary", "sm")} onClick={() => setOpen(true)}><Plus className="size-3.5" /> Add endpoint</button>
       </div>
 
@@ -647,7 +648,7 @@ function WebhooksTab({ catalog, onChange }: { catalog: IntegrationsCatalog; onCh
         </div>
       </Modal>
 
-      <Modal open={!!secret} onClose={() => setSecret(null)} title="Signing secret" sub="Verify the X-Unikbiz-Signature header with this. Shown once.">
+      <Modal open={!!secret} onClose={() => setSecret(null)} title="Signing secret" sub="Verify the X-Uniklife-Signature header with this. Shown once.">
         <div className="space-y-3">
           <div className="flex items-center gap-2 rounded-xl border border-line bg-card-2 p-3">
             <code className="flex-1 break-all font-mono text-[12px]">{secret}</code>
@@ -855,7 +856,7 @@ function EventPicker({ catalog, value, onChange }: { catalog: IntegrationsCatalo
 
 function curlFor(route: ApiRoute): string {
   const body = route.method === "POST" ? ` \\\n  -H "Content-Type: application/json" \\\n  -d '{"type":"lead.won","data":{"id":"123"}}'` : "";
-  return `curl -X ${route.method} "${API_GATEWAY_URL}${route.path}" \\\n  -H "Authorization: Bearer $UNIKBIZ_KEY"${body}`;
+  return `curl -X ${route.method} "${API_GATEWAY_URL}${route.path}" \\\n  -H "Authorization: Bearer $UNIKLIFE_KEY"${body}`;
 }
 
 function EndpointsTab() {

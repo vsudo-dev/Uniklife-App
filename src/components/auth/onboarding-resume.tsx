@@ -10,7 +10,7 @@
 
 import { useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/ui/icons";
 import { supabase } from "@/lib/supabase/client";
 
 export function OnboardingResume() {

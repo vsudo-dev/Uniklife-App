@@ -3,9 +3,19 @@
 /**
  * Proactive content-moderation queue.
  *
- * Unlike reports (reactive — only flagged content), this streams EVERY post,
- * requirement (rfq) and product so staff can review anything. Staff RLS
- * (migration 0058) lets this see hidden + removed rows that normal users can't.
+ * Unlike reports (reactive — only flagged content), this streams EVERY post
+ * and requirement so staff can review anything. Staff RLS (migration 0058)
+ * lets this see hidden + removed rows that normal users can't.
+ *
+ * Products are gone from the queue: migration 0151 dropped the products table
+ * with the rest of the marketplace, so every load was asking the database for
+ * something that no longer exists — and each row it listed pointed at a
+ * standalone product page that had been deleted with it.
+ *
+ * Requirements are still here, but they are posts now. 0151 dropped `rfqs` too,
+ * while `post_kind` deliberately kept its 'requirement' member — a requirement
+ * is an ordinary feed post with that kind. So both queue kinds read and write
+ * `posts`, and the split exists only so staff can filter the two apart.
  *
  * "Hide"  → admin_status = 'hidden' (reversible; RLS drops it from the feed).
  * "Remove"→ deleted_at set (reversible; the app already filters soft-deletes).
@@ -14,7 +24,7 @@
 import { supabase } from "@/lib/supabase/client";
 import { logAuditEvent } from "@/lib/platform-staff-ops";
 
-export type ModKind = "post" | "requirement" | "product";
+export type ModKind = "post" | "requirement";
 export type ModStatus = "active" | "hidden" | "removed";
 export type ModAction = "hide" | "unhide" | "remove" | "restore";
 export type ModMediaKind = "image" | "video" | "doc";
@@ -37,7 +47,7 @@ export type ModItem = {
   media: ModMedia[];
 };
 
-const TABLE: Record<ModKind, string> = { post: "posts", requirement: "rfqs", product: "products" };
+const TABLE: Record<ModKind, string> = { post: "posts", requirement: "posts" };
 
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
@@ -53,40 +63,27 @@ function clip(v: string, len = 160): string {
   return t.length > len ? `${t.slice(0, len)}…` : t;
 }
 
-/** All content across posts / requirements / products, newest first. */
+/** All content across posts / requirements, newest first. */
 export async function fetchModerationItems(
   limit = 80,
 ): Promise<{ items: ModItem[]; error?: string }> {
   const sb = supabase;
   if (!sb) return { items: [], error: "Service unavailable" };
 
-  const [postsRes, rfqsRes, prodsRes, reportsRes] = await Promise.all([
+  const [postsRes, reportsRes] = await Promise.all([
     sb
       .from("posts")
       .select("id, text, kind, author_id, like_count, comment_count, admin_status, admin_note, deleted_at, created_at")
       .order("created_at", { ascending: false })
       .limit(limit),
-    sb
-      .from("rfqs")
-      .select("id, title, category, city, budget, buyer_id, admin_status, admin_note, deleted_at, created_at")
-      .order("created_at", { ascending: false })
-      .limit(limit),
-    sb
-      .from("products")
-      .select("id, title, slug, price, unit, currency, business_id, admin_status, admin_note, deleted_at, created_at")
-      .order("created_at", { ascending: false })
-      .limit(limit),
     sb.from("reports").select("subject_id, reason, status").eq("status", "open"),
   ]);
 
-  const firstErr = postsRes.error || rfqsRes.error || prodsRes.error;
-  if (firstErr && !postsRes.data && !rfqsRes.data && !prodsRes.data) {
-    return { items: [], error: firstErr.message };
+  if (postsRes.error && !postsRes.data) {
+    return { items: [], error: postsRes.error.message };
   }
 
   const posts = (postsRes.data ?? []) as Record<string, unknown>[];
-  const rfqs = (rfqsRes.data ?? []) as Record<string, unknown>[];
-  const prods = (prodsRes.data ?? []) as Record<string, unknown>[];
 
   // Reported set (any open report against this subject id).
   const reportBy = new Map<string, string>();
@@ -95,53 +92,26 @@ export async function fetchModerationItems(
     if (id && !reportBy.has(id)) reportBy.set(id, s(r.reason));
   }
 
-  // Batch author/owner names.
+  // Batch author names.
   const profileIds = new Set<string>();
   posts.forEach((p) => profileIds.add(s(p.author_id)));
-  rfqs.forEach((r) => profileIds.add(s(r.buyer_id)));
-  const bizIds = [...new Set(prods.map((p) => s(p.business_id)).filter(Boolean))];
 
-  const [profRes, bizRes] = await Promise.all([
-    profileIds.size
-      ? sb.from("profiles").select("id, name").in("id", [...profileIds].filter(Boolean))
-      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
-    bizIds.length
-      ? sb.from("businesses").select("id, name, owner_id").in("id", bizIds)
-      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
-  ]);
+  const profRes = profileIds.size
+    ? await sb.from("profiles").select("id, name").in("id", [...profileIds].filter(Boolean))
+    : { data: [] as Record<string, unknown>[] };
   const nameById = new Map<string, string>();
   for (const p of (profRes.data ?? []) as Record<string, unknown>[]) nameById.set(s(p.id), s(p.name, "Member"));
-  const bizById = new Map<string, { name: string; owner: string }>();
-  for (const b of (bizRes.data ?? []) as Record<string, unknown>[]) {
-    bizById.set(s(b.id), { name: s(b.name, "Business"), owner: s(b.owner_id) });
-  }
 
-  // Batch media (full public URLs) — first consumer of real product_media rows.
+  // Batch media (full public URLs).
   const postIds = posts.map((p) => s(p.id)).filter(Boolean);
-  const prodIds = prods.map((p) => s(p.id)).filter(Boolean);
-  const [postMediaRes, prodMediaRes] = await Promise.all([
-    postIds.length
-      ? sb.from("post_media").select("post_id, url, kind, label, position").in("post_id", postIds).order("position")
-      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
-    prodIds.length
-      ? sb.from("product_media").select("product_id, url, kind, label, position").in("product_id", prodIds).order("position")
-      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
-  ]);
+  const postMediaRes = postIds.length
+    ? await sb.from("post_media").select("post_id, url, kind, label, position").in("post_id", postIds).order("position")
+    : { data: [] as Record<string, unknown>[] };
   const mediaByPost = new Map<string, ModMedia[]>();
   for (const m of (postMediaRes.data ?? []) as Record<string, unknown>[]) {
     const key = s(m.post_id);
     if (!s(m.url)) continue;
     (mediaByPost.get(key) ?? mediaByPost.set(key, []).get(key)!).push({
-      url: s(m.url),
-      kind: (s(m.kind, "image") as ModMediaKind) || "image",
-      label: s(m.label) || undefined,
-    });
-  }
-  const mediaByProd = new Map<string, ModMedia[]>();
-  for (const m of (prodMediaRes.data ?? []) as Record<string, unknown>[]) {
-    const key = s(m.product_id);
-    if (!s(m.url)) continue;
-    (mediaByProd.get(key) ?? mediaByProd.set(key, []).get(key)!).push({
       url: s(m.url),
       kind: (s(m.kind, "image") as ModMediaKind) || "image",
       label: s(m.label) || undefined,
@@ -155,7 +125,7 @@ export async function fetchModerationItems(
     const isReq = s(p.kind) === "requirement";
     items.push({
       id,
-      kind: "post",
+      kind: isReq ? "requirement" : "post",
       title: isReq ? "Requirement post" : "Post",
       preview: clip(s(p.text)) || "(no text)",
       authorId: s(p.author_id),
@@ -168,47 +138,6 @@ export async function fetchModerationItems(
       href: `/post/${id}`,
       meta: `${n(p.like_count)} likes · ${n(p.comment_count)} comments`,
       media: mediaByPost.get(id) ?? [],
-    });
-  }
-
-  for (const r of rfqs) {
-    const id = s(r.id);
-    items.push({
-      id,
-      kind: "requirement",
-      title: s(r.title) || "Requirement",
-      preview: clip([s(r.category), s(r.city), s(r.budget)].filter(Boolean).join(" · ")) || "Requirement",
-      authorId: s(r.buyer_id),
-      authorName: nameById.get(s(r.buyer_id)) || "Member",
-      createdAt: s(r.created_at),
-      status: statusOf(r),
-      adminNote: s(r.admin_note),
-      reported: reportBy.has(id),
-      reportReason: reportBy.get(id),
-      meta: [s(r.category), s(r.budget)].filter(Boolean).join(" · ") || "Requirement",
-      media: [],
-    });
-  }
-
-  for (const p of prods) {
-    const id = s(p.id);
-    const biz = bizById.get(s(p.business_id));
-    const price = n(p.price);
-    items.push({
-      id,
-      kind: "product",
-      title: s(p.title) || "Product",
-      preview: clip(`${biz?.name ?? "Seller"} · ${price ? `₹${price.toLocaleString("en-IN")}` : "On quote"}${s(p.unit) ? ` / ${s(p.unit)}` : ""}`),
-      authorId: biz?.owner ?? "",
-      authorName: biz?.name ?? "Seller",
-      createdAt: s(p.created_at),
-      status: statusOf(p),
-      adminNote: s(p.admin_note),
-      reported: reportBy.has(id),
-      reportReason: reportBy.get(id),
-      href: s(p.slug) ? `/product/${s(p.slug)}` : undefined,
-      meta: price ? `₹${price.toLocaleString("en-IN")}${s(p.unit) ? ` / ${s(p.unit)}` : ""}` : "On quote",
-      media: mediaByProd.get(id) ?? [],
     });
   }
 
@@ -283,7 +212,7 @@ export type ModAuthorStat = {
 export type ModAnalytics = {
   byType: ModTypeStat[];
   totals: { total: number; active: number; hidden: number; removed: number; reported: number };
-  media: { postsWithMedia: number; productsWithMedia: number; images: number; videos: number };
+  media: { postsWithMedia: number; images: number; videos: number };
   topAuthors: ModAuthorStat[];
   actionTotals: { hide: number; unhide: number; remove: number; restore: number };
   actionsDaily: number[];

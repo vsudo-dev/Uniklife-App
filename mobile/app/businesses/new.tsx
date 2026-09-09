@@ -2,6 +2,7 @@
  * Create business — lightweight wizard (web create-business-wizard subset).
  */
 import { useState } from "react";
+import { Buildings } from "@/components/ui/app-icon";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -16,7 +17,6 @@ import { Touchable } from "@/components/ui/press";
 import { Stack, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
-import Buildings from "reicon-react-native/icons/Buildings";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import { createBusiness } from "@/lib/business-profiles";
 import { useSession } from "@/providers/session-provider";
@@ -74,8 +74,10 @@ export default function NewBusiness() {
     if (!res.ok || !res.business) {
       return toastError("Could not create", res.error || "Try again.");
     }
+    // Straight into settings, which is where the catalogue and the rest of the
+    // details are added — the next thing anyone wants after creating a business.
     router.replace(
-      `/businesses/${encodeURIComponent(res.business.slug || res.business.id)}/workspace` as never,
+      `/businesses/${encodeURIComponent(res.business.slug || res.business.id)}/settings` as never,
     );
   }
 
@@ -99,7 +101,7 @@ export default function NewBusiness() {
         }}
       >
         <Text style={s.lead}>
-          Create a business profile to list products, receive enquiries, and open your workspace.
+          Create a business profile so people can find you in the directory.
         </Text>
 
         <Field label="Business name *" value={name} onChangeText={setName} placeholder="e.g. Nair Packaging Co." />
@@ -125,7 +127,7 @@ export default function NewBusiness() {
         <View style={s.switchRow}>
           <View style={{ flex: 1 }}>
             <Text style={s.switchLabel}>Publish publicly</Text>
-            <Text style={s.switchHint}>Appear in directory & marketplace</Text>
+            <Text style={s.switchHint}>Appear in the Uniklife directory</Text>
           </View>
           <Switch value={published} onValueChange={setPublished} trackColor={{ true: colors.blue }} />
         </View>
@@ -138,7 +140,7 @@ export default function NewBusiness() {
           {busy ? (
             <ActivityIndicator color="#fff" />
           ) : (
-            <Text style={s.submitText}>Create & open workspace</Text>
+            <Text style={s.submitText}>Create business</Text>
           )}
         </Touchable>
       </Animated.ScrollView>

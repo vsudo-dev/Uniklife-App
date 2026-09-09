@@ -32,10 +32,10 @@ import {
   ArrowRight,
   Clock,
   ChevronRight,
+  CalendarDays,
 } from "@/components/ui/app-icon";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import CalendarDays from "reicon-react-native/icons/CalendarDays";
 
 import {
   GlassHeader,
@@ -548,7 +548,7 @@ function EventsHero({
         />
         <View style={s.heroLive}>
           <View style={s.heroLiveDot} />
-          <Text style={s.heroLiveText}>UNIKBIZ EVENTS</Text>
+          <Text style={s.heroLiveText}>UNIKLIFE EVENTS</Text>
         </View>
         <Text style={s.heroTitle}>Make room for{"\n"}what’s next</Text>
         <Text style={s.heroDescription}>

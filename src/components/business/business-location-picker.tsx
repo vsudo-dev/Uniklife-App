@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Crosshair, Loader2, MapPin, Navigation, Search, X } from "lucide-react";
+import { Crosshair, Loader2, MapPin, Navigation, Search, X } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Field } from "@/components/ui/modal";
 import { cn } from "@/lib/utils";

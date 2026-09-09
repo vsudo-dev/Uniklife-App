@@ -42,7 +42,7 @@ export async function registerThisDevice(force = false): Promise<void> {
       p_device_name: deviceName,
       p_os_name: osName,
       p_os_version: osVersion,
-      p_client: "Unikbiz app",
+      p_client: "Uniklife app",
       p_app_version: Application.nativeApplicationVersion ?? null,
     });
     lastRegisteredAt = now;

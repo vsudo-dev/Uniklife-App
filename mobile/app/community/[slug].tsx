@@ -40,11 +40,11 @@ import {
   Pin,
   XCircle,
   PlusCircle,
+  Users,
 } from "@/components/ui/app-icon";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
-import Users from "reicon-react-native/icons/Users";
 import { Avatar } from "@/components/avatar";
 import { CommunityHeader, clubHeaderHeight } from "@/components/community-header";
 import { CLUB_TABS, type ClubTabId } from "@/components/community-segment";
@@ -299,7 +299,7 @@ export default function CommunityDetail() {
         sharePayload({
           title: community.name,
           lines: [
-            `Join ${community.name} on Unikbiz`,
+            `Join ${community.name} on Uniklife`,
             community.category || community.location || null,
           ],
           url: shareUrls.community(communityPathSlug(community)),
@@ -329,7 +329,7 @@ export default function CommunityDetail() {
     purgeAfterDelete("community");
     // The Clubs tab, not /communities: that route is a pushed screen with a back
     // chevron pointing at the club that no longer exists.
-    router.replace("/(tabs)/clubs");
+    router.replace("/communities" as never);
   }
 
   if (loading) {
@@ -348,7 +348,7 @@ export default function CommunityDetail() {
       <View style={s.page}>
         <View style={[s.center, { flex: 1, padding: 24, paddingTop: H }]}>
           <Text style={s.missingTitle}>{t("This club is not available")}</Text>
-          <Touchable onPress={() => router.replace("/(tabs)/clubs")} style={s.primaryBtn}>
+          <Touchable onPress={() => router.replace("/communities" as never)} style={s.primaryBtn}>
             <Text style={s.primaryBtnText}>{t("See all clubs")}</Text>
           </Touchable>
         </View>
@@ -553,7 +553,7 @@ export default function CommunityDetail() {
                 void Share.share(
                   sharePayload({
                     title: community.name,
-                    lines: [`Join ${community.name} on Unikbiz`],
+                    lines: [`Join ${community.name} on Uniklife`],
                     url: shareUrls.community(communityPathSlug(community)),
                   }),
                 );
@@ -782,7 +782,7 @@ function HomeTab({
       </View>
 
       {isMember ? (
-        <Touchable onPress={() => router.push("/(tabs)/create")} style={s.composer}>
+        <Touchable onPress={() => router.push("/create/post" as never)} style={s.composer}>
           <Avatar name={me?.name || "You"} uri={me?.avatarUrl} size={36} />
           <Text style={s.composerText}>
             {t("Share an update with {name}…").replace("{name}", community.name)}

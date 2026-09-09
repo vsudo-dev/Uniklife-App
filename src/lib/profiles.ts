@@ -300,14 +300,12 @@ export function buildPublicProfileSummary(
   profile: PublicProfile,
   opts?: {
     businessCount?: number;
-    avgRating?: number | null;
-    reviewCount?: number;
     connectionCount?: number;
   },
 ): string[] {
   const role = profile.role || "Business professional";
   const where = [profile.company, profile.industry, profile.city].filter(Boolean);
-  const identity = where.length ? `${role} · ${where.join(" · ")}` : `${role} on Unikbiz`;
+  const identity = where.length ? `${role} · ${where.join(" · ")}` : `${role} on Uniklife`;
 
   // The headline only earns a bullet when it adds something the identity line
   // does not already carry; otherwise the summary opens by repeating itself.
@@ -322,13 +320,8 @@ export function buildPublicProfileSummary(
   if (opts?.businessCount && opts.businessCount > 0) {
     signals.push(
       opts.businessCount === 1
-        ? "1 business on Unikbiz"
-        : `${opts.businessCount} businesses on Unikbiz`,
-    );
-  }
-  if (opts?.avgRating != null && (opts.reviewCount ?? 0) > 0) {
-    signals.push(
-      `${opts.avgRating.toFixed(1)}★ avg from ${opts.reviewCount} review${opts.reviewCount === 1 ? "" : "s"}`,
+        ? "1 business on Uniklife"
+        : `${opts.businessCount} businesses on Uniklife`,
     );
   }
   if (opts?.connectionCount && opts.connectionCount > 0) {
@@ -346,106 +339,3 @@ export function buildPublicProfileSummary(
   return lines.slice(0, 4);
 }
 
-/* ------------------------------------------------------------------ */
-/* Catalogue behind a profile's Products section                       */
-/* ------------------------------------------------------------------ */
-
-export type ProfileProduct = {
-  id: string;
-  /** Routing key for /product/[slug] — slug preferred, id as fallback. */
-  slug: string;
-  title: string;
-  /** Display-ready: "₹12,344" or "On quote", never a bare number. */
-  price: string;
-  unit?: string;
-  moq?: string;
-  city?: string;
-  imageUrl?: string;
-  seller?: string;
-  rating?: number;
-};
-
-function productPrice(raw: unknown): string {
-  const price = Number(raw ?? 0) || 0;
-  if (price > 0) return `₹${price.toLocaleString("en-IN")}`;
-  const str = s(raw);
-  if (str && /₹|rs/i.test(str)) return str;
-  return "On quote";
-}
-
-/**
- * A profile's catalogue, read straight from the database.
- *
- * NOT from the store. `useStore(s => s.products)` holds the OLDEST 60 products on
- * the platform (live.ts orders by created_at ascending under a global limit), so
- * filtering it for one person's listings works only while the whole platform has
- * fewer than 60 — past that, a newly added product is never in the slice being
- * filtered and the owner's own profile shows a catalogue missing its newest
- * entries. A profile asks for its own rows instead.
- *
- * Products belong to a BUSINESS: products.business_id is the only link back to a
- * person, via businesses.owner_id. There is no owner_id or seller column on
- * products, and no image column either — photos come from product_media.
- */
-export async function fetchProfileProducts(
-  businesses: { id: string; name?: string }[],
-  opts?: { includeInactive?: boolean; limit?: number },
-): Promise<ProfileProduct[]> {
-  const sb = supabase;
-  if (!sb) return [];
-  const bizIds = [...new Set(businesses.map((b) => b.id).filter(Boolean))];
-  if (!bizIds.length) return [];
-
-  let q = sb
-    .from("products")
-    .select("id, slug, title, price, unit, moq, city, rating, business_id")
-    .in("business_id", bizIds)
-    .is("deleted_at", null)
-    .order("created_at", { ascending: false })
-    .limit(opts?.limit ?? 40);
-  // A visitor sees only what is on offer; your own profile also shows paused
-  // listings, so a product you added cannot appear to have vanished.
-  if (!opts?.includeInactive) q = q.eq("active", true);
-
-  const { data, error } = await q;
-  if (error) return [];
-  const rows = (data ?? []) as Row[];
-  if (!rows.length) return [];
-
-  const ids = rows.map((r) => s(r.id)).filter(Boolean);
-  const covers = new Map<string, string>();
-  if (ids.length) {
-    const { data: media } = await sb
-      .from("product_media")
-      .select("product_id, url, kind, position")
-      .in("product_id", ids)
-      .order("position", { ascending: true });
-    for (const m of (media ?? []) as Row[]) {
-      const pid = s(m.product_id);
-      const url = s(m.url);
-      const kind = s(m.kind, "image");
-      // First image wins — a video leading the row order is not a thumbnail.
-      if (!pid || !url || covers.has(pid)) continue;
-      if (kind === "image" || kind === "photo") covers.set(pid, url);
-    }
-  }
-
-  const nameById = new Map<string, string>();
-  for (const b of businesses) if (b.id) nameById.set(b.id, s(b.name));
-
-  return rows.map((r) => {
-    const id = s(r.id);
-    return {
-      id,
-      slug: s(r.slug) || id,
-      title: s(r.title, "Product"),
-      price: productPrice(r.price),
-      unit: s(r.unit) || undefined,
-      moq: s(r.moq) || undefined,
-      city: s(r.city) || undefined,
-      imageUrl: covers.get(id) || undefined,
-      seller: nameById.get(s(r.business_id)) || undefined,
-      rating: Number(r.rating ?? 0) || undefined,
-    };
-  });
-}

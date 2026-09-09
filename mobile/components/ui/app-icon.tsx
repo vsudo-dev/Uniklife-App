@@ -1,5 +1,5 @@
 /**
- * Unikbiz 2026 Modern Vector Iconography Suite.
+ * Uniklife 2026 Modern Vector Iconography Suite.
  *
  * Built with precision vector strokes, rounded joints, optical alignments,
  * and seamless outline/filled state transitions — matching the 2026 design
@@ -8,7 +8,12 @@
 import React, { ComponentType } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Lucide from "lucide-react-native";
+
+/** The installed Ionicons set, so an unknown name falls through instead of
+ *  rendering an empty box. */
+const IONICON_GLYPHS: Record<string, number> = Ionicons.glyphMap as never;
 
 export type IconSize = "xs" | "sm" | "md" | "lg" | "xl" | number;
 
@@ -121,27 +126,6 @@ export function FilledShieldCheck({ size = 22, color = "#10B981" }: { size?: num
   );
 }
 
-export function Youtube({ size = 22, color = "#FF0000" }: { size?: number; color?: string; strokeWidth?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.33z"
-        fill={color}
-      />
-      <Path d="M9.75 15.02l5.75-3.27-5.75-3.27v6.54z" fill="#fff" />
-    </Svg>
-  );
-}
-
-export function Instagram({ size = 22, color = "#E1306C", strokeWidth = 2 }: { size?: number; color?: string; strokeWidth?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
-      <Path d="M16 2H8C4.68629 2 2 4.68629 2 8V16C2 19.3137 4.68629 22 8 22H16C19.3137 22 22 19.3137 22 16V8C22 4.68629 19.3137 2 16 2Z" />
-      <Path d="M16 11.37C16.1234 12.2022 15.9813 13.0522 15.5938 13.799C15.2063 14.5458 14.5931 15.1514 13.8416 15.5297C13.0901 15.9079 12.2384 16.0396 11.4078 15.9059C10.5771 15.7723 9.80976 15.3801 9.21484 14.7852C8.61991 14.1902 8.22773 13.4229 8.09406 12.5922C7.9604 11.7616 8.09206 10.9099 8.47032 10.1584C8.84858 9.40685 9.45418 8.79374 10.201 8.40624C10.9478 8.01874 11.7978 7.87658 12.63 8C13.4789 8.12588 14.2648 8.52146 14.8717 9.1283C15.4785 9.73515 15.8741 10.5211 16 11.37Z" />
-      <Path d="M17.5 6.5H17.51" />
-    </Svg>
-  );
-}
 
 export function FilledMessage({ size = 22, color = "#2563EB" }: { size?: number; color?: string }) {
   return (
@@ -454,6 +438,24 @@ export function AppIcon({
 
   if (name) {
     const cleanName = name.toLowerCase().trim();
+
+    /*
+     * Ionicons first. These names were ALREADY Ionicons vocabulary —
+     * "school-outline", "chatbubbles", "person-outline" — they were just
+     * being looked up in a table that returned Lucide glyphs. Asking
+     * Ionicons directly means the whole app draws one family.
+     *
+     * Colour is whatever the caller passed, which is where the theme lives.
+     */
+    const ionName = isFilled ? cleanName.replace(/-outline$/, "") : cleanName;
+    if (ionName in IONICON_GLYPHS) {
+      return (
+        <View style={[styles.wrap, { width: numericSize, height: numericSize }, style]}>
+          <Ionicons name={ionName as never} size={numericSize} color={color} />
+        </View>
+      );
+    }
+
     const entry = NAME_MAP[cleanName];
     if (entry) {
       if (isFilled && entry.filled) {
@@ -493,5 +495,393 @@ const styles = StyleSheet.create({
   },
 });
 
-// Direct export of all modern 2026 Lucide icons for clean modular imports
-export * from "lucide-react-native";
+/* ── Ionicons-backed named icons ──────────────────────────────────────
+ *
+ * Generated from a mapping validated against the installed glyphmap, so a
+ * mistyped name cannot ship as a blank square.
+ *
+ * Every one takes the same props the old Lucide/reicon components took —
+ * size, color, weight, strokeWidth, fill — so no call site changed. Colour
+ * still arrives from the caller, which is where the theme lives; nothing
+ * here hard-codes one.
+ */
+const GLYPH: Record<string, { base: string; outline: string }> = {
+  AlertCircle: { base: "alert-circle", outline: "alert-circle-outline" },
+  Apps: { base: "apps", outline: "apps-outline" },
+  ArrowLeftRight: { base: "swap-horizontal", outline: "swap-horizontal-outline" },
+  ArrowRight: { base: "arrow-forward", outline: "arrow-forward-outline" },
+  ArrowUp: { base: "arrow-up", outline: "arrow-up-outline" },
+  ArrowsRotate: { base: "refresh", outline: "refresh-outline" },
+  Award: { base: "medal", outline: "medal-outline" },
+  Ban: { base: "ban", outline: "ban-outline" },
+  BatteryHalf: { base: "battery-half", outline: "battery-half-outline" },
+  Bell: { base: "notifications", outline: "notifications-outline" },
+  Book: { base: "book", outline: "book-outline" },
+  BookOpen: { base: "book", outline: "book-outline" },
+  Bookmark: { base: "bookmark", outline: "bookmark-outline" },
+  Box: { base: "cube", outline: "cube-outline" },
+  Briefcase: { base: "briefcase", outline: "briefcase-outline" },
+  Building2: { base: "business", outline: "business-outline" },
+  Buildings: { base: "storefront", outline: "storefront-outline" },
+  Bullhorn: { base: "megaphone", outline: "megaphone-outline" },
+  Calendar: { base: "calendar", outline: "calendar-outline" },
+  CalendarAdd: { base: "calendar-clear", outline: "calendar-clear-outline" },
+  CalendarDays: { base: "calendar-number", outline: "calendar-number-outline" },
+  Call: { base: "call", outline: "call-outline" },
+  Camera: { base: "camera", outline: "camera-outline" },
+  ChartBar: { base: "bar-chart", outline: "bar-chart-outline" },
+  ChartBarTrendUp: { base: "trending-up", outline: "trending-up-outline" },
+  ChatRoundDots: { base: "chatbubbles", outline: "chatbubbles-outline" },
+  Check: { base: "checkmark", outline: "checkmark-outline" },
+  CheckCircle: { base: "checkmark-circle", outline: "checkmark-circle-outline" },
+  CheckCircle2: { base: "checkmark-circle", outline: "checkmark-circle-outline" },
+  CheckRead: { base: "checkmark-done", outline: "checkmark-done-outline" },
+  CheckSquare: { base: "checkbox", outline: "checkbox-outline" },
+  ChevronDown: { base: "chevron-down", outline: "chevron-down-outline" },
+  ChevronLeft: { base: "chevron-back", outline: "chevron-back-outline" },
+  ChevronRight: { base: "chevron-forward", outline: "chevron-forward-outline" },
+  ChevronUp: { base: "chevron-up", outline: "chevron-up-outline" },
+  Circle: { base: "ellipse", outline: "ellipse-outline" },
+  Clock: { base: "time", outline: "time-outline" },
+  ClockCircle: { base: "time", outline: "time-outline" },
+  Cloud: { base: "cloud", outline: "cloud-outline" },
+  CloudDownload: { base: "cloud-download", outline: "cloud-download-outline" },
+  Compass: { base: "compass", outline: "compass-outline" },
+  Copy: { base: "copy", outline: "copy-outline" },
+  Cpu: { base: "hardware-chip", outline: "hardware-chip-outline" },
+  Crosshair: { base: "locate", outline: "locate-outline" },
+  Crown: { base: "ribbon", outline: "ribbon-outline" },
+  Diamonds: { base: "diamond", outline: "diamond-outline" },
+  Document: { base: "document", outline: "document-outline" },
+  DocumentText: { base: "document-text", outline: "document-text-outline" },
+  Download: { base: "download", outline: "download-outline" },
+  Edit3: { base: "create", outline: "create-outline" },
+  ExternalLink: { base: "open", outline: "open-outline" },
+  Eye: { base: "eye", outline: "eye-outline" },
+  EyeOff: { base: "eye-off", outline: "eye-off-outline" },
+  FaceSmile: { base: "happy", outline: "happy-outline" },
+  FastForward: { base: "play-forward", outline: "play-forward-outline" },
+  File: { base: "document", outline: "document-outline" },
+  FileText: { base: "document-text", outline: "document-text-outline" },
+  Filters: { base: "funnel", outline: "funnel-outline" },
+  Fingerprint: { base: "finger-print", outline: "finger-print-outline" },
+  Fire: { base: "flame", outline: "flame-outline" },
+  Flag: { base: "flag", outline: "flag-outline" },
+  Flame: { base: "flame", outline: "flame-outline" },
+  FolderOpen: { base: "folder-open", outline: "folder-open-outline" },
+  GemSparkle: { base: "diamond", outline: "diamond-outline" },
+  Gift: { base: "gift", outline: "gift-outline" },
+  Globe: { base: "globe", outline: "globe-outline" },
+  GraduationCap: { base: "school", outline: "school-outline" },
+  Heart: { base: "heart", outline: "heart-outline" },
+  HelpCircle: { base: "help-circle", outline: "help-circle-outline" },
+  Home: { base: "home", outline: "home-outline" },
+  Hourglass: { base: "hourglass", outline: "hourglass-outline" },
+  Image: { base: "image", outline: "image-outline" },
+  Image2: { base: "image", outline: "image-outline" },
+  ImageIcon: { base: "image", outline: "image-outline" },
+  Info: { base: "information-circle", outline: "information-circle-outline" },
+  InfoCircle: { base: "information-circle", outline: "information-circle-outline" },
+  Instagram: { base: "logo-instagram", outline: "logo-instagram" },
+  Judge: { base: "people-circle", outline: "people-circle-outline" },
+  Key: { base: "key", outline: "key-outline" },
+  Laptop: { base: "laptop", outline: "laptop-outline" },
+  Layers: { base: "layers", outline: "layers-outline" },
+  LayoutGrid: { base: "grid", outline: "grid-outline" },
+  Lightbulb: { base: "bulb", outline: "bulb-outline" },
+  Link2: { base: "link", outline: "link-outline" },
+  Lock: { base: "lock-closed", outline: "lock-closed-outline" },
+  LockKeyhole: { base: "lock-open", outline: "lock-open-outline" },
+  LogOut: { base: "log-out", outline: "log-out-outline" },
+  Logout: { base: "log-out", outline: "log-out-outline" },
+  Mail: { base: "mail", outline: "mail-outline" },
+  Mailbox: { base: "mail", outline: "mail-outline" },
+  MapPin: { base: "location", outline: "location-outline" },
+  MapPoint: { base: "location", outline: "location-outline" },
+  Maximize2: { base: "expand", outline: "expand-outline" },
+  Menu: { base: "menu", outline: "menu-outline" },
+  MessageCircle: { base: "chatbubble", outline: "chatbubble-outline" },
+  MessageSquare: { base: "chatbubbles", outline: "chatbubbles-outline" },
+  Mic: { base: "mic", outline: "mic-outline" },
+  Minimize2: { base: "contract", outline: "contract-outline" },
+  Minus: { base: "remove", outline: "remove-outline" },
+  Moon: { base: "moon", outline: "moon-outline" },
+  MoreHorizontal: { base: "ellipsis-horizontal", outline: "ellipsis-horizontal-outline" },
+  Navigation: { base: "navigate", outline: "navigate-outline" },
+  Package: { base: "cube", outline: "cube-outline" },
+  PartyPopper: { base: "balloon", outline: "balloon-outline" },
+  Pause: { base: "pause", outline: "pause-outline" },
+  Pencil: { base: "create", outline: "create-outline" },
+  Phone: { base: "phone-portrait", outline: "phone-portrait-outline" },
+  Pin: { base: "pin", outline: "pin-outline" },
+  Play: { base: "play", outline: "play-outline" },
+  Plus: { base: "add", outline: "add-outline" },
+  PlusCircle: { base: "add-circle", outline: "add-circle-outline" },
+  Pulse: { base: "pulse", outline: "pulse-outline" },
+  Receipt: { base: "receipt", outline: "receipt-outline" },
+  RefreshCw: { base: "refresh", outline: "refresh-outline" },
+  Rewind: { base: "play-back", outline: "play-back-outline" },
+  Rocket: { base: "rocket", outline: "rocket-outline" },
+  RotateCcw: { base: "play-back-circle", outline: "play-back-circle-outline" },
+  RotateCw: { base: "play-forward-circle", outline: "play-forward-circle-outline" },
+  Scale: { base: "scale", outline: "scale-outline" },
+  Search: { base: "search", outline: "search-outline" },
+  Send: { base: "send", outline: "send-outline" },
+  Settings: { base: "settings", outline: "settings-outline" },
+  Settings2: { base: "settings", outline: "settings-outline" },
+  Share: { base: "share-social", outline: "share-social-outline" },
+  Share2: { base: "share-social", outline: "share-social-outline" },
+  Share3: { base: "share", outline: "share-outline" },
+  ShareCircle: { base: "people-circle", outline: "people-circle-outline" },
+  ShieldAlert: { base: "shield-half", outline: "shield-half-outline" },
+  ShieldCheck: { base: "shield-checkmark", outline: "shield-checkmark-outline" },
+  Shirt: { base: "shirt", outline: "shirt-outline" },
+  SkipBack: { base: "play-skip-back", outline: "play-skip-back-outline" },
+  SkipForward: { base: "play-skip-forward", outline: "play-skip-forward-outline" },
+  Sliders: { base: "options", outline: "options-outline" },
+  Smartphone: { base: "phone-portrait", outline: "phone-portrait-outline" },
+  Sparkles: { base: "sparkles", outline: "sparkles-outline" },
+  Square: { base: "square", outline: "square-outline" },
+  Star: { base: "star", outline: "star-outline" },
+  Subtitles: { base: "text", outline: "text-outline" },
+  Sun: { base: "sunny", outline: "sunny-outline" },
+  Tag: { base: "pricetag", outline: "pricetag-outline" },
+  Teacher: { base: "school", outline: "school-outline" },
+  Text: { base: "text", outline: "text-outline" },
+  ThumbsDown: { base: "thumbs-down", outline: "thumbs-down-outline" },
+  ThumbsUp: { base: "thumbs-up", outline: "thumbs-up-outline" },
+  Ticket: { base: "ticket", outline: "ticket-outline" },
+  Trash: { base: "trash", outline: "trash-outline" },
+  Trash2: { base: "trash", outline: "trash-outline" },
+  TrendingUp: { base: "trending-up", outline: "trending-up-outline" },
+  Trophy: { base: "trophy", outline: "trophy-outline" },
+  Tuning2: { base: "options", outline: "options-outline" },
+  Unlock: { base: "lock-open", outline: "lock-open-outline" },
+  Upload: { base: "cloud-upload", outline: "cloud-upload-outline" },
+  User: { base: "person", outline: "person-outline" },
+  UserMinus: { base: "person-remove", outline: "person-remove-outline" },
+  UserPlus: { base: "person-add", outline: "person-add-outline" },
+  Users: { base: "people", outline: "people-outline" },
+  UsersGroup: { base: "people", outline: "people-outline" },
+  Verified: { base: "checkmark-circle", outline: "checkmark-circle-outline" },
+  Video: { base: "videocam", outline: "videocam-outline" },
+  VideoPlay: { base: "videocam", outline: "videocam-outline" },
+  Volume: { base: "volume-high", outline: "volume-high-outline" },
+  Volume2: { base: "volume-high", outline: "volume-high-outline" },
+  VolumeX: { base: "volume-mute", outline: "volume-mute-outline" },
+  Wallet: { base: "wallet", outline: "wallet-outline" },
+  Wifi: { base: "wifi", outline: "wifi-outline" },
+  Wrench: { base: "construct", outline: "construct-outline" },
+  X: { base: "close", outline: "close-outline" },
+  XCircle: { base: "close-circle", outline: "close-circle-outline" },
+  Youtube: { base: "logo-youtube", outline: "logo-youtube" },
+  Zap: { base: "flash", outline: "flash-outline" },
+};
+
+/** One wrapper shape for every named icon. */
+function ionic(key: string) {
+  const entry = GLYPH[key];
+  function IonIcon({
+    size = 22,
+    color = "#64748B",
+    weight,
+    fill,
+    style,
+  }: {
+    size?: IconSize;
+    color?: string;
+    weight?: IconWeight;
+    /** Lucide callers pass a colour here to mean "solid". */
+    fill?: string;
+    /** Accepted and ignored: Ionicons glyphs have a fixed stroke. */
+    strokeWidth?: number;
+    style?: StyleProp<ViewStyle>;
+  }) {
+    const solid =
+      weight === "filled" ||
+      weight === "Filled" ||
+      (!!fill && fill !== "none");
+    return (
+      <Ionicons
+        name={(solid ? entry.base : entry.outline) as never}
+        size={resolveIconSize(size)}
+        color={color}
+        style={style as never}
+      />
+    );
+  }
+  IonIcon.displayName = key;
+  return IonIcon;
+}
+
+export const AlertCircle = ionic("AlertCircle");
+export const Apps = ionic("Apps");
+export const ArrowLeftRight = ionic("ArrowLeftRight");
+export const ArrowRight = ionic("ArrowRight");
+export const ArrowUp = ionic("ArrowUp");
+export const ArrowsRotate = ionic("ArrowsRotate");
+export const Award = ionic("Award");
+export const Ban = ionic("Ban");
+export const BatteryHalf = ionic("BatteryHalf");
+export const Bell = ionic("Bell");
+export const Book = ionic("Book");
+export const BookOpen = ionic("BookOpen");
+export const Bookmark = ionic("Bookmark");
+export const Box = ionic("Box");
+export const Briefcase = ionic("Briefcase");
+export const Building2 = ionic("Building2");
+export const Buildings = ionic("Buildings");
+export const Bullhorn = ionic("Bullhorn");
+export const Calendar = ionic("Calendar");
+export const CalendarAdd = ionic("CalendarAdd");
+export const CalendarDays = ionic("CalendarDays");
+export const Call = ionic("Call");
+export const Camera = ionic("Camera");
+export const ChartBar = ionic("ChartBar");
+export const ChartBarTrendUp = ionic("ChartBarTrendUp");
+export const ChatRoundDots = ionic("ChatRoundDots");
+export const Check = ionic("Check");
+export const CheckCircle = ionic("CheckCircle");
+export const CheckCircle2 = ionic("CheckCircle2");
+export const CheckRead = ionic("CheckRead");
+export const CheckSquare = ionic("CheckSquare");
+export const ChevronDown = ionic("ChevronDown");
+export const ChevronLeft = ionic("ChevronLeft");
+export const ChevronRight = ionic("ChevronRight");
+export const ChevronUp = ionic("ChevronUp");
+export const Circle = ionic("Circle");
+export const Clock = ionic("Clock");
+export const ClockCircle = ionic("ClockCircle");
+export const Cloud = ionic("Cloud");
+export const CloudDownload = ionic("CloudDownload");
+export const Compass = ionic("Compass");
+export const Copy = ionic("Copy");
+export const Cpu = ionic("Cpu");
+export const Crosshair = ionic("Crosshair");
+export const Crown = ionic("Crown");
+export const Diamonds = ionic("Diamonds");
+export const Document = ionic("Document");
+export const DocumentText = ionic("DocumentText");
+export const Download = ionic("Download");
+export const Edit3 = ionic("Edit3");
+export const ExternalLink = ionic("ExternalLink");
+export const Eye = ionic("Eye");
+export const EyeOff = ionic("EyeOff");
+export const FaceSmile = ionic("FaceSmile");
+export const FastForward = ionic("FastForward");
+export const File = ionic("File");
+export const FileText = ionic("FileText");
+export const Filters = ionic("Filters");
+export const Fingerprint = ionic("Fingerprint");
+export const Fire = ionic("Fire");
+export const Flag = ionic("Flag");
+export const Flame = ionic("Flame");
+export const FolderOpen = ionic("FolderOpen");
+export const GemSparkle = ionic("GemSparkle");
+export const Gift = ionic("Gift");
+export const Globe = ionic("Globe");
+export const GraduationCap = ionic("GraduationCap");
+export const Heart = ionic("Heart");
+export const HelpCircle = ionic("HelpCircle");
+export const Home = ionic("Home");
+export const Hourglass = ionic("Hourglass");
+export const Image = ionic("Image");
+export const Image2 = ionic("Image2");
+export const ImageIcon = ionic("ImageIcon");
+export const Info = ionic("Info");
+export const InfoCircle = ionic("InfoCircle");
+export const Instagram = ionic("Instagram");
+export const Judge = ionic("Judge");
+export const Key = ionic("Key");
+export const Laptop = ionic("Laptop");
+export const Layers = ionic("Layers");
+export const LayoutGrid = ionic("LayoutGrid");
+export const Lightbulb = ionic("Lightbulb");
+export const Link2 = ionic("Link2");
+export const Lock = ionic("Lock");
+export const LockKeyhole = ionic("LockKeyhole");
+export const LogOut = ionic("LogOut");
+export const Logout = ionic("Logout");
+export const Mail = ionic("Mail");
+export const Mailbox = ionic("Mailbox");
+export const MapPin = ionic("MapPin");
+export const MapPoint = ionic("MapPoint");
+export const Maximize2 = ionic("Maximize2");
+export const Menu = ionic("Menu");
+export const MessageCircle = ionic("MessageCircle");
+export const MessageSquare = ionic("MessageSquare");
+export const Mic = ionic("Mic");
+export const Minimize2 = ionic("Minimize2");
+export const Minus = ionic("Minus");
+export const Moon = ionic("Moon");
+export const MoreHorizontal = ionic("MoreHorizontal");
+export const Navigation = ionic("Navigation");
+export const Package = ionic("Package");
+export const PartyPopper = ionic("PartyPopper");
+export const Pause = ionic("Pause");
+export const Pencil = ionic("Pencil");
+export const Phone = ionic("Phone");
+export const Pin = ionic("Pin");
+export const Play = ionic("Play");
+export const Plus = ionic("Plus");
+export const PlusCircle = ionic("PlusCircle");
+export const Pulse = ionic("Pulse");
+export const Receipt = ionic("Receipt");
+export const RefreshCw = ionic("RefreshCw");
+export const Rewind = ionic("Rewind");
+export const Rocket = ionic("Rocket");
+export const RotateCcw = ionic("RotateCcw");
+export const RotateCw = ionic("RotateCw");
+export const Scale = ionic("Scale");
+export const Search = ionic("Search");
+export const Send = ionic("Send");
+export const Settings = ionic("Settings");
+export const Settings2 = ionic("Settings2");
+export const Share = ionic("Share");
+export const Share2 = ionic("Share2");
+export const Share3 = ionic("Share3");
+export const ShareCircle = ionic("ShareCircle");
+export const ShieldAlert = ionic("ShieldAlert");
+export const ShieldCheck = ionic("ShieldCheck");
+export const Shirt = ionic("Shirt");
+export const SkipBack = ionic("SkipBack");
+export const SkipForward = ionic("SkipForward");
+export const Sliders = ionic("Sliders");
+export const Smartphone = ionic("Smartphone");
+export const Sparkles = ionic("Sparkles");
+export const Square = ionic("Square");
+export const Star = ionic("Star");
+export const Subtitles = ionic("Subtitles");
+export const Sun = ionic("Sun");
+export const Tag = ionic("Tag");
+export const Teacher = ionic("Teacher");
+export const Text = ionic("Text");
+export const ThumbsDown = ionic("ThumbsDown");
+export const ThumbsUp = ionic("ThumbsUp");
+export const Ticket = ionic("Ticket");
+export const Trash = ionic("Trash");
+export const Trash2 = ionic("Trash2");
+export const TrendingUp = ionic("TrendingUp");
+export const Trophy = ionic("Trophy");
+export const Tuning2 = ionic("Tuning2");
+export const Unlock = ionic("Unlock");
+export const Upload = ionic("Upload");
+export const User = ionic("User");
+export const UserMinus = ionic("UserMinus");
+export const UserPlus = ionic("UserPlus");
+export const Users = ionic("Users");
+export const UsersGroup = ionic("UsersGroup");
+export const Verified = ionic("Verified");
+export const Video = ionic("Video");
+export const VideoPlay = ionic("VideoPlay");
+export const Volume = ionic("Volume");
+export const Volume2 = ionic("Volume2");
+export const VolumeX = ionic("VolumeX");
+export const Wallet = ionic("Wallet");
+export const Wifi = ionic("Wifi");
+export const Wrench = ionic("Wrench");
+export const X = ionic("X");
+export const XCircle = ionic("XCircle");
+export const Youtube = ionic("Youtube");
+export const Zap = ionic("Zap");
+

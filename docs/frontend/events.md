@@ -144,7 +144,7 @@ The authoritative persisted entity. Optional fields marked ✓.
 | `day` | string | `"24"` | | Date tile / badge (string, not number — note `"02"` in e4) |
 | `month` | string | `"Jul"` | | Date tile (rendered uppercase) |
 | `title` | string | `"MSME Export Summit 2026"` | | Hero title, card title, slug source, modals |
-| `host` | string | `"FIEO × Unikbiz"` | | "by {host}", Organizer detail, Contact organizer chat target |
+| `host` | string | `"FIEO × Uniklife"` | | "by {host}", Organizer detail, Contact organizer chat target |
 | `mode` | `"Online" \| "In-person"` | `"In-person"` | | Drives Online-vs-venue branching everywhere |
 | `city` | string | `"Mumbai"` | ✓ | Card chip, venue fallback (absent for online e3) |
 | `attendees` | string | `"1,240"` | | "{attendees} going", Registered/Registrations stat (pre-formatted string) |
@@ -316,7 +316,7 @@ Note: there is no real date parsing, seat arithmetic, or status computation ("Se
 
 An `Event` links to other entities as follows:
 
-- **Host / Organizer** → `event.host` is a free-text string (e.g. `"FIEO × Unikbiz"`), NOT a `Person`/entity reference. It is used as the chat target for "Contact organizer" (`startChatWith(event.host)`) and shown in the Organizer detail. No FK today.
+- **Host / Organizer** → `event.host` is a free-text string (e.g. `"FIEO × Uniklife"`), NOT a `Person`/entity reference. It is used as the chat target for "Contact organizer" (`startChatWith(event.host)`) and shown in the Organizer detail. No FK today.
 - **City / Venue** → `event.city` and `event.venue` are free-text strings, not references to a city/venue entity.
 - **Category** → `event.category` free-text string (Conference/Networking/Webinar/Expo). Not an FK.
 - **Speakers** (`SPEAKERS`) → reference real `Person` records from `people` (`mock.ts:25-34`) plus a per-event `topic`. Hardcoded, not linked to the specific event.

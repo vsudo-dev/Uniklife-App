@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz V3 — 0130_landing_page_builder.sql
+--  Uniklife V3 — 0130_landing_page_builder.sql
 --
 --  The public homepage becomes editable from Admin → CMS → Landing page.
 --

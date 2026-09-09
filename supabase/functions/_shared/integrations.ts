@@ -59,9 +59,6 @@ export const EVENT_TOPICS = [
   "business.verified",
   "post.created",
   "post.published",
-  "rfq.created",
-  "quote.created",
-  "quote.accepted",
   "payment.succeeded",
   "subscription.updated",
 ] as const;
@@ -70,12 +67,8 @@ export const EVENT_TOPICS = [
 export const API_SCOPES = [
   "businesses:read",
   "businesses:write",
-  "products:read",
-  "products:write",
   "posts:read",
   "posts:write",
-  "rfqs:read",
-  "rfqs:write",
   "users:read",
   "users:pii",
   "plans:read",
@@ -86,14 +79,10 @@ export const API_SCOPES = [
 
 /** Plain-English scope copy for the admin picker — keeps the UI self-explanatory. */
 export const SCOPE_LABELS: Record<string, { label: string; desc: string; sensitive?: boolean }> = {
-  "businesses:read": { label: "Read businesses", desc: "Directory listings, categories, trust score, ratings" },
+  "businesses:read": { label: "Read businesses", desc: "Directory listings, categories and trust score" },
   "businesses:write": { label: "Write businesses", desc: "Reserved for v2 — not yet callable" },
-  "products:read": { label: "Read catalogue", desc: "Products & services with pricing" },
-  "products:write": { label: "Write catalogue", desc: "Reserved for v2 — not yet callable" },
   "posts:read": { label: "Read feed", desc: "Public posts and engagement counts" },
   "posts:write": { label: "Write feed", desc: "Reserved for v2 — not yet callable" },
-  "rfqs:read": { label: "Read requirements", desc: "RFQs, budgets, quote counts" },
-  "rfqs:write": { label: "Write requirements", desc: "Reserved for v2 — not yet callable" },
   "users:read": { label: "Read members", desc: "Name, handle, city, plan, validity and AI token usage" },
   "users:pii": {
     label: "Unmask email & mobile",

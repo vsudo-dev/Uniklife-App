@@ -5,7 +5,7 @@
  * favicon link card for everything else. Renders nothing without a URL.
  */
 import { useEffect, useMemo, useState } from "react";
-import { ExternalLink, Play } from "lucide-react";
+import { ExternalLink, Play } from "@/components/ui/icons";
 import { detectEmbed } from "@/lib/link-embed";
 import { cn } from "@/lib/utils";
 

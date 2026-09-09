@@ -8,10 +8,12 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
-import { AppIcon, ChevronRight } from "@/components/ui/app-icon";
+import {
+  AppIcon, ChevronRight,
+  Judge,
+} from "@/components/ui/app-icon";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Judge from "reicon-react-native/icons/Judge";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import { LEGAL_CONTACT, LEGAL_DOC_LIST } from "@/lib/legal-content";
 import { createThemedStyles } from "@/lib/themed-styles";
@@ -43,7 +45,7 @@ export default function LegalHubScreen() {
         }}
       >
         <Text style={s.intro}>
-          Everything that governs your use of Unikbiz on the web and in this
+          Everything that governs your use of Uniklife on the web and in this
           app.
         </Text>
 

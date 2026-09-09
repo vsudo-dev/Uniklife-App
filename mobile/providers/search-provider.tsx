@@ -57,8 +57,6 @@ const SearchCtx = createContext<Ctx | null>(null);
 /** Grouping order — what a business owner is most often looking for, first. */
 const ORDER: SearchKind[] = [
   "business",
-  "product",
-  "rfq",
   "person",
   "community",
   "event",
@@ -67,8 +65,6 @@ const ORDER: SearchKind[] = [
 
 const LABEL: Record<SearchKind, string> = {
   business: "Businesses",
-  product: "Products",
-  rfq: "Requirements",
   person: "People",
   community: "Communities",
   event: "Events",
@@ -77,8 +73,6 @@ const LABEL: Record<SearchKind, string> = {
 
 const ICON: Record<SearchKind, string> = {
   business: "business-outline",
-  product: "bag-handle-outline",
-  rfq: "document-text-outline",
   person: "person-outline",
   community: "people-outline",
   event: "calendar-outline",

@@ -26,7 +26,7 @@ import { clearTranslationCache } from "@/lib/translate";
  *   lib/profiles.ts            SAVE_KEY
  *   lib/lms-gamify.ts          KEY
  *   lib/business-profiles.ts   ACTIVE_KEY
- *   app/(tabs)/create.tsx      DRAFT_KEY
+ *   app/create/post.tsx        DRAFT_KEY
  *   components/personalize-sheet.tsx  DRAFT_KEY / CURSOR_KEY
  */
 export const USER_SCOPED_KEYS = [

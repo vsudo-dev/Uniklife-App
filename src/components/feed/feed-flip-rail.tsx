@@ -11,9 +11,8 @@ import {
   Layout,
   Play,
   Sparkles,
-  Store,
   UsersRound,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import {
   enabledFlipCards,
   isExternalHref,
@@ -24,11 +23,10 @@ import {
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-const KIND_ICON: Record<FlipLinkKind, typeof Store> = {
+const KIND_ICON: Record<FlipLinkKind, typeof Layout> = {
   page: Layout,
   blog: BookOpen,
   video: Play,
-  marketplace: Store,
   event: CalendarDays,
   community: UsersRound,
   learning: GraduationCap,
@@ -266,7 +264,7 @@ export function FeedFlipRail() {
       <div className="relative mb-3 px-3 sm:px-4">
         <p className="flex items-center gap-1.5 text-sm font-bold text-ink sm:text-[15px]">
           <Sparkles className="size-4 shrink-0 text-brand animate-twinkle" />
-          Discover what&apos;s moving on Unikbiz
+          Discover what&apos;s moving on Uniklife
         </p>
       </div>
 

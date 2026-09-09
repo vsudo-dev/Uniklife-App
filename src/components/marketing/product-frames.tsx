@@ -19,12 +19,11 @@
  * client JavaScript reaches any of this.
  */
 
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   BadgeCheck,
   Bell,
   Building2,
-  FileText,
   Heart,
   Home,
   MapPin,
@@ -33,7 +32,7 @@ import {
   Sparkles,
   Star,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 
 function Frame({
   children,
@@ -87,52 +86,6 @@ export function DirectoryFrame() {
   );
 }
 
-/* ── Marketplace / RFQ ───────────────────────────────────────────────────── */
-export function RfqFrame() {
-  return (
-    <Frame label="A requirement with quantity, budget and delivery city, and quotations arriving">
-      <div className="rounded-xl border border-market/25 bg-market/[0.06] p-3">
-        <div className="flex items-center gap-1.5">
-          <FileText className="size-3.5 text-market" />
-          <span className="text-[9.5px] font-extrabold tracking-[0.1em] text-market uppercase">
-            Requirement
-          </span>
-          <span className="ml-auto rounded-full bg-community/12 px-2 py-0.5 text-[9px] font-bold text-community">
-            Open
-          </span>
-        </div>
-        <p className="mt-2 text-[12px] font-bold text-ink">Bulk uniform stitching contract</p>
-        <div className="mt-2.5 grid grid-cols-3 gap-1.5">
-          {[
-            ["Quantity", "360 sets"],
-            ["Budget", "₹6,65,000"],
-            ["Deliver to", "Vijayawada"],
-          ].map(([k, v]) => (
-            <div key={k} className="rounded-lg border border-line bg-card p-1.5">
-              <p className="text-[8.5px] tracking-wide text-ink-3 uppercase">{k}</p>
-              <p className="mt-0.5 text-[10.5px] font-bold text-ink">{v}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="mt-2 space-y-1.5">
-        {[
-          ["Quotation Q-1042", "₹6,10,000 · 12 days"],
-          ["Quotation Q-1043", "₹5,94,500 · 15 days"],
-        ].map(([a, b]) => (
-          <div key={a} className="flex items-center gap-2 rounded-lg border border-line bg-card-2/60 p-2">
-            <span className="size-6 shrink-0 rounded-md bg-market/12" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[10.5px] font-bold text-ink">{a}</span>
-              <span className="block truncate text-[9.5px] text-ink-3">{b}</span>
-            </span>
-          </div>
-        ))}
-      </div>
-    </Frame>
-  );
-}
-
 /* ── Communities ─────────────────────────────────────────────────────────── */
 export function CommunitiesFrame() {
   const rows = [
@@ -167,7 +120,7 @@ export function AiFrame() {
     <Frame label="Unik AI answering a question using the member's own business data">
       <div className="space-y-2">
         <div className="ml-auto w-fit max-w-[80%] rounded-2xl rounded-br-md bg-brand px-3 py-2 text-[10.5px] leading-snug font-medium text-white">
-          Which products should I push this quarter?
+          Which of my listings should I push this quarter?
         </div>
         <div className="flex items-start gap-2">
           <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-ai/12 text-ai">
@@ -175,11 +128,11 @@ export function AiFrame() {
           </span>
           <div className="min-w-0 rounded-2xl rounded-tl-md border border-line bg-card-2/70 px-3 py-2">
             <p className="text-[10.5px] leading-relaxed text-ink-2">
-              Your 3 open RFQs are all in packaging, and your median reply time
-              is 12 min — faster than most. Push the corrugated range first.
+              Packaging draws most of your profile views, and your median reply
+              time is 12 min — faster than most. Push the corrugated range first.
             </p>
             <div className="mt-1.5 flex flex-wrap gap-1">
-              {["Your catalogue", "3 open RFQs", "Reply time"].map((c) => (
+              {["Your catalogue", "Profile views", "Reply time"].map((c) => (
                 <span key={c} className="rounded-full bg-ai/10 px-1.5 py-0.5 text-[8.5px] font-bold text-ai">
                   {c}
                 </span>
@@ -228,7 +181,7 @@ export function WorkspaceFrame() {
       <div className="grid grid-cols-2 gap-2">
         {[
           ["Connect", "Communities · Events", "bg-community/12 text-community"],
-          ["Deal", "Profile · Marketplace · Directory", "bg-market/12 text-market"],
+          ["Deal", "Profile · Directory", "bg-market/12 text-market"],
           ["Learn", "Courses", "bg-learn/12 text-learn"],
           ["Grow", "Analytics · Unik AI", "bg-ai/12 text-ai"],
           ["Rewards", "Leaderboard · Invite & earn", "bg-events/12 text-events"],
@@ -291,13 +244,13 @@ export function MobileFrame() {
     <div
       className="lp-phone-shell"
       role="img"
-      aria-label="The Unikbiz mobile app showing an MSME social feed"
+      aria-label="The Uniklife mobile app showing an MSME social feed"
     >
       <span className="lp-phone-notch" aria-hidden />
       <div className="lp-phone-screen">
         <header className="lp-phone-header">
           <span className="lp-phone-logo">U</span>
-          <strong>Unik<span>biz</span></strong>
+          <strong>Unik<span>life</span></strong>
           <Search />
           <Bell />
         </header>

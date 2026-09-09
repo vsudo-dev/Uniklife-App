@@ -2,7 +2,7 @@
  * Public member profile — web /profile/[username] parity.
  * Framer / Figma density: cover hero, trust chrome, connect, tabs, posts.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 // Aliased: this screen already has a route param called `key`.
 import { key as qkey } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
@@ -10,7 +10,6 @@ import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
   Linking,
-  Pressable,
   RefreshControl,
   ScrollView,
   Share,
@@ -42,13 +41,9 @@ import {
   Briefcase,
   Award,
   Lock,
-  Package,
-  Star,
   ExternalLink,
   FilledStar,
   X,
-  Check,
-  UserPlus,
 } from "@/components/ui/app-icon";
 import { router, useLocalSearchParams } from "expo-router";
 import { backOr } from "@/lib/navigation";
@@ -64,13 +59,11 @@ import { PostCard } from "@/components/post-card";
 import { JourneyRail } from "@/components/journey-rail";
 import {
   acceptConnectionRemote,
-  avgBusinessRating,
   buildPublicProfileSummary,
   dedupeIdentityLines,
   ensureDmConversation,
   fetchConnectionStatus,
   fetchMyPosts,
-  fetchProfileProducts,
   fetchProfileBusinesses,
   fetchPublicProfile,
   fetchPublicProfileNetwork,
@@ -82,7 +75,6 @@ import {
   websiteHref,
   type ConnState,
   type ProfileBusiness,
-  type ProfileProduct,
   type PublicConnectionPeer,
   type PublicProfile,
 } from "@/lib/profiles";
@@ -92,13 +84,12 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { confirm, toastError, toastInfo, toastSuccess } from "@/lib/feedback";
 
-type Tab = "about" | "business" | "posts" | "network" | "products";
+type Tab = "about" | "business" | "posts" | "network";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "about", label: "About" },
   { id: "business", label: "Business" },
   { id: "posts", label: "Posts" },
-  { id: "products", label: "Products" },
   { id: "network", label: "Network" },
 ];
 
@@ -143,7 +134,6 @@ export default function PublicProfileScreen() {
           profile: null,
           error: res.error || "Profile not found",
           businesses: [] as ProfileBusiness[],
-          products: [] as ProfileProduct[],
           posts: [] as FeedPost[],
           peers: [] as PublicConnectionPeer[],
           connectionCount: 0,
@@ -157,13 +147,10 @@ export default function PublicProfileScreen() {
         fetchMyPosts(pid, 20),
         myId ? fetchConnectionStatus(myId, pid) : Promise.resolve("none" as ConnState),
       ]);
-      // A visitor sees the live catalogue only — paused listings are not on offer.
-      const prods = await fetchProfileProducts(biz);
       return {
         profile: p,
         error: null as string | null,
         businesses: biz,
-        products: prods,
         posts: userPosts,
         peers: network.peers,
         connectionCount: network.connectionCount,
@@ -174,7 +161,6 @@ export default function PublicProfileScreen() {
   );
   const profile = bundle?.profile ?? null;
   const businesses = bundle?.businesses ?? [];
-  const products = bundle?.products ?? [];
   const posts = bundle?.posts ?? [];
   const peers = bundle?.peers ?? [];
   const error = bundle?.error ?? null;
@@ -205,30 +191,22 @@ export default function PublicProfileScreen() {
   }, [myId, profile?.id]);
 
   const primary = businesses[0] ?? null;
-  const { rating: avgRating, reviewCount } = useMemo(
-    () => avgBusinessRating(businesses),
-    [businesses],
-  );
   const trust = useMemo(
     () =>
       trustFromProfile(profile, primary, {
-        productCount: products.length,
-        reviewCount,
-        rating: avgRating,
+        productCount: 0,
         responseLabel: "—",
         responseRate: 0,
       }),
-    [profile, primary, products.length, reviewCount, avgRating],
+    [profile, primary],
   );
   const summaryLines = useMemo(() => {
     if (!profile) return [];
     return buildPublicProfileSummary(profile, {
       businessCount: businesses.length,
-      avgRating,
-      reviewCount,
       connectionCount,
     });
-  }, [profile, businesses.length, avgRating, reviewCount, connectionCount]);
+  }, [profile, businesses.length, connectionCount]);
 
   const joined = formatJoined(profile?.joinedAt);
   const isConnected = conn === "connected";
@@ -241,7 +219,7 @@ export default function PublicProfileScreen() {
           title: profile.name,
           lines: [
             `${profile.name}${profile.headline ? ` — ${profile.headline}` : ""}`,
-            profile.handle ? `@${profile.handle} on Unikbiz` : "on Unikbiz",
+            profile.handle ? `@${profile.handle} on Uniklife` : "on Uniklife",
           ],
           // Handle reads better than a uuid in a shared link.
           url: shareUrls.profile(profile.handle || profile.id),
@@ -515,7 +493,7 @@ export default function PublicProfileScreen() {
               whichever says more, and show a second line only when it adds
               something. */}
           {(() => {
-            const composed = [profile.role || "Unikbiz member", profile.company]
+            const composed = [profile.role || "Uniklife member", profile.company]
               .filter(Boolean)
               .join(" · ");
             const [lead, extra] = dedupeIdentityLines([composed, profile.headline]);
@@ -601,11 +579,6 @@ export default function PublicProfileScreen() {
         {/* ── Stats ── */}
         <View style={s.statsGrid}>
           <StatCard value={String(connectionCount)} label="Connections" />
-          <StatCard
-            value={avgRating != null ? avgRating.toFixed(1) : "—"}
-            label={reviewCount > 0 ? `${reviewCount} reviews` : "Rating"}
-            star={avgRating != null}
-          />
           <StatCard value={String(businesses.length)} label="Businesses" />
           <StatCard value={String(trust.score)} label="Trust" />
         </View>
@@ -838,14 +811,6 @@ export default function PublicProfileScreen() {
                         </Text>
                       ) : null}
                       <View style={s.bizTags}>
-                        {(b.rating || 0) > 0 ? (
-                          <Text style={s.bizRating}>
-                            ★ {(b.rating || 0).toFixed(1)}
-                            {b.reviewCount ? ` (${b.reviewCount})` : ""}
-                          </Text>
-                        ) : (
-                          <Text style={s.bizMeta}>No ratings yet</Text>
-                        )}
                         {b.gst ? (
                           <View style={s.gstChip}>
                             <Text style={s.gstChipText}>GST</Text>
@@ -880,46 +845,6 @@ export default function PublicProfileScreen() {
               posts.map((p, i) => (
                 <PostCard key={p.id} post={p} index={i} variant="feed" />
               ))
-            )}
-          </View>
-        )}
-
-        {tab === "products" && (
-          <View style={s.panel}>
-            {products.length === 0 ? (
-              <EmptyBlock
-                icon="cube-outline"
-                title="No products"
-                sub="No catalogue listings from this member yet."
-              />
-            ) : (
-              <View style={s.productGrid}>
-                {products.map((p) => (
-                  <View key={p.id} style={s.productCard}>
-                    <View style={s.productHero}>
-                      {p.imageUrl ? (
-                        <Image
-                          source={{ uri: p.imageUrl }}
-                          style={StyleSheet.absoluteFill}
-                          contentFit="cover"
-                        />
-                      ) : (
-                        <Package size={28} color={colors.muted} strokeWidth={1.8} />
-                      )}
-                    </View>
-                    <Text style={s.productTitle} numberOfLines={2}>
-                      {p.title}
-                    </Text>
-                    <Text style={s.productPrice}>
-                      {p.price}
-                      {p.unit ? ` / ${p.unit}` : ""}
-                    </Text>
-                    {p.moq ? (
-                      <Text style={s.productMoq}>MOQ {p.moq}</Text>
-                    ) : null}
-                  </View>
-                ))}
-              </View>
             )}
           </View>
         )}

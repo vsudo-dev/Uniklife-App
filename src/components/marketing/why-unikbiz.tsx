@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/ui/icons";
 import { iconFor } from "@/components/marketing/landing-atoms";
 import type { WhyContent } from "@/lib/landing";
 
-export function WhyUnikbiz({ c }: { c: WhyContent }) {
+export function WhyUniklife({ c }: { c: WhyContent }) {
   return (
     <section className="lp-why lp-3d" aria-labelledby="why-unikbiz-title">
       <span aria-hidden className="lp-why-grid" />

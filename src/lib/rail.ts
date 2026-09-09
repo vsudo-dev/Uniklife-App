@@ -2,9 +2,9 @@
  * What the right rail shows, per page.
  *
  * The rail used to render one fixed stack everywhere it appeared: the same AI
- * brief, open RFQs, events and people whether you were reading the feed or
- * standing on the leaderboard. On a page about communities, a card about
- * requirements is just furniture — it pushes the useful thing below the fold
+ * brief, events and people whether you were reading the feed or standing on
+ * the leaderboard. On a page about communities, a card about events you have
+ * already seen is just furniture — it pushes the useful thing below the fold
  * and teaches people to ignore the column.
  *
  * So the rail is now a plan per route: an ordered list of module ids, resolved
@@ -25,7 +25,6 @@ export type RailModuleId =
   | "ai-brief"
   | "people"
   | "events-upcoming"
-  | "open-rfqs"
   // communities
   | "communities-yours"
   | "communities-discover"
@@ -35,10 +34,6 @@ export type RailModuleId =
   // events
   | "events-yours"
   | "event-host"
-  // marketplace
-  | "rfqs-mine"
-  | "market-post"
-  | "suppliers"
   // leaderboard
   | "standing"
   | "points-guide"
@@ -86,10 +81,6 @@ const PLANS: { prefix: string; modules: RailModuleId[] }[] = [
     modules: ["events-yours", "events-upcoming", "event-host", "people"],
   },
   {
-    prefix: "/marketplace",
-    modules: ["rfqs-mine", "market-post", "open-rfqs", "suppliers"],
-  },
-  {
     prefix: "/leaderboard",
     modules: ["standing", "points-guide", "people"],
   },
@@ -99,38 +90,15 @@ const PLANS: { prefix: string; modules: RailModuleId[] }[] = [
   },
   {
     prefix: "/explore",
-    modules: ["communities-discover", "people", "events-upcoming", "open-rfqs"],
+    modules: ["communities-discover", "people", "events-upcoming"],
   },
 ];
 
 /** The feed's rail — also the fallback for any page without its own plan. */
-const DEFAULT_PLAN: RailModuleId[] = ["ai-brief", "open-rfqs", "events-upcoming", "people"];
+const DEFAULT_PLAN: RailModuleId[] = ["ai-brief", "events-upcoming", "people"];
 
-/**
- * The marketplace rail depends on which tab you are on, not just the route.
- *
- * One plan for all three tabs meant "Post a requirement" and "Requirements
- * near you" sat beside you while you browsed products — an action belonging to
- * a different job, competing for attention with the one you came for. The
- * rail should answer the question the tab is asking.
- *
- * Products and Suppliers are browsing: show who is worth knowing and what is
- * open, with your own requirements available because they are yours. The
- * Requirements tab is the only place the post-a-requirement prompt belongs,
- * where it is the point rather than an interruption.
- */
-const MARKETPLACE_TAB_PLANS: Record<string, RailModuleId[]> = {
-  products: ["suppliers", "people", "events-upcoming"],
-  suppliers: ["suppliers", "people", "open-rfqs"],
-  rfqs: ["market-post", "rfqs-mine", "open-rfqs", "suppliers"],
-};
-
-export function railPlanFor(pathname: string, tab?: string | null): RailModuleId[] {
+export function railPlanFor(pathname: string): RailModuleId[] {
   const path = pathname || "/";
-
-  if (path === "/marketplace" || path.startsWith("/marketplace/")) {
-    return MARKETPLACE_TAB_PLANS[tab || "products"] ?? MARKETPLACE_TAB_PLANS.products;
-  }
 
   let best: { prefix: string; modules: RailModuleId[] } | null = null;
   for (const plan of PLANS) {

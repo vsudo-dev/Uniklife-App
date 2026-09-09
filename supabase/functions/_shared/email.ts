@@ -201,7 +201,7 @@ export async function sendEmail(
         method: "POST",
         headers: { "api-key": key, "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({
-          sender: { email: fromEmail, name: fromName || "Unikbiz" },
+          sender: { email: fromEmail, name: fromName || "Uniklife" },
           to: [{ email: msg.to }],
           ...(msg.replyTo ? { replyTo: { email: msg.replyTo } } : {}),
           subject,
@@ -223,7 +223,7 @@ export async function sendEmail(
           "X-Requested-With": "XMLHttpRequest",
         },
         body: JSON.stringify({
-          from: { email: fromEmail, name: fromName || "Unikbiz" },
+          from: { email: fromEmail, name: fromName || "Uniklife" },
           to: [{ email: msg.to }],
           ...(msg.replyTo ? { reply_to: { email: msg.replyTo } } : {}),
           subject,

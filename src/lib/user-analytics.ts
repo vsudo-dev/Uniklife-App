@@ -47,7 +47,6 @@ export type UserAnalyticsSnapshot = {
   profileViews: number;
   businessViews: number;
   postViews: number;
-  productViews: number;
   totalViews: number;
   uniqueViewers: number;
   viewsPrevPeriod: number;
@@ -64,7 +63,8 @@ export type UserAnalyticsSnapshot = {
   engagementDeltaPct: number | null;
   /** Network & catalogue */
   connections: number;
-  products: number;
+  /** Catalogue items across the businesses this member owns (0153). */
+  catalogueItems: number;
   businessesOwned: number;
   communitiesJoined: number;
   eventsHosted: number;
@@ -132,7 +132,9 @@ function deltaPct(current: number, prev: number): number | null {
 
 /** Record a content view (client hourly dedupe + self-view exclusion). */
 export async function trackContentView(input: {
-  kind: "profile" | "business" | "post" | "product";
+  /* No 'product' kind: the marketplace and its standalone product pages went
+     with migration 0151, so nothing can record a product view any more. */
+  kind: "profile" | "business" | "post";
   subjectId: string;
   ownerId: string;
   meta?: Record<string, unknown>;
@@ -184,7 +186,7 @@ function buildInsights(
       insights.push({
         kind: "What happened",
         title: `Traffic up ${delta}% vs prior period`,
-        body: `You earned ${snap.totalViews} views in the last ${snap.rangeDays} day${snap.rangeDays === 1 ? "" : "s"} (${snap.uniqueViewers} unique). Profile ${snap.profileViews} · posts ${snap.postViews} · products ${snap.productViews}.`,
+        body: `You earned ${snap.totalViews} views in the last ${snap.rangeDays} day${snap.rangeDays === 1 ? "" : "s"} (${snap.uniqueViewers} unique). Profile ${snap.profileViews} · posts ${snap.postViews} · business ${snap.businessViews}.`,
         severity: "success",
         metric: `+${delta}%`,
       });
@@ -192,7 +194,7 @@ function buildInsights(
       insights.push({
         kind: "Why it matters",
         title: `Views down ${Math.abs(delta)}%`,
-        body: "Fewer people are discovering you. Fresh posts and complete product listings usually reverse this within a week.",
+        body: "Fewer people are discovering you. Fresh posts and a complete catalogue usually reverse this within a week.",
         severity: "warning",
         metric: `${delta}%`,
       });
@@ -200,7 +202,7 @@ function buildInsights(
       insights.push({
         kind: "What happened",
         title: `${snap.totalViews} views in ${snap.rangeDays}d`,
-        body: `${snap.uniqueViewers} unique visitor${snap.uniqueViewers === 1 ? "" : "s"}. Mix: ${snap.profileViews} profile · ${snap.postViews} post · ${snap.productViews} product · ${snap.businessViews} business.`,
+        body: `${snap.uniqueViewers} unique visitor${snap.uniqueViewers === 1 ? "" : "s"}. Mix: ${snap.profileViews} profile · ${snap.postViews} post · ${snap.businessViews} business.`,
         severity: "info",
         metric: String(snap.totalViews),
       });
@@ -246,28 +248,24 @@ function buildInsights(
     insights.push({
       kind: "What next",
       title: "Publish to unlock reach",
-      body: "Accounts that post weekly get more profile and product views. Start with one update about what you sell.",
+      body: "Accounts that post weekly get more profile and business views. Start with one update about what you sell.",
       severity: "warning",
     });
   }
 
-  if (snap.products === 0) {
+  if (snap.catalogueItems === 0) {
     insights.push({
       kind: "What next",
       title: "Empty catalogue = missed buyers",
-      body: "Search and marketplace discovery rank sellers with live listings higher. Add at least 3 products with prices.",
+      body: "A business page with nothing to show gives a visitor no reason to stay. Add at least 3 catalogue items with photos.",
       severity: "warning",
     });
   } else {
-    score += Math.min(12, snap.products * 2);
-    if (snap.productViews === 0 && snap.products > 0) {
-      insights.push({
-        kind: "Why it matters",
-        title: "Listings not getting opened",
-        body: `You have ${snap.products} product${snap.products === 1 ? "" : "s"} but 0 product page views. Share a product link in a post or community.`,
-        severity: "warning",
-      });
-    }
+    /* No "listings aren't opened" insight any more. Catalogue items live on the
+       business page rather than on pages of their own, so there is no per-item
+       view to compare against — the business-traffic insight below is the only
+       honest signal left. */
+    score += Math.min(12, snap.catalogueItems * 2);
   }
 
   if (snap.businessesOwned > 0) {
@@ -414,24 +412,18 @@ export async function fetchUserAnalytics(
         .eq("status", "going"),
     ]);
 
-    // Product count via owned businesses
+    // Catalogue size across owned businesses. This counted `products` until the
+    // marketplace was removed (0151); catalogue_items (0153) is what a business
+    // actually lists today, and it has no soft-delete column to filter on.
     const bizRows = (bizRes.error ? [] : (bizRes.data ?? [])) as Row[];
     const bizIds = bizRows.map((b) => s(b.id)).filter(Boolean);
-    let productCount = 0;
+    let catalogueItemCount = 0;
     if (bizIds.length) {
       const { count, error } = await supabase
-        .from("products")
+        .from("catalogue_items")
         .select("id", { count: "exact", head: true })
         .in("business_id", bizIds);
-      if (!error) productCount = count ?? 0;
-      else {
-        const soft = await supabase
-          .from("products")
-          .select("id", { count: "exact", head: true })
-          .in("business_id", bizIds)
-          .is("deleted_at", null);
-        productCount = soft.count ?? 0;
-      }
+      if (!error) catalogueItemCount = count ?? 0;
     }
 
     // Messages sent in range (optional table)
@@ -474,7 +466,6 @@ export async function fetchUserAnalytics(
     let profileViews = 0;
     let businessViews = 0;
     let postViews = 0;
-    let productViews = 0;
     const unique = new Set<string>();
     const dailyMap = new Map<string, DailyPoint>();
     for (const p of emptySeries(rangeDays)) dailyMap.set(p.day, { ...p });
@@ -489,7 +480,6 @@ export async function fetchUserAnalytics(
         const sid = s(r.subject_id);
         if (sid) bizViewById.set(sid, (bizViewById.get(sid) ?? 0) + 1);
       } else if (kind === "post") postViews++;
-      else if (kind === "product") productViews++;
       const viewer = s(r.viewer_id) || s(r.viewer_key) || s(r.id);
       unique.add(viewer);
       const day = s(r.created_at).slice(0, 10);
@@ -497,7 +487,7 @@ export async function fetchUserAnalytics(
       if (bucket) bucket.views += 1;
     }
 
-    const totalViews = profileViews + businessViews + postViews + productViews;
+    const totalViews = profileViews + businessViews + postViews;
     const viewsPrevPeriod = prevViewsRes.error ? 0 : (prevViewsRes.count ?? 0);
     const viewsDeltaPct = deltaPct(totalViews, viewsPrevPeriod);
 
@@ -574,7 +564,6 @@ export async function fetchUserAnalytics(
     const viewsByKind = [
       { kind: "Profile", count: profileViews },
       { kind: "Posts", count: postViews },
-      { kind: "Products", count: productViews },
       { kind: "Business", count: businessViews },
     ].filter((x) => x.count > 0);
 
@@ -585,7 +574,6 @@ export async function fetchUserAnalytics(
       profileViews,
       businessViews,
       postViews,
-      productViews,
       totalViews,
       uniqueViewers: unique.size,
       viewsPrevPeriod,
@@ -600,7 +588,7 @@ export async function fetchUserAnalytics(
       engagementPrev,
       engagementDeltaPct,
       connections: connRes.error ? 0 : (connRes.count ?? 0),
-      products: productCount,
+      catalogueItems: catalogueItemCount,
       businessesOwned: bizIds.length,
       communitiesJoined,
       eventsHosted,

@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Panel, SectionHead } from "@/components/admin/widgets";

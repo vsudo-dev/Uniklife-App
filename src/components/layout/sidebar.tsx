@@ -7,7 +7,7 @@ import {
   Plus,
   ShieldCheck,
   Sparkles,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { usePathname } from "next/navigation";
 import { Avatar } from "@/components/ui/avatar";
 import {

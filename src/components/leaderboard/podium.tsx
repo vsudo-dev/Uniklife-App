@@ -1,6 +1,6 @@
 "use client";
 
-import { Crown, Medal, Sparkles, Trophy } from "lucide-react";
+import { Crown, Medal, Sparkles, Trophy } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import { CountUp } from "@/components/ui/count-up";

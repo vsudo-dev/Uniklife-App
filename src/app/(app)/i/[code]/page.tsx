@@ -16,7 +16,7 @@ export async function generateMetadata({
   // not something to put in a search index — but `follow` and the OG card do not
   // depend on indexing, so the preview still renders.
   return pageMetadataFromSeo(seo, {
-    title: "You're invited to Unikbiz",
+    title: "You're invited to Uniklife",
     description:
       "Join India's business network on a personal invite — find buyers and suppliers, list your catalogue, and grow with verified businesses.",
     path: `/i/${key}`,

@@ -1,19 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   Image as ImageIcon,
   Contact,
   Loader2,
   MapPin,
   Mic,
-  Package,
   Paperclip,
   Send,
   Smile,
   Trash2,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Modal } from "@/components/ui/modal";
 import { RecordingWave } from "@/components/messages/voice-note";
 import {
@@ -21,7 +20,6 @@ import {
   sendBusinessCard,
   sendLocation,
   sendMessage,
-  sendProductCard,
   toast,
   useStore,
 } from "@/lib/store";
@@ -556,14 +554,10 @@ function AttachMenu({
 }) {
   const profile = useStore((s) => s.userProfile);
   const business = useStore((s) => s.userBusiness);
-  const products = useStore((s) => s.products);
   const busy = useRef(false);
 
   const company = business.name?.trim() || profile.company?.trim() || "My business";
   const city = business.city?.trim() || profile.city?.trim() || "";
-  const firstProduct = products.find(
-    (p) => p.seller === business.name || p.seller === profile.company,
-  );
 
   const items: {
     label: string;
@@ -585,33 +579,18 @@ function AttachMenu({
       icon: Paperclip,
       cls: "bg-events/10 text-events",
       run: () => onPickFile(),
-    },    // Only listed when the catalogue actually has something. It used to appear
-    // unconditionally and `run` began with `if (!firstProduct) return;` — a menu
-    // row that did nothing at all when tapped.
-    ...(firstProduct
-      ? [{
-          label: "Product",
-          hint: "Share from your catalogue",
-          icon: Package,
-          cls: "bg-market/10 text-market",
-          run: () =>
-            sendProductCard(
-              {
-                title: firstProduct.title,
-                price: firstProduct.price,
-                seller: firstProduct.seller,
-              },
-              convId,
-            ),
-        }]
-      : []),
-    /* Quotation / Invoice / Meeting lived here and each fabricated its own
-       content: a quote whose total was "TBD" and terms "As discussed", an invoice
-       due "Net 15 days", and a meeting already confirmed for "Tomorrow · 4:00 PM"
-       that nobody had arranged. Sending an invented commitment to a customer under
-       the user's own name is worse than not offering the button. The message kinds
-       still render, so existing threads are unchanged, and real quotes come from
-       the RFQ flow where the numbers exist. */
+    },
+    /* Product / Quotation / Invoice / Meeting lived here.
+
+       The last three each fabricated their own content: a quote whose total was
+       "TBD" and terms "As discussed", an invoice due "Net 15 days", and a
+       meeting already confirmed for "Tomorrow · 4:00 PM" that nobody had
+       arranged. Sending an invented commitment to a customer under the user's
+       own name is worse than not offering the button.
+
+       Product went for a different reason: it picked the first row out of the
+       store's `products` slice, and 0151 dropped the table behind it. The
+       message kinds all still render, so existing threads are unchanged. */
     {
       label: "Business card",
       hint: "Share your details",

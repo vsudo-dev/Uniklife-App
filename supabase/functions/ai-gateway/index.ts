@@ -1,4 +1,4 @@
-/* ai-gateway — multi-provider LLM gateway for Unikbiz.
+/* ai-gateway — multi-provider LLM gateway for Uniklife.
    Chat: POST { prompt } | { messages }, optional { system, model, user_id, thread_id, source }.
    Test: POST { action: "test-connection", service_id? , config? }  (admin)
    Uses platform default from `ai_services` for normal chat.
@@ -13,7 +13,7 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 
 const DEFAULT_SYSTEM =
-  "You are Unik AI, the business copilot inside Unikbiz — India's Business Operating System. " +
+  "You are Unik AI, the business copilot inside Uniklife — India's Business Operating System. " +
   "Answer concisely and practically for Indian MSMEs (₹, GST, UPI, exports). Prefer bullet points and concrete next steps.";
 
 /**
@@ -25,20 +25,20 @@ const DEFAULT_SYSTEM =
  * also told that the snapshot is the boundary of what it knows about them.
  */
 const GROUNDING_LINES = [
-  "The ACCOUNT SNAPSHOT below is live data from this member's own Unikbiz account, read moments ago.",
-  "Use it as the single source of truth about them: their business, catalogue, RFQs, quotes, network, inbox activity and engagement.",
-  "Quote their real figures when they are relevant, and name the number you used (e.g. \"your 3 open RFQs\", \"your median reply time of 12 min\").",
-  "NEVER invent a product, price, buyer, invoice, competitor, score or metric that is not in the snapshot. Made-up specifics are worse than no answer.",
-  "If the snapshot does not contain what the question needs, say exactly what is missing and which screen in Unikbiz would fill it in.",
-  "Zero is a real answer: an empty catalogue or no connections means say so plainly and give the first step to fix it, do not imagine entries.",
+  "The ACCOUNT SNAPSHOT below is live data from this member's own Uniklife account, read moments ago.",
+  "Use it as the single source of truth about them: their profile, businesses, network, inbox activity, posts, engagement and learning.",
+  "Quote their real figures when they are relevant, and name the number you used (e.g. \"your 24 connections\", \"your median reply time of 12 min\").",
+  "NEVER invent a business, buyer, invoice, competitor, score or metric that is not in the snapshot. Made-up specifics are worse than no answer.",
+  "If the snapshot does not contain what the question needs, say exactly what is missing and which screen in Uniklife would fill it in.",
+  "Zero is a real answer: no posts or no connections means say so plainly and give the first step to fix it, do not imagine entries.",
   "The snapshot holds no message text — you can reason about inbox counts and reply speed, never about what anyone said.",
-  "Prefer the member's own words (business category, product titles, headline) over generic industry language.",
+  "Prefer the member's own words (business category, headline, what they said they are looking for) over generic industry language.",
   // Language, said plainly. Members in Telangana and Andhra Pradesh write to
   // this assistant in Telugu, in English, and in both at once; answering in
   // English regardless is the wrong default for a platform built for them.
   "LANGUAGE: reply in the language the member wrote in. Telugu question → Telugu answer; English → English; Hinglish or Tenglish → match that mix.",
   "If they write Telugu in Roman script, answer the same way rather than switching them to Telugu script.",
-  "Keep business, tax and legal terms (GST, RFQ, MSME, HSN, LLP, invoice) in their standard form whatever the language — translating them makes them unsearchable.",
+  "Keep business, tax and legal terms (GST, MSME, HSN, LLP, invoice) in their standard form whatever the language — translating them makes them unsearchable.",
   "Numbers, ₹ amounts and dates stay in figures.",
 ];
 
@@ -143,9 +143,16 @@ async function loadThreadHistory(
 }
 
 /**
- * The member's own data, assembled by `ai_member_context` (migration 0113).
+ * The member's own data, assembled by `ai_member_context` (migration 0157).
  * Service-role call, user id taken from the verified JWT and never from the
  * body — the snapshot must belong to whoever is actually asking.
+ *
+ * The `catch` here is why the marketplace removal went unnoticed for so long: a
+ * failing snapshot degrades to "no context" rather than to an error, so when
+ * 0151 left the function reading dropped tables the assistant simply went back
+ * to answering from nothing, quietly. The behaviour stays — a member asking a
+ * general question should not be shown a database error — but the reason it was
+ * silent is worth writing down.
  */
 async function loadMemberContext(userId: string): Promise<Record<string, unknown> | null> {
   try {
@@ -158,10 +165,10 @@ async function loadMemberContext(userId: string): Promise<Record<string, unknown
 }
 
 /**
- * Public directory rows that match the question (migration 0117).
+ * Public directory rows that match the question (migration 0156).
  *
  * The member snapshot answers "how is MY business doing". This answers "who
- * makes packaging in Hyderabad", "show me open requirements in textiles",
+ * makes packaging in Hyderabad", "which clubs are active in Warangal",
  * "which courses cover exports" — questions about the platform, which the
  * assistant previously had to guess at or refuse.
  */
@@ -172,7 +179,7 @@ async function loadPlatformMatches(question: string): Promise<Record<string, unk
     const { data, error } = await svc().rpc("ai_platform_search", { p_query: q, p_limit: 6 });
     if (error || !data) return null;
     const row = data as Record<string, unknown>;
-    const has = ["businesses", "products", "rfqs", "events", "courses", "communities"].some(
+    const has = ["businesses", "events", "courses", "communities"].some(
       (k) => Array.isArray(row[k]) && (row[k] as unknown[]).length > 0,
     );
     return has ? row : null;
@@ -183,7 +190,7 @@ async function loadPlatformMatches(question: string): Promise<Record<string, unk
 
 /** One thing the answer pointed at, with the page it lives on. */
 type EntityRef = {
-  type: "business" | "product" | "rfq" | "event" | "course" | "community";
+  type: "business" | "event" | "course" | "community";
   title: string;
   subtitle?: string;
   href: string;
@@ -213,26 +220,6 @@ function buildRefs(matches: Record<string, unknown> | null): EntityRef[] {
         .filter(Boolean)
         .join(" · "),
       href: `/business/${slug}`,
-    });
-  }
-  for (const p of rows("products").slice(0, 3)) {
-    const slug = str(p.slug);
-    if (!slug) continue;
-    refs.push({
-      type: "product",
-      title: str(p.title) || "Product",
-      subtitle: [p.price ? `₹${p.price}${str(p.unit) ? `/${str(p.unit)}` : ""}` : "", str(p.seller)]
-        .filter(Boolean)
-        .join(" · "),
-      href: `/product/${slug}`,
-    });
-  }
-  for (const r of rows("rfqs").slice(0, 3)) {
-    refs.push({
-      type: "rfq",
-      title: str(r.title) || "Open requirement",
-      subtitle: [str(r.category), str(r.city), str(r.budget)].filter(Boolean).join(" · "),
-      href: "/marketplace",
     });
   }
   for (const e of rows("events").slice(0, 3)) {
@@ -560,7 +547,7 @@ async function callOpenAICompatible(
   }
   if (service.vendor === "openrouter") {
     headers["HTTP-Referer"] = headers["HTTP-Referer"] ?? "https://unikbiz.app";
-    headers["X-Title"] = headers["X-Title"] ?? "Unikbiz";
+    headers["X-Title"] = headers["X-Title"] ?? "Uniklife";
   }
 
   const oaiMessages = [
@@ -809,7 +796,7 @@ async function startOpenAIStream(
   }
   if (service.vendor === "openrouter") {
     headers["HTTP-Referer"] = headers["HTTP-Referer"] ?? "https://unikbiz.app";
-    headers["X-Title"] = headers["X-Title"] ?? "Unikbiz";
+    headers["X-Title"] = headers["X-Title"] ?? "Uniklife";
   }
 
   const res = await fetch(endpoint, {
@@ -1223,8 +1210,8 @@ Deno.serve(async (req) => {
 
     The persona replaces the default system prompt entirely — it is the whole
     character, including how it speaks and what it refuses. Grounding still
-    applies underneath: Venu Kalyan should know the member's real catalogue and
-    open RFQs, he just says it in his own voice.
+    applies underneath: Venu Kalyan should know the member's real businesses and
+    real numbers, he just says them in his own voice.
   */
   const persona =
     typeof body.agent === "string" && body.agent ? await loadPersona(body.agent) : null;
@@ -1244,9 +1231,9 @@ Deno.serve(async (req) => {
         ...(platformMatches
           ? [
               "",
-              "DIRECTORY MATCHES (JSON) — public Unikbiz listings that match this question.",
+              "DIRECTORY MATCHES (JSON) — public Uniklife listings that match this question.",
               "These are real, current rows. Name them exactly as written, and never invent a",
-              "business, owner, product, requirement, event or course that is not in this list.",
+              "business, owner, event, course or community that is not in this list.",
               "The interface shows the member a link card for each one, so do not paste URLs.",
               JSON.stringify(platformMatches),
             ]

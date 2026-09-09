@@ -27,7 +27,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 

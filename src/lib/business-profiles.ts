@@ -129,8 +129,6 @@ export type MyBusiness = {
   healthScore: number;
   followerCount: number;
   fanCount: number;
-  rating: number;
-  reviewCount: number;
   planKey: string;
   planValidUntil: string | null;
   status: BusinessStatus;
@@ -240,8 +238,6 @@ export function directoryBusinessToMine(
     healthScore: 0,
     followerCount: 0,
     fanCount: 0,
-    rating: b.rating || 0,
-    reviewCount: b.reviews || 0,
     planKey: "free",
     planValidUntil: null,
     status: "active",
@@ -281,8 +277,6 @@ export function userBusinessToMine(
     healthScore: 0,
     followerCount: 0,
     fanCount: 0,
-    rating: 0,
-    reviewCount: 0,
     planKey: "free",
     planValidUntil: null,
     status: "active",
@@ -317,8 +311,6 @@ function mapRow(row: Record<string, unknown>, role: BusinessMemberRole): MyBusin
     healthScore: n(row.health_score),
     followerCount: n(row.follower_count),
     fanCount: n(row.fan_count),
-    rating: n(row.rating),
-    reviewCount: n(row.review_count),
     planKey: s(row.plan_key, "free"),
     planValidUntil: s(row.plan_valid_until) || null,
     status: (s(row.status, "active") as BusinessStatus) || "active",
@@ -828,35 +820,4 @@ export async function listProfileBusinesses(userId: string): Promise<{
   return { primary, others, all, primaryId: primary?.id ?? null };
 }
 
-export const WORKSPACE_NAV: {
-  id: string;
-  label: string;
-  href: (slug: string) => string;
-  group: string;
-}[] = [
-  { id: "dashboard", label: "Dashboard", href: (sl) => `/businesses/${sl}/workspace`, group: "Main" },
-  { id: "feed", label: "Feed", href: (sl) => `/businesses/${sl}/workspace?tab=feed`, group: "Main" },
-  { id: "public", label: "Public page", href: (sl) => `/business/${sl}`, group: "Main" },
-  { id: "marketplace", label: "Marketplace", href: () => `/marketplace`, group: "Commerce" },
-  { id: "products", label: "Products", href: (sl) => `/businesses/${sl}/workspace?tab=products`, group: "Commerce" },
-  { id: "services", label: "Services", href: (sl) => `/businesses/${sl}/workspace?tab=services`, group: "Commerce" },
-  { id: "catalogues", label: "Catalogues", href: (sl) => `/businesses/${sl}/workspace?tab=catalogues`, group: "Commerce" },
-  { id: "crm", label: "CRM", href: (sl) => `/businesses/${sl}/workspace?tab=crm`, group: "CRM" },
-  { id: "leads", label: "Leads", href: (sl) => `/businesses/${sl}/workspace?tab=leads`, group: "CRM" },
-  { id: "customers", label: "Customers", href: (sl) => `/businesses/${sl}/workspace?tab=customers`, group: "CRM" },
-  { id: "deals", label: "Deals", href: (sl) => `/businesses/${sl}/workspace?tab=deals`, group: "CRM" },
-  { id: "orders", label: "Orders", href: (sl) => `/businesses/${sl}/workspace?tab=orders`, group: "CRM" },
-  { id: "rfqs", label: "RFQs", href: (sl) => `/businesses/${sl}/workspace?tab=rfqs`, group: "CRM" },
-  { id: "quotes", label: "Quotes", href: (sl) => `/businesses/${sl}/workspace?tab=quotes`, group: "CRM" },
-  { id: "communities", label: "Communities", href: () => "/communities", group: "Grow" },
-  { id: "events", label: "Events", href: () => "/events", group: "Grow" },
-  { id: "learning", label: "Learning", href: () => "/learning", group: "Grow" },
-  { id: "directory", label: "Directory", href: () => "/directory", group: "Grow" },
-  { id: "analytics", label: "Analytics", href: () => "/analytics", group: "Insights" },
-  { id: "ai", label: "AI Assistant", href: () => "/ai", group: "Insights" },
-  { id: "documents", label: "Documents", href: (sl) => `/businesses/${sl}/workspace?tab=documents`, group: "Ops" },
-  { id: "team", label: "Team", href: (sl) => `/businesses/${sl}/workspace?tab=team`, group: "Ops" },
-  { id: "billing", label: "Billing", href: () => "/settings/billing", group: "Account" },
-  { id: "subscription", label: "Subscription", href: (sl) => `/businesses/${sl}/workspace?tab=subscription`, group: "Account" },
-  { id: "settings", label: "Edit business", href: (sl) => `/businesses/${sl}/workspace?tab=edit`, group: "Account" },
-];
+// WORKSPACE_NAV removed with the Business Workspace (see 0151 / business settings).

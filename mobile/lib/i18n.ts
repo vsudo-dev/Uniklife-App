@@ -245,7 +245,7 @@ export const UI: Partial<Record<LocaleId, Record<string, string>>> = {
     "Your clubs": "మీ క్లబ్‌లు",
     "Tap a club to open it": "తెరవడానికి క్లబ్‌పై నొక్కండి",
     "Your district club": "మీ జిల్లా క్లబ్",
-    "The official club for your area, run by Unikbiz": "మీ ప్రాంతానికి అధికారిక క్లబ్, Unikbiz నిర్వహిస్తుంది",
+    "The official club for your area, run by Uniklife": "మీ ప్రాంతానికి అధికారిక క్లబ్, Uniklife నిర్వహిస్తుంది",
     "No district club yet": "ఇంకా జిల్లా క్లబ్ లేదు",
     "Add your city to your profile and we will put you in your district's official club.": "మీ ప్రొఫైల్‌లో నగరాన్ని జోడించండి, మేము మిమ్మల్ని మీ జిల్లా అధికారిక క్లబ్‌లో చేరుస్తాము.",
     "Try a different word, or see all clubs.": "వేరే పదం ప్రయత్నించండి, లేదా అన్ని క్లబ్‌లను చూడండి.",
@@ -291,8 +291,8 @@ export const UI: Partial<Record<LocaleId, Record<string, string>>> = {
     "See your rank, points and community progress":
       "మీ ర్యాంక్, పాయింట్లు మరియు కమ్యూనిటీ పురోగతిని చూడండి",
     "Invite & earn rewards": "ఆహ్వానించండి & రివార్డులు పొందండి",
-    "Bring trusted people to Unikbiz and unlock rewards":
-      "నమ్మకమైన వారిని Unikbizకు ఆహ్వానించి రివార్డులు పొందండి",
+    "Bring trusted people to Uniklife and unlock rewards":
+      "నమ్మకమైన వారిని Uniklifeకు ఆహ్వానించి రివార్డులు పొందండి",
     "Ask Unik AI": "Unik AIని అడగండి",
     "Get ideas, answers and help with your next business task":
       "మీ తదుపరి వ్యాపార పనికి ఆలోచనలు, సమాధానాలు మరియు సహాయం పొందండి",
@@ -312,7 +312,6 @@ export const UI: Partial<Record<LocaleId, Record<string, string>>> = {
     "Grow my business": "మీ వ్యాపారాన్ని పెంచుకోండి",
     "Grow your network": "మీ నెట్‌వర్క్‌ను పెంచుకోండి",
     Explore: "అన్వేషించు",
-    Marketplace: "మార్కెట్‌ప్లేస్",
     "Nearby & Maps": "సమీపంలో & మ్యాప్‌లు",
     Messages: "సందేశాలు",
     Inbox: "ఇన్‌బాక్స్",
@@ -345,7 +344,7 @@ export const UI: Partial<Record<LocaleId, Record<string, string>>> = {
     Billing: "బిల్లింగ్",
     "Account control": "ఖాతా నియంత్రణ",
     "YOUR ACCOUNT": "మీ ఖాతా",
-    "How Unikbiz works for you": "యూనిక్‌బిజ్ మీకు ఎలా పనిచేస్తుంది",
+    "How Uniklife works for you": "యూనిక్‌బిజ్ మీకు ఎలా పనిచేస్తుంది",
     "Plan & usage": "ప్లాన్ & వినియోగం",
     "App language": "యాప్ భాష",
     "Primary language (translate)": "ప్రాథమిక భాష (అనువాదం)",
@@ -459,8 +458,8 @@ export const UI: Partial<Record<LocaleId, Record<string, string>>> = {
       "వ్యాపార వృద్ధికి ఉపయోగపడే ప్రాయోగిక కోర్సులు",
     "Build your reputation — rank, points and community progress":
       "మీ ప్రతిష్ఠను పెంచుకోండి — ర్యాంక్, పాయింట్లు మరియు కమ్యూనిటీ పురోగతి",
-    "Invite trusted people to Unikbiz and unlock rewards":
-      "నమ్మకమైన వారిని Unikbizకు ఆహ్వానించి రివార్డులు పొందండి",
+    "Invite trusted people to Uniklife and unlock rewards":
+      "నమ్మకమైన వారిని Uniklifeకు ఆహ్వానించి రివార్డులు పొందండి",
     "Try a name, business, product, community, event or course.":
       "పేరు, వ్యాపారం, ఉత్పత్తి, కమ్యూనిటీ, ఈవెంట్ లేదా కోర్సు ప్రయత్నించండి.",
     "Your circles": "మీ సర్కిల్స్",
@@ -482,7 +481,7 @@ export const UI: Partial<Record<LocaleId, Record<string, string>>> = {
     Continue: "కొనసాగించండి",
     "Pick up where you left off": "మీరు ఆగిన చోట నుంచి మళ్లీ మొదలుపెట్టండి",
     "Your district": "మీ జిల్లా",
-    "Run by Unikbiz": "Unikbiz నడుపుతుంది",
+    "Run by Uniklife": "Uniklife నడుపుతుంది",
     "No district community yet": "జిల్లా కమ్యూనిటీ ఇంకా లేదు",
     "Add your city in your profile and we'll place you in your district's official community.":
       "ప్రొఫైల్‌లో మీ నగరం జోడించండి, మీ జిల్లా అధికారిక కమ్యూనిటీలో చేర్పిస్తాం.",
@@ -609,7 +608,7 @@ export const UI: Partial<Record<LocaleId, Record<string, string>>> = {
     "Your clubs": "आपके क्लब",
     "Tap a club to open it": "खोलने के लिए क्लब पर टैप करें",
     "Your district club": "आपका ज़िला क्लब",
-    "The official club for your area, run by Unikbiz": "आपके क्षेत्र का आधिकारिक क्लब, Unikbiz द्वारा संचालित",
+    "The official club for your area, run by Uniklife": "आपके क्षेत्र का आधिकारिक क्लब, Uniklife द्वारा संचालित",
     "No district club yet": "अभी कोई ज़िला क्लब नहीं",
     "Add your city to your profile and we will put you in your district's official club.": "अपनी प्रोफ़ाइल में शहर जोड़ें, हम आपको आपके ज़िले के आधिकारिक क्लब में जोड़ देंगे।",
     "Try a different word, or see all clubs.": "कोई दूसरा शब्द आज़माएँ, या सभी क्लब देखें।",
@@ -655,8 +654,8 @@ export const UI: Partial<Record<LocaleId, Record<string, string>>> = {
     "See your rank, points and community progress":
       "अपनी रैंक, पॉइंट्स और सामुदायिक प्रगति देखें",
     "Invite & earn rewards": "आमंत्रित करें और रिवॉर्ड पाएँ",
-    "Bring trusted people to Unikbiz and unlock rewards":
-      "भरोसेमंद लोगों को Unikbiz पर लाएँ और रिवॉर्ड पाएँ",
+    "Bring trusted people to Uniklife and unlock rewards":
+      "भरोसेमंद लोगों को Uniklife पर लाएँ और रिवॉर्ड पाएँ",
     "Ask Unik AI": "Unik AI से पूछें",
     "Get ideas, answers and help with your next business task":
       "अगले बिज़नेस काम के लिए विचार, जवाब और मदद पाएँ",
@@ -676,7 +675,6 @@ export const UI: Partial<Record<LocaleId, Record<string, string>>> = {
     "Grow my business": "अपना व्यापार बढ़ाएँ",
     "Grow your network": "अपना नेटवर्क बढ़ाएँ",
     Explore: "एक्सप्लोर",
-    Marketplace: "मार्केटप्लेस",
     "Nearby & Maps": "आस-पास और मैप्स",
     Messages: "संदेश",
     Inbox: "इनबॉक्स",
@@ -709,7 +707,7 @@ export const UI: Partial<Record<LocaleId, Record<string, string>>> = {
     Billing: "बिलिंग",
     "Account control": "खाता नियंत्रण",
     "YOUR ACCOUNT": "आपका खाता",
-    "How Unikbiz works for you": "यूनिकबिज़ आपके लिए कैसे काम करता है",
+    "How Uniklife works for you": "यूनिकबिज़ आपके लिए कैसे काम करता है",
     "Plan & usage": "प्लान और उपयोग",
     "App language": "ऐप भाषा",
     "Primary language (translate)": "प्राथमिक भाषा (अनुवाद)",
@@ -823,8 +821,8 @@ export const UI: Partial<Record<LocaleId, Record<string, string>>> = {
       "व्यवसाय बढ़ाने वाले व्यावहारिक कोर्स",
     "Build your reputation — rank, points and community progress":
       "अपनी प्रतिष्ठा बनाएँ — रैंक, पॉइंट्स और सामुदायिक प्रगति",
-    "Invite trusted people to Unikbiz and unlock rewards":
-      "भरोसेमंद लोगों को Unikbiz पर लाएँ और रिवॉर्ड पाएँ",
+    "Invite trusted people to Uniklife and unlock rewards":
+      "भरोसेमंद लोगों को Uniklife पर लाएँ और रिवॉर्ड पाएँ",
     "Try a name, business, product, community, event or course.":
       "नाम, व्यवसाय, उत्पाद, समुदाय, इवेंट या कोर्स आज़माएँ।",
     "Your circles": "आपके सर्कल",
@@ -846,7 +844,7 @@ export const UI: Partial<Record<LocaleId, Record<string, string>>> = {
     Continue: "जारी रखें",
     "Pick up where you left off": "जहाँ छोड़ा था वहीं से शुरू करें",
     "Your district": "आपका ज़िला",
-    "Run by Unikbiz": "Unikbiz चलाता है",
+    "Run by Uniklife": "Uniklife चलाता है",
     "No district community yet": "ज़िला कम्युनिटी अभी नहीं है",
     "Add your city in your profile and we'll place you in your district's official community.":
       "प्रोफ़ाइल में अपना शहर जोड़ें, हम आपको ज़िले की आधिकारिक कम्युनिटी में रखेंगे।",

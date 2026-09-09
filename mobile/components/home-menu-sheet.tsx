@@ -2,8 +2,8 @@
  * Home account side drawer — opened from the hamburger menu on the X top bar.
  *
  * Slides in from the left like X (Twitter) and LinkedIn drawer navigation,
- * providing instant access to user profile, business workspace, settings segments,
- * saved posts, subscription tier, and theme toggle.
+ * providing instant access to user profile, business settings, settings segments,
+ * saved posts, and theme toggle.
  */
 import { useEffect, useState } from "react";
 import {
@@ -25,19 +25,18 @@ import Animated, {
 } from "react-native-reanimated";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AppIcon, X, Building2, ChevronRight, PlusCircle, Sparkles, Sun, Moon } from "@/components/ui/app-icon";
+import { AppIcon, X, Building2, ChevronRight, PlusCircle, Sun, Moon } from "@/components/ui/app-icon";
 import { LinearGradient } from "expo-linear-gradient";
 import { Avatar } from "@/components/avatar";
 import { Touchable } from "@/components/ui/press";
-import { alpha, gradientFor, onColor } from "@/lib/color";
+import { alpha } from "@/lib/color";
 import { haptic } from "@/lib/haptics";
 import { useMyTier } from "@/lib/tier-tag";
 import {
+  businessSettingsPath,
   getActiveBusinessId,
   listMyBusinesses,
-  workspacePath,
 } from "@/lib/business-profiles";
-import { getPlan, normalizePlanId } from "@/lib/plans";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
@@ -62,23 +61,15 @@ const NAV_ITEMS: NavItem[] = [
   {
     key: "businesses",
     label: "Businesses",
-    sub: "Manage catalogue & workspaces",
+    sub: "Your page and catalogue",
     icon: "business-outline",
     tint: "brand",
     to: "/businesses",
   },
   {
-    key: "billing",
-    label: "Plan & Billing",
-    sub: "Your subscription & benefits",
-    icon: "diamond-outline",
-    tint: "gold",
-    to: "/settings?tab=billing",
-  },
-  {
     key: "saved",
     label: "Saved Posts",
-    sub: "Bookmarked requirements & posts",
+    sub: "Bookmarked posts",
     icon: "bookmark-outline",
     tint: "purple",
     to: "/(tabs)/home?filter=saved",
@@ -124,8 +115,7 @@ export function HomeMenuSheet({
   const progress = useSharedValue(0);
 
   const tier = useMyTier();
-  const plan = normalizePlanId(tier?.planKey ?? "free");
-  const [workspace, setWorkspace] = useState<{ slug: string; name: string } | null>(null);
+  const [activeBiz, setActiveBiz] = useState<{ slug: string; name: string } | null>(null);
   const [bizCount, setBizCount] = useState<number | null>(null);
 
   useEffect(() => {
@@ -163,15 +153,13 @@ export function HomeMenuSheet({
       if (!alive) return;
       setBizCount(list.length);
       const pick = list.find((b) => b.id === activeId) ?? list[0] ?? null;
-      setWorkspace(pick ? { slug: pick.slug || pick.id, name: pick.name } : null);
+      setActiveBiz(pick ? { slug: pick.slug || pick.id, name: pick.name } : null);
     })();
     return () => {
       alive = false;
     };
   }, [visible]);
 
-  const planName = getPlan(plan).name;
-  const canUpgrade = plan !== "max";
 
   function handleClose() {
     progress.value = withTiming(
@@ -309,7 +297,7 @@ export function HomeMenuSheet({
                 ) : null}
               </View>
               <Text style={s.handle} numberOfLines={1}>
-                {meHandle ? `@${meHandle}` : planName}
+                {meHandle ? `@${meHandle}` : "Uniklife member"}
               </Text>
             </Touchable>
           </View>
@@ -325,21 +313,21 @@ export function HomeMenuSheet({
             ]}
             bounces={false}
           >
-            {/* Active Workspace Quick Pill */}
-            {workspace ? (
+            {/* The business you are currently posting and editing as. */}
+            {activeBiz ? (
               <Touchable
-                onPress={() => go(workspacePath(workspace.slug))}
+                onPress={() => go(businessSettingsPath(activeBiz.slug))}
                 style={s.workspaceCard}
                 scaleTo={0.98}
-                accessibilityLabel={`Active workspace: ${workspace.name}`}
+                accessibilityLabel={`Edit ${activeBiz.name}`}
               >
                 <View style={s.workspaceIconWrap}>
                   <Building2 size={17} color={colors.blue} strokeWidth={2} />
                 </View>
                 <View style={s.workspaceInfo}>
-                  <Text style={s.workspaceLabel}>ACTIVE WORKSPACE</Text>
+                  <Text style={s.workspaceLabel}>YOUR BUSINESS</Text>
                   <Text style={s.workspaceName} numberOfLines={1}>
-                    {workspace.name}
+                    {activeBiz.name}
                   </Text>
                 </View>
                 <ChevronRight size={15} color={colors.muted3} strokeWidth={2} />
@@ -349,10 +337,10 @@ export function HomeMenuSheet({
                 onPress={() => go("/businesses/new")}
                 style={s.createBizCard}
                 scaleTo={0.98}
-                accessibilityLabel="Create business workspace"
+                accessibilityLabel="Add your business"
               >
                 <PlusCircle size={18} color={colors.blue} strokeWidth={2} />
-                <Text style={s.createBizText}>Create business workspace</Text>
+                <Text style={s.createBizText}>Add your business</Text>
               </Touchable>
             ) : null}
 
@@ -380,47 +368,6 @@ export function HomeMenuSheet({
                 </Touchable>
               ))}
             </View>
-
-            {/* Upgrade Card */}
-            {canUpgrade ? (
-              <Touchable
-                onPress={() => go("/settings?tab=billing")}
-                style={s.upgradeWrap}
-                scaleTo={0.98}
-                haptics="medium"
-                accessibilityLabel={
-                  plan === "pro"
-                    ? "Upgrade to Max — higher limits and unlimited AI"
-                    : "Upgrade to Pro — AI matching and priority RFQs"
-                }
-              >
-                <LinearGradient
-                  colors={[alpha(colors.blue, 0.14), alpha(colors.ai, 0.12)]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={s.upgrade}
-                >
-                  <LinearGradient
-                    colors={gradientFor(colors.blue)}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={s.upgradeIcon}
-                  >
-                    <Sparkles size={15} color={onColor(colors.blue)} strokeWidth={2.2} />
-                  </LinearGradient>
-                  <View style={s.rowText}>
-                    <Text style={s.upgradeTitle}>
-                      {plan === "free" ? "Upgrade to Pro" : "Upgrade to Max"}
-                    </Text>
-                    <Text style={s.upgradeSub}>
-                      {plan === "pro"
-                        ? "Unlimited AI & higher limits"
-                        : "AI matching & priority RFQs"}
-                    </Text>
-                  </View>
-                </LinearGradient>
-              </Touchable>
-            ) : null}
 
             <View style={s.divider} />
 
@@ -463,7 +410,7 @@ export function HomeMenuSheet({
 
             {/* App footer note */}
             <View style={s.footerNote}>
-              <Text style={s.footerText}>Unikbiz · Verified B2B Trade Network</Text>
+              <Text style={s.footerText}>Uniklife · Verified B2B Trade Network</Text>
             </View>
           </ScrollView>
         </Animated.View>

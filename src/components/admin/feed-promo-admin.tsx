@@ -15,7 +15,7 @@ import {
   Smartphone,
   Sparkles,
   Trash2,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { uploadCmsImage } from "@/lib/cms";
@@ -463,7 +463,7 @@ export function FeedPromoAdmin({ embedded = false }: { embedded?: boolean }) {
                     ))}
                   </select>
                 </Field>
-                <Field label="Link / path" hint="e.g. /marketplace or https://…">
+                <Field label="Link / path" hint="e.g. /directory or https://…">
                   <input
                     className="input h-9 w-full font-mono text-[12px]"
                     value={card.href}

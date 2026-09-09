@@ -10,7 +10,7 @@ import {
   Loader2,
   MapPin,
   Type,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import {
   CURRENCIES,
   LANGUAGES,

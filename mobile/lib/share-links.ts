@@ -2,7 +2,7 @@
  * Canonical share URLs — one source of truth for every link the app hands out.
  *
  * Why this exists: almost every Share.share() call shipped plain text with NO
- * url ("Join Acme on Unikbiz", "Check out Acme on Unikbiz"). There was nothing
+ * url ("Join Acme on Uniklife", "Check out Acme on Uniklife"). There was nothing
  * to tap, so no messenger could ever render a preview card — the link sharing
  * was not "broken formatting", there was no link.
  *
@@ -41,7 +41,6 @@ export const shareUrls = {
   business: (slugOrId: string) => url(`/business/${seg(slugOrId)}`),
   community: (slugOrId: string) => url(`/community/${seg(slugOrId)}`),
   event: (slugOrId: string) => url(`/event/${seg(slugOrId)}`),
-  product: (slugOrId: string) => url(`/product/${seg(slugOrId)}`),
   course: (slugOrId: string) => url(`/course/${seg(slugOrId)}`),
   /** Handle reads better in a shared link than a uuid, so prefer it. */
   profile: (handleOrId: string) => url(`/profile/${seg(handleOrId)}`),

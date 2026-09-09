@@ -36,7 +36,7 @@ export default function InviteCodeScreen() {
   const H = glassHeaderHeight(insets.top);
 
   const [loading, setLoading] = useState(true);
-  const [referrerName, setReferrerName] = useState("A Unikbiz member");
+  const [referrerName, setReferrerName] = useState("A Uniklife member");
   const [resolved, setResolved] = useState(String(code ?? "").toUpperCase());
   const [settings, setSettings] = useState<ReferralProgramSettings | null>(null);
 
@@ -45,7 +45,7 @@ export default function InviteCodeScreen() {
     setLoading(true);
     void resolveInviteCode(String(code ?? "")).then((res) => {
       if (!alive) return;
-      setReferrerName(res.referrerName || "A Unikbiz member");
+      setReferrerName(res.referrerName || "A Uniklife member");
       setResolved(res.code || String(code ?? "").toUpperCase());
       setSettings(res.settings);
       // Parked before the user decides, so the code survives the OTP round-trip
@@ -78,7 +78,7 @@ export default function InviteCodeScreen() {
                 <Gift size={28} color={colors.blue} strokeWidth={2} />
               </View>
               <Text style={s.heroTitle}>
-                {referrerName} invited you to Unikbiz
+                {referrerName} invited you to Uniklife
               </Text>
               <Text style={s.heroCopy}>
                 India&apos;s business network — find buyers and suppliers, list your
@@ -111,7 +111,7 @@ export default function InviteCodeScreen() {
               {signedIn ? (
                 <>
                   <Text style={s.already}>
-                    You&apos;re already on Unikbiz — this invite applies to new
+                    You&apos;re already on Uniklife — this invite applies to new
                     members only.
                   </Text>
                   <Btn

@@ -54,7 +54,6 @@ export type AnalyticsKpis = {
   enrollments: number;
   community_joins: number;
   messages: number;
-  rfqs: number;
 };
 
 export type AnalyticsDay = {

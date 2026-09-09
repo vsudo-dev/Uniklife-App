@@ -32,7 +32,7 @@ import {
   TrendingUp,
   UserPlus,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import { cn } from "@/lib/utils";

@@ -1,7 +1,7 @@
 "use client";
 
-import type { LucideIcon } from "lucide-react";
-import { Briefcase, Compass, Home, MessageSquare, Plus } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
+import { Briefcase, Compass, Home, MessageSquare, Plus } from "@/components/ui/icons";
 import { usePathname } from "next/navigation";
 import { openCreateMenu, useStore } from "@/lib/store";
 import { haptic } from "@/lib/haptics";
@@ -19,7 +19,6 @@ const LEFT: Tab[] = [
 ];
 const RIGHT: Tab[] = [
   { href: "/messages", label: "Inbox", icon: MessageSquare },
-  { href: "/workspace", label: "Workspace", icon: Briefcase },
 ];
 
 /**

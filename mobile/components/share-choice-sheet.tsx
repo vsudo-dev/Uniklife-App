@@ -1,5 +1,5 @@
 /**
- * Share sheet — send a post inside Unikbiz (DM to a recent chat) or share it
+ * Share sheet — send a post inside Uniklife (DM to a recent chat) or share it
  * externally via the OS share sheet. Instagram-style.
  */
 import { useEffect, useState } from "react";

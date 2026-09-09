@@ -216,7 +216,7 @@ Deno.serve(async (req) => {
       id: `evt_test_${randomHex(6)}`,
       type: "test.ping",
       created_at: new Date().toISOString(),
-      data: { message: "Unikbiz webhook test", ok: true },
+      data: { message: "Uniklife webhook test", ok: true },
     });
     const ts = Math.floor(Date.now() / 1000).toString();
     const sig = await hmacSha256Hex(secret, `${ts}.${payload}`);
@@ -226,9 +226,9 @@ Deno.serve(async (req) => {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Unikbiz-Event": "test.ping",
-          "X-Unikbiz-Signature": `t=${ts},v1=${sig}`,
-          "User-Agent": "Unikbiz-Webhooks/1.0",
+          "X-Uniklife-Event": "test.ping",
+          "X-Uniklife-Signature": `t=${ts},v1=${sig}`,
+          "User-Agent": "Uniklife-Webhooks/1.0",
         },
         body: payload,
       });
@@ -370,10 +370,10 @@ async function testConnector(conn: Record<string, unknown>): Promise<{ ok: boole
     if (!webhookUrl) return { ok: false, detail: "Webhook URL required" };
     const secret = String(conn.secret || "");
     const payload = JSON.stringify({ type: "test.ping", source: "unikbiz", ok: true, ts: new Date().toISOString() });
-    const headers: Record<string, string> = { "Content-Type": "application/json", "User-Agent": "Unikbiz-Connectors/1.0" };
+    const headers: Record<string, string> = { "Content-Type": "application/json", "User-Agent": "Uniklife-Connectors/1.0" };
     if (secret) {
       const ts = Math.floor(Date.now() / 1000).toString();
-      headers["X-Unikbiz-Signature"] = `t=${ts},v1=${await hmacSha256Hex(secret, `${ts}.${payload}`)}`;
+      headers["X-Uniklife-Signature"] = `t=${ts},v1=${await hmacSha256Hex(secret, `${ts}.${payload}`)}`;
     }
     const res = await fetch(webhookUrl, { method: "POST", headers, body: payload });
     return { ok: res.ok, status: res.status, detail: res.ok ? `Endpoint accepted the ping (${res.status})` : `Endpoint returned ${res.status}` };

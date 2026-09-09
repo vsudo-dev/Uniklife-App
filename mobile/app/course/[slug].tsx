@@ -190,7 +190,11 @@ export default function CourseDetailScreen() {
       return;
     }
     if (locked) {
-      router.push("/settings?tab=billing" as never);
+      toastInfo(
+        `This course needs ${needPlan}`,
+        "Plans are managed on the web — opening unikbiz.com/pricing.",
+      );
+      void Linking.openURL("https://unikbiz.com/pricing");
       return;
     }
     setEnrolling(true);
@@ -320,11 +324,16 @@ export default function CourseDetailScreen() {
               provider={active.videoProvider}
               title={active.title}
               subtitle={`${tree.title}${active.durationLabel ? ` · ${active.durationLabel}` : ""}`}
+              courseTitle={tree.title}
+              lessonIndex={activeIndex + 1}
+              totalLessons={total}
               posterUrl={active.posterUrl || tree.coverUrl}
               shareUrl={shareUrls.course(tree.slug || tree.id)}
               nextTitle={nextLesson?.title}
+              prevTitle={prevLesson?.title}
               onEnded={() => void onCompleteLesson()}
               onNext={nextLesson ? () => selectLesson(nextLesson) : undefined}
+              onPrev={prevLesson ? () => selectLesson(prevLesson) : undefined}
               onProgress={({ currentTime, playing: isPlaying }) => {
                 if (isPlaying && tree && active && Math.floor(currentTime) % 15 === 0) {
                   void recordLessonView({
@@ -514,10 +523,6 @@ export default function CourseDetailScreen() {
               <MiniStat label="Lessons" value={String(total)} />
               <MiniStat label="Modules" value={String(tree.modules.length)} />
               <MiniStat label="Learners" value={String(tree.learnerCount || 0)} />
-              <MiniStat
-                label="Rating"
-                value={tree.rating > 0 ? tree.rating.toFixed(1) : "—"}
-              />
             </View>
             {!enrolled && (
               <Touchable

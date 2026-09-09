@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Check, Minus, ShieldCheck, Sparkles, Star } from "lucide-react";
+import { ArrowRight, Check, Minus, ShieldCheck, Sparkles, Star } from "@/components/ui/icons";
 import { Chip } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { CheckoutModal } from "@/components/billing/checkout-modal";
@@ -99,7 +99,6 @@ export function PricingScreen() {
         connections: Object.values(conn).filter((c) => c === "connected").length,
         conversations: convOrder.length,
         // Quotations aren't tracked per-user in this store — omit as a personal signal.
-        rfqs: 0,
         businesses: userBusiness?.name?.trim() ? 1 : 0,
         enrolled: Object.values(enrolled).filter(Boolean).length,
         exporter: !!userBusiness?.exporter,
@@ -155,7 +154,7 @@ export function PricingScreen() {
     <div className="space-y-6">
       {/* Hero */}
       <div className="text-center">
-        <Chip className="bg-ai/10 font-semibold text-ai"><Sparkles className="size-3" /> You never pay to use Unikbiz — pay to grow faster</Chip>
+        <Chip className="bg-ai/10 font-semibold text-ai"><Sparkles className="size-3" /> You never pay to use Uniklife — pay to grow faster</Chip>
         <h1 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">Plans that grow your business</h1>
         <p className="mx-auto mt-1.5 max-w-lg text-sm text-ink-3">Transparent pricing, no hidden charges, GST invoices. Upgrade, downgrade or cancel anytime.</p>
 
@@ -350,7 +349,7 @@ export function PricingScreen() {
         <h2 className="mb-3 text-sm font-bold">Questions</h2>
         <div className="space-y-2">
           {[
-            { q: "Is Unikbiz free to use?", a: "Yes — you never pay to use the platform. Paid plans unlock AI, automation, CRM and marketplace growth features." },
+            { q: "Is Uniklife free to use?", a: "Yes — you never pay to use the platform. Paid plans unlock AI, automation, CRM and growth features." },
             { q: "Can I change plans later?", a: "Anytime. Upgrading applies instantly and you only pay the difference for the days left in your current term — your renewal date stays the same. Downgrades take effect at the end of your billing cycle. Unused AI credits roll over on paid plans." },
             { q: "Do you support UPI and GST invoices?", a: "Yes. Pay via UPI, cards, net banking or wallets. Every payment generates a GST-compliant invoice in Billing." },
             { q: "What happens to my data if I downgrade?", a: "Nothing is deleted. Features above your plan are paused until you upgrade again." },

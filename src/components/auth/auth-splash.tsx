@@ -16,10 +16,10 @@ export function AuthSplash() {
 
   if (hidden) return null;
   return (
-    <div className={`ub-auth-splash ${leaving ? "is-leaving" : ""}`} aria-label="Loading Unikbiz">
+    <div className={`ub-auth-splash ${leaving ? "is-leaving" : ""}`} aria-label="Loading Uniklife">
       <div className="ub-auth-splash-orbit" aria-hidden><i /><i /><i /></div>
       <div className="ub-auth-splash-mark"><Logo size={52} /></div>
-      <p className="ub-auth-splash-word">Unik<span>biz</span></p>
+      <p className="ub-auth-splash-word">Unik<span>life</span></p>
       <div className="ub-auth-splash-track" aria-hidden><i /></div>
       <p className="ub-auth-splash-status">Preparing your business network</p>
     </div>

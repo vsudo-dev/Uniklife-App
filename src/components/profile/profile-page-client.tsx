@@ -20,13 +20,12 @@ import {
   Mail,
   MapPin,
   MessageSquare,
-  Package,
   Phone,
   Sparkles,
   Star,
   TriangleAlert,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip, TrustBadge, TrustScore, Verified } from "@/components/ui/badge";
 import { JourneyRail } from "@/components/profile/journey-rail";
@@ -40,17 +39,14 @@ import { slugify } from "@/lib/entities";
 import {
   buildPublicProfileSummary,
   dedupeIdentityLines,
-  fetchProfileProducts,
   fetchPublicProfile,
   fetchPublicProfileNetwork,
   profilePath,
-  type ProfileProduct,
   type PublicConnectionPeer,
   type PublicProfile,
 } from "@/lib/profiles";
 import { startChatWith, useStore, type FeedPost } from "@/lib/store";
 import { trackContentView } from "@/lib/user-analytics";
-import { useSurfaces } from "@/lib/surfaces";
 import { cn } from "@/lib/utils";
 
 function messageProfile(
@@ -82,29 +78,6 @@ function websiteHref(raw: string): string {
 
 function websiteLabel(raw: string): string {
   return raw.replace(/^https?:\/\//i, "").replace(/\/$/, "");
-}
-
-function avgBusinessRating(businesses: MyBusiness[]): {
-  rating: number | null;
-  reviewCount: number;
-} {
-  let weighted = 0;
-  let reviews = 0;
-  for (const b of businesses) {
-    const n = b.reviewCount || 0;
-    if (n > 0 && b.rating > 0) {
-      weighted += b.rating * n;
-      reviews += n;
-    }
-  }
-  if (reviews === 0) {
-    // Fallback: mean of rated businesses without review weights
-    const rated = businesses.filter((b) => b.rating > 0);
-    if (!rated.length) return { rating: null, reviewCount: 0 };
-    const sum = rated.reduce((a, b) => a + b.rating, 0);
-    return { rating: sum / rated.length, reviewCount: 0 };
-  }
-  return { rating: weighted / reviews, reviewCount: reviews };
 }
 
 /**
@@ -157,7 +130,6 @@ function PublicProfileView({
   const [allBiz, setAllBiz] = useState<MyBusiness[]>([]);
   const [connectionCount, setConnectionCount] = useState(0);
   const [peers, setPeers] = useState<PublicConnectionPeer[]>([]);
-  const [products, setProducts] = useState<ProfileProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -204,18 +176,11 @@ function PublicProfileView({
         setConnectionCount(network.connectionCount);
         setPeers(network.peers);
         void trackContentView({ kind: "profile", subjectId: p.id, ownerId: p.id });
-        // Second wave: the catalogue hangs off the businesses, so it can only be
-        // asked for once they are known. Not awaited with the rest — the profile
-        // should not wait on it to paint.
-        void fetchProfileProducts(biz.all).then((list) => {
-          if (active) setProducts(list);
-        });
       } else {
         setPrimaryBiz(null);
         setAllBiz([]);
         setConnectionCount(0);
         setPeers([]);
-        setProducts([]);
         if (!err) {
           setError("Profile not found. The username may have changed.");
         }
@@ -244,13 +209,11 @@ function PublicProfileView({
    * just tabs, and once it leaves the avatar and name slide in from the left,
    * so the identity reads as having collapsed up into the bar.
    *
-   * Products is conditional on the server data, so the list is built from what
-   * is actually on the page — a tab that scrolls to nothing is worse than a
-   * missing one.
+   * Each entry is conditional on the server data, so the list is built from
+   * what is actually on the page — a tab that scrolls to nothing is worse than
+   * a missing one.
    */
   const { ref: heroRef, passed: heroPassed } = useHeroPassed();
-  /* The products section goes with the platform switch, not just with an empty list. */
-  const surfaces = useSurfaces();
 
   const sections = useMemo<ProfileSection[]>(
     () =>
@@ -258,15 +221,10 @@ function PublicProfileView({
         { id: "about", label: "About" },
         { id: "contact", label: "Contact" },
         { id: "businesses", label: "Businesses", badge: allBiz.length || undefined },
-        /* Also gone when the products section is switched off, not only when
-           this member happens to have none. */
-        surfaces.products && products.length
-          ? { id: "products", label: "Products", badge: products.length }
-          : null,
         { id: "connections", label: "Connections", badge: connectionCount || undefined },
         { id: "posts", label: "Posts", badge: posts.length || undefined },
       ].filter((x): x is ProfileSection => !!x),
-    [allBiz.length, products.length, connectionCount, posts.length, surfaces.products],
+    [allBiz.length, connectionCount, posts.length],
   );
 
   const sectionIds = useMemo(() => sections.map((s) => s.id), [sections]);
@@ -293,20 +251,13 @@ function PublicProfileView({
     }
   };
 
-  const { rating: avgRating, reviewCount } = useMemo(
-    () => avgBusinessRating(allBiz),
-    [allBiz],
-  );
-
   const summaryLines = useMemo(() => {
     if (!profile) return [];
     return buildPublicProfileSummary(profile, {
       businessCount: allBiz.length,
-      avgRating,
-      reviewCount,
       connectionCount,
     });
-  }, [profile, allBiz.length, avgRating, reviewCount, connectionCount]);
+  }, [profile, allBiz.length, connectionCount]);
 
   const joined = formatJoined(profile?.joinedAt);
   const aboutText = profile?.about?.trim() || profile?.bio?.trim() || "";
@@ -409,7 +360,7 @@ function PublicProfileView({
               whichever says more, and only show a second line when it genuinely
               adds something. */}
           {(() => {
-            const composed = [profile.role || "Unikbiz member", profile.company]
+            const composed = [profile.role || "Uniklife member", profile.company]
               .filter(Boolean)
               .join(" · ");
             const [lead, extra] = dedupeIdentityLines([composed, profile.headline]);
@@ -487,21 +438,6 @@ function PublicProfileView({
           <StatTile
             value={connectionCount.toLocaleString("en-IN")}
             label="Connections"
-          />
-        </div>
-        <div className="card p-3.5">
-          <StatTile
-            value={
-              avgRating != null ? (
-                <span className="inline-flex items-center gap-1">
-                  {avgRating.toFixed(1)}
-                  <Star className="size-3.5 fill-gold text-gold" />
-                </span>
-              ) : (
-                "—"
-              )
-            }
-            label={reviewCount > 0 ? `${reviewCount} reviews` : "Rating"}
           />
         </div>
         <div className="card p-3.5">
@@ -709,7 +645,7 @@ function PublicProfileView({
           <p className="text-[11px] text-ink-3">
             {allBiz.length === 0
               ? `No public businesses listed yet`
-              : `${allBiz.length} business${allBiz.length === 1 ? "" : "es"} on Unikbiz`}
+              : `${allBiz.length} business${allBiz.length === 1 ? "" : "es"} on Uniklife`}
           </p>
         </div>
         {allBiz.length === 0 ? (
@@ -756,15 +692,6 @@ function PublicProfileView({
                       </p>
                     ) : null}
                     <div className="mt-2 flex flex-wrap gap-2 text-[11px] font-semibold text-ink-3">
-                      {b.rating > 0 ? (
-                        <span className="inline-flex items-center gap-0.5 text-gold">
-                          <Star className="size-3 fill-gold" />
-                          {b.rating.toFixed(1)}
-                          {b.reviewCount > 0 ? ` (${b.reviewCount})` : ""}
-                        </span>
-                      ) : (
-                        <span>No ratings yet</span>
-                      )}
                       {b.gst && (
                         <Chip className="bg-brand/10 font-semibold text-brand">GST</Chip>
                       )}
@@ -780,112 +707,6 @@ function PublicProfileView({
         )}
       </section>
 
-      {/* ── Products ─────────────────────────────────────────────────────── */}
-      {surfaces.products && products.length > 0 && (
-        <section id="products" className="ub-profile-section card overflow-hidden">
-          <div className="flex items-center justify-between gap-2 border-b border-line/70 px-4 py-3">
-            <div>
-              <h2 className="text-[13px] font-bold tracking-tight">Products</h2>
-              <p className="text-[11px] text-ink-3">
-                {products.length} live listing{products.length === 1 ? "" : "s"} in the
-                marketplace
-              </p>
-            </div>
-            <span className="flex size-9 items-center justify-center rounded-xl bg-market/10 text-market">
-              <Package className="size-4" />
-            </span>
-          </div>
-          <div className="grid grid-cols-2 gap-px bg-line/70 sm:grid-cols-3">
-            {products.map((p) => (
-              <Link
-                key={p.id}
-                href={`/product/${encodeURIComponent(p.slug)}`}
-                className="group bg-card p-3 transition hover:bg-card-2/50 active:bg-card-2"
-              >
-                <div className="relative aspect-square overflow-hidden rounded-xl bg-card-2">
-                  {p.imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={p.imageUrl}
-                      alt={p.title}
-                      loading="lazy"
-                      className="size-full object-cover transition group-hover:scale-[1.03]"
-                    />
-                  ) : (
-                    <span className="flex size-full items-center justify-center text-ink-3">
-                      <Package className="size-6" />
-                    </span>
-                  )}
-                </div>
-                <p className="mt-2 line-clamp-2 text-[12px] font-bold leading-snug">
-                  {p.title}
-                </p>
-                <p className="mt-0.5 text-[12px] font-bold text-market">{p.price}</p>
-                {(p.unit || p.moq) && (
-                  <p className="mt-0.5 truncate text-[11px] text-ink-3">
-                    {[p.unit && `per ${p.unit}`, p.moq && `MOQ ${p.moq}`]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                )}
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* ── Network / connections ────────────────────────────────────────── */}
-      <section id="connections" className="ub-profile-section card overflow-hidden">
-        <div className="flex items-center justify-between gap-2 border-b border-line/70 px-4 py-3">
-          <div>
-            <h2 className="text-[13px] font-bold tracking-tight">Connections</h2>
-            <p className="text-[11px] text-ink-3">
-              {connectionCount === 0
-                ? "No public connections yet"
-                : `${connectionCount.toLocaleString("en-IN")} connection${connectionCount === 1 ? "" : "s"}`}
-            </p>
-          </div>
-          <span className="flex size-9 items-center justify-center rounded-xl bg-brand/10 text-brand">
-            <Users className="size-4" />
-          </span>
-        </div>
-        {peers.length === 0 ? (
-          <div className="px-4 py-6 text-center text-[13px] text-ink-3">
-            When {profile.name} builds their network, people will show up here.
-          </div>
-        ) : (
-          <div className="grid gap-0 sm:grid-cols-2">
-            {peers.map((peer, i) => (
-              <Link
-                key={peer.id}
-                href={profilePath({ id: peer.id, handle: peer.handle, name: peer.name })}
-                className={cn(
-                  "flex items-center gap-3 px-4 py-3 transition hover:bg-card-2/50",
-                  i > 0 && "border-t border-line/60 sm:border-t-0",
-                  i % 2 === 1 && "sm:border-l sm:border-line/60",
-                  i >= 2 && "border-t border-line/60",
-                )}
-              >
-                <Avatar
-                  name={peer.name}
-                  src={peer.avatarUrl}
-                  size={40}
-                />
-                <div className="min-w-0">
-                  <p className="flex items-center gap-1 truncate text-[13px] font-bold">
-                    <span className="truncate">{peer.name}</span>
-                    {peer.verified && <Verified className="size-3.5 shrink-0" />}
-                  </p>
-                  <p className="truncate text-[11px] text-ink-3">
-                    {[peer.role, peer.company || peer.city].filter(Boolean).join(" · ") ||
-                      "Member"}
-                  </p>
-                </div>
-              </Link>
-            ))}
-          </div>
-        )}
-      </section>
 
       {/* ── Posts ────────────────────────────────────────────────────────── */}
       <div id="posts" className="ub-profile-section space-y-3">

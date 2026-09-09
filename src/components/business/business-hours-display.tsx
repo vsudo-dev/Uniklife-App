@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock } from "lucide-react";
+import { Clock } from "@/components/ui/icons";
 import {
   DAY_KEYS,
   DAY_LABELS,

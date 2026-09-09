@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz — 0065_locker.sql
+--  Uniklife — 0065_locker.sql
 --  Locker: a PIN-locked file manager for a business owner, in the workspace.
 --
 --  Security model — the PIN is a real access boundary, not a UI curtain:

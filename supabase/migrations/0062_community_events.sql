@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz — 0062_community_events.sql
+--  Uniklife — 0062_community_events.sql
 --  Community-scoped events: an event may belong to a community, so it shows on
 --  that community's Events tab and under "Community" on the events page.
 --

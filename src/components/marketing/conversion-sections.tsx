@@ -2,60 +2,14 @@ import Link from "next/link";
 import {
   ArrowRight,
   BadgeCheck,
-  Building2,
   Check,
   CircleCheck,
-  IndianRupee,
   Minus,
-  PackageCheck,
   ShieldCheck,
   Sparkles,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { INCLUDED_BUSINESSES, MATRIX, PLANS, type PlanId } from "@/lib/plans";
-import type { DealFlowContent, PricingTeaserContent, TrustLadderContent } from "@/lib/landing";
-
-export function DealFlow({ c }: { c: DealFlowContent }) {
-  return (
-    <section id="deal-flow" className="lp-conversion lp-deal-flow lp-3d" aria-labelledby="deal-flow-title">
-      <header className="lp-conversion-head lp-rise">
-        <span className="lp-conversion-kicker"><PackageCheck /> {c.kicker}</span>
-        <h2 id="deal-flow-title">{c.title}</h2>
-        <p>{c.body}</p>
-      </header>
-
-      <div className="lp-deal-lanes">
-        {c.lanes.map((lane, i) => (
-          <article key={`${lane.role}-${i}`} className={`lp-deal-lane lp-rise lp-deal-${lane.role}`} data-d={String(i)}>
-            <div className="lp-deal-lane-top">
-              <span>{lane.role === "buyer" ? <Building2 /> : <IndianRupee />}</span>
-              <small>{lane.role === "buyer" ? "BUYER LANE" : "SUPPLIER LANE"}</small>
-            </div>
-            <h3>{lane.title}</h3>
-            <p>{lane.body}</p>
-            <ul>
-              {lane.points.map((point) => <li key={point}><Check /> {point}</li>)}
-            </ul>
-          </article>
-        ))}
-      </div>
-
-      <div className="lp-deal-roadmap lp-rise" aria-label="Five stages in a Unikbiz deal">
-        {c.stages.map((stage, i) => (
-          <div key={`${stage.label}-${i}`} className="lp-deal-stage">
-            <span>{String(i + 1).padStart(2, "0")}</span>
-            <strong>{stage.label}</strong>
-            <small>{stage.note}</small>
-          </div>
-        ))}
-      </div>
-
-      <div className="lp-deal-foot lp-rise">
-        <p><CircleCheck /> {c.footnote}</p>
-        <Link href={c.cta.href}>{c.cta.label} <ArrowRight /></Link>
-      </div>
-    </section>
-  );
-}
+import type { PricingTeaserContent, TrustLadderContent } from "@/lib/landing";
 
 export function TrustLadder({ c }: { c: TrustLadderContent }) {
   return (
@@ -92,7 +46,7 @@ export function TrustLadder({ c }: { c: TrustLadderContent }) {
   );
 }
 
-const MATRIX_LABELS = ["Posts / mo", "Catalogue items", "Quotations / mo", "AI requests / mo", "Search visibility"];
+const MATRIX_LABELS = ["Posts / mo", "Catalogue items", "Connections / mo", "AI requests / mo", "Search visibility"];
 
 function matrixValue(planId: PlanId, label: string): { text: string; included: boolean } {
   const value = MATRIX.find((row) => row.label === label)?.values[planId];

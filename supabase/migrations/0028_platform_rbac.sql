@@ -272,7 +272,7 @@ create trigger platform_staff_link_on_profile
 
 -- Seed roles ---------------------------------------------------------------
 insert into platform_roles (key, name, description, rank) values
-  ('platform_owner', 'Platform Owner', 'Ultimate control of the Unikbiz platform.', 100),
+  ('platform_owner', 'Platform Owner', 'Ultimate control of the Uniklife platform.', 100),
   ('super_admin', 'Super Admin', 'Full admin console; cannot remove Platform Owner.', 90),
   ('platform_admin', 'Platform Admin', 'Broad platform operations without staff ownership controls.', 80),
   ('operations_manager', 'Operations Manager', 'Day-to-day users, businesses, market and support ops.', 70),

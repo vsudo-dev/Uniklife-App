@@ -50,29 +50,11 @@ export type ProfileBusiness = {
   email?: string;
   exporter?: boolean;
   years?: number;
-  rating?: number;
-  reviewCount?: number;
   isPrimary?: boolean;
-};
-
-export type ProfileProduct = {
-  id: string;
-  /** Routing key for /product/[key] — slug preferred, id as fallback. */
-  slug: string;
-  title: string;
-  price: string;
-  unit?: string;
-  moq?: string;
-  city?: string;
-  imageUrl?: string;
-  seller?: string;
-  rating?: number;
 };
 
 export type ProfileMetrics = {
   productCount: number;
-  reviewCount: number;
-  rating: number | null;
   responseLabel: string;
   responseRate: number;
 };
@@ -172,8 +154,6 @@ function mapBusiness(row: Row): ProfileBusiness {
     email: s(row.email) || undefined,
     exporter: row.exporter === true,
     years: n(row.years) || undefined,
-    rating: n(row.rating) || undefined,
-    reviewCount: n(row.review_count) || undefined,
     isPrimary: row.is_primary === true,
   };
 }
@@ -353,117 +333,11 @@ function priceLabel(raw: unknown): string {
   if (str && /₹|rs/i.test(str)) return str;
   return "On quote";
 }
-
-/**
- * The catalogue behind a profile's Products tab.
- *
- * WHY THIS WAS EMPTY FOR EVERYONE
- *
- * A product belongs to a BUSINESS, not to a person: products.business_id is the
- * only link, and it reaches a user through businesses.owner_id. This function
- * instead filtered on `owner_id` and fell back to string-matching a `seller`
- * column against the business names — and products has neither column, nor
- * `name`, `image_url`, `cover_url` or `seller_name`, all of which it also
- * selected. PostgREST rejects a select that names an unknown column, so the
- * query errored, the fallback selected the same missing columns and errored too,
- * and the function returned [] every time — for every user, on both the own and
- * the public profile, however many products the catalogue actually held.
- *
- * (It could not have rendered a price either: `s()` returns "" for a number, and
- * products.price is numeric, so every card would have read "—".)
- *
- * Columns below are the real ones. lib/marketplace.ts carries the same warning:
- * products has title/price/icon; photos live in product_media.
- */
-export async function fetchProfileProducts(
-  /** The profile's businesses — from fetchProfileBusinesses, which both callers already have. */
-  businesses: { id: string; name?: string }[],
-  opts?: {
-    /**
-     * Your own profile shows paused listings too, so a product you added cannot
-     * appear to have vanished. A visitor sees only what is actually on offer.
-     */
-    includeInactive?: boolean;
-    limit?: number;
-  },
-): Promise<ProfileProduct[]> {
-  if (!supabase) return [];
-  const bizIds = [...new Set(businesses.map((b) => b.id).filter(Boolean))];
-  if (!bizIds.length) return [];
-
-  let q = supabase
-    .from("products")
-    .select("id, slug, title, price, unit, moq, city, rating, business_id")
-    .in("business_id", bizIds)
-    .is("deleted_at", null)
-    .order("created_at", { ascending: false })
-    .limit(opts?.limit ?? 40);
-  if (!opts?.includeInactive) q = q.eq("active", true);
-
-  const { data, error } = await q;
-  if (error) return [];
-  const rows = (data ?? []) as Row[];
-  if (!rows.length) return [];
-
-  // Cover photo per product — there is no image column on the table.
-  const ids = rows.map((r) => s(r.id)).filter(Boolean);
-  const covers = new Map<string, string>();
-  if (ids.length) {
-    const { data: media } = await supabase
-      .from("product_media")
-      .select("product_id, url, kind, position")
-      .in("product_id", ids)
-      .order("position", { ascending: true });
-    for (const m of (media ?? []) as Row[]) {
-      const pid = s(m.product_id);
-      const url = s(m.url);
-      const kind = s(m.kind, "image");
-      // First image wins; a video first in the row order is not a thumbnail.
-      if (!pid || !url || covers.has(pid)) continue;
-      if (kind === "image" || kind === "photo") covers.set(pid, url);
-    }
-  }
-
-  const nameById = new Map(bizIds.map((id) => [id, ""] as [string, string]));
-  for (const b of businesses) if (b.id) nameById.set(b.id, s(b.name));
-
-  return rows.map((r) => {
-    const id = s(r.id);
-    return {
-      id,
-      slug: s(r.slug) || id,
-      title: s(r.title, "Product"),
-      price: priceLabel(r.price),
-      unit: s(r.unit) || undefined,
-      moq: s(r.moq) || undefined,
-      city: s(r.city) || undefined,
-      imageUrl: covers.get(id) || undefined,
-      seller: nameById.get(s(r.business_id)) || undefined,
-      rating: n(r.rating) || undefined,
-    };
-  });
-}
-
 export function computeProfileMetrics(input: {
-  products: ProfileProduct[];
   business?: ProfileBusiness | null;
 }): ProfileMetrics {
-  const productCount = input.products.length;
-  const reviewCount = input.business?.reviewCount ?? 0;
-  const rating =
-    input.business?.rating && input.business.rating > 0
-      ? input.business.rating
-      : productCount > 0
-        ? (() => {
-            const rated = input.products.filter((p) => (p.rating || 0) > 0);
-            if (!rated.length) return null;
-            return rated.reduce((a, p) => a + (p.rating || 0), 0) / rated.length;
-          })()
-        : null;
   return {
-    productCount,
-    reviewCount,
-    rating,
+    productCount: 0,
     responseLabel: "—",
     responseRate: 0,
   };
@@ -518,7 +392,6 @@ export function trustFromProfile(
     40 +
       (business?.gst ? 15 : 0) +
       (business?.exporter ? 8 : 0) +
-      Math.min(20, metrics.reviewCount * 4) +
       Math.min(10, metrics.productCount * 2),
   );
   return { score, level: Math.min(5, Math.max(1, Math.ceil(score / 20))) };
@@ -813,14 +686,12 @@ export function buildPublicProfileSummary(
   profile: PublicProfile,
   opts?: {
     businessCount?: number;
-    avgRating?: number | null;
-    reviewCount?: number;
     connectionCount?: number;
   },
 ): string[] {
   const role = profile.role || "Business professional";
   const where = [profile.company, profile.industry, profile.city].filter(Boolean);
-  const identity = where.length ? `${role} · ${where.join(" · ")}` : `${role} on Unikbiz`;
+  const identity = where.length ? `${role} · ${where.join(" · ")}` : `${role} on Uniklife`;
 
   // The headline only earns a bullet when it adds something the identity line
   // does not already carry; otherwise the summary opens by repeating itself.
@@ -835,13 +706,8 @@ export function buildPublicProfileSummary(
   if (opts?.businessCount && opts.businessCount > 0) {
     signals.push(
       opts.businessCount === 1
-        ? "1 business on Unikbiz"
-        : `${opts.businessCount} businesses on Unikbiz`,
-    );
-  }
-  if (opts?.avgRating != null && (opts.reviewCount ?? 0) > 0) {
-    signals.push(
-      `${opts.avgRating.toFixed(1)}★ avg from ${opts.reviewCount} review${opts.reviewCount === 1 ? "" : "s"}`,
+        ? "1 business on Uniklife"
+        : `${opts.businessCount} businesses on Uniklife`,
     );
   }
   if (opts?.connectionCount && opts.connectionCount > 0) {
@@ -871,27 +737,6 @@ export function websiteHref(raw: string): string {
   return `https://${t}`;
 }
 
-export function avgBusinessRating(businesses: ProfileBusiness[]): {
-  rating: number | null;
-  reviewCount: number;
-} {
-  let weighted = 0;
-  let reviews = 0;
-  for (const b of businesses) {
-    const nRev = b.reviewCount || 0;
-    if (nRev > 0 && (b.rating || 0) > 0) {
-      weighted += (b.rating || 0) * nRev;
-      reviews += nRev;
-    }
-  }
-  if (reviews === 0) {
-    const rated = businesses.filter((b) => (b.rating || 0) > 0);
-    if (!rated.length) return { rating: null, reviewCount: 0 };
-    const sum = rated.reduce((a, b) => a + (b.rating || 0), 0);
-    return { rating: sum / rated.length, reviewCount: 0 };
-  }
-  return { rating: weighted / reviews, reviewCount: reviews };
-}
 
 /** All connected user ids for the "Following" feed tab (both schemas). */
 export async function fetchConnectionIds(userId: string): Promise<Set<string>> {

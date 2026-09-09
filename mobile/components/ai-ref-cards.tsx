@@ -48,7 +48,7 @@ export function AiRefCards({ refs }: { refs: AiRef[] }) {
 
   return (
     <View style={s.wrap}>
-      <Text style={s.kicker}>From Unikbiz</Text>
+      <Text style={s.kicker}>From Uniklife</Text>
       <View style={s.row}>
         {refs.map((r, i) => {
           const m = metaFor(r.type, colors);

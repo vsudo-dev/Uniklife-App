@@ -2,7 +2,7 @@
  * Password recovery — one 6-digit code, then a new password.
  *
  * This screen used to call `supabase.auth.resetPasswordForEmail`, which sends
- * Supabase's own magic link through Supabase SMTP. Unikbiz does not send auth
+ * Supabase's own magic link through Supabase SMTP. Uniklife does not send auth
  * mail that way — codes go out through the admin-configured provider behind the
  * `auth-otp` edge function — so the link never arrived and recovery was dead on
  * mobile while it worked on web. Same OTP path as the web flow now, and the

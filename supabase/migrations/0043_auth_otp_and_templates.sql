@@ -48,10 +48,10 @@ insert into public.comm_templates (
   'auth.otp.email',
   'Auth · Email OTP',
   'auth',
-  'Your Unikbiz code: {{otp}}',
+  'Your Uniklife code: {{otp}}',
   'One-time sign-in code',
-  '<p>Your Unikbiz verification code is <strong>{{otp}}</strong>.</p><p>It expires in {{minutes}} minutes. If you did not request this, ignore this email.</p>',
-  'Your Unikbiz verification code is {{otp}}. Expires in {{minutes}} minutes.',
+  '<p>Your Uniklife verification code is <strong>{{otp}}</strong>.</p><p>It expires in {{minutes}} minutes. If you did not request this, ignore this email.</p>',
+  'Your Uniklife verification code is {{otp}}. Expires in {{minutes}} minutes.',
   '["otp","app_name","minutes"]'::jsonb,
   'en',
   'active'
@@ -64,7 +64,7 @@ insert into public.comm_templates (
   null,
   null,
   '',
-  'Unikbiz code: {{otp}}. Valid {{minutes}} min. Do not share.',
+  'Uniklife code: {{otp}}. Valid {{minutes}} min. Do not share.',
   '["otp","app_name","minutes"]'::jsonb,
   'en',
   'active'
@@ -77,7 +77,7 @@ insert into public.comm_templates (
   null,
   null,
   '',
-  'Your Unikbiz code is *{{otp}}*. Valid for {{minutes}} minutes.',
+  'Your Uniklife code is *{{otp}}*. Valid for {{minutes}} minutes.',
   '["otp","app_name","minutes"]'::jsonb,
   'en',
   'active'

@@ -1,5 +1,5 @@
-import type { LucideIcon } from "lucide-react";
-import { BadgeCheck, Circle, Gem, ShieldCheck } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
+import { BadgeCheck, Circle, Gem, ShieldCheck } from "@/components/ui/icons";
 
 /* ---------------------------------------------------------------------------
    Trust & Verification — one language across the platform.

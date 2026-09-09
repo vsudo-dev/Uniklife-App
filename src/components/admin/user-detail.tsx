@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -11,7 +11,6 @@ import {
   Bell,
   Building2,
   CalendarClock,
-  ClipboardList,
   Clock,
   CreditCard,
   Download,
@@ -25,7 +24,6 @@ import {
   LogIn,
   MessageSquare,
   MonitorSmartphone,
-  Package,
   Pin,
   Rocket,
   ShieldCheck,
@@ -36,7 +34,7 @@ import {
   Wallet,
   XCircle,
   Zap,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -410,6 +408,7 @@ export function UserDetail({
       </div>
 
       <Tabs
+        urlKey="tab"
         items={[
           {
             id: "overview",
@@ -433,16 +432,6 @@ export function UserDetail({
             id: "posts",
             label: view ? `Posts (${view.counts.posts})` : "Posts",
             content: <PostsTab view={view} loading={viewLoading} error={viewError} />,
-          },
-          {
-            id: "products",
-            label: view ? `Products (${view.counts.products})` : "Products",
-            content: <ProductsTab view={view} loading={viewLoading} error={viewError} />,
-          },
-          {
-            id: "requirements",
-            label: view ? `Requirements (${view.counts.rfqs})` : "Requirements",
-            content: <RequirementsTab view={view} loading={viewLoading} error={viewError} />,
           },
           {
             id: "subscription",
@@ -627,14 +616,13 @@ function Overview({
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Plan" value={planName} icon={Wallet} tone={sub && sub.planKey !== "free" ? "warning" : "muted"} />
         <Kpi label="Posts" value={c ? String(c.posts) : "—"} icon={MessageSquare} tone="brand" />
-        <Kpi label="Products" value={c ? String(c.products) : "—"} icon={Package} tone="info" />
-        <Kpi label="Requirements" value={c ? String(c.rfqs) : "—"} icon={ClipboardList} tone="ai" />
+        <Kpi label="Payments" value={c ? String(c.payments) : "—"} icon={Wallet} tone="info" />
+        <Kpi label="Devices" value={c ? String(c.devices) : "—"} icon={MonitorSmartphone} tone="ai" />
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Kpi label="Businesses" value={String(businessCount)} icon={Building2} tone="brand" />
         <Kpi label="Trust score" value={`${user.trust}`} icon={ShieldCheck} tone="success" />
         <Kpi label="Risk" value={`${risk}`} icon={Gauge} tone={riskTone} />
-        <Kpi label="Devices" value={c ? String(c.devices) : "—"} icon={MonitorSmartphone} tone="info" />
       </div>
       <Panel title="User summary" sub="Live profile">
         <p className="text-[13px] leading-relaxed text-ink-2">
@@ -1061,63 +1049,6 @@ function PostsTab({ view, loading, error }: { view: AdminUserView | null; loadin
                 <span className="inline-flex items-center gap-1"><MessageSquare className="size-3" /> {p.comment_count ?? 0}</span>
                 <span className="inline-flex items-center gap-1"><TrendingUp className="size-3" /> {p.share_count ?? 0}</span>
               </div>
-            </div>
-          ))}
-        </div>
-      </Panel>
-    </TabState>
-  );
-}
-
-function ProductsTab({ view, loading, error }: { view: AdminUserView | null; loading: boolean; error: string | null }) {
-  const products = view?.products ?? [];
-  return (
-    <TabState loading={loading} error={error} empty={!loading && products.length === 0} emptyText="No catalogue listings for this user's businesses.">
-      <Panel title={`${view?.counts.products ?? products.length} products`} sub="Across all businesses this user owns">
-        <Table head={["Product", "Business", "Price", "City", "Status", "Listed"]}>
-          {products.map((p) => (
-            <tr key={p.id}>
-              <td className="px-4 py-2.5 text-[13px] font-semibold">{p.title}</td>
-              <td className="px-4 py-2.5 text-[12px] text-ink-3">{p.business_name || "—"}</td>
-              <td className="px-4 py-2.5 text-[12px] tabular-nums">{p.price != null ? INR(p.price) : "—"}</td>
-              <td className="px-4 py-2.5 text-[12px] text-ink-3">{p.city || "—"}</td>
-              <td className="px-4 py-2.5"><Pill tone={p.active === false ? "muted" : "success"}>{p.active === false ? "hidden" : "active"}</Pill></td>
-              <td className="px-4 py-2.5 text-[12px] whitespace-nowrap text-ink-3">{fmtDate(p.created_at)}</td>
-            </tr>
-          ))}
-        </Table>
-      </Panel>
-    </TabState>
-  );
-}
-
-const RFQ_TONE: Record<string, Tone> = {
-  open: "success",
-  in_progress: "info",
-  awarded: "brand",
-  completed: "muted",
-  closed: "muted",
-  cancelled: "danger",
-};
-
-function RequirementsTab({ view, loading, error }: { view: AdminUserView | null; loading: boolean; error: string | null }) {
-  const rfqs = view?.rfqs ?? [];
-  return (
-    <TabState loading={loading} error={error} empty={!loading && rfqs.length === 0} emptyText="This user hasn't posted any requirements (RFQs).">
-      <Panel title={`${view?.counts.rfqs ?? rfqs.length} requirements`} sub="Buyer RFQs · live from rfqs">
-        <div className="space-y-2">
-          {rfqs.map((r) => (
-            <div key={r.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-card-2/50 p-3">
-              <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-center gap-1.5 text-[13px] font-bold">
-                  {r.title}
-                  <Pill tone={RFQ_TONE[r.status] || "muted"} className="capitalize">{(r.status || "").replace(/_/g, " ")}</Pill>
-                </p>
-                <p className="text-[11px] text-ink-3">
-                  {[r.category, r.city, r.budget, `${r.quote_count ?? 0} quotes`].filter(Boolean).join(" · ")}
-                </p>
-              </div>
-              <span className="text-[11px] whitespace-nowrap text-ink-3">{fmtDate(r.created_at)}</span>
             </div>
           ))}
         </div>

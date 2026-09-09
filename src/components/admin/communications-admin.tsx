@@ -14,7 +14,7 @@ import {
   Sparkles,
   Trash2,
   XCircle,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Field, Modal } from "@/components/ui/modal";
 import { Switch } from "@/components/ui/switch";
@@ -120,6 +120,7 @@ export function CommunicationsAdmin() {
         </div>
       ) : (
         <Tabs
+        urlKey="tab"
           defaultId="providers"
           items={[
             {

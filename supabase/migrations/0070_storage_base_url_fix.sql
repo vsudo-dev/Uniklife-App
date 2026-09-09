@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz — 0070_storage_base_url_fix.sql
+--  Uniklife — 0070_storage_base_url_fix.sql
 --  Fix broken media URLs + add a private base-URL setting.
 --
 --  Root cause: a bare host ("storage.unikbiz.com") was saved as

@@ -14,7 +14,7 @@ import {
   Receipt,
   Sparkles,
   Trash2,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import { MarkdownView } from "@/components/ai/markdown-view";
@@ -31,7 +31,6 @@ import { openViewer,
   toast,
   useStore,
 } from "@/lib/store";
-import { acceptQuote as acceptQuoteRpc } from "@/lib/rfq";
 import { cn } from "@/lib/utils";
 
 /**
@@ -196,17 +195,9 @@ function MessageBubbleBody({
             <button
               type="button"
               onClick={() => {
-                if (m.quoteId) {
-                  void acceptQuoteRpc(m.quoteId).then(({ error }) => {
-                    if (error) {
-                      toast(error, "danger");
-                      return;
-                    }
-                    acceptQuote(m.ref);
-                    toast(`Quotation ${m.ref} accepted — requirement awarded`, "success");
-                  });
-                  return;
-                }
+                /* The server-side accept went with the marketplace (0151).
+                   Historic quote messages still render, and accepting one now
+                   only marks it locally in the thread. */
                 acceptQuote(m.ref);
               }}
               className={btn("community", "sm", "flex-1")}

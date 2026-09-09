@@ -1,6 +1,6 @@
 /* ---------------------------------------------------------------------------
    Feed personalized rails — mobile mirror of the web feed modules:
-     • SuppliersRail  → "Suppliers for you"  (recommended marketplace products)
+     • SuppliersRail  → "Businesses to know" (verified businesses near you)
      • PeopleRail     → "People to know"     (suggested profiles + connect)
 
    Both are self-contained (own data fetch) and gated by admin feature flags
@@ -8,7 +8,7 @@
 --------------------------------------------------------------------------- */
 
 import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Touchable } from "@/components/ui/press";
 import { Image } from "expo-image";
 import { AppIcon, Package, UserPlus, Check } from "@/components/ui/app-icon";
@@ -16,10 +16,10 @@ import { router } from "expo-router";
 import { Avatar } from "@/components/avatar";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import {
-  fetchMarketplaceProducts,
-  productPath,
-  type MarketProduct,
-} from "@/lib/marketplace";
+  businessPathSlug,
+  fetchDirectoryBusinesses,
+  type DirectoryBusiness,
+} from "@/lib/businesses";
 import {
   fetchSuggestedPeople,
   profilePath,
@@ -67,18 +67,25 @@ function RailShell({
   );
 }
 
-/* ───────────────────────── Suppliers for you ───────────────────────── */
+/* ─────────────────────── Businesses to know ─────────────────────── */
 
+/**
+ * Was "Suppliers for you", a rail of marketplace products.
+ *
+ * The products are gone, so the rail shows the businesses themselves — the
+ * same directory rows the Explore pane ranks, which is what a member can
+ * actually act on now: open the page, see the catalogue, get in touch.
+ */
 export function SuppliersRail() {
   const s = useStyles();
-  const [products, setProducts] = useState<MarketProduct[]>([]);
+  const [businesses, setBusinesses] = useState<DirectoryBusiness[]>([]);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    void fetchMarketplaceProducts(6)
+    void fetchDirectoryBusinesses()
       .then((rows) => {
-        if (alive) setProducts(rows.slice(0, 4));
+        if (alive) setBusinesses(rows.filter((b) => !b.isOwn).slice(0, 4));
       })
       .catch(() => {})
       .finally(() => alive && setLoaded(true));
@@ -87,26 +94,26 @@ export function SuppliersRail() {
     };
   }, []);
 
-  if (loaded && products.length === 0) return null;
-  if (!loaded) return null;
+  if (!loaded || businesses.length === 0) return null;
 
   return (
     <RailShell
-      icon="storefront-outline"
-      title="Suppliers for you"
-      sub="Verified and responsive"
-      onSeeAll={() => router.push("/marketplace" as never)}
+      icon="business-outline"
+      title="Businesses to know"
+      sub="On Uniklife near you"
+      onSeeAll={() => router.push("/directory" as never)}
     >
       <View style={s.grid}>
-        {products.map((p) => (
+        {businesses.map((b) => (
           <Touchable
-            key={p.id}
+            key={b.id}
             style={s.productCard}
-            onPress={() => router.push(productPath(p) as never)}
+            onPress={() => router.push(`/business/${businessPathSlug(b)}` as never)}
+            accessibilityLabel={b.name}
           >
             <View style={s.productImageWrap}>
-              {p.imageUrl ? (
-                <Image source={{ uri: p.imageUrl }} style={s.productImage} contentFit="cover" />
+              {b.logoUrl ? (
+                <Image source={{ uri: b.logoUrl }} style={s.productImage} contentFit="cover" />
               ) : (
                 <View style={[s.productImage, s.productImageFallback]}>
                   <Package size={26} color="#94A3B8" strokeWidth={1.8} />
@@ -115,14 +122,10 @@ export function SuppliersRail() {
             </View>
             <View style={s.productBody}>
               <Text style={s.productTitle} numberOfLines={2}>
-                {p.title}
-              </Text>
-              <Text style={s.productPrice} numberOfLines={1}>
-                {p.price}
-                {p.unit ? <Text style={s.productUnit}> {p.unit}</Text> : null}
+                {b.name}
               </Text>
               <Text style={s.productSeller} numberOfLines={1}>
-                {p.seller}
+                {[b.category, b.city].filter(Boolean).join(" · ") || "Business"}
               </Text>
             </View>
           </Touchable>

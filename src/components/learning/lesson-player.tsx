@@ -3,7 +3,7 @@
 import type { VideoProvider } from "@/lib/lms";
 import { NativeMediaPlayer } from "./native-media-player";
 
-/** Always uses Unikbiz native player (never stock YouTube/Vimeo chrome). */
+/** Always uses Uniklife native player (never stock YouTube/Vimeo chrome). */
 export function LessonPlayer(props: {
   url: string;
   provider: VideoProvider | null;

@@ -13,7 +13,6 @@ import { supabase } from "@/lib/supabase/client";
 export type SearchKind =
   | "person"
   | "business"
-  | "product"
   | "community"
   | "event"
   | "course"
@@ -41,7 +40,6 @@ export type SearchResults = {
 const EMPTY_BY: Record<SearchKind, SearchHit[]> = {
   person: [],
   business: [],
-  product: [],
   community: [],
   event: [],
   course: [],
@@ -106,7 +104,7 @@ export async function liveSearch(
   const selfId = opts?.selfId ?? null;
 
   try {
-    const [peopleRes, bizRes, productRes, communityRes, eventRes, courseRes] =
+    const [peopleRes, bizRes, communityRes, eventRes, courseRes] =
       await Promise.all([
         sb
           .from("profiles")
@@ -128,21 +126,6 @@ export async function liveSearch(
           )
           .order("trust_score", { ascending: false })
           .limit(limit),
-        // Prefer soft-delete filter; fall back if column missing
-        sb
-          .from("products")
-          .select("id, slug, title, price, unit, city, business_id, description")
-          .is("deleted_at", null)
-          .or(`title.ilike.${pat},city.ilike.${pat},description.ilike.${pat}`)
-          .limit(limit)
-          .then(async (res) => {
-            if (!res.error) return res;
-            return sb
-              .from("products")
-              .select("id, slug, title, price, unit, city, business_id, description")
-              .or(`title.ilike.${pat},city.ilike.${pat},description.ilike.${pat}`)
-              .limit(limit);
-          }),
         sb
           .from("communities")
           .select("id, slug, name, category, location, member_count, blurb")
@@ -190,7 +173,6 @@ export async function liveSearch(
     const byKind: Record<SearchKind, SearchHit[]> = {
       person: [],
       business: [],
-      product: [],
       community: [],
       event: [],
       course: [],
@@ -239,31 +221,6 @@ export async function liveSearch(
           scoreMatch(query, name, category, city, s(r.blurb), slug) +
           (r.verified === true ? 10 : 0) +
           Math.min(15, n(r.trust_score) / 6),
-      });
-    }
-
-    // Products
-    for (const r of productRes.data ?? []) {
-      const id = s(r.id);
-      if (!id) continue;
-      const title = s(r.title);
-      const slug = s(r.slug) || id;
-      const priceRaw = r.price;
-      const price =
-        typeof priceRaw === "number"
-          ? `₹${priceRaw.toLocaleString("en-IN")}`
-          : s(priceRaw);
-      const unit = s(r.unit);
-      const city = s(r.city);
-      byKind.product.push({
-        id,
-        kind: "product",
-        title,
-        subtitle: [[price, unit].filter(Boolean).join("/"), city]
-          .filter(Boolean)
-          .join(" · "),
-        href: `/product/${encodeURIComponent(slug)}`,
-        score: scoreMatch(safe, title, city, s(r.description)),
       });
     }
 
@@ -337,7 +294,6 @@ export async function liveSearch(
     const hits = [
       ...byKind.person,
       ...byKind.business,
-      ...byKind.product,
       ...byKind.community,
       ...byKind.event,
       ...byKind.course,
@@ -358,14 +314,13 @@ export async function liveSearch(
 /**
  * The surface switch each result kind belongs to.
  *
- * Search reaches straight past navigation, so hiding the Products tab is not
- * enough on its own — typing a product name would still list products and open
- * a product page. Kinds with no entry here are always searchable.
+ * Search reaches straight past navigation, so hiding a section in the nav is
+ * not enough on its own — typing a course name would still list courses and
+ * open a lesson. Kinds with no entry here are always searchable.
  */
 export const SEARCH_KIND_GATE: Partial<
-  Record<SearchKind, "products" | "requirements" | "learning">
+  Record<SearchKind, "requirements" | "learning">
 > = {
-  product: "products",
   course: "learning",
 };
 
@@ -373,7 +328,6 @@ export const SEARCH_KIND_GATE: Partial<
 export const SEARCH_GROUP: Record<SearchKind, string> = {
   person: "People",
   business: "Businesses",
-  product: "Products",
   community: "Communities",
   event: "Events",
   course: "Learning",
@@ -384,7 +338,6 @@ export function searchKindFromGroup(group: string): SearchKind | null {
   const g = group.toLowerCase();
   if (g === "people") return "person";
   if (g === "businesses") return "business";
-  if (g === "products") return "product";
   if (g === "communities") return "community";
   if (g === "events") return "event";
   if (g === "learning") return "course";

@@ -600,7 +600,7 @@ export async function registerPasskey(
       publicKey: {
         challenge,
         rp: {
-          name: "Unikbiz",
+          name: "Uniklife",
           id: window.location.hostname === "localhost" ? "localhost" : window.location.hostname,
         },
         user: {

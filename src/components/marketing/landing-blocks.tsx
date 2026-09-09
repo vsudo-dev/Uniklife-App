@@ -12,7 +12,7 @@
  */
 
 import Link from "next/link";
-import { ArrowRight, ShieldCheck, Smartphone, Sparkles, TrendingUp } from "lucide-react";
+import { ArrowRight, ShieldCheck, Smartphone, Sparkles, TrendingUp } from "@/components/ui/icons";
 import { MobileFrame } from "@/components/marketing/product-frames";
 import { StoreBadges } from "@/components/marketing/store-badges";
 import { Emphasis, iconFor, tintFor } from "@/components/marketing/landing-atoms";
@@ -169,7 +169,7 @@ export function FooterNav({ c, siteName }: { c: FooterNavContent; siteName: stri
         </Link>
       ))}
       <span className="text-ink-3/70">
-        © {new Date().getFullYear()} {siteName || "Unikbiz"}
+        © {new Date().getFullYear()} {siteName || "Uniklife"}
       </span>
     </nav>
   );

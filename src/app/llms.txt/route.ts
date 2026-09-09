@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
  * llms.txt requires Markdown links, not prose with URLs in it.
  *
  * The body is admin-editable, and the copy that was saved into the DB listed
- * every URL as `- Marketplace: https://…`. Readable, and completely invisible to
+ * every URL as `- Directory: https://…`. Readable, and completely invisible to
  * a parser: llmstxt.org defines each section as a list of `[title](url)` links,
  * so validators reported the file as containing no links at all. Because the
  * stored value wins over the default, correcting the default alone would have

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AtSign, Check, Loader2, X } from "lucide-react";
+import { AtSign, Check, Loader2, X } from "@/components/ui/icons";
 import {
   checkUsernameAvailable,
   normalizeUsername,
@@ -104,8 +104,8 @@ export function UsernameField({
   const sub =
     hint ||
     (kind === "profile"
-      ? "Unique on Unikbiz — same name can’t be used by a business"
-      : "Unique on Unikbiz — same name can’t be used by a person");
+      ? "Unique on Uniklife — same name can’t be used by a business"
+      : "Unique on Uniklife — same name can’t be used by a person");
 
   return (
     <div className={cn("space-y-1.5", className)}>

@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz V3 — 0076_app_update.sql
+--  Uniklife V3 — 0076_app_update.sql
 --  In-app Android update channel.
 --
 --  `system_settings.app_update` (JSONB) holds the published release manifest:

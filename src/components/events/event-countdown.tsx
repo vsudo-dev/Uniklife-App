@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Clock, Radio } from "lucide-react";
+import { Clock, Radio } from "@/components/ui/icons";
 import {
   getEventCountdown,
   type EventCountdownState,

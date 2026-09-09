@@ -4,11 +4,6 @@ import {
   emptyReactionCounts,
   loadReactionsForPosts,
 } from "@/lib/reactions";
-import {
-  mapRfqRow,
-  parseProductFromText,
-  parseRfqFromText,
-} from "@/lib/rfq";
 import type { FeedEvent, FeedPost, Poll, PostMedia, Profile, ReactionKind } from "@/lib/types";
 
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
@@ -111,7 +106,7 @@ export async function fetchFeedPosts(limit = 200): Promise<FeedPost[]> {
   const { data, error } = await supabase
     .from("posts")
     .select(
-      `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id, product_id, event_id, community_id, business_id,
+      `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, event_id, community_id, business_id,
        author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score),
        business:businesses!posts_business_id_fkey(id, name, slug, logo_url, verified),
        media:post_media(id, kind, url, label, position)`,
@@ -129,7 +124,7 @@ export async function fetchFeedPosts(limit = 200): Promise<FeedPost[]> {
     const { data: plain } = await supabase
       .from("posts")
       .select(
-        `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id, product_id, event_id, community_id, business_id,
+        `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, event_id, community_id, business_id,
          author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score),
          business:businesses!posts_business_id_fkey(id, name, slug, logo_url, verified)`,
       )
@@ -150,9 +145,9 @@ export async function fetchFeedPosts(limit = 200): Promise<FeedPost[]> {
 }
 
 /**
- * Attach RFQs, reactions and polls concurrently.
+ * Attach linked rows, reactions and polls concurrently.
  *
- * These three ran sequentially (`await attachRfqs; await attachReactions; await
+ * These ran sequentially (`await attachAttachments; await attachReactions; await
  * attachPolls`), and each issued its own query — two of them also called
  * auth.getUser(), a network round trip each. With a measured ~195ms per round trip
  * that made a feed load 7-8 serial hops before anything rendered.
@@ -167,7 +162,6 @@ async function enrich(
 ): Promise<void> {
   if (!posts.length) return;
   await Promise.all([
-    attachRfqs(posts, rawRows),
     attachAttachments(posts, rawRows),
     attachReactions(posts),
     attachPolls(posts),
@@ -195,7 +189,7 @@ export async function fetchPostById(id: string): Promise<FeedPost | null> {
   const { data, error } = await supabase
     .from("posts")
     .select(
-      `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id, product_id, event_id, community_id, business_id,
+      `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, event_id, community_id, business_id,
        author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score),
        business:businesses!posts_business_id_fkey(id, name, slug, logo_url, verified),
        media:post_media(id, kind, url, label, position)`,
@@ -211,7 +205,7 @@ export async function fetchPostById(id: string): Promise<FeedPost | null> {
     const { data: plain } = await supabase
       .from("posts")
       .select(
-        `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, rfq_id, product_id, event_id, community_id, business_id,
+        `id, text, kind, created_at, edited_at, like_count, comment_count, share_count, author_id, event_id, community_id, business_id,
          author:profiles!posts_author_id_fkey(id, name, handle, role, company, city, avatar_url, verified, trust_score),
          business:businesses!posts_business_id_fkey(id, name, slug, logo_url, verified)`,
       )
@@ -253,37 +247,14 @@ function mapPostRow(r: Record<string, unknown>): FeedPost {
     reactors: [],
   };
 
-  // Product-shaped update posts (mobile catalogue announce)
-  if (kind === "update" || kind === "product") {
-    const product = parseProductFromText(text);
-    if (product) post.product = product;
-  }
-
-  // Legacy requirement body without rfq_id
-  if (kind === "requirement") {
-    const parsed = parseRfqFromText(text);
-    if (parsed) {
-      post.rfq = {
-        qty: parsed.qty,
-        budget: parsed.budget,
-        city: parsed.city,
-        responses: parsed.responses ?? 0,
-        category: parsed.category,
-        closes: parsed.closes,
-      };
-    }
-  }
-
   return post;
 }
 
 /**
  * Hydrate what a post announces — a product, an event, or a community.
  *
- * Posts could only ever point at an RFQ, so those were the only ones the feed
- * could render as anything but text. 0147 added the other three links; this
- * fetches them the same way attachRfqs does — collect the ids across the page,
- * one query per table, then hand each post its row.
+ * 0147 gave posts links to what they announce; this fetches them — collect the
+ * ids across the page, one query per table, then hand each post its row.
  *
  * Every query is best-effort: a post whose product was deleted, or which the
  * viewer may not read under RLS, simply keeps its text and loses the card. It
@@ -295,16 +266,13 @@ async function attachAttachments(
 ) {
   if (!supabase || !posts.length || !rawRows?.length) return;
 
-  const productByPost = new Map<string, string>();
   const eventByPost = new Map<string, string>();
   const communityByPost = new Map<string, string>();
   for (const r of rawRows) {
     const pid = s(r.id);
     if (!pid) continue;
-    const prod = s(r.product_id);
     const ev = s(r.event_id);
     const com = s(r.community_id);
-    if (prod) productByPost.set(pid, prod);
     if (ev) eventByPost.set(pid, ev);
     if (com) communityByPost.set(pid, com);
   }
@@ -313,36 +281,6 @@ async function attachAttachments(
   const byPost = new Map(posts.map((p) => [p.id, p]));
 
   await Promise.all([
-    (async () => {
-      const want = ids(productByPost);
-      if (!want.length) return;
-      const { data } = await supabase!
-        .from("products")
-        .select("id, title, price, unit, moq, city")
-        .in("id", want);
-      const row = new Map((data ?? []).map((r: Record<string, unknown>) => [s(r.id), r]));
-      for (const [pid, prodId] of productByPost) {
-        const r = row.get(prodId);
-        const post = byPost.get(pid);
-        if (!r || !post) continue;
-        /*
-          Fills the SAME product attachment the card already renders — which until
-          now was reverse-engineered out of the post text by parseProductFromText.
-          Reading the catalogue row instead means the price and MOQ on the card
-          are the ones in the catalogue, not whatever the wording happened to
-          look like, and they stay right when the product is edited later.
-        */
-        post.product = {
-          productId: s(r.id),
-          title: s(r.title),
-          price: r.price == null ? "" : String(r.price),
-          unit: s(r.unit) || undefined,
-          moq: s(r.moq) || undefined,
-          city: s(r.city) || undefined,
-        };
-      }
-    })().catch(() => {}),
-
     (async () => {
       const want = ids(eventByPost);
       if (!want.length) return;
@@ -390,63 +328,6 @@ async function attachAttachments(
       }
     })().catch(() => {}),
   ]);
-}
-
-/** Link RFQ rows (web mapPosts + rfqById). */
-async function attachRfqs(
-  posts: FeedPost[],
-  rawRows: Record<string, unknown>[] | null,
-) {
-  if (!supabase || !posts.length) return;
-
-  const rfqIdByPost = new Map<string, string>();
-  for (const r of rawRows ?? []) {
-    const pid = s(r.id);
-    const rid = s(r.rfq_id);
-    if (pid && rid) rfqIdByPost.set(pid, rid);
-  }
-
-  // Also pull rfq ids if mapPostRow couldn't see them
-  const missingIds = [...new Set([...rfqIdByPost.values()].filter(Boolean))];
-  if (!missingIds.length) {
-    // No linked ids — keep text-parsed rfq only
-    return;
-  }
-
-  const { data } = await supabase
-    .from("rfqs")
-    .select(
-      "id, title, category, city, budget, quantity, quote_count, closes_at, status, created_at, buyer_id, buyer:profiles!rfqs_buyer_id_fkey(id, name, handle, company, avatar_url)",
-    )
-    .is("deleted_at", null)
-    .in("id", missingIds);
-
-  const byId = new Map<string, ReturnType<typeof mapRfqRow>>();
-  for (const row of data ?? []) {
-    const mapped = mapRfqRow(row as Record<string, unknown>);
-    if (mapped.rfqId) byId.set(mapped.rfqId, mapped);
-  }
-
-  for (const p of posts) {
-    const rid = rfqIdByPost.get(p.id);
-    if (!rid) continue;
-    const rfq = byId.get(rid);
-    if (!rfq) continue;
-    p.kind = p.kind === "update" ? "requirement" : p.kind;
-    p.rfq = {
-      rfqId: rfq.rfqId,
-      qty: rfq.qty,
-      budget: rfq.budget,
-      city: rfq.city,
-      responses: rfq.responses,
-      category: rfq.category,
-      closes: rfq.closes,
-      closesAt: rfq.closesAt,
-      postedAt: rfq.postedAt,
-      buyer: rfq.buyer,
-      status: rfq.status,
-    };
-  }
 }
 
 async function attachMedia(posts: FeedPost[]) {

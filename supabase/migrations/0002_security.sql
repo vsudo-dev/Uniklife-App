@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz V3 — 0002_security.sql
+--  Uniklife V3 — 0002_security.sql
 --  Auth → profile trigger, Row-Level Security, Storage buckets, Realtime.
 --  Run AFTER 0001_init.sql.
 --

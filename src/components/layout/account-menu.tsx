@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   ChevronDown,
   CreditCard,
@@ -15,7 +15,7 @@ import {
   Sun,
   User,
   UserPlus,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
@@ -95,7 +95,7 @@ export function AccountMenu() {
       /* local session clear still navigates */
     }
     toast("Signed out", "info");
-    // Private pages → login; explore/marketplace → stay as guest
+    // Private pages → login; explore → stay as guest
     router.replace(pathAfterLogout(pathname));
   }
 

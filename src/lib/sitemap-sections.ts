@@ -94,18 +94,6 @@ export const SECTIONS: SitemapSection[] = [
     idCols: "id, handle",
   },
   {
-    key: "products",
-    table: "products",
-    path: (r) => (r.slug ? `/product/${r.slug}` : r.id ? `/product/${r.id}` : null),
-    changeFrequency: "weekly",
-    priority: 0.7,
-    toggle: "sitemapProducts",
-    softDelete: true,
-    orderBy: "updated_at",
-    idCols: "id, slug",
-    eq: { active: true },
-  },
-  {
     key: "communities",
     table: "communities",
     path: (r) => (r.slug ? `/community/${r.slug}` : null),
@@ -155,7 +143,6 @@ export const SECTIONS: SitemapSection[] = [
 export const STATIC_PATHS: { path: string; changeFrequency: SitemapSection["changeFrequency"]; priority: number }[] = [
   { path: "/", changeFrequency: "daily", priority: 1 },
   { path: "/directory", changeFrequency: "daily", priority: 0.95 },
-  { path: "/marketplace", changeFrequency: "daily", priority: 0.9 },
   { path: "/communities", changeFrequency: "daily", priority: 0.85 },
   { path: "/events", changeFrequency: "daily", priority: 0.85 },
   { path: "/learning", changeFrequency: "weekly", priority: 0.8 },

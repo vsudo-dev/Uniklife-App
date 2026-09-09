@@ -1,5 +1,5 @@
 /**
- * Manage businesses — list + switcher + open workspace.
+ * Manage businesses — list + switcher + open settings.
  */
 import { useCallback, useState } from "react";
 import { key, update } from "@/lib/query-cache";
@@ -18,10 +18,12 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
-import { Building2, FilledStar, Star, ChevronRight } from "@/components/ui/app-icon";
+import {
+  Building2, FilledStar, Star, ChevronRight,
+  Buildings,
+} from "@/components/ui/app-icon";
 import { Stack, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Buildings from "reicon-react-native/icons/Buildings";
 import { Avatar } from "@/components/avatar";
 import {
   GlassHeader,
@@ -117,7 +119,7 @@ export default function BusinessesManage() {
         <View style={s.hero}>
           <Text style={s.heroTitle}>Your business profiles</Text>
           <Text style={s.heroCopy}>
-            Switch the active business for marketplace, enquiries and workspace.
+            Switch which business you post and edit as.
           </Text>
           <View style={{ marginTop: 12 }}>
             <BusinessSwitcher stayOnManage onSwitched={(b) => setActiveId(b.id)} />
@@ -133,7 +135,7 @@ export default function BusinessesManage() {
             </View>
             <Text style={s.emptyTitle}>Create your first business</Text>
             <Text style={s.emptyCopy}>
-              List products, receive enquiries, and manage RFQs from one workspace.
+              Add your details and a catalogue so people can find what you sell.
             </Text>
             <Touchable
               style={s.primaryCta}
@@ -152,7 +154,7 @@ export default function BusinessesManage() {
                     style={s.cardMain}
                     onPress={() =>
                       router.push(
-                        `/businesses/${encodeURIComponent(b.slug || b.id)}/workspace` as never,
+                        `/businesses/${encodeURIComponent(b.slug || b.id)}/settings` as never,
                       )
                     }
                   >
@@ -189,12 +191,6 @@ export default function BusinessesManage() {
                             <Text style={s.tagText}>Draft</Text>
                           </View>
                         )}
-                        {b.rating > 0 ? (
-                          <View style={s.tag}>
-                            <FilledStar size={10} color={colors.gold} />
-                            <Text style={s.tagText}>{b.rating.toFixed(1)}</Text>
-                          </View>
-                        ) : null}
                       </View>
                     </View>
                     <ChevronRight size={18} color={colors.muted} strokeWidth={2.2} />
@@ -223,11 +219,11 @@ export default function BusinessesManage() {
                       style={s.workspaceBtn}
                       onPress={() =>
                         router.push(
-                          `/businesses/${encodeURIComponent(b.slug || b.id)}/workspace` as never,
+                          `/businesses/${encodeURIComponent(b.slug || b.id)}/settings` as never,
                         )
                       }
                     >
-                      <Text style={s.workspaceBtnText}>Workspace</Text>
+                      <Text style={s.workspaceBtnText}>Edit</Text>
                     </Touchable>
                   </View>
                 </View>

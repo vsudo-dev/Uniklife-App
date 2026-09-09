@@ -15,7 +15,7 @@ import {
   Send,
   Share2,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { FilePreview } from "@/components/media/file-preview";
 import { ViewerVideo } from "@/components/media/viewer-video";
 import { Avatar } from "@/components/ui/avatar";

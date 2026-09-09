@@ -24,13 +24,16 @@ Deno.serve(async (req) => {
     user_id?: string;
     business_id?: string;
     course_id?: string;
-    review_id?: string;
     certificate_id?: string;
     reason?: string | null;
     /** grant_plan */
     plan_key?: string;
     cycle?: string;
     months?: number;
+    /** bulk / course access */
+    user_ids?: string[];
+    course_ids?: string[];
+    op?: "grant" | "revoke";
   };
   try {
     body = await req.json();
@@ -134,29 +137,9 @@ Deno.serve(async (req) => {
     (await hasStaffPermission(user, "learning.write")) ||
     (await hasStaffPermission(user, "admin.access"));
 
-  if (action === "lms_delete_review") {
-    if (!(await canLms())) return json({ error: "Forbidden — learning.write required" }, 403);
-    const id = body.review_id?.trim();
-    if (!id) return json({ error: "review_id required" }, 400);
-    const { data: before } = await sb
-      .from("reviews")
-      .select("id, subject_id, author_id")
-      .eq("id", id)
-      .maybeSingle();
-    const { error } = await sb.from("reviews").delete().eq("id", id);
-    if (error) return json({ error: error.message }, 400);
-    try {
-      await sb.from("audit_logs").insert({
-        actor_id: user.id,
-        action: "Course Review Removed",
-        subject_type: "course",
-        subject_id: before?.subject_id ?? null,
-        reason: body.reason ?? null,
-        meta: { review_id: id, author_id: before?.author_id },
-      });
-    } catch { /* audit optional */ }
-    return json({ ok: true, deleted_review_id: id });
-  }
+  /* There is no lms_delete_review action any more. Migration 0155 dropped the
+     `reviews` table, so nothing can be reviewed and nothing can be deleted —
+     the handler could only ever have returned an error. */
 
   if (action === "lms_revoke_certificate") {
     if (!(await canLms())) return json({ error: "Forbidden — learning.write required" }, 403);
@@ -218,26 +201,78 @@ Deno.serve(async (req) => {
 
   if (action === "lms_remove_enrollment") {
     if (!(await canLms())) return json({ error: "Forbidden — learning.write required" }, 403);
-    const uid = body.user_id?.trim();
-    const cid = body.course_id?.trim();
-    if (!uid || !cid) return json({ error: "user_id and course_id required" }, 400);
+    const uids = body.user_ids && body.user_ids.length ? body.user_ids : body.user_id ? [body.user_id.trim()] : [];
+    const cids = body.course_ids && body.course_ids.length ? body.course_ids : body.course_id ? [body.course_id.trim()] : [];
+    if (!uids.length || !cids.length) return json({ error: "user_id and course_id required" }, 400);
+
     const { error } = await sb
       .from("enrollments")
       .delete()
-      .eq("user_id", uid)
-      .eq("course_id", cid);
+      .in("user_id", uids)
+      .in("course_id", cids);
     if (error) return json({ error: error.message }, 400);
     try {
       await sb.from("audit_logs").insert({
         actor_id: user.id,
         action: "Enrollment Removed",
         subject_type: "course",
-        subject_id: cid,
+        subject_id: cids.length === 1 ? cids[0] : null,
         reason: body.reason ?? null,
-        meta: { user_id: uid },
+        meta: { user_ids: uids, course_ids: cids },
       });
     } catch { /* audit optional */ }
-    return json({ ok: true, removed: { user_id: uid, course_id: cid } });
+    return json({ ok: true, removed: { users: uids.length, courses: cids.length } });
+  }
+
+  if (action === "lms_grant_enrollment" || action === "lms_bulk_enrollment") {
+    if (!(await canLms())) return json({ error: "Forbidden — learning.write required" }, 403);
+    const op = body.op === "revoke" ? "revoke" : "grant";
+    const uids = body.user_ids && body.user_ids.length ? body.user_ids : body.user_id ? [body.user_id.trim()] : [];
+    const cids = body.course_ids && body.course_ids.length ? body.course_ids : body.course_id ? [body.course_id.trim()] : [];
+    if (!uids.length || !cids.length) return json({ error: "user_id(s) and course_id(s) required" }, 400);
+
+    if (op === "revoke") {
+      const { error } = await sb
+        .from("enrollments")
+        .delete()
+        .in("user_id", uids)
+        .in("course_id", cids);
+      if (error) return json({ error: error.message }, 400);
+      try {
+        await sb.from("audit_logs").insert({
+          actor_id: user.id,
+          action: "Course Access Revoked (Admin)",
+          subject_type: "course",
+          subject_id: cids.length === 1 ? cids[0] : null,
+          reason: body.reason ?? null,
+          meta: { user_count: uids.length, course_count: cids.length, user_ids: uids.slice(0, 50), course_ids: cids },
+        });
+      } catch { /* audit optional */ }
+      return json({ ok: true, revoked: { users: uids.length, courses: cids.length } });
+    } else {
+      const rows: { user_id: string; course_id: string; enrolled_at: string }[] = [];
+      const now = new Date().toISOString();
+      for (const u of uids) {
+        for (const c of cids) {
+          rows.push({ user_id: u, course_id: c, enrolled_at: now });
+        }
+      }
+      const { error } = await sb
+        .from("enrollments")
+        .upsert(rows, { onConflict: "course_id,user_id", ignoreDuplicates: true });
+      if (error) return json({ error: error.message }, 400);
+      try {
+        await sb.from("audit_logs").insert({
+          actor_id: user.id,
+          action: "Course Access Granted (Admin)",
+          subject_type: "course",
+          subject_id: cids.length === 1 ? cids[0] : null,
+          reason: body.reason ?? null,
+          meta: { user_count: uids.length, course_count: cids.length, user_ids: uids.slice(0, 50), course_ids: cids },
+        });
+      } catch { /* audit optional */ }
+      return json({ ok: true, granted: { users: uids.length, courses: cids.length } });
+    }
   }
 
   if (action === "lms_wishlist_counts") {
@@ -293,42 +328,16 @@ Deno.serve(async (req) => {
       .limit(1);
     const comp = (compRows ?? [])[0] ?? null;
 
-    // Businesses (to scope products)
-    const { data: bizRows } = await sb.from("businesses").select("id, name").eq("owner_id", uid);
-    const bizIds = (bizRows ?? []).map((b) => String((b as { id: string }).id));
-    const bizName = new Map(
-      (bizRows ?? []).map((b) => [String((b as { id: string }).id), String((b as { name: string }).name || "")]),
-    );
-
-    // Content lists (bounded)
-    const [{ data: posts }, { data: rfqs }] = await Promise.all([
-      sb
-        .from("posts")
-        .select("id, kind, text, like_count, comment_count, share_count, visibility, created_at, edited_at")
-        .eq("author_id", uid)
-        .order("created_at", { ascending: false })
-        .limit(50),
-      sb
-        .from("rfqs")
-        .select("id, title, category, city, budget, status, quote_count, closes_at, created_at")
-        .eq("buyer_id", uid)
-        .order("created_at", { ascending: false })
-        .limit(50),
-    ]);
-
-    let products: Record<string, unknown>[] = [];
-    if (bizIds.length) {
-      const { data: prods } = await sb
-        .from("products")
-        .select("id, slug, title, price, currency, city, active, created_at, business_id")
-        .in("business_id", bizIds)
-        .order("created_at", { ascending: false })
-        .limit(50);
-      products = (prods ?? []).map((p) => ({
-        ...(p as Record<string, unknown>),
-        business_name: bizName.get(String((p as { business_id: string }).business_id)) ?? "",
-      }));
-    }
+    /* Content lists (bounded).
+       Products and RFQs used to be pulled here as well. 0151 dropped both
+       tables, and a requirement is now an ordinary post with kind
+       'requirement' — so the posts list already carries them. */
+    const { data: posts } = await sb
+      .from("posts")
+      .select("id, kind, text, like_count, comment_count, share_count, visibility, created_at, edited_at")
+      .eq("author_id", uid)
+      .order("created_at", { ascending: false })
+      .limit(50);
 
     // Payments — by user_id, fall back to email
     const { data: paysByUser } = await sb
@@ -391,18 +400,7 @@ Deno.serve(async (req) => {
       const { count } = await sb.from(table).select("id", { count: "exact", head: true }).eq(col, val);
       return count ?? 0;
     };
-    const [postsCount, rfqsCount] = await Promise.all([
-      headCount("posts", "author_id", uid),
-      headCount("rfqs", "buyer_id", uid),
-    ]);
-    let productsCount = 0;
-    if (bizIds.length) {
-      const { count } = await sb
-        .from("products")
-        .select("id", { count: "exact", head: true })
-        .in("business_id", bizIds);
-      productsCount = count ?? 0;
-    }
+    const postsCount = await headCount("posts", "author_id", uid);
 
     return json({
       ok: true,
@@ -444,14 +442,10 @@ Deno.serve(async (req) => {
       },
       counts: {
         posts: postsCount,
-        products: productsCount,
-        rfqs: rfqsCount,
         payments: payments.length,
         devices: (devices ?? []).length,
       },
       posts: posts ?? [],
-      products,
-      rfqs: rfqs ?? [],
       payments,
       devices: devices ?? [],
       activity: activity ?? [],

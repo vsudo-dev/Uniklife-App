@@ -35,9 +35,9 @@ export type AiHistoryMessage = {
   createdAt: string;
 };
 
-/** A real Unikbiz listing the answer drew on, with the page it lives on. */
+/** A real Uniklife listing the answer drew on, with the page it lives on. */
 export type AiRef = {
-  type: "business" | "product" | "rfq" | "event" | "course" | "community";
+  type: "business" | "event" | "course" | "community";
   title: string;
   subtitle?: string;
   href: string;

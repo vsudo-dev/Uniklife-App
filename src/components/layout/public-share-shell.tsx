@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogIn, UserPlus } from "lucide-react";
+import { LogIn, UserPlus } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -26,7 +26,7 @@ export function PublicShareShell({ children }: { children: React.ReactNode }) {
           <Link
             href={signedIn ? "/home" : "/explore"}
             className="shrink-0 rounded-lg transition hover:opacity-90"
-            aria-label="Unikbiz"
+            aria-label="Uniklife"
           >
             <Wordmark />
           </Link>
@@ -72,7 +72,7 @@ export function PublicShareShell({ children }: { children: React.ReactNode }) {
         <p className="text-[11px] text-ink-3">
           Shared on{" "}
           <Link href="/explore" className="font-semibold text-ink-2 hover:text-brand">
-            Unikbiz
+            Uniklife
           </Link>
           {" · "}
           India&apos;s business network

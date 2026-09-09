@@ -36,6 +36,8 @@ export type NewOfficialCommunity = {
   category?: string;
   blurb?: string;
   location?: string;
+  avatarUrl?: string;
+  coverUrl?: string;
   membership?: "public" | "approval_required" | "invite_only";
 };
 
@@ -88,6 +90,8 @@ export async function createOfficialCommunity(
       type: district ? "District" : "Official",
       blurb: input.blurb?.trim() || null,
       location: input.location?.trim() || district,
+      avatar_url: input.avatarUrl?.trim() || null,
+      cover_url: input.coverUrl?.trim() || null,
       district,
       membership: input.membership ?? "public",
       // Pinned to false by the trigger for anyone who is not staff, so a non-staff

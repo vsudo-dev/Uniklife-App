@@ -93,7 +93,7 @@ export function Wordmark({
   /** Off for public/marketing chrome, where there is no signed-in user to badge. */
   showTier?: boolean;
   /**
-   * The colour of "biz".
+   * The colour of "life".
    *
    * `text-brand` is blue #1d4ed8, chosen to sit on the app's near-white shell.
    * On the landing hero the wordmark sits on a dark photograph, where that same
@@ -108,7 +108,7 @@ export function Wordmark({
       <Logo />
       <span className="flex items-center gap-1.5">
         <span className="text-[17px] font-extrabold tracking-tight">
-          Unik<span className={accentClassName}>biz</span>
+          Unik<span className={accentClassName}>life</span>
         </span>
         {/* Rendered through a child, not a `showTier &&` on a hook result: a
             hook cannot be called conditionally, so the wordmark used to issue

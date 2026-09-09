@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, KeyRound, Loader2, Mail } from "lucide-react";
+import { CheckCircle2, KeyRound, Loader2, Mail } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { toast } from "@/lib/store";
 import { sendEmailOtp, updateAccountPassword, verifyEmailOtp } from "@/lib/auth-security";

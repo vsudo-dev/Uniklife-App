@@ -19,8 +19,6 @@ import {
   type EventItem,
   type Notice,
   type Person,
-  type Product,
-  type Rfq,
 } from "../mock";
 import {
   applyRemote,
@@ -40,7 +38,6 @@ import {
   type FeedPost,
 } from "../store";
 import { loadUserSubscription } from "../monetization";
-import { closesLabel, mapMarketplaceRfqRow } from "../marketplace-rfq";
 import type { PlanId } from "../plans";
 import { supabase } from "./client";
 import { parseBusinessHours } from "../business-hours";
@@ -63,7 +60,6 @@ const GRADS = [
    wait behind thousands of rows and their client-side mappers. */
 const INITIAL_LIMITS = {
   businesses: 60,
-  products: 60,
   /**
    * Communities is a directory, not a sample.
    *
@@ -77,7 +73,6 @@ const INITIAL_LIMITS = {
   communities: 1000,
   courses: 30,
   events: 30,
-  rfqs: 40,
   /**
    * The feed's candidate pool, not a page size.
    *
@@ -140,8 +135,6 @@ function mapBusinesses(rows: Row[]): Business[] {
       name: s(r.name),
       category: s(r.category),
       city: s(r.city),
-      rating: n(r.rating),
-      reviews: n(r.review_count),
       response: s(r.response_time, "—"),
       years: n(r.years),
       gst: r.gst === true,
@@ -158,48 +151,6 @@ function mapBusinesses(rows: Row[]): Business[] {
       website: s(r.website) || undefined,
       verified: r.verified === true || r.gst === true,
       trustScore: n(r.trust_score) || undefined,
-    };
-  });
-}
-
-function mapProducts(
-  rows: Row[],
-  sellerNames: Map<string, string>,
-  mediaByProduct?: Map<string, { url: string; kind: string; label?: string; id?: string }[]>,
-): Product[] {
-  return rows.map((r, i) => {
-    const id = s(r.id);
-    const slug = s(r.slug) || id;
-    const media = (mediaByProduct?.get(id) ?? []).filter((m) => m.url);
-    const imageUrls = media
-      .filter((m) => !m.kind || m.kind === "image" || m.kind === "photo")
-      .map((m) => m.url);
-    return {
-      id, // real Postgres uuid for store compare/keys
-      dbId: id,
-      slug,
-      title: s(r.title),
-      description: s(r.description) || undefined,
-      price: n(r.price) > 0 ? rupees(n(r.price)) : "On quote",
-      unit: s(r.unit),
-      moq: s(r.moq),
-      seller: sellerNames.get(s(r.business_id)) || "Seller",
-      city: s(r.city),
-      rating: n(r.rating),
-      response: s(r.response_time) || "—",
-      grad: GRADS[i % GRADS.length],
-      icon: (s(r.icon) || "box") as Product["icon"],
-      imageUrls: imageUrls.length ? imageUrls : undefined,
-      media: media.length
-        ? media.map((m, mi) => ({
-            id: m.id || `${id}-m${mi}`,
-            kind: m.kind || "image",
-            url: m.url,
-            label: m.label,
-          }))
-        : undefined,
-      businessId: s(r.business_id) || undefined,
-      featured: r.featured === true,
     };
   });
 }
@@ -251,7 +202,6 @@ function mapCourses(rows: Row[]): Course[] {
       duration: s(r.duration),
       level: s(r.level),
       price: r.is_free === true || price === 0 ? "Free" : rupees(price),
-      rating: n(r.rating),
       learners: kFmt(n(r.learner_count)),
       grad: GRADS[i % GRADS.length],
     };
@@ -345,35 +295,6 @@ function mapEvents(rows: Row[]): EventItem[] {
   });
 }
 
-function mapRfqs(rows: Row[]): Rfq[] {
-  return rows.map(mapMarketplaceRfqRow);
-}
-
-/** Build feed RFQ attachment from a joined rfqs row (or plain fields). */
-export function rfqAttachmentFromRow(r: Row | null | undefined): {
-  type: "rfq";
-  qty: string;
-  budget: string;
-  city: string;
-  responses: number;
-  rfqId?: string;
-  category?: string;
-  closes?: string;
-} | null {
-  if (!r || typeof r !== "object") return null;
-  const id = s(r.id) || s(r.rfq_id);
-  return {
-    type: "rfq",
-    qty: s(r.quantity) || s(r.qty) || "—",
-    budget: s(r.budget) || "—",
-    city: s(r.city) || "",
-    responses: n(r.quote_count ?? r.responses),
-    rfqId: id || undefined,
-    category: s(r.category) || undefined,
-    closes: r.closes_at ? closesLabel(r.closes_at) : s(r.closes) || undefined,
-  };
-}
-
 function relTime(iso: string): string {
   if (!iso) return "now";
   const t = new Date(iso).getTime();
@@ -393,8 +314,6 @@ const POST_KINDS = new Set(["update", "question", "requirement", "achievement", 
 function mapPosts(
   rows: Row[],
   commentMap?: Map<string, FeedPost["commentList"]>,
-  /** Cloud RFQ rows keyed by id — attaches qty/budget/city onto requirement posts */
-  rfqById?: Map<string, Row>,
 ): FeedPost[] {
   return rows
     .filter((r) => POST_KINDS.has(s(r.kind)))
@@ -436,29 +355,10 @@ function mapPosts(
       const id = s(r.id);
       const commentList = commentMap?.get(id) ?? [];
       const kind = s(r.kind) as FeedPost["kind"];
-      const linkedRfqId = s(r.rfq_id);
-      const rfqRow =
-        (linkedRfqId && rfqById?.get(linkedRfqId)) ||
-        (() => {
-          const raw = r.rfq ?? r.rfqs;
-          return (Array.isArray(raw) ? raw[0] : raw) as Row | undefined;
-        })();
-      const rfqAtt = kind === "requirement" ? rfqAttachmentFromRow(rfqRow) : null;
-
+      /* Requirement posts kept their kind but lost their attachment when the
+         marketplace went (0151). They render as ordinary posts now. */
       let attachment: FeedPost["attachment"] = undefined;
-      if (rfqAtt) {
-        attachment = rfqAtt;
-      } else if (kind === "requirement" && linkedRfqId) {
-        // RFQ row missing from map — still expose id so UI can recover
-        attachment = {
-          type: "rfq",
-          qty: "—",
-          budget: "—",
-          city: "",
-          responses: 0,
-          rfqId: linkedRfqId,
-        };
-      } else if (mediaItems.length > 0) {
+      if (mediaItems.length > 0) {
         attachment = {
           type: "media" as const,
           label: mediaItems[0].label || "Media",
@@ -636,11 +536,9 @@ async function doRefetchAll(): Promise<boolean> {
     // Fetch slices independently — one failing query must NOT wipe communities etc.
     const [
       biz,
-      products,
       communitiesRaw,
       courses,
       events,
-      rfqs,
       posts,
       profiles,
       notices,
@@ -648,12 +546,6 @@ async function doRefetchAll(): Promise<boolean> {
       mobileCfg,
     ] = await Promise.all([
       sb.from("businesses").select("*").order("created_at", { ascending: true }).limit(INITIAL_LIMITS.businesses),
-      // Newest first, not oldest. This slice is capped platform-wide, and the
-      // profile's catalogue tab is a filter over it — ordered ascending, the cap
-      // fills with the oldest listings on the platform, so past the limit a
-      // product someone just added is never in the slice their own profile
-      // filters and their catalogue silently stops growing.
-      sb.from("products").select("*").is("deleted_at", null).order("created_at", { ascending: false }).limit(INITIAL_LIMITS.products),
       // Prefer soft-delete filter; fall back if column/query fails
       sb
         .from("communities")
@@ -680,21 +572,6 @@ async function doRefetchAll(): Promise<boolean> {
             .select("*")
             .order("starts_at", { ascending: true })
             .limit(INITIAL_LIMITS.events);
-        }),
-      sb
-        .from("rfqs")
-        .select(
-          "*, buyer:profiles!rfqs_buyer_id_fkey(id, name, handle, company, avatar_url, verified)",
-        )
-        .order("created_at", { ascending: false })
-        .limit(INITIAL_LIMITS.rfqs)
-        .then(async (res) => {
-          if (!res.error) return res;
-          return sb
-            .from("rfqs")
-            .select("*")
-            .order("created_at", { ascending: false })
-            .limit(INITIAL_LIMITS.rfqs);
         }),
       sb
         .from("posts")
@@ -735,7 +612,6 @@ async function doRefetchAll(): Promise<boolean> {
     // At least one core content table must load — otherwise schema isn't ready.
     const anyOk =
       !biz.error ||
-      !products.error ||
       !communitiesRaw.error ||
       !courses.error ||
       !events.error ||
@@ -749,9 +625,6 @@ async function doRefetchAll(): Promise<boolean> {
     if (!communities.error && communities.data) {
       communities.data = communities.data.filter((r) => (r as Row).hidden !== true);
     }
-
-    const sellers = new Map<string, string>();
-    for (const b of biz.data ?? []) sellers.set(s(b.id), s(b.name));
 
     // Bookmarked posts. The feed only loads the newest N, so a post saved a
     // while ago falls outside that page and the Saved tab looks empty. Pull the
@@ -960,35 +833,6 @@ async function doRefetchAll(): Promise<boolean> {
       }
       patch.businesses = list;
     }
-    if (!products.error) {
-      const prodRows = (products.data ?? []) as Row[];
-      const prodIds = prodRows.map((r) => s(r.id)).filter(Boolean);
-      const mediaByProduct = new Map<
-        string,
-        { url: string; kind: string; label?: string; id?: string }[]
-      >();
-      if (prodIds.length) {
-        const { data: mediaRows } = await sb
-          .from("product_media")
-          .select("id, product_id, url, kind, label, position")
-          .in("product_id", prodIds)
-          .order("position", { ascending: true });
-        for (const m of (mediaRows ?? []) as Row[]) {
-          const pid = s(m.product_id);
-          const url = s(m.url);
-          if (!pid || !url) continue;
-          const list = mediaByProduct.get(pid) ?? [];
-          list.push({
-            id: s(m.id) || undefined,
-            url,
-            kind: s(m.kind, "image") || "image",
-            label: s(m.label) || undefined,
-          });
-          mediaByProduct.set(pid, list);
-        }
-      }
-      patch.products = mapProducts(prodRows, sellers, mediaByProduct);
-    }
     if (!communities.error) {
       const mapped = mapCommunities(communities.data ?? []);
       // Stamp membership so UI works even before joined map merges
@@ -999,29 +843,8 @@ async function doRefetchAll(): Promise<boolean> {
     }
     if (!courses.error) patch.courses = mapCourses(courses.data ?? []);
     if (!events.error) patch.events = mapEvents(events.data ?? []);
-    if (!rfqs.error) patch.rfqs = mapRfqs(rfqs.data ?? []);
     if (!posts.error) {
-      const rfqById = new Map<string, Row>();
-      for (const row of (rfqs.data ?? []) as Row[]) {
-        const id = s(row.id);
-        if (id) rfqById.set(id, row);
-      }
-      // Also pull any linked RFQs not in the first page of the list
-      const missingRfqIds = [
-        ...new Set(
-          ((posts.data ?? []) as Row[])
-            .map((p) => s(p.rfq_id))
-            .filter((id) => id && !rfqById.has(id)),
-        ),
-      ];
-      if (missingRfqIds.length && sb) {
-        const { data: extra } = await sb.from("rfqs").select("*").in("id", missingRfqIds);
-        for (const row of (extra ?? []) as Row[]) {
-          const id = s(row.id);
-          if (id) rfqById.set(id, row);
-        }
-      }
-      let feedPosts = mapPosts(posts.data ?? [], commentMap, rfqById);
+      let feedPosts = mapPosts(posts.data ?? [], commentMap);
       // Attach live polls (options, multi flag, my votes)
       if (postIds.length) {
         try {
@@ -1137,11 +960,9 @@ export async function refetchNow(opts?: { force?: boolean }): Promise<void> {
 const LIVE_CHANNEL = "live-content";
 const LIVE_TABLES = [
   "businesses",
-  "products",
   "communities",
   "courses",
   "events",
-  "rfqs",
   "posts",
   "post_media",
   "post_polls",

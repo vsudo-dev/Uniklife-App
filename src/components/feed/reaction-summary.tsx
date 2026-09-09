@@ -8,7 +8,7 @@ import {
   Sparkles,
   ThumbsUp,
   type LucideIcon,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Modal } from "@/components/ui/modal";
 import {

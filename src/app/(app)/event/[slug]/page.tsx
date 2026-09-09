@@ -36,7 +36,7 @@ export async function generateMetadata({
     path: `/event/${slug}`,
     image: e.coverUrl,
     type: "article",
-    keywords: [e.title, e.host, e.city, "event", "Unikbiz"].filter(Boolean).join(", "),
+    keywords: [e.title, e.host, e.city, "event", "Uniklife"].filter(Boolean).join(", "),
   });
 }
 

@@ -349,7 +349,7 @@ LinkedIn, a directory, or a marketplace.
 
 ---
 
-### 2 · Why Unikbiz `[CMS]` — keep, light edit
+### 2 · Why Uniklife `[CMS]` — keep, light edit
 
 **Job:** Recognition. This is the best-written section on the page and it should
 stay almost exactly as it is.

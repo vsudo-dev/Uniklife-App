@@ -1,5 +1,4 @@
 import { businessPathSlug, hasCoords, type DirectoryBusiness } from "@/lib/businesses";
-import { fetchMarketplaceProducts, fetchMarketplaceRfqs } from "@/lib/marketplace";
 import { fetchCommunities, communityPathSlug } from "@/lib/communities";
 import { fetchEvents, eventPath } from "@/lib/events";
 import { fetchPublishedCourses } from "@/lib/lms";
@@ -8,8 +7,8 @@ import { fetchPublishedCourses } from "@/lib/lms";
    RecommendView: builds picks purely from live data with a transparent
    score and human-readable reasons. No mock seeds. */
 
-export type RecType = "business" | "product" | "lead" | "community" | "event" | "course" | "ai";
-export type RecCat = "all" | "ai" | "business" | "marketplace" | "community" | "events" | "learning";
+export type RecType = "business" | "community" | "event" | "course" | "ai";
+export type RecCat = "all" | "ai" | "business" | "community" | "events" | "learning";
 
 export type DirectoryRec = {
   id: string;
@@ -26,7 +25,6 @@ export const REC_CATS: { id: RecCat; label: string }[] = [
   { id: "all", label: "For you" },
   { id: "ai", label: "Next steps" },
   { id: "business", label: "Business" },
-  { id: "marketplace", label: "Marketplace" },
   { id: "community", label: "Community" },
   { id: "events", label: "Events" },
   { id: "learning", label: "Learning" },
@@ -49,9 +47,7 @@ export async function buildDirectoryRecs(
   businesses: DirectoryBusiness[],
 ): Promise<DirectoryRecResult> {
   // Pull the rest of the graph in parallel — each is best-effort.
-  const [products, rfqs, communities, events, courses] = await Promise.all([
-    fetchMarketplaceProducts(24).catch(() => []),
-    fetchMarketplaceRfqs(16).catch(() => []),
+  const [communities, events, courses] = await Promise.all([
     fetchCommunities().catch(() => []),
     fetchEvents(16).catch(() => []),
     fetchPublishedCourses().catch(() => []),
@@ -101,22 +97,6 @@ export async function buildDirectoryRecs(
       href: "/(tabs)/profile",
     });
   }
-  if (mine && !products.some((p) => p.seller?.toLowerCase() === myName)) {
-    list.push({
-      id: "ai-product",
-      type: "ai",
-      cat: "ai",
-      title: "List your first product",
-      subtitle: "Marketplace visibility · RFQs find you faster",
-      reasons: [
-        "Catalogue size is a trust signal",
-        "Products appear in marketplace search",
-        "Buyers can request quotes on listings",
-      ],
-      href: "/marketplace",
-    });
-  }
-
   /* ── Businesses (exclude own), scored by fit ── */
   const bizScored = businesses
     .filter((b) => !b.isOwn && b.name.toLowerCase() !== myName)
@@ -139,11 +119,7 @@ export async function buildDirectoryRecs(
         score += 10;
         reasons.push("Also exports — potential partner");
       }
-      if (b.rating >= 4.5 && b.reviews > 0) {
-        score += 6;
-        reasons.push(`Strong rating ${b.rating.toFixed(1)}`);
-      }
-      if (!reasons.length) reasons.push("Active listing on Unikbiz");
+      if (!reasons.length) reasons.push("Active listing on Uniklife");
       return { b, score: Math.min(99, score), reasons };
     })
     .sort((a, b) => b.score - a.score)
@@ -159,41 +135,6 @@ export async function buildDirectoryRecs(
       score,
       reasons,
       href: `/business/${businessPathSlug(b)}`,
-    });
-  }
-
-  /* ── Products ── */
-  for (const p of products.slice(0, 6)) {
-    if (myName && p.seller?.toLowerCase() === myName) continue;
-    const reasons = [`Sold by ${p.seller}`, p.city ? `Based in ${p.city}` : "Marketplace listing"];
-    if (myCity && p.city?.toLowerCase().includes(myCity)) reasons.unshift("Near your city");
-    list.push({
-      id: `pr-${p.id}`,
-      type: "product",
-      cat: "marketplace",
-      title: p.title,
-      subtitle: [p.price + (p.unit || ""), p.seller].filter(Boolean).join(" · "),
-      score: 70 + Math.min(20, Math.round((p.rating || 0) * 4)),
-      reasons,
-      href: `/product/${p.slug || p.id}`,
-    });
-  }
-
-  /* ── RFQs as leads ── */
-  for (const r of rfqs.slice(0, 5)) {
-    list.push({
-      id: `rfq-${r.id}`,
-      type: "lead",
-      cat: "marketplace",
-      title: r.title,
-      subtitle: [r.category, r.city, r.budget].filter(Boolean).join(" · "),
-      score: 75,
-      reasons: [
-        "Open requirement on the platform",
-        r.city ? `Deliver to ${r.city}` : "Check the RFQ details",
-        r.closes ? `Closes: ${r.closes}` : "Still open",
-      ],
-      href: "/marketplace",
     });
   }
 
@@ -228,7 +169,7 @@ export async function buildDirectoryRecs(
         .join(" · "),
       score: 68,
       reasons: [
-        "Upcoming event on Unikbiz",
+        "Upcoming event on Uniklife",
         e.mode === "Online" ? "Easy to join online" : "In-person networking",
       ],
       href: eventPath(e),
@@ -242,7 +183,7 @@ export async function buildDirectoryRecs(
       type: "course",
       cat: "learning",
       title: c.title,
-      subtitle: [c.level, c.duration, c.rating ? `${c.rating}★` : ""].filter(Boolean).join(" · "),
+      subtitle: [c.level, c.duration].filter(Boolean).join(" · "),
       score: 65,
       reasons: ["Skill building for operators", "Available in Learning"],
       href: `/course/${c.slug || c.id}`,

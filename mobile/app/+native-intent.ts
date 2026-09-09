@@ -13,8 +13,7 @@
  * the domain — including web pages the app doesn't implement. Those used to land
  * on the dynamic catch-all and render a placeholder. Where the app has the same
  * content under a different path, PATH_MAP sends it there; the rest fall through
- * to their matching Expo Router path. That direct pass-through now includes
- * shared `/rfq/[id]` requirement links.
+ * to their matching Expo Router path.
  */
 const WEB_HOSTS = /(^|\.)unikbiz\.com$/i;
 
@@ -34,7 +33,7 @@ const PATH_MAP: Record<string, string> = {
   // The web onboarding page is the mobile signup wizard's personalization steps.
   "/onboarding": "/(auth)/signup",
   "/otp": "/(auth)/login",
-  // Web's workspace hub is the business list, from which each workspace opens.
+  // Web's workspace hub is gone; the business list is where editing starts.
   "/workspace": "/businesses",
 };
 

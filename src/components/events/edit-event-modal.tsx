@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ImagePlus, Loader2, Trash2 } from "lucide-react";
+import { ImagePlus, Loader2, Trash2 } from "@/components/ui/icons";
 import { PhotoSlot } from "@/components/media/photo-slot";
 import { btn } from "@/components/ui/button";
 import { Field, Modal } from "@/components/ui/modal";

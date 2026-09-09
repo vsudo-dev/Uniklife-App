@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Globe, Loader2, Sparkles } from "lucide-react";
+import { Globe, Loader2, Sparkles } from "@/components/ui/icons";
 import { nativeLangNative, STRINGS, type LocaleId, type NativeLangId } from "@/lib/i18n";
 import {
   detectLang,

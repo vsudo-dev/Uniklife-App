@@ -13,7 +13,7 @@ import {
   MessageCircle,
   ShieldCheck,
   Smartphone,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { toast } from "@/lib/store";
 import { signIn } from "@/lib/supabase/auth";
@@ -778,7 +778,7 @@ export function LoginCard() {
           )}
 
           <p className="ub-login-signup">
-            New to Unikbiz?{" "}
+            New to Uniklife?{" "}
             <Link href="/signup" className="ub-login-signup-link">
               Create account
             </Link>

@@ -6,7 +6,7 @@ import {
   Image as ImageIcon,
   Trophy,
   Vote,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 
 import { openComposer, type CreateType, useStore } from "@/lib/store";

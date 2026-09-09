@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   Activity,
   AlertTriangle,
@@ -30,7 +30,6 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
-  Store,
   Tag,
   Trash2,
   TrendingUp,
@@ -40,7 +39,7 @@ import {
   Wallet,
   Webhook,
   Zap,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -74,8 +73,7 @@ import {
   type AdminUser,
   type UserStatus,
 } from "./data";
-import { UserDetail, download } from "./user-detail";
-import { UserImportModal } from "./user-import";
+import { UsersAdmin } from "./users-admin";
 import { CommunityAdmin } from "./community-admin";
 import { BusinessesAdmin } from "./businesses-admin";
 import { ModerationAdmin } from "./moderation-admin";
@@ -89,6 +87,7 @@ import { EmailStudio } from "./email-studio";
 import { NotificationsAdmin } from "./notifications-admin";
 import { MonetizationAdmin } from "./monetization-admin";
 import { IntegrationsAdmin } from "./integrations-admin";
+import { AutomationsAdmin } from "./automations-admin";
 import { PlanFeaturesAdmin } from "./plan-features-admin";
 import { JourneyTag } from "@/components/profile/journey-rail";
 import { parseJourney, type JourneyKey } from "@/lib/uniklife";
@@ -149,9 +148,8 @@ export function AdminSection({ slug }: { slug: string }) {
   let body: React.ReactNode;
   switch (slug) {
     case "": body = <Overview />; break;
-    case "users": body = <UsersSection />; break;
+    case "users": body = <UsersAdmin />; break;
     case "businesses": body = <BusinessesAdmin />; break;
-    case "marketplace": body = <Marketplace />; break;
     case "communities": body = <CommunityAdmin />; break;
     case "learning": body = <LmsAdmin />; break;
     case "events": body = <EventsAdmin />; break;
@@ -175,6 +173,7 @@ export function AdminSection({ slug }: { slug: string }) {
     case "seo": body = <SeoAdmin />; break;
     case "reports": body = <Reports />; break;
     case "integrations": body = <IntegrationsAdmin />; break;
+    case "automations": body = <AutomationsAdmin />; break;
     case "database": body = <DatabaseSection />; break;
     case "storage": body = <StorageSection />; break;
     default: body = <Overview />;
@@ -433,12 +432,6 @@ function Overview() {
           value={`${compact(kpis?.biz_verified)} / ${compact(kpis?.biz_total)}`}
           icon={Building2}
           tone="success"
-        />
-        <Kpi
-          label="Open RFQs · quotes"
-          value={`${compact(kpis?.rfqs_open)} · ${compact(kpis?.quotes_period)}`}
-          icon={Store}
-          tone="warning"
         />
       </div>
 
@@ -801,742 +794,6 @@ function OverviewSkeleton() {
         <div className="card h-56 animate-pulse bg-card-2 lg:col-span-2" />
         <div className="card h-56 animate-pulse bg-card-2" />
       </div>
-    </div>
-  );
-}
-
-/* ================================= Users ================================= */
-
-const USER_PILL: Record<UserStatus, Tone> = { active: "success", pending: "warning", suspended: "muted", banned: "danger" };
-
-function parseAccountStatus(raw: unknown): UserStatus {
-  const v = typeof raw === "string" ? raw.toLowerCase() : "";
-  if (v === "suspended" || v === "pending" || v === "banned") return v;
-  return "active";
-}
-
-/** Page size for the user list. Small enough to render instantly at any table size. */
-const USERS_PER_PAGE = 100;
-
-/**
- * The user's plan, and whether it was paid for.
- *
- * The "granted" marker matters: after a 10,000-row import the difference between a
- * customer and a gifted account is invisible otherwise, and it is exactly the
- * distinction anyone looking at this table is trying to make.
- */
-function PlanPill({ plan, imported }: { plan?: string; imported?: boolean }) {
-  const p = (plan || "free").toLowerCase();
-  if (p === "free") return <span className="text-[12px] text-ink-3">Free</span>;
-  return (
-    <span className="flex flex-col items-start gap-0.5">
-      <span
-        className={cn(
-          "rounded-full px-2 py-0.5 text-[11px] font-bold capitalize",
-          p === "max" ? "bg-brand/10 text-brand" : "bg-info/10 text-info",
-        )}
-      >
-        {p}
-      </span>
-      {imported && <span className="text-[10px] text-ink-3">granted</span>}
-    </span>
-  );
-}
-
-function UsersSection() {
-  const [users, setUsers] = useState<AdminUser[]>([]);
-  const [q, setQ] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | UserStatus>("all");
-  const [selected, setSelected] = useState<AdminUser | null>(null);
-  const [importOpen, setImportOpen] = useState(false);
-  const [loadingUsers, setLoadingUsers] = useState(false);
-  /** Filters applied server-side, so they work across every user and not just a page. */
-  const [districtFilter, setDistrictFilter] = useState("all");
-  const [planFilter, setPlanFilter] = useState<"all" | "free" | "pro" | "max">("all");
-  const [page, setPage] = useState(0);
-  const [totalUsers, setTotalUsers] = useState(0);
-  /** Every district present in the data, for the filter — one cheap distinct query. */
-  const [districts, setDistricts] = useState<string[]>([]);
-  const [exporting, setExporting] = useState(false);
-  /** user_id → AI request count (and tokens) for list column */
-  const [aiUsageMap, setAiUsageMap] = useState<Record<string, { requests: number; tokens: number }>>({});
-
-  const loadUsers = useCallback(async () => {
-    setLoadingUsers(true);
-    try {
-      const { supabase } = await import("@/lib/supabase/client");
-      const { listAllUserAiUsage } = await import("@/lib/ai-services");
-      if (!supabase) {
-        setUsers([]);
-        return;
-      }
-
-      // One page at a time, filtered and counted by Postgres. The alternative — fetch
-      // the newest 500 and filter in the browser — silently hides everyone else once
-      // the table passes 500 rows, and a search that finds nothing looks identical to
-      // a search with no matches.
-      let data: Record<string, unknown>[] | null = null;
-      let error: { message: string } | null = null;
-      let total = 0;
-      {
-        const term = q.trim();
-        const build = (cols: string) => {
-          let sel = supabase!
-            .from("profiles")
-            .select(cols, { count: "exact" })
-            .order("created_at", { ascending: false })
-            .range(page * USERS_PER_PAGE, page * USERS_PER_PAGE + USERS_PER_PAGE - 1);
-          if (term) {
-            // Escape the PostgREST or() separators, or a comma in the search box
-            // becomes a second condition and the query fails.
-            const safe = term.replace(/[,()]/g, " ").trim();
-            if (safe) {
-              sel = sel.or(
-                ["name", "email", "phone", "city", "district", "company", "handle"]
-                  .map((c) => `${c}.ilike.%${safe}%`)
-                  .join(","),
-              );
-            }
-          }
-          if (statusFilter !== "all") sel = sel.eq("account_status", statusFilter);
-          if (districtFilter !== "all") sel = sel.eq("district", districtFilter);
-          return sel;
-        };
-
-        const res = await build(
-          "id, name, email, role, trust_score, created_at, phone, city, district, industry, company, handle, avatar_url, verified, bio, website, account_status, uniklife_enrolled, uniklife_journey",
-        );
-        data = (res.data as Record<string, unknown>[] | null) ?? null;
-        error = res.error;
-        total = res.count ?? 0;
-      }
-
-      setTotalUsers(total);
-      const usage = await listAllUserAiUsage();
-
-      // Plans live in user_subscriptions, not on the profile. One query for the whole
-      // page rather than one per row.
-      const planMap = new Map<string, { plan: string; imported: boolean }>();
-      {
-        const ids = (data ?? []).map((r) => String(r.id || "")).filter(Boolean);
-        if (ids.length) {
-          const { data: subs } = await supabase
-            .from("user_subscriptions")
-            .select("user_id, plan_key, status, source, current_period_end")
-            .in("user_id", ids);
-          for (const row of subs ?? []) {
-            const s2 = row as {
-              user_id: string;
-              plan_key?: string;
-              status?: string;
-              source?: string;
-              current_period_end?: string | null;
-            };
-            // An expired grant is not a plan. Showing "pro" next to a lapsed row is
-            // how an admin ends up believing 10,000 people still have Pro.
-            const lapsed =
-              !!s2.current_period_end && new Date(s2.current_period_end).getTime() < Date.now();
-            const active = (s2.status === "active" || s2.status === "comp") && !lapsed;
-            planMap.set(String(s2.user_id), {
-              plan: active ? String(s2.plan_key || "free") : "free",
-              imported: s2.source === "import",
-            });
-          }
-        }
-      }
-
-      if (error || !data) {
-        if (error) toast(error.message, "danger");
-        setUsers([]);
-        return;
-      }
-
-      const ids = data.map((r) => String(r.id || "")).filter(Boolean);
-      const bizCount = new Map<string, number>();
-      if (ids.length) {
-        const { data: owned } = await supabase.from("businesses").select("owner_id").in("owner_id", ids);
-        for (const row of owned ?? []) {
-          const oid = String((row as { owner_id?: string }).owner_id || "");
-          if (oid) bizCount.set(oid, (bizCount.get(oid) ?? 0) + 1);
-        }
-        const { data: memberships } = await supabase
-          .from("business_members")
-          .select("user_id, business_id")
-          .in("user_id", ids)
-          .eq("status", "active");
-        // Union memberships with ownership (don't double-count same business if we only have counts)
-        // For list KPI we use max(owned, memberships) approx — count distinct via set per user is heavy;
-        // show owned count primarily, bump if memberships exist without ownership rows.
-        const memberOnly = new Map<string, Set<string>>();
-        for (const m of memberships ?? []) {
-          const uid = String((m as { user_id: string }).user_id);
-          const bid = String((m as { business_id: string }).business_id);
-          if (!memberOnly.has(uid)) memberOnly.set(uid, new Set());
-          memberOnly.get(uid)!.add(bid);
-        }
-        for (const [uid, set] of memberOnly) {
-          const ownedN = bizCount.get(uid) ?? 0;
-          bizCount.set(uid, Math.max(ownedN, set.size));
-        }
-      }
-
-      const remote: AdminUser[] = data.map((r) => {
-        const id = (r.id as string) || undefined;
-        return {
-          id,
-          name: (r.name as string) || "Member",
-          email: (r.email as string) || "",
-          role: (r.role as string) || "Member",
-          status: parseAccountStatus(r.account_status),
-          trust: typeof r.trust_score === "number" ? r.trust_score : 0,
-          uniklifeJourney: parseJourney(r.uniklife_journey),
-          joined: r.created_at
-            ? new Date(String(r.created_at)).toLocaleDateString("en-IN", {
-                day: "numeric",
-                month: "short",
-                year: "numeric",
-              })
-            : "—",
-          createdAt: r.created_at ? String(r.created_at) : undefined,
-          phone: (r.phone as string) || undefined,
-          city: (r.city as string) || undefined,
-          company: (r.company as string) || undefined,
-          handle: (r.handle as string) || undefined,
-          avatarUrl: (r.avatar_url as string) || undefined,
-          verified: r.verified === true,
-          bio: (r.bio as string) || undefined,
-          website: (r.website as string) || undefined,
-          businessCount: id ? bizCount.get(id) ?? 0 : 0,
-          district: (r.district as string) || undefined,
-          businessType: (r.industry as string) || undefined,
-          plan: id ? planMap.get(id)?.plan ?? "free" : "free",
-          planImported: id ? planMap.get(id)?.imported === true : false,
-        };
-      });
-      setUsers(remote.filter((u) => u.email || u.name));
-      if (usage.data) {
-        const map: Record<string, { requests: number; tokens: number }> = {};
-        for (const [uid, row] of Object.entries(usage.data)) {
-          map[uid] = { requests: row.requests, tokens: row.total_tokens };
-        }
-        setAiUsageMap(map);
-      }
-    } finally {
-      setLoadingUsers(false);
-    }
-  }, [q, statusFilter, districtFilter, page]);
-
-  useEffect(() => {
-    // Typing straight into a query against a 10,000-row table would fire a request per
-    // keystroke; 300ms is long enough to coalesce a word and short enough to feel live.
-    const t = window.setTimeout(() => void loadUsers(), q ? 300 : 0);
-    return () => window.clearTimeout(t);
-  }, [loadUsers, q]);
-
-  // Any filter change invalidates the page number — staying on page 7 of a result set
-  // that now has two pages shows an empty table.
-  useEffect(() => {
-    setPage(0);
-  }, [q, statusFilter, districtFilter]);
-
-  // The district list for the filter. Loaded once: it changes only on import.
-  useEffect(() => {
-    void (async () => {
-      const { supabase } = await import("@/lib/supabase/client");
-      if (!supabase) return;
-      const { data } = await supabase
-        .from("profiles")
-        .select("district")
-        .not("district", "is", null)
-        .limit(5000);
-      const set = new Set<string>();
-      for (const r of data ?? []) {
-        const d = String((r as { district?: string }).district || "").trim();
-        if (d) set.add(d);
-      }
-      setDistricts([...set].sort((a, b) => a.localeCompare(b)));
-    })();
-  }, []);
-
-  useEffect(() => {
-    let ch: { unsubscribe?: () => void } | null = null;
-    let cancelled = false;
-    (async () => {
-      const { supabase } = await import("@/lib/supabase/client");
-      if (!supabase) return;
-      const channel = supabase
-        .channel("admin-users")
-        .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, () => {
-          void loadUsers();
-        })
-        .on("postgres_changes", { event: "*", schema: "public", table: "businesses" }, () => {
-          void loadUsers();
-        })
-        .subscribe();
-      ch = channel;
-      // Unmounted before the async import resolved — tear the channel down now,
-      // otherwise this fixed-name ("admin-users") channel is orphaned forever.
-      if (cancelled) {
-        ch = null;
-        void supabase.removeChannel(channel as Parameters<typeof supabase.removeChannel>[0]);
-      }
-    })();
-    return () => {
-      cancelled = true;
-      void (async () => {
-        const { supabase } = await import("@/lib/supabase/client");
-        if (supabase && ch) void supabase.removeChannel(ch as Parameters<typeof supabase.removeChannel>[0]);
-      })();
-    };
-  }, [loadUsers]);
-
-  /**
-   * The rows for the current page.
-   *
-   * Search, status and district are applied by the SERVER (see loadUsers) because
-   * after an import of 10,000 users a page that fetched the first 500 and filtered
-   * them in the browser would simply never show most people — and searching for one
-   * of them would find nothing while looking like it worked. What remains here is the
-   * plan filter, which lives in a different table and is resolved per page.
-   */
-  const filtered = users.filter((u) => planFilter === "all" || (u.plan ?? "free") === planFilter);
-
-  async function setStatus(email: string, status: UserStatus, msg: string) {
-    const target = users.find((u) => u.email === email);
-    setUsers((list) => list.map((u) => (u.email === email ? { ...u, status } : u)));
-    setSelected((sel) => (sel && sel.email === email ? { ...sel, status } : sel));
-
-    if (target?.id) {
-      try {
-        const { supabase } = await import("@/lib/supabase/client");
-        if (supabase) {
-          const { error } = await supabase
-            .from("profiles")
-            .update({ account_status: status, updated_at: new Date().toISOString() })
-            .eq("id", target.id);
-          if (error) {
-            // Revert optimistic if column/RLS blocks
-            toast(error.message, "danger");
-            void loadUsers();
-            return;
-          }
-          void logAuditEvent({
-            action: status === "banned" ? "User Banned" : status === "suspended" ? "User Suspended" : "User Status Updated",
-            subjectType: "user",
-            subjectId: target.id,
-            oldValue: { status: target.status },
-            newValue: { status },
-          });
-        }
-      } catch {
-        /* offline */
-      }
-    }
-    toast(msg, status === "banned" || status === "suspended" ? "danger" : "success");
-  }
-
-  async function removeUser(email: string, mode: "soft" | "hard" = "soft", reason?: string) {
-    const target = users.find((u) => u.email === email);
-    if (!target?.id) {
-      // Local-only staged row
-      setUsers((list) => list.filter((u) => u.email !== email));
-      setSelected(null);
-      toast("Removed staged row (no database id)", "info");
-      return;
-    }
-
-    const { hardDeleteUserProfile, softDeleteUserProfile } = await import("@/lib/admin-users");
-    const res =
-      mode === "hard"
-        ? await hardDeleteUserProfile(target.id, reason)
-        : await softDeleteUserProfile(target.id, reason);
-
-    if (!res.ok) {
-      toast(res.error || "Could not delete user profile", "danger");
-      return;
-    }
-
-    setUsers((list) => list.filter((u) => u.id !== target.id && u.email !== email));
-    setSelected(null);
-    toast(
-      mode === "hard"
-        ? `${target.name} profile removed (businesses kept)`
-        : `${target.name} profile banned (businesses kept)`,
-      "danger",
-    );
-  }
-
-  /**
-   * Exports every user matching the current filters — not the visible page.
-   *
-   * Now that the list is paginated, exporting `users` would silently produce a 100-row
-   * file from a 10,000-user account, which is the kind of export people act on without
-   * checking. So it pages through the whole result set. Columns match the import
-   * template so an export can be edited and imported straight back.
-   */
-  async function exportCsv() {
-    setExporting(true);
-    try {
-      const { supabase } = await import("@/lib/supabase/client");
-      if (!supabase) return;
-      const PAGE = 1000;
-      const all: Record<string, unknown>[] = [];
-      const term = q.trim().replace(/[,()]/g, " ").trim();
-
-      for (let from = 0; ; from += PAGE) {
-        let sel = supabase
-          .from("profiles")
-          .select("name, email, phone, company, industry, city, district, account_status, trust_score, created_at")
-          .order("created_at", { ascending: false })
-          .range(from, from + PAGE - 1);
-        if (term) {
-          sel = sel.or(
-            ["name", "email", "phone", "city", "district", "company", "handle"]
-              .map((c) => `${c}.ilike.%${term}%`)
-              .join(","),
-          );
-        }
-        if (statusFilter !== "all") sel = sel.eq("account_status", statusFilter);
-        if (districtFilter !== "all") sel = sel.eq("district", districtFilter);
-        const { data, error } = await sel;
-        if (error) {
-          toast(error.message, "danger");
-          return;
-        }
-        const batch = (data as Record<string, unknown>[] | null) ?? [];
-        all.push(...batch);
-        if (batch.length < PAGE) break;
-      }
-
-      const cell = (v: unknown) => (v == null ? "" : String(v));
-      const rows: string[][] = all.map((r) => [
-        cell(r.name),
-        cell(r.email),
-        cell(r.phone),
-        cell(r.company),
-        cell(r.industry),
-        cell(r.city),
-        cell(r.district),
-        cell(r.account_status),
-        cell(r.trust_score ?? 0),
-        r.created_at ? String(r.created_at).slice(0, 10) : "",
-      ]);
-      download(
-        `unikbiz-users-${all.length}.csv`,
-        toCsv(
-          ["name", "email", "phone", "business_name", "business_type", "city", "district", "status", "trust", "joined"],
-          rows,
-        ),
-        "text/csv",
-      );
-      toast(`Exported ${all.length.toLocaleString("en-IN")} users`, "success");
-    } finally {
-      setExporting(false);
-    }
-  }
-
-  if (selected) {
-    return (
-      <UserDetail
-        user={selected}
-        onBack={() => setSelected(null)}
-        onStatus={setStatus}
-        onDelete={removeUser}
-        onUserPatched={(patch) => {
-          setUsers((list) =>
-            list.map((u) => (u.email === selected.email || (selected.id && u.id === selected.id) ? { ...u, ...patch } : u)),
-          );
-          setSelected((sel) => (sel ? { ...sel, ...patch } : sel));
-        }}
-      />
-    );
-  }
-
-  const suspendedN = users.filter((u) => u.status === "suspended" || u.status === "banned").length;
-  const withBiz = users.filter((u) => (u.businessCount ?? 0) > 0).length;
-
-  return (
-    <div className="space-y-4">
-      <SectionHead
-        title="User management"
-        sub={
-          loadingUsers
-            ? "Loading…"
-            : `${totalUsers.toLocaleString("en-IN")} user${totalUsers === 1 ? "" : "s"} match · showing ${filtered.length}`
-        }
-        actions={
-          <>
-            <button type="button" onClick={() => void loadUsers()} className={btn("soft", "sm")} disabled={loadingUsers}>
-              <RefreshCw className={cn("size-3.5", loadingUsers && "animate-spin")} /> Refresh
-            </button>
-            <button type="button" onClick={() => setImportOpen(true)} className={btn("soft", "sm")}>
-              <Upload className="size-3.5" /> Import
-            </button>
-            <button
-              type="button"
-              onClick={() => void exportCsv()}
-              disabled={exporting}
-              className={btn("soft", "sm", "disabled:opacity-40")}
-            >
-              <Download className="size-3.5" /> {exporting ? "Exporting…" : "Export"}
-            </button>
-          </>
-        }
-      />
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {/* Total is the real total from Postgres; the rest are this page, and say so —
-            a page count presented as an account total is worse than no number. */}
-        <Kpi
-          label="Users"
-          value={loadingUsers ? "…" : totalUsers.toLocaleString("en-IN")}
-          icon={Users}
-          tone="brand"
-        />
-        <Kpi
-          label="With businesses (page)"
-          value={loadingUsers ? "…" : String(withBiz)}
-          icon={Building2}
-          tone="info"
-        />
-        <Kpi
-          label="Suspended / banned (page)"
-          value={loadingUsers ? "…" : String(suspendedN)}
-          icon={Ban}
-          tone="danger"
-        />
-        <Kpi
-          label="Avg trust (page)"
-          value={
-            loadingUsers || !users.length
-              ? "…"
-              : String(Math.round(users.reduce((a, u) => a + u.trust, 0) / users.length))
-          }
-          icon={ShieldCheck}
-          tone="success"
-        />
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search name, email, role, phone, city, company…"
-          className="input w-full sm:max-w-sm"
-        />
-        <div className="flex flex-wrap gap-1">
-          {(["all", "active", "pending", "suspended", "banned"] as const).map((f) => (
-            <button
-              key={f}
-              type="button"
-              onClick={() => setStatusFilter(f)}
-              className={cn(
-                "rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize transition",
-                statusFilter === f ? "bg-brand text-white" : "bg-card-2 text-ink-2 hover:bg-card-2/80",
-              )}
-            >
-              {f === "all" ? "All" : f}
-            </button>
-          ))}
-        </div>
-        {districts.length > 0 && (
-          <select
-            value={districtFilter}
-            onChange={(e) => setDistrictFilter(e.target.value)}
-            className="input w-auto py-1.5 text-[12px]"
-            aria-label="Filter by district"
-          >
-            <option value="all">All districts</option>
-            {districts.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
-        )}
-        <div className="flex flex-wrap gap-1">
-          {(["all", "free", "pro", "max"] as const).map((p) => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => setPlanFilter(p)}
-              className={cn(
-                "rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize transition",
-                planFilter === p ? "bg-ink text-card" : "bg-card-2 text-ink-2 hover:bg-card-2/80",
-              )}
-            >
-              {p === "all" ? "Any plan" : p}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {loadingUsers && users.length === 0 ? (
-        <div className="py-16 text-center text-sm text-ink-3">Loading users…</div>
-      ) : filtered.length === 0 ? (
-        <div className="card p-10 text-center text-[13px] text-ink-3">
-          {users.length === 0 ? "No profiles yet." : "No users match your filters."}
-        </div>
-      ) : (
-        <Table
-          head={[
-            "User",
-            "Business type",
-            "City / District",
-            "Plan",
-            "Businesses",
-            "Trust",
-            "AI uses",
-            "Status",
-            "Joined",
-            "Actions",
-          ]}
-        >
-          {filtered.map((u) => {
-            const ai = u.id ? aiUsageMap[u.id] : undefined;
-            const aiRequests = ai?.requests ?? 0;
-            return (
-              <tr
-                key={u.id || u.email}
-                className="cursor-pointer hover:bg-card-2/50"
-                onClick={() => setSelected(u)}
-              >
-                <td className="px-4 py-2.5">
-                  <div className="flex items-center gap-2.5">
-                    <Avatar name={u.name} src={u.avatarUrl} size={30} />
-                    <div className="min-w-0">
-                      <p className="flex items-center gap-1.5 truncate font-semibold">
-                        {u.name}
-                        <JourneyTag journey={u.uniklifeJourney ?? null} />
-                      </p>
-                      <p className="truncate text-[11px] text-ink-3">{u.email || "—"}</p>
-                      {u.city || u.company ? (
-                        <p className="truncate text-[10px] text-ink-3">
-                          {[u.company, u.city].filter(Boolean).join(" · ")}
-                        </p>
-                      ) : null}
-                    </div>
-                  </div>
-                </td>
-                <td className="px-4 py-2.5 text-ink-2">{u.businessType || <span className="text-ink-3">—</span>}</td>
-                <td className="px-4 py-2.5">
-                  {u.city || u.district ? (
-                    <span className="flex flex-col">
-                      <span className="text-ink-2">{u.city || "—"}</span>
-                      {u.district && <span className="text-[11px] text-ink-3">{u.district}</span>}
-                    </span>
-                  ) : (
-                    <span className="text-ink-3">—</span>
-                  )}
-                </td>
-                <td className="px-4 py-2.5">
-                  <PlanPill plan={u.plan} imported={u.planImported} />
-                </td>
-                <td className="px-4 py-2.5 font-semibold tabular-nums">{u.businessCount ?? 0}</td>
-                <td className="px-4 py-2.5 font-semibold">{u.trust}</td>
-                <td className="px-4 py-2.5">
-                  {aiRequests > 0 ? (
-                    <span className="inline-flex flex-col">
-                      <span className="inline-flex items-center gap-1 text-[13px] font-bold text-ai">
-                        <Sparkles className="size-3.5" />
-                        {aiRequests.toLocaleString()}
-                      </span>
-                      {ai?.tokens ? (
-                        <span className="text-[10px] text-ink-3">{ai.tokens.toLocaleString()} tok</span>
-                      ) : null}
-                    </span>
-                  ) : (
-                    <span className="text-[12px] text-ink-3">0</span>
-                  )}
-                </td>
-                <td className="px-4 py-2.5">
-                  <Pill tone={USER_PILL[u.status]}>{u.status}</Pill>
-                </td>
-                <td className="whitespace-nowrap px-4 py-2.5 text-ink-3">{u.joined}</td>
-                <td className="px-4 py-2.5" onClick={(e) => e.stopPropagation()}>
-                  <div className="flex justify-end gap-1.5">
-                    <button type="button" onClick={() => setSelected(u)} className={btn("soft", "sm")}>
-                      View
-                    </button>
-                    {u.status === "pending" && (
-                      <button
-                        type="button"
-                        onClick={() => void setStatus(u.email, "active", `${u.name} approved`)}
-                        className={btn("primary", "sm")}
-                      >
-                        Approve
-                      </button>
-                    )}
-                    {u.status !== "banned" && u.status !== "suspended" && (
-                      <button
-                        type="button"
-                        onClick={() => void setStatus(u.email, "suspended", `${u.name} suspended`)}
-                        aria-label="Suspend"
-                        className={btn("soft", "sm")}
-                      >
-                        <Ban className="size-3.5 text-danger" />
-                      </button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
-        </Table>
-      )}
-
-      {totalUsers > USERS_PER_PAGE && (
-        <div className="flex items-center justify-between gap-2 text-[12px]">
-          <span className="text-ink-3">
-            {(page * USERS_PER_PAGE + 1).toLocaleString("en-IN")}–
-            {Math.min((page + 1) * USERS_PER_PAGE, totalUsers).toLocaleString("en-IN")} of{" "}
-            {totalUsers.toLocaleString("en-IN")}
-          </span>
-          <div className="flex gap-1.5">
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
-              disabled={page === 0 || loadingUsers}
-              className={btn("soft", "sm", "disabled:opacity-40")}
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              onClick={() => setPage((p) => p + 1)}
-              disabled={(page + 1) * USERS_PER_PAGE >= totalUsers || loadingUsers}
-              className={btn("soft", "sm", "disabled:opacity-40")}
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      )}
-
-      <UserImportModal
-        open={importOpen}
-        onClose={() => setImportOpen(false)}
-        onDone={() => void loadUsers()}
-      />
-    </div>
-  );
-}
-
-/* ============================== Marketplace =============================== */
-
-function Marketplace() {
-  const products = useStore((s) => s.products).length;
-  const rfqs = useStore((s) => s.rfqs).length;
-  return (
-    <div className="space-y-4">
-      <SectionHead title="Marketplace management" sub="Products, RFQs, orders, payments & counterfeit detection" />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Live products" value={String(products)} delta="7%" up icon={Store} tone="warning" />
-        <Kpi label="Open RFQs" value={String(rfqs)} delta="11%" up icon={FileText} tone="info" />
-        <Kpi label="GMV (mo)" value="—" delta="12%" up icon={IndianRupee} tone="success" />
-        <Kpi label="Counterfeit flags" value="0" icon={AlertTriangle} tone="danger" />
-      </div>
-      <div className="card p-6 text-center text-[13px] text-ink-3">No counterfeit or spam flags.</div>
     </div>
   );
 }
@@ -2042,7 +1299,7 @@ function FinGateways() {
 /* ================================ Reports =============================== */
 
 function Reports() {
-  const reports = ["User report", "Business report", "Marketplace report", "Revenue report", "AI usage report", "Community report", "Learning report", "Security report"];
+  const reports = ["User report", "Business report", "Revenue report", "AI usage report", "Community report", "Learning report", "Security report"];
   return (
     <div className="space-y-4">
       <SectionHead title="Reports" sub="Generate and export any slice — PDF, Excel or CSV" />
@@ -2072,6 +1329,7 @@ function DatabaseSection() {
         actions={<button onClick={() => toast("Schema lives in the migrations folder + docs/DATABASE.md", "info")} className={btn("soft", "sm")}><Database className="size-3.5" /> Schema</button>}
       />
       <Tabs
+        urlKey="tab"
         items={[
           { id: "overview", label: "Overview", content: <DbOverview /> },
           { id: "schema", label: "Schema", content: <DbSchema /> },

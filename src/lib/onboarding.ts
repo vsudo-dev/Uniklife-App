@@ -1,5 +1,5 @@
 /**
- * Unikbiz business-community onboarding — catalogs, draft, AI personalization,
+ * Uniklife business-community onboarding — catalogs, draft, AI personalization,
  * cloud persist to user_onboarding + profiles.
  * Excludes jobs, recruitment, students, consumer shopping, entertainment, gaming.
  */
@@ -322,8 +322,8 @@ export function buildAiBusinessProfile(d: OnboardingDraft): {
   const about = [
     `${first} is a ${role.toLowerCase()}${exp} building ${company} in ${industry}, based in ${place}.`,
     goals.length
-      ? `Focused on ${goalPhrase} through Unikbiz — India's AI-powered business community.`
-      : `Joining Unikbiz to grow with verified businesses, suppliers and partners.`,
+      ? `Focused on ${goalPhrase} through Uniklife — India's AI-powered business community.`
+      : `Joining Uniklife to grow with verified businesses, suppliers and partners.`,
     d.products.length
       ? `Products: ${d.products.slice(0, 4).join(", ")}.`
       : "",
@@ -333,7 +333,7 @@ export function buildAiBusinessProfile(d: OnboardingDraft): {
     interests.length
       ? `Interests include ${interests.slice(0, 5).join(", ")}${interests.length > 5 ? " and more" : ""}.`
       : "",
-    `Open to meaningful B2B conversations, marketplace opportunities, learning and AI-assisted growth.`,
+    `Open to meaningful B2B conversations, learning and AI-assisted growth.`,
   ]
     .filter(Boolean)
     .join(" ");
@@ -358,7 +358,6 @@ export function buildAiBusinessProfile(d: OnboardingDraft): {
 
 export type PersonalizationHints = {
   feedTopics: string[];
-  marketplaceFocus: string[];
   communityTags: string[];
   eventTags: string[];
   learningTopics: string[];
@@ -372,21 +371,6 @@ export function personalizationFromDraft(d: OnboardingDraft): PersonalizationHin
   const looking = new Set([...d.lookingFor, ...d.expectations]);
   const interests = d.interests;
   const topics = d.followedTopics;
-
-  const marketplaceFocus: string[] = ["catalogue"];
-  if (looking.has("Find Suppliers") || looking.has("Find Trusted Businesses")) {
-    marketplaceFocus.push("suppliers", "trusted");
-  }
-  if (looking.has("Find Manufacturers") || topics.includes("Manufacturing")) {
-    marketplaceFocus.push("manufacturers");
-  }
-  if (looking.has("Find Distributors") || topics.includes("Retail")) {
-    marketplaceFocus.push("distributors", "wholesale");
-  }
-  if (looking.has("Generate Leads") || looking.has("Grow Revenue")) {
-    marketplaceFocus.push("buyers", "leads");
-  }
-  if (d.gpsEnabled || d.city) marketplaceFocus.push("local");
 
   const communityTags = [
     d.industry,
@@ -474,7 +458,6 @@ export function personalizationFromDraft(d: OnboardingDraft): PersonalizationHin
     "connection_updates",
     looking.has("Business Opportunities") ? "opportunities" : null,
     d.gpsEnabled ? "local_events" : "events",
-    "marketplace",
   ].filter(Boolean) as string[];
 
   const aiContext = [
@@ -495,7 +478,6 @@ export function personalizationFromDraft(d: OnboardingDraft): PersonalizationHin
 
   return {
     feedTopics,
-    marketplaceFocus,
     communityTags,
     eventTags,
     learningTopics,
@@ -510,7 +492,7 @@ export const AI_LOAD_STEPS = [
   "Building your business profile",
   "Finding relevant businesses",
   "Joining business communities",
-  "Preparing marketplace",
+  "Curating your feed",
   "Personalizing learning",
   "Configuring AI Business Assistant",
   "Almost ready…",

@@ -128,7 +128,7 @@ export async function presentNoticeLocally(notice: LiveNotice): Promise<void> {
   try {
     await Notifications.scheduleNotificationAsync({
       content: {
-        title: notice.actor ? notice.actor : "Unikbiz",
+        title: notice.actor ? notice.actor : "Uniklife",
         body: notice.text,
         // Carried through to the tap handler so it can route to the right screen.
         data: {

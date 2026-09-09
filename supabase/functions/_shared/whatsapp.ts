@@ -107,7 +107,7 @@ export async function sendWhatsApp(
           apiKey: key,
           campaignName: tpl || account,
           destination: phone.e164,
-          userName: str(cfg(provider).user_name, "Unikbiz"),
+          userName: str(cfg(provider).user_name, "Uniklife"),
           templateParams: params.length ? params : text ? [text] : [],
         }),
       });

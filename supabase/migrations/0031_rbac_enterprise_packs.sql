@@ -132,7 +132,7 @@ on conflict do nothing;
 
 -- Recommended default roles (§ list) ---------------------------------------
 insert into platform_roles (key, name, description, rank, is_system, is_template, template_key, icon, color, default_dashboard) values
-  ('platform_owner', 'Platform Owner', 'Ultimate control of Unikbiz.', 100, true, true, 'super_admin', 'crown', '#DC2626', '/admin'),
+  ('platform_owner', 'Platform Owner', 'Ultimate control of Uniklife.', 100, true, true, 'super_admin', 'crown', '#DC2626', '/admin'),
   ('super_admin', 'Super Admin', 'Only unrestricted operational role (with Owner).', 95, true, true, 'super_admin', 'shield', '#B91C1C', '/admin'),
   ('platform_admin', 'Platform Admin', 'Broad platform operations.', 90, true, true, 'platform_admin', 'gauge', '#2563EB', '/admin'),
   ('operations_admin', 'Operations Admin', 'Cross-module operations leadership.', 82, true, true, 'support', 'briefcase', '#0F766E', '/admin'),

@@ -1292,23 +1292,6 @@ html.ub-standalone .ub-bottom-nav {
    Hero wash is pure CSS gradients (no filter: blur). Sticky toolbar stays
    fully opaque — backdrop-filter on sticky chrome blurs the page body under
    it on Chromium/WebKit and reads as soft text/images across the hub. */
-/**
- * Flat tint, not a wash.
- *
- * Two overlapping radial gradients faded out inside the card's own radius, so
- * the amber appeared to bleed past the corner — a review read it as a stray
- * box-shadow rather than a background, which is exactly what a soft edge that
- * does not follow the border does. One flat colour-mix, and the 1px border on
- * the header element does the containing.
- */
-.ub-market-hero-glow {
-  /* The page is a workspace, not a promotional panel. Keep the section tint
-     confined to the mark and selected tab, leaving the shell visually quiet. */
-  background: transparent;
-}
-[data-theme="dark"] .ub-market-hero-glow {
-  background: transparent;
-}
 /** Brand signature: one restrained blue-to-violet direction, without glow. */
 .ub-action-grad {
   background-color: var(--action-brand);
@@ -1331,45 +1314,6 @@ html.ub-standalone .ub-bottom-nav {
   background-color: var(--action-brand);
 }
 
-.ub-marketplace {
-  /* Avoid accidental inheritance of glass filters from parent chrome. */
-  -webkit-font-smoothing: antialiased;
-  text-rendering: geometricPrecision;
-}
-.ub-market-command {
-  /* One elevated decision surface. The header, search and filters belong to
-     one task, so they share a boundary instead of appearing as three cards. */
-  box-shadow: var(--shadow-soft);
-}
-.ub-market-toolbar {
-  /* Force a crisp opaque layer when sticky — no translucent sample of the feed. */
-  background-color: color-mix(in srgb, var(--card-2) 54%, var(--card));
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-/* Marketplace is a dense working surface. Cards need hierarchy from their
-   content and borders, not a stack of floating shadows competing with the
-   right rail and global shell. */
-.ub-marketplace .card {
-  border-radius: 0.875rem;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.025);
-}
-.ub-marketplace .card-hover:hover {
-  transform: none;
-  border-color: var(--line-strong);
-  box-shadow: 0 2px 6px rgb(15 23 42 / 0.045);
-}
-.ub-marketplace .card-hover:focus-within {
-  border-color: color-mix(in srgb, var(--brand) 42%, var(--line));
-}
-.ub-market-product-grid {
-  /* 2-up from the smallest phone so catalogue density matches commerce apps;
-     gutters stay ≥10px so cards never kiss on narrow viewports. */
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.ub-market-rfq-grid {
-  grid-template-columns: repeat(1, minmax(0, 1fr));
-}
 .ub-rfq-hero {
   background: linear-gradient(135deg, color-mix(in srgb, var(--color-market) 7%, var(--card)), var(--card) 52%);
 }
@@ -1392,33 +1336,6 @@ html.ub-standalone .ub-bottom-nav {
   }
   .ub-rfq-fact:nth-child(odd) {
     border-right: 1px solid var(--line);
-  }
-}
-/* Requirement titles are commercial instructions, not marketing labels. Three
-   columns keep the scan fast on a desktop while each card retains enough width
-   to show an untruncated request. */
-@media (min-width: 900px) {
-  .ub-market-rfq-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .ub-market-rfq-list {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (min-width: 640px) {
-  .ub-market-product-grid {
-    grid-template-columns: repeat(auto-fill, minmax(13.125rem, 1fr));
-    gap: 0.875rem;
-  }
-}
-@media (min-width: 1024px) {
-  .ub-market-product-grid {
-    grid-template-columns: repeat(auto-fill, minmax(13.125rem, 1fr));
-  }
-}
-@media (min-width: 1536px) {
-  .ub-market-product-grid {
-    grid-template-columns: repeat(auto-fill, minmax(13.125rem, 1fr));
   }
 }
 
@@ -1688,7 +1605,7 @@ html.ub-standalone .ub-bottom-nav {
   text-wrap: balance;
 }
 /* Emphasis words carry the brand gradient — the reference's highlighted-word
-   move, in Unikbiz blue-to-violet. Upright, not the old display italic: on a
+   move, in Uniklife blue-to-violet. Upright, not the old display italic: on a
    light page the gradient is emphasis enough. */
 .lp-hero-title em {
   background: linear-gradient(100deg, #1d4ed8 0%, #7c3aed 90%);
@@ -2368,7 +2285,7 @@ html.ub-standalone .ub-bottom-nav {
 
 .lp-mobile-hero-photo { position: relative; display: none; }
 
-/* Premium native-app showcase. The phone now carries recognizable Unikbiz
+/* Premium native-app showcase. The phone now carries recognizable Uniklife
    social surfaces rather than skeleton placeholders, and the surrounding
    cards explain why the mobile app matters to an MSME owner. */
 .lp-mobile-showcase {
@@ -6728,7 +6645,6 @@ html {
   }
 }
 
-
 /* ── Landing page: 3D scroll ───────────────────────────────────────────────
    Scroll-driven animation, done with CSS rather than a scroll listener.
 
@@ -7005,7 +6921,7 @@ html {
 
    This is the product's actual loop — post, receive, compare, award — and it
    is a ritual these businesses already know from tender and quotation culture.
-   That is why it is the hero rather than a gradient: it says what Unikbiz does
+   That is why it is the hero rather than a gradient: it says what Uniklife does
    in the vernacular of the people it is for.
 
    Money is set in tabular figures at display size throughout. Numbers are the
@@ -7236,7 +7152,7 @@ html {
   }
 }
 
-/* ── Landing: why Unikbiz exists ───────────────────────────────────────────
+/* ── Landing: why Uniklife exists ───────────────────────────────────────────
    A dark editorial bridge directly after the hero. The cards keep the
    landing page's hairlines, restrained glass and product-accent vocabulary;
    every visual is CSS or inline SVG so the Worker needs no image binding. */

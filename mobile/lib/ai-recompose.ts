@@ -79,7 +79,7 @@ export async function recomposePost(input: { text: string; kind: string }): Prom
 
   const typeHint = input.kind && input.kind !== "update" ? ` This is a ${input.kind} post.` : "";
   const system =
-    "You are a sharp copy editor for Unikbiz, a professional network for Indian businesses. " +
+    "You are a sharp copy editor for Uniklife, a professional network for Indian businesses. " +
     "Rewrite the user's draft feed post so it reads clearly and engagingly and is well formatted. " +
     "Keep it authentic, first-person and in the user's language; preserve every fact, number and name; " +
     "fix grammar, tighten wording and add tasteful line breaks. Never invent facts. " +

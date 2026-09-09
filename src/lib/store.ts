@@ -11,8 +11,6 @@ import {
   type Person,
   type Post,
   type PostMediaItem,
-  type Product,
-  type Rfq,
 } from "./mock";
 import {
   getPlan,
@@ -141,8 +139,8 @@ export type UserProfile = {
 };
 
 /** Editable business page owned by the user (catalogue, directory card).
- *  Response time, rating and product count are NOT stored here — they are
- *  derived from messaging behaviour, marketplace reviews and catalogue size. */
+ *  Response time is NOT stored here — it is derived from how quickly the owner
+ *  actually answers their chats, so it cannot be typed into a form. */
 export type UserBusiness = {
   name: string;
   category: string;
@@ -170,22 +168,15 @@ export type UserBusiness = {
   hours?: BusinessHours;
 };
 
-/** Marketplace review left by a counterparty after a deal / product experience. */
-export type DealReview = {
-  id: string;
-  productId: string;
-  productTitle: string;
-  from: string;
-  rating: number; // 1–5
-  text: string;
-  createdAt: number;
-};
-
-/** Public metrics computed from behaviour — never manually edited. */
+/**
+ * Public metrics computed from behaviour — never manually edited.
+ *
+ * Only messaging behaviour is left here. The product count went with the
+ * marketplace (0151) and the rating with the review tables (0155): both were
+ * counts over rows that no longer exist, and a metric with nothing behind it
+ * reads as "this business has none" rather than "this is no longer measured".
+ */
 export type BusinessMetrics = {
-  productCount: number;
-  reviewCount: number;
-  rating: number | null; // null = no reviews yet
   responseLabel: string; // e.g. "~45 min"
   responseMinutes: number | null;
   responseRate: number; // 0–100 % of threads they reply to
@@ -248,10 +239,6 @@ export function formatResponseLabel(minutes: number | null): string {
 }
 
 type MetricsSource = {
-  products: Product[];
-  userBusiness: UserBusiness;
-  userProfile: UserProfile;
-  dealReviews: DealReview[];
   responseSamples: number[];
   replyStats: {
     replied: number;
@@ -261,19 +248,6 @@ type MetricsSource = {
 };
 
 export function computeBusinessMetrics(s: MetricsSource): BusinessMetrics {
-  const sellerNames = new Set(
-    [s.userBusiness.name, s.userProfile.company].filter(Boolean),
-  );
-  const catalogue = s.products.filter((p) => sellerNames.has(p.seller));
-  const productIds = new Set(catalogue.map((p) => p.id));
-  const relevant = s.dealReviews.filter((r) => productIds.has(r.productId));
-
-  const reviewCount = relevant.length;
-  const rating =
-    reviewCount === 0
-      ? null
-      : Math.round((relevant.reduce((n, r) => n + r.rating, 0) / reviewCount) * 10) / 10;
-
   const samples = s.responseSamples;
   const avgMin =
     samples.length === 0
@@ -286,26 +260,12 @@ export function computeBusinessMetrics(s: MetricsSource): BusinessMetrics {
   const responseRate = total === 0 ? 100 : Math.round((replied / total) * 100);
 
   return {
-    productCount: catalogue.length,
-    reviewCount,
-    rating,
     responseLabel: formatResponseLabel(avgMin),
     responseMinutes: avgMin,
     responseRate,
     repliedCount: replied,
     pendingCount: Object.keys(s.replyStats.pending || {}).length,
   };
-}
-
-export function productLiveRating(
-  productId: string,
-  reviews: DealReview[],
-  fallback: number,
-): { rating: number; count: number } {
-  const list = reviews.filter((r) => r.productId === productId);
-  if (list.length === 0) return { rating: fallback, count: 0 };
-  const rating = Math.round((list.reduce((n, r) => n + r.rating, 0) / list.length) * 10) / 10;
-  return { rating, count: list.length };
 }
 
 export type FeedPost = Post & {
@@ -419,12 +379,10 @@ export type CreatePrefill = {
 
 export type AppState = {
   posts: FeedPost[];
-  products: Product[];
   businesses: Business[];
   events: EventItem[];
   communities: Community[];
   courses: Course[];
-  rfqs: Rfq[];
   suggestions: Person[];
   conn: Record<string, ConnState>;
   joined: Record<string, boolean>;
@@ -435,7 +393,6 @@ export type AppState = {
   enrolled: Record<string, boolean>;
   lessonsDone: Record<string, string[]>;
   bookmarks: Record<string, boolean>;
-  compare: string[];
   recentSearches: string[];
   conv: Record<string, ConvState>;
   convOrder: string[];
@@ -449,19 +406,21 @@ export type AppState = {
   /**
    * Focused create sheets.
    *
-   * Requirement, Product and Community are not "a post with extra fields" — each writes
-   * to its own table and has its own rules (the first two are business-only). Shown
-   * inside the generic composer, someone picking "Product" still saw a status box, an
-   * audience picker and a GIF button that had nothing to do with listing a product.
+   * A community and an event are not "a post with extra fields" — a community
+   * creates a group, an event owns dates, a venue and ticketing, and neither
+   * belongs behind a status box with an audience picker and a GIF button.
+   *
+   * The `requirement` and `product` kinds survive in this union only because
+   * older call sites still name them; their sheets went with the marketplace
+   * (0151) and a requirement is composed as an ordinary post now.
    */
   /**
-   * `prefill` carries values the sheet should open with — used by the
-   * marketplace assistant to turn "500m cotton under 2 lakh in Hyderabad" into
-   * a part-filled requirement form.
+   * `prefill` carries values the sheet should open with, so an assistant can
+   * turn "500m cotton under 2 lakh in Hyderabad" into a part-filled form.
    *
    * It PRE-FILLS AND STOPS. Nothing here posts on the owner's behalf: a public
-   * requirement carries their business name, and an assistant that publishes
-   * one unasked is exactly the "deciding for me" the whole design is trying to
+   * post carries their business name, and an assistant that publishes one
+   * unasked is exactly the "deciding for me" the whole design is trying to
    * avoid. The human presses the button.
    */
   createSheet: {
@@ -529,20 +488,17 @@ export type AppState = {
    *
    * `live` is one flag for the whole store and it is set unconditionally the
    * first time ANY payload lands — but each collection is only merged when the
-   * payload happened to include it. A hydration that carried businesses but not
-   * products therefore left `live === true` and `products === []`, which the UI
-   * read as "loaded, and there are none". That is how the marketplace came to
-   * say "0 · products · in Hyderabad" with the real identity already on screen:
-   * two things resolving at different times behind a single flag that could not
-   * tell them apart.
+   * payload happened to include it. A hydration that carried posts but not
+   * businesses therefore left `live === true` and `businesses === []`, which
+   * the directory read as "loaded, and there are none" and answered with its
+   * empty state: two things resolving at different times behind a single flag
+   * that could not tell them apart.
    */
-  hydrated: { products?: boolean; businesses?: boolean; rfqs?: boolean };
+  hydrated: { businesses?: boolean };
   authUser: { id: string; email: string; name: string } | null;
   /** Own editable profile + business (persisted in local store). */
   userProfile: UserProfile;
   userBusiness: UserBusiness;
-  /** Marketplace reviews from counterparties (drives public rating). */
-  dealReviews: DealReview[];
   /** Recent reply latencies in minutes (drives response time). */
   responseSamples: number[];
   /** Messaging reply behaviour counters. */
@@ -589,12 +545,10 @@ function buildInitial(): AppState {
   // is created by the signed-in user and persisted; nothing is fabricated locally.
   return {
     posts: [],
-    products: [],
     businesses: [],
     events: [],
     communities: [],
     courses: [],
-    rfqs: [],
     suggestions: [],
     conn: {},
     joined: {},
@@ -603,7 +557,6 @@ function buildInitial(): AppState {
     enrolled: {},
     lessonsDone: {},
     bookmarks: {},
-    compare: [],
     recentSearches: [],
     conv: {},
     convOrder: [],
@@ -638,7 +591,6 @@ function buildInitial(): AppState {
     authUser: null,
     userProfile: defaultUserProfile(),
     userBusiness: defaultUserBusiness(),
-    dealReviews: [],
     /* Reply latencies (minutes) — populated as the user actually answers chats. */
     responseSamples: [],
     replyStats: { replied: 0, missed: 0, pending: {} },
@@ -658,7 +610,7 @@ const PERSIST_KEY = "ub-store-v5"; // v5: UI prefs only — never content (posts
 
 /**
  * Only these keys are written to localStorage.
- * Content (posts, businesses, products, …) is always loaded live from Supabase
+ * Content (posts, businesses, communities, …) is always loaded live from Supabase
  * so a hard refresh never shows stale / out-of-sync cache.
  */
 const PERSIST_UI_KEYS = [
@@ -672,7 +624,6 @@ const PERSIST_UI_KEYS = [
   "planPrices",
   "recentSearches",
   "bookmarks",
-  "compare",
 ] as const;
 
 function persist() {
@@ -699,12 +650,10 @@ export function clearLiveContent() {
     (s) => ({
       ...s,
       posts: [],
-      products: [],
       businesses: [],
       events: [],
       communities: [],
       courses: [],
-      rfqs: [],
       suggestions: [],
       notifications: [],
       live: false,
@@ -734,7 +683,6 @@ export function clearSessionIdentity() {
     messenger: { launcherOpen: false, windows: [] },
     plan: "free",
     billingCycle: "yearly",
-    dealReviews: [],
     responseSamples: [],
     replyStats: { replied: 0, missed: 0, pending: {} },
     // Close private UI surfaces
@@ -852,15 +800,12 @@ export function hydrate() {
         data.bookmarks && typeof data.bookmarks === "object"
           ? (data.bookmarks as AppState["bookmarks"])
           : {},
-      compare: Array.isArray(data.compare) ? data.compare : [],
       // Never restore content / identity from disk
       posts: [],
-      products: [],
       businesses: [],
       events: [],
       communities: [],
       courses: [],
-      rfqs: [],
       suggestions: [],
       notifications: [],
       authUser: null,
@@ -1252,7 +1197,14 @@ export async function deletePost(id: string): Promise<boolean> {
 export type EditPostPatch = {
   text: string;
   visibility?: Visibility;
-  /** Requirement (RFQ) fields — ignored for other kinds */
+  /**
+   * Requirement fields, still accepted so the edit dialog keeps compiling.
+   *
+   * They are no longer written anywhere. A requirement used to be a row in
+   * `rfqs` with its own columns; since 0151 it is an ordinary post whose
+   * quantity, budget, city and deadline are written into the body text, so the
+   * only thing an edit can change is `text` — which already contains them.
+   */
   qty?: string;
   budget?: string;
   city?: string;
@@ -1294,19 +1246,6 @@ export async function editPost(id: string, patch: EditPostPatch): Promise<boolea
       visibility,
       editedAt,
     };
-
-    if (p.kind === "requirement" && p.attachment?.type === "rfq") {
-      next = {
-        ...next,
-        attachment: {
-          ...p.attachment,
-          qty: (patch.qty ?? p.attachment.qty)?.trim() || p.attachment.qty,
-          budget: (patch.budget ?? p.attachment.budget)?.trim() || p.attachment.budget,
-          city: (patch.city ?? p.attachment.city)?.trim() || p.attachment.city,
-          category: (patch.category ?? p.attachment.category)?.trim() || p.attachment.category,
-        },
-      };
-    }
 
     if (p.kind === "poll" && p.poll) {
       next = {
@@ -1353,40 +1292,11 @@ export async function editPost(id: string, patch: EditPostPatch): Promise<boolea
       return false;
     }
 
-    // Sync linked RFQ when requirement fields change
+    /* A requirement needs no second write any more: its quantity, budget, city
+       and deadline are part of the post text, so the update above has already
+       saved them. It used to mirror them into the `rfqs` row this post was
+       linked to, and that table went in 0151. */
     const live = state.posts.find((p) => p.id === id);
-    const rfqId =
-      live?.attachment?.type === "rfq" ? live.attachment.rfqId : undefined;
-    if (live?.kind === "requirement" && rfqId && /^[0-9a-f-]{36}$/i.test(rfqId)) {
-      const att = live.attachment!.type === "rfq" ? live.attachment : null;
-      await sb
-        .from("rfqs")
-        .update({
-          title: text || "Requirement",
-          category: att?.category || "General",
-          city: att?.city || null,
-          budget: att?.budget && att.budget !== "—" ? att.budget : null,
-          quantity: att?.qty && att.qty !== "—" ? att.qty : null,
-        })
-        .eq("id", rfqId)
-        .eq("buyer_id", meId);
-
-      set((s) => ({
-        ...s,
-        rfqs: s.rfqs.map((r) =>
-          r.id === rfqId
-            ? {
-                ...r,
-                title: text || r.title,
-                category: att?.category || r.category,
-                city: att?.city || r.city,
-                budget: att?.budget || r.budget,
-                quantity: att?.qty && att.qty !== "—" ? att.qty : r.quantity,
-              }
-            : r,
-        ),
-      }), false);
-    }
 
     // Poll question lives on post_polls
     if (live?.kind === "poll" && text) {
@@ -1521,9 +1431,9 @@ export function openCreateSheet(
   kind: "requirement" | "product" | "community" | "event",
   opts?: { communityId?: string; prefill?: CreatePrefill },
 ) {
-  /* Requirements and products are published as a business too. Creating a
-     community is how somebody with nothing yet gets started, so it is not
-     gated — locking that would leave a new member with no way forward. */
+  /* Everything else here is published as a business. Creating a community is
+     how somebody with nothing yet gets started, so it is not gated — locking
+     that would leave a new member with no way forward. */
   if (kind !== "community" && !canPostNow()) {
     /* Keep the request, gate second. Losing it here is invisible until the
        member comes back from completing their profile to an empty form. */
@@ -1557,12 +1467,17 @@ export function closeCreateSheet() {
  * Types that are no longer "a post with extra fields" and have their own sheet.
  *
  * Kept as a redirect rather than removed from CreateType because openComposer has ~30
- * call sites — the marketplace, the CRM, the business workspace, the communities
- * screen, the create menu. Fixing them one by one guarantees one gets missed and
- * quietly reopens the old inline flow, so the redirect lives here where every caller
- * passes through it.
+ * call sites — the business workspace, the communities screen, the create menu.
+ * Fixing them one by one guarantees one gets missed and quietly reopens the old
+ * inline flow, so the redirect lives here where every caller passes through it.
+ *
+ * `requirement` is deliberately NOT in this set. Its focused sheet went with the
+ * marketplace in 0151, so redirecting sent every "Say what you need" button to an
+ * empty modal: a requirement is an ordinary post again and belongs in the composer,
+ * which still has the form for it. `product` stays only because its own entry
+ * points are already hidden behind a surface switch.
  */
-const SHEET_TYPES = new Set<CreateType>(["requirement", "product", "community", "event"]);
+const SHEET_TYPES = new Set<CreateType>(["product", "community", "event"]);
 
 export function openComposer(
   type: CreateType = "update",
@@ -1744,23 +1659,15 @@ export type CreatePayload = {
    * the business, so the UI switch is a convenience and not the control.
    */
   postAsBusinessId?: string | null;
-  // requirement (RFQ)
+  /* requirement — folded into the post body rather than stored as columns.
+     The structured "I need" form (kind, needed-when, frequency, delivery mode,
+     deliver-to) wrote to `rfqs`, which 0151 dropped, so what is left is what a
+     reader can act on: how much, what budget, where, which category, by when. */
   qty?: string;
   budget?: string;
   city?: string;
   category?: string;
   deadline?: string;
-  /* ---- The four-form model (migration 0146). Mirrors mobile s createRfqRow. ---- */
-  /** Which of the two "I need" forms produced this. */
-  rfqKind?: "product" | "service";
-  /** now | this_week | this_month | flexible */
-  neededWhen?: string | null;
-  /** Service requirements only: once | weekly | monthly | yearly */
-  frequency?: string | null;
-  /** onsite | remote | hybrid — shares products.delivery_mode vocabulary. */
-  deliveryMode?: string | null;
-  /** Product requirements only: where it ships to. */
-  deliverTo?: string | null;
   // poll — 2–6 options
   pollOptions?: string[];
   /** When true, voters can select multiple options. */
@@ -1801,8 +1708,10 @@ export type CreatePayload = {
  *
  * Feed posts charge twice on purpose: the monthly `social.posts` allowance, and
  * the on/off flag for that specific kind — which is what lets a plan say "you
- * may post, but not polls". Requirements are not in the post-kind set; RFQs are
- * their own action with their own allowance.
+ * may post, but not polls". A requirement is a post again, but it keeps its own
+ * `rfq.create` allowance rather than joining the post-kind set: plans are sold
+ * on "how many requirements a month", and that number has to stay countable
+ * separately from ordinary updates.
  */
 const CREATE_FEATURE: Partial<Record<CreateType, string[]>> = {
   update: ["post.update", "social.posts"],
@@ -1971,32 +1880,20 @@ export async function submitCreate(payload: CreatePayload): Promise<void> {
     return;
   }
 
+  /*
+    There is nowhere left for this to go.
+
+    A product listing was a row in `products` with a price, a MOQ and its own
+    media, and 0151 dropped all of it. Its replacement is the business
+    catalogue (0153), which is edited on the business page and not from a
+    composer, so the honest answer is to say where the work belongs rather than
+    write a row nobody can ever see. The type itself survives in CreateType
+    because roughly thirty call sites still route through it.
+  */
   if (type === "product") {
-    const id = uid("pr");
-    set((s) => {
-      const metrics = computeBusinessMetrics(s);
-      return {
-        ...s,
-        products: [
-          {
-            id,
-            title: payload.title?.trim() || "New product",
-            price: payload.price?.trim() || "₹0",
-            unit: payload.unit?.trim() || "",
-            moq: payload.moq?.trim() || "MOQ 1",
-            seller: biz.name || profile.company || "Seller",
-            city: payload.city?.trim() || biz.city || profile.city || "",
-            rating: 0,
-            response: metrics.responseLabel === "No data yet" ? "—" : metrics.responseLabel,
-            grad: "from-sky-500/25 to-indigo-500/25",
-            icon: "box",
-          },
-          ...s.products,
-        ],
-      };
-    });
-    toast("Product added to your catalogue");
-    void persistProductToSupabase(payload);
+    set((s) => ({ ...s, composer: { ...s.composer, open: false } }), false);
+    closeCreateSheet();
+    toast("Products live in your business catalogue — add them from your business page", "info");
     return;
   }
 
@@ -2078,6 +1975,32 @@ export async function submitCreate(payload: CreatePayload): Promise<void> {
   if (type === "achievement" && payload.achievementLabel?.trim()) {
     postText = payload.achievementLabel.trim() + (postText ? `\n\n${postText}` : "");
   }
+  /*
+    A requirement carries its details in its own words now.
+
+    Quantity, budget, city, category and deadline used to be columns on the
+    `rfqs` row a requirement post pointed at, and the card read them from
+    there. 0151 dropped that table, and `posts` has one field for what the
+    author wrote — so anything not written into the text is simply lost on the
+    next refresh. Folding them into the body keeps the post readable to a
+    supplier and survives a reload, which a second attachment object in local
+    state would not.
+  */
+  if (type === "requirement") {
+    const details = [
+      ["Quantity", payload.qty],
+      ["Budget", payload.budget],
+      ["City", payload.city || profile.city],
+      ["Category", payload.category],
+      ["Needed by", payload.deadline],
+    ]
+      .map(([label, value]) => [label, (value || "").trim()] as const)
+      .filter(([, value]) => value && value !== "—")
+      .map(([label, value]) => `${label}: ${value}`);
+    if (details.length) {
+      postText = postText + (postText ? "\n\n" : "") + details.join(" · ");
+    }
+  }
   if (communityNames.length > 0) {
     postText =
       postText +
@@ -2111,55 +2034,19 @@ export async function submitCreate(payload: CreatePayload): Promise<void> {
     attachment: mediaAttachment,
   };
 
+  /*
+    One post, one row.
+
+    A requirement used to write an `rfqs` row and a `posts` row that pointed at
+    it, and it kept a matching entry in a local `rfqs` slice for the
+    marketplace to list. Both are gone (0151): what is published is a post that
+    happens to be about something the author needs, and people answer it where
+    they answer any other post — in the comments and in DMs.
+  */
   if (type === "requirement") {
-    const rid = uid("r");
-    const qty = payload.qty?.trim() || "—";
-    const budget = payload.budget?.trim() || "—";
-    const city = payload.city?.trim() || profile.city || "";
-    const category = payload.category?.trim() || "General";
-    const closes = payload.deadline?.trim() || "7 days left";
-    post.attachment = {
-      type: "rfq",
-      qty,
-      budget,
-      city,
-      responses: 0,
-      rfqId: rid,
-      category,
-      closes,
-    };
-    set((s) => ({
-      ...s,
-      posts: [post, ...s.posts],
-      rfqs: [
-        {
-          id: rid,
-          title: (payload.text || "New requirement").trim() || "New requirement",
-          description: "",
-          category,
-          city,
-          budget,
-          quantity: qty === "—" ? undefined : qty,
-          quotes: 0,
-          closes,
-          closesAt: parseClosesAt(payload.deadline),
-          buyer: {
-            id: author.id || "",
-            name: author.name,
-            handle: author.handle,
-            company: author.company || undefined,
-            avatarUrl: author.avatarUrl,
-            verified: author.verified,
-          },
-          postedAt: new Date().toISOString(),
-          status: "open",
-          postId: localId,
-        },
-        ...s.rfqs,
-      ],
-    }));
-    toast("Requirement posted — suppliers will respond with quotes");
-    void persistPostToSupabase(post, payload, { localRfqId: rid });
+    set((s) => ({ ...s, posts: [post, ...s.posts] }));
+    toast("Requirement posted — your network can reply");
+    void persistPostToSupabase(post, payload);
     return;
   }
 
@@ -2247,90 +2134,6 @@ async function persistMembership(table: string, col: string, entityId: string, o
   }
 }
 
-/** Create a product in the signed-in user's business catalogue (+ real media). */
-async function persistProductToSupabase(payload: CreatePayload) {
-  const sb = supabase;
-  const uid = state.authUser?.id;
-  if (!sb || !uid) return;
-  try {
-    const { data: biz } = await sb
-      .from("businesses")
-      .select("id")
-      .eq("owner_id", uid)
-      .limit(1)
-      .maybeSingle();
-    if (!biz?.id) return; // no business yet — nothing to attach the product to
-    const title = payload.title?.trim() || "New product";
-    const priceNum = Number((payload.price || "").replace(/[^0-9.]/g, "")) || 0;
-    const slug = `${slugify(title)}-${uid.slice(0, 6)}-${Date.now().toString(36).slice(-4)}`;
-    const { data: row, error } = await sb
-      .from("products")
-      .insert({
-        business_id: biz.id,
-        title,
-        slug,
-        description: payload.text?.trim() || null,
-        price: priceNum,
-        unit: payload.unit?.trim() || null,
-        moq: payload.moq?.trim() || null,
-        city: payload.city?.trim() || null,
-        icon: "box",
-        kind: "product",
-        active: true,
-      })
-      .select("id")
-      .maybeSingle();
-    if (error || !row?.id) {
-      // Retry without optional columns on older schemas
-      const { data: again } = await sb
-        .from("products")
-        .insert({
-          business_id: biz.id,
-          title,
-          slug,
-          description: payload.text?.trim() || null,
-          price: priceNum,
-          unit: payload.unit?.trim() || null,
-          moq: payload.moq?.trim() || null,
-          city: payload.city?.trim() || null,
-          icon: "box",
-        })
-        .select("id")
-        .maybeSingle();
-      if (!again?.id) return;
-      await persistProductMedia(again.id, payload);
-      return;
-    }
-    await persistProductMedia(row.id as string, payload);
-  } catch {
-    /* offline / schema */
-  }
-}
-
-async function persistProductMedia(productId: string, payload: CreatePayload) {
-  const sb = supabase;
-  if (!sb || !productId) return;
-  const media = (payload.media ?? []).filter((m) => m.url);
-  if (!media.length) return;
-  const rows = media.map((m, i) => {
-    const k = String(m.kind || "image");
-    const kind =
-      k === "video" ? "video" : k === "doc" || k === "file" ? "doc" : "image";
-    return {
-      product_id: productId,
-      kind,
-      url: m.url,
-      label: m.label || null,
-      position: i,
-    };
-  });
-  try {
-    await sb.from("product_media").insert(rows);
-  } catch {
-    /* offline / rls */
-  }
-}
-
 /** Create a community (owner is auto-enrolled as a member). */
 async function persistCommunityToSupabase(
   payload: CreatePayload,
@@ -2401,67 +2204,26 @@ async function persistCommunityToSupabase(
 }
 
 /** Persist a feed post (+ media + poll) to Supabase when signed in. */
-/** Parse "7 days left" / "14 days" / ISO date into closes_at. Default +7d. */
-function parseClosesAt(deadline?: string): string {
-  const raw = (deadline || "").trim();
-  const m = raw.match(/(\d+)\s*day/i);
-  if (m) {
-    const d = new Date();
-    d.setDate(d.getDate() + Math.max(1, Number(m[1]) || 7));
-    return d.toISOString();
-  }
-  const t = Date.parse(raw);
-  if (!Number.isNaN(t)) return new Date(t).toISOString();
-  const d = new Date();
-  d.setDate(d.getDate() + 7);
-  return d.toISOString();
-}
-
 async function persistPostToSupabase(
   localPost: FeedPost,
   payload: CreatePayload,
-  opts?: { localRfqId?: string },
 ) {
   const sb = supabase;
   const userId = state.authUser?.id;
   if (!sb || !userId) return;
 
   try {
-    // Requirement → create RFQ first so marketplace + feed attachment stay linked
-    let realRfqId: string | null = null;
-    if (localPost.kind === "requirement") {
-      const title = (localPost.text || payload.text || "New requirement").trim() || "New requirement";
-      const { data: rfqRow, error: rfqErr } = await sb
-        .from("rfqs")
-        .insert({
-          buyer_id: userId,
-          // Requirements are raised from a business workspace; buyer_id alone only says
-          // which person pressed the button, which is not what a supplier needs to know.
-          business_id: payload.postAsBusinessId ?? null,
-          title,
-          category: payload.category?.trim() || "General",
-          city: payload.city?.trim() || state.userProfile.city || null,
-          budget: payload.budget?.trim() || null,
-          quantity: payload.qty?.trim() || null,
-          closes_at: parseClosesAt(payload.deadline),
-          status: "open",
-          kind: payload.rfqKind || "product",
-          // Nulls, not empty strings: the CHECK constraints in 0146 accept null
-          // for "not asked on this form", and "" would fail them.
-          needed_when: payload.neededWhen || null,
-          frequency: payload.frequency || null,
-          delivery_mode: payload.deliveryMode || null,
-          deliver_to: payload.deliverTo?.trim() || null,
-        })
-        .select("id")
-        .single();
-      if (rfqErr || !rfqRow?.id) {
-        toast(rfqErr?.message || "Could not save requirement to marketplace", "danger");
-      } else {
-        realRfqId = String(rfqRow.id);
-      }
-    }
+    /*
+      Every kind of post is one insert into `posts`, requirements included.
 
+      A requirement used to insert an `rfqs` row first and hand its id to
+      `posts.rfq_id`. 0151 dropped the table AND the column, so that pair of
+      writes did not merely stop linking anything — PostgREST rejected the
+      whole post insert for naming a column that no longer exists, and posting
+      a requirement failed outright. `post_kind` still has its `requirement`
+      member on purpose: the kind is what the post is about, not what it used
+      to be attached to.
+    */
     const { data: row, error } = await sb
       .from("posts")
       .insert({
@@ -2469,7 +2231,6 @@ async function persistPostToSupabase(
         kind: localPost.kind,
         text: localPost.text || (payload.media?.length ? " " : ""),
         visibility: payload.visibility ?? "public",
-        rfq_id: realRfqId,
         business_id: payload.postAsBusinessId ?? null,
       })
       .select("id")
@@ -2524,36 +2285,11 @@ async function persistPostToSupabase(
       if (linkErr) toast("Post saved, but not shared to those communities", "danger");
     }
 
-    // Swap optimistic local ids → real UUIDs (post + linked RFQ)
+    // Swap the optimistic local id → the real UUID so comments, reactions and
+    // the media rows below all address the row that actually exists.
     set((s) => ({
       ...s,
-      posts: s.posts.map((p) => {
-        if (p.id !== localPost.id) return p;
-        const att =
-          p.attachment?.type === "rfq"
-            ? {
-                ...p.attachment,
-                rfqId: realRfqId || p.attachment.rfqId,
-              }
-            : p.attachment;
-        return { ...p, id: realId, attachment: att };
-      }),
-      rfqs: s.rfqs.map((r) => {
-        if (opts?.localRfqId && r.id === opts.localRfqId) {
-          return {
-            ...r,
-            id: realRfqId || r.id,
-            postId: realId,
-            title: r.title,
-            category: payload.category?.trim() || r.category,
-            city: payload.city?.trim() || r.city,
-            budget: payload.budget?.trim() || r.budget,
-            quantity: payload.qty?.trim() || r.quantity,
-          };
-        }
-        if (r.postId === localPost.id) return { ...r, postId: realId };
-        return r;
-      }),
+      posts: s.posts.map((p) => (p.id === localPost.id ? { ...p, id: realId } : p)),
     }));
 
     if (payload.media?.length) {
@@ -2801,7 +2537,7 @@ async function persistConnectionRemote(
       // Roll back optimistic UI when we cannot deliver remotely
       if (next === "requested") {
         setConnection(name, "none", profileId);
-        toast(`Could not find ${name} on Unikbiz — request not delivered`, "danger");
+        toast(`Could not find ${name} on Uniklife — request not delivered`, "danger");
       }
       return;
     }
@@ -3160,23 +2896,6 @@ export function toggleEntityBookmark(key: string) {
   toast(now ? "Bookmarked" : "Removed from bookmarks", "info");
 }
 
-/* Marketplace product comparison — up to 5. */
-export function toggleCompare(id: string) {
-  const inList = state.compare.includes(id);
-  if (!inList && state.compare.length >= 5) {
-    toast("You can compare up to 5 products", "info");
-    return;
-  }
-  set((s) => ({
-    ...s,
-    compare: inList ? s.compare.filter((x) => x !== id) : [...s.compare, id],
-  }));
-}
-
-export function clearCompare() {
-  set((s) => ({ ...s, compare: [] }));
-}
-
 export function bumpProgress() {
   set((s) => ({ ...s, courseProgress: Math.min(100, s.courseProgress + 6) }));
   toast(state.courseProgress >= 100 ? "Course complete — certificate unlocked 🎓" : "Progress saved");
@@ -3292,12 +3011,10 @@ export function applyRemote(
   data: Partial<
     Pick<
       AppState,
-      | "products"
       | "businesses"
       | "events"
       | "communities"
       | "courses"
-      | "rfqs"
       | "posts"
       | "notifications"
       | "suggestions"
@@ -3317,12 +3034,10 @@ export function applyRemote(
     ...s,
     // Content slices: remote snapshot replaces local (no stale leftovers)
     ...(merged.posts !== undefined ? { posts: merged.posts } : {}),
-    ...(merged.products !== undefined ? { products: merged.products } : {}),
     ...(merged.businesses !== undefined ? { businesses: merged.businesses } : {}),
     ...(merged.events !== undefined ? { events: merged.events } : {}),
     ...(merged.communities !== undefined ? { communities: merged.communities } : {}),
     ...(merged.courses !== undefined ? { courses: merged.courses } : {}),
-    ...(merged.rfqs !== undefined ? { rfqs: merged.rfqs } : {}),
     ...(merged.suggestions !== undefined ? { suggestions: merged.suggestions } : {}),
     ...(merged.notifications !== undefined ? { notifications: merged.notifications } : {}),
     // Membership maps: remote is source of truth when provided
@@ -3338,9 +3053,7 @@ export function applyRemote(
     /* Sticky: once a collection has arrived it stays marked, so a later partial
        payload cannot make a loaded list look unloaded again. */
     hydrated: {
-      products: s.hydrated.products || merged.products !== undefined,
       businesses: s.hydrated.businesses || merged.businesses !== undefined,
-      rfqs: s.hydrated.rfqs || merged.rfqs !== undefined,
     },
   }));
 }
@@ -3429,8 +3142,6 @@ export function userBusinessAsDirectoryCard(
     name: b.name.trim(),
     category: b.category || "Business",
     city: b.city || b.address || "—",
-    rating: 0,
-    reviews: 0,
     response: "—",
     years: b.years || 0,
     gst: !!b.gst,
@@ -3824,12 +3535,7 @@ export function updateUserBusiness(patch: Partial<UserBusiness>, opts?: { silent
   const prevCover = state.userBusiness.coverUrl;
 
   set((s) => {
-    const prevName = s.userBusiness.name;
     const next = { ...s.userBusiness, ...safe };
-    const products =
-      safe.name && safe.name !== prevName
-        ? s.products.map((p) => (p.seller === prevName ? { ...p, seller: safe.name! } : p))
-        : s.products;
     const userProfile =
       safe.name && safe.name !== s.userProfile.company
         ? { ...s.userProfile, company: safe.name }
@@ -3837,7 +3543,6 @@ export function updateUserBusiness(patch: Partial<UserBusiness>, opts?: { silent
     return {
       ...s,
       userBusiness: next,
-      products,
       userProfile,
       businesses: upsertOwnBusinessInDirectory(s.businesses, next, s.authUser?.id),
     };
@@ -4063,94 +3768,6 @@ export function getMyBusinessMetrics(): BusinessMetrics {
   return computeBusinessMetrics(state);
 }
 
-export function updateProduct(id: string, patch: Partial<Product>) {
-  set((s) => ({
-    ...s,
-    products: s.products.map((p) =>
-      p.id === id || p.dbId === id ? { ...p, ...patch } : p,
-    ),
-  }));
-  toast("Product updated", "success");
-  void persistProductUpdateRemote(id, patch);
-}
-
-async function persistProductUpdateRemote(id: string, patch: Partial<Product>) {
-  const sb = supabase;
-  const uid = state.authUser?.id;
-  // Resolve slug-style store id → real uuid when possible
-  const realId =
-    (/^[0-9a-f-]{36}$/i.test(id) && id) ||
-    state.products.find((p) => p.id === id)?.dbId ||
-    "";
-  if (!sb || !uid || !realId || !/^[0-9a-f-]{36}$/i.test(realId)) return;
-  const fields: Record<string, unknown> = {
-    updated_at: new Date().toISOString(),
-  };
-  if (patch.title != null) fields.title = patch.title;
-  if (patch.description != null) fields.description = patch.description || null;
-  if (patch.unit != null) fields.unit = patch.unit || null;
-  if (patch.moq != null) fields.moq = patch.moq || null;
-  if (patch.city != null) fields.city = patch.city || null;
-  if (patch.price != null) {
-    fields.price = Number(String(patch.price).replace(/[^0-9.]/g, "")) || 0;
-  }
-  if (Object.keys(fields).length <= 1) return; // only updated_at
-  try {
-    await sb.from("products").update(fields).eq("id", realId);
-  } catch {
-    /* offline */
-  }
-}
-
-export function removeProduct(id: string) {
-  const prod = state.products.find((p) => p.id === id || p.dbId === id);
-  set((s) => ({
-    ...s,
-    products: s.products.filter((p) => p.id !== id && p.dbId !== id),
-    compare: s.compare.filter((x) => x !== id && x !== prod?.dbId),
-  }));
-  toast("Product removed from catalogue", "info");
-  void persistProductDeleteRemote(id, prod);
-}
-
-async function persistProductDeleteRemote(
-  id: string,
-  prod?: Product,
-) {
-  const sb = supabase;
-  const uid = state.authUser?.id;
-  const realId =
-    (/^[0-9a-f-]{36}$/i.test(id) && id) ||
-    prod?.dbId ||
-    state.products.find((p) => p.id === id)?.dbId ||
-    "";
-  if (!sb || !uid || !realId || !/^[0-9a-f-]{36}$/i.test(realId)) return;
-  try {
-    // Prefer catalogue helper (purges product_media storage objects)
-    const { deleteListing } = await import("@/lib/catalogue");
-    const res = await deleteListing(realId);
-    if (res.error) {
-      // Fallback soft-delete
-      const { error } = await sb
-        .from("products")
-        .update({ deleted_at: new Date().toISOString() })
-        .eq("id", realId);
-      if (error) await sb.from("products").delete().eq("id", realId);
-      // Best-effort purge of known URLs from store
-      const urls = [
-        ...(prod?.imageUrls ?? []),
-        ...(prod?.media?.map((m) => m.url) ?? []),
-      ];
-      if (urls.length) {
-        const { purgeMediaUrls } = await import("@/lib/storage-cleanup");
-        void purgeMediaUrls(urls);
-      }
-    }
-  } catch {
-    /* offline */
-  }
-}
-
 /* ---------------------------------------------------------------------------
    Admin · Mobile app remote config (hybrid CMS)
 --------------------------------------------------------------------------- */
@@ -4281,60 +3898,13 @@ export function revokeComp(email: string) {
 }
 
 /* ---------------------------------------------------------------------------
-   Marketplace actions
---------------------------------------------------------------------------- */
+   Business enquiries
 
-export function respondToRfq(rfqId: string, message: string) {
-  if (!rfqId) {
-    toast("Could not submit quote", "danger");
-    return;
-  }
-  set((s) => ({
-    ...s,
-    rfqs: s.rfqs.map((r) => (r.id === rfqId ? { ...r, quotes: r.quotes + 1 } : r)),
-    posts: s.posts.map((p) => {
-      if (p.attachment?.type !== "rfq") return p;
-      const match =
-        p.attachment.rfqId === rfqId ||
-        p.id === rfqId ||
-        (!p.attachment.rfqId && p.kind === "requirement" && p.id === rfqId);
-      if (!match) return p;
-      return {
-        ...p,
-        attachment: {
-          ...p.attachment,
-          responses: (p.attachment.responses || 0) + 1,
-        },
-      };
-    }),
-  }));
-  void message;
-  toast("Quote submitted — buyer notified");
-  // Best-effort cloud quote + count (buyer notified via their RFQ list)
-  void (async () => {
-    const sb = supabase;
-    const uid = state.authUser?.id;
-    if (!sb || !uid || !/^[0-9a-f-]{36}$/i.test(rfqId)) return;
-    try {
-      const { data: rfq } = await sb.from("rfqs").select("buyer_id, quote_count").eq("id", rfqId).maybeSingle();
-      await sb.from("quotes").insert({
-        rfq_id: rfqId,
-        from_user_id: uid,
-        to_user_id: (rfq as { buyer_id?: string } | null)?.buyer_id || uid,
-        item: message.slice(0, 200) || "Quote",
-        terms: message,
-        status: "sent",
-      });
-      const prev =
-        typeof (rfq as { quote_count?: number } | null)?.quote_count === "number"
-          ? (rfq as { quote_count: number }).quote_count
-          : 0;
-      await sb.from("rfqs").update({ quote_count: prev + 1 }).eq("id", rfqId);
-    } catch {
-      /* offline / RLS */
-    }
-  })();
-}
+   All that survives of the marketplace here. Quoting against a requirement
+   went with `rfqs` and `quotes` in 0151 — a supplier answers a requirement in
+   its comments or a DM now — but "get in touch with this business" is a plain
+   contact action that never needed either table.
+--------------------------------------------------------------------------- */
 
 export function sendEnquiry(to: string) {
   toast(`Enquiry sent to ${to}`);
@@ -5455,41 +5025,6 @@ export async function hydrateMessaging(): Promise<() => void> {
   return messagingHydrateInFlight;
 }
 
-/** Counterparty rates a deal / product after marketplace activity. */
-export function submitDealReview(input: {
-  productId: string;
-  productTitle: string;
-  from: string;
-  rating: number;
-  text: string;
-}) {
-  const rating = Math.min(5, Math.max(1, Math.round(input.rating)));
-  const review: DealReview = {
-    id: uid("dr"),
-    productId: input.productId,
-    productTitle: input.productTitle,
-    from: input.from.trim() || "Buyer",
-    rating,
-    text: input.text.trim(),
-    createdAt: Date.now(),
-  };
-  set((s) => {
-    const dealReviews = [review, ...s.dealReviews];
-    // Keep product.rating in sync for catalogue cards.
-    const live = productLiveRating(input.productId, dealReviews, 0);
-    return {
-      ...s,
-      dealReviews,
-      products: s.products.map((p) =>
-        p.id === input.productId
-          ? { ...p, rating: live.count ? live.rating : p.rating }
-          : p,
-      ),
-    };
-  });
-  toast("Review published — rating updated", "success");
-}
-
 /* Business-action messages — quotes, invoices, meetings, cards, location, AI. */
 function pushToActive(build: (id: string, time: string) => ChatMessage, preview: string, convId?: string) {
   const id = convId || state.activeConvId;
@@ -5546,17 +5081,11 @@ function pushToActive(build: (id: string, time: string) => ChatMessage, preview:
   });
 }
 
-export function sendProductCard(
-  p: { title: string; price: string; seller: string },
-  convId?: string,
-) {
-  pushToActive(
-    (id, time) => ({ id, from: "me", kind: "product", ...p, time }),
-    `Shared product · ${p.title}`,
-    convId,
-  );
-  toast("Product shared", "info");
-}
+/* `sendProductCard` stood here. Nothing could call it once the marketplace
+   went (0151): it took a row out of the store's `products` slice, and the
+   attachment menu that offered it has no catalogue to read. The `product`
+   message kind still renders, so cards already sitting in old threads are
+   untouched. */
 
 export function sendQuotation(
   q: { ref: string; item: string; terms: string; total: string; lead: string },
@@ -5701,17 +5230,17 @@ export function startChatWith(
 
   if (opts?.popout) openChatWindow(localId);
 
-  // Resolve Unikbiz profile + open real conversation
+  // Resolve Uniklife profile + open real conversation
   void import("./chat").then(async (chat) => {
     if (!state.authUser?.id) {
-      toast("Sign in to message on Unikbiz", "info");
+      toast("Sign in to message on Uniklife", "info");
       return;
     }
     let peerId = opts?.userId;
     if (!peerId) {
       const found = await chat.findProfileByName(displayName);
       if (found.error || !found.profile) {
-        toast(found.error || "User not found — they need a Unikbiz account", "danger");
+        toast(found.error || "User not found — they need a Uniklife account", "danger");
         return;
       }
       peerId = found.profile.id;

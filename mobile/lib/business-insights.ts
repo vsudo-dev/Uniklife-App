@@ -21,13 +21,9 @@
  * when the model is wrong or offline.
  */
 import { askUnikAi } from "@/lib/ai";
-import {
-  computeBreakdown,
-  fetchBusinessReviews,
-  type RatingBreakdown,
-} from "@/lib/business-reviews";
 import { fetchBusinessTeam } from "@/lib/businesses";
-import type { DirectoryBusiness, DirectoryProduct } from "@/lib/businesses";
+import { fetchCatalogue } from "@/lib/catalogue";
+import type { DirectoryBusiness } from "@/lib/businesses";
 
 export type InsightMetric = {
   key: string;
@@ -49,7 +45,6 @@ export type BusinessInsights = {
   completeness: number;
   metrics: InsightMetric[];
   gaps: ProfileGap[];
-  reviews: RatingBreakdown;
   productCount: number;
   teamCount: number;
   /** AI analysis bullets. Empty when the gateway returned nothing usable. */
@@ -61,16 +56,16 @@ export type BusinessInsights = {
 /** Weighted fields that make a business profile useful to a buyer. */
 const COMPLETENESS_FIELDS: { key: string; label: string; where: string; weight: number }[] = [
   { key: "blurb", label: "Business description", where: "About", weight: 14 },
-  { key: "logoUrl", label: "Logo", where: "Workspace › Profile", weight: 8 },
-  { key: "coverUrl", label: "Cover image", where: "Workspace › Profile", weight: 6 },
+  { key: "logoUrl", label: "Logo", where: "Settings › Details", weight: 8 },
+  { key: "coverUrl", label: "Cover image", where: "Settings › Details", weight: 6 },
   { key: "phone", label: "Phone number", where: "Contact", weight: 12 },
   { key: "email", label: "Email address", where: "Contact", weight: 8 },
   { key: "website", label: "Website", where: "Contact", weight: 6 },
   { key: "address", label: "Street address", where: "Contact", weight: 8 },
-  { key: "coords", label: "Map location", where: "Workspace › Location", weight: 10 },
-  { key: "hours", label: "Opening hours", where: "Workspace › Hours", weight: 8 },
-  { key: "gst", label: "GST verification", where: "Workspace › Verification", weight: 10 },
-  { key: "products", label: "At least one product", where: "Catalogue", weight: 10 },
+  { key: "coords", label: "Map location", where: "Settings › Details", weight: 10 },
+  { key: "hours", label: "Opening hours", where: "Settings › Details", weight: 8 },
+  { key: "gst", label: "GST verification", where: "Settings › Details", weight: 10 },
+  { key: "catalogue", label: "At least one catalogue item", where: "Settings › Catalogue", weight: 10 },
 ];
 
 function has(v: unknown): boolean {
@@ -106,31 +101,23 @@ function fieldPresent(
       return hasHours(b);
     case "gst":
       return !!b.gst || !!b.verified;
-    case "products":
+    case "catalogue":
       return productCount > 0;
     default:
       return has((b as unknown as Record<string, unknown>)[key]);
   }
 }
 
-/** Percentage of products carrying an image — a real catalogue-quality signal. */
-function photoCoverage(products: DirectoryProduct[]): number {
-  if (!products.length) return 0;
-  const withPhoto = products.filter((p) => has(p.imageUrl)).length;
-  return Math.round((withPhoto / products.length) * 100);
-}
-
 export async function loadBusinessInsights(
   business: DirectoryBusiness,
-  products: DirectoryProduct[],
 ): Promise<BusinessInsights> {
-  // Reviews and team are independent reads — fetch together, not in sequence.
-  const [reviewRes, team] = await Promise.all([
-    fetchBusinessReviews(business.id, 50),
+  // The catalogue and the team are independent reads — fetch together.
+  const [catalogue, team] = await Promise.all([
+    fetchCatalogue(business.id).catch(() => ({ categories: [], items: [] })),
     fetchBusinessTeam(business.id).catch(() => []),
   ]);
-  const reviews = computeBreakdown(reviewRes.reviews);
-  const productCount = products.length;
+  const items = catalogue.items;
+  const productCount = items.length;
   const teamCount = team.length;
 
   // ---- half 1: facts ----
@@ -144,7 +131,11 @@ export async function loadBusinessInsights(
   }
   const completeness = total > 0 ? Math.round((earned / total) * 100) : 0;
 
-  const coverage = photoCoverage(products);
+  /* Share of catalogue items carrying a photograph — the one quality signal a
+     catalogue of names and pictures can honestly report. */
+  const coverage = items.length
+    ? Math.round((items.filter((i) => i.images.length > 0).length / items.length) * 100)
+    : 0;
   const trust = business.trustScore ?? 0;
 
   const metrics: InsightMetric[] = [
@@ -163,19 +154,10 @@ export async function loadBusinessInsights(
       tone: trust >= 70 ? "good" : trust > 0 ? "warn" : "neutral",
     },
     {
-      key: "reviews",
-      label: "Reviews",
-      value: reviews.count ? `${reviews.average.toFixed(1)} · ${reviews.count}` : "None yet",
-      hint: reviews.count
-        ? `${reviews.dist[0]} five-star of ${reviews.count}`
-        : "Ratings build buyer confidence",
-      tone: reviews.count === 0 ? "neutral" : reviews.average >= 4 ? "good" : "warn",
-    },
-    {
       key: "catalogue",
       label: "Catalogue",
       value: productCount ? String(productCount) : "Empty",
-      hint: productCount ? `${coverage}% have photos` : "No products listed",
+      hint: productCount ? `${coverage}% have photos` : "Nothing listed yet",
       tone: productCount === 0 ? "neutral" : coverage >= 80 ? "good" : "warn",
     },
     {
@@ -219,8 +201,7 @@ export async function loadBusinessInsights(
     `GST verified: ${business.gst || business.verified ? "yes" : "no"}`,
     `Exporter: ${business.exporter ? "yes" : "no"}`,
     `Trust score: ${trust || "unknown"}`,
-    `Products listed: ${productCount}${productCount ? ` (${coverage}% with photos)` : ""}`,
-    `Reviews: ${reviews.count}${reviews.count ? ` averaging ${reviews.average.toFixed(1)} of 5` : ""}`,
+    `Catalogue items: ${productCount}${productCount ? ` (${coverage}% with photos)` : ""}`,
     `Team members listed: ${teamCount}`,
     `Response time published: ${business.response || "no"}`,
     `Map location set: ${hasCoords(business) ? "yes" : "no"}`,
@@ -231,7 +212,7 @@ export async function loadBusinessInsights(
 
   const res = await askUnikAi({
     prompt:
-      `You are analysing a business listing on Unikbiz, an Indian B2B network. ` +
+      `You are analysing a business listing on Uniklife, an Indian B2B network. ` +
       `Using ONLY the facts below, give a short assessment for someone deciding ` +
       `whether to trade with this business. Cover: strengths, risks or gaps, and ` +
       `the highest-impact next step. Do not invent numbers or facts that are not ` +
@@ -248,7 +229,6 @@ export async function loadBusinessInsights(
     completeness,
     metrics,
     gaps,
-    reviews,
     productCount,
     teamCount,
     analysis,

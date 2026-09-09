@@ -17,7 +17,7 @@ import {
   ShieldCheck,
   Smartphone,
   Trash2,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Switch } from "@/components/ui/switch";
@@ -91,7 +91,7 @@ function describeUA(ua: string | null): { label: string; mobile: boolean } {
   else if (/mac os|macintosh/.test(s)) os = "Mac";
   else if (/linux/.test(s)) os = "Linux";
   let app = "";
-  if (/unikbiz|expo|okhttp|cfnetwork|dart/.test(s)) app = "Unikbiz app";
+  if (/unikbiz|expo|okhttp|cfnetwork|dart/.test(s)) app = "Uniklife app";
   else if (/edg\//.test(s)) app = "Edge";
   else if (/chrome/.test(s)) app = "Chrome";
   else if (/firefox/.test(s)) app = "Firefox";
@@ -306,7 +306,7 @@ export function SecurityScreen() {
       return;
     }
     setTotpBusy(true);
-    const res = await enrollTotp("Unikbiz authenticator");
+    const res = await enrollTotp("Uniklife authenticator");
     setTotpBusy(false);
     if (!res.ok) {
       toast(res.error, "danger");
@@ -511,6 +511,7 @@ export function SecurityScreen() {
       </div>
 
       <Tabs
+        urlKey="tab"
         items={[
           {
             id: "login",

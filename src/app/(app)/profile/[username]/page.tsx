@@ -14,14 +14,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { username } = await params;
   const key = decodeURIComponent(username || "");
   // Previously built from the URL string alone: the card showed the raw handle
-  // with a generic "Member profile on Unikbiz" line and no image. profiles is
+  // with a generic "Member profile on Uniklife" line and no image. profiles is
   // publicly readable, so the card can carry the real identity.
   const [p, seo] = await Promise.all([getPublicProfileMeta(key), fetchSeoSettings()]);
 
   if (!p) {
     return pageMetadataFromSeo(seo, {
       title: key && key.length <= 48 ? key : "Profile",
-      description: "Member profile on Unikbiz",
+      description: "Member profile on Uniklife",
       path: `/profile/${key}`,
       noIndex: true,
     });
@@ -33,11 +33,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const sub = dedupeIdentityLines([p.headline, p.company, p.city]).join(" · ");
   return pageMetadataFromSeo(seo, {
     title: p.name,
-    description: sub ? `${p.name} — ${sub}` : `${p.name} on Unikbiz`,
+    description: sub ? `${p.name} — ${sub}` : `${p.name} on Uniklife`,
     path: `/profile/${p.handle || key}`,
     image: p.avatarUrl,
     type: "profile",
-    keywords: [p.name, p.handle, p.company, p.city, "profile", "Unikbiz"]
+    keywords: [p.name, p.handle, p.company, p.city, "profile", "Uniklife"]
       .filter(Boolean)
       .join(", "),
   });

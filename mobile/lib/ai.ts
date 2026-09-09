@@ -208,7 +208,7 @@ export type AskAiResult = {
   message: AiMessage;
   /** Thread to continue on the next turn — returned by the gateway. */
   threadId?: string | null;
-  /** Real Unikbiz listings behind the answer, rendered as link cards. */
+  /** Real Uniklife listings behind the answer, rendered as link cards. */
   refs?: AiRef[];
   offline?: boolean;
   error?: string;

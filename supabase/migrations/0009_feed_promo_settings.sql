@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz V3 — 0009_feed_promo_settings.sql
+--  Uniklife V3 — 0009_feed_promo_settings.sql
 --  Public read + authenticated write for feed flip-card showcase config.
 -- ============================================================================
 

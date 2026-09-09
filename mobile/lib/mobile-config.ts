@@ -15,7 +15,7 @@ import { supabase } from "@/lib/supabase";
 
 export const MOBILE_SETTINGS_KEY = "mobile_app";
 
-export type MobileTab = "home" | "clubs" | "create" | "messages" | "profile";
+export type MobileTab = "home" | "learning" | "clubs" | "profile";
 
 export type MobileBranding = {
   appName: string;
@@ -60,14 +60,14 @@ export type MobileConfig = {
   storeUrlAndroid: string;
 };
 
-export const MOBILE_TABS: MobileTab[] = ["home", "clubs", "create", "messages", "profile"];
+export const MOBILE_TABS: MobileTab[] = ["home", "learning", "clubs", "profile"];
 
 export function defaultMobileConfig(): MobileConfig {
   return {
     version: 1,
     publishedAt: null,
     branding: {
-      appName: "Unikbiz",
+      appName: "Uniklife",
       tagline: "India's Business Operating System",
       primaryColor: "#1D4ED8",
       secondaryColor: "#7C3AED",
@@ -87,11 +87,11 @@ export function defaultMobileConfig(): MobileConfig {
       suppliersRail: true,
       peopleRail: true,
     },
-    screens: { home: true, clubs: true, create: true, messages: true, profile: true },
+    screens: { home: true, learning: true, clubs: true, profile: true },
     minAppVersion: "1.0.0",
     forceUpdate: false,
     maintenanceMode: false,
-    maintenanceMessage: "We're upgrading Unikbiz. Back shortly.",
+    maintenanceMessage: "We're upgrading Uniklife. Back shortly.",
     supportEmail: "support@unikbiz.com",
     supportPhone: "",
     storeUrlIos: "https://apps.apple.com/app/unikbiz",
@@ -141,15 +141,17 @@ export function coerceMobileConfig(value: unknown): MobileConfig {
     },
     /**
      * Missing/legacy tab keys default to visible so an old payload never hides a
-     * tab. `clubs` took the slot `explore` used to hold, so a config published
-     * before the rename still decides it: an admin who had switched that slot off
-     * meant "four tabs, not five", and the rename must not silently switch it back on.
+     * tab.
+     *
+     * `learning` now holds the slot that was `clubs`, which itself held
+     * `explore` — so a config published before either rename still decides it.
+     * An admin who switched that slot off meant "three tabs, not four", and a
+     * rename must not silently switch it back on.
      */
     screens: {
       home: asBool(sc.home, true),
+      learning: asBool(sc.learning, true),
       clubs: asBool(sc.clubs, asBool(sc.explore, true)),
-      create: asBool(sc.create, true),
-      messages: asBool(sc.messages, true),
       profile: asBool(sc.profile, true),
     },
     minAppVersion: asStr(o.minAppVersion, base.minAppVersion),

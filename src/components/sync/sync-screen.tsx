@@ -8,7 +8,7 @@ import {
   Loader2,
   RefreshCw,
   Wifi,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -94,7 +94,7 @@ export function SyncScreen() {
       await supabase?.auth.getSession();
       await refresh();
       setLastSync(new Date());
-      toast("Synced with Unikbiz cloud", "success");
+      toast("Synced with Uniklife cloud", "success");
     } catch {
       toast("Sync failed — try again", "danger");
     } finally {
@@ -217,7 +217,7 @@ export function SyncScreen() {
       <div className="card space-y-2 p-4">
         <p className="text-[13px] font-bold tracking-tight">Conflict strategy</p>
         <p className="text-[11px] text-ink-3">
-          When the same setting changes on two devices, Unikbiz uses last-write-wins from the cloud.
+          When the same setting changes on two devices, Uniklife uses last-write-wins from the cloud.
         </p>
         <select
           className="input max-w-xs"

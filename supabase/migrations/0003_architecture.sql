@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz V3 — 0003_architecture.sql
+--  Uniklife V3 — 0003_architecture.sql
 --  Architecture upgrades on top of 0001/0002: UUID v7, multi-tenancy,
 --  soft-delete + audit columns, a domain-event outbox, a partitioned analytics
 --  table, recommendations & system settings, plus RLS for the new tables.

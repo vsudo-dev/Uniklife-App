@@ -48,7 +48,6 @@ const KIND_ICON: Record<FlipLinkKind, string> = {
   page: "apps",
   blog: "book-open",
   video: "play",
-  marketplace: "bag-handle",
   event: "calendar",
   community: "people",
   learning: "school",
@@ -178,7 +177,7 @@ export function FeedFlipRail() {
       <View style={styles.head}>
         <View style={styles.titleRow}>
           <Sparkles size={16} color={colors.blue} strokeWidth={2.2} />
-          <Text style={styles.title}>Discover what&apos;s moving on Unikbiz</Text>
+          <Text style={styles.title}>Discover what&apos;s moving on Uniklife</Text>
         </View>
       </View>
 

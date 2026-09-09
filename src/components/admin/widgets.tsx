@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import type { LucideIcon } from "lucide-react";
-import { ArrowDownRight, ArrowUpRight } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
+import { ArrowDownRight, ArrowUpRight } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 
 /* ------------------------------ status pills ------------------------------ */
@@ -80,7 +80,7 @@ export function Kpi({
   value: string;
   delta?: string;
   up?: boolean;
-  icon?: LucideIcon;
+  icon?: LucideIcon | React.ComponentType<{ className?: string }>;
   tone?: Tone;
 }) {
   return (
@@ -272,15 +272,15 @@ export function Donut({ value, tone = "success", label }: { value: number; tone?
 
 /* --------------------------------- table ---------------------------------- */
 
-export function Table({ head, children }: { head: string[]; children: React.ReactNode }) {
+export function Table({ head, children }: { head: (React.ReactNode)[]; children: React.ReactNode }) {
   return (
     <div className="card overflow-hidden">
       <div className="scrollbar-thin overflow-x-auto">
         <table className="w-full text-left text-[13px]">
           <thead>
             <tr className="border-b border-line">
-              {head.map((h) => (
-                <th key={h} className="whitespace-nowrap px-4 py-2.5 text-[11px] font-bold tracking-wide text-ink-3 uppercase">
+              {head.map((h, i) => (
+                <th key={typeof h === "string" ? h : i} className="whitespace-nowrap px-4 py-2.5 text-[11px] font-bold tracking-wide text-ink-3 uppercase">
                   {h}
                 </th>
               ))}

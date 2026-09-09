@@ -46,8 +46,8 @@ import { router, usePathname } from "expo-router";
 import { haptic } from "@/lib/haptics";
 import { useTheme } from "@/providers/theme-provider";
 
-/** Left-to-right order of the swipeable tabs (the center Create "+" is skipped). */
-const TAB_ORDER = ["/home", "/clubs", "/messages", "/profile"] as const;
+/** Left-to-right order of the swipeable tabs. */
+const TAB_ORDER = ["/home", "/learning", "/clubs", "/profile"] as const;
 
 const RESET_SPRING = { damping: 20, stiffness: 220, mass: 0.5 };
 /** Max on-screen travel of the peek — keeps the revealed strip small + intentional. */

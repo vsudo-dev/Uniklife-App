@@ -347,7 +347,7 @@ export async function listAuthSessions(): Promise<DeviceSession[]> {
   return [
     {
       id: sess.access_token.slice(-12),
-      userAgent: `${process.env.EXPO_OS} · Unikbiz app`,
+      userAgent: `${process.env.EXPO_OS} · Uniklife app`,
       ip: null,
       createdAt: new Date((sess.expires_at || 0) * 1000 - 3600 * 1000).toISOString(),
       lastSeen: null,
@@ -356,7 +356,7 @@ export async function listAuthSessions(): Promise<DeviceSession[]> {
       deviceName: null,
       osName: null,
       osVersion: null,
-      client: "Unikbiz app",
+      client: "Uniklife app",
       appVersion: null,
     },
   ];

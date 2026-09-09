@@ -1,11 +1,12 @@
 /**
- * Clubs — the communities hub, promoted to a bottom tab.
+ * Clubs — the communities hub, back in the bottom bar.
  *
- * It took Explore's slot: Explore was a list of links to other screens, which is
- * a weak use of one of five permanent tabs, and it now lives on the Home capsule.
- * Communities are a place people return to, so they get the tab instead. The
- * label is "Clubs" while the screens still say communities — shorter, and it
- * doesn't collide with the community DETAIL screens in the nav.
+ * It shares its body with the pushed `/communities` route, so there is one
+ * implementation and two ways in: this tab, and every link, notification and
+ * "up" target that already points at /communities.
+ *
+ * Messages went the other way — up to the top bar, beside notifications —
+ * because a chat is something you check, and a club is somewhere you go.
  */
 import { CommunitiesHub } from "@/components/communities-hub";
 import { SwipeTabPager } from "@/components/swipe-tab-pager";
@@ -13,7 +14,7 @@ import { SwipeTabPager } from "@/components/swipe-tab-pager";
 export default function Clubs() {
   return (
     <SwipeTabPager style={{ flex: 1 }}>
-      <CommunitiesHub title="Clubs" inTab />
+      <CommunitiesHub title="Communities" inTab />
     </SwipeTabPager>
   );
 }

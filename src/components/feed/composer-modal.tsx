@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   Award,
   CalendarPlus,
@@ -29,7 +29,7 @@ import {
   UsersRound,
   Vote,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import { Field, Modal } from "@/components/ui/modal";
@@ -81,7 +81,7 @@ const TYPE_MARKS: Record<CreateType, { icon: LucideIcon; tint: string }> = {
 
 /** Plain language for each audience — the label alone does not tell anyone what it means. */
 const AUDIENCE_HELP: Record<Visibility, string> = {
-  public: "Anyone on Unikbiz, and search engines",
+  public: "Anyone on Uniklife, and search engines",
   connections: "Only members you are connected with",
   communities: "Members of the communities you post to",
   followers: "People and businesses that follow you",
@@ -92,7 +92,7 @@ const AUDIENCE_HELP: Record<Visibility, string> = {
  *
  * Requirement, Product, Community and Event are gone: each writes to its own table and
  * has its own sheet, and leaving chips here offered two doors to the same room where one
- * of them was the wrong shape. They are reached from the + menu, the marketplace, the
+ * of them was the wrong shape. They are reached from the + menu, the catalogue, the
  * communities page and the events page — wherever the person already is when they want
  * one.
  */
@@ -106,11 +106,11 @@ const TYPES: { id: CreateType; label: string; icon: LucideIcon; cls: string }[] 
 const TITLES: Record<CreateType, { title: string; sub: string }> = {
   update: { title: "Create a post", sub: "Share news, photos or a win with your network" },
   question: { title: "Ask a question", sub: "Get answers from verified operators" },
-  requirement: { title: "Post a requirement", sub: "Suppliers respond with quotes (RFQ)" },
+  requirement: { title: "Post a requirement", sub: "Say what you need — the network replies" },
   achievement: { title: "Celebrate an achievement", sub: "Milestones build trust in your network" },
   poll: { title: "Create a poll", sub: "Up to 6 options — take the market's pulse" },
   event: { title: "Host an event", sub: "Meetups, webinars and expos" },
-  product: { title: "Add a product", sub: "List it in your catalogue & marketplace" },
+  product: { title: "Add a product", sub: "List it in your business catalogue" },
   community: { title: "Post to communities", sub: "Choose where this goes — or start a new group" },
 };
 
@@ -123,7 +123,6 @@ const GIF_PACK = [
   { id: "g6", label: "Mind blown", url: "https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif" },
 ];
 
-import { PRODUCT_CATEGORIES, SERVICE_CATEGORIES } from "@/lib/requirement-catalog";
 
 const EVENT_CATEGORIES = ["Meetup", "Webinar", "Conference", "Expo", "Networking", "Workshop"];
 /* The industrial list this used to hold lived in three places and had no salon,
@@ -131,7 +130,6 @@ const EVENT_CATEGORIES = ["Meetup", "Webinar", "Conference", "Expo", "Networking
    same one mobile reads, so the three cannot drift apart again. This composer has
    no Product/Service question of its own, so it offers both lists at once rather
    than guessing — the focused Requirement sheet is where the question is asked. */
-const RFQ_CATEGORY_OPTIONS = [...PRODUCT_CATEGORIES, ...SERVICE_CATEGORIES];
 const PRODUCT_IMAGE_MAX = 4;
 
 export function ComposerModal() {
@@ -230,7 +228,7 @@ export function ComposerModal() {
       // Opened from a community page — preselect it for community events.
       setEventCommunityId(type === "event" ? (prefillCommunityId ?? "") : "");
       if (type === "community") setCommunityMode("post");
-      // Prefill requirement fields so marketplace RFQs never post half-empty
+      // Prefill requirement fields so requirements never post half-empty
       if (type === "requirement") {
         setCity((c) => c || profile.city || "");
         setCategory((c) => c || "General");
@@ -476,7 +474,7 @@ export function ComposerModal() {
    *
    * authUser.name is seeded from the identity provider, so a Google sign-in put that
    * Google account name here while the rest of the product showed the platform profile.
-   * The profile is what the person set up on Unikbiz and is what a post is published
+   * The profile is what the person set up on Uniklife and is what a post is published
    * under, so the composer must show that; auth is only the fallback before the profile
    * has loaded.
    */
@@ -541,8 +539,8 @@ export function ComposerModal() {
             <TypeBanner
               icon={ClipboardList}
               cls="bg-market/10 text-market border-market/20"
-              title="Requirement (RFQ)"
-              hint="Describe what you need — suppliers send quotes on the feed and RFQs tab."
+              title="Requirement"
+              hint="Describe what you need. It posts to your feed, and people reply there."
             />
             <Field label="What do you need?">
               <textarea
@@ -554,19 +552,6 @@ export function ComposerModal() {
               />
             </Field>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Category">
-                <select
-                  className="input"
-                  value={category || "General"}
-                  onChange={(e) => setCategory(e.target.value)}
-                >
-                  {RFQ_CATEGORY_OPTIONS.map((c) => (
-                    <option key={c.value} value={c.value}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
               <Field label="Quantity" hint="Optional">
                 <input
                   className="input"
@@ -853,72 +838,20 @@ export function ComposerModal() {
       case "community":
         return (
           <div className="space-y-3.5">
-            <div className="flex gap-1 rounded-xl bg-card-2 p-1">
-              {(
-                [
-                  { id: "post" as const, label: "Post to communities" },
-                  { id: "create" as const, label: "Create community" },
-                ] as const
-              ).map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setCommunityMode(t.id)}
-                  className={cn(
-                    "flex-1 rounded-lg py-2 text-xs font-bold transition",
-                    communityMode === t.id ? "bg-card text-ink shadow-soft" : "text-ink-3 hover:text-ink",
-                  )}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-            {communityMode === "create" ? (
-              <>
-                <Field label="Community name *">
-                  <input
-                    className="input"
-                    value={commName}
-                    onChange={(e) => setCommName(e.target.value)}
-                    placeholder="e.g. Hyderabad D2C Founders"
-                    autoFocus
-                  />
-                </Field>
-                <Field label="Category">
-                  <input
-                    className="input"
-                    value={commCategory}
-                    onChange={(e) => setCommCategory(e.target.value)}
-                    placeholder="e.g. E-commerce"
-                  />
-                </Field>
-                <Field label="About">
-                  <textarea
-                    className="input min-h-20 resize-none"
-                    value={commBlurb}
-                    onChange={(e) => setCommBlurb(e.target.value)}
-                    placeholder="Who is this for?"
-                  />
-                </Field>
-              </>
-            ) : (
-              <>
-                <CommunityPicker
-                  communities={joinedCommunities}
-                  scope={communityScope}
-                  setScope={setCommunityScope}
-                  selectedIds={selectedCommunityIds}
-                  onToggle={toggleCommunity}
-                />
-                <textarea
-                  className="input min-h-28 resize-none text-[15px]"
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  placeholder="Share something with these communities…"
-                  autoFocus
-                />
-              </>
-            )}
+            <CommunityPicker
+              communities={joinedCommunities}
+              scope={communityScope}
+              setScope={setCommunityScope}
+              selectedIds={selectedCommunityIds}
+              onToggle={toggleCommunity}
+            />
+            <textarea
+              className="input min-h-28 resize-none text-[15px]"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="Share something with these communities…"
+              autoFocus
+            />
           </div>
         );
 
@@ -933,7 +866,7 @@ export function ComposerModal() {
     current === "achievement" ||
     current === "poll" ||
     current === "requirement" ||
-    (current === "community" && communityMode === "post");
+    current === "community";
 
   const ctaLabel =
     current === "event"
@@ -944,11 +877,9 @@ export function ComposerModal() {
         ? "Add product"
         : current === "requirement"
           ? "Post requirement"
-          : current === "community" && communityMode === "create"
-            ? "Create community"
-            : current === "poll"
-              ? "Post poll"
-              : "Post";
+          : current === "poll"
+            ? "Post poll"
+            : "Post";
 
   function footerPrimary() {
     if (current === "event" && eventStep < 2) {

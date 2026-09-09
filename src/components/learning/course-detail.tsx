@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   ArrowLeft,
   Award,
@@ -22,10 +22,9 @@ import {
   PictureInPicture2,
   Play,
   Share2,
-  Star,
   Target,
   Zap,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Chip } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
@@ -33,16 +32,12 @@ import {
   enrollInCourse,
   ensureCertificate,
   fetchCourseBySlug,
-  fetchCourseReviews,
-  fetchMyCourseReview,
   isCourseWishlisted,
   markLessonComplete,
   recordLessonView,
   toggleCourseWishlist,
-  upsertCourseReview,
   planMeetsCourse,
   coursePlanLabel,
-  type CourseReview,
   type LmsCourse,
   type LmsLesson,
 } from "@/lib/lms";
@@ -84,7 +79,6 @@ export function CourseDetail({
     duration: string;
     level: string;
     price: string;
-    rating: number;
     learners: string;
     grad?: string;
   };
@@ -383,7 +377,7 @@ export function CourseDetail({
       startAt: playhead > 3 ? playhead : resumeHint,
       autoplay: true,
     });
-    toast("Mini player on — keep exploring Unikbiz", "success");
+    toast("Mini player on — keep exploring Uniklife", "success");
   }
 
   const miniOwnsActive =
@@ -528,7 +522,7 @@ export function CourseDetail({
                       <div>
                         <p className="text-[15px] font-extrabold text-white">Playing in mini player</p>
                         <p className="mt-1 max-w-sm text-[12.5px] leading-relaxed text-white/60">
-                          Video keeps going while you explore Unikbiz. Open the mini player or dock it back here.
+                          Video keeps going while you explore Uniklife. Open the mini player or dock it back here.
                         </p>
                       </div>
                       <div className="flex flex-wrap justify-center gap-2">
@@ -845,15 +839,6 @@ export function CourseDetail({
 
           {/* ── Course "about" — What you'll learn / Requirements / Audience / Instructor ── */}
           <CourseAbout course={tree} />
-
-          {/* ── Reviews ───────────────────────────────────────────── */}
-          <CourseReviews
-            courseId={tree.id}
-            userId={authUser?.id ?? null}
-            enrolled={enrolled}
-            ratingAvg={tree.rating}
-            ratingCount={tree.reviewCount}
-          />
         </div>
 
         {/* ── Curriculum rail (desktop) ──────────────────────────── */}
@@ -1029,210 +1014,6 @@ function CourseAbout({ course }: { course: LmsCourse }) {
         </section>
       )}
     </div>
-  );
-}
-
-/* ── Star rating (display + optional picker) ────────────────────────────── */
-
-function Stars({
-  value,
-  size = 14,
-  onPick,
-}: {
-  value: number;
-  size?: number;
-  onPick?: (n: number) => void;
-}) {
-  return (
-    <span className="inline-flex items-center gap-0.5">
-      {[1, 2, 3, 4, 5].map((nStar) => {
-        const filled = nStar <= Math.round(value);
-        const star = (
-          <Star
-            className={cn(filled ? "fill-amber-400 text-amber-400" : "fill-none text-line-strong")}
-            style={{ width: size, height: size }}
-          />
-        );
-        return onPick ? (
-          <button
-            key={nStar}
-            type="button"
-            onClick={() => onPick(nStar)}
-            aria-label={`${nStar} star${nStar > 1 ? "s" : ""}`}
-            className="transition hover:scale-110"
-          >
-            {star}
-          </button>
-        ) : (
-          <span key={nStar}>{star}</span>
-        );
-      })}
-    </span>
-  );
-}
-
-function CourseReviews({
-  courseId,
-  userId,
-  enrolled,
-  ratingAvg,
-  ratingCount,
-}: {
-  courseId: string;
-  userId: string | null;
-  enrolled: boolean;
-  ratingAvg: number;
-  ratingCount: number;
-}) {
-  const [reviews, setReviews] = useState<CourseReview[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [avg, setAvg] = useState(ratingAvg);
-  const [count, setCount] = useState(ratingCount);
-  const [myRating, setMyRating] = useState(0);
-  const [myBody, setMyBody] = useState("");
-  const [editing, setEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [hasMine, setHasMine] = useState(false);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    const list = await fetchCourseReviews(courseId);
-    setReviews(list);
-    if (list.length) {
-      setCount(list.length);
-      setAvg(Math.round((list.reduce((sum, r) => sum + r.rating, 0) / list.length) * 10) / 10);
-    }
-    if (userId) {
-      const mine = await fetchMyCourseReview(userId, courseId);
-      if (mine) {
-        setHasMine(true);
-        setMyRating(mine.rating);
-        setMyBody(mine.body);
-      }
-    }
-    setLoading(false);
-  }, [courseId, userId]);
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  async function submit() {
-    if (!userId) {
-      toast("Sign in to review", "danger");
-      return;
-    }
-    if (myRating < 1) {
-      toast("Pick a star rating", "info");
-      return;
-    }
-    setSaving(true);
-    const ok = await upsertCourseReview(userId, courseId, myRating, myBody);
-    setSaving(false);
-    if (!ok) {
-      toast("Could not save review", "danger");
-      return;
-    }
-    toast(hasMine ? "Review updated" : "Thanks for your review", "success");
-    setEditing(false);
-    setHasMine(true);
-    await load();
-  }
-
-  return (
-    <section className="rounded-2xl border border-line bg-card p-4 shadow-soft sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-[14px] font-extrabold text-ink">
-          <Star className="size-4 fill-amber-400 text-amber-400" /> Reviews
-        </h2>
-        <div className="flex items-center gap-2">
-          <span className="text-[20px] font-extrabold tabular-nums text-ink">
-            {(avg || 0).toFixed(1)}
-          </span>
-          <div>
-            <Stars value={avg} />
-            <p className="text-[11px] text-ink-3">
-              {count} review{count === 1 ? "" : "s"}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {enrolled && userId ? (
-        <div className="mt-4 rounded-xl border border-line bg-bg/60 p-3.5">
-          {hasMine && !editing ? (
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Stars value={myRating} />
-                <span className="text-[12px] font-semibold text-ink-2">Your review</span>
-              </div>
-              <button type="button" className={btn("ghost", "sm")} onClick={() => setEditing(true)}>
-                Edit
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              <div className="flex items-center gap-2">
-                <span className="text-[12px] font-bold text-ink-2">Your rating</span>
-                <Stars value={myRating} size={20} onPick={setMyRating} />
-              </div>
-              <textarea
-                value={myBody}
-                onChange={(e) => setMyBody(e.target.value)}
-                rows={3}
-                placeholder="Share what you thought of this course…"
-                className="w-full resize-none rounded-xl border border-line bg-card px-3 py-2 text-[13px] text-ink outline-none focus:border-learn/40 focus:ring-2 focus:ring-learn/15"
-              />
-              <div className="flex justify-end gap-2">
-                {hasMine && (
-                  <button type="button" className={btn("ghost", "sm")} onClick={() => setEditing(false)}>
-                    Cancel
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className={btn("learn", "sm")}
-                  onClick={() => void submit()}
-                  disabled={saving}
-                >
-                  {saving ? <Loader2 className="size-3.5 animate-spin" /> : null}
-                  {hasMine ? "Update review" : "Post review"}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      ) : !enrolled ? (
-        <p className="mt-3 text-[12px] text-ink-3">Enroll to leave a review.</p>
-      ) : null}
-
-      <div className="mt-4 space-y-3">
-        {loading ? (
-          <p className="py-4 text-center text-[12px] text-ink-3">Loading reviews…</p>
-        ) : reviews.length === 0 ? (
-          <p className="py-4 text-center text-[13px] text-ink-3">No reviews yet — be the first.</p>
-        ) : (
-          reviews.map((r) => (
-            <div
-              key={r.id}
-              className="flex items-start gap-3 border-t border-line pt-3 first:border-t-0 first:pt-0"
-            >
-              <Avatar name={r.authorName} src={r.authorAvatarUrl} size={34} />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <p className="truncate text-[13px] font-bold text-ink">{r.authorName}</p>
-                  <Stars value={r.rating} size={12} />
-                </div>
-                {r.body ? (
-                  <p className="mt-0.5 whitespace-pre-wrap text-[13px] leading-relaxed text-ink-2">
-                    {r.body}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-    </section>
   );
 }
 

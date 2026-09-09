@@ -14,7 +14,7 @@
  */
 
 import Link from "next/link";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   ArrowRight,
   BadgeCheck,
@@ -22,7 +22,7 @@ import {
   IndianRupee,
   Languages,
   MapPinned,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { PRESET_LOOK } from "@/components/marketing/landing-atoms";
 import type { FeatureContent, StatsContent } from "@/lib/landing";
 
@@ -32,7 +32,7 @@ import type { FeatureContent, StatsContent } from "@/lib/landing";
  *
  * The three look properties are NOT part of the stored content — see
  * PRESET_LOOK. `id` is derived from the preset so the hero's in-page anchors
- * (`#marketplace`, `#unik-ai`) keep working no matter how the blocks are
+ * (`#directory`, `#unik-ai`) keep working no matter how the blocks are
  * reordered; an id an editor could rename would break the nav silently.
  */
 export type FeatureSection = {

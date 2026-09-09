@@ -41,8 +41,8 @@ export function postShareText(authorName: string, preview?: string): string {
   const body = (preview || "").trim();
   const clip = body.length > 160 ? `${body.slice(0, 157)}…` : body;
   return clip
-    ? `${authorName} on Unikbiz:\n${clip}`
-    : `Check out this post by ${authorName} on Unikbiz`;
+    ? `${authorName} on Uniklife:\n${clip}`
+    : `Check out this post by ${authorName} on Uniklife`;
 }
 
 function relTime(iso: string): string {
@@ -88,17 +88,7 @@ export function formatPostTime(time: string | null | undefined): string {
   return raw;
 }
 
-function closesLabel(closesAt: unknown): string {
-  if (!closesAt) return "Open";
-  const closes = new Date(s(closesAt));
-  if (Number.isNaN(closes.getTime())) return "Open";
-  const days = Math.max(0, Math.ceil((closes.getTime() - Date.now()) / 86400000));
-  if (days === 0) return "Closing today";
-  if (days === 1) return "1 day left";
-  return `${days} days left`;
-}
-
-function mapPostRow(r: Row, comments: FeedPost["commentList"] = [], rfq?: Row | null): FeedPost | null {
+function mapPostRow(r: Row, comments: FeedPost["commentList"] = []): FeedPost | null {
   const kind = s(r.kind);
   if (!POST_KINDS.has(kind)) return null;
   const a = (r.author ?? {}) as Row;
@@ -134,19 +124,11 @@ function mapPostRow(r: Row, comments: FeedPost["commentList"] = [], rfq?: Row | 
   const id = s(r.id);
   if (!id) return null;
 
+  /* Requirement posts kept their kind but lost their attachment when the
+     marketplace went (0151): there is no rfqs row to hang qty/budget on any
+     more, so they render as ordinary posts with whatever media they carry. */
   let attachment: FeedPost["attachment"] = undefined;
-  if (kind === "requirement" && rfq) {
-    attachment = {
-      type: "rfq",
-      qty: s(rfq.quantity) || "—",
-      budget: s(rfq.budget) || "—",
-      city: s(rfq.city) || "",
-      responses: n(rfq.quote_count),
-      rfqId: s(rfq.id) || s(r.rfq_id) || undefined,
-      category: s(rfq.category) || undefined,
-      closes: closesLabel(rfq.closes_at),
-    };
-  } else if (mediaItems.length > 0) {
+  if (mediaItems.length > 0) {
     attachment = {
       type: "media" as const,
       label: mediaItems[0].label || "Media",
@@ -287,19 +269,7 @@ export async function fetchPostById(id: string): Promise<{ post: FeedPost | null
     });
   }
 
-  // Linked RFQ for requirement posts (qty / budget / city)
-  let rfqRow: Row | null = null;
-  const rfqId = s((data as Row).rfq_id);
-  if (rfqId) {
-    const { data: rfq } = await sb
-      .from("rfqs")
-      .select("id, title, category, city, budget, quantity, quote_count, closes_at, status")
-      .eq("id", rfqId)
-      .maybeSingle();
-    if (rfq) rfqRow = rfq as Row;
-  }
-
-  let post = mapPostRow(data as Row, commentList, rfqRow);
+  let post = mapPostRow(data as Row, commentList);
   if (!post) return { post: null };
 
   const { data: auth } = await sb.auth.getUser();

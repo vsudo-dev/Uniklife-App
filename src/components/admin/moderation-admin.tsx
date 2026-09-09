@@ -11,7 +11,6 @@ import {
   ImageIcon,
   Layers,
   Loader2,
-  Package,
   Play,
   RefreshCw,
   RotateCcw,
@@ -21,7 +20,7 @@ import {
   Trash2,
   FileText,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { btn } from "@/components/ui/button";
 import {
@@ -59,7 +58,7 @@ export function ModerationAdmin() {
     <div className="space-y-4">
       <SectionHead
         title="Moderation"
-        sub="Every post, requirement and product streams here live — review, hide or remove anything"
+        sub="Every post and requirement streams here live — review, hide or remove anything"
       />
       <div className="flex gap-1.5">
         {(
@@ -94,7 +93,6 @@ export function ModerationAdmin() {
 const KIND_META: Record<ModKind, { label: string; icon: typeof FileText; tone: Tone }> = {
   post: { label: "Post", icon: FileText, tone: "info" },
   requirement: { label: "Requirement", icon: ShoppingBag, tone: "warning" },
-  product: { label: "Product", icon: Package, tone: "success" },
 };
 
 const STATUS_TONE: Record<ModStatus, Tone> = {
@@ -165,7 +163,9 @@ function ContentQueue() {
     void load();
   }, [load]);
 
-  // Live — refetch (debounced) on any change to the three content tables.
+  /* Live — refetch (debounced) on any change to the content tables. The
+     products channel went with migration 0151: subscribing to a dropped table
+     only ever produced an error, never a row. */
   useEffect(() => {
     const client = supabase;
     if (!client) return;
@@ -176,7 +176,6 @@ function ContentQueue() {
     const ch = client
       .channel("admin-content-moderation")
       .on("postgres_changes", { event: "*", schema: "public", table: "posts" }, bump)
-      .on("postgres_changes", { event: "*", schema: "public", table: "products" }, bump)
       .on("postgres_changes", { event: "*", schema: "public", table: "rfqs" }, bump)
       .subscribe();
     return () => {
@@ -275,7 +274,6 @@ function ContentQueue() {
               { id: "all" as const, label: "All types" },
               { id: "post" as const, label: "Posts" },
               { id: "requirement" as const, label: "Requirements" },
-              { id: "product" as const, label: "Products" },
             ]
           ).map((f) => (
             <button
@@ -375,7 +373,7 @@ function ContentQueue() {
       ) : shown.length === 0 ? (
         <div className="card p-10 text-center text-[13px] text-ink-3">
           {items.length === 0
-            ? "No content yet. Posts, requirements and products appear here the moment they’re created."
+            ? "No content yet. Posts and requirements appear here the moment they’re created."
             : "Nothing matches this filter."}
         </div>
       ) : (
@@ -475,7 +473,6 @@ function ContentQueue() {
 const KIND_LABEL: Record<string, string> = {
   post: "Posts",
   requirement: "Requirements",
-  product: "Products",
 };
 
 function AnalyticsPanel() {
@@ -614,7 +611,7 @@ function AnalyticsPanel() {
             </div>
           </div>
           <p className="mt-3 text-[11px] text-ink-3">
-            {media.postsWithMedia} posts · {media.productsWithMedia} products carry media
+            {media.postsWithMedia} posts carry media
             {totalMedia > 0 ? ` · ${totalMedia} assets total` : ""}
           </p>
         </Panel>

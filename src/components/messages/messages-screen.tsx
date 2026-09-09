@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MessageCircle } from "lucide-react";
+import { MessageCircle } from "@/components/ui/icons";
 import { ConversationList } from "@/components/messages/conversation-list";
 import { ChatThread } from "@/components/messages/chat-thread";
 import { ChatHeader } from "@/components/messages/chat-header";

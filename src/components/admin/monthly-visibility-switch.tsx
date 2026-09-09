@@ -17,7 +17,7 @@
  * cannot disagree about it, and none of them has to remember to check.
  */
 import { useCallback, useEffect, useState } from "react";
-import { CalendarClock, Loader2 } from "lucide-react";
+import { CalendarClock, Loader2 } from "@/components/ui/icons";
 import { supabase } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 

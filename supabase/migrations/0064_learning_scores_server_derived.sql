@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz — 0064_learning_scores_server_derived.sql
+--  Uniklife — 0064_learning_scores_server_derived.sql
 --  Points / streak / leaderboard are now derived in the database.
 --
 --  Why: learning_scores was client-writable with no server derivation, so the

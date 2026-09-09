@@ -1,30 +1,28 @@
 /**
- * Bottom nav — X frosted glass + brand create (stable runtime).
+ * Bottom nav — X frosted glass.
+ *
+ * Four tabs, no centre button. The floating "+" was a fifth control that
+ * duplicated the composer already sitting at the top of the feed, and it cost
+ * the bar its symmetry to say the same thing twice.
+ *
+ * Messages is not here — it sits in the top bar beside notifications. A chat is
+ * something you check; a club is somewhere you go.
  */
 import type { ComponentProps, ComponentType } from "react";
+import { Home, Compass, Teacher, Users as UsersGroup, User } from "@/components/ui/app-icon";
 import { ICON } from "@/lib/design";
-import { shadow } from "@/lib/shadow";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { sheet } from "@/lib/sheet";
 import { BlurView } from "expo-blur";
-import { LinearGradient } from "expo-linear-gradient";
 import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Plus from "reicon-react-native/icons/Plus";
-import Home from "reicon-react-native/icons/Home";
-import Compass from "reicon-react-native/icons/Compass";
-import UsersGroup from "reicon-react-native/icons/Users";
-import ChatRoundDots from "reicon-react-native/icons/ChatRoundDots";
-import User from "reicon-react-native/icons/User";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withSpring,
 } from "react-native-reanimated";
-import { gradientFor, onColor } from "@/lib/color";
 import { haptic } from "@/lib/haptics";
 import { useTheme } from "@/providers/theme-provider";
-import { useMobileConfig } from "@/providers/mobile-config-provider";
 import { useSession } from "@/providers/session-provider";
 import { useT } from "@/providers/locale-provider";
 import { Avatar } from "@/components/avatar";
@@ -39,10 +37,11 @@ const ICONS: Record<
   string,
   { icon: ComponentType<ReiconProps>; labelKey: string }
 > = {
-  home: { icon: Home, labelKey: "Home" },
-  clubs: { icon: UsersGroup, labelKey: "Clubs" },
-  create: { icon: Plus, labelKey: "Create" },
-  messages: { icon: ChatRoundDots, labelKey: "Messages" },
+  /* "Feed" rather than "Home": the screen is a feed with Explore beside it,
+     and naming it for what it shows beats naming it for where it sits. */
+  home: { icon: Home, labelKey: "Feed" },
+  learning: { icon: Teacher, labelKey: "Learning" },
+  clubs: { icon: UsersGroup, labelKey: "Communities" },
   profile: { icon: User, labelKey: "Profile" },
 };
 
@@ -78,7 +77,6 @@ export function GlassTabBar({ state, navigation, descriptors }: BottomTabBarProp
   const insets = useSafeAreaInsets();
   const bottom = Math.max(insets.bottom, 8);
   const { isDark, colors } = useTheme();
-  const createFab = useMobileConfig().config.features.createFab;
   const { session, me } = useSession();
   const meName =
     me?.name ||
@@ -87,12 +85,6 @@ export function GlassTabBar({ state, navigation, descriptors }: BottomTabBarProp
     "You";
   const t = useT();
   const g = glassChrome(isDark);
-
-  const focusedRoute = state.routes[state.index]?.name;
-  // Early return only after all hooks above (none conditional)
-  if (focusedRoute === "create") {
-    return null;
-  }
 
   // Active tab tracks the brand in BOTH themes. It used to go near-white in
   // dark and brand-blue in light, so the selected tab changed identity with the
@@ -127,7 +119,6 @@ export function GlassTabBar({ state, navigation, descriptors }: BottomTabBarProp
             if (isHiddenTab(descriptors[route.key].options)) return null;
             const focused = state.index === index;
             const meta = ICONS[route.name] ?? { icon: Compass, labelKey: route.name };
-            const isCreate = route.name === "create";
             const label = t(meta.labelKey);
 
             const onPress = () => {
@@ -142,20 +133,6 @@ export function GlassTabBar({ state, navigation, descriptors }: BottomTabBarProp
                 navigation.navigate(route.name, route.params);
               }
             };
-
-            if (isCreate) {
-              // Admin "Create FAB" toggle hides the floating compose button
-              // (the create screen stays reachable from the composer entry).
-              if (!createFab) return null;
-              return (
-                <CreateTab
-                  key={route.key}
-                  onPress={onPress}
-                  isDark={isDark}
-                  brand={colors.blue}
-                />
-              );
-            }
 
             return (
               <TabItem
@@ -266,55 +243,6 @@ function TabItem({
             { backgroundColor: focused ? activeColor : "transparent" },
           ]}
         />
-      </Animated.View>
-    </Pressable>
-  );
-}
-
-function CreateTab({
-  onPress,
-  isDark,
-  brand,
-}: {
-  onPress: () => void;
-  isDark: boolean;
-  brand: string;
-}) {
-  const scale = useSharedValue(1);
-  const anim = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
-
-  // Gradient + shadow are derived from the live brand color. They were pinned
-  // to Twitter blue, so the compose FAB stayed blue no matter what brand an
-  // admin published — the loudest element on screen contradicting the theme.
-  const shadowStyle = {
-    boxShadow: shadow(0, 4, 12, brand, isDark ? 0.45 : 0.35),
-  };
-  const ink = onColor(brand);
-
-  return (
-    <Pressable
-      onPress={onPress}
-      onPressIn={() => {
-        scale.value = withSpring(0.9, SPRING);
-      }}
-      onPressOut={() => {
-        scale.value = withSpring(1, SPRING);
-      }}
-      accessibilityRole="button"
-      accessibilityLabel="Create"
-      style={styles.createSlot}
-    >
-      <Animated.View style={[styles.createShadow, shadowStyle, anim]}>
-        <LinearGradient
-          colors={gradientFor(brand)}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.createBtn}
-        >
-          <Plus size={28} color={ink} strokeWidth={2.4} />
-        </LinearGradient>
       </Animated.View>
     </Pressable>
   );

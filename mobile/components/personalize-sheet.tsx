@@ -53,7 +53,7 @@ const INDUSTRIES = [
 ];
 
 const STEPS = [
-  { key: "role", title: "Your business role", sub: "Pick one — shapes how Unikbiz introduces you.", phase: "You" },
+  { key: "role", title: "Your business role", sub: "Pick one — shapes how Uniklife introduces you.", phase: "You" },
   { key: "goals", title: "What are you here for?", sub: "Select all that apply — powers your feed & AI.", phase: "You" },
   { key: "industry", title: "Your primary industry", sub: "Filters communities, events and recommendations.", phase: "Ready" },
 ] as const;
@@ -266,7 +266,7 @@ export function PersonalizeSheet({
                   style={styles.headerTitle}
                 >
                   {step === 0 && !role
-                    ? "Tune Unikbiz to your business"
+                    ? "Tune Uniklife to your business"
                     : s.title}
                 </Animated.Text>
                 <Text style={styles.headerSub} numberOfLines={1}>

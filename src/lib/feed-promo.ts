@@ -7,7 +7,6 @@ export type FlipLinkKind =
   | "page"
   | "blog"
   | "video"
-  | "marketplace"
   | "event"
   | "community"
   | "learning"
@@ -50,7 +49,7 @@ export type FeedFlipCard = {
   badge: string;
   ctaLabel: string;
   linkKind: FlipLinkKind;
-  /** Internal path (/marketplace) or full URL */
+  /** Internal path (/directory) or full URL */
   href: string;
   enabled: boolean;
   order: number;
@@ -85,7 +84,6 @@ export const LINK_KIND_META: Record<
   page: { label: "App page", hint: "Internal route e.g. /explore" },
   blog: { label: "Blog", hint: "Article or CMS blog URL" },
   video: { label: "Video", hint: "YouTube / stream / learning video" },
-  marketplace: { label: "Marketplace", hint: "Product or market path" },
   event: { label: "Event", hint: "Event detail page" },
   community: { label: "Community", hint: "Community profile" },
   learning: { label: "Learning", hint: "Course or lesson" },
@@ -102,16 +100,16 @@ export function defaultFeedPromo(): FeedPromoConfig {
     cards: [
       {
         id: "fc1",
-        title: "Source smarter",
-        subtitle: "Verified suppliers · live RFQs",
+        title: "Find who you need",
+        subtitle: "GST-verified businesses",
         backText:
-          "Browse catalogues, send enquiries, and close deals with GST-verified partners across India.",
+          "Search the directory by trade and district, then message a verified business straight from its profile.",
         imageUrl: "",
         accent: "#F59E0B",
-        badge: "MARKET",
-        ctaLabel: "Open marketplace",
-        linkKind: "marketplace",
-        href: "/marketplace",
+        badge: "DIRECTORY",
+        ctaLabel: "Open directory",
+        linkKind: "page",
+        href: "/directory",
         enabled: true,
         overlay: true,
         order: 0,
@@ -169,7 +167,7 @@ export function defaultFeedPromo(): FeedPromoConfig {
         title: "MSME Summit",
         subtitle: "Events near you",
         backText:
-          "Reserve a seat at the next Unikbiz expo — meet buyers, demo products, and book factory visits.",
+          "Reserve a seat at the next Uniklife expo — meet buyers, demo products, and book factory visits.",
         imageUrl: "",
         accent: "#EC4899",
         badge: "LIVE",

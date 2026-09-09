@@ -1,4 +1,4 @@
-# Unikbiz Admin RBAC (V3)
+# Uniklife Admin RBAC (V3)
 
 ## Enterprise hierarchy
 

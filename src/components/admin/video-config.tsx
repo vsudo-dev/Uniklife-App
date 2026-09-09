@@ -19,7 +19,7 @@ import {
   Play,
   ShieldCheck,
   Video,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Tabs } from "@/components/ui/tabs";
@@ -71,6 +71,7 @@ export function VideoConfig({ video, onBack }: { video: LmsVideo; onBack: () => 
       <p className="text-center font-mono text-[10px] text-ink-3">🔒 original URL never exposed → tokenized, encrypted .m3u8 · every request authenticated, watermarked & logged</p>
 
       <Tabs
+        urlKey="tab"
         items={[
           {
             id: "source", label: "Source", content: (

@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { Download, X } from "lucide-react";
+import { Download, X } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { setHapticsConfigEnabled } from "@/lib/haptics";
 import { syncThemeChrome } from "@/lib/theme";
@@ -225,7 +225,7 @@ export function PwaProvider() {
               "ring-1 ring-black/[0.04] dark:ring-white/[0.06]",
             )}
             role="dialog"
-            aria-label="Install Unikbiz"
+            aria-label="Install Uniklife"
           >
             <div className="flex items-start gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -238,7 +238,7 @@ export function PwaProvider() {
               />
               <div className="min-w-0 flex-1">
                 <p className="text-[14px] font-extrabold tracking-tight text-ink">
-                  Install Unikbiz
+                  Install Uniklife
                 </p>
                 <p className="mt-0.5 text-[12px] leading-relaxed text-ink-3">
                   {isIosHint

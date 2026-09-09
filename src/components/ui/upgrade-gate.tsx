@@ -15,7 +15,7 @@
  */
 
 import Link from "next/link";
-import { Lock, Sparkles, TriangleAlert } from "lucide-react";
+import { Lock, Sparkles, TriangleAlert } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import {
   atLimit,

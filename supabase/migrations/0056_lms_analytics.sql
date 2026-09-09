@@ -1,5 +1,5 @@
 -- =============================================================================
---  Unikbiz V3 — 0056_lms_analytics.sql
+--  Uniklife V3 — 0056_lms_analytics.sql
 --  Learning analytics: lesson views, learning scores (page leaderboard),
 --  staff/operator read access for enrollments + progress aggregates.
 -- =============================================================================

@@ -70,14 +70,13 @@ export const ICONS = [
 export type IconName = (typeof ICONS)[number];
 
 /**
- * The seven product sections, each with an illustration component that is real
+ * The six product sections, each with an illustration component that is real
  * UI rather than a stock graphic. The preset picks the icon, the tint and the
  * frame together, because those three are one design decision and splitting
- * them would let an editor pair the marketplace frame with the learning colour.
+ * them would let an editor pair the directory frame with the learning colour.
  */
 export const FEATURE_PRESETS = [
   "directory",
-  "marketplace",
   "communities",
   "unik-ai",
   "learning",
@@ -91,7 +90,6 @@ export type FeaturePreset = (typeof FEATURE_PRESETS)[number];
 export type LandingBlockType =
   | "hero"
   | "why"
-  | "dealFlow"
   | "trustLadder"
   | "networkFlow"
   | "districts"
@@ -137,16 +135,6 @@ export type WhyContent = {
   }[];
   closing: string;
   link: CtaLink;
-};
-
-export type DealFlowContent = {
-  kicker: string;
-  title: string;
-  body: string;
-  lanes: { role: "buyer" | "supplier"; title: string; body: string; points: string[] }[];
-  stages: { label: string; note: string }[];
-  footnote: string;
-  cta: CtaLink;
 };
 
 export type TrustLadderContent = {
@@ -264,7 +252,6 @@ export type FooterNavContent = {
 export type LandingBlock =
   | { id: string; type: "hero"; hidden?: boolean; content: HeroContent }
   | { id: string; type: "why"; hidden?: boolean; content: WhyContent }
-  | { id: string; type: "dealFlow"; hidden?: boolean; content: DealFlowContent }
   | { id: string; type: "trustLadder"; hidden?: boolean; content: TrustLadderContent }
   | { id: string; type: "networkFlow"; hidden?: boolean; content: NetworkFlowContent }
   | { id: string; type: "districts"; hidden?: boolean; content: DistrictsContent }
@@ -303,13 +290,8 @@ export const BLOCK_META: Record<
     singleton: true,
   },
   why: {
-    label: "Why Unikbiz",
+    label: "Why Uniklife",
     hint: "Six reason cards — the section that answers 'why does this exist'",
-    singleton: true,
-  },
-  dealFlow: {
-    label: "How a deal works",
-    hint: "Buyer and supplier lanes with the five dated deal stages",
     singleton: true,
   },
   trustLadder: {
@@ -376,7 +358,6 @@ export const BLOCK_META: Record<
 
 export const FEATURE_PRESET_LABEL: Record<FeaturePreset, string> = {
   directory: "Directory",
-  marketplace: "Marketplace",
   communities: "Communities",
   "unik-ai": "Unik AI",
   learning: "Learning",
@@ -443,7 +424,6 @@ export function blockId(type: LandingBlockType): string {
  */
 export function defaultContent(type: "hero"): HeroContent;
 export function defaultContent(type: "why"): WhyContent;
-export function defaultContent(type: "dealFlow"): DealFlowContent;
 export function defaultContent(type: "trustLadder"): TrustLadderContent;
 export function defaultContent(type: "networkFlow"): NetworkFlowContent;
 export function defaultContent(type: "districts"): DistrictsContent;
@@ -462,13 +442,12 @@ export function defaultContent(type: LandingBlockType, preset?: FeaturePreset): 
     case "hero":
       return {
         kicker: "India's business operating system for MSMEs",
-        title: "Post what you need.\nGet real quotes.\n*Run business better.*",
-        body: "Build a verified business profile, post live requirements, compare quotations, manage leads and grow through district clubs — with Unik AI working from your own catalogue and activity.",
+        title: "Verified businesses.\nReal relationships.\n*Run business better.*",
+        body: "Build a GST-verified business profile, get found by trade and district, publish your catalogue and grow through district clubs, events and courses — with Unik AI working from your own catalogue and activity.",
         primary: { label: "Start free", href: "/signup" },
-        secondary: { label: "See how it works", href: "#deal-flow" },
+        secondary: { label: "See how it works", href: "#network-flow" },
         navLinks: [
-          { label: "How it works", href: "#deal-flow" },
-          { label: "Marketplace", href: "#marketplace" },
+          { label: "How it works", href: "#network-flow" },
           { label: "Trust", href: "#trust" },
           { label: "Pricing", href: "/pricing" },
           { label: "About", href: "/about" },
@@ -480,11 +459,11 @@ export function defaultContent(type: LandingBlockType, preset?: FeaturePreset): 
           "GST-verified profiles",
           "English · తెలుగు · हिन्दी",
         ],
-        scrollCue: "See how a deal works",
+        scrollCue: "See how the network works",
         rail: [
-          { title: "Post one requirement", body: "Item, quantity, city and closing date" },
-          { title: "Compare real quotations", body: "Price, MOQ and lead time together" },
-          { title: "Track every deal", body: "From decision through delivery" },
+          { title: "Verify your business", body: "GST checked, badged on your profile" },
+          { title: "Be found in your district", body: "By trade, city and what you make" },
+          { title: "Keep the conversation", body: "Enquiries, messages and Unik AI in one place" },
         ],
         photoAlt:
           "Indian MSME owners reviewing a machined component and a phone together in a modern workshop",
@@ -493,7 +472,7 @@ export function defaultContent(type: LandingBlockType, preset?: FeaturePreset): 
 
     case "why":
       return {
-        eyebrow: "Why we built Unikbiz",
+        eyebrow: "Why we built Uniklife",
         title: "Running a business here is lonelier than it should be.",
         subhead: "Six things we kept hearing from owners. Each one became part of the product.",
         cards: [
@@ -503,7 +482,7 @@ export function defaultContent(type: LandingBlockType, preset?: FeaturePreset): 
             icon: "handshake",
             accent: "blue",
             heading: "Your next order shouldn't depend on who you already know.",
-            body: "Most of us survive on the same four or five buyers. One of them slows down and the whole month is gone. Unikbiz puts your business in front of people posting real requirements today — with a quantity, a budget and a closing date.",
+            body: "Most of us survive on the same four or five customers. One of them slows down and the whole month is gone. Uniklife puts your business in front of the people searching your trade and your district today — with your verification, your catalogue and your work already on the page.",
           },
           {
             number: "02",
@@ -527,7 +506,7 @@ export function defaultContent(type: LandingBlockType, preset?: FeaturePreset): 
             icon: "shield",
             accent: "amber",
             heading: "You have been cheated before. So have we.",
-            body: "A fake order. A cheque that bounced. A buyer who stopped answering the day after delivery. Every profile here carries GST verification, business hours, reviews and a trust score built from real behaviour — so you know who you are dealing with before you load the truck.",
+            body: "A fake order. A cheque that bounced. A customer who stopped answering the day after delivery. Every profile here carries GST verification, business hours, reviews and a trust score built from real behaviour — so you know who you are dealing with before you load the truck.",
           },
           {
             number: "05",
@@ -550,36 +529,6 @@ export function defaultContent(type: LandingBlockType, preset?: FeaturePreset): 
         link: { label: "Read why we started", href: "/about" },
       } satisfies WhyContent;
 
-    case "dealFlow":
-      return {
-        kicker: "From requirement to delivery",
-        title: "One post can become a real deal.",
-        body: "The buyer writes the need once. Matching suppliers see it, respond with quotations and move through one shared roadmap.",
-        lanes: [
-          {
-            role: "buyer",
-            title: "If you are buying",
-            body: "Post the item, quantity, city, budget and closing date. Compare responses without rebuilding the same brief in five chats.",
-            points: ["Reach catalogue-matched suppliers", "Compare price, MOQ and lead time", "Accept one quotation and track delivery"],
-          },
-          {
-            role: "supplier",
-            title: "If you are supplying",
-            body: "See requirements that fit your catalogue, send a structured quote and revise it while the requirement is open.",
-            points: ["See why each requirement matched", "Quote or revise in a few steps", "Build reviews from completed business"],
-          },
-        ],
-        stages: [
-          { label: "Posted", note: "The requirement is live" },
-          { label: "Quoted", note: "Suppliers have responded" },
-          { label: "Decided", note: "A quotation is accepted" },
-          { label: "Started", note: "The work is underway" },
-          { label: "Completed", note: "Delivery is confirmed" },
-        ],
-        footnote: "Every stage carries the real date it happened. A stage that has not happened stays empty — we never fill in a plausible date.",
-        cta: { label: "Post your first requirement", href: "/signup" },
-      } satisfies DealFlowContent;
-
     case "trustLadder":
       return {
         kicker: "Trust you can inspect",
@@ -597,7 +546,7 @@ export function defaultContent(type: LandingBlockType, preset?: FeaturePreset): 
         ],
         proofs: [
           { title: "GST is checked", body: "GST verification is the largest single trust award: 30 points." },
-          { title: "Reviews follow real work", body: "Counterparties can review after a completed deal, not from an anonymous landing page." },
+          { title: "Reviews follow real work", body: "A review comes from a business that has actually dealt with you, not from an anonymous landing page." },
           { title: "You can see the signals", body: "Business hours, certifications, report options and verification state are visible before the first call." },
         ],
       } satisfies TrustLadderContent;
@@ -621,7 +570,7 @@ export function defaultContent(type: LandingBlockType, preset?: FeaturePreset): 
     case "stats":
       return {
         items: [
-          { value: "5", label: "Dated stages in every deal" },
+          { value: "59", label: "District communities" },
           { value: "7", label: "Verification levels" },
           { value: "12", label: "Content languages" },
           { value: "250", label: "Catalogue items on Max" },
@@ -632,7 +581,7 @@ export function defaultContent(type: LandingBlockType, preset?: FeaturePreset): 
       return {
         kicker: "One network, many kinds of business",
         title: "Different trades. Shared ambition.",
-        body: "Textile traders, food makers, fabricators, service firms and distributors all grow through people they can trust. Unikbiz makes those local business relationships visible, searchable and easy to continue online.",
+        body: "Textile traders, food makers, fabricators, service firms and distributors all grow through people they can trust. Uniklife makes those local business relationships visible, searchable and easy to continue online.",
         tag: "Made for India's MSMEs",
         metrics: [
           { value: "26", label: "AP districts" },
@@ -647,25 +596,25 @@ export function defaultContent(type: LandingBlockType, preset?: FeaturePreset): 
       return {
         overline: "Built around real outcomes",
         title: "What business owners *actually come for.*",
-        body: "Not vanity connections. Unikbiz is designed around the four things that make a business network worth opening every day.",
+        body: "Not vanity connections. Uniklife is designed around the four things that make a business network worth opening every day.",
         cards: [
           {
             number: "01",
             icon: "users",
             accent: "blue",
             label: "Get found",
-            title: "Show up when a buyer is looking.",
+            title: "Show up when a customer is looking.",
             body: "Your Directory profile puts products, proof, location and live business hours in one searchable place.",
             signal: "Delivered by the Business Directory",
           },
           {
             number: "02",
-            icon: "building",
+            icon: "handshake",
             accent: "green",
-            label: "Get quotations",
-            title: "Post once. Let relevant suppliers respond.",
-            body: "A structured requirement reaches catalogue-matched suppliers so you can compare real quotations in one place.",
-            signal: "Delivered by Requirements",
+            label: "Get known",
+            title: "Build a name beyond the people you already call.",
+            body: "Post your work to a feed of owners in your trade, and join the official club for your district alongside every other one in both states.",
+            signal: "Delivered by Communities",
           },
           {
             number: "03",
@@ -673,7 +622,7 @@ export function defaultContent(type: LandingBlockType, preset?: FeaturePreset): 
             accent: "violet",
             label: "Keep every lead",
             title: "Stop losing enquiries inside chat history.",
-            body: "The Workspace Inbox and CRM keep the buyer, enquiry, next action and deal context together.",
+            body: "The Workspace Inbox and CRM keep the customer, the enquiry, the next action and the whole history together.",
             signal: "Delivered by Workspace",
           },
           {
@@ -704,7 +653,7 @@ export function defaultContent(type: LandingBlockType, preset?: FeaturePreset): 
             icon: "calendar",
             accent: "amber",
             title: "Events",
-            body: "Sourcing meets, networking sessions and trade gatherings — hosted by businesses and by communities.",
+            body: "Trade meets, networking sessions and district gatherings — hosted by businesses and by communities.",
             points: [
               "Register in the app; the reminder finds you",
               "Hosted by a business or by a district community",
@@ -716,9 +665,9 @@ export function defaultContent(type: LandingBlockType, preset?: FeaturePreset): 
             icon: "message",
             accent: "violet",
             title: "Messaging",
-            body: "Talk to a supplier or a buyer directly, with the objects of a deal built into the conversation.",
+            body: "Talk to another business directly, with the things you are discussing built into the conversation.",
             points: [
-              "Quotations, product cards and invites are messages, not attachments",
+              "Catalogue items, profiles and event invites are messages, not attachments",
               "Real-time delivery and read state on web and app",
               "Agents pinned at the top, alongside people",
             ],
@@ -743,12 +692,12 @@ export function defaultContent(type: LandingBlockType, preset?: FeaturePreset): 
       return {
         kicker: "The network in your pocket",
         title: "Your business network. Always within reach.",
-        body: "Open a product link from WhatsApp, reply to a requirement from the floor and keep useful work moving when the connection is patchy. The Android app is available today.",
+        body: "Open a business profile shared over WhatsApp, answer an enquiry from the floor and keep useful work moving when the connection is patchy. The Android app is available today.",
         benefits: [
-          { number: "01", title: "Deep links that land correctly", body: "A shared product opens the product, not a generic browser page." },
+          { number: "01", title: "Deep links that land correctly", body: "A shared profile opens that profile, not a generic browser page." },
           { number: "02", title: "Voice notes and camera posting", body: "Capture work from the floor instead of rebuilding it at a desk." },
           { number: "03", title: "Ready for patchy connections", body: "Wi-Fi-only media, low-power mode and offline lessons." },
-          { number: "04", title: "Push only when it matters", body: "Matching requirement, accepted quote or a security alert." },
+          { number: "04", title: "Push only when it matters", body: "A new enquiry, a reply in your district club or a security alert." },
         ],
         badgesLabel: "Get the app",
         floatCommunity: "59 district communities",
@@ -761,7 +710,7 @@ export function defaultContent(type: LandingBlockType, preset?: FeaturePreset): 
       return {
         kicker: "Simple plans, honest limits",
         title: "Start useful. Upgrade when the work grows.",
-        body: "Free is a real starting plan, not a trial screen. Pro adds the daily deal tools. Max adds depth for teams handling more catalogue, analysis and learning.",
+        body: "Free is a real starting plan, not a trial screen. Pro adds the daily working tools. Max adds depth for teams handling more catalogue, analysis and learning.",
         freeNote: "Free forever. No credit card.",
         refundNote: "14-day refund on paid plans.",
         deleteNote: "Delete your account any time — including without signing in.",
@@ -817,7 +766,7 @@ export function defaultFeature(preset: FeaturePreset): FeatureContent {
         detail: [
           {
             h: "List, Map and For You",
-            p: "Browse a practical list, scan logo pins on the map, or let For You rank businesses against your district, category and activity. Your own listing stays pinned first so you can check exactly what a buyer sees.",
+            p: "Browse a practical list, scan logo pins on the map, or let For You rank businesses against your district, category and activity. Your own listing stays pinned first so you can check exactly what a customer sees.",
           },
           {
             h: "Open the route where you already navigate",
@@ -833,7 +782,7 @@ export function defaultFeature(preset: FeaturePreset): FeatureContent {
           },
           {
             h: "Catalogue on the profile",
-            p: "Products sit on the business profile with photographs, specifications and pricing where the seller has published it, so you can judge fit before opening a conversation.",
+            p: "Catalogue items sit on the business profile with photographs, specifications and pricing wherever the business has published it, so you can judge fit before opening a conversation.",
           },
           {
             h: "Trust score",
@@ -846,69 +795,6 @@ export function defaultFeature(preset: FeaturePreset): FeatureContent {
           {
             h: "Certifications and reviews",
             p: "ISO and trade certifications listed on the profile, alongside reviews left by businesses that have actually dealt with them.",
-          },
-        ],
-      };
-
-    case "marketplace":
-      return {
-        preset,
-        eyebrow: "Marketplace",
-        title: "Post what you need. Compare what comes back.",
-        body: "A requirement goes out with quantity, budget, delivery city and a closing date. Suppliers send structured quotations rather than a WhatsApp forward, and you compare them side by side before awarding the work.",
-        bullets: [
-          "Requirements reach the whole network and your district first",
-          "Quotations arrive with price, lead time and terms in one shape",
-          "Award one and the rest decline automatically, with a reason",
-          "Edit or withdraw your own requirement while it is still open",
-          "Track every deal from awarded through to delivered",
-        ],
-        cta: { label: "See open requirements", href: "/marketplace" },
-        mirrored: true,
-        detail: [
-          {
-            h: "Products, Suppliers and Requirements",
-            p: "Three purpose-built tabs keep browsing a product, finding a supplier and answering a live need distinct. Voice search works across them when typing on the move is slower.",
-          },
-          {
-            h: "Ask AI understands the intent",
-            p: "Describe what you are trying to source in a sentence. Ask AI turns that intent into useful marketplace filters without inventing product availability.",
-          },
-          {
-            h: "Compare beyond the price",
-            p: "The comparison bar keeps unit price, MOQ and lead time together, because the cheapest unit is not the cheapest order when the minimum or delivery date does not fit.",
-          },
-          {
-            h: "What a requirement carries",
-            p: "Title and description, quantity, budget, delivery city and a closing date. The closing date matters more than it looks — it is what turns an open-ended enquiry into something suppliers will actually prioritise.",
-          },
-          {
-            h: "Quotations arrive in one shape",
-            p: "Price, lead time, terms and notes, in the same fields every time. That is what makes side-by-side comparison possible; a folder of PDFs and WhatsApp forwards is not comparable, only readable.",
-          },
-          {
-            h: "Awarding closes the loop",
-            p: "You award one quotation. The others are declined automatically with a reason, so nobody is left waiting on a reply that was never coming — which is the single most common complaint about how sourcing works today.",
-          },
-          {
-            h: "Edit or withdraw your own requirement",
-            p: "A requirement that is still open can be corrected or taken down. Withdrawn requirements stop accepting quotations immediately and disappear from the marketplace, rather than sitting there collecting replies you will never read.",
-          },
-          {
-            h: "Revise or withdraw your own quotation",
-            p: "Priced too high, or the lead time changed? Revise the quotation while the requirement is open, or withdraw it. Both sides of the deal can correct themselves.",
-          },
-          {
-            h: "Your district first, then the network",
-            p: "Requirements reach the whole platform, with businesses in your district surfaced first — local supply is usually cheaper to ship and easier to chase.",
-          },
-          {
-            h: "Deal tracking after the award",
-            p: "An awarded requirement keeps its state through to delivered, so the marketplace is a record of what you bought and from whom rather than only a place to ask.",
-          },
-          {
-            h: "Everything manageable from the workspace",
-            p: "Your requirements and your quotations are listed in one place with their current state, so nothing is only findable by scrolling back through a feed.",
           },
         ],
       };
@@ -947,7 +833,7 @@ export function defaultFeature(preset: FeaturePreset): FeatureContent {
           },
           {
             h: "Community-hosted events",
-            p: "A community can host a sourcing meet or a networking session, with registration and reminders handled in the app rather than in a spreadsheet.",
+            p: "A community can host a trade meet or a networking session, with registration and reminders handled in the app rather than in a spreadsheet.",
           },
           {
             h: "Shared communities on every profile",
@@ -965,11 +851,11 @@ export function defaultFeature(preset: FeaturePreset): FeatureContent {
         preset,
         eyebrow: "Unik AI",
         title: "A copilot that has actually read your business",
-        body: "Unik AI answers from a live snapshot of your own account — your catalogue, your open requirements, your quotations, your network and your reply speed — so it quotes your real numbers instead of inventing plausible ones.",
+        body: "Unik AI answers from a live snapshot of your own account — your catalogue, your enquiries, your communities, your network and your reply speed — so it uses your real numbers instead of inventing plausible ones.",
         bullets: [
           "Grounded in your data; it says what is missing rather than guessing",
           "Six modules, four named agents and reference cards back to the real object",
-          "Search the platform: businesses, products, RFQs, events, courses",
+          "Search the platform: businesses, catalogues, communities, events, courses",
           "Answers in English, Telugu, or the mix you write in",
           "Named agents you can talk to, pinned in your messages",
           "Thirty days of history you can reopen, rename or delete",
@@ -983,11 +869,11 @@ export function defaultFeature(preset: FeaturePreset): FeatureContent {
           },
           {
             h: "Reference cards open the source",
-            p: "When an answer mentions a requirement, product, business, event or course, the reference card links back to that real object. Numbers are computed from account data, never generated as prose.",
+            p: "When an answer mentions a business, catalogue item, community, event or course, the reference card links back to that real object. Numbers are computed from account data, never generated as prose.",
           },
           {
             h: "Grounded in your own account",
-            p: "Every answer is built against a live snapshot of your business — catalogue, open requirements, quotations sent and received, connections, reply speed. It quotes your real numbers because it is reading them, not estimating them.",
+            p: "Every answer is built against a live snapshot of your business — catalogue, enquiries received, connections, communities and reply speed. It uses your real numbers because it is reading them, not estimating them.",
           },
           {
             h: "It tells you what it does not know",
@@ -995,7 +881,7 @@ export function defaultFeature(preset: FeaturePreset): FeatureContent {
           },
           {
             h: "Search across the whole platform",
-            p: "Businesses, products, open requirements, events and courses — ask in a sentence rather than working three sets of filters.",
+            p: "Businesses, catalogue items, communities, events and courses — ask in a sentence rather than working three sets of filters.",
           },
           {
             h: "English, Telugu, or the mix you write in",
@@ -1053,7 +939,7 @@ export function defaultFeature(preset: FeaturePreset): FeatureContent {
           },
           {
             h: "Learning counts toward standing",
-            p: "Completing courses feeds the same reputation that community and marketplace activity does, so time spent learning is visible rather than private.",
+            p: "Completing courses feeds the same reputation that community and directory activity does, so time spent learning is visible rather than private.",
           },
         ],
       };
@@ -1063,12 +949,12 @@ export function defaultFeature(preset: FeaturePreset): FeatureContent {
         preset,
         eyebrow: "Workspace",
         title: "Your back office, without another spreadsheet",
-        body: "Dashboard, catalogue, enquiries, CRM and the documents every buyer asks for live together inside each business workspace — separate from the social feed, but connected to every lead it creates.",
+        body: "Dashboard, catalogue, enquiries, CRM and the documents every customer asks for live together inside each business workspace — separate from the social feed, but connected to every lead it creates.",
         bullets: [
           "Dashboard for the business you are operating now",
           "Catalogue, Inbox and CRM on the same customer trail",
-          "Requirements and quotations with their live state",
-          "PIN-locked Locker for the six PDFs buyers keep asking for",
+          "A separate workspace for each business you run",
+          "PIN-locked Locker for the six PDFs customers keep asking for",
         ],
         cta: { label: "See the workspace", href: "/workspace" },
         mirrored: false,
@@ -1076,19 +962,19 @@ export function defaultFeature(preset: FeaturePreset): FeatureContent {
           { h: "Dashboard", p: "The current business, its activity and the work needing attention in one operational view." },
           {
             h: "Catalogue",
-            p: "Products, photos, specifications and prices stay attached to the business that sells them, ready to share into a conversation or quotation.",
+            p: "Items, photos, specifications and prices stay attached to the business that offers them, published to its profile and ready to share into a conversation.",
           },
           {
             h: "Inbox and CRM",
-            p: "Enquiries arrive with the buyer and originating object intact. Move the relationship forward without losing the context that made them write.",
+            p: "Enquiries arrive with the person and the originating object intact. Move the relationship forward without losing the context that made them write.",
           },
           {
-            h: "Requirements and quotations",
-            p: "Buying and supplying activity stays listed by its real stage instead of disappearing into a chat thread after the first reply.",
+            h: "One workspace per business",
+            p: "Owners running more than one business get a separate dashboard, catalogue and inbox for each, so the numbers for one never quietly include the other.",
           },
           {
             h: "The Locker",
-            p: "Store registrations, certificates and recurring buyer documents behind a PIN that is enforced in the database, not only by a hidden screen in the browser.",
+            p: "Store registrations, certificates and the documents customers keep asking for behind a PIN that is enforced in the database, not only by a hidden screen in the browser.",
           },
         ],
       };
@@ -1130,7 +1016,7 @@ export function defaultFeature(preset: FeaturePreset): FeatureContent {
           },
           {
             h: "Reputation from six kinds of activity",
-            p: "Posts, community participation, marketplace dealing, directory presence, learning and events all feed points. Because it draws from six sources, no single activity can be farmed into a rank.",
+            p: "Posts, community participation, directory presence, learning and events all feed points. Because it draws from five sources, no single activity can be farmed into a rank.",
           },
           {
             h: "Invite & earn",
@@ -1157,7 +1043,6 @@ export function newBlock(type: LandingBlockType, preset?: FeaturePreset): Landin
 /** The page exactly as it shipped, in order. */
 export function defaultLanding(): LandingLayout {
   const features: FeaturePreset[] = [
-    "marketplace",
     "directory",
     "workspace",
     "communities",
@@ -1170,7 +1055,10 @@ export function defaultLanding(): LandingLayout {
     blocks: [
       newBlock("hero"),
       newBlock("why"),
-      newBlock("dealFlow"),
+      // The dark band the hero's scroll cue points at (`#network-flow`). It sits
+      // where the retired deal-lane section used to, keeping the page's rhythm:
+      // two full-bleed sections, the dark band, then the trust ladder.
+      newBlock("networkFlow"),
       newBlock("trustLadder"),
       newBlock("districts"),
       newBlock("stats"),
@@ -1271,27 +1159,6 @@ function normalizeContent(type: LandingBlockType, raw: unknown): LandingBlock["c
         })),
         closing: str(o.closing, d.closing),
         link: link(o.link, d.link),
-      };
-    }
-
-    case "dealFlow": {
-      const d = defaultContent("dealFlow");
-      return {
-        kicker: str(o.kicker, d.kicker),
-        title: str(o.title, d.title),
-        body: str(o.body, d.body),
-        lanes: itemList(o.lanes, d.lanes, (lane, i) => ({
-          role: oneOf(lane.role, ["buyer", "supplier"] as const, d.lanes[i]?.role ?? "buyer"),
-          title: str(lane.title, d.lanes[i]?.title ?? ""),
-          body: str(lane.body, d.lanes[i]?.body ?? ""),
-          points: strList(lane.points, d.lanes[i]?.points ?? []),
-        })),
-        stages: itemList(o.stages, d.stages, (stage, i) => ({
-          label: str(stage.label, d.stages[i]?.label ?? ""),
-          note: str(stage.note, d.stages[i]?.note ?? ""),
-        })),
-        footnote: str(o.footnote, d.footnote),
-        cta: link(o.cta, d.cta),
       };
     }
 
@@ -1511,8 +1378,8 @@ export function normalizeLayout(raw: unknown): LandingLayout {
       const at = migrated.findIndex((b) => b.type === after);
       migrated.splice(at < 0 ? migrated.length : at + 1, 0, block);
     };
-    insertAfter("why", newBlock("dealFlow"));
-    insertAfter("dealFlow", newBlock("trustLadder"));
+    insertAfter("why", newBlock("networkFlow"));
+    insertAfter("networkFlow", newBlock("trustLadder"));
     if (!migrated.some((b) => b.type === "pricingTeaser")) {
       const closing = migrated.findIndex((b) => b.type === "closing");
       migrated.splice(closing < 0 ? migrated.length : closing, 0, newBlock("pricingTeaser"));

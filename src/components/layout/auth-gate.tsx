@@ -13,8 +13,8 @@ function loginWithReturn(path: string, search: string) {
 /**
  * Login required for private app areas.
  *
- * Guests may only open Explore, Marketplace, Pricing, and shareable
- * entity deep links. All other (app) routes require a live Supabase session.
+ * Guests may only open Explore, Pricing, and shareable entity deep links.
+ * All other (app) routes require a live Supabase session.
  *
  * Critical: never flip `authed` back to `null` once proven true — that
  * unmounted the entire app shell and caused pages (e.g. /businesses) to

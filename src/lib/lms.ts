@@ -76,8 +76,6 @@ export type LmsCourse = {
   isFree: boolean;
   /** Minimum plan to enrol: 'free' (anyone), 'pro' (Pro & Max), 'max' (Max only). */
   minPlan: CoursePlan;
-  rating: number;
-  reviewCount: number;
   learnerCount: number;
   coverUrl: string;
   status: CourseStatus;
@@ -114,11 +112,19 @@ export const VIDEO_PROVIDERS: {
 
 /** Detect provider from a pasted URL. */
 export function detectVideoProvider(url: string): VideoProvider {
-  const u = url.toLowerCase();
+  if (!url) return "url";
+  const u = url.trim().toLowerCase();
   if (u.includes("youtube.com") || u.includes("youtu.be")) return "youtube";
   if (u.includes("vimeo.com")) return "vimeo";
   if (u.includes("drive.google.com") || u.includes("docs.google.com")) return "gdrive";
-  if (/\.mp4($|\?)|\.webm($|\?)|\.m3u8($|\?)/i.test(u)) return "mp4";
+  if (
+    /\.(mp4|webm|m3u8|mov|m4v|ogg)($|\?)/i.test(u) ||
+    u.includes("/storage/") ||
+    u.includes(".r2.dev") ||
+    u.includes(".cloudflarestream.com")
+  ) {
+    return "mp4";
+  }
   return "url";
 }
 
@@ -128,39 +134,48 @@ export function resolvePlayback(url: string, provider: VideoProvider | null): {
   src: string;
 } {
   if (!url) return { mode: "link", src: "" };
-  const p = provider || detectVideoProvider(url);
+  const raw = url.trim();
+  const p = provider || detectVideoProvider(raw);
 
   if (p === "youtube") {
     const id =
-      url.match(/(?:youtu\.be\/|v=|embed\/)([a-zA-Z0-9_-]{6,})/)?.[1] ||
-      url.match(/youtube\.com\/shorts\/([a-zA-Z0-9_-]{6,})/)?.[1];
+      raw.match(/(?:youtu\.be\/|v\/|embed\/|watch\?v=|shorts\/|live\/)([a-zA-Z0-9_-]{6,})/)?.[1] ||
+      raw.match(/[?&]v=([a-zA-Z0-9_-]+)/)?.[1];
     return {
       mode: "iframe",
-      src: id ? `https://www.youtube.com/embed/${id}?rel=0` : url,
+      src: id ? `https://www.youtube.com/embed/${id}?rel=0&autoplay=0` : raw,
     };
   }
   if (p === "vimeo") {
-    const id = url.match(/vimeo\.com\/(?:video\/)?(\d+)/)?.[1];
+    const id = raw.match(/vimeo\.com\/(?:video\/)?(\d+)/)?.[1];
     return {
       mode: "iframe",
-      src: id ? `https://player.vimeo.com/video/${id}` : url,
+      src: id ? `https://player.vimeo.com/video/${id}` : raw,
     };
   }
   if (p === "gdrive") {
-    const id = url.match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1] || url.match(/id=([a-zA-Z0-9_-]+)/)?.[1];
+    const id =
+      raw.match(/\/file\/d\/([a-zA-Z0-9_-]+)/)?.[1] ||
+      raw.match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1] ||
+      raw.match(/[?&]id=([a-zA-Z0-9_-]+)/)?.[1];
     return {
       mode: "iframe",
-      src: id ? `https://drive.google.com/file/d/${id}/preview` : url,
+      src: id ? `https://drive.google.com/file/d/${id}/preview` : raw,
     };
   }
   if (p === "mp4" || p === "upload") {
-    return { mode: "video", src: url };
+    return { mode: "video", src: raw };
   }
-  // HLS / generic — try video tag first
-  if (/\.m3u8($|\?)/i.test(url) || /\.mp4($|\?)/i.test(url)) {
-    return { mode: "video", src: url };
+  // Loom embed
+  if (raw.includes("loom.com/share/")) {
+    const id = raw.match(/loom\.com\/share\/([a-zA-Z0-9]+)/)?.[1];
+    if (id) return { mode: "iframe", src: `https://www.loom.com/embed/${id}` };
   }
-  return { mode: "iframe", src: url };
+  // HLS / generic direct video stream — try video tag first
+  if (/\.(mp4|m3u8|webm|mov|ogg)($|\?)/i.test(raw)) {
+    return { mode: "video", src: raw };
+  }
+  return { mode: "iframe", src: raw };
 }
 
 function mapResource(r: Record<string, unknown>): LmsResource {
@@ -234,8 +249,6 @@ function mapCourseShell(r: Record<string, unknown>): Omit<LmsCourse, "modules" |
     price: n(r.price),
     isFree: r.is_free === true || n(r.price) === 0,
     minPlan: ((v) => (v === "pro" || v === "max" ? v : "free"))(s(r.min_plan)) as CoursePlan,
-    rating: n(r.rating),
-    reviewCount: n(r.review_count),
     learnerCount: n(r.learner_count),
     coverUrl: s(r.cover_url),
     status: (s(r.status, "draft") as CourseStatus) || "draft",
@@ -489,6 +502,22 @@ export async function deleteModule(id: string): Promise<boolean> {
   return !error;
 }
 
+export async function reorderModules(
+  courseId: string,
+  orderedModuleIds: string[],
+): Promise<boolean> {
+  if (!supabase || !orderedModuleIds.length) return false;
+  try {
+    const promises = orderedModuleIds.map((id, index) =>
+      supabase!.from("course_modules").update({ position: index }).eq("id", id).eq("course_id", courseId),
+    );
+    const results = await Promise.all(promises);
+    return results.every((r) => !r.error);
+  } catch {
+    return false;
+  }
+}
+
 export async function addLesson(
   moduleId: string,
   input: {
@@ -560,6 +589,22 @@ export async function deleteLesson(id: string): Promise<boolean> {
   if (!supabase) return false;
   const { error } = await supabase.from("lessons").delete().eq("id", id);
   return !error;
+}
+
+export async function reorderLessons(
+  moduleId: string,
+  orderedLessonIds: string[],
+): Promise<boolean> {
+  if (!supabase || !orderedLessonIds.length) return false;
+  try {
+    const promises = orderedLessonIds.map((id, index) =>
+      supabase!.from("lessons").update({ position: index }).eq("id", id).eq("module_id", moduleId),
+    );
+    const results = await Promise.all(promises);
+    return results.every((r) => !r.error);
+  } catch {
+    return false;
+  }
 }
 
 export async function addLessonResource(
@@ -723,105 +768,6 @@ export async function toggleCourseWishlist(userId: string, courseId: string): Pr
     .from("saved_entities")
     .insert({ user_id: userId, entity_type: "course", entity_id: courseId });
   return true;
-}
-
-/* =============================== reviews ================================= */
-
-export type CourseReview = {
-  id: string;
-  authorId: string;
-  authorName: string;
-  authorHandle: string;
-  authorAvatarUrl: string;
-  rating: number;
-  body: string;
-  createdAt: string;
-};
-
-function mapReviewRow(r: Record<string, unknown>): CourseReview {
-  const prof = ((r.profiles ?? {}) as Record<string, unknown>) || {};
-  return {
-    id: s(r.id),
-    authorId: s(r.author_id),
-    authorName: s(prof.name, "Member"),
-    authorHandle: s(prof.handle),
-    authorAvatarUrl: s(prof.avatar_url),
-    rating: n(r.rating),
-    body: s(r.body),
-    createdAt: s(r.created_at),
-  };
-}
-
-/** All reviews for a course, newest first, author profile embedded. */
-export async function fetchCourseReviews(courseId: string): Promise<CourseReview[]> {
-  if (!supabase || !courseId) return [];
-  const { data, error } = await supabase
-    .from("reviews")
-    // reviews has 3 FKs to profiles (author_id/created_by/updated_by) — the
-    // implicit embed is ambiguous, so pin the author relationship by name.
-    .select("id, author_id, rating, body, created_at, profiles!reviews_author_id_fkey(name, handle, avatar_url)")
-    .eq("subject_type", "course")
-    .eq("subject_id", courseId)
-    .order("created_at", { ascending: false });
-  if (error || !data) {
-    // Fall back without the author embed if the FK relationship can't resolve.
-    const { data: plain } = await supabase
-      .from("reviews")
-      .select("id, author_id, rating, body, created_at")
-      .eq("subject_type", "course")
-      .eq("subject_id", courseId)
-      .order("created_at", { ascending: false });
-    return (plain ?? []).map((r) => mapReviewRow(r as Record<string, unknown>));
-  }
-  return data.map((r) => mapReviewRow(r as Record<string, unknown>));
-}
-
-/** The caller's own review for a course, if any. */
-export async function fetchMyCourseReview(
-  userId: string,
-  courseId: string,
-): Promise<CourseReview | null> {
-  if (!supabase || !userId || !courseId) return null;
-  const { data } = await supabase
-    .from("reviews")
-    .select("id, author_id, rating, body, created_at")
-    .eq("subject_type", "course")
-    .eq("subject_id", courseId)
-    .eq("author_id", userId)
-    .maybeSingle();
-  return data ? mapReviewRow(data as Record<string, unknown>) : null;
-}
-
-/** Create or update the caller's single review for a course.
-    Check-then-write (not upsert): the one-review-per-learner uniqueness is a
-    PARTIAL index (subject_type='course'), which PostgREST's on_conflict cannot
-    target. The partial index still guards against concurrent double-inserts. */
-export async function upsertCourseReview(
-  userId: string,
-  courseId: string,
-  rating: number,
-  body: string,
-): Promise<boolean> {
-  if (!supabase || !userId || !courseId) return false;
-  const payload = { rating: Math.min(5, Math.max(1, Math.round(rating))), body: body.trim() || null };
-  const { data: existing } = await supabase
-    .from("reviews")
-    .select("id")
-    .eq("subject_type", "course")
-    .eq("subject_id", courseId)
-    .eq("author_id", userId)
-    .maybeSingle();
-  if (existing?.id) {
-    const { error } = await supabase.from("reviews").update(payload).eq("id", existing.id);
-    return !error;
-  }
-  const { error } = await supabase.from("reviews").insert({
-    subject_type: "course",
-    subject_id: courseId,
-    author_id: userId,
-    ...payload,
-  });
-  return !error;
 }
 
 /* ============================ certificates =============================== */
@@ -998,8 +944,6 @@ async function adminOp(action: string, payload: Record<string, unknown>): Promis
   return (data as { ok?: boolean })?.ok === true;
 }
 
-export const adminDeleteCourseReview = (reviewId: string) =>
-  adminOp("lms_delete_review", { review_id: reviewId });
 export const adminRevokeCertificate = (certificateId: string) =>
   adminOp("lms_revoke_certificate", { certificate_id: certificateId });
 export const adminIssueCertificate = (userId: string, courseId: string) =>
@@ -1415,6 +1359,78 @@ export async function uploadCourseFile(
   return null;
 }
 
+/** Convert external image URLs (e.g. Google Drive view links) to direct embeddable URLs. */
+export function resolveImageUrl(url: string): string {
+  if (!url) return "";
+  const trimmed = url.trim();
+  // Google Drive share link -> direct image view
+  const gdriveId =
+    trimmed.match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1] ||
+    trimmed.match(/id=([a-zA-Z0-9_-]+)/)?.[1];
+  if (gdriveId && (trimmed.includes("drive.google.com") || trimmed.includes("docs.google.com"))) {
+    return `https://lh3.googleusercontent.com/d/${gdriveId}`;
+  }
+  return trimmed;
+}
+
+/** Extract highest quality YouTube thumbnail URL from a video link. */
+export function extractYoutubeThumbnail(url: string): string | null {
+  if (!url) return null;
+  const raw = url.trim();
+  const id =
+    raw.match(/(?:youtu\.be\/|v\/|embed\/|watch\?v=|shorts\/|live\/)([a-zA-Z0-9_-]{6,})/)?.[1] ||
+    raw.match(/[?&]v=([a-zA-Z0-9_-]+)/)?.[1];
+  return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : null;
+}
+
+export type PlatformMediaItem = {
+  url: string;
+  title?: string;
+  source: string;
+};
+
+/** Fetch previously uploaded course covers, lesson thumbnails, and media files across the platform. */
+export async function fetchPlatformMediaLibrary(): Promise<PlatformMediaItem[]> {
+  if (!supabase) return [];
+  const results: PlatformMediaItem[] = [];
+  const seen = new Set<string>();
+
+  const add = (url: string | null | undefined, title?: string, source = "LMS") => {
+    if (!url) return;
+    const clean = url.trim();
+    if (!clean || seen.has(clean)) return;
+    if (clean.startsWith("http://") || clean.startsWith("https://")) {
+      seen.add(clean);
+      results.push({ url: clean, title, source });
+    }
+  };
+
+  try {
+    const [coursesRes, lessonsRes, resourcesRes] = await Promise.all([
+      supabase.from("courses").select("title, cover_url").not("cover_url", "is", null).limit(100),
+      supabase.from("lessons").select("title, poster_url").not("poster_url", "is", null).limit(150),
+      supabase.from("course_resources").select("title, url, kind").eq("kind", "file").limit(100),
+    ]);
+
+    for (const c of coursesRes.data ?? []) {
+      add((c as { cover_url?: string; title?: string }).cover_url, (c as { title?: string }).title, "Course cover");
+    }
+    for (const l of lessonsRes.data ?? []) {
+      add((l as { poster_url?: string; title?: string }).poster_url, (l as { title?: string }).title, "Lesson thumbnail");
+    }
+    for (const r of resourcesRes.data ?? []) {
+      const u = (r as { url?: string }).url;
+      if (u && /\.(webp|jpg|jpeg|png|gif|svg)($|\?)/i.test(u)) {
+        add(u, (r as { title?: string }).title, "Resource");
+      }
+    }
+  } catch {
+    /* fallback to empty list */
+  }
+
+  return results;
+}
+
 /** Map LMS course shell → store Course shape for existing cards. */
 export function toStoreCourse(c: Omit<LmsCourse, "modules" | "resources"> | LmsCourse) {
   return {
@@ -1424,8 +1440,162 @@ export function toStoreCourse(c: Omit<LmsCourse, "modules" | "resources"> | LmsC
     duration: c.duration || "—",
     level: c.level || "All levels",
     price: c.isFree || c.price === 0 ? "Free" : `₹${c.price.toLocaleString("en-IN")}`,
-    rating: c.rating || 0,
     learners: c.learnerCount >= 1000 ? `${(c.learnerCount / 1000).toFixed(1)}k` : String(c.learnerCount),
     grad: "from-learn/30 to-ai/20",
   };
 }
+
+/* ---------------------------------------------------------------------------
+   Video Duration & LMS Runtime Engine: Auto-detect, Parsing & Roll-up
+--------------------------------------------------------------------------- */
+
+/** Parse duration string like "12 min", "1 hr 30 min", "45s", "01:20:30" into total seconds */
+export function parseDurationToSeconds(raw: string | undefined | null): number {
+  if (!raw) return 0;
+  const s = raw.trim().toLowerCase();
+
+  // Pattern: "1 hr 30 min" or "2 hours 15 mins"
+  const hrMatch = s.match(/(\d+(?:\.\d+)?)\s*(?:hr|hour|h)/);
+  const minMatch = s.match(/(\d+(?:\.\d+)?)\s*(?:min|m)(?!s)/);
+  const secMatch = s.match(/(\d+(?:\.\d+)?)\s*(?:sec|s)/);
+
+  if (hrMatch || minMatch || secMatch) {
+    const hrs = hrMatch ? parseFloat(hrMatch[1]) : 0;
+    const mins = minMatch ? parseFloat(minMatch[1]) : 0;
+    const secs = secMatch ? parseFloat(secMatch[1]) : 0;
+    return Math.round(hrs * 3600 + mins * 60 + secs);
+  }
+
+  // Pattern: "HH:MM:SS" or "MM:SS"
+  const colonParts = s.split(":").map((p) => parseFloat(p));
+  if (colonParts.length === 3 && !colonParts.some(isNaN)) {
+    return Math.round(colonParts[0] * 3600 + colonParts[1] * 60 + colonParts[2]);
+  }
+  if (colonParts.length === 2 && !colonParts.some(isNaN)) {
+    return Math.round(colonParts[0] * 60 + colonParts[1]);
+  }
+
+  // Pattern: Just a number e.g. "15" -> assumed minutes
+  const num = parseFloat(s);
+  if (!isNaN(num) && num > 0) {
+    return Math.round(num * 60);
+  }
+
+  return 0;
+}
+
+/** Format total seconds into clean, human-friendly duration label (e.g. "12 min", "30 min", "1 hr 15 min") */
+export function formatSecondsToDurationLabel(totalSec: number): string {
+  if (!totalSec || totalSec <= 0) return "10 min";
+  const sec = Math.round(totalSec);
+  const hrs = Math.floor(sec / 3600);
+  const mins = Math.round((sec % 3600) / 60);
+
+  if (hrs > 0) {
+    if (mins > 0) return `${hrs} hr ${mins} min`;
+    return `${hrs} ${hrs === 1 ? "hr" : "hrs"}`;
+  }
+  if (mins >= 1) {
+    return `${mins} min`;
+  }
+  return `${sec} sec`;
+}
+
+/** Calculate total runtime for a list of lessons or modules */
+export function calculateCurriculumDuration(lessons: { durationLabel?: string }[]): {
+  totalSeconds: number;
+  formatted: string;
+} {
+  const totalSeconds = lessons.reduce((sum, l) => {
+    return sum + parseDurationToSeconds(l.durationLabel || "");
+  }, 0);
+
+  return {
+    totalSeconds,
+    formatted: formatSecondsToDurationLabel(totalSeconds),
+  };
+}
+
+/** Probe direct video URL or uploaded File metadata to extract exact duration in seconds */
+export function probeDirectVideoDuration(urlOrFile: string | File): Promise<number | null> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined") return resolve(null);
+
+    let src = "";
+    let isObjectUrl = false;
+
+    if (typeof urlOrFile === "string") {
+      src = urlOrFile;
+    } else if (urlOrFile instanceof File) {
+      src = URL.createObjectURL(urlOrFile);
+      isObjectUrl = true;
+    } else {
+      return resolve(null);
+    }
+
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    video.src = src;
+
+    const cleanup = () => {
+      video.removeAttribute("src");
+      video.load();
+      if (isObjectUrl) {
+        URL.revokeObjectURL(src);
+      }
+    };
+
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve(null);
+    }, 6000);
+
+    video.onloadedmetadata = () => {
+      clearTimeout(timer);
+      const d = video.duration;
+      cleanup();
+      if (typeof d === "number" && !isNaN(d) && d > 0 && isFinite(d)) {
+        resolve(d);
+      } else {
+        resolve(null);
+      }
+    };
+
+    video.onerror = () => {
+      clearTimeout(timer);
+      cleanup();
+      resolve(null);
+    };
+  });
+}
+
+/**
+ * Automatically detects video duration from URL or video source.
+ * Handles MP4, WebM, Cloudflare R2, and YouTube duration timestamps/metadata.
+ */
+export async function autoDetectVideoDuration(url: string): Promise<string | null> {
+  if (!url) return null;
+  const raw = url.trim();
+
+  // 1. YouTube timestamp in URL e.g. &t=1h20m or &t=800s
+  const tMatch = raw.match(/[?&]t=([^&]+)/);
+  if (tMatch) {
+    const parsed = parseDurationToSeconds(tMatch[1]);
+    if (parsed > 0) return formatSecondsToDurationLabel(parsed);
+  }
+
+  // 2. Direct MP4, WebM, MOV, or R2 storage URL -> probe video element
+  if (
+    /\.(mp4|webm|mov|m4v|ogg)($|\?)/i.test(raw) ||
+    raw.includes("/storage/") ||
+    raw.includes(".r2.dev")
+  ) {
+    const seconds = await probeDirectVideoDuration(raw);
+    if (seconds && seconds > 0) {
+      return formatSecondsToDurationLabel(seconds);
+    }
+  }
+
+  return null;
+}
+

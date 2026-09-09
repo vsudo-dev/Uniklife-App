@@ -14,7 +14,7 @@ import {
   Volume2,
   VolumeX,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { detectVideoProvider, type VideoProvider } from "@/lib/lms";
 import { cn } from "@/lib/utils";
 
@@ -87,7 +87,7 @@ function resolveEngine(url: string, provider?: VideoProvider | null): Engine {
 }
 
 /**
- * Unikbiz Learning player — full controls + keyboard shortcuts.
+ * Uniklife Learning player — full controls + keyboard shortcuts.
  * Space/K play · ←/→ or J/L seek · F fullscreen · M mute · </> speed
  */
 export function NativeMediaPlayer({

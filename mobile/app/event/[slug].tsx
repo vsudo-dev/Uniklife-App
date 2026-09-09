@@ -35,10 +35,10 @@ import {
   Users,
   UserMinus,
   Plus,
+  CalendarDays,
 } from "@/components/ui/app-icon";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import CalendarDays from "reicon-react-native/icons/CalendarDays";
 
 import { Avatar } from "@/components/avatar";
 import {
@@ -363,7 +363,7 @@ export default function EventDetailScreen() {
       return;
     }
     if (event.hostId === userId) {
-      router.push("/(tabs)/messages" as never);
+      router.push("/messages" as never);
       return;
     }
     setBusy(true);
@@ -1231,7 +1231,7 @@ function OrganizerCard({
           ) : null}
         </View>
         <Text style={s.organizerMeta}>
-          Event organizer · Unikbiz{isHost ? " · You" : ""}
+          Event organizer · Uniklife{isHost ? " · You" : ""}
         </Text>
         <Text style={s.organizerTrust}>
           Contact the organizer for venue, access, or schedule questions.
@@ -1422,7 +1422,7 @@ function PeopleSection({
               <Text style={s.personMeta} numberOfLines={1}>
                 {[attendee.company, attendee.city]
                   .filter(Boolean)
-                  .join(" · ") || "Unikbiz member"}
+                  .join(" · ") || "Uniklife member"}
               </Text>
             </View>
             {/* The pill read "Reserved" on every row, including people who had

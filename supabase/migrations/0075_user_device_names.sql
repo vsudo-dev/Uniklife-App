@@ -19,7 +19,7 @@ create table if not exists public.user_devices (
   device_name text,               -- "iPhone 15 Pro", "Samsung SM-G991B", "Windows PC"
   os_name     text,               -- "iOS", "Android", "Windows", "macOS"
   os_version  text,               -- "17.5", "14", "11"
-  client      text,               -- "Unikbiz app" | "Chrome" | "Safari"
+  client      text,               -- "Uniklife app" | "Chrome" | "Safari"
   app_version text,
   last_seen   timestamptz not null default now(),
   created_at  timestamptz not null default now()

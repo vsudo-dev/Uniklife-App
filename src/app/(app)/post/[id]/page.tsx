@@ -41,12 +41,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       noIndex: true,
     });
   }
-  const author = post.author?.name || "Unikbiz member";
+  const author = post.author?.name || "Uniklife member";
   const text = (post.text || "").trim();
   const title = text ? (text.length > 60 ? `${text.slice(0, 57)}…` : text) : `Post by ${author}`;
   const description = text
     ? text.slice(0, 280)
-    : `${author} shared a ${post.kind || "update"} on Unikbiz`;
+    : `${author} shared a ${post.kind || "update"} on Uniklife`;
   const media = [...(post.media || [])].sort(
     (a, b) => (a.position ?? 0) - (b.position ?? 0),
   );
@@ -59,7 +59,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     image,
     type: "article",
     noIndex: post.visibility != null && post.visibility !== "public",
-    keywords: [author, post.kind, "post", "Unikbiz", "business network"].filter(Boolean).join(", "),
+    keywords: [author, post.kind, "post", "Uniklife", "business network"].filter(Boolean).join(", "),
   });
 }
 

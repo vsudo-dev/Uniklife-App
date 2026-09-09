@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz — 0069_lms_p1.sql
+--  Uniklife — 0069_lms_p1.sql
 --  LMS restructure, Phase 1: Tutor-LMS-style course metadata + course reviews.
 --
 --  Additive only. Wishlist reuses `saved_entities` (entity_type='course') and

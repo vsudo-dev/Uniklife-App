@@ -39,9 +39,9 @@ const ok = (name: string, cond: boolean, extra?: unknown) => {
 /* ------------------------------- the default ------------------------------ */
 
 const def = defaultLanding();
-ok("default has 20 blocks", def.blocks.length === 20, def.blocks.length);
+ok("default has 19 blocks", def.blocks.length === 19, def.blocks.length);
 ok("default has one hero", def.blocks.filter((b) => b.type === "hero").length === 1);
-ok("default has 7 features", def.blocks.filter((b) => b.type === "feature").length === 7);
+ok("default has 6 features", def.blocks.filter((b) => b.type === "feature").length === 6);
 ok("no block hidden by default", def.blocks.every((b) => !b.hidden));
 ok("every block id unique", new Set(def.blocks.map((b) => b.id)).size === def.blocks.length);
 ok(
@@ -49,7 +49,7 @@ ok(
   def.blocks.every((b) => b.type in BLOCK_META),
 );
 const presets = def.blocks.filter((b) => b.type === "feature").map((b: any) => b.content.preset);
-ok("feature presets are all distinct", new Set(presets).size === 7, presets);
+ok("feature presets are all distinct", new Set(presets).size === 6, presets);
 
 /* ----------------------------- round trip ------------------------------- */
 
@@ -62,11 +62,11 @@ ok(
 
 /* --------------------------- malformed payloads --------------------------- */
 
-ok("null → default", normalizeLayout(null).blocks.length === 20);
-ok("garbage string → default", normalizeLayout("nope" as unknown).blocks.length === 20);
-ok("empty object → default", normalizeLayout({}).blocks.length === 20);
-ok("blocks not an array → default", normalizeLayout({ blocks: 7 }).blocks.length === 20);
-ok("empty block list → default", normalizeLayout({ blocks: [] }).blocks.length === 20);
+ok("null → default", normalizeLayout(null).blocks.length === 19);
+ok("garbage string → default", normalizeLayout("nope" as unknown).blocks.length === 19);
+ok("empty object → default", normalizeLayout({}).blocks.length === 19);
+ok("blocks not an array → default", normalizeLayout({ blocks: 7 }).blocks.length === 19);
+ok("empty block list → default", normalizeLayout({ blocks: [] }).blocks.length === 19);
 
 const unknownType = normalizeLayout({
   blocks: [{ type: "hero" }, { type: "somethingNewer" }, { type: "closing" }],
@@ -74,7 +74,7 @@ const unknownType = normalizeLayout({
 ok("unknown block type is dropped", unknownType.blocks.length === 2, unknownType.blocks.map((b) => b.type));
 ok(
   "surviving blocks are repaired to shipped copy",
-  (unknownType.blocks[0] as any).content.title.includes("Post what you need"),
+  (unknownType.blocks[0] as any).content.title.includes("Verified businesses"),
 );
 
 const partial = normalizeLayout({
@@ -87,7 +87,7 @@ ok(
 );
 ok(
   "wrong-typed list falls back to shipped",
-  (partial.blocks[0] as any).content.navLinks.length === 5,
+  (partial.blocks[0] as any).content.navLinks.length === 4,
 );
 
 /* An emptied list is an edit, not damage — it must NOT resurrect the defaults. */
@@ -114,7 +114,7 @@ const badEnum = normalizeLayout({
 });
 const card = (badEnum.blocks[0] as any).content.cards[0];
 /* Repaired to the SHIPPED card at that position, not to a generic icon —
-   card 01 of "Why Unikbiz" is the handshake. */
+   card 01 of "Why Uniklife" is the handshake. */
 ok("bad icon repairs to the shipped card's icon", card.icon === "handshake", card.icon);
 ok("bad accent repairs to the shipped card's accent", card.accent === "blue", card.accent);
 

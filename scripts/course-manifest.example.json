@@ -1,0 +1,75 @@
+{
+  "_comment": [
+    "Platform-agnostic course manifest for scripts/import-courses.mjs.",
+    "Whatever the source platform exports gets turned into this shape; the",
+    "importer itself never learns about a specific platform.",
+    "",
+    "Only `title` is required on a course and on a lesson. Everything else is",
+    "optional and simply stays empty in the target.",
+    "",
+    "source_id is what makes a re-run update instead of duplicate. Use whatever",
+    "the source calls its own id. If it is omitted the importer falls back to",
+    "the slug or title, which works but is fragile if titles get edited.",
+    "",
+    "video_url is the whole video story: the provider is inferred from it the",
+    "same way the course editor infers it. A video lesson with no url still",
+    "imports, and appears in the run report as waiting for a link."
+  ],
+
+  "courses": [
+    {
+      "source_id": "4821",
+      "title": "GST for Small Businesses",
+      "slug": "gst-for-small-businesses",
+      "description": "Filing, input credit and the returns calendar, for owners who do their own books.",
+      "instructor": "CA Ravi Kumar",
+      "category": "ca_legal",
+      "level": "Beginner",
+      "duration": "3h 20m",
+      "price": 0,
+      "currency": "INR",
+      "cover_url": "https://example.com/covers/gst.jpg",
+
+      "modules": [
+        {
+          "title": "Getting registered",
+          "lessons": [
+            {
+              "title": "Who has to register",
+              "type": "video",
+              "duration": "8:14",
+              "video_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+            },
+            {
+              "title": "Documents you will need",
+              "type": "worksheet",
+              "content_url": "https://example.com/files/gst-checklist.pdf"
+            }
+          ]
+        },
+        {
+          "title": "Filing returns",
+          "lessons": [
+            {
+              "title": "GSTR-1 walkthrough",
+              "type": "video",
+              "duration": "22:40",
+              "video_url": "https://vimeo.com/123456789"
+            },
+            {
+              "_comment": "No video_url — imports fine, then shows up in the report as waiting for a link.",
+              "title": "GSTR-3B walkthrough",
+              "type": "video",
+              "duration": "18:05"
+            },
+            {
+              "_comment": "An unrecognised type becomes `article`, keeping the original name in meta.",
+              "title": "Practice set",
+              "type": "interactive-exercise"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

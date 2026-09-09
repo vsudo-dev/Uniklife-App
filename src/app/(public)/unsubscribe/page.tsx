@@ -3,7 +3,7 @@ import { UnsubscribeScreen } from "@/components/notifications/unsubscribe-screen
 
 export const metadata: Metadata = {
   title: "Unsubscribe",
-  description: "Stop receiving non-essential email from Unikbiz.",
+  description: "Stop receiving non-essential email from Uniklife.",
   alternates: { canonical: "/unsubscribe" },
   /* The URL carries a signed credential. Keep it out of search indexes, and out
      of the Referer sent to anything this page loads. */

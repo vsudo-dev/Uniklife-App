@@ -18,12 +18,12 @@ values
 (
   'legal', 'terms',
   'Terms & Conditions',
-  'The rules that govern your use of Unikbiz.',
+  'The rules that govern your use of Uniklife.',
   $md$## 1. Agreement
-These Terms & Conditions ("Terms") are an agreement between you and Unikbiz ("we", "us") governing your use of the Unikbiz website (unikbiz.com), mobile applications, and related services (together, the "Platform"). By creating an account or using the Platform you agree to these Terms and to our Privacy Policy and Cancellation & Refund Policy.
+These Terms & Conditions ("Terms") are an agreement between you and Uniklife ("we", "us") governing your use of the Uniklife website (unikbiz.com), mobile applications, and related services (together, the "Platform"). By creating an account or using the Platform you agree to these Terms and to our Privacy Policy and Cancellation & Refund Policy.
 
 ## 2. Eligibility
-You must be at least 18 years old and capable of entering a binding contract. If you use Unikbiz on behalf of a business, you confirm you are authorised to bind that business to these Terms.
+You must be at least 18 years old and capable of entering a binding contract. If you use Uniklife on behalf of a business, you confirm you are authorised to bind that business to these Terms.
 
 ## 3. Your account
 - You are responsible for all activity under your account and for keeping your credentials secure.
@@ -38,7 +38,7 @@ You must be at least 18 years old and capable of entering a binding contract. If
 - Purchases made through the Apple App Store or Google Play are also subject to those stores' payment and refund terms.
 
 ## 5. Marketplace, RFQs, and transactions between users
-Unikbiz enables discovery and communication between buyers and sellers. Unless expressly stated otherwise, the contract of sale for any product or service listed on the Platform is between the buyer and the seller. We are not a party to those transactions and do not guarantee the quality, safety, legality, or delivery of listed items. Sellers are responsible for the accuracy of their listings and for complying with applicable law, including tax (GST) and consumer-protection obligations.
+Uniklife enables discovery and communication between buyers and sellers. Unless expressly stated otherwise, the contract of sale for any product or service listed on the Platform is between the buyer and the seller. We are not a party to those transactions and do not guarantee the quality, safety, legality, or delivery of listed items. Sellers are responsible for the accuracy of their listings and for complying with applicable law, including tax (GST) and consumer-protection obligations.
 
 ## 6. Your content
 - You retain ownership of the content you post (posts, listings, messages, media, reviews).
@@ -60,7 +60,7 @@ We may suspend or terminate accounts that violate these rules.
 The Platform includes AI-assisted features (for example content suggestions and translations). AI output can be inaccurate; review it before relying on it or publishing it. You are responsible for content you publish, including AI-assisted content.
 
 ## 9. Intellectual property
-The Platform — including its software, design, logos, and trademarks — is owned by Unikbiz or its licensors. These Terms do not grant you any right to use our branding without written permission.
+The Platform — including its software, design, logos, and trademarks — is owned by Uniklife or its licensors. These Terms do not grant you any right to use our branding without written permission.
 
 ## 10. Third-party services
 The Platform may link to or integrate third-party services (payment gateways, maps, external links posted by users). We are not responsible for third-party content or services; your use of them is at your own risk and subject to their terms.
@@ -72,10 +72,10 @@ You may stop using the Platform and delete your account at any time. We may susp
 The Platform is provided "as is" and "as available". To the maximum extent permitted by law, we disclaim all warranties, express or implied, including merchantability, fitness for a particular purpose, and non-infringement. We do not warrant that the Platform will be uninterrupted, error-free, or secure.
 
 ## 13. Limitation of liability
-To the maximum extent permitted by law, Unikbiz will not be liable for indirect, incidental, special, consequential, or punitive damages, or for lost profits, data, or goodwill. Our total aggregate liability for any claim relating to the Platform is limited to the greater of the amount you paid us in the 12 months before the claim or INR 5,000. Nothing in these Terms limits liability that cannot be limited under applicable law.
+To the maximum extent permitted by law, Uniklife will not be liable for indirect, incidental, special, consequential, or punitive damages, or for lost profits, data, or goodwill. Our total aggregate liability for any claim relating to the Platform is limited to the greater of the amount you paid us in the 12 months before the claim or INR 5,000. Nothing in these Terms limits liability that cannot be limited under applicable law.
 
 ## 14. Indemnity
-You agree to indemnify Unikbiz against claims, losses, and expenses (including reasonable legal fees) arising from your content, your use of the Platform, your transactions with other users, or your breach of these Terms.
+You agree to indemnify Uniklife against claims, losses, and expenses (including reasonable legal fees) arising from your content, your use of the Platform, your transactions with other users, or your breach of these Terms.
 
 ## 15. Governing law and disputes
 These Terms are governed by the laws of India. Subject to applicable law, the courts of India shall have exclusive jurisdiction over disputes arising out of these Terms or the Platform.
@@ -92,7 +92,7 @@ Questions about these Terms: support@unikbiz.com.$md$,
   'Privacy Policy',
   'What we collect, how we use it, and the choices you have.',
   $md$## 1. Who we are
-Unikbiz ("we", "us") operates the Unikbiz platform — the website at unikbiz.com and the Unikbiz mobile applications — which helps businesses network, trade, learn, and grow. This policy explains what personal data we collect, why we collect it, and the rights and choices you have. It applies to everyone who uses Unikbiz on the web or in our apps.
+Uniklife ("we", "us") operates the Uniklife platform — the website at unikbiz.com and the Uniklife mobile applications — which helps businesses network, trade, learn, and grow. This policy explains what personal data we collect, why we collect it, and the rights and choices you have. It applies to everyone who uses Uniklife on the web or in our apps.
 
 ## 2. Information we collect
 - **Account data** — name, email address, phone number, password (stored as a secure hash), and login/session records.
@@ -119,7 +119,7 @@ We do not sell your personal data. We share data only with:
 - **Service providers** — hosting, database, and storage providers, payment processors, email/notification services, and analytics providers, strictly to the extent needed to run the platform, under contractual confidentiality obligations.
 - **Other users** — information you choose to make public (profile, posts, listings) is visible to other users; your privacy settings control fields such as email, phone, and location visibility.
 - **Legal requirements** — where required by law, court order, or to protect the rights and safety of our users or the public.
-- **Business transfers** — if Unikbiz is involved in a merger or acquisition, data may transfer as part of that transaction under the same protections.
+- **Business transfers** — if Uniklife is involved in a merger or acquisition, data may transfer as part of that transaction under the same protections.
 
 ## 6. Data retention
 We keep your data for as long as your account is active. When you delete your account we delete or anonymise your personal data within 30 days, except for records we must keep for legal, tax, or dispute-resolution purposes (kept only as long as required by law).
@@ -134,7 +134,7 @@ You can request deletion of your account and associated data at any time:
 Once verified, deletion is completed within 30 days as described in the Data retention section above.
 
 ## 9. Children
-Unikbiz is a business platform intended for users who are 18 years or older. We do not knowingly collect data from children. If you believe a minor has created an account, contact us and we will remove it.
+Uniklife is a business platform intended for users who are 18 years or older. We do not knowingly collect data from children. If you believe a minor has created an account, contact us and we will remove it.
 
 ## 10. Security
 We use industry-standard safeguards: encryption in transit, hashed passwords, row-level access controls on our database, and restricted internal access. No system is completely secure, so please use a strong, unique password and enable the additional protections offered in Settings.
@@ -154,7 +154,7 @@ For any privacy question, complaint, or grievance, contact our Grievance Officer
   'Cancellation & Refund Policy',
   '14-day refund window for paid plans, and how cancellation works.',
   $md$## 1. Overview
-This policy applies to paid Unikbiz subscription plans and paid digital content (such as courses) purchased directly from Unikbiz. Our refund window is **14 days** from the date of the charge.
+This policy applies to paid Uniklife subscription plans and paid digital content (such as courses) purchased directly from Uniklife. Our refund window is **14 days** from the date of the charge.
 
 ## 2. Cancelling your subscription
 - You can cancel your subscription at any time from Settings → Plan (web or app), or by writing to support@unikbiz.com from your registered email.
@@ -176,7 +176,7 @@ This policy applies to paid Unikbiz subscription plans and paid digital content 
 If you subscribed through the Apple App Store or Google Play, the payment is processed by Apple or Google and refunds must be requested through them, per their policies. We will assist where we can, but we cannot directly refund charges processed by the app stores.
 
 ## 6. Marketplace purchases
-Products and services listed by other businesses on Unikbiz are sold by those sellers, not by Unikbiz. Cancellations, returns, and refunds for such purchases are governed by the seller's own policy and applicable consumer-protection law. Contact the seller first; if you believe a listing violates our rules, report it to support@unikbiz.com.
+Products and services listed by other businesses on Uniklife are sold by those sellers, not by Uniklife. Cancellations, returns, and refunds for such purchases are governed by the seller's own policy and applicable consumer-protection law. Contact the seller first; if you believe a listing violates our rules, report it to support@unikbiz.com.
 
 ## 7. Price changes and plan changes
 - Upgrades take effect immediately; you are charged the difference or a new full period, as shown at checkout.
@@ -191,10 +191,10 @@ For anything related to cancellations or refunds: support@unikbiz.com.$md$,
   'help', 'faq',
   'Frequently Asked Questions',
   'Quick answers about accounts, plans, refunds, and features.',
-  $md$## What is Unikbiz?
-Unikbiz is a business platform for India's MSMEs and growing companies — verified business profiles, a social feed, a marketplace with RFQs, communities and events, learning courses, and AI tools, on the web and in our mobile apps.
+  $md$## What is Uniklife?
+Uniklife is a business platform for India's MSMEs and growing companies — verified business profiles, a social feed, a marketplace with RFQs, communities and events, learning courses, and AI tools, on the web and in our mobile apps.
 
-## Is Unikbiz free?
+## Is Uniklife free?
 Yes. Core networking, discovery, and browsing are free. Premium modules (advanced business tools, higher limits, AI features) are available on paid plans.
 
 ## How do I upgrade or change my plan?
@@ -219,7 +219,7 @@ We never sell personal data. Data is encrypted in transit, passwords are hashed,
 Verification confirms details such as your GST registration so other members can trade with confidence. Add your business details under Business profiles and follow the verification steps.
 
 ## Who am I buying from on the Marketplace?
-From the seller listed on the product. Unikbiz connects buyers and sellers; the sale contract is between you and the seller, and their return policy plus consumer law applies. Report problem listings to support@unikbiz.com.
+From the seller listed on the product. Uniklife connects buyers and sellers; the sale contract is between you and the seller, and their return policy plus consumer law applies. Report problem listings to support@unikbiz.com.
 
 ## What is an RFQ?
 A Request For Quotation — post what you need to buy, and relevant sellers respond with quotes (price, quantity, lead time) directly in your Messages.
@@ -227,7 +227,7 @@ A Request For Quotation — post what you need to buy, and relevant sellers resp
 ## Do courses include certificates?
 Yes — completing eligible courses in Learning issues a certificate you can share from your profile.
 
-## Which languages does Unikbiz support?
+## Which languages does Uniklife support?
 The app supports multiple Indian languages. Set your app language and translation preferences in Settings → Locale.
 
 ## I found a bug or need help. Where do I go?

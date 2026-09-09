@@ -10,7 +10,7 @@ import {
   Volume1,
   Volume2,
   VolumeX,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 
 function fmtClock(sec: number) {

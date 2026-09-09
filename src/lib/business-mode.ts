@@ -12,8 +12,8 @@ export function isBusinessProfilesPath(pathname: string | null | undefined): boo
 
 /**
  * Guest-allowed app routes (no login required).
- * Browse: Explore + Marketplace (+ Pricing funnel).
- * Deep links: shareable SEO pages only (not full product).
+ * Browse: Explore (+ Pricing funnel).
+ * Deep links: shareable SEO pages only.
  *
  * Everything else under (app) requires a signed-in session
  * — home, messages, settings, communities, events, directory, profile, etc.
@@ -28,11 +28,8 @@ export function isBusinessProfilesPath(pathname: string | null | undefined): boo
  */
 export const GUEST_ALLOWED_PATH_PREFIXES = [
   "/explore",
-  "/marketplace",
   "/pricing",
   "/post",
-  "/product",
-  "/rfq",
   "/business",
   "/community",
   "/event",

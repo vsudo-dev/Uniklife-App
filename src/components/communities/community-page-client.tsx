@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2 } from "@/components/ui/icons";
 import { CommunityProfile } from "@/components/communities/community-profile";
 import { communityPathSlug, slugify } from "@/lib/entities";
 import type { Community } from "@/lib/mock";

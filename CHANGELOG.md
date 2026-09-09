@@ -7,6 +7,465 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-09 — The marketplace is gone, and members stop measuring themselves
+
+### Fixed
+- **Posting a requirement failed outright, and the button to start one opened an empty box.** Two separate breaks on the same path, both in the store.
+
+  The write: `persistPostToSupabase` inserted an `rfqs` row first and then set `posts.rfq_id` to its id. 0151 dropped the table *and* the column, so PostgREST rejected the post insert for naming a column that does not exist — the requirement was never created at all, and the only sign was a toast about saving "to marketplace". One insert into `posts` now, exactly like every other kind. `post_kind` deliberately keeps its `requirement` member: the kind says what the post is about, not what it used to be attached to.
+
+  The route in: `SHEET_TYPES` still redirected `requirement` away from the composer to its own focused sheet — and that sheet was removed with the marketplace, so "Say what you need" opened a modal with nothing in it. Requirement is composed in the ordinary composer again, which still has the form for it.
+
+  What a requirement carries has changed with it. Quantity, budget, city, category and deadline were columns on the `rfqs` row and are now written into the post body, because `posts` has one field for what the author wrote and anything not in it is lost on the next refresh. Nothing renders an "rfq" attachment any more, so the local attachment object went too rather than showing chips that vanish on reload.
+
+- **The store still held four collections nothing could ever fill.** `products`, `rfqs`, `compare` and their hydration survived the marketplace removal, so components subscribed, got `[]`, and drew a confident empty state for a feature that does not exist — "0 products", a catalogue card with an Add button, an AI brief that matched a dead RFQ list against a dead catalogue. State, actions, selectors, types and hydration are gone: `toggleCompare`/`clearCompare`, `updateProduct`/`removeProduct` and their remote writes, `respondToRfq` (which inserted into `quotes` and bumped `rfqs.quote_count`), `persistProductToSupabase`/`persistProductMedia`, `sendProductCard`, `parseClosesAt`, `BusinessMetrics.productCount`, and the `compare` key in the persisted UI snapshot. `hydrated` keeps only `businesses`, its one real reader.
+
+  Kept on purpose: **business catalogues** (`catalogue_items`, 0153) — the replacement, fetched by the business page and never in the store; **requirement posts**; **bookmarks**, which have always been local storage; and `sendEnquiry`, a plain contact action that never touched either dropped table.
+
+  The `product` create type stays in `CreateType` because roughly thirty call sites route through it, but it no longer writes anything — it says where products live now instead of filing a row into a table that was dropped.
+
+- **Key files:** `src/lib/store.ts`; consumers updated to match — `src/components/profile/profile-screen.tsx` (product stat tiles, catalogue card, `profileCompletion`), `src/components/business/business-profile.tsx` (product count in the header stats, dead Overview props), `src/components/layout/rail-modules.tsx` (the AI brief matches requirement posts against the business category now), `src/components/layout/overlays.tsx` (compare bar), `src/components/messages/chat-composer.tsx` (product attachment row), `src/components/ai/ai-screen.tsx` and `src/components/feed/home-screen.tsx` (dead subscriptions). No migration.
+
+- **Every search asked for a table that no longer exists, and every result set could still hand back a 404.** The client half of the same wound 0158 fixed in the database. `liveSearch` fired a `products` query inside its `Promise.all` on every keystroke, so each search made one guaranteed-failing request, and the command palette's instant local results built `/product/<id>` links from the store. Removed the products query, its result mapping, the `product` member of the search-kind union and everything keyed by it (group label, icon, kind gate, `searchKindFromGroup`), plus the palette's `storeProducts` subscription and its always-empty "Products" category tab. People, businesses, communities, events and courses search exactly as before. Business catalogues and requirement posts are untouched — a catalogue item is reached through its business, and `requirement` is still a live post kind.
+
+- **The moderation queue streamed a dropped table, and offered staff links into a deleted page.** `fetchModerationItems` selected from `products` and `product_media`, joined `businesses` to name the seller, and gave each product row an `href` of `/product/<slug>` — a page removed with the marketplace. Staff opening Moderation got a failing request and, when rows did arrive, review links that 404. The `product` kind is gone end to end: the queries, the row mapping, the `ModKind` member, the `Products` filter tab and kind badge in the admin, the review-flow icon map, and the realtime channel that subscribed to changes on the dropped `products` table. `productsWithMedia` comes off the analytics type to match what `moderation_analytics` returns after 0158. Posts and requirements moderate as they did.
+
+- **Three more places still built `/product/…` links for a route that was deleted.** A dead link is worse than no link, so each was pointed at something real or dropped:
+  - `business-card.tsx` kept a `productPath()` helper (plus a product icon map and price-unit/MOQ labels) left over from the `ProductCard`/`RfqCard` it used to sit beside. Nothing in the card renders a product row any more, so the helpers and their now-unused imports are deleted rather than re-pointed — there was no link to keep honest.
+  - **For You** recommended catalogue items straight to `/product/<slugified title>`. The product pick is gone rather than re-pointed: the only honest destination left is the owning business, and the directory picks in the same list already recommend those businesses on their own merits — the same profile twice, once under a product's name, is noise rather than a second lead. The `product` recommendation type and its store subscription go with it (the store's product slice is being removed in parallel, so nothing could feed it anyway).
+  - `app-content.tsx` still computed a wide, rail-free desktop layout for `/product` and `/product/...`. That branch can never match; removed, and the width expression simplified to the LMS/manage cases that remain.
+
+- **Unik AI knew nothing about the member asking, and said so to nobody.** `ai_member_context` — the one call that hands the assistant this member's real profile, businesses, network, inbox and engagement — read `products`, `rfqs`, `quotes`, `product_enquiries`, `businesses.rating` and `businesses.review_count`. 0151 and 0155 dropped all six. Postgres records no dependency between a function and the tables named inside its body, so both migrations succeeded and left the function raising `relation does not exist` on its first statement, for every member, on every question. The ai-gateway edge function treats a failed snapshot as "no context" and carries on, so there was no error anywhere: the assistant just went back to generic advice, which is exactly the behaviour it was built to stop. Same cause as `ai_platform_search`, fixed in 0156 earlier today.
+
+  Migration **0157** rebuilds it from the 0113 definition with those six references removed and the `catalogue`, `my_rfqs`, `matching_open_rfqs`, `quotes` and `enquiries` keys dropped from the returned snapshot. Everything else is byte-identical. The keys are removed rather than emptied — an empty `quotes: {}` invites the model to say "you have no quotes", a claim about a feature that no longer exists.
+
+  The catalogue is deliberately **not** re-pointed at `catalogue_items`. 0153's shopfront has a name and photographs, no price and nothing to quote; feeding it through a key the prompt still described in trading terms would put the wrong vocabulary straight back into the assistant's mouth. Giving Unik AI the new catalogue is its own piece of work.
+
+- **Five more functions had the same wound, found by reading every function body in the migration tree rather than waiting for the next report.** Migration **0158**:
+
+  - **`entitlement_live_count` — the worst of them, and the least visible.** `resolve_user_access` calls it once per feature key in the member's plan, and `business.catalogue` is still a plan entitlement, so its `from public.products` aborted the whole call — for every signed-in member, on every plan resolve, on both clients. Not a dashboard: the function that answers "what is this member allowed to do". It counts `catalogue_items` now, which is what replaced products, so the entitlement keeps meaning what it always meant instead of being dropped and silently uncapped.
+  - **`admin_overview_kpis`** — the admin Platform overview. Four of its ~55 metrics counted products, RFQs and quotes, and one failing subquery fails the entire `jsonb`, so the page showed nothing at all.
+  - **`admin_analytics_kpis`** — the admin Analytics page, same shape, one metric (`rfqs`).
+  - **`moderation_analytics`** — the moderation dashboard. Its content CTE union-alled posts with `rfqs` and `products`; posts are now the only member content there is to moderate, so it is a plain select. The media counts lose `product_media` and the `productsWithMedia` key.
+  - **`seo_changed_urls`** — feeds `seo_ping_indexnow`, so **nothing has been submitted to IndexNow since 0151**, including businesses, profiles and posts, which were all fine. One dead section stopped the whole sitemap ping. The `/product/<slug>` branch and its watermark row come out.
+
+  Removed keys are removed, not zeroed: `products_total: 0` on an admin dashboard is a lie that reads as a measurement, while an absent key makes the client render an em-dash.
+
+- **0155 tried to drop two rating rollups and named neither of them correctly.** It ran `drop function if exists public.reviews_business_rating()` and `public.reviews_course_rollup()` — those are the *trigger* names from 0020 and 0069, not the function names. `if exists` made both statements succeed in silence, so `refresh_business_rating_from_reviews()`, `trg_course_review_rollup()` and `recompute_course_rating()` are all still installed, still writing to `businesses.rating` and `courses.rating`, columns 0155 itself dropped. Removed under their real names in **0159**.
+
+- **The feed was empty for everyone, and had been since the marketplace came out.** Migration 0151 dropped `posts.product_id` — the column, not just the table it pointed at. The feed query still named it, so PostgREST answered `400: column posts.product_id does not exist`; the fallback query named it too, so that failed identically. Both paths returned nothing and the feed rendered zero posts.
+
+  Confirmed against the live database rather than reasoned about: the old select returns 400, the same select without that column returns rows. Nothing writes a product link any more either — the composer lost its product kind with the marketplace — so the column reference, the attachment hydration that read it, and the `item` type it filled all come out. A type nothing can populate is a promise the code cannot keep.
+
+  This one is mine: removing `rfq_id` from these selects earlier today, I left `product_id` in place, so the query stayed broken.
+
+- **The reputation score silently lost 14% for everyone.** Having found one query against a dropped column, I checked every table the app still reads. The leaderboard counted rows in `products` — also dropped by 0151 — so its Marketplace pillar, worth 0.14 of the score, contributed zero for every member. It counts `catalogue_items` now, which is what replaced products, and is labelled **Catalogue** because that is what it measures. No `deleted_at` filter: that column does not exist on the new table, and asking for one is precisely the 400 that emptied the feed.
+
+  Also removed: `fetchProductsForBusiness` and `DirectoryProduct` in the mobile lib — no callers, and both read tables that are gone.
+
+  Checked and **not** a bug: saved posts. `saved_posts` is dropped too, but bookmarking has always been local storage, so nothing read it.
+
+### Changed
+- **One icon family across web, Android and iOS.** The apps were drawing from three sets at once — `lucide-react` on the web, `lucide-react-native` and `reicon-react-native` in Expo — so the same idea arrived in a different hand depending on which screen you were on. Everything is Ionicons now.
+
+  **Nothing hard-codes a colour, which was the requirement.** Every glyph paints `currentColor` on the web and takes its `color` prop on mobile, so an icon is whatever colour the thing around it already decided: muted in a quiet row, brand when active, danger on a destructive control, and correct in both light and dark mode without a second definition. A `grep` for a literal hex across the icon code returns nothing.
+
+  **No call site changed.** Rather than edit 177 web files and rewrite every mobile import, each glyph is re-exported under the exact name it already had, taking the same props — `size`, `className`, `strokeWidth`, `fill` — so the migration is one import path. Web sizing arrives as `width`/`height` attributes exactly as Lucide did, which is why 1,503 existing `size-*` classes still win: a stylesheet rule beats a presentational attribute. `strokeWidth` is accepted and ignored, because an Ionicons glyph carries its own stroke.
+
+  Names were resolved against the installed glyph set rather than guessed — 257 on the web, 170 on mobile — so a typo fails the build instead of shipping as a blank square. 115 of the web names have no same-named Ionicon and were mapped by hand.
+
+  Verified by rendering, not just by compiling: the homepage serves **153** Ionicons, every one of them `fill="currentColor"`. The only 24×24 SVGs left are the three hand-drawn marks (the logo and the AI glyph), which were never icon-set glyphs.
+
+- **The marketplace is off the Explore page, on both platforms.** The web Explore screen still offered a "Marketplace — Products & quotes" destination tile pointing at a deleted route. Mobile had already lost the tile but was still shipping the artwork: five illustration ids (`marketplace`, `list-sell`, `find-supplier`, `post-requirement`, `rfq-live`), their hand-drawn SVGs, their palette entries and two WebP assets, with `ILLUSTRATION_CONFIG.marketplace` serving as the fallback for *any* unknown id — so the removed feature's amber was the default colour of the whole set. The fallback is the directory now.
+
+### Removed
+- **Twenty-two functions that had nothing left to act on.** Migration **0159**. `drop table ... cascade` removes the triggers *on* a table and the policies *over* it, never the functions that merely name it, so the whole quoting lifecycle survived 0151 intact and uncallable. Eleven of them were still granted to `authenticated`, which means the API went on advertising `accept_quote`, `send_quote`, `update_my_rfq`, `create_business_enquiry` and the rest as callable RPCs — a menu of guaranteed 500s in the shape of a working marketplace.
+
+  Dropped: the nine RFQ/quote RPCs, the two enquiry RPCs, eight trigger functions whose only trigger was on a dropped table (`trg_notify_quote`, `trg_notify_quote_status`, `enforce_max_featured_products`, `tg_entitle_rfq/quote/product/enquiry/review`), and the three rating rollups 0155 missed. No `cascade` anywhere: if something still depends on one of these, the migration should fail and say so, which is the exact failure mode that produced this clean-up.
+
+### Changed
+- **Unik AI's prompt stopped describing data it will never be handed.** `supabase/functions/ai-gateway/index.ts` told the model the snapshot contains "catalogue, RFQs, quotes", offered "your 3 open RFQs" as the model example of citing a real figure, and asked it to prefer the member's "product titles". After 0157 none of that is in the snapshot, so those lines were instructions to look for something that is not there — and an example of a fact to state is the fastest way to get that fact invented. The grounding lines now name what the snapshot actually holds (profile, businesses, network, inbox, posts, engagement, learning), RFQ comes out of the do-not-translate term list, and the directory link-card builder loses its `products` and `rfqs` loops — one of which linked to `/marketplace`, a route that no longer exists. `EntityRef` loses the `product` and `rfq` members.
+
+- **The homepage stopped selling the feature that was removed.** An earlier pass took the word "marketplace" out of the landing copy but left the pitch intact: the hero still opened "Post what you need. / Get real quotes.", the rail walked through posting a need and comparing responses, and a whole section laid out two transaction lanes ending in an accepted quotation. Wording changed, promise unchanged — the most-indexed page on the domain was still advertising a product that no longer ships.
+
+  The page now leads on what Uniklife actually is: **"Verified businesses. / Real relationships. / *Run business better.*"** — a GST-verified MSME directory searchable by trade and district, a feed, district clubs, events, courses, messaging and Unik AI.
+
+  - **The deal-lane section is off the page**, and the dark **Network flow** band (discover → connect → collaborate) takes its slot. That block already existed and was already wired through the renderer and the admin builder, but had never been placed — which also meant the hero's scroll cue pointed at `#network-flow`, an anchor no rendered section owned. It resolves now. Block count and the four full-bleed/column runs are unchanged, so the page keeps its rhythm instead of showing a gap.
+  - **The `dealFlow` block type is gone entirely.** It was first kept as a retired no-op so that a layout saved before today would not lose a block at normalisation. That left the admin builder still offering "Deal lanes", which is an invitation to put buyer and supplier lanes back on a site that has neither — and the renderer strapped those lanes with fixed role labels regardless of their content. `normalizeLayout` already drops block types it does not recognise, so an old saved layout loses that one section and keeps everything else. The type, its content shape, its default copy, its normaliser arm, its admin editor and the `DealFlow` component all come out.
+  - **The hero mock was redrawn.** It read "Requirement / Quotations / Roadmap" over a packaging brief — a screenshot of the removed feature, in divs. Same structure, proportions and element count; it now shows a verified profile in the directory.
+  - Swept the rest of the same file for the same problem: the "why" card promising buyers with a quantity and a closing date, an owner-outcome card titled "Get quotations", the workspace spec sheet, the Unik AI grounding claim ("your open requirements, your quotations"), the messaging card, the app push examples, and a stat counting "dated stages in every deal".
+
+  **The landing checker was re-pinned** to the page as it now ships: 19 blocks, 6 feature presets, 4 nav links, and the new hero headline. It had been asserting the pre-removal page and failing 9 of its own checks before this session even started, which is a checker that reports nothing. It passes.
+
+- **Messages moves to the top bar; Clubs returns to the bottom.** Four tabs: **Feed · Learning · Clubs · Profile**.
+
+  - **Messages sits beside notifications now**, the Instagram arrangement: the two things you *check* together up there, the bottom bar for the places you *go*. The screen moved from `app/(tabs)/messages.tsx` to `app/messages.tsx`, which keeps the URL `/messages` exactly as it was — a group in parentheses adds no path segment, so the move is invisible to every link that already pointed there.
+  - **Search left the top bar.** Explore owns a search field of its own, and two entry points opening two different result surfaces was always a choice nobody wanted to make.
+
+### Database
+- `supabase/migrations/0157_ai_member_context_without_marketplace.sql` — rebuilds `ai_member_context`. **Not pushed.**
+- `supabase/migrations/0158_functions_without_marketplace.sql` — rebuilds `entitlement_live_count`, `admin_overview_kpis`, `admin_analytics_kpis`, `moderation_analytics`, `seo_changed_urls`; deletes the dead `seo_index_state` row for `products`. **Not pushed.**
+- `supabase/migrations/0159_drop_orphaned_marketplace_functions.sql` — drops the 22 orphaned functions. Independent of 0157/0158 and safe to hold back. **Not pushed.**
+
+### Key files
+- `supabase/migrations/0157_ai_member_context_without_marketplace.sql`
+- `supabase/migrations/0158_functions_without_marketplace.sql`
+- `supabase/migrations/0159_drop_orphaned_marketplace_functions.sql`
+- `supabase/functions/ai-gateway/index.ts` — **needs redeploy**; the prompt and link-card changes ship with the function, not with the migrations.
+- `src/lib/search.ts`, `src/components/layout/command-palette.tsx` — products out of global search and the palette.
+- `src/lib/moderation-queue.ts`, `src/components/admin/moderation-admin.tsx`, `src/components/admin/moderation-review.tsx` — the `product` moderation kind, end to end.
+- `src/components/business/business-card.tsx`, `src/components/recommend/recommend-screen.tsx`, `src/components/layout/app-content.tsx` — the last three `/product/…` link and layout sites.
+- `src/components/ui/icons.tsx` — **new**, generated: 255 Ionicons under their old Lucide names. `src/components/ui/icon.tsx` is not a file; the icons ARE the module.
+- `mobile/components/ui/app-icon.tsx` — the mobile half: Ionicons resolved first, 170 named exports, and seven glyph reassignments so no two icons on one screen draw the same shape.
+- `src/components/explore/explore-screen.tsx`, `mobile/components/ui/explore-illustrations.tsx` — Explore, both platforms.
+- `src/lib/notice-links.ts` — notifications for removed entities stop being counted as tappable.
+- `src/lib/plans.ts`, `src/components/marketing/conversion-sections.tsx` — the pricing matrix stopped quoting a quotation allowance.
+- `src/lib/integrations.ts`, `supabase/functions/_shared/integrations.ts` — the public API stopped offering scopes and webhook topics for routes it no longer serves.
+- `scripts/landing-check.mts` — re-pinned, and passing for the first time in a while.
+
+### Deployed
+Everything above is live. The repairs were the point — until they ran, the bugs
+they fix were still happening to real members.
+
+- **Migrations 0156–0159 applied** to `tbajavepfxxgncnfunvz` via the Management
+  API, one file at a time. Each was verified by calling the function afterwards
+  rather than by trusting that the DDL succeeded:
+  - `resolve_user_access` now returns for a real member. This is the one that
+    mattered: `entitlement_live_count` was counting a dropped table, and a
+    single failing subquery aborts the whole call, so **every signed-in member
+    on web and mobile was failing to resolve their plan and feature limits**.
+  - `ai_platform_search` returns its four surviving groups (businesses,
+    events, courses, communities) and no longer names products or RFQs.
+  - `ai_member_context` returns its ten surviving keys.
+  - `seo_changed_urls()` returns 125 URLs, so IndexNow has something to submit
+    again — it had submitted nothing since 0151.
+  - `admin_overview_kpis`, `admin_analytics_kpis` and `moderation_analytics`
+    reject an unprivileged caller at their staff guard, which is correct; their
+    installed source was read back directly to confirm the bodies are clean.
+  - All 22 orphaned functions from 0159 are gone, and no dropped table remains
+    in the schema.
+- **Six edge functions redeployed:** `ai-gateway`, `admin-ops`, `api-gateway`,
+  `storage`, plus `integrations` and `integrations-dispatch` — the last two
+  because they share `_shared/integrations.ts`, whose scope list changed. The
+  public API's business routes had been returning **400** until this shipped.
+- **One live config row, which no code change could have fixed.** The feed
+  showcase's first card was artwork-only, badged MARKET, enabled on desktop,
+  mobile web and the Expo app, and pointed at `/marketplace`. A saved
+  `system_settings` row overrides the shipped default, so replacing the default
+  did nothing. The card is **disabled** rather than deleted — the image is a
+  custom upload that only this row references — and its href and kind were
+  repointed at the directory so it cannot 404 if anyone re-enables it.
+- **Release 1.2.36 (138)** built and published to R2 at
+  `app/android/unikbiz-1.2.36-138.apk`, and the in-app update manifest points
+  at it. Build ordering was checked before publishing (source 19:27 < bundle
+  19:49 < APK 19:50), and the Ionicons font was confirmed present in the APK by
+  matching its byte size, because resource shrinking renames fonts and the name
+  alone proves nothing.
+
+  The release notes shipped mojibaked — a PowerShell here-string double-encoded
+  every bullet and em dash — and were repaired by rewriting that one field
+  through a UTF-8 `.sql` file. The existing note warning about exactly this was
+  there to be read and was not read.
+
+### Still open
+- **A product decision, not a repair:** the `product.create` and
+  `surface.products` flags, `product_posting_enabled()` and the
+  `business.catalogue` entitlement rows all still exist and read surviving
+  tables. Nothing is broken; they simply describe a feature that is gone.
+- **Legal wording to review.** Removing Terms §5 also removed its "the sale
+  contract is between buyer and seller, we are not a party" disclaimer.
+  Catalogue listings and enquiries still exist, so someone should decide
+  whether an equivalent clause is reworded back in rather than dropped.
+- **The CLI migration ledger still records through 0111** while the database is
+  at 0159, because the Management API writes no ledger row. `supabase db push`
+  would replay forty-eight migrations, including the destructive 0151 and 0155.
+  Keep applying files individually, or close the gap with
+  `supabase migration repair --status applied`.
+
+### Changed (earlier the same day)
+- **Four tabs: Feed · Learning · Messages · Profile.**
+
+  - **Home is "Feed".** Naming it for what it shows beats naming it for where it sits — and Explore is its other half, on the capsule at the top.
+  - **Learning took the Clubs slot.** The LMS is what people come back to daily. Clubs is not gone: it keeps its route at `/communities`, and Explore, the community screens, the "up" target for a community and old promo cards all now point there, so nothing dead-ends. The screen body moved into `components/learning-hub.tsx`.
+
+    The tab route **owns** `/learning` outright. Copying the Clubs pattern exactly would have been wrong: that works because `(tabs)/clubs` and `communities/index` are different URLs, whereas a group in parentheses adds no path segment — so a second `app/learning/index.tsx` would have collided with the tab on the same URL rather than sitting beside it. Every existing link to /learning (the course screen's "up" target, notifications, Explore, old promo cards) lands on the tab.
+  - **The centre "+" is gone.** It was a fifth control duplicating the composer already at the top of the feed, and it cost the bar its symmetry to say the same thing twice.
+
+  **The composer moved out of the tab group** to `app/create/post.tsx` rather than being hidden with `href: null`. The layout's own comment says `href: null` drops a route "from navigation" as well as from the bar — and if that is right, hiding it would have removed the only remaining way to post. As a pushed screen there is no ambiguity; the three entry points (feed composer, profile, community) point at `/create/post`.
+
+  Profile is untouched, as asked.
+
+- **The admin's Mobile-app editor matches the app again.** It still offered Clubs and Create toggles for tabs that no longer exist, and a "Create FAB" switch that controlled nothing. Published configs keep writing the legacy `explore`, `clubs` and `create` keys, so a device on an older build still reads a tab set its own version understands rather than losing a tab to a key it has never heard of.
+
+### Fixed
+- **The feed composer's RFQ chip opened a route that no longer exists.** `/create/requirement` went with the marketplace, and the chip was hidden only when the requirements surface was switched off — a switch that defaults **on**, so most people had a button that could only fail. It is an **Event** chip now, pointing at `/create/event`, which does exist.
+
+### Changed
+- **The lesson player, rebuilt.** It was one 1,200-line component holding transport, gestures, chrome timers and view code in a single scope, and it read like it: eight icon buttons crammed into the top-right corner — lock, fit, captions, speed, PiP, settings, share, fullscreen — every one of them one tap away. That sounds generous and lands as a toolbar. YouTube, Netflix and Hotstar all do the opposite: three regions, a handful of controls, everything else behind one gear.
+
+  It is now four files with one job each — `player-core` (playback), `player-gestures` (touch), `player-chrome` (what is drawn), `native-cinema` (the things that are genuinely about the whole player). `lesson-player.tsx` went from 3,077 lines to 1,644.
+
+  **The shape:** top is back · title · captions · settings; centre is prev · −10 · play · +10 · next; bottom is elapsed · scrubber · duration · PiP · fullscreen. Inline it thins further, the way an embedded YouTube player does — no metadata, no prev/next, no PiP. A 200pt-tall video cannot carry a toolbar. Everything taken out of the top row is in the settings sheet, one tap from where it always was.
+
+  **The shortcuts:** single tap for chrome, double-tap either side to seek ∓10s (and again to keep adding, showing the running total), long-press for 2× while held, swipe up/down on the left for brightness and on the right for volume, drag horizontally to scrub with the time under your thumb. They moved from `PanResponder` to Gesture Handler, so touch is arbitrated on the UI thread instead of competing with segment parsing on the JS thread — the old scrubber stuttered during buffering for exactly that reason.
+
+  Also added: a buffered-ahead track behind the played one, and the screen is kept awake while something is actually playing (a paused player holding the lock is a flat battery by lunchtime).
+
+### Fixed
+- **Minimising showed the controls inside the mini window.** On Android, picture-in-picture shrinks the *activity* — every React view goes into the little window with it. The player left its chrome mounted, so minimising produced a thumbnail with a play orb, a scrubber, a title bar and gradients baked into it, over a video you could then barely see. In PiP there is now exactly one child: the video.
+
+- **Seeking backwards fought itself.** `player.currentTime = t` is a request, not an assignment: the player keeps emitting `timeUpdate` from where it still is until the decoder arrives, and every one of those was written straight into React state. Seeking forward hid it — the stale values were behind the target and were quickly overtaken. Seeking **backward** did not: ask for −10s and the next few updates still report the old, later position, so the scrubber snapped back to where it started and jumped again when the seek landed.
+
+  A seek now records its target and ignores incoming times until the player reports within a second of it (or 2.5s pass, so a dropped confirmation cannot freeze the bar). Repeated taps accumulate from the pending target rather than each restarting from the last reported position.
+
+- **Brightness moved the video, not the screen.** The swipe drove a black overlay at 75% opacity — it could not go brighter than the phone already was, and it dimmed the controls along with the picture. It now moves the actual screen brightness through `expo-brightness`, and restores what it found on the way out.
+
+- **Gestures were dead in fullscreen on Android.** Fullscreen renders in a React Native `Modal`, and Gesture Handler does not reach into one without a root of its own — so the whole shortcut set would have been inert in the one place people most expect it. The modal now has its own `GestureHandlerRootView`.
+
+- **The gesture object was rebuilt on every render**, because the handlers were inline arrows. Recreating a gesture while a finger is down loses the touch, so a scrub could die halfway through simply because a time update landed. The handlers are memoised, and the 2× flag lives in a ref so releasing a long press does not depend on state captured before the press began.
+
+### Fixed
+- **The grey band across the top of Clubs — and every other screen.** The status-bar glass reads one shared scroll value, but only Home ever *wrote* it. Scroll the feed, open Clubs, and the glass stayed at full strength over a page sitting at its top, with nothing on that screen able to clear it. It now returns to rest on every route change, so an arriving screen is responsible for its own scrim and nothing else. And because a screen that never publishes would then hold the scrim at rest while its content scrolled under the clock — the opposite failure — `GlassHeader` now mirrors its scroll value into the shared one, which covers every non-Home screen in one place.
+
+- **Shading that appeared on Home "after some time" without touching anything.** Both Home panes are mounted at once and both are real scrollers, but they shared a single scroll handler and a single set of shared values. So the pane you were *not* looking at kept writing the header's chrome: leave the feed scrolled down, switch to Explore at its top, and the moment the feed emitted a scroll event — a row measuring, an image landing, the list windowing — the glass veil darkened over a page that had not moved.
+
+  Each pane now owns its offset, and a worklet-side `activePane` check means only the visible one drives the chrome. Switching hands the chrome the incoming pane's **real** offset rather than zeroing it: zeroing claimed the arriving pane was at its top when it was not, so the glass came back clear over content sitting mid-scroll. The header is still always revealed on a switch, since one hidden by scrolling one pane must not stay hidden over the other.
+
+### Removed
+- **The Plan page is gone from the mobile app.** It priced a platform that is free — the billing panel, its usage meters, the payment history, the monthly/yearly cycle switch, the Plan tab and the plan pill on the settings identity hero. Settings is two tabs now: General and Security.
+
+  Courses are still paid, so the two places that gate on a plan — enrolling from the course screen and from the Learning list — say what is needed and open `unikbiz.com/pricing`, rather than pushing at a settings tab that no longer exists. The free-access banner states its fact and is no longer a link into a screen that is gone.
+
+### Added
+- **The mobile app now matches the web build.** Everything the web lost or gained in this pass has been carried across, and the Expo app compiles for the first time since the marketplace was removed — it had been left with routes and libraries deleted out from under their consumers.
+
+  - **Business settings — `/businesses/[slug]/settings`.** The mobile counterpart of the web page: two tabs, the business's own details (name, category, address, city, phone, email, about, **logo**, and a directory visibility switch) and the catalogue. Resolved through `resolveMyBusiness`, so opening someone else's link says "this is not one of your businesses" instead of rendering a form that fails on save.
+  - **The catalogue, on both clients.** `mobile/lib/catalogue.ts` mirrors the web lib against the same two tables (0153), and `business-catalogue.tsx` renders it the way a WhatsApp Business catalogue reads — a photograph and a name, tap to open the photos. No price, no MOQ, no enquire button.
+  - **A section-naming modal.** `lib/feedback` has `confirm` and `dialog` but no text prompt, so naming and renaming a catalogue section is a one-field modal inside the settings screen rather than a new global host API for a single caller.
+
+### Changed
+- **Home opens on the Feed, and the capsule reads Feed · Explore.** Explore had been the left half and opened first, on the reasoning that a discovery surface nobody can find is the same as not having one. In practice it put discovery in front of the thing people opened the app for. The feed is now the first pane, Explore is one tap or one swipe right, and the pager children were physically reordered so the swipe direction matches the labels.
+
+  **Explore was also failing to render at all.** It imported `@/lib/marketplace`, which was deleted — a hard module error, not a soft failure, so the whole pane was unbuildable. That is what "we don't have that Explore page" was.
+
+- **What a post announces is a catalogue item, not a product.** `FeedPost.rfq` and `FeedPost.product` are replaced by a single `item` — a name, a photo and a count — hydrated from `catalogue_items` rather than reverse-engineered out of the post text. The RFQ card (quantity, budget, deliver-to, closing countdown, "Respond with quote") and the product card with "Get quote" are gone, along with `attachRfqs` and the `rfq_id` column from every feed select.
+- **The composer posts to the feed.** Requirement and Product are no longer create kinds: their forms, their eight draft fields, their plan meters, their surface switches and the "a business workspace is needed" gate all go. An update, question, achievement, poll, event or community post is what is left. The event form was also passing the *product* form's price field to `createEventRow` — a leak, since events have no price input.
+- **Workspace → Settings, everywhere.** `workspacePath()` becomes `businessSettingsPath()`, and the businesses list, the switcher, the create flow, the profile panel, the home menu and the deep-link parent map all point at the settings page. The menu's "Active Workspace" pill is now "Your business".
+- **The upgrade card is gone from the home menu.** It sold Pro on "AI matching and priority RFQs" — neither exists, and the platform is free apart from courses. Plan & Billing also leaves the app-wide menu; Settings still has the tab.
+- **Analytics is off the member's profile.** The tab and its "Open analytics" link went with the web removal; `/analytics` now redirects to the profile, and `/marketplace` to the directory, rather than 404ing.
+- **Search, recommendations and rails.** Products and RFQs are no longer searchable kinds (they queried dropped tables). "Suppliers for you" becomes "Businesses to know", reading the directory. Directory recommendations lose their product and lead types, and the "Top rated"/"With reviews" filters lose their last two terms — the sort is now labelled **Most trusted**, because that is what it measures.
+- **Insights read the catalogue.** `loadBusinessInsights` takes a business alone and fetches the catalogue itself; photo coverage is the share of items carrying a photograph. Every completeness gap that pointed at "Workspace › …" now points at "Settings › …".
+- **Notifications no longer open dead routes.** Product and requirement notifications are hidden outright rather than gated on a surface switch, and old `/market` promo cards resolve to the directory.
+
+### Removed
+- `mobile/lib/profiles.ts` `fetchProfileProducts` and `ProfileProduct` — a 90-line reader whose Products tab is gone from both profile screens. `loadBusinessEnquiries`, `loadBusinessProducts` and `BusinessEnquiry` in `business-profiles.ts`, all of which queried `product_enquiries` or `products`.
+- `isRealId` moved to **`mobile/lib/ids.ts`**: the check has nothing to do with requirements — the feed, the reel and the directory use it to keep a non-uuid out of a Postgres comparison — and it was the only thing three files still wanted from `lib/rfq`.
+
+- **A person's profile no longer lists a catalogue, on either client.** The web's public profile still had a Products section; its query selected `rating`, a column 0155 dropped, so PostgREST rejected the whole select and the list had been silently empty ever since. A catalogue belongs to a business, and the business page is where people browse it — so the section, `fetchProfileProducts`, `ProfileProduct` and its price formatter are gone from web as well as mobile.
+
+### Dependencies
+- **`expo-brightness` added** (57.0.1) — the only package this needed. It uses `setBrightnessAsync`, which changes the app window's brightness and requires no Android permission (`WRITE_SETTINGS` is only for the system-wide setter, which would be the wrong thing to touch). `expo-keep-awake` was already present and is now actually used.
+
+  **iOS needs a fresh binary.** There is no `ios/` directory here, so iOS builds through prebuild — the new native module links on the next iOS build and cannot arrive over the air.
+
+### Mobile
+- **Release 1.2.35 (137)** — the empty-feed fix, Messages in the top bar, Clubs back in the bottom.
+- **Release 1.2.34 (136)** — the four-tab bar and the composer move.
+- **Release 1.2.33 (135)** — the rebuilt player.
+- **Release 1.2.32 (134)** — the scrim fixes and the Plan removal. Supersedes 1.2.31 (133), which carried the web-parity work and was published earlier the same day.
+- **Release 1.2.31 (133)** — `build.gradle` and `app.json` aligned; built locally and published to R2 at `app/android/unikbiz-1.2.31-133.apk` (126 MB), with the `system_settings.app_update` manifest pointed at it, so devices below 133 are offered the update. Verified live: the URL returned 200 with `Content-Length` matching the local artifact byte for byte, and no mobile source file was newer than the APK.
+
+### Key files
+- [`mobile/app/businesses/[slug]/settings.tsx`](mobile/app/businesses/[slug]/settings.tsx), [`mobile/components/business-catalogue.tsx`](mobile/components/business-catalogue.tsx), [`mobile/lib/catalogue.ts`](mobile/lib/catalogue.ts) — new
+- [`mobile/app/(tabs)/home.tsx`](mobile/app/(tabs)/home.tsx), [`mobile/components/home-segment.tsx`](mobile/components/home-segment.tsx) — Feed first
+- [`mobile/lib/feed.ts`](mobile/lib/feed.ts), [`mobile/lib/types.ts`](mobile/lib/types.ts), [`mobile/components/post-card.tsx`](mobile/components/post-card.tsx) — the item attachment
+- [`mobile/lib/ids.ts`](mobile/lib/ids.ts) — new
+- [`src/lib/landing.ts`](src/lib/landing.ts), [`src/components/marketing/cinematic-sections.tsx`](src/components/marketing/cinematic-sections.tsx) — the homepage copy rewrite and the hero mock
+
+`npx tsc --noEmit` clean in `mobile/` (it had 17 errors before this pass), and `npx expo export --platform android` bundles.
+
+### Removed
+- **Ratings and reviews, everywhere — businesses, items, courses and people.** Nobody scores anybody: this is a community, and a five-star average turns members into suppliers being ranked.
+
+  **Checked before writing:** `reviews` was empty and no business or course carried a non-zero rating. So this removed structure, not anyone's words, which is why it dropped rather than archived.
+
+  Gone from the app: the business reviews panel and its lib on both clients, the mobile review composer, the Reviews tab, the star chip on every business card, and the "Get quote" button that had outlived the marketplace.
+
+  **The second pass took out everything the first one missed**, after the businesses page was still showing a rating. The fields came off the TypeScript types (`Business.rating`, `Business.reviews`, `MyBusiness`, `LmsCourse`, `Course`, `Product`, `DirectoryBusiness`, `ProfileBusiness`), which is what forced the rest into the open — 40-odd call sites that had been reading a column dropped by 0155 and would have rendered a silent 0.0:
+
+  - **Web:** the business profile header chip and location row, the public profile's rating stat tile and per-business star, the directory's "Top rated" / "With reviews" filters and its rating-weighted sort, recommendations scored on stars, universal entity cards, the CRM reviews section, the standing rail, the `dealReviews` store slice with `submitDealReview` and `productLiveRating`, the LMS review lib and its four `reviews`-table queries, the admin Reviews KPI and course-list star column, the admin reviews panel, and the "Fake reviews" report reason.
+  - **Mobile:** the business page's Reviews tab, composer, rating summary and star bars; the ratings on the directory list, map card, businesses list, own profile, public profile, catalogue tiles, course cards and course detail; the business-insights reviews metric; and a course card that printed a gold **"4.8"** for any course with no rating at all.
+  - **Structured data:** the `AggregateRating` block in the `LocalBusiness` JSON-LD, plus the `★ Reviews` page title and description — Google was being told about scores that no longer exist.
+  - **Reputation:** the leaderboard's Reviews pillar carried 0.08 of the score on both clients. It **folds into Trust** (0.12 → 0.20) rather than being dropped, so the weights still sum to 1 and nobody's rank silently shrinks.
+
+  Verified by sweep: no live read of `.rating`, `.reviews`, `.reviewCount`, `review_count`, `aggregateRating` or the deleted review modules remains in `src/` or `mobile/`. `npx tsc --noEmit` is clean on web; mobile has no rating-related error (its 17 remaining errors are the pre-existing marketplace ones). `/`, `/directory` and `/businesses` serve 200 with no rating text in the HTML.
+
+### Changed
+- **Trust no longer derives from a rating that can never change.** The trust score fell back to `rating × 20` when a business had no explicit score. With ratings gone that fallback would have pinned every unscored business at zero, so trust now rests on what the platform itself verified.
+- **An owner viewing their own business page can now edit it.** The button said "Manage business" and went to `/profile` — a different thing entirely. It now goes to that business's settings page, which is where the editing actually happens. The page was already publicly viewable; what was missing was the way in.
+
+### Database
+- **`0155_remove_reviews.sql` — applied.** Drops the `reviews` table, the two rollup triggers that wrote into `businesses.rating` / `courses.rating`, the plan meter on writing a review, and the `businesses.rating`, `businesses.review_count` and `courses.rating` columns themselves.
+
+  The **columns** go, not just the table. Leaving `rating numeric default 0` behind would keep every card, sort and query able to read a score that can now never change — a permanent 0.0 that reads as "rated badly" rather than "not rated". Dropping the column makes the absence explicit and breaks the code still reading it, which is the point: those call sites needed to know. Triggers are dropped before the table, so no half-dropped dependency chain.
+
+  Verified: `reviews_table=0 rating_columns=0 triggers=0 businesses_intact=16`.
+
+### Changed
+- **The directory sorts by "Most trusted", not "Top rated".** The sort itself survives — it was always trust plus rating plus review count — but with two of its three terms gone the label was describing something it no longer measured. It now ranks on GST and verification, which is what the number was actually made of.
+
+### Known gaps
+- Mobile still does not build, for reasons unrelated to ratings: routes and libs deleted with the marketplace (`@/lib/rfq`, `@/lib/marketplace`, `@/components/enquiry-sheet`, `@/components/quote-sheet`) still have consumers in `create.tsx`, `post-card.tsx`, `directory`, `explore-panel` and `feed-rails`. 17 errors, all of that shape. Removing the reviews UI cleared two of them.
+- The leaderboard and reputation panel keep a **Marketplace pillar** worth 0.14, now computed from product count alone. It is a rating-free number, so it was left rather than folded — but it belongs to the marketplace cleanup, not this one.
+
+### Key files
+- [`supabase/migrations/0155_remove_reviews.sql`](supabase/migrations/0155_remove_reviews.sql) — applied
+- [`src/components/business/business-profile.tsx`](src/components/business/business-profile.tsx) — Reviews tab gone, trust decoupled, owner edit link
+- [`src/components/business/business-card.tsx`](src/components/business/business-card.tsx) — star chip gone
+- [`src/lib/mock.ts`](src/lib/mock.ts), [`src/lib/store.ts`](src/lib/store.ts), [`src/lib/lms.ts`](src/lib/lms.ts), [`src/lib/leaderboard.ts`](src/lib/leaderboard.ts), [`src/lib/seo.ts`](src/lib/seo.ts) — the types and the score
+- [`mobile/lib/profiles.ts`](mobile/lib/profiles.ts), [`mobile/lib/leaderboard.ts`](mobile/lib/leaderboard.ts), [`mobile/app/business/[slug].tsx`](mobile/app/business/[slug].tsx) — the mobile half
+
+
+### Changed
+- **The platform is free; only courses are paid.** Business creation, business profiles, categories, the catalogue, posting, images, the feed, messages, clubs and events no longer cost anything or count against a plan. Courses keep their subscription — `courses.min_plan` still gates them, and the LMS checks it itself through `planMeetsCourse`, so a paid course stays paid while everything around it is free.
+
+  **Done by flipping a switch, not by deleting the model.** 0108 built enforcement with a global mode — `off | warn | hard` — read from `system_settings.entitlements` and checked at the very top of `consume_entitlement`, before any counting happens: `if v_mode = 'off' then return ... 'enforcement_off'`. Setting it to `off` makes every metered write allowed on both clients at once, without touching the eleven triggers that call it.
+
+  The alternative was dropping those triggers and the plan matrix. That is irreversible, it takes `subscription_usage` and the denial log with it, and it would have to be rebuilt from nothing for NEXUS or for any later change of mind about pricing. The model stays and simply stops biting. Verified live: `mode=off`.
+
+  Deliberately **not** done with the `free_access` promotional switch, which grants everyone a plan. That would have made courses free too — the opposite of the requirement.
+
+- **The business profile is three tabs: Overview, Catalogue, Contact.** A business page answers three questions — who are you, what do you sell, how do I reach you. Trust and Reviews were their own tabs when this page also had to sell a supplier to a buyer; the marketplace did that job and it is gone.
+
+  "At a glance" was six scoreboard numbers — trust score, years active, rating, review count, open status, response time. It is now three facts a directory entry actually needs: **category, city, open status**. Rating and response time were there to help a buyer choose between suppliers, and there is no longer a choice being made.
+
+### Added
+- **A logo on the business settings page.** Settings collected only text; a business can now set its logo, uploaded to R2 through the same storage gateway as every other upload in the app. It is held in form state and written with the rest of the details on save, so picking a logo and then leaving without saving changes nothing — the alternative, writing on upload, means a half-edited business every time someone changes their mind.
+
+### Database
+- **`0154_platform_free.sql` — applied.** Sets `system_settings.entitlements.mode` to `off`, merging rather than replacing the row so any other keys under it survive. Carries a note saying why, because a bare `'off'` in a settings table is the kind of thing someone flips back six months later without knowing what it was for.
+
+### Known gaps
+- The Reviews and Trust **render branches still exist** in `business-profile.tsx` but are unreachable — their tabs are gone, so `{tab === "reviews" && …}` can never be true. Inert dead code, left rather than spliced out at the end of a long session; two JSX splices went wrong earlier today and an unreachable branch is cheaper than a broken page.
+- Paywall and upgrade UI outside the LMS is now **inert rather than removed**: with enforcement off, `blockedReason` returns null and the gates pass, so nothing blocks — but the pricing links and plan badges are still rendered. Worth a separate pass to take the visual traces out.
+- The logo upload path is **not yet exercised end to end** — same caveat as the catalogue images.
+
+### Key files
+- [`supabase/migrations/0154_platform_free.sql`](supabase/migrations/0154_platform_free.sql) — applied
+- [`src/components/business-profiles/business-settings.tsx`](src/components/business-profiles/business-settings.tsx) — logo upload
+- [`src/components/business/business-profile.tsx`](src/components/business/business-profile.tsx) — trimmed to three tabs
+
+
+### Added
+- **Business settings — the page that replaces the Workspace.** The Workspace was a second app inside the app: its own sidebar, its own chrome, a dashboard, CRM, leads and a commerce section, most of it pointing at things that no longer exist. What an owner actually needs is two jobs, and `/businesses/[slug]/settings` is exactly those two and nothing else — the business's own details, and the catalogue. No analytics, no enquiry inbox, no leads, no quoting.
+
+  The details form collects only what the directory renders: name, category, address, city, phone, and a line about the business. The old create wizard asked for brand assets, marketplace settings and a publish step across four screens; every field beyond these was work asked of an owner for something nobody would see.
+
+  The page resolves the business through `listMyBusinesses` rather than a public lookup, so opening someone else's settings link says "this is not one of your businesses" instead of rendering a form that fails on save. RLS would refuse the write regardless — but finding that out at save time is a worse way to learn it.
+
+- **The catalogue — a shopfront, the way WhatsApp Business reads.** A photograph and a name. No price, no rating, no Enquire or Message button, no share, no compare: those belonged to the marketplace, and a shopfront that ends every tile in a call to action is a storefront, not a catalogue you browse. Tapping an item opens its photographs, which is the single interaction on the screen — an item can carry four and the tile shows one.
+
+  Items may be grouped into sections, or left loose: a shop with six products should not have to invent a category before adding the first one. An unsectioned group gets no heading rather than an invented one. Deleting a section keeps its items — `category_id` is `on delete set null`, because removing a heading should not destroy what was under it.
+
+### Database
+- **`0153_business_catalogue.sql` — applied.** `catalogue_categories` and `catalogue_items`, with **4 images per item** (a CHECK on `cardinality(images)`) and **10 items per category** (a trigger — a CHECK cannot count sibling rows, so a trigger is the only place that rule can actually live; left to the client it would be advisory and the first caller that forgot would silently break the shape).
+
+  Deliberately **not** a restore of `products`. Reviving that table would bring back price, MOQ, delivery mode, quoting, RFQ links and enquiries for the sake of two columns, and the next person reading it would reasonably assume the marketplace was returning. Images live on the item as a `text[]` rather than in a media table: `product_media` existed because a marketplace product had ordering, labels, video and specs hanging off it, whereas a catalogue item has four photographs that are always read and written with the item.
+
+  RLS: anyone may read a catalogue — it is a shopfront — and only the business's owner may write, matching how every other business-owned table decides this. Verified: `tables=2 policies=4 item_cap_trigger=1 image_cap_check=1`.
+
+### Changed
+- **Every `/workspace` link now points at `/settings`** — the businesses screen, the switcher, the create wizard and the profile's edit link. The two app-level "Workspace" nav entries in the bottom nav and right rail were removed rather than repointed: they were app-scoped, and settings only exists per business. `business-sidebar.tsx` (the workspace chrome) and `WORKSPACE_NAV` (32 lines of dashboard/CRM/leads/commerce tabs whose only consumer was that sidebar) are gone.
+- **The business page's Products tab is now Catalogue**, and no longer gated on the removed `surfaces.products` switch.
+- `/marketplace`, `/product` and `/rfq` dropped from the guest-allowed and SEO path prefixes — they were advertising routes that 404.
+
+### Known gaps
+- `isBusinessWorkspacePath` still exists and is still branched on in four layout files. It can never be true now that the routes are gone, so the "business mode" chrome is unreachable dead code rather than a bug. Left for a separate pass rather than touching four layout files at the end of a long session.
+- Images upload through the existing R2 storage gateway, like every other upload. **Not yet exercised end to end** — the upload path, the 4-image cap and the 10-item trigger are all verified by construction and by schema, not by a real save.
+
+### Key files
+- [`supabase/migrations/0153_business_catalogue.sql`](supabase/migrations/0153_business_catalogue.sql) — applied
+- [`src/lib/catalogue.ts`](src/lib/catalogue.ts) — rewritten; a shopfront vocabulary, not a listings one
+- [`src/components/business-profiles/business-settings.tsx`](src/components/business-profiles/business-settings.tsx), [`business-settings-client.tsx`](src/components/business-profiles/business-settings-client.tsx)
+- [`src/app/(app)/businesses/[slug]/settings/page.tsx`](src/app/(app)/businesses/[slug]/settings/page.tsx) — new route
+- [`src/components/business/business-catalogue.tsx`](src/components/business/business-catalogue.tsx) — the public catalogue
+
+`npx tsc --noEmit` clean; the dev server serves `/` and `/directory` at 200 with no build errors.
+
+
+### Removed
+- **The marketplace — products, requirements and suppliers — in full, database included.** Requested deliberately with the row counts known first: 24 rfqs, 3 quotes, 2 products, 3 product_media, 1 product_enquiry. A JSON export of all eight tables plus the 24 member posts that linked to them was taken before anything dropped (`C:/tmp/marketplace-backup/`), because a `drop table` on a live database has no undo.
+
+  Gone from the app: the `/marketplace`, `/product/[slug]` and `/rfq/[id]` routes, all thirteen `components/market/*`, the four catalogue and enquiry panels, `lib/catalogue`, `lib/rfq`, `lib/marketplace-rfq`, `lib/rfq-insights`, `requirement-catalog`, the four marketplace right-rail modules and their plan, the quote modal on posts, the quote-accept in messages, and the product sections on both the business and personal profiles. "Marketplace" is out of the sidebar, the guest nav and the admin nav.
+
+  **Two things were deliberately kept.** The 24 posts survive — the ask was to remove the marketplace, not to delete what members wrote; they lost their attachment columns and render as ordinary posts, which the card already handled. And the Business Directory survives: `BusinessCard` and the supplier-match panel lived in `components/market/` but referenced neither products nor RFQs, so they moved to `components/business/` rather than dying with their neighbours. The directory is a separate nav item from the marketplace and was not part of the request.
+
+- **Create Sheets is a feed composer again.** `RequirementSheet` and `ProductSheet` are gone (479 lines). What remains is an update with images or video, a question, an achievement and a poll — plus club and event, which are social surfaces the Clubs tab and the events system depend on, and which were not part of "business-related".
+
+- **The Business Workspace is gone** — both web routes, the component, and the mobile route.
+
+- **Members no longer see their own analytics.** The `/analytics` route, both dashboards, the profile Analytics tab and the nav entry are removed, along with the orphaned workspace screen. Reach and engagement are the platform's to read, not a scoreboard on a member's profile; the admin console keeps the full picture.
+
+### Database
+- **`0151_remove_marketplace.sql` — applied.** Drops all eight marketplace tables and the `rfq_status` enum. The FK columns on `posts` (`rfq_id` since 0001, `product_id` since 0147) are dropped FIRST and by name: dropping the tables with CASCADE would remove the constraints but leave dead uuid columns pointing at nothing. `post_kind` keeps its `requirement` member — removing an enum value means rewriting every row and filter that names it, and those 24 posts historically are of that kind. Verified: `marketplace_tables_remaining=0 posts_fk_cols_remaining=0 posts_total_intact=52`.
+
+- **`0152_remove_user_analytics.sql` — applied.** Members' access to `content_views` is revoked; the table is **not** dropped. It looks like the user-analytics table — 0024 created it for exactly that screen — but it is also what the admin overview counts, in eight places across 0083: `views_period`, `views_prev`, the daily chart, active-user rollups and per-entity view counts. Dropping it would delete the very data the admin is meant to keep analysing. So the data stays and the member's access goes: `p_cviews_select` dropped, SELECT revoked from `anon`/`authenticated`, INSERT kept so views are still recorded. Verified: `member_SELECT_grants=0 member_INSERT_grants=2 select_policies=0 rows_kept=10`.
+
+### Known consequences
+- **"Contact this business" is collateral damage.** The `create_business_enquiry` RPC inserts into `product_enquiries`, one of the dropped tables, so it is broken at the database level rather than merely unwired. The button now opens a message thread locally instead. That RPC is dead and should be dropped, or rewritten against a table that still exists — a decision, not a cleanup.
+- **`store.rfqs` is now permanently empty.** The field and its type stay rather than being torn out of eight call sites for no behavioural gain.
+- **Mobile is not yet cleaned.** Its routes and libs are deleted but their consumers — `create.tsx`, `post-card`, `directory`, `enquiry-sheet`, the Explore panel's marketplace destination, `route-manifest` — still import them. The mobile app does not build.
+- **"Marketplace" still appears in marketing copy** — the public landing page anchor, the signup card, onboarding text, admin email templates and SEO config. It is out of the app's navigation; it is not out of the prose, and some of those strings are CMS rows rather than code.
+
+### Key files
+- [`supabase/migrations/0151_remove_marketplace.sql`](supabase/migrations/0151_remove_marketplace.sql), [`supabase/migrations/0152_remove_user_analytics.sql`](supabase/migrations/0152_remove_user_analytics.sql) — both applied
+- [`src/lib/nav.ts`](src/lib/nav.ts), [`src/lib/rail.ts`](src/lib/rail.ts), [`src/components/admin/nav.ts`](src/components/admin/nav.ts) — navigation
+- [`src/components/business/business-card.tsx`](src/components/business/business-card.tsx), [`src/components/business/ask-ai-panel.tsx`](src/components/business/ask-ai-panel.tsx) — salvaged for the directory
+- [`src/lib/supabase/live.ts`](src/lib/supabase/live.ts) — the RFQ hydration and feed attachment removed; it sits in the root layout's import chain, so this was what took the whole app down mid-removal
+
+`npx tsc --noEmit` clean on web; the dev server builds and serves 200. Mobile still broken — see above.
+
+
+---
+
+## 2026-09-09 — The platform is Uniklife
+
+### Changed
+- **Renamed the platform from Unikbiz to Uniklife everywhere it is read, and nowhere it is resolved.** 596 occurrences across 235 files in `src/`, `mobile/`, `supabase/`, `docs/` and `public/` — page copy, metadata and share cards, legal content, email and OTP templates, app store permission strings, CMS seed rows and the Telugu translation table.
+
+  The rename is **case-sensitive on purpose**, and that single decision is what makes it safe. Capital `Unikbiz` is display text in every instance (verified by sweeping for it inside paths, package ids and URLs first — the only hit was a translation-API `User-Agent`). Lowercase `unikbiz` is, without exception, an identifier that resolves to something real:
+
+  | Identifier | Left alone because |
+  |---|---|
+  | `com.unikbiz.app` | Changing an Android `applicationId` publishes a **different app**. Every install orphaned, the in-app updater broken (it compares `versionCode` within one package), and the deep-link `assetlinks.json` fingerprint invalidated. The package is invisible to members; the display name is what they read, and that now says Uniklife. |
+  | `unikbizpro@gmail.com` | Hardcoded in `is_platform_admin()` and the RBAC bootstrap. Renaming it **locks the owner out of admin**. |
+  | `unikbiz.com`, `storage.unikbiz.com` | Real DNS and the R2 public host. Changing them breaks every share link already in the wild. |
+  | `unikbiz-media` | The live R2 bucket. |
+  | `unikbiz` (worker, Expo slug, scheme) | Renaming the worker creates a second one and drops the existing routes; the scheme breaks deep links already shared. |
+
+  Share links therefore still resolve to `unikbiz.com` while every card, title and preview reads Uniklife — a deliberate interim, chosen because the uniklife domain is not registered yet. The domain swap is one focused change (571 references) once DNS, an R2 custom domain and re-verified Android App Links are in place.
+
+- **The wordmark reads Uniklife in all seven places it is drawn.** It is a two-tone text lockup — `Unik` in the ink colour, the second half in the brand accent — split across two elements, which is exactly why a text replace could not see it. Only the accent word changed (`biz` → `life`); the structure, classes, colours, sizes and placement are byte-for-byte what they were. Sites: the web `Logo` wordmark and its auth splash, the marketing product frame, and on mobile the auth shell, the business login hero, the launch splash and the `x-top-bar` (which lowercases it to `uniklife`).
+
+- **The Android and iOS app display name is now Uniklife** (`app.json` `expo.name`), alongside every permission prompt — photos, camera, microphone, contacts, media library and location all now name Uniklife when the OS asks. `slug`, `scheme` and `package` are untouched in the same file, so the app updates in place rather than installing beside itself.
+
+### Not renamed, deliberately
+- **`CHANGELOG.md` history.** Past entries describe releases that really were called Unikbiz; rewriting them would make the record wrong. Only this entry forward uses the new name.
+- **`.claude/settings.local.json`** — local tool configuration, not product surface.
+- **Binary brand assets** (`public/favicon.ico`, the app icons, `mobile/assets/network-hero.png`). The `Logo` mark is drawn as an inline SVG path rather than a wordmark, so the icon carries no text to update — but any icon or hero image that does contain the old name has to be re-exported by hand, and should be checked visually.
+
+### Key files
+- [`src/components/layout/logo.tsx`](src/components/layout/logo.tsx), [`src/components/auth/auth-splash.tsx`](src/components/auth/auth-splash.tsx), [`src/components/marketing/product-frames.tsx`](src/components/marketing/product-frames.tsx) — web wordmarks
+- [`mobile/components/x-top-bar.tsx`](mobile/components/x-top-bar.tsx), [`mobile/components/auth-shell.tsx`](mobile/components/auth-shell.tsx), [`mobile/components/business-login-hero.tsx`](mobile/components/business-login-hero.tsx), [`mobile/components/launch-splash.tsx`](mobile/components/launch-splash.tsx) — mobile wordmarks
+- [`mobile/app.json`](mobile/app.json) — display name and permission strings
+- [`src/lib/seo.ts`](src/lib/seo.ts) — `siteName`, driving Open Graph and Twitter cards
+- [`src/lib/legal-content.ts`](src/lib/legal-content.ts) + [`mobile/lib/legal-content.ts`](mobile/lib/legal-content.ts), [`mobile/lib/i18n.ts`](mobile/lib/i18n.ts), [`supabase/functions/auth-otp/index.ts`](supabase/functions/auth-otp/index.ts)
+
+No migration. `npx tsc --noEmit` clean on both web and mobile.
+
+
+---
+
 ## 2026-08-19 — Posts can say what they announce, and 36 icons stop drawing the same dot
 
 ### Fixed
@@ -30,6 +489,33 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 - **Release 1.2.25 (127)** — carried the 36 icon fixes.
 
   Both cut without a device pass. The Create tab also still uses the old industrial category list rather than the four-form model, so the two posting screens continue to disagree about what a requirement is.
+
+### Added
+- **Fixed: releasing a dragged node on the automation canvas crashed the page** with `Cannot read properties of null (reading 'id')`. The drag handler checked `drag.current` synchronously and then read it again *inside* the `setGraph` updater — which React runs later, batched. Between the two, `mouseup` fired and nulled the ref, so the updater dereferenced null on the exact frame the button was released. The target is now captured into a local before `setGraph` is called; an updater must never read a mutable ref, because nothing guarantees the ref still holds what the guard saw.
+
+- **The automation executor — automations now actually run.** The canvas defined workflows and 0149 stored them; nothing consumed the bus. `supabase/functions/integrations-dispatch/automations.ts` does, and it lives *inside* `integrations-dispatch` rather than as a second function for one reason: dispatch marks each `domain_event` `processed_at` after its pass, so a second consumer reading `processed_at is null` would race it and whichever ran first would swallow the event. One consumer, one cursor — the executor runs in the same per-event loop, before the mark, with the same envelope the webhooks get. Enabled automations are loaded once per drain (the partial index in 0149 serves that query) and grouped by topic.
+
+  Every run writes an `automation_runs` row with a per-node step log, so "it did not fire", "it fired and the condition was false", and "the action failed" — three outcomes identical from the outside — are distinguishable afterwards. Status is `success` (an action ran), `skipped` (a condition routed to a dead end — the rule simply did not apply), or `failed` (an action threw; the step says why). Walks are capped at 50 steps with a visited set, so a loop wired on the canvas cannot spin. Conditions read dot-paths from the payload and compare numerically when both sides parse as numbers, so `budget is more than 100000` works on a payload that stores budget as a string.
+
+  Five actions, each reusing what 0077 already built rather than duplicating it: **webhook** queues a `webhook_deliveries` row (so it gets the same HMAC signing and backoff retries as every other delivery, picked up by `deliverDue` on the same pass — targeted by URL, since `webhook_endpoints` has no name column); **connector** calls the existing `runConnector`; **notify** resolves a member email to a `user_id` and calls `send-notification`; **tag** upserts `user_flags`; **email** posts to `comm-gateway`. The email action is the least verified — its auth contract was not exercised — and the run log records the HTTP status, so a wrong contract shows as a failed run with a code rather than as silence. A first cut imported the entry module back into the executor to reach `runConnector`; it is passed in as a parameter instead, because a circular import into a module with `Deno.serve` at top level happens to work and reads as a mistake. **Deployed.**
+
+- **`0150_automations_admin_read.sql` — applied.** 0149 turned RLS on with no policies, reasoning service-role-only was the right blast radius. Half right: the Automations screen reads and saves through the browser client like the 26 other admin surfaces gated on `is_platform_admin()`, and a table with RLS on and no policy returns nothing to anyone but the service role — the canvas would have loaded an empty list forever and saved into a void. Admins get full access to `automations` and read-only access to `automation_runs`; runs are written by the executor, and an admin editing a run log would be editing evidence. **0148 and 0149 also applied** once the CLI was reconnected — the Management API token has rotated twice this session (`sbp_3b` → `sbp_fb` → `sbp_44`).
+
+- **Course importer — `scripts/import-courses.mjs` plus a platform-agnostic manifest.** Reads one JSON shape (`scripts/course-manifest.example.json`) and writes `courses → course_modules → lessons`. **Dry run by default**: nothing reaches the database without `--commit`, and everything lands as `status = draft`, so a half-checked import can never appear in front of learners. Idempotent on a `source_id` recorded server-side rather than in a local state file, so a re-run updates instead of duplicating — from any machine, by anyone. Videos are **linked, not hosted**: a manifest entry carrying a URL gets its provider inferred by the same rules the course editor uses, and a video lesson without one still imports and is listed in the run report as waiting for a link. That list is the checklist for finishing the import in the admin UI, and no course should be published until its own list is empty. Lesson types outside the six that `lesson_type` accepts become `article` with the original name kept in `meta` and are reported too, so the content survives and the mismatch stays visible. Verified against the live database in dry run.
+
+- **Automations — a workflow canvas in the admin.** Migration 0077 built three quarters of an automation platform and stopped: a `domain_events` bus, `connectors` for n8n and email marketing, signed `webhook_endpoints` with a delivery log. The missing quarter was the workflow itself, so the only way to express "when a requirement is posted, if the budget is over ₹1,00,000, notify sales" was to point a webhook at n8n and build it there — which puts the rules that run the business outside the business. `src/components/admin/automations-admin.tsx` is a canvas where a trigger, conditions and actions are dragged, wired and saved. A canvas rather than a form because a form can say "when X do Y" but cannot express a branch, and branching is most of what automation is for; a condition node has two outgoing edges and the shape of the graph is the shape of the rule. Hand-rolled rather than React Flow — 100–200 KB for pan, drag and bezier edges is not worth it at this graph size, and this admin already avoids runtime CDN dependencies. Automations save **disabled**, and the editor lists what is wrong (an action nothing connects to, a condition with no field) rather than blocking the save.
+
+### Database
+- **`0148_import_maps.sql`** — `course_import_map` and `learner_import_map`, keyed on the source platform's own id, which is what makes both importers safely re-runnable. RLS on with no policies: service-role only, the right blast radius for a table of foreign identifiers. **Not applied** — see Blocked.
+- **`0149_automations.sql`** — `automations` (name, `trigger_topic`, JSONB `graph`, disabled by default) and `automation_runs` (a per-run step log, so "it did not fire" and "it fired and the condition was false" are distinguishable). The graph is JSONB rather than normalised node and edge tables because it is always read and written whole and never queried across; splitting it would buy a join and cost the ability to save a canvas atomically. Both staff-only — an automation can send mail and call webhooks on the platform's behalf. **Not applied** — see Blocked.
+
+### Blocked
+- **The Supabase Management API token has been rotated, and the new one lacks privileges.** It worked earlier in this session — 0146 and 0147 were applied through it — and now returns HTTP 403 on the SQL endpoint. The token in Credential Manager changed prefix from `sbp_3b` to `sbp_fb`. Migrations 0148 and 0149 are written and reviewed but unapplied, so the importer's `--commit` path and the Automations screen both have no tables to talk to until a privileged token is restored.
+
+- **The automation executor is not built.** The canvas defines workflows and the schema stores them; nothing yet consumes `domain_events` and runs them. That is a scoped next piece — an edge function that selects enabled automations by topic (the partial index in 0149 exists for exactly that query), walks the graph, and writes an `automation_runs` row per event.
+
+
+- **`docs/COURSE_MIGRATION_PLAN.md`** — the plan for pulling courses (every video), learners and their progress in from another platform. The target side is mapped against the live schema: the three-level `courses → course_modules → lessons` shape, the six `lesson_type`s, `video_provider` as the fork between *linking* (YouTube/Vimeo, minutes) and *hosting* (pull → R2 via SigV4, hours to days and a bill), the existing `import_user_row` RPC for learners, and the composite-PK `enrollments`/`lesson_progress` tables that make re-runs safe. Imported courses land as `draft`; passwords never migrate and OTP sign-in replaces them. Two answers in: **videos are linked, not re-hosted** (which deletes the R2 transfer phase, the resumable download job and the storage bill — the expensive half), and source credentials are available. The existing `LessonEditorModal` already takes a `contentUrl` per lesson, so entering links after import needs no new UI. Still open: which platform, which now only affects the extraction step — the loader into Unikbiz is platform-independent and can be built first.
 
 ### Key files
 - [`supabase/migrations/0147_post_attachments.sql`](supabase/migrations/0147_post_attachments.sql) — new, applied

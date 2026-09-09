@@ -70,7 +70,6 @@ export type LmsCourseShell = {
   isFree: boolean;
   /** Minimum plan to enrol: free (anyone), pro (Pro & Max), max (Max only). */
   minPlan: CoursePlan;
-  rating: number;
   learnerCount: number;
   coverUrl: string;
   status: CourseStatus;
@@ -198,7 +197,6 @@ function mapCourseShell(r: Record<string, unknown>): LmsCourseShell {
     price: n(r.price),
     isFree: r.is_free === true || n(r.price) === 0,
     minPlan: ((v) => (v === "pro" || v === "max" ? v : "free"))(s(r.min_plan)) as CoursePlan,
-    rating: n(r.rating),
     learnerCount: n(r.learner_count),
     coverUrl: s(r.cover_url),
     status: (s(r.status, "draft") as CourseStatus) || "draft",

@@ -13,7 +13,7 @@
  */
 
 import { useEffect } from "react";
-import { ArrowRight, Check, X } from "lucide-react";
+import { ArrowRight, Check, X } from "@/components/ui/icons";
 import { Modal } from "@/components/ui/modal";
 import { btn } from "@/components/ui/button";
 import { GATE_LABELS, gateFixHref, type GateField } from "@/lib/post-gate";

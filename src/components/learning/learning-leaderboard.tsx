@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Flame, Loader2, Medal, Trophy, Zap } from "lucide-react";
+import { Flame, Loader2, Medal, Trophy, Zap } from "@/components/ui/icons";
 import {
   fetchLearningLeaderboard,
   fetchMyLearningScore,
@@ -17,7 +17,7 @@ import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 /**
- * Learning-only leaderboard (not the global Unikbiz reputation board).
+ * Learning-only leaderboard (not the global Uniklife reputation board).
  * Ranked by LMS points / streaks synced to learning_scores.
  */
 export function LearningLeaderboard({

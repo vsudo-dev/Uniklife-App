@@ -27,7 +27,7 @@
 import { router } from "expo-router";
 
 /** Tab routes, as they appear in `usePathname()` (groups are not in the path). */
-export const TAB_PATHS = ["/home", "/clubs", "/create", "/messages", "/profile"] as const;
+export const TAB_PATHS = ["/home", "/learning", "/clubs", "/profile"] as const;
 
 export type TabPath = (typeof TAB_PATHS)[number];
 
@@ -45,25 +45,23 @@ export function isTabPath(pathname: string): boolean {
  * Where "up" goes when a screen was opened cold with no history.
  *
  * Ordered — first match wins — so more specific patterns sit above their prefixes
- * (a business workspace resolves to the business list, not to /businesses/[slug]).
+ * (business settings resolves to the business list, not to /businesses/[slug]).
  *
  * These are deliberate product choices, not mechanical URL truncation: a shared
- * product's parent is the marketplace the buyer would want to browse next, and a
- * chat opened from a notification lands on Messages rather than on the feed.
+ * business page leads back to the directory, and a chat opened from a
+ * notification lands on Messages rather than on the feed.
  */
 const PARENTS: readonly [RegExp, string][] = [
-  [/^\/businesses\/[^/]+\/workspace/, "/businesses"],
+  [/^\/businesses\/[^/]+\/settings/, "/businesses"],
   [/^\/businesses\/new/, "/businesses"],
   [/^\/businesses/, tabHref("home")],
   [/^\/business\//, "/directory"],
-  [/^\/product\//, "/marketplace"],
-  [/^\/rfq\//, "/marketplace"],
   [/^\/community\//, tabHref("clubs")],
   [/^\/event\//, "/events"],
   [/^\/course\//, "/learning"],
   [/^\/legal\/[^/]+/, "/legal"],
   [/^\/post\//, tabHref("home")],
-  [/^\/chat\//, tabHref("messages")],
+  [/^\/chat\//, "/messages"],
   [/^\/profile\//, tabHref("home")],
   [/^\/notifications/, tabHref("home")],
   // Search's "up" is Home: that is where Explore — and its search field — lives now.

@@ -1,5 +1,5 @@
-import type { LucideIcon } from "lucide-react";
-import { BadgeCheck, Rocket, Sparkles, TrendingUp } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
+import { BadgeCheck, Sparkles, TrendingUp } from "@/components/ui/icons";
 
 /* ---------------------------------------------------------------------------
    Subscription & monetization catalogue — single source of truth for the
@@ -42,7 +42,7 @@ export const PLANS: Plan[] = [
     highlights: [
       "1 business included",
       "Business profile & feed",
-      "Marketplace & messaging",
+      "Catalogue & messaging",
       "Communities & basic search",
       "Limited AI (100 credits)",
     ],
@@ -59,7 +59,7 @@ export const PLANS: Plan[] = [
     highlights: [
       "Everything in Free",
       "Full messaging & networking",
-      "Business enquiries & quotations",
+      "Business enquiries",
       "Collaborations & city clubs",
       "Standard AI + basic analytics",
       "Verified business eligibility",
@@ -140,7 +140,6 @@ export const MATRIX: MatrixRow[] = [
   { label: "Direct messaging", values: { free: false, pro: true, max: true } },
   { label: "Posts / mo", values: { free: "10", pro: "100", max: "Unlimited" } },
   { label: "Connections / mo", values: { free: "10", pro: "100", max: "Unlimited" } },
-  { label: "Quotations / mo", values: { free: false, pro: "100", max: "Unlimited" } },
   { label: "Catalogue items", values: { free: "3", pro: "50", max: "250" } },
   { label: "Storage", values: { free: "100 MB", pro: "5 GB", max: "20 GB" } },
   { label: "Max upload size", values: { free: "5 MB", pro: "50 MB", max: "250 MB" } },
@@ -161,7 +160,6 @@ export const ADDONS: Addon[] = [
   { name: "AI credit pack", desc: "Top up 5,000 extra AI credits", price: "₹499", icon: Sparkles },
   { name: "Business verification", desc: "GST + premium trust badge review", price: "₹999", icon: BadgeCheck },
   { name: "Featured listing", desc: "Homepage + trending for 7 days", price: "₹1,499", icon: TrendingUp },
-  { name: "Marketplace boost", desc: "Priority in search & RFQ matching", price: "₹799", icon: Rocket },
 ];
 
 /* ------------------------- admin-managed pricing ------------------------- */
@@ -226,8 +224,6 @@ export type PlanSignals = {
   connections: number;
   /** Active DM threads (free has no direct messaging). */
   conversations: number;
-  /** Quotations / enquiries raised (free none). */
-  rfqs: number;
   /** Business profiles owned (max includes 3). */
   businesses: number;
   /** Courses enrolled (premium LMS is max-only). */
@@ -252,7 +248,6 @@ export function recommendPlan(sig: PlanSignals): PlanRecommendation {
 
   // Signals that outgrow Free → Pro.
   if (sig.conversations > 0) proReasons.push(`You're running ${sig.conversations} chat${sig.conversations === 1 ? "" : "s"} — direct messaging needs Pro`);
-  if (sig.rfqs > 0) proReasons.push(`${sig.rfqs} quotation${sig.rfqs === 1 ? "" : "s"} raised — enquiries & quotes are Pro`);
   if (sig.posts > 10) proReasons.push(`${sig.posts} posts published — Free is capped at 10/mo`);
   if (sig.connections > 10) proReasons.push(`${sig.connections} connections — Free is capped at 10/mo`);
   if (sig.catalogue > 3) proReasons.push(`${sig.catalogue} catalogue items — Free caps at 3`);

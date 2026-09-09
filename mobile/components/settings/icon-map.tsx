@@ -5,56 +5,58 @@
  */
 import type { ComponentType } from "react";
 import type { ReiconProps } from "@/components/ui/tint-icon";
-import { AppIcon } from "@/components/ui/app-icon";
+import {
+  AppIcon,
+  Settings2,
+  Tuning2,
+  Crown,
+  ShieldCheck,
+  Globe,
+  Cloud,
+  CloudDownload,
+  User,
+  Buildings,
+  Mailbox,
+  Gift,
+  Bell,
+  Volume,
+  Lock,
+  Trophy,
+  HelpCircle,
+  DocumentText,
+  Wallet,
+  Scale,
+  Receipt,
+  Phone,
+  Call,
+  Clock,
+  Fingerprint,
+  Key,
+  Eye,
+  MapPoint,
+  Search,
+  Pulse,
+  ChatRoundDots,
+  Bullhorn,
+  ChartBar,
+  Sparkles,
+  Cpu,
+  Text,
+  ArrowsRotate,
+  Wifi,
+  BatteryHalf,
+  Download,
+  Diamonds,
+  Filters,
+  Logout,
+  Trash,
+  CheckCircle,
+  ChevronRight,
+  ChevronLeft,
+  LockKeyhole,
+  ArrowUp,
+} from "@/components/ui/app-icon";
 
-import Settings2 from "reicon-react-native/icons/Settings2";
-import Tuning2 from "reicon-react-native/icons/Tuning2";
-import Crown from "reicon-react-native/icons/Crown";
-import ShieldCheck from "reicon-react-native/icons/ShieldCheck";
-import Globe from "reicon-react-native/icons/Globe";
-import Cloud from "reicon-react-native/icons/Cloud";
-import CloudDownload from "reicon-react-native/icons/CloudDownload";
-import User from "reicon-react-native/icons/User";
-import Buildings from "reicon-react-native/icons/Buildings";
-import Mailbox from "reicon-react-native/icons/Mailbox";
-import Gift from "reicon-react-native/icons/Gift";
-import Bell from "reicon-react-native/icons/Bell";
-import Volume from "reicon-react-native/icons/Volume";
-import Lock from "reicon-react-native/icons/Lock";
-import Trophy from "reicon-react-native/icons/Trophy";
-import HelpCircle from "reicon-react-native/icons/HelpCircle";
-import DocumentText from "reicon-react-native/icons/DocumentText";
-import Wallet from "reicon-react-native/icons/Wallet";
-import Scale from "reicon-react-native/icons/Scale";
-import Receipt from "reicon-react-native/icons/Receipt";
-import Phone from "reicon-react-native/icons/Phone";
-import Call from "reicon-react-native/icons/Call";
-import Clock from "reicon-react-native/icons/Clock";
-import Fingerprint from "reicon-react-native/icons/Fingerprint";
-import Key from "reicon-react-native/icons/Key";
-import Eye from "reicon-react-native/icons/Eye";
-import MapPoint from "reicon-react-native/icons/MapPoint";
-import Search from "reicon-react-native/icons/Search";
-import Pulse from "reicon-react-native/icons/Pulse";
-import ChatRoundDots from "reicon-react-native/icons/ChatRoundDots";
-import Bullhorn from "reicon-react-native/icons/Bullhorn";
-import ChartBar from "reicon-react-native/icons/ChartBar";
-import Sparkles from "reicon-react-native/icons/Sparkles";
-import Cpu from "reicon-react-native/icons/Cpu";
-import Text from "reicon-react-native/icons/Text";
-import ArrowsRotate from "reicon-react-native/icons/ArrowsRotate";
-import Wifi from "reicon-react-native/icons/Wifi";
-import BatteryHalf from "reicon-react-native/icons/BatteryHalf";
-import Download from "reicon-react-native/icons/Download";
-import Diamonds from "reicon-react-native/icons/Diamonds";
-import Filters from "reicon-react-native/icons/Filters";
-import Logout from "reicon-react-native/icons/Logout";
-import Trash from "reicon-react-native/icons/Trash";
-import CheckCircle from "reicon-react-native/icons/CheckCircle";
-import ChevronRight from "reicon-react-native/icons/ChevronRight";
-import ChevronLeft from "reicon-react-native/icons/ChevronLeft";
-import LockKeyhole from "reicon-react-native/icons/LockKeyhole";
-import ArrowUp from "reicon-react-native/icons/ArrowUp";
 
 /** Primary trendy settings gear — use in headers & profile chrome. */
 export { Settings2, ChevronRight, ChevronLeft, CheckCircle, Logout, Crown, Diamonds, Trash, ArrowUp };

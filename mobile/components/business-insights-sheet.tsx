@@ -29,7 +29,7 @@ import {
   type BusinessInsights,
   type InsightMetric,
 } from "@/lib/business-insights";
-import type { DirectoryBusiness, DirectoryProduct } from "@/lib/businesses";
+import type { DirectoryBusiness } from "@/lib/businesses";
 import { key } from "@/lib/query-cache";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useCached } from "@/lib/use-cached";
@@ -38,12 +38,10 @@ import { useTheme } from "@/providers/theme-provider";
 export function BusinessInsightsSheet({
   visible,
   business,
-  products,
   onClose,
 }: {
   visible: boolean;
   business: DirectoryBusiness;
-  products: DirectoryProduct[];
   onClose: () => void;
 }) {
   const { colors } = useTheme();
@@ -54,11 +52,11 @@ export function BusinessInsightsSheet({
   // serving a stale reading. Null key until opened, so nothing is fetched (and no
   // AI tokens are spent) for a sheet the user never opens.
   const insightKey = visible
-    ? key("business-insights", business.id, products.length)
+    ? key("business-insights", business.id)
     : null;
   const { data, loading, refresh } = useCached<BusinessInsights>(
     insightKey,
-    () => loadBusinessInsights(business, products),
+    () => loadBusinessInsights(business),
     { ttl: 5 * 60_000 },
   );
 

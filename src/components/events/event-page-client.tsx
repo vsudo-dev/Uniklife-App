@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Loader2, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Loader2, TriangleAlert } from "@/components/ui/icons";
 import { EventDetail } from "@/components/events/event-detail";
 import { btn } from "@/components/ui/button";
 import { eventPath, fetchEventByKey, findEventLocal } from "@/lib/events";
@@ -54,7 +54,7 @@ export function EventPageClient({ slug }: { slug: string }) {
     remote;
 
   useEffect(() => {
-    if (live?.title) document.title = `${live.title} · Unikbiz`;
+    if (live?.title) document.title = `${live.title} · Uniklife`;
   }, [live?.title]);
 
   if (loading) {

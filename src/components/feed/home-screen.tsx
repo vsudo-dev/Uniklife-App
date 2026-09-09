@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import type { LucideIcon } from "lucide-react";
-import { Bookmark, Newspaper, Sparkles, Store, Users, X } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
+import { Bookmark, Newspaper, Sparkles, Store, Users, X } from "@/components/ui/icons";
 import { OnboardingSheet } from "@/components/auth/onboarding-sheet";
 import { Composer } from "@/components/feed/composer";
 import { FeedFlipRail } from "@/components/feed/feed-flip-rail";
@@ -14,15 +14,12 @@ import { SiteBanner } from "@/components/cms/site-banner";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentTabs } from "@/components/ui/tabs";
 import { btn } from "@/components/ui/button";
-import { ProductCard } from "@/components/market/market-cards";
 import { PersonCard } from "@/components/people/person-card";
 import { fetchFollowedBusinessIds } from "@/lib/business-social";
-import type { Product } from "@/lib/mock";
 import { loadUserPersonalization, needsPersonalization } from "@/lib/onboarding";
 import { engagedTopicsFrom, rankForYou, rankTrending } from "@/lib/feed-rank";
 import { markPostSeen } from "@/lib/feed-seen";
 import { openComposer, useStore, type FeedPost } from "@/lib/store";
-import { useSurfaces } from "@/lib/surfaces";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -94,10 +91,7 @@ type TabId = (typeof TABS)[number]["id"];
 export function HomeScreen() {
   const posts = useStore((s) => s.posts);
   const conn = useStore((s) => s.conn);
-  const products = useStore((s) => s.products);
   const live = useStore((s) => s.live);
-  /** No product rail on a feed whose products section has been switched off. */
-  const surfaces = useSurfaces();
   const profile = useStore((s) => s.userProfile);
   const authUser = useStore((s) => s.authUser);
   const searchParams = useSearchParams();
@@ -341,11 +335,11 @@ export function HomeScreen() {
               </p>
               <p className="mt-0.5 text-[15px] font-extrabold tracking-tight">
                 {welcomePaid
-                  ? "Customize Unikbiz for your business"
+                  ? "Customize Uniklife for your business"
                   : "Personalize your business experience"}
               </p>
               <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-2">
-                Role, goals, industry and interests power your feed, marketplace picks and AI.
+                Role, goals, industry and interests power your feed, recommendations and AI.
                 Progress is saved — pick up exactly where you left off.
               </p>
               {/* Mini progress teaser */}
@@ -398,6 +392,7 @@ export function HomeScreen() {
       <Composer />
 
       <SegmentTabs
+        urlKey="tab"
         items={TABS.map((t) => ({
           id: t.id,
           label: t.label,
@@ -439,9 +434,6 @@ export function HomeScreen() {
               className="card-hover"
               style={i < 4 ? { animation: "rise 0.1s var(--ease-emphasized) both", animationDelay: `${i * 20}ms` } : undefined}
             />
-            {tab === "foryou" && i === 1 && surfaces.products && products.length > 0 && (
-              <SuppliersModule products={products.slice(0, 2)} />
-            )}
             {tab === "foryou" && i === 3 && <PeopleModule />}
           </SeenTracker>
         ))
@@ -569,18 +561,6 @@ function RecoModule({
       </div>
       {children}
     </section>
-  );
-}
-
-function SuppliersModule({ products }: { products: Product[] }) {
-  return (
-    <RecoModule title="Suppliers for you" sub="Verified and responsive" href="/marketplace" icon={Store}>
-      <div className="grid grid-cols-2 gap-3">
-        {products.map((p) => (
-          <ProductCard key={p.id} product={p} />
-        ))}
-      </div>
-    </RecoModule>
   );
 }
 

@@ -1,10 +1,10 @@
-import { BadgeCheck } from "lucide-react";
+import { BadgeCheck } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 
 /**
  * The Official mark on a community.
  *
- * It answers one question a member actually has: is this run by Unikbiz, or by
+ * It answers one question a member actually has: is this run by Uniklife, or by
  * another member? That matters because an official district community is where
  * imported businesses are placed automatically, and people need to be able to tell it
  * apart from a lookalike someone else created.

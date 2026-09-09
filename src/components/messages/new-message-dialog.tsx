@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Search, UserRound } from "lucide-react";
+import { Loader2, Search, UserRound } from "@/components/ui/icons";
 import { Modal } from "@/components/ui/modal";
 import { Avatar } from "@/components/ui/avatar";
 import { startChatWith, useStore } from "@/lib/store";

@@ -29,12 +29,6 @@ const config: Record<string, Config> = {
     description: "Discover verified businesses and build trusted partnerships.",
     icon: "business-outline",
   },
-  marketplace: {
-    title: "Marketplace",
-    table: "products",
-    description: "Products, suppliers, RFQs and quotations.",
-    icon: "storefront-outline",
-  },
   communities: {
     title: "Communities",
     table: "communities",
@@ -45,11 +39,6 @@ const config: Record<string, Config> = {
     title: "Unik AI",
     description: "Ask, plan and create with your business copilot.",
     icon: "sparkles-outline",
-  },
-  analytics: {
-    title: "Analytics",
-    description: "Your reach, growth and business activity will appear here.",
-    icon: "bar-chart-outline",
   },
   leaderboard: {
     title: "Reputation & points",
@@ -78,7 +67,7 @@ export default function Feature() {
   const { feature } = useLocalSearchParams<{ feature: string }>();
   const isLearning = feature === "learning";
   const isEvents = feature === "events";
-  // Unknown single-segment paths used to fall back to a title of "Unikbiz" and
+  // Unknown single-segment paths used to fall back to a title of "Uniklife" and
   // the invented line "This feature is ready for its native flow." — so a web
   // route with no mobile screen (reached via the catch-all App Link filter)
   // looked implemented. `known` gates that; see the RouteUnavailable branch.
@@ -86,7 +75,7 @@ export default function Feature() {
   const c =
     known ||
     ({
-      title: "Unikbiz",
+      title: "Uniklife",
       description: "",
       icon: "apps-outline",
     } as Config);
@@ -95,6 +84,7 @@ export default function Feature() {
   const [loading, setLoading] = useState(!!c.table && !isLearning && !isEvents);
 
   const isMarketplace = feature === "marketplace";
+  const isAnalytics = feature === "analytics";
   const isBusinesses = feature === "businesses";
   const isLeaderboard = feature === "leaderboard";
   const isRefer = feature === "refer";
@@ -105,7 +95,10 @@ export default function Feature() {
   useEffect(() => {
     if (isLearning) router.replace("/learning" as never);
     if (isEvents) router.replace("/events" as never);
-    if (isMarketplace) router.replace("/marketplace" as never);
+    // Both are gone. Marketplace links land on the directory; analytics was
+    // never a member-facing screen and belongs to admin on the web.
+    if (isMarketplace) router.replace("/directory" as never);
+    if (isAnalytics) router.replace("/(tabs)/profile" as never);
     if (isBusinesses) router.replace("/businesses" as never);
     if (isLeaderboard) router.replace("/leaderboard" as never);
     if (isRefer) router.replace("/refer" as never);
@@ -115,6 +108,7 @@ export default function Feature() {
     isLearning,
     isEvents,
     isMarketplace,
+    isAnalytics,
     isBusinesses,
     isLeaderboard,
     isRefer,

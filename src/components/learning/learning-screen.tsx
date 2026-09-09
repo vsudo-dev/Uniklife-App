@@ -15,10 +15,9 @@ import {
   Loader2,
   Play,
   Search,
-  Star,
   Users,
   Zap,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Chip } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -209,10 +208,7 @@ export function LearningScreen() {
 
   const featured = useMemo(() => {
     const list = [...courses];
-    list.sort(
-      (a, b) =>
-        (b.learnerCount || 0) - (a.learnerCount || 0) || (b.rating || 0) - (a.rating || 0),
-    );
+    list.sort((a, b) => (b.learnerCount || 0) - (a.learnerCount || 0));
     return list[0] ?? null;
   }, [courses]);
 
@@ -462,7 +458,7 @@ export function LearningScreen() {
                       </h1>
                       <p className="mt-2 max-w-lg text-[13px] leading-relaxed text-white/80 sm:text-[14px]">
                         {featured.description ||
-                          "A practical course for Unikbiz operators and founders — watch, practice, earn points."}
+                          "A practical course for Uniklife operators and founders — watch, practice, earn points."}
                       </p>
                       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] font-semibold text-white/85">
                         <span>{featured.mentorName}</span>
@@ -471,12 +467,6 @@ export function LearningScreen() {
                             <Clock3 className="size-3.5 opacity-80" /> {featured.duration}
                           </span>
                         ) : null}
-                        {featured.rating > 0 && (
-                          <span className="inline-flex items-center gap-0.5">
-                            <Star className="size-3.5 fill-amber-300 text-amber-300" />
-                            {featured.rating.toFixed(1)}
-                          </span>
-                        )}
                         <span className="inline-flex items-center gap-1">
                           <Users className="size-3.5 opacity-80" /> {featured.learnerCount} learners
                         </span>
@@ -487,12 +477,17 @@ export function LearningScreen() {
                       <div className="mt-5 flex flex-wrap gap-2">
                         <Link
                           href={`/course/${featured.slug}`}
-                          className={cn(
-                            btn("primary", "md"),
-                            "bg-white !text-learn hover:bg-white/95",
-                          )}
+                          /*
+                            The hero CTA sits on a learn → brand → ai gradient, so its
+                            contrast must not depend on a utility class surviving
+                            whatever else is on the page. Set inline, which no class or
+                            descendant rule can outrank, with a ring so the white pill
+                            still separates from a light stretch of the gradient.
+                          */
+                          style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
+                          className="inline-flex h-11 items-center justify-center gap-2 rounded-xl px-5 text-[13.5px] font-bold shadow-md ring-1 ring-black/10 transition hover:opacity-95 active:scale-[0.97]"
                         >
-                          <Play className="size-4 fill-learn text-learn" />
+                          <Play className="size-4" style={{ fill: "#0f172a", color: "#0f172a" }} />
                           {enrolledSet.has(featured.id) ? "Continue course" : "Start learning"}
                         </Link>
                         {!enrolledSet.has(featured.id) &&
@@ -542,7 +537,7 @@ export function LearningScreen() {
               <section className="space-y-3">
                 <SectionHead
                   title="Popular courses"
-                  sub={`${courses.length} published on Unikbiz`}
+                  sub={`${courses.length} published on Uniklife`}
                   action={
                     <button
                       type="button"
@@ -697,7 +692,7 @@ export function LearningScreen() {
             <section className="space-y-3">
               <SectionHead
                 title="Learning leaders"
-                sub="Ranked by LMS points — separate from the global Unikbiz board"
+                sub="Ranked by LMS points — separate from the global Uniklife board"
               />
               <LearningLeaderboard limit={25} />
             </section>
@@ -858,7 +853,9 @@ function ContinueCard({
         }
       >
         {!course.coverUrl && (
-          <div className="absolute inset-0 h-28 bg-gradient-to-br from-learn/25 to-card-2" />
+          <div className="absolute inset-0 flex h-28 items-center justify-center bg-gradient-to-br from-learn/20 via-brand/10 to-card-2">
+            <GraduationCap className="size-8 text-learn/25" />
+          </div>
         )}
         <span className="absolute top-2.5 right-2.5 flex size-9 items-center justify-center rounded-full bg-white text-learn shadow-soft transition group-hover:scale-105">
           <Play className="size-4 fill-learn" />
@@ -1001,7 +998,9 @@ function CourseGrid({
                 }
               />
               {!c.coverUrl && (
-                <div className="absolute inset-0 bg-gradient-to-br from-learn/20 via-brand/10 to-card-2" />
+                <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-learn/20 via-brand/10 to-card-2">
+                  <GraduationCap className="size-10 text-learn/25" />
+                </div>
               )}
               <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
                 <span className="rounded-full bg-black/35 px-2 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase backdrop-blur-sm">
@@ -1035,11 +1034,6 @@ function CourseGrid({
                 </p>
               ) : null}
               <div className="mt-auto flex flex-wrap items-center gap-2 pt-3 text-[11px] text-ink-3">
-                {c.rating > 0 && (
-                  <span className="inline-flex items-center gap-0.5 font-semibold text-ink">
-                    <Star className="size-3 fill-amber-400 text-amber-400" /> {c.rating.toFixed(1)}
-                  </span>
-                )}
                 <span className="inline-flex items-center gap-0.5">
                   <Users className="size-3" /> {c.learnerCount}
                 </span>

@@ -44,6 +44,24 @@ import {
   MapPin,
   Navigation,
   RotateCw,
+  Check,
+  CheckRead,
+  ClockCircle,
+  AlertCircle,
+  Play,
+  Pause,
+  Mic,
+  Send,
+  Plus,
+  Trash,
+  Copy,
+  X,
+  ChevronLeft,
+  InfoCircle,
+  FaceSmile,
+  Ban,
+  CheckCircle,
+  ChatRoundDots,
 } from "@/components/ui/app-icon";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
@@ -65,24 +83,6 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import Check from "reicon-react-native/icons/Check";
-import CheckRead from "reicon-react-native/icons/CheckRead";
-import ClockCircle from "reicon-react-native/icons/ClockCircle";
-import AlertCircle from "reicon-react-native/icons/AlertCircle";
-import Play from "reicon-react-native/icons/Play";
-import Pause from "reicon-react-native/icons/Pause";
-import Mic from "reicon-react-native/icons/Microphone";
-import Send from "reicon-react-native/icons/Send";
-import Plus from "reicon-react-native/icons/Plus";
-import Trash from "reicon-react-native/icons/Trash";
-import Copy from "reicon-react-native/icons/Copy";
-import X from "reicon-react-native/icons/X";
-import ChevronLeft from "reicon-react-native/icons/ChevronLeft";
-import InfoCircle from "reicon-react-native/icons/InfoCircle";
-import FaceSmile from "reicon-react-native/icons/FaceSmile";
-import Ban from "reicon-react-native/icons/Ban";
-import CheckCircle from "reicon-react-native/icons/CheckCircle";
-import ChatRoundDots from "reicon-react-native/icons/ChatRoundDots";
 import { Avatar } from "@/components/avatar";
 import { ChatMediaViewer, type ChatMediaItem } from "@/components/chat-media-viewer";
 import { GlassSurface } from "@/components/glass-surface";
@@ -131,7 +131,6 @@ import { useCached } from "@/lib/use-cached";
 import { gradientFor, onColor } from "@/lib/color";
 import { haptic } from "@/lib/haptics";
 import {
-  fetchProfileProducts,
   fetchMyProfile,
   fetchProfileBusinesses,
   profilePath,
@@ -139,6 +138,7 @@ import {
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
+import { fetchCatalogue } from "@/lib/catalogue";
 import { supabase } from "@/lib/supabase";
 import { confirm, toastError, toastInfo, toastSuccess, toastWarn } from "@/lib/feedback";
 
@@ -904,7 +904,7 @@ export default function Chat() {
         </Animated.View>
       ) : (
       <View style={[s.header, { paddingTop: Math.max(insets.top, 8) }]}>
-        <Touchable onPress={() => backOr("/(tabs)/messages")} style={s.headerBtn} hitSlop={12} scaleTo={0.85} haptics="selection" accessibilityLabel="Back">
+        <Touchable onPress={() => backOr("/messages")} style={s.headerBtn} hitSlop={12} scaleTo={0.85} haptics="selection" accessibilityLabel="Back">
           <ChevronLeft size={24} color={colors.text as string} weight="Outline" />
         </Touchable>
 
@@ -952,7 +952,7 @@ export default function Chat() {
               </View>
             ) : (
               <Text style={s.headerSub} numberOfLines={1}>
-                {peer?.company || peer?.role || (isAgent ? "Unikbiz agent" : "Tap to view profile")}
+                {peer?.company || peer?.role || (isAgent ? "Uniklife agent" : "Tap to view profile")}
               </Text>
             )}
           </View>
@@ -1340,7 +1340,6 @@ function AttachSheet({
     role: string;
     name: string;
     productTitle?: string;
-    productPrice?: string;
     address?: string;
   } | null>(null);
 
@@ -1355,19 +1354,17 @@ function AttachSheet({
         fetchProfileBusinesses(myId),
         fetchMyProfile(myId),
       ]);
-      // Only the first is used below, but the catalogue is small and the cover
-      // lookup is one extra query — not worth a second code path.
-      const prods = await fetchProfileProducts(biz, { includeInactive: true, limit: 5 });
       if (!live) return;
       const b = biz[0];
-      const p = prods[0];
+      // The first catalogue item, for the "share a product" action below.
+      const cat = b ? await fetchCatalogue(b.id).catch(() => null) : null;
+      const first = cat?.items[0];
       setCtx({
         company: b?.name || profile?.company || "My business",
         city: b?.city || profile?.city || "",
         role: profile?.role || "",
         name: profile?.name || "You",
-        productTitle: p?.title,
-        productPrice: p?.price,
+        productTitle: first?.name,
         address: b?.city || "",
       });
     })();
@@ -1486,7 +1483,6 @@ function AttachSheet({
           onPress: () =>
             run("product", {
               title: c.productTitle,
-              price: c.productPrice,
               seller: c.company,
             }),
         }]

@@ -518,7 +518,7 @@ export async function ensureDmConversation(peerUserId: string): Promise<{
   if (!uid) return { error: "Sign in to message" };
   if (peerUserId === uid) return { error: "Cannot message yourself" };
   if (!/^[0-9a-f-]{36}$/i.test(peerUserId)) {
-    return { error: "Invalid user — open their Unikbiz profile to message" };
+    return { error: "Invalid user — open their Uniklife profile to message" };
   }
 
   // Preferred path: security-definer RPC (bypasses INSERT…RETURNING RLS trap)
@@ -614,7 +614,7 @@ export async function findProfileByName(name: string): Promise<{
     (p) => s((p as Row).name).toLowerCase() === name.trim().toLowerCase(),
   );
   const row = (exact || (data ?? [])[0]) as Row | undefined;
-  if (!row) return { error: "No Unikbiz user with that name" };
+  if (!row) return { error: "No Uniklife user with that name" };
   const av = s(row.avatar_url).trim();
   return {
     profile: {

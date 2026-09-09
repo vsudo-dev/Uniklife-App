@@ -16,8 +16,10 @@ import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sheet } from "@/lib/sheet";
 import { useGoBack } from "@/providers/back-provider";
-import { AppIcon } from "@/components/ui/app-icon";
-import ChevronLeft from "reicon-react-native/icons/ChevronLeft";
+import {
+  AppIcon,
+  ChevronLeft,
+} from "@/components/ui/app-icon";
 import Animated, {
   Extrapolation,
   interpolate,
@@ -32,6 +34,7 @@ import { GlassTabs, GLASS_TABS_HEIGHT } from "@/components/glass-tabs";
 import { IconChip, type ReiconProps, type TintName } from "@/components/ui/tint-icon";
 import { Touchable } from "@/components/ui/press";
 import { useTheme } from "@/providers/theme-provider";
+import { useSystemUI } from "@/providers/system-ui-provider";
 
 export const GLASS_HEADER_ROW = 54;
 
@@ -73,6 +76,24 @@ export function GlassHeader<Id extends string>({
   const topPad = Math.max(insets.top, 0);
   // Full sticky height — how far the bar slides up when hidden.
   const fullHeight = topPad + GLASS_HEADER_ROW + (tabs ? GLASS_TABS_HEIGHT : 0);
+
+  /**
+   * Publish this screen's scroll to the shared system value, so the status-bar
+   * glass firms up as content passes under the clock here exactly as it does on
+   * Home. Home writes that value from its own handler; every other screen goes
+   * through this header, which already has the number.
+   *
+   * Clamped at zero: iOS rubber-banding reports negative offsets at the top,
+   * which would drive the scrim backwards past its resting point.
+   */
+  const { scrollY: sysScrollY } = useSystemUI();
+  useAnimatedReaction(
+    () => (scrollY ? scrollY.value : 0),
+    (y) => {
+      sysScrollY.value = Math.max(0, y);
+    },
+    [scrollY, sysScrollY],
+  );
 
   // Hide the whole bar on scroll-down, reveal on any scroll-up (like Home).
   const hidden = useSharedValue(0);

@@ -60,7 +60,7 @@ export const PLANS: Plan[] = [
     highlights: [
       "1 business included",
       "Business profile & feed",
-      "Marketplace & messaging",
+      "Catalogue & messaging",
       "Communities & basic search",
       "Limited AI (100 credits)",
     ],

@@ -18,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: new URL(seo.siteUrl || "https://unikbiz.com"),
     title: {
       default: seo.titleDefault,
-      template: seo.titleTemplate || "%s · Unikbiz",
+      template: seo.titleTemplate || "%s · Uniklife",
     },
     description: seo.description,
     keywords: seo.keywords,
@@ -63,7 +63,7 @@ export async function generateMetadata(): Promise<Metadata> {
     appleWebApp: {
       capable: true,
       statusBarStyle: "black-translucent",
-      title: "Unikbiz",
+      title: "Uniklife",
     },
     formatDetection: {
       telephone: false,

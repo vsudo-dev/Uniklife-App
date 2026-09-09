@@ -18,7 +18,7 @@ import {
   ShieldCheck,
   Volume2,
   VolumeX,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { toast } from "@/lib/store";
 import { cn } from "@/lib/utils";
 

@@ -66,10 +66,6 @@ export type OverviewKpis = {
   biz_total: number;
   biz_verified: number;
   biz_new: number;
-  products_total: number;
-  rfqs_open: number;
-  rfqs_period: number;
-  quotes_period: number;
 
   ai_requests: number;
   ai_cost_usd: number;

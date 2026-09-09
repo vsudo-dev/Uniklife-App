@@ -47,12 +47,14 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { toastError, toastInfo } from "@/lib/feedback";
 
+/* Keyed by string, not by `NoticeType`: rows can still arrive carrying a type
+   whose surface has been retired (marketplace), and both maps are read through
+   a fallback rather than promising an entry for every member. */
 const ICON: Record<
-  NoticeType,
+  string,
   { name: string; colorKey: "blue" | "market" | "events" | "green" | "ai" | "danger" | "orange" | "muted" }
 > = {
   connection: { name: "person-add-outline", colorKey: "blue" },
-  marketplace: { name: "storefront-outline", colorKey: "market" },
   business: { name: "briefcase-outline", colorKey: "orange" },
   event: { name: "calendar-outline", colorKey: "events" },
   community: { name: "people-outline", colorKey: "green" },
@@ -64,13 +66,12 @@ const ICON: Record<
 };
 
 /** Bold first line when the notice has no human actor (reference shows a name). */
-const TYPE_LABEL: Record<NoticeType, string> = {
+const TYPE_LABEL: Record<string, string> = {
   connection: "New connection",
-  marketplace: "Marketplace",
   business: "Business",
   event: "Events",
   community: "Community",
-  system: "Unikbiz",
+  system: "Uniklife",
   security: "Security alert",
   payment: "Payments",
   learning: "Learning",
@@ -83,16 +84,15 @@ type Filter = "all" | "unread";
  * Does this notice still lead anywhere?
  *
  * Every row here is a link, and `noticeHref` routes several of them straight
- * into switchable sections — `product` to `/product/…`, `course` to
- * `/course/…`, and `rfq` to the marketplace, whose Requirements tab may be
- * gone. Those destinations now turn a visitor around, so leaving the notice in
- * the list offers a tap that bounces: worse than not showing it, because it
- * looks like something the member failed to open.
+ * into switchable sections — `course` to `/course/…`. Those destinations now
+ * turn a visitor around, so leaving the notice in the list offers a tap that
+ * bounces: worse than not showing it, because it looks like something the
+ * member failed to open.
  *
  * Checked on `entityType` first because that is what `noticeHref` switches on,
- * with the path as a backstop for anything the switch grows later. The RFQ case
- * needs the entity check specifically — its href is `/marketplace`, which
- * survives, so the path alone would never catch it.
+ * with the path as a backstop for anything the switch grows later. Product and
+ * requirement notices need the entity check specifically — the pages they used
+ * to open no longer exist, so the path alone would never catch them.
  */
 function noticeLeadsSomewhere(n: LiveNotice, surfaces: Surfaces): boolean {
   const entity = (n.entityType || "").toLowerCase().trim();
@@ -107,13 +107,9 @@ function noticeLeadsSomewhere(n: LiveNotice, surfaces: Surfaces): boolean {
   ) {
     return false;
   }
-  if (!surfaces.products && (entity === "product" || href.startsWith("/product/"))) {
-    return false;
-  }
-  if (
-    !surfaces.requirements &&
-    (entity === "rfq" || entity === "requirement" || href.startsWith("/rfq/"))
-  ) {
+  /* Product and requirement pages are gone, so their notifications have
+     nowhere to open. Hidden outright rather than gated on a switch. */
+  if (entity === "product" || entity === "rfq" || entity === "requirement") {
     return false;
   }
   return true;
@@ -342,7 +338,7 @@ export default function Notifications() {
           }
           renderItem={({ item: n }) => {
             const ic = iconFor(n.type in ICON ? n.type : "system");
-            const title = n.actor || TYPE_LABEL[n.type] || "Unikbiz";
+            const title = n.actor || TYPE_LABEL[n.type] || "Uniklife";
             return (
               <Touchable
                 style={[s.card, !n.read && s.cardUnread]}

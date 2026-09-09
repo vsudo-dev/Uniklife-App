@@ -9,8 +9,6 @@ export type DirectoryBusiness = {
   name: string;
   category: string;
   city: string;
-  rating: number;
-  reviews: number;
   response: string;
   years: number;
   gst: boolean;
@@ -131,21 +129,6 @@ export function kindOf(cat: string): PinKind {
   return "supplier";
 }
 
-export type DirectoryProduct = {
-  id: string;
-  title: string;
-  price: string;
-  unit: string;
-  moq: string;
-  seller: string;
-  city: string;
-  rating: number;
-  businessId?: string;
-  updatedAt?: string;
-  imageUrl?: string;
-  slug?: string;
-};
-
 export function slugify(name: string): string {
   return name
     .toLowerCase()
@@ -180,8 +163,6 @@ export function mapBusinessRow(r: Record<string, unknown>, myId?: string | null)
     industry: s(r.industry) || undefined,
     businessType: s(r.business_type) || undefined,
     city: s(r.city, "—"),
-    rating: n(r.rating),
-    reviews: n(r.review_count),
     response: s(r.response_time, "—"),
     years: n(r.years),
     gst: r.gst === true,
@@ -321,75 +302,8 @@ export async function fetchBusinessByKey(key: string): Promise<DirectoryBusiness
   return hit ? mapOne(hit as Record<string, unknown>) : null;
 }
 
-export async function fetchProductsForBusiness(
-  business: DirectoryBusiness,
-): Promise<DirectoryProduct[]> {
-  if (!supabase) return [];
-  if (!/^[0-9a-f-]{36}$/i.test(business.id)) return [];
-
-  let res = await supabase
-    .from("products")
-    .select("*")
-    .is("deleted_at", null)
-    .eq("business_id", business.id)
-    .order("updated_at", { ascending: false })
-    .limit(40);
-
-  if (res.error) {
-    res = await supabase
-      .from("products")
-      .select("*")
-      .is("deleted_at", null)
-      .eq("business_id", business.id)
-      .order("created_at", { ascending: false })
-      .limit(40);
-  }
-
-  const rows = (res.data ?? []) as Record<string, unknown>[];
-
-  // Real cover photos (first image per product) — never invent media.
-  const ids = rows.map((r) => s(r.id)).filter(Boolean);
-  const cover = new Map<string, string>();
-  if (ids.length) {
-    const { data: media } = await supabase
-      .from("product_media")
-      .select("product_id, url, kind, position")
-      .in("product_id", ids)
-      .order("position", { ascending: true });
-    for (const m of media ?? []) {
-      const row = m as Record<string, unknown>;
-      const pid = s(row.product_id);
-      const url = s(row.url);
-      const kind = s(row.kind, "image");
-      if (!pid || !url || cover.has(pid)) continue;
-      if (kind && kind !== "image" && kind !== "photo") continue;
-      cover.set(pid, url);
-    }
-  }
-
-  return rows.map((r) => {
-    const id = s(r.id);
-    const price = n(r.price);
-    const topCover = s(r.image_url) || s(r.cover_url) || s(r.thumbnail_url);
-    return {
-      id,
-      title: s(r.title),
-      price: price > 0 ? `₹${price.toLocaleString("en-IN")}` : "On quote",
-      unit: s(r.unit) ? `/${s(r.unit)}` : "",
-      moq: s(r.moq) ? `MOQ ${s(r.moq)}` : "",
-      seller: business.name,
-      city: s(r.city, business.city),
-      rating: n(r.rating),
-      businessId: s(r.business_id) || undefined,
-      updatedAt: s(r.updated_at) || undefined,
-      imageUrl: cover.get(id) || topCover || undefined,
-      slug: s(r.slug) || undefined,
-    };
-  });
-}
-
 /**
- * Rank: own first, then recency (updated_at), then trust/rating.
+ * Rank: own first, then recency (updated_at), then what was verified.
  * Prevents old high-rated seed rows from burying freshly updated businesses.
  */
 export function rankBusinesses(list: DirectoryBusiness[]): DirectoryBusiness[] {
@@ -398,11 +312,7 @@ export function rankBusinesses(list: DirectoryBusiness[]): DirectoryBusiness[] {
     const ta = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
     const tb = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
     if (tb !== ta) return tb - ta;
-    const score = (x: DirectoryBusiness) =>
-      (x.rating || 0) * 20 +
-      (x.reviews || 0) * 2 +
-      (x.gst ? 5 : 0) +
-      (x.verified ? 3 : 0);
+    const score = (x: DirectoryBusiness) => (x.gst ? 5 : 0) + (x.verified ? 3 : 0);
     return score(b) - score(a);
   });
 }
@@ -426,8 +336,6 @@ export function filterDirectory(
       filter === "All" ||
       (filter === "Verified" && (b.gst || b.verified)) ||
       (filter === "Exporters" && b.exporter) ||
-      (filter === "Top rated" && b.rating >= 4.0 && b.reviews > 0) ||
-      (filter === "With reviews" && b.reviews > 0) ||
       (filter === "Mapped" && hasCoords(b));
     return matchesQuery && matchesFilter;
   });

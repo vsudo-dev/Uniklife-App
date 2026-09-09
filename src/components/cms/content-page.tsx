@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2 } from "@/components/ui/icons";
 import { cmsBodyToHtml, getCmsBySlug, type CmsDocument, type CmsKind } from "@/lib/cms";
 import { cn } from "@/lib/utils";
 

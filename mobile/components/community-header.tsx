@@ -53,8 +53,8 @@ import {
   HelpCircle,
   Share2,
   MoreHorizontal,
+  ChevronLeft,
 } from "@/components/ui/app-icon";
-import ChevronLeft from "reicon-react-native/icons/ChevronLeft";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
 import { Touchable } from "@/components/ui/press";

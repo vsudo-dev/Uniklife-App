@@ -31,7 +31,7 @@ export type PostMedia = {
   position: number;
 };
 
-export type PostKind = "update" | "question" | "requirement" | "achievement" | "poll" | string;
+export type PostKind = "update" | "question" | "achievement" | "poll" | string;
 
 export type PollOption = {
   /** poll_options id when persisted */
@@ -82,11 +82,10 @@ export type FeedPost = {
   /**
    * What this post announces, when it announces something.
    *
-   * `rfq` has existed since the start, which is why a requirement renders a real
-   * card while a product or an event arrived as a bare line of text — posts had
-   * no way to say what they were about. Migration 0147 added the links; these are
-   * the hydrated rows behind them. All optional: an ordinary status update has
-   * none of them.
+   * Posts had no way to say what they were about, so an event or a catalogue
+   * item arrived as a bare line of text. Migration 0147 added the links; these
+   * are the hydrated rows behind them. All optional: an ordinary status update
+   * has none of them.
    */
   event?: {
     id: string;
@@ -104,37 +103,6 @@ export type FeedPost = {
     slug?: string;
     memberCount?: number;
     avatarUrl?: string;
-  };
-  /** Linked marketplace RFQ (web attachment.type === "rfq") */
-  rfq?: {
-    rfqId?: string;
-    qty?: string;
-    budget?: string;
-    city?: string;
-    responses?: number;
-    category?: string;
-    closes?: string;
-    status?: string;
-    /**
-     * Who asked, and when.
-     *
-     * An RFQ card showed quantity, budget, city and a closing label but never the
-     * buyer or the post time — so a supplier could not tell whose requirement it
-     * was, or whether it was fresh, without opening it.
-     */
-    buyer?: { id: string; name: string; handle?: string; company?: string; avatarUrl?: string };
-    postedAt?: string;
-    /** ISO closes_at, so the UI can compute urgency rather than parse a label. */
-    closesAt?: string | null;
-  };
-  /** Product listing attachment (catalogue / product-style feed card) */
-  product?: {
-    productId?: string;
-    title: string;
-    price: string;
-    unit?: string;
-    moq?: string;
-    city?: string;
   };
 };
 

@@ -8,7 +8,6 @@ import { useCached } from "@/lib/use-cached";
 import { shadow } from "@/lib/shadow";
 import {
   ActivityIndicator,
-  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -22,8 +21,7 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
-import { LinearGradient } from "expo-linear-gradient";
-import { AppIcon, CheckCircle2, ArrowUp, LogOut, Trash2, Smartphone, Laptop } from "@/components/ui/app-icon";
+import { AppIcon, CheckCircle2, LogOut, Trash2, Smartphone, Laptop } from "@/components/ui/app-icon";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Settings2, Logout, SettingsGlyph } from "@/components/settings/icon-map";
@@ -54,24 +52,10 @@ import {
   type NativeLangId,
 } from "@/lib/i18n";
 import {
-  formatInr,
-  getPlan,
-  normalizePlanId,
-  priceFor,
-  cyclesFor,
-  fetchPlanCatalog,
-  PLANS,
-  type Plan,
-  type BillingCycle,
-  type PlanId,
-} from "@/lib/plans";
-import {
   changePassword,
   listAuthSessions,
-  listMyPayments,
   loadAuthSessionInfo,
   loadUserSettings,
-  loadUserSubscription,
   patchUserSettings,
   requestAccountDeletion,
   revokeOtherSessions,
@@ -81,7 +65,6 @@ import {
   subscribeUserSettings,
   type AuthSessionInfo,
   type DeviceSession,
-  type PaymentRow,
   type UserSettings,
 } from "@/lib/user-settings";
 import { fetchMyProfile } from "@/lib/profiles";
@@ -100,11 +83,10 @@ import { confirm, toastError, toastSuccess, toastWarn } from "@/lib/feedback";
 import { useLocale, useT } from "@/providers/locale-provider";
 import { supabase } from "@/lib/supabase";
 
-type TabId = "general" | "billing" | "security";
+type TabId = "general" | "security";
 
 const SEGMENTS: SegmentItem<TabId>[] = [
   { id: "general", label: "General", icon: "options-outline", accent: "brand" },
-  { id: "billing", label: "Plan", icon: "diamond-outline", accent: "gold" },
   {
     id: "security",
     label: "Security",
@@ -122,12 +104,6 @@ const TAB_META: Record<
     title: "General settings",
     body: "Account profile, theme, language, notifications and app controls.",
     accent: "brand",
-  },
-  billing: {
-    eyebrow: "MEMBERSHIP",
-    title: "Plan & subscription",
-    body: "Live usage meters, included VIP features and easy upgrades.",
-    accent: "gold",
   },
   security: {
     eyebrow: "PROTECTION",
@@ -150,7 +126,7 @@ function describeMobileDevice(ua: string | null): { label: string; mobile: boole
   else if (/mac os|macintosh/.test(s)) os = "Mac";
   else if (/linux/.test(s)) os = "Linux";
   let app = "";
-  if (/unikbiz|expo|okhttp|cfnetwork|dart/.test(s)) app = "Unikbiz app";
+  if (/unikbiz|expo|okhttp|cfnetwork|dart/.test(s)) app = "Uniklife app";
   else if (/edg\//.test(s)) app = "Edge";
   else if (/chrome/.test(s)) app = "Chrome";
   else if (/firefox/.test(s)) app = "Firefox";
@@ -161,7 +137,7 @@ function describeMobileDevice(ua: string | null): { label: string; mobile: boole
 /**
  * Prefer stored device metadata (real model + OS version, captured at sign-in),
  * fall back to user-agent parsing for older sessions.
- * Returns a title ("iPhone 15 Pro") and an OS/client sub-line ("iOS 17.5 · Unikbiz app").
+ * Returns a title ("iPhone 15 Pro") and an OS/client sub-line ("iOS 17.5 · Uniklife app").
  */
 function mobileDeviceLabel(sess: DeviceSession): {
   title: string;
@@ -189,8 +165,7 @@ function mobileDeviceLabel(sess: DeviceSession): {
 
 function tabFromParam(raw: string | string[] | undefined): TabId {
   const v = Array.isArray(raw) ? raw[0] : raw;
-  if (v === "billing" || v === "security")
-    return v;
+  if (v === "security") return v;
   return "general";
 }
 
@@ -234,7 +209,6 @@ export default function SettingsScreen() {
         profileName: string;
         bizName: string;
         avatarUrl?: string;
-        planLabel: string;
       }>(SETTINGS_KEY)
     : undefined;
 
@@ -245,7 +219,6 @@ export default function SettingsScreen() {
   const [profileName, setProfileName] = useState(seed?.profileName ?? "");
   const [bizName, setBizName] = useState(seed?.bizName ?? "");
   const [avatarUrl, setAvatarUrl] = useState<string | undefined>(seed?.avatarUrl);
-  const [planLabel, setPlanLabel] = useState(seed?.planLabel ?? "Free");
 
   // Keep settings.locale in sync when app language changes elsewhere
   useEffect(() => {
@@ -266,10 +239,9 @@ export default function SettingsScreen() {
     }
     // Never blank a screen that already has content.
     if (!hasContentRef.current) setLoading(true);
-    const [st, prof, sub] = await Promise.all([
+    const [st, prof] = await Promise.all([
       loadUserSettings(myId),
       fetchMyProfile(myId),
-      loadUserSubscription(),
     ]);
     setSettings(st);
     applyFromSettings({
@@ -281,8 +253,6 @@ export default function SettingsScreen() {
     setProfileName(prof?.name || "");
     setBizName(prof?.company || "");
     setAvatarUrl(prof?.avatarUrl || undefined);
-    const plan = sub ? getPlan(sub.planKey).name : "Free";
-    if (sub) setPlanLabel(plan);
     setLoading(false);
     hasContentRef.current = true;
     if (SETTINGS_KEY) {
@@ -293,7 +263,6 @@ export default function SettingsScreen() {
           profileName: prof?.name || "",
           bizName: prof?.company || "",
           avatarUrl: prof?.avatarUrl || undefined,
-          planLabel: plan,
         },
         { persist: true },
       );
@@ -393,7 +362,7 @@ export default function SettingsScreen() {
           </View>
           <Text style={s.gateTitle}>Sign in to manage settings</Text>
           <Text style={s.gateCopy}>
-            Preferences sync live to your Unikbiz account across devices.
+            Preferences sync live to your Uniklife account across devices.
           </Text>
           <Touchable
             style={s.cta}
@@ -423,7 +392,6 @@ export default function SettingsScreen() {
         <IdentityHero
           name={displayName}
           email={email}
-          planLabel={planLabel}
           score={score}
           scoreLabel={band.label}
           avatar={
@@ -464,7 +432,6 @@ export default function SettingsScreen() {
                   activeLocale={appLocale}
                 />
               )}
-              {tab === "billing" && <BillingPanel />}
               {tab === "security" && (
                 <SecurityPanel
                   settings={settings}
@@ -538,7 +505,7 @@ function AppUpdateGroup() {
       <SettingsNavRow
         icon="cloud-download-outline"
         label={t("Check for updates")}
-        description={checking ? "Checking…" : "Download the latest Unikbiz release"}
+        description={checking ? "Checking…" : "Download the latest Uniklife release"}
         value={status || undefined}
         accent="brand"
         onPress={checking ? undefined : () => void check()}
@@ -616,7 +583,7 @@ function GeneralPanel({
         />
         <SettingsNavRow
           icon="business-outline"
-          label={t("Business workspace")}
+          label={t("Your businesses")}
           value={bizName || "Manage"}
           accent="events"
           onPress={() => router.push("/businesses" as never)}
@@ -856,269 +823,6 @@ function ThemeCard({
         )}
       </View>
     </Touchable>
-  );
-}
-
-/* ═══════════════════════════════════════════════════════════════════════
-   BILLING
-═══════════════════════════════════════════════════════════════════════ */
-
-function BillingPanel() {
-  const { colors, isDark } = useTheme();
-  const s = useStyles();
-  const [loading, setLoading] = useState(true);
-  const [planId, setPlanId] = useState<PlanId>("free");
-  /**
-   * Opens on yearly, not monthly.
-   *
-   * Both paid plans have monthly switched off, so defaulting to monthly showed a
-   * cycle the platform does not sell. Corrected from the live catalogue as soon
-   * as it arrives, and overridden by the user's own subscription if they have one.
-   */
-  const [cycle, setCycle] = useState<BillingCycle>("yearly");
-  /** The catalogue as admin currently has it; PLANS until the fetch lands. */
-  const [catalog, setCatalog] = useState<Plan[]>(PLANS);
-  const [status, setStatus] = useState("active");
-  const [periodEnd, setPeriodEnd] = useState<string | null>(null);
-  const [payments, setPayments] = useState<PaymentRow[]>([]);
-
-  useEffect(() => {
-    let alive = true;
-    void (async () => {
-      setLoading(true);
-      const [sub, pays, live] = await Promise.all([
-        loadUserSubscription(),
-        listMyPayments(30),
-        fetchPlanCatalog(),
-      ]);
-      if (!alive) return;
-      setCatalog(live);
-      if (sub) {
-        setPlanId(normalizePlanId(sub.planKey));
-        // Someone already billed monthly must keep seeing monthly, whatever the
-        // catalogue now offers — their actual terms are not a display preference.
-        setCycle(sub.cycle === "yearly" ? "yearly" : "monthly");
-        setStatus(sub.status);
-        setPeriodEnd(sub.periodEnd);
-      }
-      setPayments(pays);
-      setLoading(false);
-    })();
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  // From the live catalogue, falling back to the bundled copy for an unknown key.
-  const plan = catalog.find((p) => p.id === planId) ?? getPlan(planId);
-  const price = priceFor(plan, cycle);
-  const paid = (plan.monthly ?? 0) > 0;
-  /** Which cycles this plan may actually be sold on right now. */
-  const cycles = cyclesFor(plan);
-
-  /**
-   * Keep the shown cycle sellable.
-   *
-   * If the catalogue arrives saying monthly is off while monthly is on screen —
-   * possible when the fallback was in use, or if an admin switches it off while
-   * the screen is open — move to yearly rather than leave a dead option up.
-   * Skipped for someone already billed monthly, whose terms are real.
-   */
-  useEffect(() => {
-    if (cycle === "monthly" && !cycles.monthly && status !== "active") {
-      setCycle("yearly");
-    }
-  }, [cycle, cycles.monthly, status]);
-
-  if (loading) {
-    return (
-      <View style={s.loadingBlock}>
-        <ActivityIndicator color={colors.gold} />
-        <Text style={s.loadingCopy}>Loading plan…</Text>
-      </View>
-    );
-  }
-
-  return (
-    <View style={s.stack}>
-      <LinearGradient
-        colors={
-          isDark
-            ? ["#2A1F0A", "#0C0C0E", "#1A1205"]
-            : ["#FFFBEB", "#FFFFFF", "#FEF3C7"]
-        }
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={s.planHero}
-      >
-        <View style={s.planTop}>
-          <View style={{ flex: 1 }}>
-            <Text style={s.planEyebrow}>CURRENT PLAN</Text>
-            <Text style={s.planName}>{plan.name}</Text>
-            <Text style={s.planTag}>{plan.tagline}</Text>
-            <View style={s.planPills}>
-              <StatusChip label={cycle} tone="gold" />
-              <StatusChip
-                label={status}
-                tone={
-                  status === "active" || status === "comp" ? "green" : "gold"
-                }
-              />
-            </View>
-          </View>
-          <View style={s.planPriceBlock}>
-            <Text style={s.planPrice}>
-              {price.amount === 0 || price.amount == null
-                ? "Free"
-                : formatInr(price.amount)}
-            </Text>
-            {price.amount != null && price.amount > 0 ? (
-              <Text style={s.planPer}>{price.per}</Text>
-            ) : null}
-            {price.sub ? <Text style={s.planSub}>{price.sub}</Text> : null}
-          </View>
-        </View>
-        {paid && periodEnd ? (
-          <Text style={s.renews}>
-            Renews {new Date(periodEnd).toLocaleDateString("en-IN")}
-          </Text>
-        ) : null}
-        <View style={s.planActions}>
-          <Touchable
-            style={s.btnPrimary}
-            onPress={() => void Linking.openURL("https://unikbiz.com/pricing")}
-          >
-            <ArrowUp size={15} color={onColor(colors.blue)} strokeWidth={2.4} />
-            <Text style={s.btnPrimaryText}>Change plan</Text>
-          </Touchable>
-          {/* Only when both cycles are genuinely on sale. Offering monthly when
-              it is switched off led to a checkout the server would refuse. */}
-          {cycles.monthly && cycles.yearly ? (
-            <Touchable
-              style={s.btnSoft}
-              onPress={() =>
-                setCycle((c) => (c === "yearly" ? "monthly" : "yearly"))
-              }
-            >
-              <Text style={s.btnSoftText}>
-                Prefer {cycle === "yearly" ? "monthly" : "yearly"}
-              </Text>
-            </Touchable>
-          ) : null}
-        </View>
-      </LinearGradient>
-
-      <View style={s.meterRow}>
-        <UsageMeter
-          label="AI"
-          used={0}
-          limit={planId === "max" ? 500 : 100}
-          unit=""
-          accent={colors.ai}
-        />
-        <UsageMeter
-          label="Storage"
-          used={0}
-          limit={planId === "max" ? 20 : planId === "pro" ? 5 : 2}
-          unit="GB"
-          accent={colors.blue}
-        />
-        <UsageMeter
-          label="Seats"
-          used={1}
-          limit={planId === "max" ? 3 : 1}
-          unit=""
-          accent={colors.events}
-        />
-      </View>
-
-      <SettingsGroup title="Included" accent="gold">
-        {plan.highlights.map((h, i) => (
-          <View
-            key={h}
-            style={[
-              s.highlight,
-              i < plan.highlights.length - 1 && s.rowLine,
-            ]}
-          >
-            <AppIcon name="checkmark-circle" size={16} color={colors.gold} weight="Filled" />
-            <Text style={s.highlightText}>{h}</Text>
-          </View>
-        ))}
-      </SettingsGroup>
-
-      <SettingsGroup title="Payment history" accent="gold">
-        {payments.length === 0 ? (
-          <EmptyInset
-            icon="receipt-outline"
-            title="No payments yet"
-            body="Receipts appear here after a successful checkout."
-          />
-        ) : (
-          payments.map((p, i) => (
-            <View
-              key={p.id}
-              style={[
-                s.payRow,
-                i < payments.length - 1 && s.rowLine,
-              ]}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={s.payTitle}>
-                  {p.planKey} · {p.cycle}
-                </Text>
-                <Text style={s.payMeta}>
-                  {p.createdAt
-                    ? new Date(p.createdAt).toLocaleDateString("en-IN")
-                    : "—"}{" "}
-                  · {p.status}
-                </Text>
-              </View>
-              <Text style={s.payAmt}>{formatInr(p.amountInr)}</Text>
-            </View>
-          ))
-        )}
-      </SettingsGroup>
-    </View>
-  );
-}
-
-function UsageMeter({
-  label,
-  used,
-  limit,
-  unit,
-  accent,
-}: {
-  label: string;
-  used: number;
-  limit: number;
-  unit: string;
-  accent: string;
-}) {
-  const s = useStyles();
-  const pct = Math.min(100, Math.round((used / Math.max(1, limit)) * 100));
-  return (
-    <View style={s.meter}>
-      <Text style={s.meterLabel}>{label}</Text>
-      <Text style={s.meterVal}>
-        {used}
-        {unit ? ` ${unit}` : ""}
-        <Text style={s.meterLim}>
-          {" "}
-          / {limit}
-          {unit ? ` ${unit}` : ""}
-        </Text>
-      </Text>
-      <View style={s.meterTrack}>
-        <View
-          style={[
-            s.meterFill,
-            { width: `${Math.max(pct, 4)}%`, backgroundColor: accent },
-          ]}
-        />
-      </View>
-    </View>
   );
 }
 
@@ -1613,7 +1317,6 @@ function SecurityPanel({
     </View>
   );
 }
-
 
 
 /* ═══════════════════════════════════════════════════════════════════════

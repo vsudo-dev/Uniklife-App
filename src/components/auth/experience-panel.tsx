@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   BadgeCheck,
   Building2,
   CalendarDays,
   Sparkles,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Wordmark } from "@/components/layout/logo";
 import {
   buildAuthHeroLines,
@@ -571,7 +571,7 @@ export function ExperiencePanel() {
           {loaded && hubs.length === 0 && (
             <p className="mt-3 flex items-center gap-1.5 text-[11px] text-ink-3">
               <Building2 className="size-3.5" />
-              Live map updates as businesses publish on Unikbiz.
+              Live map updates as businesses publish on Uniklife.
             </p>
           )}
         </div>

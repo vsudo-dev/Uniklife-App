@@ -1,5 +1,5 @@
 /**
- * District registry — the administrative list, as Unikbiz recognises it.
+ * District registry — the administrative list, as Uniklife recognises it.
  *
  * These are the official district names for Telangana (33) and Andhra Pradesh
  * (25 entries, including Vijayawada as a city rather than a district), and they

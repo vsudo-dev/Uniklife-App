@@ -171,7 +171,7 @@ export const AI_LOAD_STEPS = [
   "Building your business profile",
   "Finding relevant businesses",
   "Joining business communities",
-  "Preparing your marketplace",
+  "Curating your feed",
   "Personalizing your learning",
   "Configuring AI Business Assistant",
   "Almost ready…",

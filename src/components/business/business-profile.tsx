@@ -4,8 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
+  PenLine,
   ArrowLeft,
   BadgeCheck,
   Bookmark,
@@ -22,9 +23,8 @@ import {
   Phone,
   ShieldCheck,
   Sparkles,
-  Star,
   User,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip, TrustScore, Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
@@ -44,11 +44,9 @@ import {
 } from "@/lib/business-social";
 import { hasMapsDestination, type MapsDestination } from "@/lib/maps";
 import { KIND_META, type MapPin as GeoPin, type PinKind } from "@/lib/geo";
-import { ProductCard } from "@/components/market/market-cards";
 import { EnquiryModal } from "@/components/actions/enquiry-modal";
-import { createBusinessEnquiry, isRealId } from "@/lib/rfq";
 import { ShareSheet } from "@/components/feed/share-sheet";
-import { BusinessReviewsPanel } from "@/components/business/business-reviews-panel";
+import { BusinessCatalogue } from "@/components/business/business-catalogue";
 import { BusinessHoursDisplay } from "@/components/business/business-hours-display";
 import {
   fetchBusinessOwner,
@@ -56,7 +54,7 @@ import {
 } from "@/lib/businesses";
 import { isOpenNow, openStatusChip } from "@/lib/business-hours";
 import { whatsappHref, whatsappIntro } from "@/lib/contact-links";
-import type { Business, Product } from "@/lib/mock";
+import type { Business } from "@/lib/mock";
 import { profilePath } from "@/lib/profiles";
 import {
   sendEnquiry,
@@ -65,7 +63,6 @@ import {
   toggleEntityBookmark,
   useStore,
 } from "@/lib/store";
-import { useSurfaces } from "@/lib/surfaces";
 import { cn } from "@/lib/utils";
 
 const MapCanvas = dynamic(
@@ -111,15 +108,14 @@ function businessToMapPin(b: Business): GeoPin | null {
     kind: pinKindOf(b.category || ""),
     category: b.category || "Business",
     city: b.city || "—",
+    /* Trust came partly from the star rating; with ratings gone it rests on
+       what the platform itself verified. */
     trust:
       b.trustScore && b.trustScore > 0
         ? b.trustScore
-        : b.rating > 0
-          ? Math.round(b.rating * 20)
-          : b.gst
-            ? 70
-            : 50,
-    rating: b.rating || 0,
+        : b.gst
+          ? 70
+          : 50,
     verified: !!(b.gst || b.verified),
     open: open === null ? true : open,
     slug: b.slug || b.id,
@@ -132,7 +128,6 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
   const router = useRouter();
   const bookKey = `business:${initial.id}`;
   const bookmarked = useStore((s) => !!s.bookmarks[bookKey]);
-  const storeProducts = useStore((s) => s.products);
   const authUser = useStore((s) => s.authUser);
   const [business, setBusiness] = useState(initial);
   const waHref = whatsappHref(
@@ -195,34 +190,13 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
     !!business.isOwn ||
     (!!authUser?.id && !!business.ownerId && business.ownerId === authUser.id);
 
-  const trust =
-    business.trustScore && business.trustScore > 0
-      ? business.trustScore
-      : business.rating > 0
-        ? Math.round(business.rating * 20)
-        : 0;
-  // Live catalogue only — matched by seller name / business id from Supabase
-  const catalogue = useMemo(() => {
-    const list = storeProducts.filter(
-      (p) =>
-        !!p.id &&
-        !String(p.id).startsWith("pr") &&
-        (p.businessId === business.id || p.seller === business.name),
-    );
-    // Featured first (max 2 intended), then the rest
-    return [...list].sort((a, b) => Number(!!b.featured) - Number(!!a.featured));
-  }, [storeProducts, business.id, business.name]);
-  const featured = useMemo(
-    () => catalogue.filter((p) => p.featured).slice(0, 2),
-    [catalogue],
-  );
-
+  /* Verified signals only — the rating half of this went with 0155. */
+  const trust = business.trustScore && business.trustScore > 0 ? business.trustScore : 0;
   const badges = [
     business.gst || business.verified ? "GST Verified" : "",
     business.exporter ? "Exporter" : "",
     business.years >= 10 ? "Established" : "",
     business.lat && business.lng ? "Mapped" : "",
-    business.reviews > 0 ? `${business.reviews} Unikbiz reviews` : "",
   ].filter(Boolean);
 
   // Coordinates when geocoded, else the text address still gets you directions —
@@ -234,14 +208,11 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
     lng: business.lng,
   };
 
+  /* No product count: it was a tally of `products` rows, and 0151 dropped that
+     table. The catalogue is its own tab and counts itself from
+     `catalogue_items`, so a second number here could only ever disagree. */
   const stats = [
     { label: "In business", value: business.years > 0 ? `${business.years} yrs` : "—" },
-    { label: "Products", value: String(catalogue.length) },
-    { label: "Reviews", value: String(business.reviews || 0) },
-    {
-      label: "Rating",
-      value: business.rating > 0 ? business.rating.toFixed(1) : "—",
-    },
     { label: "Responds", value: business.response && business.response !== "—" ? business.response : "—" },
     { label: "City", value: business.city || "—" },
   ];
@@ -271,23 +242,20 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
    * Same treatment as the member profile: it pins under the header and the
    * business identity — logo and name — slides into it once the hero has gone.
    * Tabs keep swapping content rather than becoming one long page, because the
-   * catalogue and the reviews panel each fetch their own data.
+   * catalogue fetches its own data.
    */
   const { ref: heroRef, passed: heroPassed } = useHeroPassed();
-  /* Products is a switchable section; the tab follows it. */
-  const surfaces = useSurfaces();
   const [tab, setTab] = useState("overview");
   const tabsTopRef = useRef<HTMLDivElement>(null);
 
-  /* The catalogue tab goes with the platform switch — a business page must not
-     advertise a section the marketplace no longer has. */
+  /* Three tabs, because a business page answers three questions: who are you,
+     what do you sell, and how do I reach you. Trust badges and reviews were
+     their own tabs when this page also had to sell a supplier to a buyer —
+     the marketplace did that, and it is gone. Verifications now sit inline in
+     the overview where they read as context rather than a section. */
   const BUSINESS_TABS: ProfileSection[] = [
     { id: "overview", label: "Overview" },
-    ...(surfaces.products
-      ? [{ id: "products", label: "Products", badge: catalogue.length || undefined }]
-      : []),
-    { id: "reviews", label: "Reviews", badge: business.reviews || undefined },
-    { id: "certificates", label: "Trust" },
+    { id: "catalogue", label: "Catalogue" },
     { id: "contact", label: "Contact" },
   ];
 
@@ -332,8 +300,15 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
             />
             <div className="flex flex-wrap gap-2">
               {isOwn ? (
-                <Link href="/profile" className={btn("primary", "sm")}>
-                  Manage business
+                /* Straight to the page that edits this business. It used to
+                   point at /profile, which is a different thing entirely — an
+                   owner looking at their own business page wants to change it,
+                   and had to go and find where. */
+                <Link
+                  href={`/businesses/${business.slug || business.id}/settings`}
+                  className={btn("primary", "sm")}
+                >
+                  <PenLine className="size-3.5" /> Edit business page
                 </Link>
               ) : (
                 <>
@@ -344,9 +319,6 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
                   ) : null}
                   <button type="button" onClick={() => void chat()} className={btn("soft", "sm")}>
                     <MessageSquare className="size-3.5" /> Chat
-                  </button>
-                  <button type="button" onClick={() => setQuote(true)} className={btn("market", "sm")}>
-                    Get quote
                   </button>
                   <button
                     type="button"
@@ -368,13 +340,6 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
               {business.name}
               {(business.gst || business.verified) && <Verified className="size-5" />}
               {trust > 0 && <TrustScore score={trust} />}
-              {business.rating > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[12px] font-bold text-warning">
-                  <Star className="size-3.5 fill-warning" />
-                  {business.rating.toFixed(1)}
-                  <span className="font-semibold text-ink-3">({business.reviews})</span>
-                </span>
-              )}
               {isOwn && (
                 <Chip className="bg-brand/10 font-semibold text-brand">Your business</Chip>
               )}
@@ -388,11 +353,6 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
                 {business.address || business.city || "Location not set"}
               </span>
               <BusinessHoursDisplay hours={business.hours} compact />
-              {business.rating > 0 && (
-                <span className="inline-flex items-center gap-1">
-                  <Star className="size-3.5 fill-warning text-warning" /> {business.rating} ({business.reviews})
-                </span>
-              )}
               {business.response && business.response !== "—" && (
                 <span className="inline-flex items-center gap-1">
                   <Clock className="size-3.5" /> {business.response} response
@@ -489,72 +449,9 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
 
       <div key={tab} role="tabpanel" className="animate-fade mt-3.5 sm:mt-4">
         {tab === "overview" && (
-          <Overview
-            business={business}
-            catalogue={catalogue}
-            featured={featured}
-            showProducts={surfaces.products}
-          />
+          <Overview business={business} />
         )}
-        {tab === "products" &&
-          (catalogue.length === 0 ? (
-            <EmptyState
-              title="Catalogue coming soon"
-              description={`${business.name} hasn't listed products yet — send an enquiry to get a quote.`}
-            />
-          ) : (
-            <div className="space-y-4">
-              {featured.length > 0 && (
-                <div className="space-y-2.5">
-                  <div className="flex items-center gap-2">
-                    <Star className="size-3.5 fill-current text-gold" />
-                    <p className="text-sm font-bold">Featured</p>
-                    <span className="text-[11px] text-ink-3">Top picks · up to 2</span>
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {featured.map((prod) => (
-                      <ProductCard key={prod.id} product={prod} />
-                    ))}
-                  </div>
-                </div>
-              )}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-bold">
-                    {featured.length > 0 ? "All products" : "Catalogue"}
-                  </p>
-                  <button
-                    onClick={() => toast("Catalogue PDF downloaded", "success")}
-                    className={btn("soft", "sm")}
-                  >
-                    <Download className="size-3.5" /> Download catalogue
-                  </button>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {catalogue.map((prod) => (
-                    <div key={prod.id} className="relative">
-                      {prod.featured ? (
-                        <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 rounded-full bg-gold/95 px-2 py-0.5 text-[10px] font-bold text-ink shadow-soft">
-                          <Star className="size-2.5 fill-current" /> Featured
-                        </span>
-                      ) : null}
-                      <ProductCard product={prod} />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          ))}
-        {tab === "reviews" && (
-          <BusinessReviewsPanel
-            businessId={business.id}
-            businessName={business.name}
-            isOwn={isOwn}
-            seedAverage={business.rating}
-            seedCount={business.reviews}
-            onStatsChange={onRatingChange}
-          />
-        )}
+        {tab === "catalogue" && <BusinessCatalogue businessId={business.id} />}
         {tab === "certificates" &&
           (badges.length === 0 ? (
             <EmptyState
@@ -576,14 +473,9 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
         cta="Request quote"
         onSubmit={({ quantity, message }) => {
           // Lands in the seller's workspace → Enquiries and opens a chat thread.
-          if (isRealId(business.id)) {
-            void createBusinessEnquiry({ businessId: business.id, quantity, message }).then((r) => {
-              if (r.error) return toast(r.error, "danger");
-              sendEnquiry(business.name);
-              toast("Enquiry sent — they'll reply in Messages", "success");
-            });
-            return;
-          }
+          /* The server-side enquiry wrote into product_enquiries, which went
+             with the marketplace (0151). The thread is still opened locally so
+             the member can message the business directly. */
           sendEnquiry(business.name);
         }}
       />
@@ -606,25 +498,10 @@ function SummaryCard({ icon: Icon, title, children }: { icon: LucideIcon; title:
   );
 }
 
-function Overview({
-  business,
-  catalogue,
-  featured,
-  showProducts,
-}: {
-  business: Business;
-  catalogue: Product[];
-  featured: Product[];
-  /** False when the products section is switched off platform-wide. */
-  showProducts: boolean;
-}) {
+function Overview({ business }: { business: Business }) {
   const hoursStatus = openStatusChip(business.hours);
   const trustValue =
-    business.trustScore && business.trustScore > 0
-      ? business.trustScore
-      : business.rating > 0
-        ? Math.round(business.rating * 20)
-        : 0;
+    business.trustScore && business.trustScore > 0 ? business.trustScore : 0;
 
   return (
     <div className="space-y-4">
@@ -640,7 +517,7 @@ function Overview({
                   <Sparkles className="size-4 text-ai" /> Trust snapshot
                 </p>
                 <p className="text-xs text-ink-3">
-                  Based on live Unikbiz reviews and profile completeness — no sample data.
+                  Based on live Uniklife reviews and profile completeness — no sample data.
                 </p>
               </div>
             </div>
@@ -658,27 +535,17 @@ function Overview({
             </p>
           </SummaryCard>
 
-          <SummaryCard icon={ShieldCheck} title="At a glance">
+          {/* Category, place and whether they are open — the things someone
+              actually wants from a directory entry. Trust score, rating,
+              review count and response time were scoreboard numbers for a
+              marketplace deciding between suppliers; there is no marketplace
+              to decide in. */}
+          <SummaryCard icon={ShieldCheck} title="Details">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {[
-                { label: "Trust score", value: trustValue > 0 ? String(trustValue) : "—" },
-                {
-                  label: "Years active",
-                  value: business.years > 0 ? String(business.years) : "—",
-                },
-                {
-                  label: "Rating",
-                  value: business.rating > 0 ? `${business.rating}★` : "—",
-                },
-                { label: "Reviews", value: String(business.reviews || 0) },
+                { label: "Category", value: business.category?.trim() || "—" },
+                { label: "City", value: business.city?.trim() || "—" },
                 { label: "Open status", value: hoursStatus.title },
-                {
-                  label: "Responds",
-                  value:
-                    business.response && business.response !== "—"
-                      ? business.response
-                      : "—",
-                },
               ].map((s) => (
                 <StatTile key={s.label} value={s.value} label={s.label} boxed />
               ))}
@@ -691,34 +558,7 @@ function Overview({
         </div>
       </div>
 
-      {/* The whole product block — including the "no products listed" state —
-          goes when the section does. An empty state for a section that no
-          longer exists is still an advertisement for it. */}
-      {!showProducts ? null : featured.length > 0 ? (
-        <SummaryCard icon={Star} title="Featured products">
-          <div className="grid gap-3 sm:grid-cols-2">
-            {featured.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </div>
-        </SummaryCard>
-      ) : catalogue.length > 0 ? (
-        <SummaryCard icon={Star} title="Products">
-          <p className="mb-3 text-[12px] text-ink-3">
-            No featured picks yet — showing latest listings.
-          </p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {catalogue.slice(0, 2).map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </div>
-        </SummaryCard>
-      ) : (
-        <EmptyState
-          title="No products listed"
-          description="When this business publishes catalogue items, they will show here."
-        />
-      )}
+      {/* The product summary cards went with the marketplace (0151). */}
     </div>
   );
 }

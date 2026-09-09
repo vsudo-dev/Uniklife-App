@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Unikbiz — India's Business OS",
-  "short_name": "Unikbiz",
+  "name": "Uniklife — India's Business OS",
+  "short_name": "Uniklife",
   "description": "Network, trade, learn and grow — India's Business Operating System.",
   "lang": "en-IN",
   "dir": "ltr",
@@ -87,12 +87,6 @@
       "name": "Messages",
       "short_name": "Inbox",
       "url": "/messages?source=pwa-shortcut",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
-    },
-    {
-      "name": "Marketplace",
-      "short_name": "Market",
-      "url": "/marketplace?source=pwa-shortcut",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
     },
     {

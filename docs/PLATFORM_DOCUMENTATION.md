@@ -1,9 +1,9 @@
-# Unikbiz — Platform Documentation (User Side)
+# Uniklife — Platform Documentation (User Side)
 
 > **One document, the whole platform.** Every user-facing feature on web and
 > mobile, what each one is worth to a member, the complete free-vs-paid model as
 > it is actually enforced, the end-to-end journeys through the product, and the
-> Unikbiz theme colour system.
+> Uniklife theme colour system.
 >
 > Companion documents: [USER_GUIDE.md](USER_GUIDE.md) (screen-by-screen guide) ·
 > [FRONTEND_APPS.md](FRONTEND_APPS.md) · [BACKEND.md](BACKEND.md) ·
@@ -17,7 +17,7 @@
 
 ## Table of contents
 
-1. [What Unikbiz is](#1-what-unikbiz-is)
+1. [What Uniklife is](#1-what-unikbiz-is)
 2. [Where it runs](#2-where-it-runs)
 3. [The complete feature catalogue — web](#3-the-complete-feature-catalogue--web)
 4. [The complete feature catalogue — mobile](#4-the-complete-feature-catalogue--mobile)
@@ -25,18 +25,18 @@
 6. [User benefits — what each part is worth](#6-user-benefits--what-each-part-is-worth)
 7. [Free and paid — the whole model](#7-free-and-paid--the-whole-model)
 8. [End-to-end journeys](#8-end-to-end-journeys)
-9. [Unikbiz theme colours](#9-unikbiz-theme-colours)
+9. [Uniklife theme colours](#9-unikbiz-theme-colours)
 10. [Appendix — key file map](#10-appendix--key-file-map)
 
 ---
 
-## 1. What Unikbiz is
+## 1. What Uniklife is
 
-Unikbiz is a **business operating system for Indian businesses** — one account
+Uniklife is a **business operating system for Indian businesses** — one account
 that carries the five jobs a business owner usually runs in five different
 places:
 
-| The job | Where it used to live | Where it lives on Unikbiz |
+| The job | Where it used to live | Where it lives on Uniklife |
 |---|---|---|
 | Being findable | Justdial / IndiaMART listing | **Directory** + **Business profile** |
 | Buying and selling | WhatsApp groups, phone calls | **Marketplace** + **Requirements (RFQ)** + **Quotes** |
@@ -386,7 +386,7 @@ terms consent, invite-code confirmation) → **6-digit email OTP with autofill**
 profile and the referral is credited immediately) → nine skippable
 personalization steps (role, goals, interests, industry, location, experience,
 business, expectations, topics) with a persistent "Skip all" → an animated
-"Personalizing Unikbiz" finish. Google sign-up skips the OTP step. Anyone who
+"Personalizing Uniklife" finish. Google sign-up skips the OTP step. Anyone who
 skips is caught later by a three-question, resumable personalize sheet in the
 feed. Login offers password or email-OTP plus Google; password recovery is a
 three-stage OTP flow.
@@ -511,7 +511,7 @@ metered.
 |---|---|---|---|
 | Price | ₹0 | **₹499/mo · ₹4,999/yr** | **₹799/mo · ₹7,999/yr** |
 | Badge | — | MOST POPULAR | BEST VALUE |
-| Pitch | Explore Unikbiz and get your business online | For active founders, SMEs & professionals | Maximum functionality for serious businesses |
+| Pitch | Explore Uniklife and get your business online | For active founders, SMEs & professionals | Maximum functionality for serious businesses |
 | Tier tag in the UI | none, by design | `PRO` (blue→violet gradient) | `MAX` (amber→orange gradient) |
 
 Yearly saves ~17% on both paid tiers. Prices are GST-inclusive as charged.
@@ -676,10 +676,10 @@ How the limits behave:
   processed in 5–7 business days to the original method.
 - Cancellation stops the next renewal; paid features run to period end.
 - Paid courses are refundable within 14 days if not substantially consumed.
-- A **pro-rated refund is promised** if Unikbiz materially reduces what a paid
+- A **pro-rated refund is promised** if Uniklife materially reduces what a paid
   plan includes mid-period.
 - App Store / Play purchases go through Apple/Google; marketplace goods follow
-  the seller's policy, not Unikbiz's.
+  the seller's policy, not Uniklife's.
 
 ### 7.9 Where copy and enforcement disagree today
 
@@ -744,7 +744,7 @@ a copy change and renaming a schema is a migration.
    "Skip this step" everywhere; mobile has a persistent "Skip all", web a
    "Save & continue later" that keeps a cursor. Steps whose answers already
    exist on your profile are skipped forward automatically.
-5. **Finish** — an animated "Personalizing Unikbiz" sequence writes the
+5. **Finish** — an animated "Personalizing Uniklife" sequence writes the
    answers, generates a headline and about paragraph, follows your chosen
    topics and leaders, and **creates your first business profile
    automatically** if you named a company. Then you land in the feed.
@@ -910,9 +910,9 @@ done) on both apps; an unknown email is told plainly that no account uses it.
 
 ---
 
-## 9. Unikbiz theme colours
+## 9. Uniklife theme colours
 
-Unikbiz's brand is a **blue → violet pair**, not a single hue, applied over a
+Uniklife's brand is a **blue → violet pair**, not a single hue, applied over a
 restrained neutral system with one owner-colour per product area.
 
 ### 9.1 The brand colours
@@ -1001,7 +1001,7 @@ progress, never a filled button.
 | Top bar / bottom nav | `#ffffff`, border `#e8e8ed` | `#0c0c0e`, border `#222228` |
 
 PWA manifest: `theme_color #ffffff`, `background_color #f5f5f7`, name
-"Unikbiz — India's Business OS".
+"Uniklife — India's Business OS".
 
 ### 9.4 Landing-page palette (marketing)
 

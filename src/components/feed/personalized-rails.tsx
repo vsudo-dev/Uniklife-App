@@ -7,9 +7,8 @@ import {
   Building2,
   CalendarDays,
   Sparkles,
-  Store,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import {
   loadUserPersonalization,
   type PersonalizationHints,
@@ -80,7 +79,7 @@ export function PersonalizedRails({ forceShow }: { forceShow?: boolean }) {
   const rails: {
     title: string;
     href: string;
-    icon: typeof Store;
+    icon: typeof Sparkles;
     items: string[];
     tone: string;
   }[] = [
@@ -90,13 +89,6 @@ export function PersonalizedRails({ forceShow }: { forceShow?: boolean }) {
       icon: Sparkles,
       items: (hints.feedTopics || []).slice(0, 5),
       tone: "text-brand bg-brand/10",
-    },
-    {
-      title: "Marketplace",
-      href: "/marketplace",
-      icon: Store,
-      items: (hints.marketplaceFocus || []).map(labelize).slice(0, 5),
-      tone: "text-market bg-market/10",
     },
     {
       title: "Communities",

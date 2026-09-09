@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ThumbsUp } from "lucide-react";
+import { ThumbsUp } from "@/components/ui/icons";
 import { REACTION_UI } from "@/components/feed/reaction-summary";
 import { haptic } from "@/lib/haptics";
 import { applyBurstToElement, BURST_COUNT, seedBurst } from "@/lib/reaction-burst";

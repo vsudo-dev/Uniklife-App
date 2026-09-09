@@ -15,7 +15,7 @@ import {
   Trash2,
   XCircle,
   Zap,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Tabs } from "@/components/ui/tabs";
@@ -253,6 +253,7 @@ export function AiAdmin() {
       )}
 
       <Tabs
+        urlKey="tab"
         items={[
           {
             id: "services",

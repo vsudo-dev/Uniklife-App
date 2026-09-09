@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz V3 — 0001_init.sql
+--  Uniklife V3 — 0001_init.sql
 --  Core relational schema. Derived 1:1 from the front-end mock/store data model
 --  (src/lib/mock.ts + src/lib/store.ts). Run this first, then 0002_security.sql.
 --

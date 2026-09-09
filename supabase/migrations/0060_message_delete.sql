@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz — 0060_message_delete.sql
+--  Uniklife — 0060_message_delete.sql
 --  "Delete for everyone" on chat messages (WhatsApp / Hangouts style): the row
 --  is removed outright, so no "this message was deleted" tombstone is shown.
 --

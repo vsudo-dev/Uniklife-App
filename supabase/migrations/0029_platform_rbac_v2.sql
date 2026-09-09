@@ -106,7 +106,7 @@ on conflict (key) do update set
 
 -- Expanded role hierarchy (rank) -------------------------------------------
 insert into platform_roles (key, name, description, rank, is_system, is_template, template_key) values
-  ('platform_owner', 'Platform Owner', 'Ultimate control of Unikbiz.', 100, true, true, 'super_admin'),
+  ('platform_owner', 'Platform Owner', 'Ultimate control of Uniklife.', 100, true, true, 'super_admin'),
   ('super_admin', 'Super Admin', 'Full admin console; cannot remove Platform Owner.', 95, true, true, 'super_admin'),
   ('platform_admin', 'Platform Admin', 'Broad platform operations.', 90, true, true, 'platform_admin'),
   ('operations_manager', 'Operations Manager', 'Cross-module day-to-day ops.', 80, true, true, 'support'),

@@ -154,7 +154,7 @@ export const IMAGE_SLOTS: Record<ImageSlot, ImageSlotPreset> = {
     id: "product_photo",
     label: "Product photo",
     short: "Photo",
-    hint: "Square crop · catalogue & marketplace cover",
+    hint: "Square crop · catalogue cover",
     aspect: 1,
     outW: 1200,
     outH: 1200,

@@ -160,7 +160,7 @@ export default function ReferScreen() {
     try {
       await Share.share({
         message: `${data.settings.heroTitle}\n${data.shareUrl}`,
-        title: "Unikbiz invite",
+        title: "Uniklife invite",
         url: data.shareUrl,
       });
     } catch {
@@ -176,7 +176,7 @@ export default function ReferScreen() {
 
   function shareEmail() {
     if (!data) return;
-    const subject = encodeURIComponent("You're invited to Unikbiz");
+    const subject = encodeURIComponent("You're invited to Uniklife");
     const body = encodeURIComponent(
       `${data.settings.heroTitle}\n\n${data.shareUrl}`,
     );
@@ -867,7 +867,7 @@ export default function ReferScreen() {
           <View style={s.rowCopy}>
             <Text style={s.reputationLinkText}>Business reputation</Text>
             <Text style={s.reputationLinkSub}>
-              See your standing across Unikbiz
+              See your standing across Uniklife
             </Text>
           </View>
           <ChevronRight size={18} color={colors.muted3} strokeWidth={2.2} />
@@ -959,7 +959,7 @@ function SharePrimary({ onPress }: { onPress: () => void }) {
       style={s.sharePrimary}
       onPress={onPress}
       haptics="medium"
-      accessibilityLabel="Share your Unikbiz invite"
+      accessibilityLabel="Share your Uniklife invite"
     >
       <LinearGradient
         colors={["#0F9F91", "#0F766E", "#4338CA"]}

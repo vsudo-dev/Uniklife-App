@@ -1,4 +1,4 @@
-# Unikbiz V3 — Database Architecture
+# Uniklife V3 — Database Architecture
 
 The database is the foundation of the Business Operating System. **Build once, scale forever.**
 This maps the V3 Database Architecture spec to the running implementation.

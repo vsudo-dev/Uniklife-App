@@ -1,7 +1,7 @@
 /**
  * X-style collapsing home header.
  *
- * Row 1 — account menu · centered wordmark · notifications.
+ * Row 1 — account menu · centered wordmark · messages + notifications.
  * Row 2 — the Explore / feed capsule.
  * The whole header slides away on scroll-down and returns on scroll-up, over
  * the shared GlassSurface — content stays visible, blurred, behind the safe area.
@@ -15,18 +15,19 @@ import { StyleSheet, Text, View } from "react-native";
 import { sheet } from "@/lib/sheet";
 import { LinearGradient } from "expo-linear-gradient";
 import { useMyTier } from "@/lib/tier-tag";
-import { useSearchOverlay } from "@/providers/search-provider";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Menu, Search } from "@/components/ui/app-icon";
-import Bell from "reicon-react-native/icons/Bell";
+import {
+  Menu,
+  Bell,
+  ChatRoundDots,
+} from "@/components/ui/app-icon";
 import {
   useAnimatedStyle,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
 import { GlassSurface } from "@/components/glass-surface";
-import { useExploreHasSearch } from "@/components/explore-panel";
 import { HomeMenuSheet } from "@/components/home-menu-sheet";
 import {
   HomeSegment,
@@ -76,8 +77,6 @@ export function XTopBar({
 }) {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
-  const { openSearch } = useSearchOverlay();
-  const exploreHasSearch = useExploreHasSearch();
   const tier = useMyTier();
   const topPad = Math.max(insets.top, 0);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -112,7 +111,7 @@ export function XTopBar({
 
         <View pointerEvents="none" style={styles.logoWrap}>
           <Text style={[styles.logo, { color: colors.text }]}>
-            unik<Text style={{ color: colors.blue }}>biz</Text>
+            unik<Text style={{ color: colors.blue }}>life</Text>
             <Text style={{ color: colors.blue }}>.</Text>
           </Text>
           {/* Subscriber badge, locked to the wordmark like Amazon Prime or
@@ -132,34 +131,23 @@ export function XTopBar({
           ) : null}
         </View>
 
-        {/* Search + notifications. Search used to be reachable only by going to
-            the Explore tab, so from the screen people spend most of their time on
-            there was no way to look anything up. It opens the overlay in place
-            rather than navigating, so a lookup does not cost you your feed
-            position — which is also why it stays here now that Explore, and its
-            own search field, is a pane of this same screen. */}
+        {/* Messages and notifications — the two things you check.
+            Search lives on Explore, which has a field of its own; two entry
+            points opening two different result surfaces is a choice nobody
+            wants to make. */}
         <View style={styles.actions}>
-          {/* Hidden on Explore, which has its own search field a few pixels
-              below this one. Two search entry points stacked in one screenful,
-              opening two different result surfaces, is a choice nobody wants to
-              make — so the pane that owns a search field owns the search.
-
-              "Owns" is the load-bearing word: Explore's field is behind a remote
-              toggle, and when that is off it draws none. Deferring to a field
-              that isn't there would let one admin flag strip Explore — the pane
-              Home opens on — of every way to search. */}
-          {pane === "feed" || !exploreHasSearch ? (
-            <Touchable
-              onPress={() => openSearch()}
-              haptics="selection"
-              hitSlop={10}
-              scaleTo={0.88}
-              style={styles.iconBtn}
-              accessibilityLabel="Search"
-            >
-              <Search size={22} color={colors.text} strokeWidth={2} />
-            </Touchable>
-          ) : null}
+          {/* Messages, where Instagram keeps it: the two things you CHECK sit
+              together up here, and the bottom bar is for the places you GO. */}
+          <Touchable
+            onPress={() => router.push("/messages" as never)}
+            haptics="selection"
+            hitSlop={10}
+            scaleTo={0.88}
+            style={styles.iconBtn}
+            accessibilityLabel="Messages"
+          >
+            <ChatRoundDots size={22} weight="Outline" color={colors.text as string} />
+          </Touchable>
           <Touchable
             onPress={() => router.push("/notifications" as never)}
             haptics="selection"

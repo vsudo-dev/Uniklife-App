@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   CalendarPlus,
   ClipboardList,
@@ -12,7 +12,7 @@ import {
   Vote,
   CircleHelp,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { lockBodyScroll, onKeyWhileOpen } from "@/lib/dom";
 import { cn } from "@/lib/utils";
 import { closeCreateMenu, openComposer, useStore, type CreateType } from "@/lib/store";
@@ -37,7 +37,7 @@ type Option = {
 
 const OPTIONS: Option[] = [
   { type: "update", label: "Business update", hint: "Share news or a win", icon: PenLine, cls: "bg-brand/10 text-brand" },
-  { type: "requirement", label: "Requirement (RFQ)", hint: "Get quotes from suppliers", icon: ClipboardList, cls: "bg-market/10 text-market", gate: "requirements" },
+  { type: "requirement", label: "Requirement", hint: "Say what you need", icon: ClipboardList, cls: "bg-market/10 text-market", gate: "requirements" },
   { type: "achievement", label: "Achievement", hint: "Celebrate a milestone", icon: Trophy, cls: "bg-gold/10 text-gold" },
   { type: "question", label: "Question", hint: "Ask the network", icon: CircleHelp, cls: "bg-learn/10 text-learn" },
   { type: "product", label: "Product", hint: "Add to your catalogue", icon: Package, cls: "bg-market/10 text-market", gate: "productCreate" },

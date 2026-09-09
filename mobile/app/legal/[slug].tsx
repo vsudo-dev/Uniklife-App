@@ -8,11 +8,13 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
-import { FileText } from "@/components/ui/app-icon";
+import {
+  FileText,
+  Document,
+} from "@/components/ui/app-icon";
 import { useLocalSearchParams } from "expo-router";
 import { backOr } from "@/lib/navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Document from "reicon-react-native/icons/Document";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import { LEGAL_DOCS, type LegalDocId } from "@/lib/legal-content";
 import { createThemedStyles } from "@/lib/themed-styles";

@@ -76,10 +76,6 @@ export function entityUrl(type: EntityType, slug: string): string {
 
 /* --------------------------------- adapters ------------------------------- */
 
-function trustFromRating(rating: number): number {
-  return Math.round(rating * 20);
-}
-
 export function businessEntity(b: (typeof businesses)[number]): UniversalEntity {
   const slug = slugify(b.name);
   return {
@@ -94,12 +90,10 @@ export function businessEntity(b: (typeof businesses)[number]): UniversalEntity 
     avatarName: b.name,
     square: true,
     verified: true,
-    trust: trustFromRating(b.rating),
+    trust: b.trustScore && b.trustScore > 0 ? b.trustScore : b.gst ? 70 : 50,
     owner: b.name,
     chips: [b.gst ? "GST verified" : "", b.exporter ? "Exporter" : ""].filter(Boolean),
     stats: [
-      { label: "Rating", value: `${b.rating}★` },
-      { label: "Reviews", value: `${b.reviews}` },
       { label: "Responds", value: b.response },
       { label: "Experience", value: `${b.years} yrs` },
     ],
@@ -125,7 +119,6 @@ export function productEntity(p: (typeof products)[number]): UniversalEntity {
     stats: [
       { label: "Price", value: `${p.price}${p.unit}` },
       { label: "MOQ", value: p.moq.replace("MOQ ", "") },
-      { label: "Rating", value: `${p.rating}★` },
       { label: "Responds", value: p.response },
     ],
   };
@@ -197,7 +190,6 @@ export function courseEntity(c: (typeof courses)[number]): UniversalEntity {
     stats: [
       { label: "Duration", value: c.duration },
       { label: "Level", value: c.level },
-      { label: "Rating", value: `${c.rating}★` },
       { label: "Learners", value: c.learners },
     ],
   };

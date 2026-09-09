@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   ArrowDown,
   ArrowUp,
@@ -26,7 +26,7 @@ import {
   Users,
   Upload,
   Wrench,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Tabs } from "@/components/ui/tabs";
@@ -48,7 +48,7 @@ import {
 } from "@/lib/mobile-config";
 import { uploadCmsImage } from "@/lib/cms";
 import { cn } from "@/lib/utils";
-import { Kpi, Panel, Pill, SectionHead, type Tone } from "./widgets";
+import { Kpi, Panel, Pill, SectionHead } from "./widgets";
 
 /* ----------------------------- helpers ---------------------------------- */
 
@@ -336,6 +336,7 @@ export function MobileConfigSection() {
       </div>
 
       <Tabs
+        urlKey="tab"
         items={[
           {
             id: "branding",
@@ -547,9 +548,9 @@ export function MobileConfigSection() {
                               <Field label="CTA label"><input className="input h-9 w-full" value={slide.ctaLabel} onChange={(e) => updateSlide(slide.id, { ctaLabel: e.target.value })} /></Field>
                               <Field label="CTA opens">
                                 <select className="input h-9 w-full" value={slide.ctaTab} onChange={(e) => updateSlide(slide.id, { ctaTab: e.target.value as MobileHeroSlide["ctaTab"] })}>
-                                  <option value="home">Home</option>
+                                  <option value="home">Feed</option>
+                                  <option value="learning">Learning</option>
                                   <option value="clubs">Clubs</option>
-                                  <option value="messages">Messages</option>
                                   <option value="profile">Profile</option>
                                   <option value="">None</option>
                                 </select>
@@ -682,7 +683,6 @@ export function MobileConfigSection() {
                     {(
                       [
                         { k: "stories" as const, label: "Stories row", desc: "Horizontal story rings on Feed", icon: Sparkles },
-                        { k: "createFab" as const, label: "Create FAB", desc: "Floating create action on Feed/Market", icon: Plus },
                         { k: "heroSlideshow" as const, label: "Hero slideshow", desc: "Carousel above the feed", icon: GalleryHorizontal },
                         { k: "galleryStrip" as const, label: "Gallery strip", desc: "Published media strip in-app", icon: Images },
                         { k: "marketSearch" as const, label: "Market search", desc: "Search + filter chips", icon: Store },
@@ -715,10 +715,9 @@ export function MobileConfigSection() {
                     <div className="space-y-2">
                       {(
                         [
-                          { k: "home" as const, label: "Home", desc: "Feed & network stream" },
-                          { k: "clubs" as const, label: "Clubs", desc: "Communities & district groups" },
-                          { k: "create" as const, label: "Create", desc: "Central compose button" },
-                          { k: "messages" as const, label: "Messages", desc: "Chats & enquiries" },
+                          { k: "home" as const, label: "Feed", desc: "Feed & Explore" },
+                          { k: "learning" as const, label: "Learning", desc: "Courses & lessons" },
+                          { k: "clubs" as const, label: "Communities", desc: "Communities & district channels" },
                           { k: "profile" as const, label: "Profile", desc: "Account & settings" },
                         ] as const
                       ).map((t) => (

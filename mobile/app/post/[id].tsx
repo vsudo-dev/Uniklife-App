@@ -13,6 +13,7 @@
  * tapped video opens as a single-page reel (PostCard's documented fallback).
  */
 import { useCallback, useEffect, useState } from "react";
+import { Document } from "@/components/ui/app-icon";
 import { ActivityIndicator, RefreshControl, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -20,7 +21,6 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
-import Document from "reicon-react-native/icons/Document";
 import { GlassHeader, glassHeaderHeight } from "@/components/glass-header";
 import { PostCard } from "@/components/post-card";
 import { Btn } from "@/components/ui/press";

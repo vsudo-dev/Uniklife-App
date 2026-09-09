@@ -1,9 +1,9 @@
 /**
- * Explore — FAANG-grade structured discovery home for Unikbiz.
+ * Explore — FAANG-grade structured discovery home for Uniklife.
  *
  * Architecture:
  *   1. Greeting + Location + Search Shell
- *   2. Featured Opportunity / Lead Card (Active RFQ, Upcoming Event, or Top Supplier)
+ *   2. Featured card — an upcoming event or a business worth knowing
  *   3. 3×3 Symmetric Service Grid (6 primary by default, smoothly expands to 9, balanced 3 per row)
  *   4. "Happening now" live feed with structured cards and formatted currency (₹)
  *   5. Contextual Next-step Nudge
@@ -35,7 +35,6 @@ import {
   ArrowRight,
   GraduationCap,
   Clock,
-  Star,
 } from "@/components/ui/app-icon";
 import {
   SceneIcon,
@@ -57,12 +56,6 @@ import {
   fetchDirectoryBusinesses,
   type DirectoryBusiness,
 } from "@/lib/businesses";
-import {
-  fetchMarketplaceProducts,
-  fetchMarketplaceRfqs,
-  type MarketProduct,
-  type MarketRfq,
-} from "@/lib/marketplace";
 import { fetchUpcomingEvents } from "@/lib/feed";
 import type { FeedEvent } from "@/lib/types";
 import {
@@ -92,13 +85,6 @@ type Destination = {
 
 const ALL_DESTINATIONS: Destination[] = [
   {
-    id: "post-requirement",
-    href: "/create/requirement",
-    title: "Post",
-    hint: "Broadcast what you need",
-    illustrationId: "post-requirement",
-  },
-  {
     id: "directory",
     href: "/directory",
     title: "Directory",
@@ -106,15 +92,8 @@ const ALL_DESTINATIONS: Destination[] = [
     illustrationId: "directory",
   },
   {
-    id: "marketplace",
-    href: "/marketplace",
-    title: "Market",
-    hint: "Buy, sell products & requirements",
-    illustrationId: "marketplace",
-  },
-  {
     id: "communities",
-    href: "/(tabs)/clubs",
+    href: "/communities",
     title: "Clubs",
     hint: "Meet industry peers & grow",
     illustrationId: "communities",
@@ -217,7 +196,7 @@ function eventHref(e: FeedEvent): string {
   return `/event/${encodeURIComponent(key)}`;
 }
 
-type LiveKind = "rfq" | "business" | "event";
+type LiveKind = "business" | "event";
 
 type LiveItem = {
   id: string;
@@ -257,7 +236,6 @@ function scoreOverlap(hay: string, city: string, cat: string): number {
 }
 
 function buildLiveItems(
-  rfqs: MarketRfq[],
   businesses: DirectoryBusiness[],
   events: FeedEvent[],
   mine: DirectoryBusiness | null,
@@ -267,49 +245,18 @@ function buildLiveItems(
   const city = firstToken(mine?.city) || firstToken(profileCity);
   const cat = firstToken(mine?.category) || firstToken(mine?.industry);
 
-  const rfqItems = [...rfqs]
-    .filter((r) => r.status === "open" && r.id && r.buyer?.id !== selfId)
-    .sort((a, b) => {
-      const as =
-        scoreOverlap(`${a.city} ${a.category} ${a.title}`, city, cat) +
-        (a.quotes > 0 ? 1 : 0);
-      const bs =
-        scoreOverlap(`${b.city} ${b.category} ${b.title}`, city, cat) +
-        (b.quotes > 0 ? 1 : 0);
-      return bs - as;
-    })
-    .slice(0, 3)
-    .map((r) => {
-      const budgetStr = formatBudget(r.budget);
-      return {
-        id: `rfq-${r.id}`,
-        kind: "rfq" as const,
-        title: r.title,
-        category: r.category || "General Requirement",
-        city: r.city || mine?.city || "India",
-        timing: r.closesAt ? `Closes ${longDate(r.closesAt)}` : "Open for quotes",
-        badge: budgetStr || (r.quotes > 0 ? `${r.quotes} quote${r.quotes === 1 ? "" : "s"}` : "Budget open"),
-        cta: "Submit Quote",
-        href: `/rfq/${r.id}`,
-        imageUrl: r.buyer?.avatarUrl,
-        illustrationId: "rfq-live" as const,
-      };
-    });
-
   const bizItems = businesses
     .filter((b) => !b.isOwn && b.id !== mine?.id)
     .sort((a, b) => {
       const as =
         scoreOverlap(`${a.city} ${a.category} ${a.industry ?? ""}`, city, cat) +
-        (a.gst || a.verified ? 3 : 0) +
-        (a.rating || 0);
+        (a.gst || a.verified ? 3 : 0);
       const bs =
         scoreOverlap(`${b.city} ${b.category} ${b.industry ?? ""}`, city, cat) +
-        (b.gst || b.verified ? 3 : 0) +
-        (b.rating || 0);
+        (b.gst || b.verified ? 3 : 0);
       return bs - as;
     })
-    .slice(0, rfqItems.length ? 2 : 4)
+    .slice(0, 4)
     .map((b) => ({
       id: `biz-${b.id}`,
       kind: "business" as const,
@@ -317,7 +264,7 @@ function buildLiveItems(
       category: b.category || b.industry || "Verified Business",
       city: b.city || "All India",
       timing: b.gst ? "GST Verified" : b.verified ? "Verified Supplier" : "Member Business",
-      badge: b.rating > 0 ? `${b.rating.toFixed(1)} ★ Rating` : b.verified ? "Verified Supplier" : "Registered Business",
+      badge: b.verified ? "Verified Supplier" : "Registered Business",
       cta: "View Profile",
       href: `/business/${businessPathSlug(b)}`,
       imageUrl: b.logoUrl,
@@ -350,14 +297,10 @@ function buildLiveItems(
       ]
     : [];
 
-  return [...rfqItems, ...eventItems, ...bizItems].slice(0, 4);
+  return [...eventItems, ...bizItems].slice(0, 4);
 }
 
-function buildNudge(
-  mine: DirectoryBusiness | null,
-  products: MarketProduct[],
-  canCreateProduct: boolean,
-): DeskNudge | null {
+function buildNudge(mine: DirectoryBusiness | null): DeskNudge | null {
   if (!mine) {
     return {
       id: "add-business",
@@ -369,21 +312,17 @@ function buildNudge(
   if (!mine.gst) {
     return {
       id: "add-gst",
-      title: "Add GST so buyers trust you",
+      title: "Add GST so people can trust you",
       hint: "GST on your profile is the fastest trust signal",
-      href: `/businesses/${businessPathSlug(mine)}/workspace`,
+      href: `/businesses/${businessPathSlug(mine)}/settings`,
     };
   }
-  const listed = products.some((p) => p.businessId && p.businessId === mine.id);
-  if (!listed && canCreateProduct) {
-    return {
-      id: "first-product",
-      title: "List your first product",
-      hint: "Show what you sell so buyers can enquire",
-      href: "/create/product",
-    };
-  }
-  return null;
+  return {
+    id: "first-catalogue-item",
+    title: "Add to your catalogue",
+    hint: "A photo and a name is enough for people to see what you sell",
+    href: `/businesses/${businessPathSlug(mine)}/settings`,
+  };
 }
 
 export function ExplorePanel({
@@ -407,7 +346,7 @@ export function ExplorePanel({
   const [showMore, setShowMore] = useState(false);
 
   const tileW = Math.floor((winW - PAD * 2 - GRID_GAP * 2) / 3);
-  const tileH = Math.round(tileW * 0.88);
+  const tileH = Math.round(tileW * 1.05);
 
   const { session, me } = useSession();
   const selfId = session?.user?.id ?? null;
@@ -448,30 +387,24 @@ export function ExplorePanel({
     let alive = true;
     void Promise.all([
       fetchDirectoryBusinesses().catch(() => [] as DirectoryBusiness[]),
-      fetchMarketplaceRfqs(16).catch(() => [] as MarketRfq[]),
       fetchUpcomingEvents(8).catch(() => [] as FeedEvent[]),
-      fetchMarketplaceProducts(24).catch(() => [] as MarketProduct[]),
       fetchPublishedCourses().catch(() => [] as LmsCourseShell[]),
-    ]).then(([businesses, rfqs, events, products, lmsCourses]) => {
+    ]).then(([businesses, events, lmsCourses]) => {
       if (!alive) return;
       const own = businesses.find((b) => b.isOwn) ?? null;
       setMine(own);
-      setLiveItems(
-        buildLiveItems(rfqs, businesses, events, own, me?.city, selfId),
-      );
+      setLiveItems(buildLiveItems(businesses, events, own, me?.city, selfId));
       setCourses(lmsCourses.slice(0, 8));
-      setNudge(buildNudge(own, products, surfaces.productCreate));
+      setNudge(buildNudge(own));
       setDeskReady(true);
     });
     return () => {
       alive = false;
     };
-  }, [me?.city, selfId, surfaces.productCreate]);
+  }, [me?.city, selfId]);
 
   const localizedTiles: Tile[] = useMemo(() => {
     return ALL_DESTINATIONS.filter((d) => {
-      if (d.id === "post-requirement" && !surfaces.requirements) return false;
-      if (d.id === "marketplace" && !surfaces.products) return false;
       if (d.id === "learning" && !surfaces.learning) return false;
       return true;
     }).map((d) => ({
@@ -504,8 +437,7 @@ export function ExplorePanel({
   const cityLine = mine?.city || me?.city || "";
   const locationLabel = cityLine;
 
-  const leadItem: LiveItem | null =
-    liveItems.find((i) => i.kind === "rfq") ?? liveItems[0] ?? null;
+  const leadItem: LiveItem | null = liveItems[0] ?? null;
   const stripItems = liveItems.filter((i) => i.id !== leadItem?.id);
 
   const go = (href: string) => {
@@ -556,7 +488,7 @@ export function ExplorePanel({
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder={t("Search suppliers, products, clubs, or city...")}
+              placeholder={t("Search businesses, clubs, people or a city...")}
               placeholderTextColor={colors.muted3}
               style={s.searchInput}
               returnKeyType="search"
@@ -641,7 +573,7 @@ export function ExplorePanel({
               <View style={s.liveHead}>
                 <Text style={s.sectionTitle}>{t("Happening now")}</Text>
                 <Touchable
-                  onPress={() => go("/marketplace")}
+                  onPress={() => go("/directory")}
                   accessibilityRole="button"
                   accessibilityLabel={t("See all")}
                   style={s.seeAll}
@@ -755,7 +687,7 @@ function CategoryTile({
       accessibilityLabel={`${tile.title}. ${tile.hint}`}
     >
       <View style={s.tileIconWrap}>
-        <SceneIcon id={tile.illustrationId} size={38} />
+        <SceneIcon id={tile.illustrationId} size={58} />
       </View>
       <Text style={s.tileLabel} numberOfLines={1}>
         {tile.title}
@@ -772,11 +704,9 @@ function LeadCard({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
   const s = useStyles();
 
   const kindTag =
-    item.kind === "rfq"
-      ? { label: "FEATURED REQUIREMENT", color: "#EA580C", bg: isDark ? "rgba(234,88,12,0.18)" : "#FFF7ED", icon: "document-text" as const }
-      : item.kind === "business"
-        ? { label: "FEATURED SUPPLIER", color: "#2563EB", bg: isDark ? "rgba(37,99,235,0.18)" : "#EFF6FF", icon: "business" as const }
-        : { label: "UPCOMING EVENT", color: "#E11D48", bg: isDark ? "rgba(225,29,72,0.18)" : "#FFF1F2", icon: "calendar" as const };
+    item.kind === "business"
+      ? { label: "FEATURED BUSINESS", color: "#2563EB", bg: isDark ? "rgba(37,99,235,0.18)" : "#EFF6FF", icon: "business" as const }
+      : { label: "UPCOMING EVENT", color: "#E11D48", bg: isDark ? "rgba(225,29,72,0.18)" : "#FFF1F2", icon: "calendar" as const };
 
   return (
     <SpringPress
@@ -806,7 +736,7 @@ function LeadCard({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
             recyclingKey={item.imageUrl}
           />
         ) : (
-          <IllustrativeIconBadge id={item.illustrationId} size={46} isDark={isDark} />
+          <IllustrativeIconBadge id={item.illustrationId} size={52} isDark={isDark} />
         )}
         <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
           <Text style={s.leadTitle} numberOfLines={2}>
@@ -859,11 +789,9 @@ function LiveRow({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
   const s = useStyles();
 
   const kindTag =
-    item.kind === "rfq"
-      ? { label: "REQUIREMENT", color: "#EA580C", bg: isDark ? "rgba(234,88,12,0.14)" : "#FFF7ED", icon: "document-text" as const }
-      : item.kind === "business"
-        ? { label: "SUPPLIER", color: "#2563EB", bg: isDark ? "rgba(37,99,235,0.14)" : "#EFF6FF", icon: "business" as const }
-        : { label: "EVENT", color: "#E11D48", bg: isDark ? "rgba(225,29,72,0.14)" : "#FFF1F2", icon: "calendar" as const };
+    item.kind === "business"
+      ? { label: "BUSINESS", color: "#2563EB", bg: isDark ? "rgba(37,99,235,0.14)" : "#EFF6FF", icon: "business" as const }
+      : { label: "EVENT", color: "#E11D48", bg: isDark ? "rgba(225,29,72,0.14)" : "#FFF1F2", icon: "calendar" as const };
 
   return (
     <SpringPress
@@ -955,15 +883,25 @@ function CourseCard({
   const { colors, isDark } = useTheme();
   const s = useStyles();
 
-  const planLabel = course.minPlan === "pro" ? "Pro" : course.minPlan === "max" ? "Max" : "Free";
-  const planTone = course.minPlan === "pro" ? colors.blue : course.minPlan === "max" ? colors.gold : colors.green;
+  const planTone =
+    course.minPlan === "max"
+      ? colors.gold
+      : course.minPlan === "pro"
+        ? colors.blue
+        : MINT;
+  const planLabel =
+    course.minPlan === "max"
+      ? "MAX"
+      : course.minPlan === "pro"
+        ? "PRO"
+        : "FREE";
 
   return (
     <SpringPress
       onPress={onOpen}
-      scaleTo={0.96}
+      scaleTo={0.97}
       style={s.courseCard}
-      accessibilityLabel={`${course.title}. ${course.mentorName}`}
+      accessibilityLabel={`${course.title}. ${course.mentorName || "Uniklife"}`}
     >
       <View style={s.courseCoverWrap}>
         {course.coverUrl ? (
@@ -971,11 +909,13 @@ function CourseCard({
             source={{ uri: course.coverUrl }}
             style={s.courseCover}
             contentFit="cover"
-            transition={160}
+            transition={140}
+            cachePolicy="memory-disk"
+            recyclingKey={course.coverUrl}
           />
         ) : (
           <LinearGradient
-            colors={isDark ? ["#1E293B", "#0F172A"] : ["#E0E7FF", "#EEF2FF"]}
+            colors={isDark ? ["#1E293B", "#0F172A"] : ["#EEF2FF", "#E0E7FF"]}
             style={s.courseCoverFallback}
           >
             <GraduationCap size={28} color={colors.blue} strokeWidth={1.8} />
@@ -1003,15 +943,9 @@ function CourseCard({
           {course.title}
         </Text>
         <Text style={s.courseMentor} numberOfLines={1}>
-          {course.mentorName ? `by ${course.mentorName}` : "Unikbiz Academy"}
+          {course.mentorName ? `by ${course.mentorName}` : "Uniklife Academy"}
         </Text>
         <View style={s.courseFooter}>
-          <View style={s.courseRatingRow}>
-            <Star size={12} color={colors.gold} fill={colors.gold} strokeWidth={2} />
-            <Text style={s.courseRatingText}>
-              {course.rating ? course.rating.toFixed(1) : "4.8"}
-            </Text>
-          </View>
           {course.learnerCount ? (
             <Text style={s.courseLearners}>
               {course.learnerCount > 999
@@ -1030,10 +964,6 @@ function searchKindToIllustration(kind: SearchHit["kind"]): ExploreIllustrationI
   switch (kind) {
     case "business":
       return "directory";
-    case "product":
-      return "marketplace";
-    case "rfq":
-      return "post-requirement";
     case "community":
       return "communities";
     case "event":
@@ -1099,33 +1029,19 @@ function SearchResultsView({
               ? t("Searching…")
               : `${total} result${total === 1 ? "" : "s"}`}
           </Text>
-          <Text style={s.sectionSub}>
-            {t("Matching")} “{query}”
-          </Text>
         </View>
 
         {loading && total === 0 ? (
           <View style={s.searchLoading}>
-            <ActivityIndicator color={MINT} />
-            <Text style={s.searchLoadingText}>{t("Searching the Unikbiz network…")}</Text>
+            <ActivityIndicator color={colors.blue} size="small" />
+            <Text style={s.searchLoadingText}>{t("Searching everything…")}</Text>
           </View>
         ) : showEmpty ? (
           <View style={s.empty}>
-            <View style={s.emptyIcon}>
-              <Search size={26} color={colors.muted3} strokeWidth={2} />
-            </View>
-            <Text style={s.emptyTitle}>{t("No matches")}</Text>
+            <Text style={s.emptyTitle}>{t("No results for \"{q}\"").replace("{q}", query)}</Text>
             <Text style={s.emptyCopy}>
-              {t("Try a name, business, product, community, event or course.")}
+              {t("Try a business category (e.g. \"textiles\"), a supplier name, or a city like \"Surat\".")}
             </Text>
-            <Touchable
-              style={s.emptyBtn}
-              onPress={onClear}
-              accessibilityRole="button"
-              accessibilityLabel={t("Clear search")}
-            >
-              <Text style={s.emptyBtnText}>{t("Clear search")}</Text>
-            </Touchable>
           </View>
         ) : (
           groups.map((g) => (
@@ -1154,7 +1070,7 @@ function DestRow({ dest, last }: { dest: Destination; last?: boolean }) {
       accessibilityLabel={`${dest.title}. ${dest.hint}`}
     >
       <View style={[s.row, !last && s.rowBorder]}>
-        <SceneIcon id={dest.illustrationId} size={38} />
+        <SceneIcon id={dest.illustrationId} size={46} />
         <View style={s.rowBody}>
           <Text style={s.rowTitle} numberOfLines={1}>
             {dest.title}
@@ -1189,7 +1105,7 @@ function SearchHitRow({ hit, last }: { hit: SearchHit; last?: boolean }) {
             recyclingKey={hit.imageUrl}
           />
         ) : (
-          <SceneIcon id={searchKindToIllustration(hit.kind)} size={38} />
+          <SceneIcon id={searchKindToIllustration(hit.kind)} size={44} />
         )}
         <View style={s.rowBody}>
           <Text style={s.rowTitle} numberOfLines={1}>
@@ -1274,27 +1190,28 @@ const useStyles = createThemedStyles((c) => ({
     gap: GRID_GAP,
   },
   tile: {
-    paddingVertical: 10,
+    paddingVertical: 12,
     paddingHorizontal: 6,
-    borderRadius: 18,
+    borderRadius: 20,
     borderCurve: "continuous" as const,
     backgroundColor: c.card,
     alignItems: "center" as const,
     justifyContent: "center" as const,
     borderWidth: 1,
     borderColor: c.border,
-    boxShadow: shadow(0, 4, 12, "#000", 0.04),
+    boxShadow: shadow(0, 4, 14, "#000", 0.05),
   },
   tileIconWrap: {
-    height: 40,
+    width: 60,
+    height: 60,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    marginBottom: 4,
+    marginBottom: 6,
   },
   tileLabel: {
-    fontSize: 12.5,
-    lineHeight: 16,
-    fontFamily: FONT.semibold,
+    fontSize: 13,
+    lineHeight: 17,
+    fontFamily: FONT.bold,
     color: c.text,
     letterSpacing: -0.2,
     textAlign: "center" as const,

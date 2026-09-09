@@ -23,7 +23,7 @@ import {
   Store,
   Trophy,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import { ConnectButton } from "@/components/actions/buttons";
@@ -33,7 +33,6 @@ import { OfficialBadge } from "@/components/communities/official-badge";
 import { btn } from "@/components/ui/button";
 import { fetchCommunityPeers, type CommunityPeer } from "@/lib/community-people";
 import { profilePath } from "@/lib/profiles";
-import { formatIndianBudget } from "@/lib/marketplace-rfq";
 import { communityPathSlug } from "@/lib/entities";
 import { districtStateCode, resolveDistrict } from "@/lib/districts";
 import { POINT_GUIDE } from "@/lib/leaderboard";
@@ -177,34 +176,37 @@ function CommunityLine({
 /* ─── Shared modules ───────────────────────────────────────────────────── */
 
 export function AiBriefModule() {
-  const rfqs = useStore((s) => s.rfqs);
-  const products = useStore((s) => s.products);
-  const myBusinessId = useStore((s) => s.userBusiness.id);
+  /*
+    Requirements come out of the feed now, not out of an `rfqs` table.
+
+    This used to match rows in `rfqs` against the titles in the member's
+    `products` catalogue; 0151 dropped both. A requirement is a post whose kind
+    says so, and the words that describe the business are its category — which
+    is the pair this can still honestly compare.
+  */
+  const posts = useStore((s) => s.posts);
   const myCategory = useStore((s) => s.userBusiness.category);
 
   const brief = useMemo(() => {
-    const myTitles = products
-      .filter((p) => myBusinessId && p.businessId === myBusinessId)
-      .map((p) => p.title.toLowerCase());
-    const terms = [...myTitles, myCategory?.toLowerCase() ?? ""]
-      .join(" ")
+    const terms = (myCategory ?? "")
+      .toLowerCase()
       .split(/[^a-z0-9]+/)
       .filter((w) => w.length > 3);
+    const requirements = posts.filter((p) => p.kind === "requirement");
 
     if (!terms.length) {
-      return "Add your products and business category — Unik AI then matches live buyer requirements to what you actually sell.";
+      return "Set your business category — Unik AI then matches live buyer requirements to what you actually sell.";
     }
-    const matches = rfqs.filter((r) => {
-      const hay = `${r.title} ${r.category ?? ""}`.toLowerCase();
-      return terms.some((t) => hay.includes(t));
-    });
+    const matches = requirements.filter((r) =>
+      terms.some((t) => r.text.toLowerCase().includes(t)),
+    );
     if (!matches.length) {
-      return rfqs.length
-        ? `No open requirement matches your catalogue yet — ${rfqs.length} other${rfqs.length === 1 ? " is" : "s are"} live in the marketplace.`
-        : "No open requirements in the marketplace right now. Unik AI will surface them here as buyers post.";
+      return requirements.length
+        ? `No open requirement matches your category yet — ${requirements.length} other${requirements.length === 1 ? " is" : "s are"} open right now.`
+        : "No open requirements right now. Unik AI will surface them here as buyers post.";
     }
-    return `${matches.length} open requirement${matches.length === 1 ? "" : "s"} match your catalogue — "${matches[0].title.slice(0, 60)}" is the closest fit.`;
-  }, [products, myBusinessId, myCategory, rfqs]);
+    return `${matches.length} open requirement${matches.length === 1 ? "" : "s"} match your category — "${matches[0].text.slice(0, 60)}" is the closest fit.`;
+  }, [posts, myCategory]);
 
   return (
     <RailCard className="relative overflow-hidden bg-gradient-to-br from-ai/[0.045] via-card to-brand/[0.025]">
@@ -228,36 +230,6 @@ export function AiBriefModule() {
   );
 }
 
-export function OpenRfqsModule() {
-  const rfqs = useStore((s) => s.rfqs);
-  return (
-    <RailCard>
-      <RailHeader title="Open requirements" href="/marketplace" />
-      {rfqs.length > 0 ? (
-        <ul className="-mx-2 flex flex-col">
-          {rfqs.slice(0, 3).map((r) => (
-            <li key={r.id}>
-              <FastLink
-                href={`/rfq/${encodeURIComponent(r.id)}`}
-                className="group block rounded-xl px-2 py-2 transition hover:bg-card-2/70"
-              >
-                <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-ink group-hover:text-brand">
-                  {r.title}
-                </span>
-                <span className="mt-1 block text-[11.5px] text-ink-3">
-                  {r.budget ? `${formatIndianBudget(r.budget)} · ` : ""}
-                  {r.quotes} quote{r.quotes === 1 ? "" : "s"} · {r.closes}
-                </span>
-              </FastLink>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <EmptyLine text="New trade leads will appear here." />
-      )}
-    </RailCard>
-  );
-}
 
 export function EventsUpcomingModule() {
   const events = useStore((s) => s.events);
@@ -522,10 +494,10 @@ export function CommunityCreateModule() {
     <CtaCard
       icon={Users}
       tint="bg-community/12 text-community"
-      title="Start a community"
-      body="Bring your trade, town or supply chain together in one place."
-      label="Create community"
-      onClick={() => openComposer("community")}
+      title="Official Communities"
+      body="Explore verified district and manufacturing business channels."
+      label="Explore channels"
+      href="/communities"
     />
   );
 }
@@ -573,120 +545,11 @@ export function EventHostModule() {
   );
 }
 
-/* ─── Marketplace ──────────────────────────────────────────────────────── */
-
-export function RfqsMineModule() {
-  const rfqs = useStore((s) => s.rfqs);
-  const myCity = useStore((s) => s.userProfile.city);
-  const myCompany = useStore((s) => s.userBusiness.name);
-
-  /* The store's RFQ rows carry no buyer id, so "mine" is matched on the
-     business identity shown on them. Shown only when it finds something —
-     better to omit the card than to claim an empty pipeline. */
-  const mine = useMemo(() => {
-    const city = (myCity || "").trim().toLowerCase();
-    const company = (myCompany || "").trim().toLowerCase();
-    if (!city && !company) return [];
-    return rfqs.filter((r) => {
-      const hay = `${r.title} ${r.city ?? ""}`.toLowerCase();
-      return (company && hay.includes(company)) || (city && (r.city || "").toLowerCase() === city);
-    });
-  }, [rfqs, myCity, myCompany]);
-
-  if (!mine.length) return null;
-
-  return (
-    <RailCard>
-      <RailHeader title="Requirements near you" href="/marketplace" />
-      <ul className="-mx-2 mt-0.5 flex flex-col">
-        {mine.slice(0, 3).map((r) => (
-          <li key={r.id}>
-            <FastLink
-              href="/marketplace"
-              className="group block rounded-xl px-2 py-2 transition hover:bg-card-2/70"
-            >
-              <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-ink group-hover:text-brand">
-                {r.title}
-              </span>
-              <span className="mt-1 block text-[11.5px] text-ink-3">
-                {r.city ? `${r.city} · ` : ""}
-                <span className="tabular-nums">{r.quotes}</span> quote{r.quotes === 1 ? "" : "s"}
-              </span>
-            </FastLink>
-          </li>
-        ))}
-      </ul>
-    </RailCard>
-  );
-}
-
-export function MarketPostModule() {
-  return (
-    <CtaCard
-      icon={ClipboardList}
-      tint="bg-market/12 text-market"
-      title="Post a requirement"
-      body="Describe what you need. Verified suppliers quote you back."
-      label="Post requirement"
-      onClick={() => openCreateSheet("requirement")}
-    />
-  );
-}
-
-export function SuppliersModule() {
-  const products = useStore((s) => s.products);
-  const picks = products.slice(0, 3);
-  return (
-    <RailCard>
-      <RailHeader title="Fresh in the market" href="/marketplace" />
-      {picks.length ? (
-        <ul className="-mx-1.5 mt-0.5 flex flex-col">
-          {picks.map((p) => (
-            <li key={p.id}>
-              <FastLink
-                href={`/product/${p.slug || p.id}`}
-                className="group flex items-center gap-2.5 rounded-xl px-1.5 py-1.5 transition hover:bg-card-2/70"
-              >
-                {/**
-                 * Neutral, because these tiles are decoration.
-                 *
-                 * They were per-product gradients — one green, one teal, one
-                 * purple — which put the verification colour on a plain
-                 * product thumbnail. Green has to mean "checked" the instant
-                 * it is seen, and it cannot if it also means "this row has an
-                 * icon". The product name and price carry the row.
-                 */}
-                <span
-                  className="flex size-9 shrink-0 items-center justify-center rounded-[11px] bg-card-2 text-ink-3 ring-1 ring-line"
-                  aria-hidden
-                >
-                  <Store className="size-4" strokeWidth={2} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12.5px] font-semibold text-ink group-hover:text-brand">
-                    {p.title}
-                  </span>
-                  <span className="block truncate text-[11px] text-ink-3">
-                    {[p.price, p.city].filter(Boolean).join(" · ")}
-                  </span>
-                </span>
-              </FastLink>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <EmptyLine text="Listings from verified sellers appear here." />
-      )}
-    </RailCard>
-  );
-}
-
 /* ─── Leaderboard ──────────────────────────────────────────────────────── */
 
 export function StandingModule() {
   const profile = useStore((s) => s.userProfile);
   const business = useStore((s) => s.userBusiness);
-  const reviews = useStore((s) => s.dealReviews);
   const posts = useStore((s) => s.posts);
   const authId = useStore((s) => s.authUser?.id);
 
@@ -694,7 +557,6 @@ export function StandingModule() {
 
   const rows: { label: string; value: string }[] = [
     { label: "Trust score", value: profile.trust != null ? String(profile.trust) : "—" },
-    { label: "Reviews", value: String(reviews.length) },
     { label: "Posts", value: String(myPosts) },
   ];
 
@@ -805,7 +667,7 @@ export function InviteLinkModule() {
     if (!url) return;
     if (typeof navigator !== "undefined" && navigator.share) {
       try {
-        await navigator.share({ title: "Join me on Unikbiz", url });
+        await navigator.share({ title: "Join me on Uniklife", url });
         return;
       } catch {
         /* dismissed — fall through to copy */

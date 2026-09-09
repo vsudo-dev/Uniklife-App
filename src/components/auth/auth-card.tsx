@@ -47,7 +47,7 @@ export function AuthCard({
         <Link
           href="/login"
           className="ub-auth-logo mb-7 hidden rounded-xl transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none lg:inline-flex"
-          aria-label="Unikbiz"
+          aria-label="Uniklife"
         >
           <Logo size={38} />
         </Link>
@@ -120,7 +120,7 @@ export function AuthFooter() {
 
   return (
     <div className="ub-auth-footer mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 px-1 text-[11px] text-ink-3 sm:mt-5 sm:text-[12px] lg:mt-8">
-      <span className="font-medium">© 2026 Unikbiz</span>
+      <span className="font-medium">© 2026 Uniklife</span>
       <span className="hidden text-line sm:inline" aria-hidden>
         ·
       </span>

@@ -6,14 +6,14 @@ import { breadcrumbJsonLd, fetchSeoSettings, ORG_ID } from "@/lib/seo";
 /**
  * The entity anchor.
  *
- * THIS PAGE EXISTS BECAUSE GOOGLE DID NOT KNOW WHAT UNIKBIZ IS. Searching the
- * brand returned an AI Overview stating that Unikbiz "most closely refers to
+ * THIS PAGE EXISTS BECAUSE GOOGLE DID NOT KNOW WHAT UNIKLIFE IS. Searching the
+ * brand returned an AI Overview stating that Uniklife "most closely refers to
  * K-UNIK, a former design and manufacturing company based in France that
  * permanently closed in April 2022", and Google offered "Did you mean: unibiz".
  *
  * That is what happens when a name has no page asserting who it belongs to.
  * Every other page here describes a feature; none of them said, in prose a
- * crawler can attribute, that Unikbiz is an Indian company operating a business
+ * crawler can attribute, that Uniklife is an Indian company operating a business
  * network for MSMEs. The Organization schema now points `mainEntityOfPage` at
  * this URL, so there is one address where the claim lives.
  *
@@ -23,23 +23,23 @@ import { breadcrumbJsonLd, fetchSeoSettings, ORG_ID } from "@/lib/seo";
  */
 
 export const metadata: Metadata = {
-  /* "About us", not "About Unikbiz" — the layout template appends "· Unikbiz",
-     and naming the brand here too produces "About Unikbiz · Unikbiz". */
+  /* "About us", not "About Uniklife" — the layout template appends "· Uniklife",
+     and naming the brand here too produces "About Uniklife · Uniklife". */
   title: "About us",
   description:
-    "Unikbiz is an Indian business network for MSMEs — verified business profiles, a marketplace with requirements and quotations, district communities, events, learning and an AI copilot. Built for Andhra Pradesh and Telangana.",
+    "Uniklife is an Indian business network for MSMEs — verified business profiles, a business feed, district communities, events, learning, messaging and an AI copilot. Built for Andhra Pradesh and Telangana.",
   alternates: { canonical: "/about" },
   openGraph: {
-    title: "About Unikbiz",
+    title: "About Uniklife",
     description:
-      "An Indian business network for MSMEs: verified profiles, quotations, district communities, events, learning and AI.",
+      "An Indian business network for MSMEs: verified profiles, district communities, events, learning and AI.",
     url: "/about",
     type: "website",
   },
 };
 
 const FACTS: { k: string; v: React.ReactNode }[] = [
-  { k: "What it is", v: "A business network and marketplace for Indian MSMEs" },
+  { k: "What it is", v: "A business network for Indian MSMEs" },
   { k: "Who it is for", v: "Traders, manufacturers, distributors and service businesses" },
   { k: "Where it operates", v: "India, focused on Andhra Pradesh and Telangana" },
   { k: "Languages", v: "English and Telugu throughout" },
@@ -64,7 +64,7 @@ export default async function AboutPage() {
           {
             "@context": "https://schema.org",
             "@type": "AboutPage",
-            name: "About Unikbiz",
+            name: "About Uniklife",
             url: `${seo.siteUrl}/about`,
             description: metadata.description as string,
             /* Points at the same node the homepage declares, rather than
@@ -81,11 +81,11 @@ export default async function AboutPage() {
 
       <article className="mx-auto w-full max-w-3xl px-4 py-10 sm:py-14">
         <h1 className="text-[28px] leading-tight font-extrabold tracking-tight text-balance text-ink sm:text-[36px]">
-          About Unikbiz
+          About Uniklife
         </h1>
 
         <p className="mt-5 text-[16px] leading-relaxed text-ink-2">
-          <strong className="text-ink">Unikbiz is an Indian business network for
+          <strong className="text-ink">Uniklife is an Indian business network for
           micro, small and medium enterprises.</strong>{" "}
           It is operated in India and built for businesses in Andhra Pradesh and
           Telangana — traders, manufacturers, distributors and service firms who
@@ -94,11 +94,10 @@ export default async function AboutPage() {
 
         <p className="mt-4 text-[15px] leading-relaxed text-ink-2">
           The platform combines things that are usually separate products: a
-          verified business directory, a marketplace where buyers post
-          requirements and suppliers answer with structured quotations,
-          communities organised by district and by trade, events, courses for
-          owners, and an AI copilot that answers from a business&rsquo;s own
-          data rather than from the open web.
+          verified business directory, a business feed, communities organised by
+          district and by trade, events, courses for owners, messaging and a
+          lightweight CRM, and an AI copilot that answers from a
+          business&rsquo;s own data rather than from the open web.
         </p>
 
         <h2 className="mt-9 text-[19px] font-extrabold tracking-tight text-ink">
@@ -121,7 +120,7 @@ export default async function AboutPage() {
         <p className="mt-3 text-[15px] leading-relaxed text-ink-2">
           Most sourcing in India still happens through personal contacts and
           forwarded messages. That works until the person you need is one
-          introduction further away than the people you already know. Unikbiz
+          introduction further away than the people you already know. Uniklife
           makes that next step findable: a buyer posts what they need with a
           quantity, a budget and a closing date, verified suppliers answer in a
           comparable format, and the buyer awards the work — with the directory,
@@ -133,9 +132,9 @@ export default async function AboutPage() {
           Not to be confused with
         </h2>
         <p className="mt-3 text-[15px] leading-relaxed text-ink-2">
-          Unikbiz (unikbiz.com) is an Indian company and is unrelated to
+          Uniklife (unikbiz.com) is an Indian company and is unrelated to
           similarly spelled names elsewhere, including K-UNIK, a French design
-          and manufacturing business that closed in 2022. Unikbiz is sometimes
+          and manufacturing business that closed in 2022. Uniklife is sometimes
           written as &ldquo;Unik Biz&rdquo;.
         </p>
 

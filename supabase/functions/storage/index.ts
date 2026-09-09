@@ -40,6 +40,9 @@ const SUPABASE_BUCKETS = [
   "post-media",
   "avatars",
   "covers",
+  // Nothing writes to product-media any more — the marketplace went with 0151 —
+  // but objects uploaded before that are still sitting in it, and this list is
+  // what lets a delete resolve one of those legacy URLs to a real key.
   "product-media",
   "community",
   "certificates",
@@ -443,7 +446,7 @@ async function authorizeDelete(
   }
 
   // Deny if the object is referenced by ANOTHER user's business, community, or
-  // product media. Without this, the default-allow below let any authenticated
+  // catalogue photo. Without this, the default-allow below let any authenticated
   // user delete arbitrary media they don't own (destructive IDOR). Uses eq()
   // filters (parameterized) — never interpolates the URL into an or() string.
   const referencedByOther = async (): Promise<boolean> => {
@@ -460,16 +463,22 @@ async function authorizeDelete(
       }
     } catch { /* owner_id may not exist */ }
     try {
-      const { data: pm } = await db.from("product_media").select("product_id").eq("url", url).limit(10);
-      const productIds = [...new Set((pm ?? []).map((m) => (m as { product_id: string }).product_id).filter(Boolean))];
-      if (productIds.length) {
-        const { data: prods } = await db.from("products").select("business_id").in("id", productIds);
-        const bizIds = [...new Set((prods ?? []).map((p) => (p as { business_id: string }).business_id).filter(Boolean))];
-        const owners = bizIds.length
-          ? (await db.from("businesses").select("owner_id").in("id", bizIds)).data ?? []
-          : [];
-        // Referenced by product media not provably owned by the caller → deny.
-        if (!bizIds.length || owners.some((b) => (b as { owner_id: string | null }).owner_id !== userId)) return true;
+      /* This walked product_media → products → businesses until 0151 dropped
+         the marketplace. Catalogue items (0153) hold their photo URLs in a
+         text[] on the row itself and already carry business_id, so the same
+         guard is now one query instead of three. */
+      const { data: items } = await db
+        .from("catalogue_items")
+        .select("business_id")
+        .contains("images", [url])
+        .limit(10);
+      const bizIds = [
+        ...new Set((items ?? []).map((i) => (i as { business_id: string }).business_id).filter(Boolean)),
+      ];
+      if (bizIds.length) {
+        const owners = (await db.from("businesses").select("owner_id").in("id", bizIds)).data ?? [];
+        // Referenced by a catalogue photo not provably owned by the caller → deny.
+        if (owners.some((b) => (b as { owner_id: string | null }).owner_id !== userId)) return true;
       }
     } catch { /* ignore */ }
     return false;

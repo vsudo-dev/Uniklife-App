@@ -27,7 +27,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   ArrowRight,
   Check,
@@ -50,7 +50,7 @@ import {
   TrendingUp,
   UserCog,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Chip } from "@/components/ui/badge";
 import { MarkdownView } from "@/components/ai/markdown-view";
@@ -159,7 +159,6 @@ export function AiScreen() {
   const authUser = useStore((s) => s.authUser);
   const profile = useStore((s) => s.userProfile);
   const business = useStore((s) => s.userBusiness);
-  const products = useStore((s) => s.products);
 
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
@@ -200,7 +199,7 @@ export function AiScreen() {
   /**
    * A question carried in from somewhere else — /ai?q=…
    *
-   * The marketplace assistant offers "Ask Unik AI a full question" for anything
+   * The directory assistant offers "Ask Unik AI a full question" for anything
    * conversational, and it links here with the sentence attached. Without this
    * the parameter was simply dropped: you arrived at an empty chat, having just
    * typed your question, and had to type it again. From the panel that reads as
@@ -245,20 +244,18 @@ export function AiScreen() {
     if (business.category) out.push(business.category);
     else if (profile.role) out.push(profile.role);
     if (profile.city) out.push(profile.city);
-    const mine = business.id
-      ? products.filter((p) => p.businessId === business.id).length
-      : 0;
-    if (mine) out.push(`${mine} catalogue item${mine === 1 ? "" : "s"}`);
+    /* The catalogue item count stood here. It read the store's `products`
+       slice, which went with the marketplace in 0151 — the catalogue lives in
+       `catalogue_items` now and is fetched by the business page, not held in
+       the store, so this line would have counted an empty array forever. */
     if (profile.trust != null) out.push(`Trust ${profile.trust}`);
     return out.slice(0, 6);
   }, [
-    business.id,
     business.name,
     business.category,
     profile.role,
     profile.city,
     profile.trust,
-    products,
   ]);
 
   const scrollToEnd = useCallback(() => {

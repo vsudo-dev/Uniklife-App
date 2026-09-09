@@ -6,7 +6,7 @@
  * gradient. This audience — traders, manufacturers and service businesses
  * across Andhra Pradesh and Telangana — already runs on quotations: you send a
  * requirement out, sealed quotes come back on letterhead, you compare and award
- * one. Showing that ritual says what Unikbiz is faster than a sentence can, in
+ * one. Showing that ritual says what Uniklife is faster than a sentence can, in
  * a vernacular the reader already owns.
  *
  * The money is the typography. Figures are set large in tabular numerals with
@@ -17,7 +17,7 @@
  * numbers and text are in the HTML whether or not any of it runs.
  */
 
-import { BadgeCheck, FileText } from "lucide-react";
+import { BadgeCheck, FileText } from "@/components/ui/icons";
 
 const QUOTES = [
   { ref: "Q-1042", who: "Sri Balaji Garments", total: "₹6,10,000", lead: "12 days", won: false },

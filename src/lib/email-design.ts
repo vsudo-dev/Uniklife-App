@@ -344,7 +344,7 @@ export function emptyDesign(): EmailDesign {
     blocks: [
       { id: blockId(), type: "heading", text: "Hi {{user_first_name}},", level: 2 },
       { id: blockId(), type: "text", text: "Write your message here." },
-      { id: blockId(), type: "button", text: "Open Unikbiz", url: "{{app_url}}", variant: "solid" },
+      { id: blockId(), type: "button", text: "Open Uniklife", url: "{{app_url}}", variant: "solid" },
     ],
   };
 }

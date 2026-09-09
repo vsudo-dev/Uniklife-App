@@ -1,4 +1,4 @@
-﻿import type { LucideIcon } from "lucide-react";
+﻿import type { LucideIcon } from "@/components/ui/icons";
 import {
   Award,
   Crown,
@@ -10,7 +10,7 @@ import {
   Ship,
   Store,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import type { TrustLevel } from "@/lib/trust";
 
 /* ---------------------------------------------------------------------------
@@ -56,14 +56,12 @@ export function nextMilestone(fans: number): { level: FanLevel; next: FanLevel |
 
 /* --------------------------- Reputation model ---------------------------- */
 
-/** The ten contribution pillars, each scored 0â€“100. */
+/** The contribution pillars, each scored 0â€“100. */
 export type RepBreakdown = {
   business: number;
   growth: number;
-  marketplace: number;
   community: number;
   trust: number;
-  reviews: number;
   learning: number;
   followers: number;
   events: number;
@@ -72,12 +70,10 @@ export type RepBreakdown = {
 
 /** Weights sum to 1. Business growth is weighted highest (Golden Rule #7). */
 export const REP_WEIGHTS: { key: keyof RepBreakdown; label: string; weight: number; accent: string }[] = [
-  { key: "growth", label: "Business Growth", weight: 0.16, accent: "bg-analytics" },
-  { key: "business", label: "Business Influence", weight: 0.14, accent: "bg-brand" },
-  { key: "marketplace", label: "Marketplace", weight: 0.14, accent: "bg-market" },
+  { key: "growth", label: "Business Growth", weight: 0.24, accent: "bg-analytics" },
+  { key: "business", label: "Business Influence", weight: 0.2, accent: "bg-brand" },
   { key: "community", label: "Community", weight: 0.12, accent: "bg-community" },
-  { key: "trust", label: "Trust", weight: 0.12, accent: "bg-brand" },
-  { key: "reviews", label: "Reviews", weight: 0.08, accent: "bg-events" },
+  { key: "trust", label: "Trust", weight: 0.2, accent: "bg-brand" },
   { key: "learning", label: "Learning", weight: 0.08, accent: "bg-learn" },
   { key: "followers", label: "Followers", weight: 0.06, accent: "bg-msg" },
   { key: "events", label: "Events", weight: 0.06, accent: "bg-events" },
@@ -94,7 +90,6 @@ export function reputationOf(b: RepBreakdown): number {
 
 export type AchievementKey =
   | "topMentor"
-  | "topSeller"
   | "topManufacturer"
   | "topCommunity"
   | "topStartup"
@@ -106,7 +101,6 @@ export type AchievementKey =
 
 export const ACHIEVEMENTS: Record<AchievementKey, { label: string; icon: LucideIcon; cls: string }> = {
   topMentor: { label: "Top Mentor", icon: GraduationCap, cls: "text-learn bg-learn/10" },
-  topSeller: { label: "Top Seller", icon: Store, cls: "text-market bg-market/10" },
   topManufacturer: { label: "Top Manufacturer", icon: Factory, cls: "text-brand bg-brand/10" },
   topCommunity: { label: "Top Community Leader", icon: Users, cls: "text-community bg-community/10" },
   topStartup: { label: "Top Startup", icon: Rocket, cls: "text-ai bg-ai/10" },
@@ -124,13 +118,11 @@ export type Scope =
   | "global"
   | "verified"
   | "manufacturers"
-  | "suppliers"
   | "mentors"
   | "women"
   | "startups"
   | "msme"
   | "community"
-  | "marketplace"
   | "learning"
   | "events";
 
@@ -138,13 +130,11 @@ export const SCOPE_LABELS: Record<Scope, { label: string; icon: LucideIcon; cls:
   global: { label: "Global", icon: Crown, cls: "bg-gold/10 text-gold" },
   verified: { label: "Verified", icon: Award, cls: "bg-brand/10 text-brand" },
   manufacturers: { label: "Manufacturer", icon: Factory, cls: "bg-brand/10 text-brand" },
-  suppliers: { label: "Supplier", icon: Store, cls: "bg-market/10 text-market" },
   mentors: { label: "Mentor", icon: GraduationCap, cls: "bg-learn/10 text-learn" },
   women: { label: "Women founder", icon: Users, cls: "bg-events/10 text-events" },
   startups: { label: "Startup", icon: Rocket, cls: "bg-ai/10 text-ai" },
   msme: { label: "MSME", icon: Handshake, cls: "bg-community/10 text-community" },
   community: { label: "Community", icon: Users, cls: "bg-community/10 text-community" },
-  marketplace: { label: "Marketplace", icon: Store, cls: "bg-market/10 text-market" },
   learning: { label: "Learning", icon: GraduationCap, cls: "bg-learn/10 text-learn" },
   events: { label: "Events", icon: Ship, cls: "bg-events/10 text-events" },
 };
@@ -189,20 +179,6 @@ export const POINT_GUIDE: PointCategory[] = [
       { label: "Answer a question helpfully", points: "+10", hint: "Marked useful by OP" },
       { label: "Daily active participation", points: "+6", hint: "Post or reply in a community" },
       { label: "Moderate / host a discussion", points: "+15" },
-    ],
-  },
-  {
-    id: "marketplace",
-    title: "Marketplace",
-    description: "Trade activity builds real reputation â€” not vanity metrics.",
-    icon: Store,
-    accent: "text-market",
-    tint: "bg-market/10",
-    actions: [
-      { label: "List a product or service", points: "+8" },
-      { label: "Respond to an RFQ with a quote", points: "+12" },
-      { label: "Complete a verified order", points: "+25", hint: "Buyer confirms delivery" },
-      { label: "Receive a 4â˜…+ review", points: "+10" },
     ],
   },
   {
@@ -251,7 +227,7 @@ export type Leader = {
   trust: number;
   trustLevel: TrustLevel;
   subscription: "Free" | "Growth" | "Pro" | "Enterprise";
-  /** Live score from trust + activity (posts, products, reviews, followers). */
+  /** Live score from trust + activity (posts, followers). */
   fans: number;
   /** Net change when period snapshots exist; otherwise 0 (never invent). */
   fanTrend: number;
@@ -260,8 +236,6 @@ export type Leader = {
   breakdown: RepBreakdown;
   achievements: AchievementKey[];
   posts: number;
-  reviews: number;
-  products: number;
   scopes: Scope[];
   /** Real profile photo from Supabase — never a local mock. */
   avatarUrl?: string;
@@ -289,13 +263,11 @@ function trustLevelOf(score: number): TrustLevel {
 
 function scopesFrom(p: {
   verified: boolean;
-  products: number;
   company: string;
   role: string;
 }): Scope[] {
   const s: Scope[] = [];
   if (p.verified) s.push("verified");
-  if (p.products > 0) s.push("marketplace", "suppliers");
   if (/manufactur|mill|factory/i.test(p.company + p.role)) s.push("manufacturers");
   if (/mentor|coach/i.test(p.role)) s.push("mentors", "learning");
   if (p.company) s.push("msme");
@@ -304,14 +276,10 @@ function scopesFrom(p: {
 
 function achievementsFrom(p: {
   verified: boolean;
-  products: number;
   posts: number;
-  reviews: number;
   trust: number;
 }): AchievementKey[] {
   const a: AchievementKey[] = [];
-  if (p.products >= 5) a.push("topSeller");
-  if (p.reviews >= 3) a.push("topContributor");
   if (p.posts >= 10) a.push("topInnovator");
   if (p.verified && p.trust >= 80) a.push("topExporter");
   return a;
@@ -321,9 +289,7 @@ function achievementsFrom(p: {
 export function breakdownFromActivity(input: {
   trust: number;
   verified: boolean;
-  products: number;
   posts: number;
-  reviews: number;
   communities: number;
   events: number;
   courses: number;
@@ -334,12 +300,10 @@ export function breakdownFromActivity(input: {
   return {
     trust,
     business: clamp100(
-      (input.verified ? 40 : 10) + Math.min(50, input.products * 8) + (input.hasCompany ? 10 : 0),
+      (input.verified ? 40 : 10) + (input.hasCompany ? 10 : 0),
     ),
-    growth: clamp100(input.posts * 4 + input.products * 6),
-    marketplace: clamp100(input.products * 12 + input.reviews * 8),
+    growth: clamp100(input.posts * 4),
     community: clamp100(input.communities * 15 + input.posts * 2),
-    reviews: clamp100(input.reviews * 18),
     learning: clamp100(input.courses * 20),
     followers: clamp100(input.followers * 5),
     events: clamp100(input.events * 12),
@@ -358,8 +322,6 @@ export type LeaderActivity = {
   posts: number;
   /** Sum of like_count on the member's posts (live engagement). */
   postLikes?: number;
-  products: number;
-  reviews: number;
   communities: number;
   events: number;
   courses: number;
@@ -373,11 +335,9 @@ export function leaderFromActivity(p: LeaderActivity): Leader {
   const postLikes = Math.max(0, p.postLikes ?? 0);
   const breakdown = {
     trust,
-    business: clamp100((p.verified ? 45 : 15) + Math.min(45, p.products * 8) + (p.company ? 10 : 0)),
-    growth: clamp100(p.posts * 5 + p.products * 6 + Math.min(20, postLikes)),
-    marketplace: clamp100(p.products * 12 + p.reviews * 10),
+    business: clamp100((p.verified ? 45 : 15) + (p.company ? 10 : 0)),
+    growth: clamp100(p.posts * 5 + Math.min(20, postLikes)),
     community: clamp100(p.communities * 15 + p.posts * 2),
-    reviews: clamp100(p.reviews * 18),
     learning: clamp100(p.courses * 20),
     followers: clamp100(p.followers * 5),
     events: clamp100(p.events * 12),
@@ -390,8 +350,6 @@ export function leaderFromActivity(p: LeaderActivity): Leader {
     trust * 12 +
       p.posts * 8 +
       postLikes * 2 +
-      p.products * 15 +
-      p.reviews * 20 +
       p.followers * 10 +
       p.communities * 6 +
       p.courses * 8 +
@@ -416,17 +374,12 @@ export function leaderFromActivity(p: LeaderActivity): Leader {
     breakdown,
     achievements: achievementsFrom({
       verified: p.verified,
-      products: p.products,
       posts: p.posts,
-      reviews: p.reviews,
       trust,
     }),
     posts: p.posts,
-    reviews: p.reviews,
-    products: p.products,
     scopes: scopesFrom({
       verified: p.verified,
-      products: p.products,
       company: p.company,
       role: p.role,
     }),
@@ -496,7 +449,7 @@ export async function fetchLeaderboardFromSupabase(): Promise<LeaderboardFetchRe
 
   const [postsRes, bizRes, followsRes, enrollRes, eventRes, memberRes] = await Promise.all([
     supabase.from("posts").select("author_id, like_count").in("author_id", ids),
-    supabase.from("businesses").select("owner_id, review_count, id").in("owner_id", ids),
+    supabase.from("businesses").select("owner_id, id").in("owner_id", ids),
     supabase.from("follows").select("following_id").in("following_id", ids),
     supabase.from("enrollments").select("user_id").in("user_id", ids),
     supabase.from("event_registrations").select("user_id").in("user_id", ids),
@@ -517,37 +470,6 @@ export async function fetchLeaderboardFromSupabase(): Promise<LeaderboardFetchRe
   const eventCount = countBy(eventRes.data as { user_id: string }[] | null, "user_id");
   const communityCount = countBy(memberRes.data as { user_id: string }[] | null, "user_id");
 
-  const productCount = new Map<string, number>();
-  const reviewCount = new Map<string, number>();
-  const bizIds = (bizRes.data ?? []).map((b) => String((b as { id: string }).id));
-  const ownerByBiz = new Map(
-    (bizRes.data ?? []).map((b) => [
-      String((b as { id: string }).id),
-      String((b as { owner_id: string }).owner_id),
-    ]),
-  );
-  for (const b of bizRes.data ?? []) {
-    const owner = String((b as { owner_id: string }).owner_id);
-    if (!owner) continue;
-    const reviews = Number((b as { review_count?: number }).review_count ?? 0) || 0;
-    reviewCount.set(owner, (reviewCount.get(owner) ?? 0) + reviews);
-  }
-  if (bizIds.length) {
-    const withSoft = await supabase
-      .from("products")
-      .select("business_id")
-      .in("business_id", bizIds)
-      .is("deleted_at", null);
-    const prods =
-      withSoft.error != null
-        ? (await supabase.from("products").select("business_id").in("business_id", bizIds)).data
-        : withSoft.data;
-    for (const p of prods ?? []) {
-      const owner = ownerByBiz.get(String((p as { business_id: string }).business_id));
-      if (!owner) continue;
-      productCount.set(owner, (productCount.get(owner) ?? 0) + 1);
-    }
-  }
 
   const leaders = realProfiles.map((p) => {
     const id = String(p.id);
@@ -563,8 +485,6 @@ export async function fetchLeaderboardFromSupabase(): Promise<LeaderboardFetchRe
       trust: Number(p.trust_score ?? 0) || 0,
       posts: postCount.get(id) ?? 0,
       postLikes: postLikes.get(id) ?? 0,
-      products: productCount.get(id) ?? 0,
-      reviews: reviewCount.get(id) ?? 0,
       communities: communityCount.get(id) ?? 0,
       events: eventCount.get(id) ?? 0,
       courses: enrollCount.get(id) ?? 0,
@@ -582,7 +502,6 @@ const LEADERBOARD_LIVE_TABLES = [
   "posts",
   "follows",
   "businesses",
-  "products",
   "community_members",
   "enrollments",
   "event_registrations",

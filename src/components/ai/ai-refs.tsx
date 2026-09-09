@@ -16,13 +16,11 @@
 import {
   Building2,
   CalendarDays,
-  ClipboardList,
   ExternalLink,
   GraduationCap,
-  Package,
   Users,
   type LucideIcon,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import type { AiRef } from "@/lib/ai-history";
 import { cn } from "@/lib/utils";
 import { FastLink } from "@/components/layout/nav-progress";
@@ -37,20 +35,6 @@ const META: Record<
     text: "text-brand",
     ring: "hover:border-brand/40",
     tint: "bg-brand/10",
-  },
-  product: {
-    label: "Product",
-    icon: Package,
-    text: "text-market",
-    ring: "hover:border-market/40",
-    tint: "bg-market/10",
-  },
-  rfq: {
-    label: "Requirement",
-    icon: ClipboardList,
-    text: "text-market",
-    ring: "hover:border-market/40",
-    tint: "bg-market/10",
   },
   event: {
     label: "Event",
@@ -88,7 +72,7 @@ export function AiRefs({ refs }: { refs: AiRef[] }) {
   return (
     <div className="mt-3">
       <p className="mb-1.5 text-[10px] font-bold tracking-[0.12em] text-ink-3 uppercase">
-        From Unikbiz
+        From Uniklife
       </p>
       <div className="flex flex-wrap gap-1.5">
         {refs.map((r, i) => {

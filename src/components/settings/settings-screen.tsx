@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   BadgeCheck,
   Bell,
@@ -15,7 +15,7 @@ import {
   Palette,
   Volume2,
   UserRound,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Chip } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";

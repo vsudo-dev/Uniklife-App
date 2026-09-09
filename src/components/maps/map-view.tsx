@@ -14,7 +14,7 @@ import {
   Search,
   Star,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { TrustScore } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
@@ -72,8 +72,7 @@ function businessToPin(b: Business): Pin | null {
     kind: kindOf(b.category || ""),
     category: b.category || "Business",
     city: b.city || "—",
-    trust: b.rating > 0 ? Math.round(b.rating * 20) : b.gst ? 70 : 50,
-    rating: b.rating || 0,
+    trust: b.gst ? 70 : 50,
     verified: !!b.gst,
     open: open === null ? true : open,
     slug: b.slug || b.id,
@@ -316,11 +315,6 @@ export function MapView() {
                     </div>
                     <p className="mt-1 truncate text-[14px] font-bold">{selected.name}</p>
                     <p className="flex flex-wrap items-center gap-x-2 text-[11px] text-ink-3">
-                      {selected.rating > 0 && (
-                        <span className="inline-flex items-center gap-0.5">
-                          <Star className="size-3 fill-warning text-warning" /> {selected.rating}
-                        </span>
-                      )}
                       <span className="inline-flex items-center gap-0.5">
                         <MapPin className="size-3" /> {distanceKm(me, selected)} km
                       </span>

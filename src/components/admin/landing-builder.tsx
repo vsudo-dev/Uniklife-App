@@ -43,7 +43,7 @@ import {
   Trash2,
   Upload,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { confirmDialog } from "@/lib/confirm";
 import { toast } from "@/lib/store";
@@ -74,7 +74,7 @@ import { Panel, Pill, SectionHead } from "./widgets";
 const same = (a: LandingLayout, b: LandingLayout | null) =>
   b != null && JSON.stringify(a) === JSON.stringify(b);
 
-export function LandingBuilder({ siteName = "Unikbiz" }: { siteName?: string }) {
+export function LandingBuilder({ siteName = "Uniklife" }: { siteName?: string }) {
   const [draft, setDraft] = useState<LandingLayout | null>(null);
   const [published, setPublished] = useState<LandingLayout | null>(null);
   const [savedDraft, setSavedDraft] = useState<LandingLayout | null>(null);

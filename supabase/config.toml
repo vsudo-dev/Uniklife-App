@@ -413,7 +413,7 @@ enabled = true
 # JSON string passed through to pg-delta SQL formatting.
 # format_options = "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":80,\"commaStyle\":\"trailing\"}"
 
-# ── Unikbiz edge functions ───────────────────────────────────────────────────
+# ── Uniklife edge functions ───────────────────────────────────────────────────
 # Browser + webhook callers use publishable keys / provider signatures, not user
 # JWTs. Each function validates its own inputs; payments-webhook checks HMAC.
 # Lock these down (verify_jwt = true + per-function auth) before production.

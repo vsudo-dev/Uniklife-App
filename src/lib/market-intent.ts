@@ -180,8 +180,8 @@ export type IntentFields = {
  * Does this listing satisfy the intent?
  *
  * ── WHY THIS IS SHARED ────────────────────────────────────────────────────
- * The same rule was written three times: the marketplace grid, the search
- * dropdown, and now the assistant's own result list. That last one is what
+ * The same rule was written three times: the directory grid, the search
+ * dropdown, and the assistant's own result list. That last one is what
  * forced this together — the dialog says "2 matches on the page behind this"
  * and then shows the matches. If its rule drifts from the grid's by a word,
  * the reader is looking at a count and a list that contradict each other, in

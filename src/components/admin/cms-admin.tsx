@@ -24,7 +24,7 @@ import {
   Scale,
   Sparkles,
   Trash2,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
@@ -193,6 +193,7 @@ export function CmsAdmin({ defaultTab = "overview" }: Props) {
       ) : null}
 
       <Tabs
+        urlKey="tab"
         defaultId={defaultTab}
         items={[
           {

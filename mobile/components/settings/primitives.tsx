@@ -1,5 +1,5 @@
 /**
- * Settings design system — iOS density · Linear precision · Unikbiz brand.
+ * Settings design system — iOS density · Linear precision · Uniklife brand.
  * Shared primitives for the settings control surface.
  * Icons: modern Reicon set via SettingsGlyph (see icon-map).
  */
@@ -208,7 +208,6 @@ export function SegmentRail<T extends string>({
 export function IdentityHero({
   name,
   email,
-  planLabel,
   score,
   scoreLabel,
   avatar,
@@ -216,7 +215,6 @@ export function IdentityHero({
 }: {
   name: string;
   email: string;
-  planLabel: string;
   score: number;
   scoreLabel: string;
   avatar?: ReactNode;
@@ -259,10 +257,6 @@ export function IdentityHero({
               {email}
             </Text>
             <View style={s.heroPills}>
-              <View style={[s.pill, { backgroundColor: colors.blueSoft }]}>
-                <SettingsGlyph icon="diamond-outline" size={12} color={colors.blue as string} weight="Filled" />
-                <Text style={[s.pillText, { color: colors.blue }]}>{planLabel}</Text>
-              </View>
               <View style={[s.pill, { backgroundColor: band + "18" }]}>
                 <View style={[s.scoreDot, { backgroundColor: band }]} />
                 <Text style={[s.pillText, { color: band }]}>

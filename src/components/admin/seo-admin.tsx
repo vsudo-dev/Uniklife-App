@@ -14,7 +14,7 @@ import {
   Search,
   Share2,
   Sparkles,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Field } from "@/components/ui/modal";
 import { Switch } from "@/components/ui/switch";
@@ -94,7 +94,7 @@ export function SeoAdmin() {
     <div className="space-y-4">
       <SectionHead
         title="SEO & AI discovery"
-        sub="Control how Unikbiz, businesses, products and posts appear in Google, Bing and AI assistants"
+        sub="Control how Uniklife, businesses, products and posts appear in Google, Bing and AI assistants"
         actions={
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btn("ghost", "sm")} onClick={() => void load()} disabled={loading}>
@@ -143,7 +143,6 @@ export function SeoAdmin() {
             { label: "Robots", url: robotsUrl },
             { label: "llms.txt (AI)", url: llmsUrl },
             { label: "Directory", url: absoluteFromSeo(form, "/directory") },
-            { label: "Marketplace", url: absoluteFromSeo(form, "/marketplace") },
           ].map((row) => (
             <div
               key={row.label}
@@ -302,7 +301,6 @@ export function SeoAdmin() {
             {(
               [
                 ["sitemapBusinesses", "Business profiles"],
-                ["sitemapProducts", "Products"],
                 ["sitemapPosts", "Posts"],
                 ["sitemapCommunities", "Communities"],
                 ["sitemapEvents", "Events"],
@@ -415,7 +413,7 @@ export function SeoAdmin() {
           </li>
           <li>
             AI systems discover structure via <code className="font-mono">llms.txt</code>, sitemap, and schema.org
-            LocalBusiness / Product / SocialMediaPosting markup.
+            LocalBusiness / SocialMediaPosting markup.
           </li>
           <li>Set NEXT_PUBLIC_APP_URL to your production domain so absolute URLs stay correct.</li>
         </ul>

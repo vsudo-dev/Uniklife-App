@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Car, Check, Compass, Copy, Map, Navigation } from "lucide-react";
+import { Car, Check, Compass, Copy, Map, Navigation } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import {
   appleMapsUrl,

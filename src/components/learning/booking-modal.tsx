@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Video } from "lucide-react";
+import { Check, Video } from "@/components/ui/icons";
 import { Modal } from "@/components/ui/modal";
 import { btn } from "@/components/ui/button";
 import { toast } from "@/lib/store";

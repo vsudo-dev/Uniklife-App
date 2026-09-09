@@ -2,7 +2,7 @@
    Universal live search — native mirror of the web src/lib/search.ts.
 
    Queries Supabase for everything the signed-in user can see under RLS:
-   people, businesses, products, RFQs (requirements), communities, events and
+   people, businesses, communities, events and
    courses. Results are scored and grouped by kind. No mock catalogues.
 --------------------------------------------------------------------------- */
 import { supabase } from "@/lib/supabase";
@@ -12,8 +12,6 @@ import { communityPathSlug } from "@/lib/communities";
 export type SearchKind =
   | "person"
   | "business"
-  | "product"
-  | "rfq"
   | "community"
   | "event"
   | "course";
@@ -38,8 +36,6 @@ export type SearchResults = {
 const EMPTY_BY = (): Record<SearchKind, SearchHit[]> => ({
   person: [],
   business: [],
-  product: [],
-  rfq: [],
   community: [],
   event: [],
   course: [],
@@ -93,8 +89,6 @@ export async function liveSearch(
     const [
       peopleRes,
       bizRes,
-      productRes,
-      rfqRes,
       communityRes,
       eventRes,
       courseRes,
@@ -118,29 +112,6 @@ export async function liveSearch(
           `name.ilike.${pat},category.ilike.${pat},industry.ilike.${pat},city.ilike.${pat},blurb.ilike.${pat},slug.ilike.${pat}`,
         )
         .order("trust_score", { ascending: false })
-        .limit(limit),
-      sb
-        .from("products")
-        .select("id, slug, title, price, unit, city, business_id, description")
-        .is("deleted_at", null)
-        .or(`title.ilike.${pat},city.ilike.${pat},description.ilike.${pat}`)
-        .limit(limit)
-        .then(async (res) => {
-          if (!res.error) return res;
-          return sb
-            .from("products")
-            .select("id, slug, title, price, unit, city, business_id, description")
-            .is("deleted_at", null)
-            .or(`title.ilike.${pat},city.ilike.${pat},description.ilike.${pat}`)
-            .limit(limit);
-        }),
-      sb
-        .from("rfqs")
-        .select("id, title, category, city, budget, quantity, status")
-        .is("deleted_at", null)
-        .eq("status", "open")
-        .or(`title.ilike.${pat},category.ilike.${pat},city.ilike.${pat}`)
-        .order("created_at", { ascending: false })
         .limit(limit),
       sb
         .from("communities")
@@ -233,46 +204,6 @@ export async function liveSearch(
       });
     }
 
-    for (const r of productRes.data ?? []) {
-      const id = s(r.id);
-      if (!id) continue;
-      const title = s(r.title);
-      const slug = s(r.slug) || id;
-      const priceRaw = r.price;
-      const price =
-        typeof priceRaw === "number"
-          ? `₹${priceRaw.toLocaleString("en-IN")}`
-          : s(priceRaw);
-      const unit = s(r.unit);
-      const city = s(r.city);
-      byKind.product.push({
-        id,
-        kind: "product",
-        title,
-        subtitle: [[price, unit].filter(Boolean).join("/"), city].filter(Boolean).join(" · "),
-        href: `/product/${encodeURIComponent(slug)}`,
-        score: scoreMatch(safe, title, city, s(r.description)),
-      });
-    }
-
-    for (const r of rfqRes.data ?? []) {
-      const id = s(r.id);
-      if (!id) continue;
-      const title = s(r.title);
-      const category = s(r.category);
-      const city = s(r.city);
-      const budget = s(r.budget);
-      byKind.rfq.push({
-        id,
-        kind: "rfq",
-        title,
-        subtitle:
-          [category, city, budget].filter(Boolean).join(" · ") || "Open requirement",
-        href: "/marketplace",
-        score: scoreMatch(query, title, category, city),
-      });
-    }
-
     for (const r of communityRes.data ?? []) {
       const id = s(r.id);
       if (!id) continue;
@@ -336,8 +267,6 @@ export async function liveSearch(
     const hits = [
       ...byKind.person,
       ...byKind.business,
-      ...byKind.product,
-      ...byKind.rfq,
       ...byKind.community,
       ...byKind.event,
       ...byKind.course,
@@ -357,8 +286,6 @@ export async function liveSearch(
 export const SEARCH_GROUP_ORDER: SearchKind[] = [
   "person",
   "business",
-  "product",
-  "rfq",
   "community",
   "event",
   "course",
@@ -368,22 +295,16 @@ export const SEARCH_GROUP_ORDER: SearchKind[] = [
  * The surface switch each result kind belongs to.
  *
  * Search reaches straight past navigation, so hiding the Products tab is not
- * enough on its own — typing a product name would still list products and open
- * a product page. Kinds with no entry here are always searchable.
+ * enough on its own — typing a course name would still list courses and open a
+ * course page. Kinds with no entry here are always searchable.
  */
-export const SEARCH_KIND_GATE: Partial<
-  Record<SearchKind, "products" | "requirements" | "learning">
-> = {
-  product: "products",
-  rfq: "requirements",
+export const SEARCH_KIND_GATE: Partial<Record<SearchKind, "learning">> = {
   course: "learning",
 };
 
 export const SEARCH_GROUP_LABEL: Record<SearchKind, string> = {
   person: "People",
   business: "Businesses",
-  product: "Products",
-  rfq: "Requirements",
   community: "Communities",
   event: "Events",
   course: "Learning",
@@ -393,8 +314,6 @@ export const SEARCH_GROUP_LABEL: Record<SearchKind, string> = {
 export const SEARCH_KIND_ICON: Record<SearchKind, string> = {
   person: "person-outline",
   business: "business-outline",
-  product: "pricetag-outline",
-  rfq: "clipboard-outline",
   community: "people-outline",
   event: "calendar-outline",
   course: "school-outline",

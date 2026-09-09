@@ -17,20 +17,18 @@ import Animated, {
   FadeIn,
 } from "react-native-reanimated";
 import { Image } from "expo-image";
-import { AppIcon, MessageCircle, Share2, Bookmark, Send, User, Edit3, Trash2, Flag, X, Box, ShieldCheck, ClipboardList, Clock, XCircle, MessageSquare, MoreHorizontal, CalendarDays, Users } from "@/components/ui/app-icon";
+import { MessageCircle, Share2, Bookmark, Send, User, Edit3, Trash2, Flag, X, Box, MoreHorizontal, CalendarDays, Users } from "@/components/ui/app-icon";
 import { router } from "expo-router";
 import { Avatar } from "@/components/avatar";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { EditPostSheet } from "@/components/edit-post-sheet";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
-import { EnquirySheet } from "@/components/enquiry-sheet";
 import { PostMediaCarousel } from "@/components/post-media";
 import { LinkEmbed } from "@/components/link-embed";
 import { detectEmbed, stripUrl } from "@/lib/link-embed";
 import { VideoReelFeed } from "@/components/video-reel-feed";
 import { PostTranslate } from "@/components/post-translate";
 import { PostPoll } from "@/components/post-poll";
-import { QuoteSheet } from "@/components/quote-sheet";
 import { ReactGlyph, reactionColor } from "@/components/reaction-icons";
 import { useReactionBurst } from "@/components/ui/reaction-burst";
 import { ReactionSummary } from "@/components/reaction-summary";
@@ -43,7 +41,7 @@ import { shareUrls } from "@/lib/share-links";
 import type { AppColors } from "@/lib/theme";
 import { deletePostRemote, relTime, setPostReaction } from "@/lib/feed";
 import { supabase } from "@/lib/supabase";
-import { isRealId, daysUntilClose, postedLabel } from "@/lib/rfq";
+import { isRealId } from "@/lib/ids";
 import {
   emptyReactionCounts,
   totalFromCounts,
@@ -55,7 +53,7 @@ import { createThemedStyles } from "@/lib/themed-styles";
 import { useSurfaces } from "@/lib/surfaces";
 import { useTheme } from "@/providers/theme-provider";
 import { useMobileConfig } from "@/providers/mobile-config-provider";
-import { confirm, toastError, toastSuccess, toastWarn } from "@/lib/feedback";
+import { confirm, toastError, toastSuccess } from "@/lib/feedback";
 
 /** Kind chips — soft badge density (resolved per theme) */
 function kindMetaFor(
@@ -66,32 +64,12 @@ function kindMetaFor(
     string,
     { label: string; icon: string; bg: string; fg: string }
   > = {
-    requirement: { label: "Requirement", icon: "clipboard-outline", bg: c.softOrange, fg: c.orange },
     achievement: { label: "Win", icon: "trophy-outline", bg: c.softGold, fg: c.gold },
     question: { label: "Q", icon: "help-circle-outline", bg: c.softBlue, fg: c.blue },
     poll: { label: "Poll", icon: "analytics-outline", bg: c.softTeal, fg: c.events },
     event: { label: "Event", icon: "calendar-outline", bg: c.softPurple, fg: c.ai },
-    product: { label: "Product", icon: "bag-handle-outline", bg: c.softGold, fg: c.market },
   };
   return map[kind] ?? null;
-}
-
-/** Strip embedded RFQ meta lines from body when card shows structured fields. */
-function cleanRfqBody(text: string): string {
-  return text
-    .split("\n")
-    .filter((line) => {
-      const t = line.trim();
-      if (!t) return false;
-      if (/^(Category|Qty|Quantity|Budget|Deliver to|City|Closes|Deadline)\s*:/i.test(t)) {
-        return false;
-      }
-      // Compact "Category: X · Qty: Y" footer line
-      if (/Category\s*:/i.test(t) && /Qty\s*:/i.test(t)) return false;
-      return true;
-    })
-    .join("\n")
-    .trim();
 }
 
 function cleanProductBody(text: string, title: string): string {
@@ -174,9 +152,6 @@ export const PostCard = memo(function PostCard({
   const [hidden, setHidden] = useState(false);
   const [saved, setSaved] = useState(false);
   const [comments, setComments] = useState(post.comment_count ?? 0);
-  const [quoteOpen, setQuoteOpen] = useState(false);
-  const [enquiryOpen, setEnquiryOpen] = useState(false);
-  const [rfqResponses, setRfqResponses] = useState(post.rfq?.responses ?? 0);
 
   /**
    * Reaction motion — squash-then-spring plus a randomised particle burst.
@@ -197,7 +172,6 @@ export const PostCard = memo(function PostCard({
     setCounts(post.reaction_counts ?? emptyReactionCounts());
     setReactors(post.reactors ?? []);
     setComments(post.comment_count ?? 0);
-    setRfqResponses(post.rfq?.responses ?? 0);
     setLiveText(post.text);
     setEditedAt(post.edited_at ?? null);
   }, [
@@ -208,7 +182,6 @@ export const PostCard = memo(function PostCard({
     post.comment_count,
     post.reaction_counts,
     post.reactors,
-    post.rfq?.responses,
     post.text,
     post.edited_at,
   ]);
@@ -223,7 +196,7 @@ export const PostCard = memo(function PostCard({
     };
   }, [post.id]);
 
-  const author = post.author ?? { id: post.author_id || "", name: "Unikbiz member" };
+  const author = post.author ?? { id: post.author_id || "", name: "Uniklife member" };
   /**
    * A post published AS a business shows the business in the byline.
    *
@@ -236,32 +209,24 @@ export const PostCard = memo(function PostCard({
   const bylineName = biz ? biz.name : author.name;
   const bylineAvatar = biz ? biz.logoUrl : author.avatar_url;
   const bylineVerified = biz ? !!biz.verified : !!author.verified;
-  const rfq = post.rfq;
   const linkedEvent = post.event;
   const linkedCommunity = post.community;
-  const product = post.product;
-  const kind = poll ? "poll" : product && post.kind === "update" ? "product" : post.kind;
+  const kind = poll ? "poll" : post.kind;
   const kindMeta = kind && kind !== "update" ? kindMetaFor(kind, colors) : null;
   const rawBody = (liveText || "").trim();
-  const body = rfq
-    ? cleanRfqBody(rawBody)
-    : product
-      ? cleanProductBody(rawBody, product.title)
-      : rawBody;
+  const body = rawBody;
   const hasMedia = (post.media?.length ?? 0) > 0;
 
   /*
    * The body without the link its own card is already showing.
    *
-   * Guarded by exactly the condition LinkEmbed renders under — media, a product,
-   * an RFQ or a poll suppresses the card, and stripping the URL in those cases
-   * would delete text nothing else is displaying. Any second link survives.
+   * Guarded by exactly the condition LinkEmbed renders under — media, a
+   * catalogue item or a poll suppresses the card, and stripping the URL in
+   * those cases would delete text nothing else is displaying. Any second link
+   * survives.
    */
-  const embedded =
-    !hasMedia && !product && !rfq && !poll ? detectEmbed(body) : null;
+  const embedded = !hasMedia && !poll ? detectEmbed(body) : null;
   const bodyText = embedded ? stripUrl(body, embedded.url) : body;
-  const canQuote = !!(rfq?.rfqId && isRealId(rfq.rfqId) && !isOwner);
-  const canEnquire = !!(product?.productId && isRealId(product.productId) && !isOwner);
   const isFeed = variant === "feed";
   const authorId = author.id || post.author_id || "";
   const reactionTotal = Math.max(likes, totalFromCounts(counts));
@@ -364,8 +329,8 @@ export const PostCard = memo(function PostCard({
   }
 
   const shareText = body
-    ? `${author.name} on Unikbiz:\n${body.slice(0, 280)}`
-    : `Post by ${author.name} on Unikbiz`;
+    ? `${author.name} on Uniklife:\n${body.slice(0, 280)}`
+    : `Post by ${author.name} on Uniklife`;
 
   async function onSave() {
     // Haptic fires on press in the Touchable; this only owns the state flip.
@@ -482,7 +447,7 @@ export const PostCard = memo(function PostCard({
           onLongPress={() => setMenuOpen(true)}
           /* Clamp only when a photo, video, poll or attachment follows — on a
              text-only post the words are the post. Mirrors web. */
-          collapsible={hasMedia || !!poll || !!rfq || !!product}
+          collapsible={hasMedia || !!poll}
           /* styles.body's paddingHorizontal — where the text's right edge is. */
           insetX={11}
         />
@@ -565,208 +530,8 @@ export const PostCard = memo(function PostCard({
         </Touchable>
       )}
 
-      {rfq && surfaces.requirements && !poll && (
-        <View style={styles.rfqCard}>
-          <View style={styles.rfqHead}>
-            <View style={styles.rfqHeadLeft}>
-              <View style={styles.rfqIcon}>
-                <ClipboardList size={16} color={colors.orange} strokeWidth={2} />
-              </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.rfqKicker}>Requirement</Text>
-                {/* Who asked and when. The card previously showed only category and
-                    a closing label, so a supplier could not tell whose requirement
-                    this was or whether it was still fresh. */}
-                <Text style={styles.rfqMeta} numberOfLines={1}>
-                  {[
-                    rfq.buyer?.name ? "by " + rfq.buyer.name : null,
-                    postedLabel(rfq.postedAt),
-                    rfq.category,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") || "Open RFQ"}
-                </Text>
-              </View>
-            </View>
-            <View style={styles.rfqOpenPill}>
-              <Text style={styles.rfqOpenText}>
-                {rfq.status && rfq.status !== "open"
-                  ? rfq.status.replace(/_/g, " ")
-                  : "Open"}
-              </Text>
-            </View>
-          </View>
 
-          <View style={styles.rfqGrid}>
-            <View style={styles.rfqCell}>
-              <Text style={styles.rfqCellLabel}>Quantity</Text>
-              <Text style={styles.rfqCellValue} numberOfLines={2}>
-                {rfq.qty || "—"}
-              </Text>
-            </View>
-            <View style={styles.rfqCell}>
-              <Text style={styles.rfqCellLabel}>Budget</Text>
-              <Text style={styles.rfqCellValue} numberOfLines={2}>
-                {rfq.budget || "—"}
-              </Text>
-            </View>
-            <View style={styles.rfqCell}>
-              <Text style={styles.rfqCellLabel}>Deliver to</Text>
-              <Text style={styles.rfqCellValue} numberOfLines={2}>
-                {rfq.city || "—"}
-              </Text>
-            </View>
-          </View>
-
-          {/* Expiry and response count: both drive whether it is worth quoting, and
-              neither was on the card. Expired requirements say so rather than
-              continuing to invite quotes. */}
-          <View style={styles.rfqStatusRow}>
-            {(() => {
-              const d = daysUntilClose(rfq.closesAt);
-              const expired = d !== null && d < 0;
-              const urgent = d !== null && d >= 0 && d <= 2;
-              return (
-                <View
-                  style={[
-                    styles.rfqChip,
-                    expired && styles.rfqChipDead,
-                    urgent && styles.rfqChipUrgent,
-                  ]}
-                >
-                  {expired ? (
-                    <XCircle size={12} color={colors.danger} strokeWidth={2} />
-                  ) : (
-                    <Clock size={12} color={urgent ? colors.orange : colors.muted} strokeWidth={2} />
-                  )}
-                  <Text
-                    style={[
-                      styles.rfqChipText,
-                      expired && { color: colors.danger },
-                      urgent && { color: colors.orange },
-                    ]}
-                  >
-                    {d === null
-                      ? "No deadline"
-                      : expired
-                        ? "Expired"
-                        : d === 0
-                          ? "Closes today"
-                          : d === 1
-                            ? "1 day left"
-                            : d + " days left"}
-                  </Text>
-                </View>
-              );
-            })()}
-            <View style={styles.rfqChip}>
-              <MessageSquare size={12} color={colors.muted} strokeWidth={2} />
-              <Text style={styles.rfqChipText}>
-                {(rfq.responses ?? 0) > 0
-                  ? (rfq.responses ?? 0) + ((rfq.responses ?? 0) === 1 ? " quote" : " quotes")
-                  : "No quotes yet"}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.rfqFoot}>
-            <Text style={styles.rfqResponses}>
-              {rfqResponses === 0
-                ? "No quotes yet — be the first"
-                : `${rfqResponses} supplier${rfqResponses === 1 ? "" : "s"} responded`}
-            </Text>
-            {!isOwner ? (
-              <Touchable
-                onPress={() => {
-                  if (!canQuote) {
-                    toastWarn(
-                      "Quote unavailable",
-                      "This requirement is not linked to the marketplace yet. Ask the buyer to re-post it.",
-                    );
-                    return;
-                  }
-                  setQuoteOpen(true);
-                }}
-                haptics={canQuote ? "medium" : "warning"}
-                scaleTo={0.98}
-                style={styles.rfqCta}
-                accessibilityLabel="Respond with quote"
-              >
-                <Text style={styles.rfqCtaText}>Respond with quote</Text>
-              </Touchable>
-            ) : (
-              <Text style={styles.rfqOwnerHint}>Your RFQ</Text>
-            )}
-          </View>
-        </View>
-      )}
-
-      {/* Product catalogue card — marketplace style */}
-      {product && surfaces.products && !poll && !rfq && (
-        <View style={styles.productCard}>
-          <View style={styles.productHero}>
-            {hasMedia && post.media[0]?.url ? (
-              <Image
-                source={{ uri: post.media[0].url }}
-                style={StyleSheet.absoluteFill}
-                contentFit="cover"
-              />
-            ) : (
-              <Box size={36} color={colors.muted} strokeWidth={1.8} style={{ opacity: 0.7 }} />
-            )}
-            <View style={styles.productBadge}>
-              <ShieldCheck size={10} color="#fff" strokeWidth={2.4} />
-              <Text style={styles.productBadgeText}>Marketplace</Text>
-            </View>
-          </View>
-          <View style={styles.productBody}>
-            <Text style={styles.productTitle} numberOfLines={2}>
-              {product.title}
-            </Text>
-            <View style={styles.productPriceRow}>
-              <Text style={styles.productPrice}>{product.price}</Text>
-              {(product.unit || product.moq) && (
-                <Text style={styles.productUnit}>
-                  {[product.unit, product.moq ? `MOQ ${product.moq}` : null]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </Text>
-              )}
-            </View>
-            {!isOwner ? (
-              <Touchable
-                onPress={() => {
-                  if (!canEnquire) {
-                    void (async () => {
-                      const ok = await confirm({
-                        title: "Message the seller",
-                        message:
-                          "Enquiry needs a published catalogue product. Open Messages to contact them.",
-                        confirmLabel: "Messages",
-                        cancelLabel: "Cancel",
-                        tone: "brand",
-                      });
-                      if (ok) router.push("/(tabs)/messages" as never);
-                    })();
-                    return;
-                  }
-                  setEnquiryOpen(true);
-                }}
-                haptics={canEnquire ? "medium" : "warning"}
-                scaleTo={0.98}
-                style={styles.productCta}
-                accessibilityLabel="Get quote"
-              >
-                <Text style={styles.productCtaText}>Get quote</Text>
-              </Touchable>
-            ) : (
-              <Text style={styles.rfqOwnerHint}>Your listing</Text>
-            )}
-          </View>
-        </View>
-      )}
-
-      {hasMedia && !product ? (
+      {hasMedia ? (
         (() => {
           // Video posts bleed to the screen edges (Instagram-reel look); image
           // posts stay inside the card with rounded corners.
@@ -805,7 +570,7 @@ export const PostCard = memo(function PostCard({
       ) : null}
 
       {/* Rich link embed — YouTube player / link card (Instagram-style) */}
-      {!hasMedia && !product && !rfq && !poll ? <LinkEmbed text={body} /> : null}
+      {!hasMedia && !poll ? <LinkEmbed text={body} /> : null}
 
       {/* Who reacted — stacked chips (web ReactionSummary), tappable */}
       {hasEngagement ? (
@@ -1120,27 +885,6 @@ export const PostCard = memo(function PostCard({
         </View>
       </Modal>
 
-      {rfq?.rfqId && surfaces.requirements ? (
-        <QuoteSheet
-          visible={quoteOpen}
-          onClose={() => setQuoteOpen(false)}
-          rfqId={rfq.rfqId}
-          rfqTitle={body.slice(0, 80) || rawBody.slice(0, 80)}
-          buyerName={author.company || author.name}
-          defaultItem={rfq.qty && rfq.qty !== "—" ? rfq.qty : ""}
-          onSent={() => setRfqResponses((n) => n + 1)}
-        />
-      ) : null}
-
-      {product && surfaces.products ? (
-        <EnquirySheet
-          visible={enquiryOpen}
-          onClose={() => setEnquiryOpen(false)}
-          productId={product.productId}
-          productTitle={product.title}
-          sellerName={author.company || author.name}
-        />
-      ) : null}
     </Animated.View>
   );
 });
@@ -1466,214 +1210,48 @@ const useStyles = createThemedStyles((colors) => ({
     color: colors.muted,
     marginTop: 1,
   },
-  rfqCard: {
+  /* Catalogue item a post announces — a photograph and a name. */
+  itemCard: {
     marginTop: 8,
     marginHorizontal: 12,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 12,
+    padding: 10,
     borderRadius: 16,
+    borderCurve: "continuous" as const,
+    backgroundColor: colors.card2,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.orange + "40",
-    backgroundColor: colors.softOrange,
-    overflow: "hidden" as const,
+    borderColor: colors.border,
   },
-  rfqHead: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.orange + "28",
-  },
-  rfqHeadLeft: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 10,
-    flex: 1,
-    minWidth: 0,
-  },
-  rfqIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: colors.orange + "22",
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  rfqKicker: {
-    fontSize: 11,
-    fontWeight: "800" as const,
-    color: colors.orange,
-    letterSpacing: 0.4,
-    textTransform: "uppercase" as const,
-  },
-  rfqMeta: {
-    marginTop: 1,
-    fontSize: 12,
-    fontWeight: "700" as const,
-    color: colors.text,
-  },
-  rfqOpenPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: colors.softMint,
-  },
-  rfqOpenText: {
-    fontSize: 11,
-    fontWeight: "800" as const,
-    color: colors.green,
-    textTransform: "capitalize" as const,
-  },
-  rfqGrid: {
-    flexDirection: "row" as const,
-    flexWrap: "wrap" as const,
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-  },
-  rfqCell: {
-    flexGrow: 1,
-    minWidth: "28%",
-    backgroundColor: colors.surface,
+  itemThumb: {
+    width: 64,
+    height: 64,
     borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  rfqCellLabel: {
-    fontSize: 11,
-    fontWeight: "700" as const,
-    color: colors.muted3,
-    letterSpacing: 0.3,
-    textTransform: "uppercase" as const,
-  },
-  rfqCellValue: {
-    marginTop: 3,
-    fontSize: 14,
-    fontWeight: "800" as const,
-    color: colors.text,
-  },
-  /* RFQ status strip — expiry urgency + how many suppliers already replied */
-  rfqStatusRow: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 6, marginTop: 8 },
-  rfqChip: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: colors.bg,
-  },
-  rfqChipUrgent: { backgroundColor: colors.softGold },
-  rfqChipDead: { backgroundColor: colors.softOrange },
-  rfqChipText: { fontSize: 11, fontWeight: "700" as const, color: colors.muted },
-  rfqFoot: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.orange + "22",
-  },
-  rfqResponses: {
-    flex: 1,
-    fontSize: 11,
-    fontWeight: "600" as const,
-    color: colors.muted,
-  },
-  rfqCta: {
-    backgroundColor: colors.orange,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
-  },
-  rfqCtaText: {
-    color: "#fff",
-    fontSize: 12,
-    fontWeight: "800" as const,
-  },
-  rfqOwnerHint: {
-    fontSize: 11,
-    fontWeight: "700" as const,
-    color: colors.muted,
-  },
-
-  /* Product marketplace card */
-  productCard: {
-    marginTop: 8,
-    marginHorizontal: 12,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-    overflow: "hidden" as const,
-  },
-  productHero: {
-    height: 120,
-    backgroundColor: colors.softGold,
+    borderCurve: "continuous" as const,
+    backgroundColor: colors.surface,
     alignItems: "center" as const,
     justifyContent: "center" as const,
     overflow: "hidden" as const,
   },
-  productBadge: {
-    position: "absolute" as const,
-    top: 10,
-    left: 10,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 4,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  productBadgeText: {
-    color: "#fff",
-    fontSize: 11,
+  itemKicker: {
+    fontSize: 10.5,
     fontWeight: "800" as const,
+    letterSpacing: 0.6,
+    textTransform: "uppercase" as const,
+    color: colors.market,
   },
-  productBody: {
-    padding: 14,
-    gap: 8,
-  },
-  productTitle: {
+  itemName: {
+    marginTop: 2,
     fontSize: 14,
     fontWeight: "800" as const,
     color: colors.text,
-    letterSpacing: -0.2,
   },
-  productPriceRow: {
-    flexDirection: "row" as const,
-    alignItems: "baseline" as const,
-    flexWrap: "wrap" as const,
-    gap: 6,
-  },
-  productPrice: {
-    fontSize: 16,
-    fontWeight: "800" as const,
-    color: colors.text,
-  },
-  productUnit: {
+  itemMeta: {
+    marginTop: 2,
     fontSize: 12,
     fontWeight: "600" as const,
     color: colors.muted,
-  },
-  productCta: {
-    marginTop: 4,
-    alignSelf: "flex-start" as const,
-    backgroundColor: colors.market,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 999,
-  },
-  productCtaText: {
-    color: "#fff",
-    fontSize: 14,
-    fontWeight: "800" as const,
   },
   /* Full-bleed media — edge-to-edge, no side gaps */
   mediaBleed: {

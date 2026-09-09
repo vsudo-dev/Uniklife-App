@@ -15,7 +15,6 @@ export type MapPin = {
   category: string;
   city: string;
   trust: number;
-  rating: number;
   verified: boolean;
   open: boolean;
   slug?: string; // real businesses link to /business/[slug]

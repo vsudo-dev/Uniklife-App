@@ -311,7 +311,7 @@ async function loadAuthShowcase(): Promise<AuthShowcase> {
       sb.from("communities").select("id", { count: "exact", head: true }),
       sb
         .from("businesses")
-        .select("id, name, city, category, industry, verified, gst, trust_score, rating, review_count")
+        .select("id, name, city, category, industry, verified, gst, trust_score")
         .eq("status", "active")
         .eq("published", true)
         .order("trust_score", { ascending: false })
@@ -380,8 +380,6 @@ async function loadAuthShowcase(): Promise<AuthShowcase> {
         verified: boolean;
         gst: boolean;
         trust: number;
-        rating: number;
-        reviews: number;
       };
     };
     const byHub = new Map<string, HubAgg>();
@@ -393,22 +391,14 @@ async function loadAuthShowcase(): Promise<AuthShowcase> {
       const cur = byHub.get(hub.id) ?? { hub, count: 0 };
       cur.count += 1;
       const trust = n(r.trust_score);
-      const rating = n(r.rating);
-      const reviews = n(r.review_count);
       const candidate = {
         name: s(r.name, "Business"),
         category: s(r.industry) || s(r.category) || "Business",
         verified: r.verified === true,
         gst: r.gst === true,
         trust,
-        rating,
-        reviews,
       };
-      if (
-        !cur.best ||
-        candidate.trust > cur.best.trust ||
-        (candidate.trust === cur.best.trust && candidate.reviews > cur.best.reviews)
-      ) {
+      if (!cur.best || candidate.trust > cur.best.trust) {
         cur.best = candidate;
       }
       byHub.set(hub.id, cur);
@@ -427,9 +417,6 @@ async function loadAuthShowcase(): Promise<AuthShowcase> {
       if (h.best.gst) bits.push("GST verified");
       if (h.best.verified) bits.push("Verified");
       if (h.best.trust > 0) bits.push(`Trust ${h.best.trust}`);
-      if (h.best.reviews > 0 && h.best.rating > 0) {
-        bits.push(`${h.best.rating.toFixed(1)}★ · ${h.best.reviews} reviews`);
-      }
       bits.push(`${h.count} business${h.count === 1 ? "" : "es"} in ${h.hub.name}`);
       hubs.push({
         hubId: h.hub.id,
@@ -499,7 +486,7 @@ async function loadAuthShowcase(): Promise<AuthShowcase> {
       hubs.push({
         hubId: "hyderabad",
         city: "Telangana · Andhra Pradesh",
-        title: "Unikbiz network",
+        title: "Uniklife network",
         sub: [
           businesses > 0 ? `${formatCount(businesses)} businesses` : null,
           members > 0 ? `${formatCount(members)} members` : null,
@@ -552,7 +539,7 @@ export function buildAuthHeroLines(stats: AuthStat[]): { title: string; sub: str
       title: "Build your network",
       sub:
         mem > 0
-          ? `${formatCount(mem)} members building trust on Unikbiz.`
+          ? `${formatCount(mem)} members building trust on Uniklife.`
           : "Connect with founders and operators who verify what they claim.",
     },
     {

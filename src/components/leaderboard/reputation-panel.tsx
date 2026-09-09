@@ -14,7 +14,7 @@ import {
   Target,
   TrendingUp,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified, TrustScore } from "@/components/ui/badge";
 import { CountUp } from "@/components/ui/count-up";
@@ -140,8 +140,6 @@ export function ReputationDetail({
       <Section title="Activity">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Stat icon={MessageSquare} label="Posts" value={leader.posts} cls="text-brand" tint="bg-brand/10" />
-          <Stat icon={Package} label="Products" value={leader.products} cls="text-market" tint="bg-market/10" />
-          <Stat icon={Star} label="Reviews" value={leader.reviews} cls="text-events" tint="bg-events/10" />
           <Stat icon={Users} label="Fans" value={leader.fans} cls="text-community" tint="bg-community/10" />
         </div>
       </Section>
@@ -218,11 +216,10 @@ export function ReputationDetail({
         </div>
       </Section>
 
-      <Section title="Across Unikbiz">
+      <Section title="Across Uniklife">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <SurfaceCard icon={MessageSquare} title="Feed & posts" value={`${leader.posts} posts`} score={leader.breakdown.followers} href="/home" cls="text-brand" tint="bg-brand/10" />
           <SurfaceCard icon={Users} title="Community" value={`Score ${leader.breakdown.community}`} score={leader.breakdown.community} href="/communities" cls="text-community" tint="bg-community/10" />
-          <SurfaceCard icon={Package} title="Marketplace" value={`${leader.products} listings`} score={leader.breakdown.marketplace} href="/marketplace" cls="text-market" tint="bg-market/10" />
           <SurfaceCard icon={Building2} title="Directory" value={leader.verified ? "Verified business" : "Listed"} score={leader.breakdown.business} href="/directory" cls="text-analytics" tint="bg-analytics/10" />
           <SurfaceCard icon={BookOpen} title="Learning" value={`Score ${leader.breakdown.learning}`} score={leader.breakdown.learning} href="/learning" cls="text-learn" tint="bg-learn/10" />
           <SurfaceCard icon={CalendarDays} title="Events" value={`Score ${leader.breakdown.events}`} score={leader.breakdown.events} href="/events" cls="text-events" tint="bg-events/10" />

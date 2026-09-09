@@ -19,15 +19,15 @@ import { breadcrumbJsonLd, fetchSeoSettings, ORG_ID } from "@/lib/seo";
  */
 
 export const metadata: Metadata = {
-  /* The layout template appends "· Unikbiz"; naming it here too would give
-     "Contact Unikbiz · Unikbiz". */
+  /* The layout template appends "· Uniklife"; naming it here too would give
+     "Contact Uniklife · Uniklife". */
   title: "Contact us",
   description:
-    "Get in touch with the Unikbiz team — support for businesses using the directory, marketplace, communities and mobile apps across Andhra Pradesh and Telangana.",
+    "Get in touch with the Uniklife team — support for businesses using the directory, communities, events and mobile apps across Andhra Pradesh and Telangana.",
   alternates: { canonical: "/contact" },
   openGraph: {
-    title: "Contact Unikbiz",
-    description: "Reach the Unikbiz team for support, partnerships or press.",
+    title: "Contact Uniklife",
+    description: "Reach the Uniklife team for support, partnerships or press.",
     url: "/contact",
     type: "website",
   },
@@ -46,7 +46,7 @@ export default async function ContactPage() {
           {
             "@context": "https://schema.org",
             "@type": "ContactPage",
-            name: "Contact Unikbiz",
+            name: "Contact Uniklife",
             url: `${seo.siteUrl}/contact`,
             description: metadata.description as string,
             mainEntity: { "@id": ORG_ID(seo.siteUrl) },
@@ -61,10 +61,10 @@ export default async function ContactPage() {
 
       <article className="mx-auto w-full max-w-3xl px-4 py-10 sm:py-14">
         <h1 className="text-[28px] leading-tight font-extrabold tracking-tight text-balance text-ink sm:text-[36px]">
-          Contact Unikbiz
+          Contact Uniklife
         </h1>
         <p className="mt-4 text-[15.5px] leading-relaxed text-ink-2">
-          For help with your account, a question about the marketplace, or a
+          For help with your account, a question about the platform, or a
           partnership or press enquiry — email us and we will come back to you.
         </p>
 
@@ -143,7 +143,7 @@ export default async function ContactPage() {
             href="/about"
             className="inline-flex min-h-11 items-center rounded-[14px] border border-line bg-card px-5 text-[14px] font-semibold text-ink transition hover:bg-card-2"
           >
-            About Unikbiz
+            About Uniklife
           </Link>
         </div>
       </article>

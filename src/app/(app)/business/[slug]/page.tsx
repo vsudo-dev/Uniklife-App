@@ -26,19 +26,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       noIndex: true,
     });
   }
-  const ratingBit =
-    b.rating > 0 && b.reviews > 0
-      ? ` · ${b.rating.toFixed(1)}★ (${b.reviews} Unikbiz reviews)`
-      : "";
   const desc = (
     b.blurb ||
-    `${b.name} — ${b.category || "Business"} in ${b.city || "India"}${ratingBit}`
+    `${b.name} — ${b.category || "Business"} in ${b.city || "India"}`
   ).slice(0, 300);
   return pageMetadataFromSeo(seo, {
-    title:
-      b.rating > 0
-        ? `${b.name} · ${b.rating.toFixed(1)}★ Reviews · ${b.city || "India"}`
-        : `${b.name}${b.city ? ` · ${b.city}` : ""}`,
+    title: `${b.name}${b.city ? ` · ${b.city}` : ""}`,
     description: desc,
     path: `/business/${b.slug || key}`,
     image: b.logoUrl,
@@ -46,12 +39,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       b.name,
       b.category,
       b.city,
-      "reviews",
-      "ratings",
       "GST verified",
       "business directory",
       "MSME",
-      "Unikbiz",
+      "Uniklife",
     ]
       .filter(Boolean)
       .join(", "),
@@ -77,8 +68,6 @@ export default async function BusinessEntityPage({ params }: Props) {
         lng: b.lng,
         address: b.address,
         category: b.category,
-        ratingValue: b.rating > 0 ? b.rating : undefined,
-        reviewCount: b.reviews > 0 ? b.reviews : undefined,
       })
     : null;
 

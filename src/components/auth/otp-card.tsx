@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, MessageCircle, Phone, Smartphone } from "lucide-react";
+import { CheckCircle2, MessageCircle, Phone, Smartphone } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { toast } from "@/lib/store";
 import { AuthCard } from "./auth-card";

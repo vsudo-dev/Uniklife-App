@@ -11,11 +11,13 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue,
 } from "react-native-reanimated";
-import { Calendar } from "@/components/ui/app-icon";
-import Image2 from "reicon-react-native/icons/Image";
-import VideoPlay from "reicon-react-native/icons/VideoPlay";
-import ChartBar from "reicon-react-native/icons/ChartBar";
-import Briefcase from "reicon-react-native/icons/Briefcase";
+import {
+  Calendar,
+  Image as Image2,
+  VideoPlay,
+  ChartBar,
+  CalendarAdd,
+} from "@/components/ui/app-icon";
 import { SpringPress, TINTS, type ReiconProps, type TintName } from "@/components/ui/tint-icon";
 import { ScreenEmpty } from "@/components/ui/layout";
 import { Touchable } from "@/components/ui/press";
@@ -57,14 +59,14 @@ import type { FeedEvent, FeedPost } from "@/lib/types";
 const welcome: FeedPost = {
   id: "welcome",
   kind: "update",
-  text: "Welcome to Unikbiz — India’s business network. Share updates, requirements, wins and events. React, comment and grow with people who move business forward.",
+  text: "Welcome to Uniklife — India’s business network. Share updates, requirements, wins and events. React, comment and grow with people who move business forward.",
   created_at: new Date().toISOString(),
   like_count: 84,
   comment_count: 9,
   share_count: 2,
   author: {
     id: "u",
-    name: "Unikbiz",
+    name: "Uniklife",
     role: "Business Operating System",
     verified: true,
   },
@@ -77,7 +79,7 @@ function openCreate(opts?: { kind?: string; media?: "image" | "video" | "photo" 
   if (opts?.kind) params.kind = opts.kind;
   if (opts?.media) params.media = opts.media === "photo" ? "image" : opts.media;
   router.navigate({
-    pathname: "/(tabs)/create",
+    pathname: "/create/post",
     params,
   } as never);
 }
@@ -113,11 +115,11 @@ export default function Home() {
   /**
    * Which half of the capsule is showing.
    *
-   * Explore opens first: it took over from the Explore bottom tab, and a
-   * discovery surface nobody can find is the same as not having one. The feed is
-   * one tap (or one swipe) right, and lands on whichever mode was last chosen.
+   * The FEED opens first, and sits first in the pager. Home is the feed — that
+   * is what people open the app for — and Explore is one tap (or one swipe)
+   * right when they want to go looking instead of reading.
    */
-  const [pane, setPane] = useState<HomePane>("explore");
+  const [pane, setPane] = useState<HomePane>("feed");
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   /**
@@ -426,45 +428,88 @@ export default function Home() {
 
   const prevY = useSharedValue(0);
   const barHidden = useSharedValue(0);
-  const onScroll = useAnimatedScrollHandler({
+
+  /**
+   * Each pane owns its own offset, and only the VISIBLE one drives the chrome.
+   *
+   * Both panes stay mounted and both are real scrollers, so a single shared
+   * handler meant the hidden pane kept writing the header's scroll value: leave
+   * the feed scrolled down, switch to Explore at its top, and the moment the
+   * feed emitted a scroll event — a row measuring, an image landing, the list
+   * windowing — the glass veil darkened over a page that had not moved. That is
+   * the shading that appeared "after some time" without touching anything.
+   *
+   * `activePane` is a shared value rather than the React one because the test
+   * has to happen on the UI thread, inside the worklet, on every frame.
+   */
+  const feedY = useSharedValue(0);
+  const exploreY = useSharedValue(0);
+  /** 0 = feed, 1 = Explore — mirrors `pane` for the worklets. */
+  const activePane = useSharedValue(0);
+  useEffect(() => {
+    activePane.value = pane === "feed" ? 0 : 1;
+  }, [pane, activePane]);
+
+  const applyChrome = (y: number) => {
+    "worklet";
+    const dy = y - prevY.value;
+    // Hide going down past the header, reveal on any decisive up-scroll.
+    if (y > 90 && dy > 4) barHidden.value = 1;
+    else if (dy < -4 || y <= 90) barHidden.value = 0;
+    prevY.value = y;
+    scrollY.value = y;
+    /**
+     * Publish to the shared system value so the status-bar scrim firms up as
+     * content starts passing under the clock. Clamped: iOS rubber-banding
+     * reports negative offsets at the top, which would drive the scrim's
+     * interpolation backwards past its resting point.
+     */
+    sysScrollY.value = Math.max(0, y);
+  };
+
+  const onFeedScroll = useAnimatedScrollHandler({
     onScroll: (e) => {
       const y = e.contentOffset.y;
-      const dy = y - prevY.value;
-      // Hide going down past the header, reveal on any decisive up-scroll.
-      if (y > 90 && dy > 4) barHidden.value = 1;
-      else if (dy < -4 || y <= 90) barHidden.value = 0;
-      prevY.value = y;
-      scrollY.value = y;
-      /**
-       * Publish to the shared system value so the status-bar scrim firms up as
-       * content starts passing under the clock. Clamped: iOS rubber-banding
-       * reports negative offsets at the top, which would drive the scrim's
-       * interpolation backwards past its resting point.
-       */
-      sysScrollY.value = Math.max(0, y);
+      feedY.value = y;
+      if (activePane.value !== 0) return;
+      applyChrome(y);
+    },
+  });
+
+  const onExploreScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      const y = e.contentOffset.y;
+      exploreY.value = y;
+      if (activePane.value !== 1) return;
+      applyChrome(y);
     },
   });
 
   /**
-   * Switching panes resets the header, not the panes themselves.
+   * Switching panes hands the chrome to the incoming pane.
    *
-   * Both panes stay mounted — the hidden one is `display: none` — so coming back
-   * to the feed returns to the same post rather than to the top, which is the one
-   * thing that makes a two-pane home feel worse than two screens. The shared
-   * scroll values belong to whichever pane is visible, so they are zeroed on the
-   * switch: otherwise a header hidden by scrolling Explore stays hidden over a
-   * feed sitting at the top, with no way to get it back.
+   * Both panes stay mounted, so coming back to the feed returns to the same post
+   * rather than to the top — the one thing that makes a two-pane home feel worse
+   * than two screens. The chrome therefore adopts that pane's REAL offset rather
+   * than being zeroed: zeroing claimed the arriving pane was at its top when it
+   * was not, so the glass came back clear over content sitting mid-scroll.
+   *
+   * The header itself is always revealed on a switch. A header hidden by
+   * scrolling one pane must not stay hidden over the other, where there may be
+   * no upward scroll available to bring it back.
    */
   const switchPane = useCallback(
     (next: HomePane) => {
       if (next === pane) return;
+      const y = next === "feed" ? feedY.value : exploreY.value;
+      activePane.value = next === "feed" ? 0 : 1;
       barHidden.value = 0;
-      prevY.value = 0;
-      scrollY.value = 0;
-      sysScrollY.value = 0;
+      prevY.value = y;
+      scrollY.value = y;
+      sysScrollY.value = Math.max(0, y);
       setPane(next);
     },
-    [pane, barHidden, prevY, scrollY, sysScrollY],
+    [pane, barHidden, prevY, scrollY, sysScrollY, feedY, exploreY, activePane],
   );
 
   return (
@@ -476,24 +521,16 @@ export default function Home() {
       />
 
       <PanePager
-        index={pane === "explore" ? 0 : 1}
-        onIndexChange={(i) => switchPane(i === 0 ? "explore" : "feed")}
+        index={pane === "feed" ? 0 : 1}
+        onIndexChange={(i) => switchPane(i === 0 ? "feed" : "explore")}
         progress={paneProgress}
         onOverscroll={(dir) => {
           if (dir === 1) {
             haptic("page");
-            router.navigate("/clubs" as never);
+            router.navigate("/communities" as never);
           }
         }}
       >
-      <ExplorePanel
-        style={styles.paneFill}
-        paddingTop={headerH}
-        paddingBottom={96 + insets.bottom}
-        onScroll={onScroll}
-        scrollY={scrollY}
-      />
-
       <Animated.FlatList
         style={styles.paneFill}
         data={filtered}
@@ -522,7 +559,7 @@ export default function Home() {
             ) : null}
           </>
         )}
-        onScroll={onScroll}
+        onScroll={onFeedScroll}
         onViewableItemsChanged={onFeedViewableItemsChanged}
         viewabilityConfig={feedViewability}
         scrollEventThrottle={16}
@@ -562,9 +599,12 @@ export default function Home() {
                     <ComposerAction icon={Image2} tint="emerald" label="Photo" onPress={() => openCreate({ media: "image" })} />
                     <ComposerAction icon={VideoPlay} tint="indigo" label="Video" onPress={() => openCreate({ media: "video" })} />
                     <ComposerAction icon={ChartBar} tint="cyan" label="Poll" onPress={() => openCreate({ kind: "poll" })} />
-                    {surfaces.requirements ? (
-                      <ComposerAction icon={Briefcase} tint="amber" label="RFQ" onPress={() => router.push("/create/requirement" as never)} />
-                    ) : null}
+                    <ComposerAction
+                      icon={CalendarAdd}
+                      tint="amber"
+                      label="Event"
+                      onPress={() => router.push("/create/event" as never)}
+                    />
                   </View>
                 </View>
               ) : null}
@@ -649,6 +689,14 @@ export default function Home() {
           )
         }
         ItemSeparatorComponent={null}
+      />
+
+      <ExplorePanel
+        style={styles.paneFill}
+        paddingTop={headerH}
+        paddingBottom={96 + insets.bottom}
+        onScroll={onExploreScroll}
+        scrollY={exploreY}
       />
       </PanePager>
 

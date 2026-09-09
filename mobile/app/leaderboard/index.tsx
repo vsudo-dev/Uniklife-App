@@ -60,12 +60,7 @@ import { useSurfaces } from "@/lib/surfaces";
 import { useSession } from "@/providers/session-provider";
 import { useTheme } from "@/providers/theme-provider";
 
-type BoardFilter =
-  | "all"
-  | "verified"
-  | "marketplace"
-  | "community"
-  | "learning";
+type BoardFilter = "all" | "verified" | "community" | "learning";
 
 const FILTERS: {
   id: BoardFilter;
@@ -74,7 +69,6 @@ const FILTERS: {
 }[] = [
   { id: "all", label: "Overall", icon: "sparkles-outline" },
   { id: "verified", label: "Verified", icon: "shield-checkmark-outline" },
-  { id: "marketplace", label: "Marketplace", icon: "storefront-outline" },
   { id: "community", label: "Community", icon: "people-outline" },
   { id: "learning", label: "Learning", icon: "school-outline" },
 ];
@@ -86,10 +80,8 @@ const STRENGTHS: {
 }[] = [
   { key: "growth", label: "Growth", icon: "trending-up-outline" },
   { key: "business", label: "Business", icon: "briefcase-outline" },
-  { key: "marketplace", label: "Marketplace", icon: "storefront-outline" },
   { key: "community", label: "Community", icon: "people-outline" },
   { key: "trust", label: "Trust", icon: "shield-checkmark-outline" },
-  { key: "reviews", label: "Reviews", icon: "star-outline" },
   { key: "learning", label: "Learning", icon: "school-outline" },
   { key: "followers", label: "Network", icon: "person-add-outline" },
   { key: "events", label: "Events", icon: "calendar-outline" },
@@ -126,13 +118,8 @@ export default function LeaderboardScreen() {
   const [guideOpen, setGuideOpen] = useState(false);
 
   const visibleFilters = useMemo(
-    () =>
-      FILTERS.filter(
-        (item) =>
-          (item.id !== "marketplace" || surfaces.products) &&
-          (item.id !== "learning" || surfaces.learning),
-      ),
-    [surfaces.products, surfaces.learning],
+    () => FILTERS.filter((item) => item.id !== "learning" || surfaces.learning),
+    [surfaces.learning],
   );
   const activeFilter = visibleFilters.some((item) => item.id === filter)
     ? filter
@@ -158,11 +145,6 @@ export default function LeaderboardScreen() {
     if (activeFilter === "all") return leaders;
     return leaders.filter((leader) => {
       if (activeFilter === "verified") return leader.verified;
-      if (activeFilter === "marketplace") {
-        return (
-          leader.products > 0 || leader.scopes.includes("marketplace")
-        );
-      }
       if (activeFilter === "community") {
         return (
           leader.breakdown.community > 0 ||
@@ -418,7 +400,7 @@ export default function LeaderboardScreen() {
         <View style={s.boardFootnote}>
           <View style={s.liveDot} />
           <Text style={s.boardFootnoteText}>
-            Reputation refreshes as activity is verified across Unikbiz.
+            Reputation refreshes as activity is verified across Uniklife.
           </Text>
         </View>
       </Animated.ScrollView>
@@ -777,7 +759,7 @@ function StandingRow({
           <Text style={s.rankMeta} numberOfLines={1}>
             {[leader.company || leader.role, leader.city]
               .filter(Boolean)
-              .join(" · ") || "Unikbiz member"}
+              .join(" · ") || "Uniklife member"}
           </Text>
           <View style={s.signalRow}>
             <AppIcon name={signal.icon} size={12} color={colors.blue} strokeWidth={2} />

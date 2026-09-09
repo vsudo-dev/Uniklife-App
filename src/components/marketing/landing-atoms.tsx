@@ -11,7 +11,7 @@
  * interpolating markup. Nothing on the landing page renders stored HTML.
  */
 
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   BadgeCheck,
   Building2,
@@ -27,7 +27,7 @@ import {
   Store,
   TrendingUp,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { emphasisParts, textLines, type Accent, type IconName } from "@/lib/landing";
 import {
   AiFrame,
@@ -35,7 +35,6 @@ import {
   DirectoryFrame,
   GrowthFrame,
   LearningFrame,
-  RfqFrame,
   WorkspaceFrame,
 } from "@/components/marketing/product-frames";
 import type { FeaturePreset } from "@/lib/landing";
@@ -119,17 +118,16 @@ export const ACCENT_LABEL: Record<Accent, string> = {
 /**
  * A preset binds an icon, a tint and a product frame together.
  *
- * They travel as one because they are one decision — the marketplace section is
- * the RFQ frame, in the market colour, with the store mark. Letting an editor
- * mix them would produce a page where the colour says "learning" and the
- * illustration says "quotations", which reads as a bug rather than as a choice.
+ * They travel as one because they are one decision — the directory section is
+ * the directory frame, in the brand colour, with the building mark. Letting an
+ * editor mix them would produce a page where the colour says "learning" and the
+ * illustration says "directory", which reads as a bug rather than as a choice.
  */
 export const PRESET_LOOK: Record<
   FeaturePreset,
   { icon: LucideIcon; tint: string; frame: React.ReactNode }
 > = {
   directory: { icon: Building2, tint: "bg-brand/10 text-brand", frame: <DirectoryFrame /> },
-  marketplace: { icon: Store, tint: "bg-market/10 text-market", frame: <RfqFrame /> },
   communities: { icon: Users, tint: "bg-community/10 text-community", frame: <CommunitiesFrame /> },
   "unik-ai": { icon: Sparkles, tint: "bg-ai/10 text-ai", frame: <AiFrame /> },
   learning: { icon: GraduationCap, tint: "bg-learn/10 text-learn", frame: <LearningFrame /> },

@@ -2,14 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, Loader2, ShieldCheck, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Loader2, ShieldCheck, X } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { createBusiness, getBusinessQuota } from "@/lib/business-profiles";
 import { verifyGstin } from "@/lib/gst";
 import { toast, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-const STEPS = ["Basics", "Brand", "Marketplace", "Publish"] as const;
+const STEPS = ["Basics", "Brand", "Catalogue", "Publish"] as const;
 
 const TYPES = ["Manufacturer", "Trader", "Distributor", "Retailer", "Service", "Exporter", "Other"];
 const INDUSTRIES = [
@@ -93,7 +93,7 @@ export function CreateBusinessWizard() {
       return;
     }
     toast(`${res.business!.name} created`, "success");
-    router.push(`/businesses/${res.business!.slug}/workspace`);
+    router.push(`/businesses/${res.business!.slug}/settings`);
   }
 
   return (
@@ -108,7 +108,7 @@ export function CreateBusinessWizard() {
         </button>
         <h1 className="page-title mt-2 text-lg sm:text-xl">Create business</h1>
         <p className="page-sub text-[12px] sm:text-[13px]">
-          4 steps — independent feed, marketplace, CRM and billing.
+          4 steps — independent feed, catalogue, CRM and billing.
         </p>
       </div>
 
@@ -204,15 +204,14 @@ export function CreateBusinessWizard() {
 
         {step === 2 && (
           <div className="space-y-3 text-[13px] text-ink-2">
-            <p className="font-semibold">Marketplace setup</p>
+            <p className="font-semibold">Catalogue setup</p>
             <p className="text-[12px] text-ink-3">
-              After creation you can add products, services, categories and go live on the marketplace from the
-              business workspace. Catalogue limits follow this business&apos;s plan.
+              After creation you can add products, services and categories from the business
+              workspace. Catalogue limits follow this business&apos;s plan.
             </p>
             <ul className="list-disc space-y-1 pl-5 text-[12px]">
               <li>Products & services</li>
-              <li>RFQs & quotes</li>
-              <li>Orders & catalogues</li>
+              <li>Categories & collections</li>
               <li>Reviews & inventory</li>
             </ul>
           </div>
@@ -223,7 +222,7 @@ export function CreateBusinessWizard() {
             <p className="text-[13px] font-semibold">Subscription & publish</p>
             <p className="text-[12px] text-ink-3">
               New businesses start on the <strong>Free</strong> business plan. Upgrade per-business for more team
-              seats, storage, AI credits and marketplace limits.
+              seats, storage, AI credits and catalogue limits.
             </p>
             <label className="flex items-center gap-2 text-[13px]">
               <input aria-label="Publish to directory when created" type="checkbox" checked={form.publish} onChange={(e) => set("publish", e.target.checked)} />

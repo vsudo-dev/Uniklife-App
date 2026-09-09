@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Check, Clock, Copy, Moon, Sparkles, Sun } from "lucide-react";
+import { Check, Clock, Copy, Moon, Sparkles, Sun } from "@/components/ui/icons";
 import {
   DAY_KEYS,
   DAY_LABELS,

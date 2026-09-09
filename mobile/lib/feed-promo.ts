@@ -13,7 +13,6 @@ export type FlipLinkKind =
   | "page"
   | "blog"
   | "video"
-  | "marketplace"
   | "event"
   | "community"
   | "learning"
@@ -140,20 +139,23 @@ export function isExternalHref(href: string): boolean {
  * A few web paths differ on native. Map those to their Expo equivalents;
  * everything else passes through.
  *
- * /marketplace used to be redirected to /explore here, from a time when the app
- * had no marketplace route — it has had one for a long time, and the redirect was
- * dumping every "Shop now" promo on a list of links instead of the products the
- * card advertised. /explore is now a tab that no longer exists, so it resolves to
- * Home's Explore pane.
+ * /marketplace has been redirected twice for opposite reasons. It first went to
+ * /explore because the app had no marketplace route; that was removed once it
+ * did, since it dumped every promo on a list of links instead of the thing the
+ * card advertised. The route is gone again now, permanently, so the redirect is
+ * back — pointing at the directory rather than /explore, which is itself no
+ * longer a tab.
  */
 const WEB_TO_MOBILE: Record<string, string> = {
-  "/market": "/marketplace",
+  /* The market is gone; an old promo card pointing at it lands on the
+     directory, which is the nearest thing that still exists. */
+  "/market": "/directory",
+  "/marketplace": "/directory",
   /* `/explore` is deliberately absent: the app has a real /explore route whose
      only job is to redirect into Home with the Explore pane open. Mapping it
      straight to /(tabs)/home here instead would drop the pane, so a promo card
      pointing at Explore landed on whichever pane Home was already showing —
      usually the feed, i.e. not Explore at all. One definition, in app/explore.tsx. */
-  "/communities": "/(tabs)/clubs",
   "/home": "/(tabs)/home",
 };
 

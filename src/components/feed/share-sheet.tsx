@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   ArrowLeft,
   Check,
@@ -11,7 +11,7 @@ import {
   MessageCircle,
   QrCode,
   Share2,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Modal } from "@/components/ui/modal";
 import { btn } from "@/components/ui/button";
 import { absoluteUrl, copyTextToClipboard } from "@/lib/posts";

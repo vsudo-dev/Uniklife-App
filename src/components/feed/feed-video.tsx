@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Maximize2, Minimize2, Pause, Play, Volume2, VolumeX } from "lucide-react";
+import { Loader2, Maximize2, Minimize2, Pause, Play, Volume2, VolumeX } from "@/components/ui/icons";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 

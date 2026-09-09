@@ -1,13 +1,13 @@
 /**
  * The shell every focused create screen shares.
  *
- * Requirement, Product, Community and Event are not "a post with extra fields".
+ * Community and Event are not "a post with extra fields".
  * This file is the part they have in common: a header, a keyboard-safe scroll,
  * one primary action, and the recurring controls (which business, which photos).
  *
  * The chrome used to be a 2015 form: 12px 800-weight labels, 1px borders, blue
- * filled chips. That is why Post a Requirement and Add a product read as admin
- * tools. The tokens now match Explore — white cards, mint selection, soft
+ * filled chips. That is why the create sheets read as admin tools rather than
+ * as part of the app. The tokens now match Explore — white cards, mint selection, soft
  * shadow, hierarchy from size and colour.
  */
 import {
@@ -388,7 +388,7 @@ export function BusinessPicker({
     return (
       <View style={s.needBiz}>
         <SceneIcon id="directory" size={48} />
-        <Text style={s.needBizTitle}>A business workspace is needed</Text>
+        <Text style={s.needBizTitle}>A business is needed</Text>
         <Text style={s.needBizCopy}>{emptyCopy}</Text>
         <Touchable
           onPress={() => router.push("/businesses" as never)}

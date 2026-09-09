@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   AlertTriangle,
   Ban,
@@ -12,8 +12,7 @@ import {
   MessageSquareWarning,
   ShieldAlert,
   Sparkles,
-  Star,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Field, Modal } from "@/components/ui/modal";
 import { btn } from "@/components/ui/button";
 import {
@@ -66,13 +65,6 @@ const REASONS: Reason[] = [
     hint: "Stolen images, brand assets, or copy",
     icon: Flag,
     tone: "text-brand bg-brand/10",
-  },
-  {
-    id: "fake_reviews",
-    label: "Fake reviews",
-    hint: "Paid or fabricated ratings / social proof",
-    icon: Star,
-    tone: "text-gold bg-gold/10",
   },
   {
     id: "other",
@@ -163,7 +155,7 @@ export function ReportModal({
       title={done ? "Report received" : "Report content"}
       sub={
         done
-          ? "Thanks for helping keep Unikbiz safe."
+          ? "Thanks for helping keep Uniklife safe."
           : `Reporting: ${subject}`
       }
       size="md"

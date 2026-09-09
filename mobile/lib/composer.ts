@@ -1,11 +1,9 @@
 export type CreateKind =
   | "update"
   | "question"
-  | "requirement"
   | "achievement"
   | "poll"
   | "event"
-  | "product"
   | "community";
 
 export type Visibility = "public" | "connections" | "communities" | "followers";
@@ -81,14 +79,6 @@ export const CREATE_TYPES: {
     sub: "Ask verified operators",
   },
   {
-    id: "requirement",
-    label: "Requirement",
-    icon: "clipboard-outline",
-    accent: "#E87931",
-    soft: "#FFF4EB",
-    sub: "RFQ — get quotes",
-  },
-  {
     id: "achievement",
     label: "Win",
     icon: "trophy-outline",
@@ -113,14 +103,6 @@ export const CREATE_TYPES: {
     sub: "Meetup or webinar",
   },
   {
-    id: "product",
-    label: "Product",
-    icon: "cube-outline",
-    accent: "#0E9F6E",
-    soft: "#E8F8F2",
-    sub: "List in marketplace",
-  },
-  {
     id: "community",
     label: "Community",
     icon: "people-outline",
@@ -139,16 +121,6 @@ export const VIS_OPTIONS: {
   { id: "connections", label: "Connections", icon: "people-outline" },
   { id: "communities", label: "Communities", icon: "people-circle-outline" },
   { id: "followers", label: "Followers", icon: "person-add-outline" },
-];
-
-export const RFQ_CATEGORIES = [
-  "General",
-  "Textiles",
-  "Engineering",
-  "Packaging",
-  "Logistics",
-  "Food",
-  "Electronics",
 ];
 
 export const EVENT_CATEGORIES = [
@@ -237,16 +209,12 @@ export function placeholderFor(kind: CreateKind): string {
   switch (kind) {
     case "question":
       return "What do you want to ask the network?";
-    case "requirement":
-      return "Describe what you need to source…";
     case "achievement":
       return "Share the journey, partners, or what you learned…";
     case "poll":
       return "Ask a question…";
     case "event":
       return "What should people know about this event?";
-    case "product":
-      return "Describe your product, MOQ, and use cases…";
     case "community":
       return "Share something with these communities…";
     default:
@@ -258,10 +226,6 @@ export function ctaLabel(kind: CreateKind): string {
   switch (kind) {
     case "event":
       return "Create event";
-    case "product":
-      return "Add product";
-    case "requirement":
-      return "Post requirement";
     case "poll":
       return "Post poll";
     case "community":

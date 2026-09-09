@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz — 0059_moderation_analytics.sql
+--  Uniklife — 0059_moderation_analytics.sql
 --  Enterprise moderation analytics, aggregated in the database (staff only).
 --  Returns one jsonb blob: content mix by type & status, media coverage,
 --  top authors by volume + moderation, action totals, and a 14-day action

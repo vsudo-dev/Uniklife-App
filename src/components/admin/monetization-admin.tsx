@@ -13,7 +13,7 @@ import {
   Tag,
   Trash2,
   Wallet,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { FreeAccessSwitch } from "@/components/admin/free-access-switch";
 import { MonthlyVisibilitySwitch } from "@/components/admin/monthly-visibility-switch";
@@ -113,6 +113,7 @@ export function MonetizationAdmin() {
         </div>
       ) : (
         <Tabs
+        urlKey="tab"
           defaultId="plans"
           items={[
             {

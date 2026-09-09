@@ -18,13 +18,12 @@ import {
   FileText,
   Flag,
   Loader2,
-  Package,
   Play,
   RotateCcw,
   ShoppingBag,
   SkipForward,
   Trash2,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Modal } from "@/components/ui/modal";
 import { Avatar } from "@/components/ui/avatar";
 import { relTimeShort } from "@/lib/moderation";
@@ -34,7 +33,6 @@ import { cn } from "@/lib/utils";
 const KIND: Record<ModKind, { label: string; icon: typeof FileText }> = {
   post: { label: "Post", icon: FileText },
   requirement: { label: "Requirement", icon: ShoppingBag },
-  product: { label: "Product", icon: Package },
 };
 
 export function ModerationReview({

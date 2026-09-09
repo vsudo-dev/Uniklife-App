@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   BarChart3,
   BookOpen,
@@ -24,7 +24,7 @@ import {
   Trophy,
   User,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 
 /**
  * The surface switch a destination depends on, when it depends on one.
@@ -71,19 +71,14 @@ const MESSAGES: NavItem = { href: "/messages", label: "Messages", icon: MessageS
 const COMMUNITIES: NavItem = { href: "/communities", label: "Communities", icon: Users, accent: "text-community", tint: "bg-community/10" };
 const EVENTS: NavItem = { href: "/events", label: "Events", icon: CalendarDays, accent: "text-events", tint: "bg-events/10" };
 
-const MARKETPLACE: NavItem = { href: "/marketplace", label: "Marketplace", short: "Market", icon: Store, accent: "text-market", tint: "bg-market/10" };
 const BUSINESSES: NavItem = { href: "/businesses", label: "Businesses", short: "Business", icon: Building2, accent: "text-market", tint: "bg-market/10" };
 const DIRECTORY: NavItem = { href: "/directory", label: "Business Directory", short: "Directory", icon: Building2, accent: "text-brand", tint: "bg-brand/10" };
 const FOR_YOU: NavItem = { href: "/directory?view=foryou", label: "For You", icon: Gem, accent: "text-gold", tint: "bg-gold/10" };
 const PROFILE: NavItem = { href: "/profile", label: "Profile", icon: User, accent: "text-brand", tint: "bg-brand/10" };
 
-/* Marketplace deliberately carries no gate: it hosts Suppliers as well as
-   Products and Requirements, and Suppliers is not switchable. Turning products
-   off empties a tab, not the destination. */
 const LEARNING: NavItem = { href: "/learning", label: "Learning", icon: GraduationCap, accent: "text-learn", tint: "bg-learn/10", gate: "learning" };
 
 const UNIK_AI: NavItem = { href: "/ai", label: "Unik AI", icon: Sparkles, accent: "text-ai", tint: "bg-ai/10" };
-const ANALYTICS: NavItem = { href: "/analytics", label: "Analytics", icon: BarChart3, accent: "text-analytics", tint: "bg-analytics/10" };
 
 const LEADERBOARD: NavItem = { href: "/leaderboard", label: "Leaderboard", icon: Trophy, accent: "text-gold", tint: "bg-gold/10" };
 const REFER: NavItem = { href: "/refer", label: "Invite & Earn", icon: Gift, accent: "text-events", tint: "bg-events/10" };
@@ -127,7 +122,7 @@ export function visibleGroups(groups: NavGroup[], gates: Record<NavGate, boolean
 export const primaryNav: NavItem[] = [HOME, EXPLORE];
 
 /** Guest sidebar — only public browse surfaces. */
-export const guestNav: NavItem[] = [EXPLORE, MARKETPLACE];
+export const guestNav: NavItem[] = [EXPLORE, DIRECTORY];
 
 /** Personal block at the foot of the sidebar. */
 export const youNav: NavItem[] = [PROFILE, MY_BUSINESSES, SETTINGS];
@@ -148,7 +143,7 @@ export const sidebarGroups: NavGroup[] = [
     icon: Briefcase,
     /* Businesses is not here — it sits in the personal block below as
        "My Businesses", next to Profile. */
-    items: [MARKETPLACE, DIRECTORY],
+    items: [DIRECTORY],
   },
   {
     id: "learn",
@@ -160,7 +155,7 @@ export const sidebarGroups: NavGroup[] = [
     id: "grow",
     label: "Grow",
     icon: Rocket,
-    items: [UNIK_AI, ANALYTICS],
+    items: [UNIK_AI],
   },
   {
     id: "rewards",
@@ -190,7 +185,7 @@ export const workspaceGroups: NavGroup[] = [
     id: "deal",
     label: "Deal",
     icon: Briefcase,
-    items: [MY_PROFILE, BUSINESSES, MARKETPLACE, DIRECTORY, FOR_YOU],
+    items: [MY_PROFILE, BUSINESSES, DIRECTORY, FOR_YOU],
   },
   {
     id: "learn",
@@ -202,7 +197,7 @@ export const workspaceGroups: NavGroup[] = [
     id: "grow",
     label: "Grow",
     icon: Rocket,
-    items: [ANALYTICS, UNIK_AI],
+    items: [UNIK_AI],
   },
   {
     id: "rewards",

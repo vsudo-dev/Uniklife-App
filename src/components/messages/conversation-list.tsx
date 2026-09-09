@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Building2, MessageSquarePlus, Pin, Search, Sparkles, Trash2 } from "lucide-react";
+import { Building2, MessageSquarePlus, Pin, Search, Sparkles, Trash2 } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";

@@ -16,7 +16,7 @@
  * append to gets abandoned.
  */
 
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Trash2 } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
@@ -28,7 +28,6 @@ import {
   type Accent,
   type ClosingContent,
   type CtaLink,
-  type DealFlowContent,
   type EditorialContent,
   type FeatureContent,
   type FooterNavContent,
@@ -124,7 +123,7 @@ function LinkIn({
       <Field label={`${label} — text`}>
         <TextIn value={value.label} onChange={(label2) => onChange({ ...value, label: label2 })} />
       </Field>
-      <Field label={`${label} — link`} hint="A path like /signup, or #marketplace to scroll">
+      <Field label={`${label} — link`} hint="A path like /signup, or #directory to scroll">
         <TextIn value={value.href} onChange={(href) => onChange({ ...value, href })} />
       </Field>
     </div>
@@ -893,48 +892,6 @@ function FooterNavEditor({ c, set }: { c: FooterNavContent; set: Setter<FooterNa
   );
 }
 
-function DealFlowEditor({ c, set }: { c: DealFlowContent; set: Setter<DealFlowContent> }) {
-  return (
-    <div className="space-y-4">
-      <Field label="Kicker"><TextIn value={c.kicker} onChange={(kicker) => set({ kicker })} /></Field>
-      <Field label="Headline"><TextIn value={c.title} onChange={(title) => set({ title })} /></Field>
-      <Field label="Body"><AreaIn value={c.body} onChange={(body) => set({ body })} /></Field>
-      <RepeatList
-        label="Buyer & supplier lanes"
-        items={c.lanes}
-        onChange={(lanes) => set({ lanes })}
-        blank={() => ({ role: "buyer" as const, title: "", body: "", points: [] })}
-        render={(lane, patch) => (
-          <>
-            <Field label="Role">
-              <select value={lane.role} onChange={(e) => patch({ role: e.target.value as "buyer" | "supplier" })} className={inputCls}>
-                <option value="buyer">Buyer</option><option value="supplier">Supplier</option>
-              </select>
-            </Field>
-            <Field label="Title"><TextIn value={lane.title} onChange={(title) => patch({ title })} /></Field>
-            <Field label="Body"><AreaIn value={lane.body} onChange={(body) => patch({ body })} /></Field>
-            <StringList label="Points" items={lane.points} onChange={(points) => patch({ points })} />
-          </>
-        )}
-      />
-      <RepeatList
-        label="Deal stages"
-        items={c.stages}
-        onChange={(stages) => set({ stages })}
-        blank={() => ({ label: "", note: "" })}
-        render={(stage, patch) => (
-          <>
-            <Field label="Label"><TextIn value={stage.label} onChange={(label) => patch({ label })} /></Field>
-            <Field label="Note"><TextIn value={stage.note} onChange={(note) => patch({ note })} /></Field>
-          </>
-        )}
-      />
-      <Field label="Honesty note"><AreaIn value={c.footnote} onChange={(footnote) => set({ footnote })} /></Field>
-      <LinkIn label="Action" value={c.cta} onChange={(cta) => set({ cta })} />
-    </div>
-  );
-}
-
 function TrustLadderEditor({ c, set }: { c: TrustLadderContent; set: Setter<TrustLadderContent> }) {
   return (
     <div className="space-y-4">
@@ -1013,13 +970,6 @@ export function BlockEditor({
     case "why":
       return (
         <WhyEditor
-          c={block.content}
-          set={(p) => onChange({ ...block, content: { ...block.content, ...p } })}
-        />
-      );
-    case "dealFlow":
-      return (
-        <DealFlowEditor
           c={block.content}
           set={(p) => onChange({ ...block, content: { ...block.content, ...p } })}
         />
@@ -1117,8 +1067,6 @@ export function blockSummary(block: LandingBlock): string {
     case "hero":
       return block.content.title.replace(/\*/g, "").replace(/\s*\n\s*/g, " ");
     case "why":
-      return block.content.title;
-    case "dealFlow":
       return block.content.title;
     case "trustLadder":
       return block.content.title;

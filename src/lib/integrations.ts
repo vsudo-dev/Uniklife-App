@@ -94,14 +94,10 @@ export const SCOPE_META: Record<string, ScopeMeta> = {
   "settings:read": { label: "Read platform settings", desc: "Platform name, support email & mobile, branding", group: "Platform" },
   "analytics:read": { label: "Read analytics", desc: "Platform totals and AI token consumption", group: "Platform" },
   "businesses:read": { label: "Read businesses", desc: "Directory, categories, trust score, ratings", group: "Content" },
-  "products:read": { label: "Read catalogue", desc: "Products & services with pricing", group: "Content" },
   "posts:read": { label: "Read feed", desc: "Public posts and engagement counts", group: "Content" },
-  "rfqs:read": { label: "Read requirements", desc: "RFQs, budgets, quote counts", group: "Content" },
   "events:write": { label: "Push events", desc: "Ingest external events into the bus", group: "Automation" },
   "businesses:write": { label: "Write businesses", desc: "Reserved for v2 — not yet callable", group: "Reserved" },
-  "products:write": { label: "Write catalogue", desc: "Reserved for v2 — not yet callable", group: "Reserved" },
   "posts:write": { label: "Write feed", desc: "Reserved for v2 — not yet callable", group: "Reserved" },
-  "rfqs:write": { label: "Write requirements", desc: "Reserved for v2 — not yet callable", group: "Reserved" },
 };
 
 export const ALL_SCOPES = Object.keys(SCOPE_META);
@@ -111,9 +107,6 @@ export const ALL_EVENTS = [
   "business.verified",
   "post.created",
   "post.published",
-  "rfq.created",
-  "quote.created",
-  "quote.accepted",
   "payment.succeeded",
   "subscription.updated",
 ];
@@ -131,9 +124,9 @@ export function mergeCatalog(catalog: IntegrationsCatalog): IntegrationsCatalog 
 export const SCOPE_PRESETS: { id: string; label: string; desc: string; scopes: string[] }[] = [
   { id: "crm", label: "CRM / email sync", desc: "Members with plan, validity and contact details", scopes: ["users:read", "users:pii", "plans:read"] },
   { id: "billing", label: "Billing & usage", desc: "Plans, subscriptions, AI token consumption", scopes: ["users:read", "plans:read", "analytics:read"] },
-  { id: "directory", label: "Public directory", desc: "Businesses, catalogue and feed — no personal data", scopes: ["businesses:read", "products:read", "posts:read"] },
-  { id: "automation", label: "Automation (n8n / Zapier)", desc: "Read the pipeline and push events back in", scopes: ["rfqs:read", "businesses:read", "events:write"] },
-  { id: "readonly", label: "Everything, read only", desc: "Every read scope, contact details masked", scopes: ["users:read", "plans:read", "settings:read", "analytics:read", "businesses:read", "products:read", "posts:read", "rfqs:read"] },
+  { id: "directory", label: "Public directory", desc: "Businesses and feed — no personal data", scopes: ["businesses:read", "posts:read"] },
+  { id: "automation", label: "Automation (n8n / Zapier)", desc: "Read the pipeline and push events back in", scopes: ["posts:read", "businesses:read", "events:write"] },
+  { id: "readonly", label: "Everything, read only", desc: "Every read scope, contact details masked", scopes: ["users:read", "plans:read", "settings:read", "analytics:read", "businesses:read", "posts:read"] },
 ];
 
 /* ------------------------------ REST catalog ------------------------------ */
@@ -300,7 +293,6 @@ export const API_ROUTES: ApiRoute[] = [
       { name: "verified", type: "boolean", desc: "Verification status" },
       { name: "trust_score", type: "number", desc: "Trust score 0–100" },
       { name: "rating", type: "number", desc: "Average review rating" },
-      { name: "review_count", type: "number", desc: "Number of reviews" },
       { name: "created_at", type: "ISO date", desc: "Listed on" },
     ],
   },
@@ -322,29 +314,6 @@ export const API_ROUTES: ApiRoute[] = [
   },
   {
     method: "GET",
-    path: "/v1/products",
-    group: "Content",
-    title: "Catalogue",
-    scope: "products:read",
-    desc: "Products and services listed by businesses.",
-    params: [
-      { name: "limit", desc: "1–100, default 20" },
-      { name: "business_id", desc: "Filter to one business" },
-    ],
-    variables: [
-      { name: "id", type: "uuid", desc: "Product id" },
-      { name: "slug", type: "string", desc: "URL slug" },
-      { name: "title", type: "string", desc: "Product title" },
-      { name: "price", type: "number", desc: "Price" },
-      { name: "currency", type: "string", desc: "Currency code" },
-      { name: "city", type: "string", desc: "City" },
-      { name: "business_id", type: "uuid", desc: "Owning business" },
-      { name: "active", type: "boolean", desc: "Listed or hidden" },
-      { name: "created_at", type: "ISO date", desc: "Listed on" },
-    ],
-  },
-  {
-    method: "GET",
     path: "/v1/posts",
     group: "Content",
     title: "Public feed",
@@ -359,29 +328,6 @@ export const API_ROUTES: ApiRoute[] = [
       { name: "comment_count", type: "number", desc: "Comments" },
       { name: "share_count", type: "number", desc: "Shares" },
       { name: "created_at", type: "ISO date", desc: "Posted at" },
-    ],
-  },
-  {
-    method: "GET",
-    path: "/v1/rfqs",
-    group: "Content",
-    title: "Requirements",
-    scope: "rfqs:read",
-    desc: "Buyer requirements (RFQs) and how many quotes each has drawn.",
-    params: [
-      { name: "limit", desc: "1–100, default 20" },
-      { name: "status", desc: "Exact status match" },
-    ],
-    variables: [
-      { name: "id", type: "uuid", desc: "RFQ id" },
-      { name: "title", type: "string", desc: "What the buyer needs" },
-      { name: "category", type: "string", desc: "Category" },
-      { name: "city", type: "string", desc: "City" },
-      { name: "budget", type: "number", desc: "Stated budget" },
-      { name: "status", type: "string", desc: "Lifecycle status" },
-      { name: "quote_count", type: "number", desc: "Quotes received" },
-      { name: "closes_at", type: "ISO date", desc: "Closing time" },
-      { name: "created_at", type: "ISO date", desc: "Raised at" },
     ],
   },
   {
@@ -557,7 +503,7 @@ export type IntegrationPlan = {
 };
 
 const AI_SYSTEM =
-  "You design API integrations for Unikbiz, an Indian business platform. " +
+  "You design API integrations for Uniklife, an Indian business platform. " +
   "Reply with ONE JSON object and nothing else — no prose, no markdown fences. " +
   "Grant the fewest scopes that satisfy the goal; only include users:pii when the goal genuinely needs " +
   "real email addresses or mobile numbers (CRM sync, transactional email, billing).";
@@ -580,7 +526,7 @@ function planPrompt(goal: string): string {
     "Return exactly this JSON shape:",
     '{"summary":"one sentence on what this key will do","keyName":"short label","env":"live","scopes":["..."],' +
       '"webhookUrl":"","events":["..."],"endpoints":["/v1/users?plan=pro&limit=50"],' +
-      '"snippet":"a single curl command using $UNIKBIZ_KEY","notes":["short practical note"]}',
+      '"snippet":"a single curl command using $UNIKLIFE_KEY","notes":["short practical note"]}',
   ].join("\n");
 }
 
@@ -623,12 +569,12 @@ function heuristicPlan(goal: string): IntegrationPlan {
     scopes.add("businesses:read");
     events.add("business.verified");
   }
-  if (want("product", "catalogue", "catalog", "price list")) scopes.add("products:read");
   if (want("post", "feed", "content", "social")) scopes.add("posts:read");
+  /* Requirements are ordinary feed posts now, so a brief about leads or
+     enquiries wants the feed scope rather than a scope of its own. */
   if (want("rfq", "requirement", "lead", "quote", "enquiry", "enquiries")) {
-    scopes.add("rfqs:read");
-    events.add("rfq.created");
-    events.add("quote.accepted");
+    scopes.add("posts:read");
+    events.add("post.created");
   }
   if (want("setting", "branding", "support", "platform name", "logo")) scopes.add("settings:read");
   if (want("n8n", "zapier", "make", "automation", "workflow", "webhook", "push", "trigger")) scopes.add("events:write");
@@ -645,7 +591,6 @@ function heuristicPlan(goal: string): IntegrationPlan {
     scopes.has("analytics:read") ? "/v1/stats" : null,
     scopes.has("settings:read") ? "/v1/platform" : null,
     scopes.has("businesses:read") ? "/v1/businesses?limit=50" : null,
-    scopes.has("rfqs:read") ? "/v1/rfqs?status=open" : null,
   ].filter(Boolean) as string[];
 
   return {
@@ -656,7 +601,7 @@ function heuristicPlan(goal: string): IntegrationPlan {
     webhookUrl: "",
     events: [...events],
     endpoints,
-    snippet: `curl "${API_GATEWAY_URL}${endpoints[0] ?? "/v1/ping"}" \\\n  -H "Authorization: Bearer $UNIKBIZ_KEY"`,
+    snippet: `curl "${API_GATEWAY_URL}${endpoints[0] ?? "/v1/ping"}" \\\n  -H "Authorization: Bearer $UNIKLIFE_KEY"`,
     notes: scopes.has("users:pii")
       ? ["This plan unmasks email and mobile numbers — only ship the key to a system you control."]
       : ["Contact details stay masked. Add users:pii if your tool needs real email addresses."],

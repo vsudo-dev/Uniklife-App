@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz V3 — 0006_mobile_settings.sql
+--  Uniklife V3 — 0006_mobile_settings.sql
 --  Expose hybrid mobile remote config via system_settings.mobile_app:
 --  - public read (Expo + web can load)
 --  - authenticated write (admin Publish)
@@ -30,7 +30,7 @@ values (
     "version": 1,
     "publishedAt": null,
     "branding": {
-      "appName": "Unikbiz",
+      "appName": "Uniklife",
       "tagline": "India''s Business Operating System",
       "primaryColor": "#2563EB",
       "secondaryColor": "#7C3AED",
@@ -60,7 +60,7 @@ values (
     "minAppVersion": "3.0.0",
     "forceUpdate": false,
     "maintenanceMode": false,
-    "maintenanceMessage": "We''re upgrading Unikbiz. Back shortly.",
+    "maintenanceMessage": "We''re upgrading Uniklife. Back shortly.",
     "supportEmail": "support@unikbiz.com",
     "storeUrlIos": "https://apps.apple.com/app/unikbiz",
     "storeUrlAndroid": "https://play.google.com/store/apps/details?id=com.unikbiz.app",

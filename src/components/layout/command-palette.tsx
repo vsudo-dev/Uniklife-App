@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   Bell,
   Building2,
@@ -22,14 +22,13 @@ import {
   Search,
   Settings,
   Sparkles,
-  Store,
   SunMoon,
   TrendingUp,
   Users,
   UserRound,
   Vote,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Chip } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
 import { lockBodyScroll, onKeyWhileOpen } from "@/lib/dom";
@@ -77,7 +76,7 @@ type SpeechRec = {
   abort: () => void;
 };
 
-const ENTITY_GROUPS = ["People", "Businesses", "Products", "Communities", "Events", "Learning"];
+const ENTITY_GROUPS = ["People", "Businesses", "Communities", "Events", "Learning"];
 const CATEGORIES = ["All", ...ENTITY_GROUPS];
 
 const KIND_ICON: Record<
@@ -86,7 +85,6 @@ const KIND_ICON: Record<
 > = {
   person: { icon: UserRound, cls: "bg-brand/10 text-brand", group: "People" },
   business: { icon: Building2, cls: "bg-analytics/10 text-analytics", group: "Businesses" },
-  product: { icon: Package, cls: "bg-market/10 text-market", group: "Products" },
   community: { icon: Users, cls: "bg-community/10 text-community", group: "Communities" },
   event: { icon: CalendarDays, cls: "bg-events/10 text-events", group: "Events" },
   course: { icon: GraduationCap, cls: "bg-learn/10 text-learn", group: "Learning" },
@@ -98,7 +96,6 @@ export function CommandPalette() {
   const recent = useStore((s) => s.recentSearches);
   const authUser = useStore((s) => s.authUser);
   const storeBusinesses = useStore((s) => s.businesses);
-  const storeProducts = useStore((s) => s.products);
   const storeCommunities = useStore((s) => s.communities);
   const storeEvents = useStore((s) => s.events);
   const storeSuggestions = useStore((s) => s.suggestions);
@@ -165,7 +162,7 @@ export function CommandPalette() {
   const commands = useMemo<Item[]>(
     () => [
       { key: "c-update", label: "New post", sub: "Share a business update", group: "Create", icon: PenLine, cls: "bg-brand/10 text-brand", run: create("update") },
-      ...(surfaces.requirements ? [{ key: "c-rfq", label: "New requirement (RFQ)", sub: "Get quotes from suppliers", group: "Create", icon: ClipboardList, cls: "bg-market/10 text-market", run: create("requirement") }] : []),
+      ...(surfaces.requirements ? [{ key: "c-rfq", label: "New requirement", sub: "Say what you need", group: "Create", icon: ClipboardList, cls: "bg-market/10 text-market", run: create("requirement") }] : []),
       ...(surfaces.productCreate ? [{ key: "c-product", label: "New product", sub: "Add to your catalogue", group: "Create", icon: Package, cls: "bg-market/10 text-market", run: create("product") }] : []),
       { key: "c-event", label: "New event", sub: "Host a meetup or webinar", group: "Create", icon: CalendarPlus, cls: "bg-events/10 text-events", run: create("event") },
       { key: "c-poll", label: "New poll", sub: "Take the market's pulse", group: "Create", icon: Vote, cls: "bg-analytics/10 text-analytics", run: create("poll") },
@@ -173,7 +170,6 @@ export function CommandPalette() {
 
       { key: "n-home", label: "Home", group: "Go to", icon: Home, cls: "bg-brand/10 text-brand", run: go("/home") },
       { key: "n-explore", label: "Explore", group: "Go to", icon: Compass, cls: "bg-analytics/10 text-analytics", run: go("/explore") },
-      { key: "n-market", label: "Marketplace", group: "Go to", icon: Store, cls: "bg-market/10 text-market", run: go("/marketplace") },
       { key: "n-messages", label: "Messages", group: "Go to", icon: MessageSquare, cls: "bg-msg/10 text-msg", run: go("/messages") },
       { key: "n-notif", label: "Notifications", group: "Go to", icon: Bell, cls: "bg-events/10 text-events", run: go("/notifications") },
       { key: "n-comm", label: "Communities", group: "Go to", icon: Users, cls: "bg-community/10 text-community", run: go("/communities") },
@@ -263,18 +259,6 @@ export function CommandPalette() {
         score: 25,
       });
     }
-    for (const p of storeProducts) {
-      const hay = `${p.title} ${p.seller} ${p.city}`.toLowerCase();
-      if (!hay.includes(q)) continue;
-      hits.push({
-        id: p.id,
-        kind: "product",
-        title: p.title,
-        subtitle: [p.price, p.seller, p.city].filter(Boolean).join(" · "),
-        href: `/product/${encodeURIComponent(p.id)}`,
-        score: 22,
-      });
-    }
     for (const c of storeCommunities) {
       const hay = `${c.name} ${c.category} ${c.location ?? ""} ${c.blurb ?? ""}`.toLowerCase();
       if (!hay.includes(q)) continue;
@@ -319,7 +303,6 @@ export function CommandPalette() {
     q,
     storeSuggestions,
     storeBusinesses,
-    storeProducts,
     storeCommunities,
     storeEvents,
     storeCourses,
@@ -337,7 +320,7 @@ export function CommandPalette() {
         : localEntityHits;
     /* Search is a side door into every section, so a switched-off one has to be
        filtered here as well as in the nav — otherwise the palette still opens
-       a product page for a marketplace that no longer shows products. */
+       a lesson for a Learning section that was switched off. */
     return merged.filter((h) => {
       const gate = SEARCH_KIND_GATE[h.kind];
       return !gate || surfaces[gate];
@@ -462,7 +445,7 @@ export function CommandPalette() {
           <input
             ref={inputRef}
             className="min-w-0 flex-1 bg-transparent text-[15px] leading-snug text-ink outline-none placeholder:text-ink-3"
-            placeholder="Search people, businesses, products…"
+            placeholder="Search people, businesses, communities…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             autoComplete="off"
@@ -578,7 +561,7 @@ export function CommandPalette() {
                     <span className="font-semibold text-ink tabular-nums">{entityCount}</span>
                     {" result"}
                     {entityCount === 1 ? "" : "s"}
-                    {" you can open · live from Unikbiz"}
+                    {" you can open · live from Uniklife"}
                   </>
                 )}
               </p>
@@ -587,7 +570,7 @@ export function CommandPalette() {
 
           {q && results.length === 0 && !searching && (
             <p className="px-3 py-10 text-center text-sm text-ink-3">
-              No matches for “{query}”. Try a name, city, or product.
+              No matches for “{query}”. Try a name, city, or community.
             </p>
           )}
           {q &&

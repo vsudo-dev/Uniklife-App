@@ -10,7 +10,7 @@ import {
   Tag,
   Wallet,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Modal } from "@/components/ui/modal";
 import { btn } from "@/components/ui/button";
 import { AcceptedMethods } from "@/components/billing/payment-marks";
@@ -230,7 +230,7 @@ export function CheckoutModal({
           order_id: res.razorpayOrderId,
           amount: Math.round((res.amount ?? 0) * 100),
           currency: "INR",
-          name: "Unikbiz",
+          name: "Uniklife",
           description: `${plan.name} plan · ${cycle}`,
           image: "/icons/icon-192.png",
           prefill: {

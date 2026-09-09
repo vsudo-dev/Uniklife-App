@@ -6,10 +6,8 @@ import { supabase } from "@/lib/supabase";
 export type RepBreakdown = {
   business: number;
   growth: number;
-  marketplace: number;
   community: number;
   trust: number;
-  reviews: number;
   learning: number;
   followers: number;
   events: number;
@@ -61,12 +59,10 @@ export const REP_WEIGHTS: {
   label: string;
   weight: number;
 }[] = [
-  { key: "growth", label: "Business Growth", weight: 0.16 },
-  { key: "business", label: "Business Influence", weight: 0.14 },
-  { key: "marketplace", label: "Marketplace", weight: 0.14 },
+  { key: "growth", label: "Business Growth", weight: 0.24 },
+  { key: "business", label: "Business Influence", weight: 0.2 },
   { key: "community", label: "Community", weight: 0.12 },
-  { key: "trust", label: "Trust", weight: 0.12 },
-  { key: "reviews", label: "Reviews", weight: 0.08 },
+  { key: "trust", label: "Trust", weight: 0.2 },
   { key: "learning", label: "Learning", weight: 0.08 },
   { key: "followers", label: "Followers", weight: 0.06 },
   { key: "events", label: "Events", weight: 0.06 },
@@ -89,8 +85,6 @@ export type Leader = {
   fans: number;
   breakdown: RepBreakdown;
   posts: number;
-  reviews: number;
-  products: number;
   avatarUrl?: string;
   handle?: string;
   scopes: string[];
@@ -104,13 +98,11 @@ function clamp100(n: number): number {
 
 function scopesFrom(p: {
   verified: boolean;
-  products: number;
   company: string;
   role: string;
 }): string[] {
   const s: string[] = [];
   if (p.verified) s.push("verified");
-  if (p.products > 0) s.push("marketplace", "suppliers");
   if (/manufactur|mill|factory/i.test(p.company + p.role)) s.push("manufacturers");
   if (/mentor|coach/i.test(p.role)) s.push("mentors", "learning");
   if (p.company) s.push("msme");
@@ -120,9 +112,7 @@ function scopesFrom(p: {
 export function breakdownFromActivity(input: {
   trust: number;
   verified: boolean;
-  products: number;
   posts: number;
-  reviews: number;
   communities: number;
   events: number;
   courses: number;
@@ -132,15 +122,9 @@ export function breakdownFromActivity(input: {
   const trust = clamp100(input.trust);
   return {
     trust,
-    business: clamp100(
-      (input.verified ? 40 : 10) +
-        Math.min(50, input.products * 8) +
-        (input.hasCompany ? 10 : 0),
-    ),
-    growth: clamp100(input.posts * 4 + input.products * 6),
-    marketplace: clamp100(input.products * 12 + input.reviews * 8),
+    business: clamp100((input.verified ? 40 : 10) + (input.hasCompany ? 10 : 0)),
+    growth: clamp100(input.posts * 4),
     community: clamp100(input.communities * 15 + input.posts * 2),
-    reviews: clamp100(input.reviews * 18),
     learning: clamp100(input.courses * 20),
     followers: clamp100(input.followers * 5),
     events: clamp100(input.events * 12),
@@ -158,8 +142,6 @@ function leaderFromActivity(p: {
   trust: number;
   posts: number;
   postLikes: number;
-  products: number;
-  reviews: number;
   communities: number;
   events: number;
   courses: number;
@@ -170,9 +152,7 @@ function leaderFromActivity(p: {
   const breakdown = breakdownFromActivity({
     trust: p.trust,
     verified: p.verified,
-    products: p.products,
     posts: p.posts,
-    reviews: p.reviews,
     communities: p.communities,
     events: p.events,
     courses: p.courses,
@@ -183,7 +163,6 @@ function leaderFromActivity(p: {
     p.followers * 3 +
     p.posts * 2 +
     p.postLikes +
-    p.products * 5 +
     (p.verified ? 40 : 0) +
     Math.round(p.trust);
   return {
@@ -197,13 +176,10 @@ function leaderFromActivity(p: {
     fans,
     breakdown,
     posts: p.posts,
-    reviews: p.reviews,
-    products: p.products,
     avatarUrl: p.avatarUrl,
     handle: p.handle,
     scopes: scopesFrom({
       verified: p.verified,
-      products: p.products,
       company: p.company,
       role: p.role,
     }),
@@ -273,7 +249,7 @@ export async function fetchLeaderboard(): Promise<{
       supabase.from("posts")
       .select("author_id, like_count")
       .is("deleted_at", null).in("author_id", ids),
-      supabase.from("businesses").select("owner_id, review_count, id").in("owner_id", ids),
+      supabase.from("businesses").select("owner_id, id").in("owner_id", ids),
       supabase.from("follows").select("following_id").in("following_id", ids),
       supabase.from("enrollments").select("user_id").in("user_id", ids),
       supabase.from("event_registrations").select("user_id").in("user_id", ids),
@@ -310,7 +286,6 @@ export async function fetchLeaderboard(): Promise<{
   );
 
   const productCount = new Map<string, number>();
-  const reviewCount = new Map<string, number>();
   const bizIds = (bizRes.data ?? []).map((b) =>
     String((b as { id: string }).id),
   );
@@ -320,20 +295,12 @@ export async function fetchLeaderboard(): Promise<{
       String((b as { owner_id: string }).owner_id),
     ]),
   );
-  for (const b of bizRes.data ?? []) {
-    const owner = String((b as { owner_id: string }).owner_id);
-    if (!owner) continue;
-    const reviews =
-      Number((b as { review_count?: number }).review_count ?? 0) || 0;
-    reviewCount.set(owner, (reviewCount.get(owner) ?? 0) + reviews);
-  }
   if (bizIds.length) {
-    const withSoft = await supabase
-      .from("products")
+    const listed = await supabase
+      .from("catalogue_items")
       .select("business_id")
-      .is("deleted_at", null)
       .in("business_id", bizIds);
-    for (const p of withSoft.data ?? []) {
+    for (const p of listed.data ?? []) {
       const owner = ownerByBiz.get(
         String((p as { business_id: string }).business_id),
       );
@@ -358,8 +325,6 @@ export async function fetchLeaderboard(): Promise<{
       trust: Number(p.trust_score ?? 0) || 0,
       posts: postCount.get(id) ?? 0,
       postLikes: postLikes.get(id) ?? 0,
-      products: productCount.get(id) ?? 0,
-      reviews: reviewCount.get(id) ?? 0,
       communities: communityCount.get(id) ?? 0,
       events: eventCount.get(id) ?? 0,
       courses: enrollCount.get(id) ?? 0,
@@ -388,17 +353,6 @@ export const POINT_GUIDE: {
       { label: "Publish a business update", points: "+5" },
       { label: "Post gets 10+ reactions", points: "+8" },
       { label: "Share an achievement", points: "+12" },
-    ],
-  },
-  {
-    id: "marketplace",
-    title: "Marketplace",
-    description: "Trade activity builds real reputation.",
-    icon: "storefront-outline",
-    actions: [
-      { label: "List a product", points: "+8" },
-      { label: "Respond to an RFQ", points: "+12" },
-      { label: "Complete a verified order", points: "+25" },
     ],
   },
   {

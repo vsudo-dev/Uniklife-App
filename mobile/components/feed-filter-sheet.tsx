@@ -9,12 +9,14 @@
  */
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Check } from "@/components/ui/app-icon";
-import Sparkles from "reicon-react-native/icons/Sparkles";
-import Clock from "reicon-react-native/icons/Clock";
-import Users from "reicon-react-native/icons/Users";
-import ChartBarTrendUp from "reicon-react-native/icons/ChartBarTrendUp";
-import Bookmark from "reicon-react-native/icons/Bookmark";
+import {
+  Check,
+  Sparkles,
+  Clock,
+  Users,
+  ChartBarTrendUp,
+  Bookmark,
+} from "@/components/ui/app-icon";
 import { Touchable } from "@/components/ui/press";
 import { IconChip, type ReiconProps, type TintName } from "@/components/ui/tint-icon";
 import { createThemedStyles } from "@/lib/themed-styles";

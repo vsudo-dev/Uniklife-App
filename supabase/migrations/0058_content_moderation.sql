@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz — 0058_content_moderation.sql
+--  Uniklife — 0058_content_moderation.sql
 --  Proactive content moderation. Staff can review EVERY post, requirement (rfq)
 --  and product from the admin Moderation queue — not only reported ones.
 --

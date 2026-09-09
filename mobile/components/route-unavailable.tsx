@@ -4,7 +4,7 @@
  * The Android App Link intent filter claims every unikbiz.com path with no
  * pathPrefix, so the app is opened for URLs it may not implement. The dynamic
  * catch-all routes used to absorb those silently and render invented copy ("A
- * full native detail experience connected to the same Unikbiz profile, commerce
+ * full native detail experience connected to the same Uniklife profile, commerce
  * and community data") titled with the raw id from the URL — so a missing route
  * looked like a real but broken page, which is how the /post/<id> gap stayed
  * invisible.
@@ -73,7 +73,7 @@ export function RouteUnavailable({
           />
         </View>
       </View>
-      <GlassHeader title="Unikbiz" back />
+      <GlassHeader title="Uniklife" back />
     </View>
   );
 }

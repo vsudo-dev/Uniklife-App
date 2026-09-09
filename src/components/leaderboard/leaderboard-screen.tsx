@@ -16,7 +16,7 @@ import {
   Trophy,
   Users,
   Zap,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
@@ -39,7 +39,7 @@ import { Podium } from "./podium";
 import { PointsGuide } from "./points-guide";
 import { ReputationDetail } from "./reputation-panel";
 
-type BoardFilter = "all" | "verified" | "marketplace" | "community" | "learning";
+type BoardFilter = "all" | "verified" | "community" | "learning";
 
 type Selected = {
   leader: Leader;
@@ -68,13 +68,6 @@ const FILTERS: {
     icon: Award,
     cls: "text-brand",
     active: "bg-brand text-white",
-  },
-  {
-    id: "marketplace",
-    label: "Market",
-    icon: Store,
-    cls: "text-market",
-    active: "bg-market text-white",
   },
   {
     id: "community",
@@ -138,7 +131,6 @@ export function LeaderboardScreen() {
     if (filter === "all") return leaders;
     return leaders.filter((l) => {
       if (filter === "verified") return l.verified;
-      if (filter === "marketplace") return l.products > 0 || l.scopes.includes("marketplace");
       if (filter === "community") return l.breakdown.community > 0 || l.scopes.includes("community");
       if (filter === "learning") return l.breakdown.learning > 0 || l.scopes.includes("learning");
       return true;

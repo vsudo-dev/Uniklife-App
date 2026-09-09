@@ -25,6 +25,7 @@
  * UI thread from the shared scroll value, so scrolling costs no React renders.
  * pointerEvents none always: decoration must never eat a tap.
  */
+import { useEffect } from "react";
 import { StyleSheet } from "react-native";
 import Animated, {
   Extrapolation,
@@ -62,6 +63,20 @@ export function StatusBarOverlay() {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const { scrollY } = useSystemUI();
+
+  /**
+   * Back to rest whenever the route changes.
+   *
+   * The scroll value is shared by every screen but only SOME screens write to
+   * it. Leaving Home scrolled and opening Clubs meant this glass stayed at full
+   * strength over a page at its top — a grey band across the top of Clubs with
+   * nothing on that screen able to clear it, because nothing there writes the
+   * value. Resting on navigation makes the arriving screen responsible for its
+   * own scrim and nothing else.
+   */
+  useEffect(() => {
+    scrollY.value = 0;
+  }, [pathname, scrollY]);
 
   const style = useAnimatedStyle(() => ({
     opacity: interpolate(scrollY.value, [0, RAMP], [AT_REST, 1], Extrapolation.CLAMP),

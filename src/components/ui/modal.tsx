@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { X } from "@/components/ui/icons";
 import { lockBodyScroll, onKeyWhileOpen } from "@/lib/dom";
 import { cn } from "@/lib/utils";
 
@@ -211,7 +211,7 @@ export function Field({
   children,
 }: {
   label: string;
-  hint?: string;
+  hint?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (

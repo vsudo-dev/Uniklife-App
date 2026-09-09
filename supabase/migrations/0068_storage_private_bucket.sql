@@ -1,5 +1,5 @@
 -- ============================================================================
---  Unikbiz — 0068_storage_private_bucket.sql
+--  Uniklife — 0068_storage_private_bucket.sql
 --  Adds a second, PRIVATE R2 bucket to the storage gateway config.
 --
 --  The existing r2_bucket is public (served via r2.dev / a CDN base URL) and

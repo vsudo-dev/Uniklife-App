@@ -14,7 +14,7 @@ import { fetchSeoSettings } from "@/lib/seo";
  * The chain it created: the sitemap submits `/` at priority 1 → Googlebot
  * requests it → 307 to `/login` → which robots.txt explicitly Disallows. The
  * single most important URL on the domain resolved into a blocked one, so
- * Google was left with no page describing what Unikbiz is. That is why the AI
+ * Google was left with no page describing what Uniklife is. That is why the AI
  * Overview for "unikbiz.com" said the domain was "displaying basic registrar
  * records… lacking an active, well-known public website" — from a crawler's
  * point of view that was accurate. Only /faq and /terms had been indexed,
@@ -62,22 +62,22 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   /**
-   * `absolute` rather than a plain string, so the layout's "%s · Unikbiz"
+   * `absolute` rather than a plain string, so the layout's "%s · Uniklife"
    * template cannot touch it either way.
    *
    * The brand leads deliberately: the query this page has to win is
    * "unikbiz", and the title is the strongest signal for it. Elsewhere the
    * template appends the brand — which is also why page titles must NOT repeat
-   * it themselves; doing that produced "Sign in · Unikbiz · Unikbiz".
+   * it themselves; doing that produced "Sign in · Uniklife · Uniklife".
    */
-  title: { absolute: "Unikbiz — India's Business Operating System" },
+  title: { absolute: "Uniklife — India's Business Operating System" },
   description:
-    "Unikbiz is where Indian businesses connect, trade and grow — verified business profiles, a marketplace with live requirements and quotations, district communities, events, courses and an AI copilot trained on your own business data.",
+    "Uniklife is where Indian businesses connect, learn and grow — verified business profiles, a business feed, district communities, events, courses, messaging and an AI copilot trained on your own business data.",
   alternates: { canonical: "/" },
   openGraph: {
-    title: "Unikbiz — India's Business Operating System",
+    title: "Uniklife — India's Business Operating System",
     description:
-      "Verified business profiles, RFQs and quotations, district communities, events, learning and an AI copilot. Built for Indian MSMEs.",
+      "Verified business profiles, a business feed, district communities, events, learning and an AI copilot. Built for Indian MSMEs.",
     url: "/",
     type: "website",
   },

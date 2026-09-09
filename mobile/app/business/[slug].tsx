@@ -3,7 +3,6 @@ import * as Contacts from "expo-contacts";
 import {
   ActivityIndicator,
   Linking,
-  Pressable,
   ScrollView,
   Share,
   StyleSheet,
@@ -22,16 +21,12 @@ import {
   UserPlus,
   Award,
   Sparkles,
-  Package,
   ChevronRight,
-  ArrowRight,
   CheckCircle2,
-  Image as ImageIcon,
   Navigation,
 } from "@/components/ui/app-icon";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Buildings from "reicon-react-native/icons/Buildings";
 import { Avatar } from "@/components/avatar";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import {
@@ -42,25 +37,16 @@ import {
 import {
   businessPathSlug,
   fetchBusinessByKey,
-  fetchProductsForBusiness,
   hasCoords,
   fetchBusinessTeam,
   isOpenNow,
-  relativeUpdated,
   todayHoursLabel,
   type DayKey,
   type DirectoryBusiness,
   type BusinessTeamMember,
-  type DirectoryProduct,
 } from "@/lib/businesses";
 import { key, update } from "@/lib/query-cache";
 import { BusinessInsightsSheet } from "@/components/business-insights-sheet";
-import { ReviewComposer } from "@/components/review-composer";
-import {
-  computeBreakdown,
-  fetchBusinessReviews,
-  formatReviewDate,
-} from "@/lib/business-reviews";
 import {
   fetchFollowState,
   openBusinessConversation,
@@ -69,14 +55,13 @@ import {
 import { haptic } from "@/lib/haptics";
 import { invalidate } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
-import { productPath } from "@/lib/marketplace";
 import { fetchPublicProfile, profilePath, type PublicProfile } from "@/lib/profiles";
-import { EnquirySheet } from "@/components/enquiry-sheet";
+import { BusinessCatalogue } from "@/components/business-catalogue";
 import { useSession } from "@/providers/session-provider";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import { useSurfaces } from "@/lib/surfaces";
-import { toastError, toastInfo, toastSuccess } from "@/lib/feedback";
+import { toastError, toastInfo } from "@/lib/feedback";
 import { alpha, onColor } from "@/lib/color";
 import { sharePayload, shareUrls } from "@/lib/share-links";
 import { whatsappHref, whatsappIntro } from "@/lib/contact-links";
@@ -113,23 +98,18 @@ const TODAY_KEY: DayKey = (
  *
  * Regrouped by what a visitor is actually trying to answer:
  *   About      who are they, can I trust them, who works there
- *   Catalogue  what do they sell (Products / Photos segmented)
- *   Reviews    what do others say
+ *   Catalogue  what do they sell — a photo and a name per item
  *   Contact    how do I reach them, when are they open, where are they
  *
  * Four labels fit a 360dp screen without the row scrolling.
  */
-type TabId = "about" | "catalogue" | "reviews" | "contact";
+type TabId = "about" | "catalogue" | "contact";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "about", label: "About" },
   { id: "catalogue", label: "Catalogue" },
-  { id: "reviews", label: "Reviews" },
   { id: "contact", label: "Contact" },
 ];
-
-/** Sub-segments inside Catalogue — Gallery became a segment, not a tab. */
-type CatalogueSeg = "products" | "photos";
 
 export default function BusinessProfileScreen() {
   const { colors } = useTheme();
@@ -154,8 +134,7 @@ export default function BusinessProfileScreen() {
     slug ? key("business", String(slug)) : null,
     async () => {
       const b = await fetchBusinessByKey(String(slug));
-      const prods = b ? await fetchProductsForBusiness(b) : [];
-      return { business: b, products: prods };
+      return { business: b };
     },
     { ttl: 0 },
   );
@@ -164,9 +143,7 @@ export default function BusinessProfileScreen() {
     business?.phone,
     business ? whatsappIntro(business.name, business.category || undefined) : undefined,
   );
-  const products = detail?.products ?? [];
   const [tab, setTab] = useState<TabId>("about");
-  const [catSeg, setCatSeg] = useState<CatalogueSeg>("products");
   const [insightsOpen, setInsightsOpen] = useState(false);
   /**
    * Real follow state.
@@ -219,11 +196,6 @@ export default function BusinessProfileScreen() {
     router.push(`/chat/${res.conversationId}` as never);
   }, [business?.id]);
   const [saved, setSaved] = useState(false);
-  const [enquiryProduct, setEnquiryProduct] = useState<DirectoryProduct | null>(null);
-
-  const openProduct = useCallback((p: DirectoryProduct) => {
-    router.push(productPath({ id: p.id, slug: p.slug }) as never);
-  }, []);
 
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler({
@@ -233,18 +205,11 @@ export default function BusinessProfileScreen() {
   });
   const H = glassHeaderHeight(insets.top, { tabs: true });
 
-  // The count rides on Catalogue now that Products is a segment inside it.
-  /* Catalogue is the products section on this screen, so it goes with the
-     platform switch rather than sitting there empty. */
+  /* Catalogue goes with the platform switch rather than sitting there empty. */
   const surfaces = useSurfaces();
   const headerTabs = useMemo(
-    () =>
-      TABS.filter((t) => t.id !== "catalogue" || surfaces.products).map((t) =>
-        t.id === "catalogue" && products.length
-          ? { id: t.id, label: `${t.label} ${products.length}` }
-          : t,
-      ),
-    [products.length, surfaces.products],
+    () => TABS.filter((t) => t.id !== "catalogue" || surfaces.products),
+    [surfaces.products],
   );
 
   useFocusEffect(
@@ -258,7 +223,6 @@ export default function BusinessProfileScreen() {
   const trust = useMemo(() => {
     if (!business) return 50;
     if (business.trustScore) return business.trustScore;
-    if (business.rating > 0) return Math.round(business.rating * 20);
     return business.gst ? 70 : 50;
   }, [business]);
 
@@ -269,7 +233,6 @@ export default function BusinessProfileScreen() {
       business.exporter ? "Exporter" : "",
       business.years >= 10 ? "Established" : "",
       hasCoords(business) ? "Mapped" : "",
-      business.reviews > 0 ? `${business.reviews} Unikbiz reviews` : "",
     ].filter(Boolean);
   }, [business]);
 
@@ -300,9 +263,6 @@ export default function BusinessProfileScreen() {
 
   const stats = [
     { label: "In business", value: business.years > 0 ? `${business.years} yrs` : "—" },
-    ...(surfaces.products ? [{ label: "Products", value: String(products.length) }] : []),
-    { label: "Reviews", value: String(business.reviews || 0) },
-    { label: "Rating", value: business.rating > 0 ? business.rating.toFixed(1) : "—" },
     {
       label: "Responds",
       value: business.response && business.response !== "—" ? business.response : "—",
@@ -358,13 +318,13 @@ export default function BusinessProfileScreen() {
                   <Touchable
                     onPress={() =>
                       router.push(
-                        `/businesses/${encodeURIComponent(business.slug || business.id)}/workspace` as never,
+                        `/businesses/${encodeURIComponent(business.slug || business.id)}/settings` as never,
                       )
                     }
                     style={[s.btn, s.btnPrimary]}
                   >
                     <Edit3 size={14} color={onColor(colors.blue)} strokeWidth={2} />
-                    <Text style={s.btnPrimaryText}>Workspace</Text>
+                    <Text style={s.btnPrimaryText}>Edit page</Text>
                   </Touchable>
                 ) : (
                   <>
@@ -390,14 +350,6 @@ export default function BusinessProfileScreen() {
                     >
                       <MessageSquare size={14} color={colors.text} strokeWidth={2} />
                       <Text style={s.btnSoftText}>Chat</Text>
-                    </Touchable>
-                    <Touchable
-                      onPress={() =>
-                        toastSuccess("Quote requested", `We'll notify ${business.name} of your enquiry.`)
-                      }
-                      style={[s.btn, s.btnMarket]}
-                    >
-                      <Text style={s.btnMarketText}>Get quote</Text>
                     </Touchable>
                     <Touchable
                       onPress={() => void onToggleFollow()}
@@ -518,26 +470,14 @@ export default function BusinessProfileScreen() {
           {tab === "about" && (
             <AboutTab
               business={business}
-              products={products}
               trust={trust}
               badges={badges}
-              onOpenProduct={openProduct}
-              onSeeCatalogue={() => setTab("catalogue")}
-              onSeeReviews={() => setTab("reviews")}
               onOpenInsights={() => setInsightsOpen(true)}
             />
           )}
           {tab === "catalogue" && surfaces.products && (
-            <CatalogueTab
-              business={business}
-              products={products}
-              seg={catSeg}
-              onSeg={setCatSeg}
-              onOpen={openProduct}
-              onEnquire={setEnquiryProduct}
-            />
+            <BusinessCatalogue businessId={business.id} />
           )}
-          {tab === "reviews" && <ReviewsTab business={business} />}
           {tab === "contact" && (
             <ContactTab
               business={business}
@@ -565,7 +505,7 @@ export default function BusinessProfileScreen() {
                 sharePayload({
                   title: business.name,
                   lines: [
-                    `Check out ${business.name} on Unikbiz`,
+                    `Check out ${business.name} on Uniklife`,
                     [business.category, business.city].filter(Boolean).join(" · ") || null,
                   ],
                   url: shareUrls.business(businessPathSlug(business)),
@@ -576,21 +516,9 @@ export default function BusinessProfileScreen() {
         }
       />
 
-      {enquiryProduct ? (
-        <EnquirySheet
-          visible
-          onClose={() => setEnquiryProduct(null)}
-          productId={enquiryProduct.id}
-          productTitle={enquiryProduct.title}
-          sellerName={enquiryProduct.seller}
-          onSent={() => setEnquiryProduct(null)}
-        />
-      ) : null}
-
       <BusinessInsightsSheet
         visible={insightsOpen}
         business={business}
-        products={products}
         onClose={() => setInsightsOpen(false)}
       />
     </View>
@@ -647,21 +575,13 @@ function Quick({
  */
 function AboutTab({
   business,
-  products,
   trust,
   badges,
-  onOpenProduct,
-  onSeeCatalogue,
-  onSeeReviews,
   onOpenInsights,
 }: {
   business: DirectoryBusiness;
-  products: DirectoryProduct[];
   trust: number;
   badges: string[];
-  onOpenProduct: (p: DirectoryProduct) => void;
-  onSeeCatalogue: () => void;
-  onSeeReviews: () => void;
   onOpenInsights: () => void;
 }) {
   const { colors } = useTheme();
@@ -704,8 +624,6 @@ function AboutTab({
             { label: "Years active", value: String(business.years || "—") },
             { label: "GST", value: business.gst ? "Verified" : "—" },
             { label: "Responds", value: business.response || "—" },
-            { label: "Reviews", value: String(business.reviews || 0) },
-            { label: "Rating", value: business.rating ? business.rating.toFixed(1) : "—" },
           ].map((t) => (
             <View key={t.label} style={s.trustCell}>
               <Text style={s.trustVal}>{t.value}</Text>
@@ -714,47 +632,6 @@ function AboutTab({
           ))}
         </View>
       </Card>
-
-      {products.length > 0 ? (
-        <Card title="Featured products" icon="cube-outline">
-          {/* Explicit route to the full catalogue so the preview is a signpost
-              rather than a dead end. */}
-          {products.slice(0, 3).map((p) => (
-            <Touchable key={p.id} style={s.featRow} onPress={() => onOpenProduct(p)}>
-              <View style={s.featThumb}>
-                {p.imageUrl ? (
-                  <Image source={{ uri: p.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
-                ) : (
-                  <Package size={18} color={colors.muted} strokeWidth={2} />
-                )}
-              </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={s.prodTitle} numberOfLines={1}>
-                  {p.title}
-                </Text>
-                <Text style={s.prodPrice}>
-                  {p.price}
-                  {p.unit}
-                </Text>
-              </View>
-              <ChevronRight size={16} color={colors.muted} strokeWidth={2.2} />
-            </Touchable>
-          ))}
-        </Card>
-      ) : null}
-
-      {products.length > 3 ? (
-        <Touchable
-          onPress={onSeeCatalogue}
-          style={s.seeAllRow}
-          scaleTo={0.97}
-          haptics="selection"
-          accessibilityLabel={"See all " + products.length + " products"}
-        >
-          <Text style={s.seeAllText}>See all {products.length} products</Text>
-          <ArrowRight size={15} color={colors.blue} strokeWidth={2.2} />
-        </Touchable>
-      ) : null}
 
       {/* Credentials — was its own tab rendering this exact array, which the hero
           already shows. Here it reads as supporting detail instead of a
@@ -775,336 +652,6 @@ function AboutTab({
       {/* Team — was a tab that refetched on every switch. */}
       <TeamCard businessId={business.id} />
 
-      {/* Real reviews, not the invented "Verified customer" quote that used to sit
-          here on every business page. */}
-      <ReviewPreview businessId={business.id} onSeeAll={onSeeReviews} />
-    </View>
-  );
-}
-
-function ProductsTab({
-  products,
-  name,
-  onOpen,
-  onEnquire,
-}: {
-  products: DirectoryProduct[];
-  name: string;
-  onOpen: (p: DirectoryProduct) => void;
-  onEnquire: (p: DirectoryProduct) => void;
-}) {
-  const { colors } = useTheme();
-  const s = useStyles();
-
-  if (!products.length) {
-    return (
-      <Empty
-        title="Catalogue coming soon"
-        copy={`${name} hasn't listed products yet — send an enquiry to get a quote.`}
-      />
-    );
-  }
-  return (
-    <View style={s.panel}>
-      <View style={s.panelHead}>
-        <Text style={s.panelTitle}>Catalogue · {products.length}</Text>
-        <Touchable onPress={() => toastInfo("Catalogue", "PDF download coming soon")}>
-          <Text style={s.link}>Download</Text>
-        </Touchable>
-      </View>
-      {products.map((p) => (
-        <Touchable key={p.id} style={s.catRow} onPress={() => onOpen(p)}>
-          <View style={s.catThumb}>
-            {p.imageUrl ? (
-              <Image source={{ uri: p.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
-            ) : (
-              <Package size={24} color={colors.muted} strokeWidth={1.8} />
-            )}
-          </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={s.prodTitle} numberOfLines={2}>
-              {p.title}
-            </Text>
-            <Text style={s.prodMeta} numberOfLines={1}>
-              {p.price}
-              {p.unit}
-              {p.moq ? ` · ${p.moq}` : ""}
-            </Text>
-            <View style={s.catBottom}>
-              {p.rating > 0 ? (
-                <Text style={s.rating}>★ {p.rating.toFixed(1)}</Text>
-              ) : (
-                <Text style={s.catNew}>New</Text>
-              )}
-              <Touchable
-                onPress={() => onEnquire(p)}
-                hitSlop={6}
-                style={[s.catQuote, { backgroundColor: colors.blue }]}
-              >
-                <Text style={s.catQuoteText}>Get quote</Text>
-              </Touchable>
-            </View>
-          </View>
-          <ChevronRight size={18} color={colors.muted} strokeWidth={2.2} />
-        </Touchable>
-      ))}
-    </View>
-  );
-}
-
-/**
- * Services. There is no services table — the three entries here previously
- * ("Standard supply", "Bulk & wholesale", "Custom / OEM") were the same invented
- * offering on every business, with a Request-quote button that only toasted.
- * Until businesses can publish services, point buyers at the real catalogue.
- */
-/**
- * Catalogue — everything the business sells, with Photos as a segment.
- *
- * Replaces three tabs: Products, Gallery (product images + cover, no source of its
- * own) and Services. Services had NO data source — it rendered "No services
- * listed" for every business forever and offered a button back to Products, so it
- * was a tab whose only function was to send you somewhere else. It is gone rather
- * than preserved as an empty segment; when a services table exists it belongs
- * here as a third segment.
- *
- * The segmented control only appears when there are photos to segment into,
- * so a business with products but no imagery sees a plain list, not an empty
- * second option.
- */
-function CatalogueTab({
-  business,
-  products,
-  seg,
-  onSeg,
-  onOpen,
-  onEnquire,
-}: {
-  business: DirectoryBusiness;
-  products: DirectoryProduct[];
-  seg: CatalogueSeg;
-  onSeg: (s: CatalogueSeg) => void;
-  onOpen: (p: DirectoryProduct) => void;
-  onEnquire: (p: DirectoryProduct) => void;
-}) {
-  const s = useStyles();
-  const hasPhotos = !!business.coverUrl || products.some((p) => !!p.imageUrl);
-  const active = hasPhotos ? seg : "products";
-
-  return (
-    <View>
-      {hasPhotos ? (
-        <View style={s.segWrap}>
-          {(["products", "photos"] as CatalogueSeg[]).map((id) => (
-            <Touchable
-              key={id}
-              onPress={() => onSeg(id)}
-              style={[s.segBtn, active === id && s.segBtnOn]}
-              scaleTo={0.97}
-              haptics="selection"
-              accessibilityLabel={id === "products" ? "Show products" : "Show photos"}
-              selected={active === id}
-            >
-              <Text style={[s.segText, active === id && s.segTextOn]}>
-                {id === "products" ? "Products" : "Photos"}
-              </Text>
-            </Touchable>
-          ))}
-        </View>
-      ) : null}
-
-      {active === "products" ? (
-        <ProductsTab
-          products={products}
-          name={business.name}
-          onOpen={onOpen}
-          onEnquire={onEnquire}
-        />
-      ) : (
-        <GalleryTab business={business} products={products} onOpenProduct={onOpen} />
-      )}
-    </View>
-  );
-}
-
-/**
- * Gallery — real product photography for this business.
- *
- * The previous version listed six invented placeholders ("Factory floor",
- * "Quality lab", "Walkthrough") that opened a toast rather than any media. There
- * is no business-gallery table, so this shows the actual product images the
- * business has uploaded and links each one to its product.
- */
-function GalleryTab({
-  business,
-  products,
-  onOpenProduct,
-}: {
-  business: DirectoryBusiness;
-  products: DirectoryProduct[];
-  onOpenProduct: (p: DirectoryProduct) => void;
-}) {
-  const { colors } = useTheme();
-  const s = useStyles();
-
-  const shots = products.filter((p) => !!p.imageUrl);
-  const cover = business.coverUrl;
-
-  if (!cover && shots.length === 0) {
-    return (
-      <View style={s.panel}>
-        <View style={s.emptyPanel}>
-          <ImageIcon size={30} color={colors.muted3} strokeWidth={1.8} />
-          <Text style={s.emptyPanelTitle}>No photos yet</Text>
-          <Text style={s.emptyPanelBody}>
-            Product photos and the business cover appear here once uploaded.
-          </Text>
-        </View>
-      </View>
-    );
-  }
-
-  return (
-    <View style={[s.panel, s.galleryGrid]}>
-      {cover ? (
-        <View style={s.galleryItem}>
-          <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} contentFit="cover" />
-        </View>
-      ) : null}
-      {shots.map((p) => (
-        <Touchable
-          key={p.id}
-          style={s.galleryItem}
-          onPress={() => onOpenProduct(p)}
-          scaleTo={0.96}
-          accessibilityLabel={p.title}
-        >
-          <Image source={{ uri: p.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
-          <View style={s.galleryCaption}>
-            <Text style={s.galleryLabel} numberOfLines={1}>
-              {p.title}
-            </Text>
-          </View>
-        </Touchable>
-      ))}
-    </View>
-  );
-}
-
-/**
- * Reviews — the real reviews table.
- *
- * EVERYTHING on this tab used to be invented:
- *   - a fixed [70, 20, 6, 3, 1] star distribution, so a business with zero
- *     reviews still displayed "70%" against five stars
- *   - "AI: Most mentioned — quality, response time, packaging, on-time delivery",
- *     which analysed nothing
- *   - two named reviewers, "Priya S." and "Amit K.", with invented quotes, shown
- *     identically on every business profile in the app
- *
- * Now the bars are computed from the rows actually on screen, so the summary and
- * the list can never disagree, and a business with no reviews says so.
- */
-function ReviewsTab({ business }: { business: DirectoryBusiness }) {
-  const { colors } = useTheme();
-  const s = useStyles();
-  const [composerOpen, setComposerOpen] = useState(false);
-
-  const REVIEWS_KEY = key("business-reviews", business.id);
-  const { data, loading, refresh } = useCached(
-    REVIEWS_KEY,
-    () => fetchBusinessReviews(business.id, 50),
-    { ttl: 60_000 },
-  );
-  const reviews = data?.reviews ?? [];
-  const breakdown = useMemo(() => computeBreakdown(reviews), [reviews]);
-
-  if (loading && reviews.length === 0) {
-    return (
-      <View style={[s.panel, s.center, { paddingVertical: 28 }]}>
-        <ActivityIndicator color={colors.blue} />
-      </View>
-    );
-  }
-
-  return (
-    <View style={s.panel}>
-      {breakdown.count > 0 ? (
-        <>
-          <View style={s.reviewHead}>
-            <Text style={s.bigRating}>{breakdown.average.toFixed(1)}</Text>
-            <View>
-              <Text style={s.stars}>{"★".repeat(Math.round(breakdown.average))}</Text>
-              <Text style={s.cardMeta}>
-                {breakdown.count} review{breakdown.count === 1 ? "" : "s"}
-              </Text>
-            </View>
-          </View>
-          {breakdown.dist.map((count, i) => {
-            const pct = Math.round((count / breakdown.count) * 100);
-            return (
-              <View key={i} style={s.barRow}>
-                <Text style={s.barLab}>{5 - i}★</Text>
-                <View style={s.barTrack}>
-                  <View style={[s.barFill, { width: `${pct}%` }]} />
-                </View>
-                <Text style={s.barPct}>{pct}%</Text>
-              </View>
-            );
-          })}
-        </>
-      ) : (
-        <View style={s.emptyPanel}>
-          <MessageSquare size={30} color={colors.muted3} strokeWidth={1.8} />
-          <Text style={s.emptyPanelTitle}>No reviews yet</Text>
-          <Text style={s.emptyPanelBody}>
-            Be the first to rate {business.name} — your review helps other buyers
-            decide.
-          </Text>
-        </View>
-      )}
-
-      <Touchable
-        onPress={() => setComposerOpen(true)}
-        style={[s.btn, s.btnPrimary, { marginTop: 14 }]}
-        scaleTo={0.97}
-        haptics="medium"
-        accessibilityLabel={"Write a review for " + business.name}
-      >
-        <Edit3 size={16} color={onColor(colors.blue)} strokeWidth={2} />
-        <Text style={s.btnPrimaryText}>Write a review</Text>
-      </Touchable>
-
-      {reviews.map((r) => (
-        <View key={r.id} style={s.reviewCard}>
-          <View style={s.reviewTop}>
-            <Avatar name={r.authorName} uri={r.authorAvatar} size={34} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={s.prodTitle} numberOfLines={1}>
-                {r.authorName}
-              </Text>
-              <Text style={s.cardMeta}>
-                {[r.authorCompany, r.authorCity].filter(Boolean).join(" · ")}
-                {r.authorCompany || r.authorCity ? " · " : ""}
-                {formatReviewDate(r.createdAt)}
-              </Text>
-            </View>
-            <Text style={s.reviewStars}>{"★".repeat(r.rating)}</Text>
-          </View>
-          {r.body ? <Text style={s.body}>{r.body}</Text> : null}
-        </View>
-      ))}
-
-      <ReviewComposer
-        visible={composerOpen}
-        business={business}
-        onClose={() => setComposerOpen(false)}
-        onSaved={() => {
-          setComposerOpen(false);
-          // Re-read so the bars, average and list all reflect the new row.
-          void refresh();
-        }}
-      />
     </View>
   );
 }
@@ -1147,66 +694,6 @@ function TeamCard({ businessId }: { businessId: string }) {
           </View>
         </View>
       ))}
-    </Card>
-  );
-}
-
-/**
- * Two most recent real reviews, with a route to the full list.
- *
- * Replaces the hardcoded quote ("Reliable quality, quick to respond, and paperwork
- * always in order." — attributed to a "Verified customer") that appeared on every
- * business page regardless of whether anyone had reviewed it.
- */
-function ReviewPreview({
-  businessId,
-  onSeeAll,
-}: {
-  businessId: string;
-  onSeeAll: () => void;
-}) {
-  const { colors } = useTheme();
-  const s = useStyles();
-  const { data } = useCached(
-    key("business-reviews", businessId),
-    () => fetchBusinessReviews(businessId, 50),
-    { ttl: 60_000 },
-  );
-  const reviews = data?.reviews ?? [];
-  if (reviews.length === 0) return null;
-
-  return (
-    <Card title="What customers say" icon="chatbubble-ellipses-outline">
-      {reviews.slice(0, 2).map((r) => (
-        <View key={r.id} style={s.reviewCard}>
-          <View style={s.reviewTop}>
-            <Avatar name={r.authorName} uri={r.authorAvatar} size={30} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={s.prodTitle} numberOfLines={1}>
-                {r.authorName}
-              </Text>
-              <Text style={s.cardMeta}>
-                {[r.authorCompany, r.authorCity].filter(Boolean).join(" · ") ||
-                  formatReviewDate(r.createdAt)}
-              </Text>
-            </View>
-            <Text style={s.reviewStars}>{"★".repeat(r.rating)}</Text>
-          </View>
-          {r.body ? <Text style={s.body}>{r.body}</Text> : null}
-        </View>
-      ))}
-      {reviews.length > 2 ? (
-        <Touchable
-          onPress={onSeeAll}
-          style={s.seeAllRow}
-          scaleTo={0.97}
-          haptics="selection"
-          accessibilityLabel={"See all " + reviews.length + " reviews"}
-        >
-          <Text style={s.seeAllText}>See all {reviews.length} reviews</Text>
-          <ArrowRight size={15} color={colors.blue} strokeWidth={2.2} />
-        </Touchable>
-      ) : null}
     </Card>
   );
 }

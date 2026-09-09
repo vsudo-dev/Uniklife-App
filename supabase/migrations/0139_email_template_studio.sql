@@ -222,7 +222,7 @@ insert into public.comm_variables (scope, token, label, example, is_link, sort_o
   ('global', 'user_email',      'Email',            'ravi@example.com',                  false, 30),
   ('global', 'business_name',   'Business name',    'Kumar Traders',                     false, 40),
   ('global', 'city',            'City',             'Hyderabad',                         false, 50),
-  ('global', 'app_name',        'App name',         'Unikbiz',                           false, 60),
+  ('global', 'app_name',        'App name',         'Uniklife',                           false, 60),
   ('global', 'app_url',         'App URL',          'https://unikbiz.com',               true,  70),
   ('global', 'login_url',       'Sign-in link',     'https://unikbiz.com/login',         true,  80),
   ('global', 'logo_url',        'Logo image URL',   'https://unikbiz.com/logo.png',      true,  90),
@@ -319,6 +319,6 @@ on conflict (scope, token) do update set
 update public.comm_templates
    set event_key  = 'otp_login',
        is_default = true,
-       test_data  = jsonb_build_object('otp', '482913', 'minutes', '10', 'app_name', 'Unikbiz')
+       test_data  = jsonb_build_object('otp', '482913', 'minutes', '10', 'app_name', 'Uniklife')
  where key = 'auth.otp.email'
    and event_key is null;

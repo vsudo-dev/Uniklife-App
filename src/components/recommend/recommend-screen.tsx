@@ -3,14 +3,13 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/components/ui/icons";
 import {
   ArrowRight,
   Building2,
   CalendarDays,
   GraduationCap,
   HelpCircle,
-  Package,
   Rocket,
   Sparkles,
   Target,
@@ -18,7 +17,7 @@ import {
   ThumbsUp,
   Users,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { Chip } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -27,12 +26,11 @@ import { toast, useStore } from "@/lib/store";
 import { useSurfaces } from "@/lib/surfaces";
 import { cn } from "@/lib/utils";
 
-type RecType = "business" | "product" | "lead" | "community" | "event" | "course" | "ai";
-type Cat = "all" | "business" | "marketplace" | "community" | "events" | "learning" | "ai";
+type RecType = "business" | "lead" | "community" | "event" | "course" | "ai";
+type Cat = "all" | "business" | "community" | "events" | "learning" | "ai";
 
 const TYPE_META: Record<RecType, { icon: LucideIcon; label: string; cls: string; action: string }> = {
   business: { icon: Building2, label: "Business", cls: "bg-brand/10 text-brand", action: "View" },
-  product: { icon: Package, label: "Product", cls: "bg-market/10 text-market", action: "View" },
   lead: { icon: Target, label: "RFQ / Lead", cls: "bg-gold/10 text-gold", action: "View RFQ" },
   community: { icon: Users, label: "Community", cls: "bg-community/10 text-community", action: "Open" },
   event: { icon: CalendarDays, label: "Event", cls: "bg-events/10 text-events", action: "Open" },
@@ -55,7 +53,6 @@ const CATS: { id: Cat; label: string }[] = [
   { id: "all", label: "For you" },
   { id: "ai", label: "Next steps" },
   { id: "business", label: "Business" },
-  { id: "marketplace", label: "Marketplace" },
   { id: "community", label: "Community" },
   { id: "events", label: "Events" },
   { id: "learning", label: "Learning" },
@@ -67,11 +64,9 @@ const CATS: { id: Cat; label: string }[] = [
 export function RecommendView() {
   const router = useRouter();
   const businesses = useStore((s) => s.businesses);
-  const products = useStore((s) => s.products);
   const communities = useStore((s) => s.communities);
   const events = useStore((s) => s.events);
   const courses = useStore((s) => s.courses);
-  const rfqs = useStore((s) => s.rfqs);
   const profile = useStore((s) => s.userProfile);
   const userBusiness = useStore((s) => s.userBusiness);
   const authUser = useStore((s) => s.authUser);
@@ -139,21 +134,6 @@ export function RecommendView() {
         href: "/businesses",
       });
     }
-    if (userBusiness.name && products.filter((p) => p.seller === userBusiness.name).length === 0) {
-      list.push({
-        id: "ai-product",
-        type: "ai",
-        cat: "ai",
-        title: "List your first product",
-        subtitle: "Marketplace visibility · RFQs find you faster",
-        reasons: [
-          "Catalogue size is a trust signal",
-          "Products appear in marketplace search",
-          "Buyers can request quotes on listings",
-        ],
-        href: "/marketplace",
-      });
-    }
 
     // Businesses (exclude own)
     const bizScored = businesses
@@ -177,11 +157,7 @@ export function RecommendView() {
           score += 10;
           reasons.push("Also exports — potential partner");
         }
-        if (b.rating >= 4.5) {
-          score += 6;
-          reasons.push(`Strong rating ${b.rating}`);
-        }
-        if (!reasons.length) reasons.push("Active listing on Unikbiz");
+        if (!reasons.length) reasons.push("Active listing on Uniklife");
         return { b, score: Math.min(99, score), reasons };
       })
       .sort((a, b) => b.score - a.score)
@@ -200,42 +176,11 @@ export function RecommendView() {
       });
     }
 
-    // Products
-    for (const p of products.slice(0, 6)) {
-      if (myName && p.seller?.toLowerCase() === myName) continue;
-      const reasons = [`Sold by ${p.seller}`, p.city ? `Based in ${p.city}` : "Marketplace listing"];
-      if (myCity && p.city?.toLowerCase().includes(myCity.split(",")[0])) {
-        reasons.unshift("Near your city");
-      }
-      list.push({
-        id: `pr-${p.id}`,
-        type: "product",
-        cat: "marketplace",
-        title: p.title,
-        subtitle: `${p.price}${p.unit || ""} · ${p.seller}`,
-        score: 70 + Math.min(20, Math.round((p.rating || 0) * 4)),
-        reasons,
-        href: `/product/${slugify(p.title)}`,
-      });
-    }
-
-    // RFQs as leads
-    for (const r of rfqs.slice(0, 5)) {
-      list.push({
-        id: `rfq-${r.id}`,
-        type: "lead",
-        cat: "marketplace",
-        title: r.title,
-        subtitle: [r.category, r.city, r.budget].filter(Boolean).join(" · "),
-        score: 75,
-        reasons: [
-          "Open requirement on the platform",
-          r.city ? `Deliver to ${r.city}` : "Check the RFQ details",
-          r.closes ? `Closes: ${r.closes}` : "Still open",
-        ],
-        href: "/marketplace",
-      });
-    }
+    /* No product picks. A catalogue item has no page of its own since the
+       marketplace went (migration 0151) — it is a tab on the business profile —
+       so the only honest destination was the business, which the directory
+       picks above already recommend on their own merits. Recommending the same
+       profile twice under a product's name is noise, not a second lead. */
 
     // Communities
     for (const c of communities.slice(0, 5)) {
@@ -264,7 +209,7 @@ export function RecommendView() {
         title: e.title,
         subtitle: [e.host, e.mode, e.attendees ? `${e.attendees} attending` : ""].filter(Boolean).join(" · "),
         score: 68,
-        reasons: ["Upcoming event on Unikbiz", e.mode === "Online" ? "Easy to join online" : "In-person networking"],
+        reasons: ["Upcoming event on Uniklife", e.mode === "Online" ? "Easy to join online" : "In-person networking"],
         href: `/event/${e.id}`,
       });
     }
@@ -276,7 +221,7 @@ export function RecommendView() {
         type: "course",
         cat: "learning",
         title: c.title,
-        subtitle: [c.level, c.duration, c.rating ? `${c.rating}★` : ""].filter(Boolean).join(" · "),
+        subtitle: [c.level, c.duration].filter(Boolean).join(" · "),
         score: 65,
         reasons: ["Skill building for operators", "Available in Learning"],
         href: `/course/${c.id}`,
@@ -284,34 +229,24 @@ export function RecommendView() {
     }
 
     /* One filter at the end rather than a guard at every push site: a
-       recommendation for a switched-off section is never worth surfacing, and
-       the "list your first product" nudge is a create prompt as well. */
+       recommendation for a switched-off section is never worth surfacing. */
     return list.filter((r) => {
-      if (r.type === "product") return surfaces.products;
-      if (r.type === "lead") return surfaces.requirements;
       if (r.type === "course") return surfaces.learning;
-      if (r.id === "ai-product") return surfaces.productCreate;
       return true;
     });
   }, [
     surfaces,
     businesses,
-    products,
     communities,
     events,
     courses,
-    rfqs,
     userBusiness,
     profile,
     authUser?.id,
   ]);
 
   /* A chip whose section is gone would filter to an empty list. */
-  const cats = CATS.filter(
-    (c) =>
-      (c.id !== "marketplace" || surfaces.products || surfaces.requirements) &&
-      (c.id !== "learning" || surfaces.learning),
-  );
+  const cats = CATS.filter((c) => c.id !== "learning" || surfaces.learning);
   const shown = recs.filter((r) => !hidden[r.id] && (cat === "all" || r.cat === cat));
 
   function dismiss(id: string, msg: string) {
@@ -373,7 +308,7 @@ export function RecommendView() {
         {shown.length === 0 && (
           <EmptyState
             title="Nothing here yet"
-            description="When more businesses, products, communities and events are live, picks appear here. Complete your business profile to personalize."
+            description="When more businesses, communities and events are live, picks appear here. Complete your business profile to personalize."
             action={
               <Link href="/profile" className={btn("primary", "sm")}>
                 Complete business profile

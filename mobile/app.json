@@ -1,13 +1,13 @@
 {
   "expo": {
-    "name": "Unikbiz",
+    "name": "Uniklife",
     "slug": "unikbiz",
     "scheme": "unikbiz",
-    "version": "1.2.26",
+    "version": "1.2.36",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "splash": {
-      "backgroundColor": "#09111F"
+      "backgroundColor": "#040814"
     },
     "ios": {
       "supportsTablet": true,
@@ -27,9 +27,9 @@
     },
     "android": {
       "package": "com.unikbiz.app",
-      "versionCode": 128,
+      "versionCode": 138,
       "adaptiveIcon": {
-        "backgroundColor": "#07111f"
+        "backgroundColor": "#040814"
       },
       "softwareKeyboardLayoutMode": "resize",
       "permissions": [
@@ -62,23 +62,23 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Unikbiz needs access to your photos so you can add images to posts, listings, and your profile.",
-          "cameraPermission": "Unikbiz needs camera access so you can take photos for posts, listings, and your profile.",
-          "microphonePermission": "Unikbiz needs microphone access when you record video for posts."
+          "photosPermission": "Uniklife needs access to your photos so you can add images to posts, listings, and your profile.",
+          "cameraPermission": "Uniklife needs camera access so you can take photos for posts, listings, and your profile.",
+          "microphonePermission": "Uniklife needs microphone access when you record video for posts."
         }
       ],
       "expo-notifications",
       [
         "expo-contacts",
         {
-          "contactsPermission": "Unikbiz lets you save a business and its owner to your phone contacts."
+          "contactsPermission": "Uniklife lets you save a business and its owner to your phone contacts."
         }
       ],
       [
         "expo-media-library",
         {
-          "photosPermission": "Unikbiz saves photos and videos you download to your gallery.",
-          "savePhotosPermission": "Unikbiz saves photos and videos you download to your gallery.",
+          "photosPermission": "Uniklife saves photos and videos you download to your gallery.",
+          "savePhotosPermission": "Uniklife saves photos and videos you download to your gallery.",
           "isAccessMediaLocationEnabled": false
         }
       ],
@@ -98,8 +98,8 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Unikbiz uses your location to show nearby businesses and distances on the directory map.",
-          "locationWhenInUsePermission": "Unikbiz uses your location to show nearby businesses and distances on the directory map.",
+          "locationAlwaysAndWhenInUsePermission": "Uniklife uses your location to show nearby businesses and distances on the directory map.",
+          "locationWhenInUsePermission": "Uniklife uses your location to show nearby businesses and distances on the directory map.",
           "isAndroidBackgroundLocationEnabled": false,
           "isAndroidForegroundServiceEnabled": false
         }

@@ -9,7 +9,7 @@ import {
   Loader2,
   Share2,
   TriangleAlert,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { PostCard } from "@/components/feed/post-card";
 import { ShareSheet } from "@/components/feed/share-sheet";
 import { btn } from "@/components/ui/button";
@@ -69,7 +69,7 @@ export function PostPageClient({ postId }: { postId: string }) {
   useEffect(() => {
     if (!post) return;
     const title = post.text.trim().slice(0, 60) || `Post by ${post.author.name}`;
-    document.title = `${title} · Unikbiz`;
+    document.title = `${title} · Uniklife`;
   }, [post]);
 
   useEffect(() => {
@@ -110,7 +110,7 @@ export function PostPageClient({ postId }: { postId: string }) {
             <ArrowLeft className="size-4" /> Go back
           </button>
           <Link href={signedIn ? "/home" : "/explore"} className={btn("primary", "md")}>
-            {signedIn ? "Open feed" : "Explore Unikbiz"}
+            {signedIn ? "Open feed" : "Explore Uniklife"}
           </Link>
         </div>
       </div>
@@ -178,7 +178,7 @@ export function PostPageClient({ postId }: { postId: string }) {
 
       {!signedIn && (
         <div className="mx-3 mt-3 rounded-2xl border border-line bg-card-2/50 px-4 py-4 text-center sm:mx-0">
-          <p className="text-[13px] font-semibold text-ink">Join the conversation on Unikbiz</p>
+          <p className="text-[13px] font-semibold text-ink">Join the conversation on Uniklife</p>
           <p className="mt-1 text-[12px] text-ink-3">
             Sign in to react, comment, and follow {post.author.name}.
           </p>
