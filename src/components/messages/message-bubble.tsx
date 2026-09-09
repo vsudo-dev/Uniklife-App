@@ -10,8 +10,6 @@ import {
   Clock,
   FileText,
   MapPin,
-  Package,
-  Receipt,
   Sparkles,
   Trash2,
 } from "@/components/ui/icons";
@@ -24,8 +22,6 @@ import { confirmDialog } from "@/lib/confirm";
 import type { ChatMessage } from "@/lib/mock";
 import { profilePath } from "@/lib/profiles";
 import { openViewer,
-  acceptQuote,
-  counterQuote,
   deleteChatMessage,
   retryMessage,
   toast,
@@ -61,10 +57,19 @@ export function MessageBubble({
   m,
   convId,
   group = "single",
+  sender,
 }: {
   m: ChatMessage;
   convId?: string;
   group?: BubbleGroup;
+  /**
+   * Who said it, in a room with more than two people.
+   *
+   * A DM needs none of this — there is only one other person and the side of
+   * the thread says which. In a group it is the difference between reading a
+   * conversation and reading a wall of anonymous text.
+   */
+  sender?: { name: string; avatarUrl?: string } | null;
 }) {
   const activeId = useStore((s) => s.activeConvId);
   const conversationId = convId || activeId;
@@ -89,9 +94,38 @@ export function MessageBubble({
     return <DeletedTombstone mine={mine} time={m.time} />;
   }
 
+  /* Written by the database, about the room rather than by anyone in it. It
+     gets no bubble, no avatar, no author and no delete control — attributing
+     "Priya left" to Priya would read as something Priya said. */
+  if (m.kind === "system") {
+    return <SystemNote text={m.text} />;
+  }
+
+  /* Avatar gutter for a room: shown once per run, held open on the rest so a
+     reply that follows stays aligned under the name it belongs to. */
+  const showGutter = !!sender && !mine;
+  const showName = showGutter && (group === "single" || group === "first");
+
   return (
-    <div className="group/msg relative">
-      <MessageBubbleBody m={m} convId={convId} group={group} />
+    <div
+      className={cn(
+        "group/msg relative",
+        showGutter && "flex items-end gap-2",
+      )}
+    >
+      {showGutter ? (
+        <span className="w-7 shrink-0 self-end">
+          {group === "single" || group === "last" ? (
+            <Avatar name={sender.name} src={sender.avatarUrl} size={28} />
+          ) : null}
+        </span>
+      ) : null}
+      <div className={cn(showGutter && "min-w-0 flex-1")}>
+        {showName ? (
+          <p className="mb-0.5 truncate text-[11px] font-bold text-ink-2">{sender.name}</p>
+        ) : null}
+        <MessageBubbleBody m={m} convId={convId} group={group} />
+      </div>
       {canDelete ? (
         <button
           type="button"
@@ -108,6 +142,18 @@ export function MessageBubble({
           <Trash2 className="size-3.5" />
         </button>
       ) : null}
+    </div>
+  );
+}
+
+/** "Ravi added Priya" — the room narrating itself, centred and quiet. */
+function SystemNote({ text }: { text: string }) {
+  if (!text.trim()) return null;
+  return (
+    <div className="flex justify-center px-4 py-1">
+      <span className="max-w-[26rem] rounded-full bg-card-2/80 px-3 py-1 text-center text-[11px] leading-snug font-medium text-ink-3">
+        {text}
+      </span>
     </div>
   );
 }
@@ -175,64 +221,44 @@ function MessageBubbleBody({
     );
   }
 
-  if (m.kind === "quote") {
+  /**
+   * Quotations, invoices and shared products.
+   *
+   * The marketplace they belonged to went in 0151, so these are history: an
+   * "Accept" button on a quote nothing can accept, or a "Pay via UPI" button
+   * wired to no payment, is worse than no button — it promises an action the
+   * platform cannot perform. The words are kept and rendered as what they are,
+   * a message somebody sent, so old threads still read straight through.
+   *
+   * Messages loaded from the database arrive here already flattened to text
+   * (see mapDbMessage); this branch catches anything still held locally.
+   */
+  if (m.kind === "quote" || m.kind === "invoice" || m.kind === "product") {
+    const text =
+      m.kind === "quote"
+        ? [`Quotation ${m.ref}`, m.item, m.terms, m.total].filter(Boolean).join(" · ")
+        : m.kind === "invoice"
+          ? [`Invoice ${m.ref}`, m.item, m.total, m.due && `Due ${m.due}`]
+              .filter(Boolean)
+              .join(" · ")
+          : [`Product · ${m.title}`, m.price, m.seller].filter(Boolean).join(" · ");
     return (
-      <BizCard mine={mine}>
-        <p className="flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-market uppercase">
-          <span className="flex size-6 items-center justify-center rounded-[8px] bg-market/10">
-            <FileText className="size-3.5" />
-          </span>
-          Quotation {m.ref}
-        </p>
-        <p className="mt-2.5 text-sm font-bold tracking-tight">{m.item}</p>
-        <p className="mt-0.5 text-xs text-ink-2">{m.terms}</p>
-        <div className="mt-2.5 flex items-baseline justify-between border-t border-line/50 pt-2.5">
-          <span className="text-xs text-ink-3">Lead time {m.lead}</span>
-          <span className="text-sm font-extrabold tracking-tight">{m.total}</span>
-        </div>
-        {!mine && (
-          <div className="mt-3 flex gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                /* The server-side accept went with the marketplace (0151).
-                   Historic quote messages still render, and accepting one now
-                   only marks it locally in the thread. */
-                acceptQuote(m.ref);
-              }}
-              className={btn("community", "sm", "flex-1")}
-            >
-              Accept
-            </button>
-            <button type="button" onClick={counterQuote} className={btn("outline", "sm", "flex-1")}>
-              Counter
-            </button>
-          </div>
+      <div
+        className={cn(
+          "w-fit max-w-[min(100%,20.5rem)] px-3.5 py-2 text-[14.5px] leading-[1.45]",
+          mine ? "ub-msg-bubble-mine ml-auto" : "ub-msg-bubble-them",
         )}
-        <p className="mt-2 text-right text-[10px] text-ink-3">{m.time}</p>
-      </BizCard>
-    );
-  }
-
-  if (m.kind === "invoice") {
-    return (
-      <BizCard mine={mine}>
-        <p className="flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-analytics uppercase">
-          <span className="flex size-6 items-center justify-center rounded-[8px] bg-analytics/10">
-            <Receipt className="size-3.5" />
-          </span>
-          Invoice {m.ref}
-        </p>
-        <p className="mt-2.5 text-sm font-bold tracking-tight">{m.item}</p>
-        <div className="mt-2.5 flex items-baseline justify-between border-t border-line/50 pt-2.5">
-          <span className="text-xs text-ink-3">Due · {m.due}</span>
-          <span className="text-sm font-extrabold tracking-tight">{m.total}</span>
-        </div>
-        <button type="button" className={btn("primary", "sm", "mt-3 w-full")}>
-          Pay via UPI
-        </button>
-        <p className="mt-2 text-right text-[10px] text-ink-3">{m.time}</p>
-      </BizCard>
+      >
+        <p className="whitespace-pre-wrap break-words">{text}</p>
+        <span
+          className={cn(
+            "mt-1 flex justify-end text-[10px] tabular-nums",
+            mine ? "text-white/70" : "text-ink-3",
+          )}
+        >
+          {m.time}
+        </span>
+      </div>
     );
   }
 
@@ -259,32 +285,6 @@ function MessageBubbleBody({
             </button>
           </div>
         )}
-        <p className="mt-2 text-right text-[10px] text-ink-3">{m.time}</p>
-      </BizCard>
-    );
-  }
-
-  if (m.kind === "product") {
-    return (
-      <BizCard mine={mine}>
-        <p className="flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-market uppercase">
-          <span className="flex size-6 items-center justify-center rounded-[8px] bg-market/10">
-            <Package className="size-3.5" />
-          </span>
-          Product
-        </p>
-        <p className="mt-2.5 text-sm font-bold tracking-tight">{m.title}</p>
-        <p className="mt-0.5 text-xs text-ink-2">
-          {m.price} · {m.seller}
-        </p>
-        <div className="mt-3 flex gap-2">
-          <button type="button" className={btn("market", "sm", "flex-1")}>
-            Get quote
-          </button>
-          <button type="button" className={btn("outline", "sm", "flex-1")}>
-            View
-          </button>
-        </div>
         <p className="mt-2 text-right text-[10px] text-ink-3">{m.time}</p>
       </BizCard>
     );

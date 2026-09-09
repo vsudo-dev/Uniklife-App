@@ -1,7 +1,16 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Building2, MessageSquarePlus, Pin, Search, Sparkles, Trash2 } from "@/components/ui/icons";
+import {
+  BellOff,
+  Megaphone,
+  MessageSquarePlus,
+  Pin,
+  Search,
+  Sparkles,
+  Trash2,
+  Users,
+} from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
@@ -10,24 +19,37 @@ import {
   useStore,
   type ConvState,
 } from "@/lib/store";
+import { getConvMeta, type ConvKind, type ConvMeta } from "@/lib/chat";
 import { cn } from "@/lib/utils";
 import { NavScrollArea } from "@/components/layout/nav-scroll-area";
 import { NewMessageDialog } from "@/components/messages/new-message-dialog";
 import { TypingDots } from "@/components/messages/typing-dots";
+import { ProgrammeBadge } from "@/components/messages/room-bits";
+import { useConvMetaVersion } from "@/components/messages/use-conv-meta";
 import { isAgentConv } from "@/lib/agent-chat";
 
 export type ConvFilter = "all" | "unread" | "online";
 
 /**
- * Which inbox you are looking at.
+ * Which kind of thread you are looking at.
  *
- * Business threads (conversations.business_id) used to be impossible, so one flat
- * rail was enough. A manager now has two distinct inboxes — their own DMs and
- * enquiries addressed to their company — and mixing them buries customer
- * enquiries among personal chats. The switch only appears when the user actually
- * has a business side, so a normal member sees no change.
+ * Messaging carries three shapes now (migration 0172) and they are not
+ * interchangeable: a DM is a person, a group is a room you talk in, a channel
+ * is a room you are told things in. One flat list buried the cohort groups
+ * among chats — and, worse, made a channel look like a conversation you could
+ * reply to when you cannot.
+ *
+ * The switch only appears once the member is actually in a room, so someone
+ * who only has DMs sees the same list they always did.
  */
-export type ConvScope = "personal" | "business";
+export type ConvScope = "all" | "direct" | "group" | "channel";
+
+const SCOPE_TABS: { id: ConvScope; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "direct", label: "Direct" },
+  { id: "group", label: "Groups" },
+  { id: "channel", label: "Channels" },
+];
 
 type Props = {
   activeId: string;
@@ -50,36 +72,55 @@ export function ConversationList({
 }: Props) {
   const convOrder = useStore((s) => s.convOrder);
   const conv = useStore((s) => s.conv);
+  const metaVersion = useConvMetaVersion();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ConvFilter>("all");
-  const [scope, setScope] = useState<ConvScope>("personal");
+  const [scope, setScope] = useState<ConvScope>("all");
   const [newMsgOpen, setNewMsgOpen] = useState(false);
 
-  const businessIds = useMemo(
-    () => convOrder.filter((id) => conv[id]?.iAmBusiness),
-    [convOrder, conv],
+  /** kind per row, defaulting to direct — a local shell has no meta yet. */
+  const kindOf = useMemo(() => {
+    void metaVersion;
+    const map = new Map<string, ConvKind>();
+    for (const id of convOrder) map.set(id, getConvMeta(id)?.kind ?? "direct");
+    return map;
+  }, [convOrder, metaVersion]);
+
+  const roomUnread = useMemo(() => {
+    const counts: Record<ConvScope, number> = { all: 0, direct: 0, group: 0, channel: 0 };
+    for (const id of convOrder) {
+      const unread = conv[id]?.unread || 0;
+      if (!unread) continue;
+      counts.all += unread;
+      counts[kindOf.get(id) ?? "direct"] += unread;
+    }
+    return counts;
+  }, [convOrder, conv, kindOf]);
+
+  const hasRooms = useMemo(
+    () => convOrder.some((id) => (kindOf.get(id) ?? "direct") !== "direct"),
+    [convOrder, kindOf],
   );
-  const hasBusinessInbox = businessIds.length > 0;
-  const businessUnread = businessIds.reduce((n, id) => n + (conv[id]?.unread || 0), 0);
-  const personalUnread = convOrder
-    .filter((id) => !conv[id]?.iAmBusiness)
-    .reduce((n, id) => n + (conv[id]?.unread || 0), 0);
 
   const shown = useMemo(() => {
+    void metaVersion;
     const q = query.trim().toLowerCase();
     const matching = convOrder.filter((id) => {
       const p = convPerson[id];
       const c = conv[id];
       if (!p || !c) return false;
-      // Business threads live in their own inbox and vice versa.
-      const isBiz = !!c.iAmBusiness;
-      if (hasBusinessInbox && (scope === "business") !== isBiz) return false;
+      const meta = getConvMeta(id);
+      const kind = kindOf.get(id) ?? "direct";
+      if (hasRooms && scope !== "all" && scope !== kind) return false;
       if (filter === "unread" && !c.unread) return false;
-      if (filter === "online" && !c.online) return false;
+      /* Presence is a fact about a person. A room is never "online", so the
+         filter simply does not apply to one rather than hiding it wrongly. */
+      if (filter === "online" && !(kind === "direct" && c.online)) return false;
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
         (p.company || "").toLowerCase().includes(q) ||
+        (meta?.description || "").toLowerCase().includes(q) ||
         (c.last || "").toLowerCase().includes(q)
       );
     });
@@ -92,9 +133,9 @@ export function ConversationList({
       ...matching.filter((id) => conv[id]?.pinned),
       ...matching.filter((id) => !conv[id]?.pinned),
     ];
-  }, [convOrder, conv, query, filter, scope, hasBusinessInbox]);
+  }, [convOrder, conv, query, filter, scope, hasRooms, kindOf, metaVersion]);
 
-  const unreadTotal = Object.values(conv).reduce((n, c) => n + (c.unread || 0), 0);
+  const unreadTotal = roomUnread.all;
 
   return (
     <div className={cn("ub-msg-rail flex min-h-0 flex-col", className)}>
@@ -127,8 +168,8 @@ export function ConversationList({
               type="button"
               onClick={() => setNewMsgOpen(true)}
               className={btn("primary", "sm")}
-              aria-label="New message"
-              title="New message"
+              aria-label="New message or group"
+              title="New message or group"
             >
               <MessageSquarePlus className="size-3.5" strokeWidth={2} />
               <span className={compact ? "sr-only" : undefined}>New</span>
@@ -153,16 +194,12 @@ export function ConversationList({
           />
         </div>
 
-        {/* Personal | Business — only when there is a business inbox to show. */}
-        {hasBusinessInbox && (
+        {/* Direct · Groups · Channels — only once there is a room to separate. */}
+        {hasRooms && (
           <div className={cn("mt-2.5 flex gap-1 rounded-xl border border-line bg-card p-1", compact && "mt-2")}>
-            {(
-              [
-                { id: "personal", label: "Personal", n: personalUnread },
-                { id: "business", label: "Business", n: businessUnread },
-              ] as const
-            ).map((sc) => {
+            {SCOPE_TABS.map((sc) => {
               const on = scope === sc.id;
+              const nUnread = roomUnread[sc.id];
               return (
                 <button
                   key={sc.id}
@@ -170,14 +207,14 @@ export function ConversationList({
                   onClick={() => setScope(sc.id)}
                   aria-pressed={on}
                   className={cn(
-                    "flex-1 rounded-lg px-2 py-1.5 text-[12px] font-bold transition",
+                    "flex-1 rounded-lg px-1.5 py-1.5 text-[11.5px] font-bold transition",
                     on ? "bg-card-2 text-ink" : "text-ink-3 hover:bg-card-2/60 hover:text-ink",
                   )}
                 >
                   {sc.label}
-                  {sc.n > 0 ? (
+                  {nUnread > 0 ? (
                     <span className={cn("ml-1 tabular-nums", on ? "text-msg" : "text-ink-3")}>
-                      {sc.n}
+                      {nUnread}
                     </span>
                   ) : null}
                 </button>
@@ -223,17 +260,34 @@ export function ConversationList({
         {shown.length === 0 ? (
           <div className="flex flex-col items-center px-4 py-14 text-center">
             <span className="mb-3 flex size-12 items-center justify-center rounded-[14px] border border-line bg-card text-msg">
-              <MessageSquarePlus className="size-6" strokeWidth={1.75} />
+              {scope === "channel" ? (
+                <Megaphone className="size-6" strokeWidth={1.75} />
+              ) : scope === "group" ? (
+                <Users className="size-6" strokeWidth={1.75} />
+              ) : (
+                <MessageSquarePlus className="size-6" strokeWidth={1.75} />
+              )}
             </span>
-            <p className="text-sm font-semibold tracking-tight">No conversations</p>
+            <p className="text-sm font-semibold tracking-tight">
+              {scope === "channel"
+                ? "No channels yet"
+                : scope === "group"
+                  ? "No groups yet"
+                  : "No conversations"}
+            </p>
             <p className="mt-1 max-w-[14rem] text-[12px] leading-relaxed text-ink-3">
               {query || filter !== "all"
                 ? "Try a different search or filter."
-                : "When you message a contact, it will show up here."}
+                : scope === "channel"
+                  ? "Announcement channels from the Uniklife team will appear here."
+                  : scope === "group"
+                    ? "Start a group, or join a community to get its group chat."
+                    : "When you message a contact, it will show up here."}
             </p>
-            {!query && filter === "all" ? (
+            {!query && filter === "all" && scope !== "channel" ? (
               <button type="button" className={btn("primary", "sm", "mt-4")} onClick={() => setNewMsgOpen(true)}>
-                <MessageSquarePlus className="size-3.5" /> New message
+                <MessageSquarePlus className="size-3.5" />
+                {scope === "group" ? "New group" : "New message"}
               </button>
             ) : null}
           </div>
@@ -251,12 +305,20 @@ export function ConversationList({
                   personAvatar={person.avatarUrl}
                   verified={!!person.verified}
                   company={person.company}
+                  meta={getConvMeta(id)}
                   state={c}
                   active={id === activeId}
                   compact={compact}
                   onSelect={onSelect}
                   onDelete={
-                    onDelete && !conv[id]?.pinned ? () => onDelete(id) : undefined
+                    /* Deleting is for a private thread you own half of. You do
+                       not delete a group — you leave it, which the details
+                       panel offers and which the rest of the room can see. */
+                    onDelete &&
+                    !conv[id]?.pinned &&
+                    (kindOf.get(id) ?? "direct") === "direct"
+                      ? () => onDelete(id)
+                      : undefined
                   }
                 />
               );
@@ -265,7 +327,11 @@ export function ConversationList({
         )}
       </NavScrollArea>
 
-      <NewMessageDialog open={newMsgOpen} onClose={() => setNewMsgOpen(false)} />
+      <NewMessageDialog
+        open={newMsgOpen}
+        onClose={() => setNewMsgOpen(false)}
+        initialMode={scope === "group" ? "group" : "person"}
+      />
     </div>
   );
 }
@@ -276,6 +342,7 @@ function ConvRow({
   personAvatar,
   verified,
   company,
+  meta,
   state: c,
   active,
   compact,
@@ -287,6 +354,7 @@ function ConvRow({
   personAvatar?: string;
   verified: boolean;
   company: string;
+  meta?: ConvMeta;
   state: ConvState;
   active: boolean;
   compact?: boolean;
@@ -294,6 +362,10 @@ function ConvRow({
   onDelete?: () => void;
 }) {
   const isAgent = isAgentConv(id);
+  const kind = meta?.kind ?? "direct";
+  const isChannel = kind === "channel";
+  const isRoom = kind !== "direct";
+  const muted = !!meta?.mutedUntil && new Date(meta.mutedUntil).getTime() > Date.now();
   return (
     /* The row is a <button>, so the delete control cannot be nested inside it —
        nested interactive elements are invalid and the click would be ambiguous.
@@ -326,16 +398,34 @@ function ConvRow({
       />
 
       <span className="relative shrink-0">
-        {/* Seeded per conversation so the quotation threads — all named
-            "Chat" until someone replies — don't stack up as one colour. */}
+        {/* Seeded per conversation so threads that share a name — five cohort
+            groups, or the DMs that stay "Chat" until someone replies — don't
+            stack up as one colour. */}
         <Avatar
           name={personName}
           src={personAvatar}
           size={compact ? 40 : 46}
           seed={`${personName}-${id}`}
         />
-        {c.online && (
+        {c.online && !isRoom && (
           <span className="absolute right-0 bottom-0 size-2.5 rounded-full bg-success ring-2 ring-[var(--msg-rail-bg,var(--card))]" />
+        )}
+        {/* A channel is not a chat and a group is not a person. One small mark
+            says which, in the place the presence dot would be. */}
+        {isRoom && (
+          <span
+            className={cn(
+              "absolute -right-0.5 -bottom-0.5 flex size-[18px] items-center justify-center rounded-full ring-2 ring-[var(--msg-rail-bg,var(--card))]",
+              isChannel ? "bg-events text-white" : "bg-community text-white",
+            )}
+            title={isChannel ? "Channel" : "Group"}
+          >
+            {isChannel ? (
+              <Megaphone className="size-2.5" strokeWidth={2.2} />
+            ) : (
+              <Users className="size-2.5" strokeWidth={2.2} />
+            )}
+          </span>
         )}
         {/* An agent is not a member, and the row should not pretend otherwise
             — one small mark is enough to say so without a second label. */}
@@ -352,9 +442,7 @@ function ConvRow({
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
           {/* Weight carries the unread state, not colour alone: an unread
-              thread is heavier and darker, a read one steps back to ink-2.
-              Before, every row was the same semibold ink and the only signal
-              was a small pill at the far right. */}
+              thread is heavier and darker, a read one steps back to ink-2. */}
           <span
             className={cn(
               "flex min-w-0 items-center gap-1 text-[13.5px] tracking-tight",
@@ -362,7 +450,7 @@ function ConvRow({
             )}
           >
             <span className="truncate">{personName}</span>
-            {verified && <Verified className="size-3.5 shrink-0" />}
+            {verified && !isRoom && <Verified className="size-3.5 shrink-0" />}
           </span>
           <span
             className={cn(
@@ -370,19 +458,21 @@ function ConvRow({
               c.unread ? "font-bold text-msg" : "text-ink-3",
             )}
           >
+            {muted && <BellOff className="size-3 opacity-70" strokeWidth={2} />}
             {c.pinned && <Pin className="size-3 rotate-45 opacity-70" strokeWidth={2} />}
             {c.time}
           </span>
         </span>
-        {/* On the business side of a thread the counterparty is a person, so the
-            row would otherwise be indistinguishable from a personal DM with that
-            same person — which is exactly how a business enquiry ended up looking
-            like a duplicate. Name the business the enquiry came through. */}
+        {/* A room says what it is and how many people are in it; a person says
+            where they work. Both answer "why is this in my inbox". */}
         {!compact &&
-          (c.iAmBusiness && c.businessName ? (
-            <span className="mt-0.5 flex items-center gap-1 text-[11px] text-market">
-              <Building2 className="size-3 shrink-0" aria-hidden />
-              <span className="truncate font-medium">Enquiry · {c.businessName}</span>
+          (isRoom ? (
+            <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-ink-3">
+              {meta?.programme ? <ProgrammeBadge programme={meta.programme} /> : null}
+              <span className="truncate">
+                {isChannel ? "Channel" : "Group"}
+                {meta?.memberCount ? ` · ${meta.memberCount} members` : ""}
+              </span>
             </span>
           ) : company ? (
             <span className="mt-0.5 block truncate text-[11px] text-ink-3">{company}</span>
@@ -407,7 +497,14 @@ function ConvRow({
             </span>
           )}
           {c.unread ? (
-            <span className="flex min-w-[1.25rem] shrink-0 items-center justify-center rounded-full bg-msg px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white">
+            <span
+              className={cn(
+                "flex min-w-[1.25rem] shrink-0 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white",
+                /* A muted room still counts, quietly: the number is the same
+                   truth, it just stops shouting. */
+                muted ? "bg-ink-3" : "bg-msg",
+              )}
+            >
               {c.unread > 99 ? "99+" : c.unread}
             </span>
           ) : null}

@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MessageBubble } from "@/components/messages/message-bubble";
 import { ChatComposer } from "@/components/messages/chat-composer";
 import { TypingBubble } from "@/components/messages/typing-dots";
+import { useConvMeta } from "@/components/messages/use-conv-meta";
+import { loadConversationMembers, type ConvMember } from "@/lib/chat";
 import type { ChatMessage } from "@/lib/mock";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -19,6 +21,31 @@ type Props = {
 export function ChatThread({ convId, messages, compact, className, autoFocusComposer }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const typing = useStore((s) => !!s.conv[convId]?.typing);
+  const meta = useConvMeta(convId);
+  const isRoom = meta?.kind === "group" || meta?.kind === "channel";
+  const [members, setMembers] = useState<ConvMember[]>([]);
+
+  /* A room's messages need an author on them. One read per thread, cached for
+     as long as it stays open — a name beside a bubble must not cost a query. */
+  useEffect(() => {
+    if (!isRoom || !convId) {
+      setMembers([]);
+      return;
+    }
+    let active = true;
+    void loadConversationMembers(convId).then((res) => {
+      if (active) setMembers(res.members);
+    });
+    return () => {
+      active = false;
+    };
+  }, [convId, isRoom]);
+
+  const senderById = useMemo(() => {
+    const map = new Map<string, { name: string; avatarUrl?: string }>();
+    for (const m of members) map.set(m.userId, { name: m.name, avatarUrl: m.avatarUrl });
+    return map;
+  }, [members]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -46,10 +73,18 @@ export function ChatThread({ convId, messages, compact, className, autoFocusComp
           <div className="flex h-full min-h-[140px] flex-col items-center justify-center px-4 text-center">
             <div className="rounded-2xl border border-line bg-card px-5 py-4">
               <p className="text-sm font-semibold tracking-tight text-ink">
-                Send the first message
+                {meta && !meta.canPost
+                  ? "Nothing posted yet"
+                  : meta?.kind === "channel"
+                    ? "Post the first announcement"
+                    : "Send the first message"}
               </p>
               <p className="mt-1 max-w-[16rem] text-[12px] leading-relaxed text-ink-3">
-                Introduce yourself, ask a question, or share something useful.
+                {meta && !meta.canPost
+                  ? "Updates from the Uniklife team will appear here."
+                  : meta?.kind === "group"
+                    ? "Say hello — everyone in this group will see it."
+                    : "Introduce yourself, ask a question, or share something useful."}
               </p>
             </div>
           </div>
@@ -62,8 +97,22 @@ export function ChatThread({ convId, messages, compact, className, autoFocusComp
               const currentDay = messageDayKey(m.createdAt);
               const previousDay = i > 0 ? messageDayKey(messages[i - 1]?.createdAt) : null;
               const nextDay = messageDayKey(messages[i + 1]?.createdAt);
-              const prevSame = messages[i - 1]?.from === m.from && previousDay === currentDay;
-              const nextSame = messages[i + 1]?.from === m.from && nextDay === currentDay;
+              const prev = messages[i - 1];
+              const next = messages[i + 1];
+              /* A run is one person speaking without interruption. A system
+                 note IS an interruption — "Priya left" between two of Ravi's
+                 messages ends his run, and joining them across it would draw
+                 the note inside a bubble cluster it has nothing to do with.
+                 In a room the sender must match too, not merely the side. */
+              const sameSpeaker = (a?: ChatMessage, b?: ChatMessage) =>
+                !!a &&
+                !!b &&
+                a.kind !== "system" &&
+                b.kind !== "system" &&
+                a.from === b.from &&
+                (!isRoom || (a.senderId ?? "") === (b.senderId ?? ""));
+              const prevSame = sameSpeaker(prev, m) && previousDay === currentDay;
+              const nextSame = sameSpeaker(next, m) && nextDay === currentDay;
               const group = prevSame
                 ? nextSame
                   ? "mid"
@@ -71,6 +120,10 @@ export function ChatThread({ convId, messages, compact, className, autoFocusComp
                 : nextSame
                   ? "first"
                   : "single";
+              const sender =
+                isRoom && m.kind !== "system" && m.from === "them" && m.senderId
+                  ? (senderById.get(m.senderId) ?? { name: "Member" })
+                  : null;
               return (
                 <div key={m.id}>
                   {currentDay && currentDay !== previousDay ? (
@@ -81,7 +134,7 @@ export function ChatThread({ convId, messages, compact, className, autoFocusComp
                     </div>
                   ) : null}
                   <div className={cn(prevSame ? "mt-0.5" : "mt-2")}>
-                    <MessageBubble m={m} convId={convId} group={group} />
+                    <MessageBubble m={m} convId={convId} group={group} sender={sender} />
                   </div>
                 </div>
               );

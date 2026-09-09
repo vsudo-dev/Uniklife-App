@@ -17,6 +17,8 @@ import type { Person } from "@/lib/mock";
 import { slugify } from "@/lib/entities";
 import { openChatWindow, toast, useStore } from "@/lib/store";
 import { TypingDots } from "@/components/messages/typing-dots";
+import { KindPill, ProgrammeBadge } from "@/components/messages/room-bits";
+import { useConvMeta } from "@/components/messages/use-conv-meta";
 import { isAgentConv } from "@/lib/agent-chat";
 import { dialDigits, loadPeerPhone } from "@/lib/chat";
 import { cn } from "@/lib/utils";
@@ -49,6 +51,9 @@ export function ChatHeader({
      are hidden rather than disabled: "has not shared a phone number" is a
      statement about a person, and saying it about Venu is simply false. */
   const isAgent = isAgentConv(convId);
+  const meta = useConvMeta(convId);
+  /* A room has no phone number, no presence and no member profile to open. */
+  const isRoom = meta?.kind === "group" || meta?.kind === "channel";
 
   /**
    * The peer's number, if they publish one.
@@ -114,8 +119,8 @@ export function ChatHeader({
 
       <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden">
         <span className="relative shrink-0">
-          <Avatar name={person.name} src={person.avatarUrl} size={40} />
-          {online && (
+          <Avatar name={person.name} src={person.avatarUrl} size={40} seed={convId} />
+          {online && !isRoom && (
             <span
               className="absolute right-0 bottom-0 size-2.5 rounded-full bg-success ring-2 ring-card"
               aria-hidden
@@ -125,7 +130,19 @@ export function ChatHeader({
 
         <div className="min-w-0 flex-1 overflow-hidden">
           <div className="flex min-w-0 items-center gap-1">
-            {isAgent ? (
+            {isRoom ? (
+              /* A room is not a person: its name links nowhere, and the badges
+                 say what it is before the member reads a single message. */
+              <button
+                type="button"
+                onClick={onToggleProfile}
+                className="inline-flex min-h-8 min-w-0 items-center gap-1.5 truncate text-[13.5px] leading-tight font-bold tracking-tight hover:text-brand sm:text-sm"
+                title={person.name}
+              >
+                <span className="truncate">{person.name}</span>
+                {meta?.programme ? <ProgrammeBadge programme={meta.programme} /> : null}
+              </button>
+            ) : isAgent ? (
               <span
                 className="min-w-0 truncate text-[13.5px] leading-tight font-bold tracking-tight sm:text-sm"
                 title={person.name}
@@ -141,7 +158,7 @@ export function ChatHeader({
                 {person.name}
               </Link>
             )}
-            {person.verified && <Verified className="size-3.5 shrink-0" />}
+            {person.verified && !isRoom && <Verified className="size-3.5 shrink-0" />}
           </div>
           {/* While the other side is composing, the status line says so and
               nothing else — the same swap every messenger makes. Presence and
@@ -151,6 +168,19 @@ export function ChatHeader({
             <p className="flex items-center gap-1.5 truncate text-[11.5px] leading-tight font-semibold text-msg">
               <TypingDots />
               typing…
+            </p>
+          ) : isRoom && meta ? (
+            /* What kind of room, how many people, and — for a channel a member
+               cannot post in — why the composer is not a text box. Said here so
+               it is answered before anyone goes looking. */
+            <p className="flex min-w-0 items-center gap-1.5 truncate text-[11.5px] leading-tight text-ink-3">
+              <KindPill kind={meta.kind} />
+              <span className="truncate">
+                {meta.memberCount > 0
+                  ? `${meta.memberCount} member${meta.memberCount === 1 ? "" : "s"}`
+                  : "No members yet"}
+                {meta.kind === "channel" && !meta.canPost ? " · only admins can post" : ""}
+              </span>
             </p>
           ) : (
             <p className="truncate text-[11.5px] leading-tight text-ink-3">
@@ -181,7 +211,7 @@ export function ChatHeader({
           urgently, it costs them the call. These open the real dialler and the
           real WhatsApp thread, and go quiet when there is no number to use.
         */}
-        {!isAgent && canDial ? (
+        {!isAgent && !isRoom && canDial ? (
           <>
             <HeaderIcon label={`Call ${person.name}`} href={`tel:${digits}`}>
               <Phone className="size-4" strokeWidth={1.9} />
@@ -216,7 +246,7 @@ export function ChatHeader({
               {isAgent ? null : (
                 <MenuItem
                   icon={profileOpen ? PanelRightClose : PanelRightOpen}
-                  label={profileOpen ? "Hide contact details" : "Contact details"}
+                  label={profileOpen ? (isRoom ? "Hide details" : "Hide contact details") : isRoom ? (meta?.kind === "channel" ? "Channel details" : "Group details") : "Contact details"}
                   className="xl:hidden"
                   onClick={() => {
                     setMoreOpen(false);
@@ -239,7 +269,7 @@ export function ChatHeader({
 
         {isAgent ? null : (
           <HeaderIcon
-            label={profileOpen ? "Hide contact details" : "Show contact details"}
+            label={profileOpen ? "Hide details" : isRoom ? (meta?.kind === "channel" ? "Channel details" : "Group details") : "Show contact details"}
             active={profileOpen}
             className="hidden xl:inline-flex"
             onClick={onToggleProfile}

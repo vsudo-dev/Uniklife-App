@@ -113,6 +113,10 @@ export const SLUG_PERMISSION: Record<string, string> = {
   users: "users.view",
   businesses: "businesses.view",
   communities: "communities.view",
+  /* Groups and channels are community management by another name — the same
+     people run both, so they share a permission rather than inventing one that
+     no existing role has been granted. */
+  groups: "communities.view",
   learning: "learning.view",
   events: "events.view",
   moderation: "moderation.view",

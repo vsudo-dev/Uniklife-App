@@ -1,35 +1,156 @@
 "use client";
 
 /**
- * Real-time 1:1 messaging — Supabase messages + Realtime (WhatsApp-style).
- * Optimistic send, live insert fan-out, conversation list sync.
+ * Messaging — Supabase conversations + participants + messages, over Realtime.
+ *
+ * One spine carries three shapes of thread (migration 0172):
+ *   direct   — two people
+ *   group    — many people, everyone may post   (post_policy = 'everyone')
+ *   channel  — many people, only admins post    (post_policy = 'admins')
+ *
+ * `post_policy` is the entire difference between the last two, and it is
+ * enforced in the database by can_post_in_conversation(), so a client that
+ * forgets the check cannot turn a channel into a group.
+ *
+ * Business chat is gone. `conversations.business_id` is dropped by a later
+ * migration and MUST NOT be selected here — PostgREST answers 400 for an
+ * unknown column, which would empty the whole inbox rather than degrade.
  */
 
 import type { ChatMessage, Person } from "@/lib/mock";
 import { supabase } from "@/lib/supabase/client";
+import { parseJourney, type JourneyKey } from "@/lib/uniklife";
 
 type Row = Record<string, unknown>;
 const s = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
 
+export type ConvKind = "direct" | "group" | "channel";
+export type ConvRole = "owner" | "admin" | "member";
+export type PostPolicy = "everyone" | "admins";
+export type JoinPolicy = "open" | "invite" | "closed";
+export type JoinSource =
+  | "direct"
+  | "invite"
+  | "link"
+  | "admin"
+  | "import"
+  | "programme"
+  | "community";
+
+/**
+ * The cohort a programme group serves.
+ *
+ * The five stages already live in one place (`@/lib/uniklife`, mirrored by the
+ * mobile app and by `uniklife_journey_rank()` in Postgres). A sixth copy here
+ * would be a sixth thing to keep in step.
+ */
+export type Programme = JourneyKey;
+
+/**
+ * Everything about a thread that is not "what was said in it".
+ *
+ * Kept beside the store's conv slice rather than inside it: the store holds the
+ * live bits (unread, typing, presence), this holds the shape of the room.
+ */
+export type ConvMeta = {
+  id: string;
+  kind: ConvKind;
+  title: string;
+  description: string | null;
+  avatarUrl: string | null;
+  slug: string | null;
+  programme: Programme | null;
+  communityId: string | null;
+  postPolicy: PostPolicy;
+  joinPolicy: JoinPolicy;
+  memberLimit: number | null;
+  memberCount: number;
+  /** My own membership. */
+  myRole: ConvRole;
+  joinSource: JoinSource;
+  mutedUntil: string | null;
+  /** Mirrors can_post_in_conversation() — a channel member is a reader. */
+  canPost: boolean;
+  /** Mirrors can_manage_conversation() for an ordinary member. */
+  canManage: boolean;
+  archivedAt: string | null;
+};
+
 export type LiveConv = {
   id: string;
+  /**
+   * Who the row is "about". For a direct thread that is the other person; for
+   * a group or channel it is the room itself, so one avatar + name path serves
+   * every kind of thread in the inbox.
+   */
   peer: Person & { id: string };
   last: string;
   time: string;
   unread: number;
   lastMessageAt: string | null;
-  /**
-   * Set when this thread belongs to a business (conversations.business_id).
-   *
-   * Drives the Personal / Business split, and the byline: a customer sees the
-   * company, not whichever manager happened to reply.
-   */
-  businessId?: string | null;
-  business?: { id: string; name: string; slug?: string; logoUrl?: string } | null;
-  /** True when I am on the business side of this thread — I manage it. */
-  iAmBusiness?: boolean;
+  meta: ConvMeta;
 };
+
+/* ------------------------------------------------------------------ meta ---
+   A tiny external store. The conversation list, the composer and the thread
+   header all need the shape of the room, and none of them should re-query for
+   it — loadMyConversations() already read it once. */
+
+const convMetaCache = new Map<string, ConvMeta>();
+const convMetaListeners = new Set<() => void>();
+let convMetaVersion = 0;
+
+export function getConvMeta(id: string): ConvMeta | undefined {
+  return convMetaCache.get(id);
+}
+
+/** Bumped on every change — the snapshot for useSyncExternalStore. */
+export function getConvMetaVersion(): number {
+  return convMetaVersion;
+}
+
+export function subscribeConvMeta(fn: () => void): () => void {
+  convMetaListeners.add(fn);
+  return () => {
+    convMetaListeners.delete(fn);
+  };
+}
+
+function publishConvMeta(list: ConvMeta[]) {
+  if (!list.length) return;
+  for (const m of list) convMetaCache.set(m.id, m);
+  convMetaVersion += 1;
+  for (const fn of [...convMetaListeners]) fn();
+}
+
+/** Local patch after a mute / rename, so the UI does not wait for a refetch. */
+export function patchConvMeta(id: string, patch: Partial<ConvMeta>) {
+  const current = convMetaCache.get(id);
+  if (!current) return;
+  publishConvMeta([{ ...current, ...patch }]);
+}
+
+export function resetConvMeta() {
+  convMetaCache.clear();
+  convMetaVersion += 1;
+  for (const fn of [...convMetaListeners]) fn();
+}
+
+function normaliseKind(v: unknown, isGroup?: unknown): ConvKind {
+  const k = s(v);
+  if (k === "group" || k === "channel" || k === "direct") return k;
+  return isGroup === true ? "group" : "direct";
+}
+
+function normaliseRole(v: unknown): ConvRole {
+  const r = s(v);
+  return r === "owner" || r === "admin" ? r : "member";
+}
+
+function normaliseProgramme(v: unknown): Programme | null {
+  return parseJourney(v);
+}
 
 function clockFromIso(iso?: string | null): string {
   if (!iso) return "";
@@ -49,16 +170,44 @@ function clockFromIso(iso?: string | null): string {
   }
 }
 
+/**
+ * Plain text for a message kind the platform no longer sends.
+ *
+ * Quotations, invoices and products belonged to the marketplace, which was
+ * removed in 0151. Fifteen of them are sitting in real threads. They stop being
+ * offered in the composer and stop rendering as interactive cards — an "Accept"
+ * button on a quote nothing can accept is worse than no button — but the words
+ * somebody actually sent still read back as what they were.
+ */
+function legacyText(kind: string, body: Row): string {
+  const parts: string[] = [];
+  if (kind === "quote") parts.push(`Quotation ${s(body.ref)}`.trim());
+  else if (kind === "invoice") parts.push(`Invoice ${s(body.ref)}`.trim());
+  else parts.push("Product");
+  const detail = [
+    s(body.item) || s(body.title),
+    s(body.terms),
+    s(body.total) || s(body.price),
+    s(body.lead) ? `Lead time ${s(body.lead)}` : "",
+    s(body.due) ? `Due ${s(body.due)}` : "",
+    s(body.seller),
+  ]
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return [parts[0], ...detail].filter(Boolean).join(" · ");
+}
+
 function bodyPreview(kind: string, body: Row, deleted?: boolean): string {
   if (deleted || body.deleted === true) return "This message was deleted";
   if (kind === "text") {
     if (s(body.audio_url)) return "🎤 Voice message";
     return s(body.text, "");
   }
-  if (kind === "quote") return `Quotation ${s(body.ref)}`;
-  if (kind === "invoice") return `Invoice ${s(body.ref)}`;
+  if (kind === "system") return s(body.text, "");
+  if (kind === "quote" || kind === "invoice" || kind === "product") {
+    return legacyText(kind, body);
+  }
   if (kind === "meeting") return `Meeting · ${s(body.title)}`;
-  if (kind === "product") return `Product · ${s(body.title)}`;
   if (kind === "card") return "Business card";
   if (kind === "location") return `Location · ${s(body.place)}`;
   if (kind === "image") return "📷 Photo";
@@ -96,26 +245,23 @@ export function mapDbMessage(row: Row, myUserId: string): ChatMessage {
   }
 
   switch (kind) {
-    case "quote":
+    /* Written by the database, never by a person (0173): "Priya was added by
+       the Uniklife team". sender_id is null, so it must never be drawn as a
+       bubble with an author — the thread renders it as a centred note. */
+    case "system":
       return {
         ...base,
-        kind: "quote",
-        ref: s(body.ref),
-        item: s(body.item),
-        terms: s(body.terms),
-        total: s(body.total),
-        lead: s(body.lead),
-        quoteId: s(body.quote_id) || undefined,
-        rfqId: s(body.rfq_id) || undefined,
+        from: "them",
+        kind: "system",
+        text: s(body.text),
       };
+    case "quote":
     case "invoice":
+    case "product":
       return {
         ...base,
-        kind: "invoice",
-        ref: s(body.ref),
-        item: s(body.item),
-        total: s(body.total),
-        due: s(body.due),
+        kind: "text",
+        text: legacyText(kind, body),
       };
     case "meeting":
       return {
@@ -124,14 +270,6 @@ export function mapDbMessage(row: Row, myUserId: string): ChatMessage {
         title: s(body.title),
         when: s(body.when),
         mode: s(body.mode),
-      };
-    case "product":
-      return {
-        ...base,
-        kind: "product",
-        title: s(body.title),
-        price: s(body.price),
-        seller: s(body.seller),
       };
     case "card":
       return {
@@ -197,14 +335,10 @@ function messageBody(msg: ChatMessage): Record<string, unknown> {
       return { text: msg.text };
     case "ai":
       return { text: msg.text };
-    case "quote":
-      return { ref: msg.ref, item: msg.item, terms: msg.terms, total: msg.total, lead: msg.lead };
-    case "invoice":
-      return { ref: msg.ref, item: msg.item, total: msg.total, due: msg.due };
+    case "system":
+      return { text: msg.text };
     case "meeting":
       return { title: msg.title, when: msg.when, mode: msg.mode };
-    case "product":
-      return { title: msg.title, price: msg.price, seller: msg.seller };
     case "card":
       return { name: msg.name, company: msg.company, role: msg.role };
     case "location":
@@ -245,12 +379,15 @@ export async function loadMyConversations(opts?: {
   const uid = auth.user?.id;
   if (!uid) return { convs: [] };
 
+  /* left_at is a SOFT leave — the row survives so "who was in this thread when
+     that was said" stays answerable. Every read of participation filters it. */
   const { data: parts, error } = await supabase
     .from("conversation_participants")
     .select(
-      "conversation_id, unread_count, conversation:conversations(id, last_message, last_message_at, is_group, title, business_id, business:businesses(id, name, slug, logo_url))",
+      "conversation_id, unread_count, role, join_source, muted_until, conversation:conversations(id, kind, title, description, avatar_url, slug, community_id, programme, post_policy, join_policy, member_limit, created_by, archived_at, last_message, last_message_at, is_group)",
     )
-    .eq("user_id", uid);
+    .eq("user_id", uid)
+    .is("left_at", null);
   if (error) return { convs: [], error: error.message };
 
   const convIds = (parts ?? [])
@@ -258,38 +395,48 @@ export async function loadMyConversations(opts?: {
     .filter(Boolean);
   if (!convIds.length) return { convs: [] };
 
-  /**
-   * Businesses I manage — needed to tell which side of a business thread I am on.
-   * A manager should see the customer; the customer should see the company.
-   */
-  const [{ data: owned }, { data: memberOf }] = await Promise.all([
-    supabase.from("businesses").select("id").eq("owner_id", uid),
-    supabase
-      .from("business_members")
-      .select("business_id")
-      .eq("user_id", uid)
-      .eq("status", "active")
-      .in("role", ["owner", "co_owner", "admin", "manager"]),
-  ]);
-  const myBizIds = new Set<string>(
-    [
-      ...(owned ?? []).map((r) => s((r as Row).id)),
-      ...(memberOf ?? []).map((r) => s((r as Row).business_id)),
-    ].filter(Boolean),
-  );
-
-  // Peers in each conversation
-  const { data: allParts } = await supabase
-    .from("conversation_participants")
-    .select("conversation_id, user_id")
-    .in("conversation_id", convIds);
-
-  const peerIdByConv = new Map<string, string>();
-  for (const raw of allParts ?? []) {
+  const kindByConv = new Map<string, ConvKind>();
+  for (const raw of parts ?? []) {
     const r = raw as Row;
-    const cid = s(r.conversation_id);
-    const u = s(r.user_id);
-    if (u && u !== uid) peerIdByConv.set(cid, u);
+    const c = (r.conversation ?? {}) as Row;
+    kindByConv.set(
+      s(c.id) || s(r.conversation_id),
+      normaliseKind(c.kind, c.is_group),
+    );
+  }
+  const directIds = convIds.filter((id) => kindByConv.get(id) === "direct");
+  const roomIds = convIds.filter((id) => kindByConv.get(id) !== "direct");
+
+  /* Peers, for one-to-one threads only. A cohort group can hold thousands of
+     members and the inbox needs a number, not a list — so rooms are counted
+     with a head request rather than pulled down row by row. */
+  const peerIdByConv = new Map<string, string>();
+  if (directIds.length) {
+    const { data: allParts } = await supabase
+      .from("conversation_participants")
+      .select("conversation_id, user_id")
+      .in("conversation_id", directIds)
+      .is("left_at", null);
+    for (const raw of allParts ?? []) {
+      const r = raw as Row;
+      const u = s(r.user_id);
+      if (u && u !== uid) peerIdByConv.set(s(r.conversation_id), u);
+    }
+  }
+
+  const memberCountByConv = new Map<string, number>();
+  if (roomIds.length) {
+    const counts = await Promise.all(
+      roomIds.slice(0, 40).map(async (id) => {
+        const { count } = await supabase!
+          .from("conversation_participants")
+          .select("user_id", { count: "exact", head: true })
+          .eq("conversation_id", id)
+          .is("left_at", null);
+        return [id, count ?? 0] as const;
+      }),
+    );
+    for (const [id, count] of counts) memberCountByConv.set(id, count);
   }
 
   const peerIds = [...new Set(peerIdByConv.values())];
@@ -308,60 +455,97 @@ export async function loadMyConversations(opts?: {
     const c = (r.conversation ?? {}) as Row;
     const id = s(c.id) || s(r.conversation_id);
     if (!id) continue;
+    const kind = kindByConv.get(id) ?? "direct";
     const peerId = peerIdByConv.get(id) || "";
     const pr = peerId ? profileMap.get(peerId) : undefined;
     const peerAvatar = s(pr?.avatar_url).trim();
+    const myRole = normaliseRole(r.role);
+    const postPolicy: PostPolicy = s(c.post_policy) === "admins" ? "admins" : "everyone";
+    const archivedAt = c.archived_at ? s(c.archived_at) : null;
+    const title = s(c.title).trim();
 
-    const bizRaw = (c.business ?? null) as Row | null;
-    const bizId = s(c.business_id) || null;
-    const iAmBusiness = !!bizId && myBizIds.has(bizId);
-    const biz =
-      bizId && bizRaw
-        ? {
-            id: bizId,
-            name: s(bizRaw.name, "Business"),
-            slug: s(bizRaw.slug) || undefined,
-            logoUrl: s(bizRaw.logo_url) || undefined,
-          }
-        : null;
-
-    const peer: Person & { id: string } = {
-      id: peerId,
-      // Customer side of a business thread: the company is the counterparty.
-      name: biz && !iAmBusiness ? biz.name : s(pr?.name, s(c.title, "Chat")),
-      role: s(pr?.role),
-      company: s(pr?.company),
-      city: s(pr?.city),
-      verified: pr?.verified === true,
-      trust: n(pr?.trust_score) || undefined,
-      avatarUrl:
-        biz && !iAmBusiness ? biz.logoUrl || undefined : peerAvatar || undefined,
+    const meta: ConvMeta = {
+      id,
+      kind,
+      title: title || (kind === "direct" ? s(pr?.name, "Chat") : "Untitled"),
+      description: s(c.description) || null,
+      avatarUrl: s(c.avatar_url) || null,
+      slug: s(c.slug) || null,
+      programme: normaliseProgramme(c.programme),
+      communityId: s(c.community_id) || null,
+      postPolicy,
+      joinPolicy:
+        s(c.join_policy) === "open" || s(c.join_policy) === "closed"
+          ? (s(c.join_policy) as JoinPolicy)
+          : "invite",
+      memberLimit: c.member_limit == null ? null : n(c.member_limit) || null,
+      memberCount:
+        kind === "direct" ? (peerId ? 2 : 1) : (memberCountByConv.get(id) ?? 0),
+      myRole,
+      joinSource: (s(r.join_source, "direct") as JoinSource) || "direct",
+      mutedUntil: r.muted_until ? s(r.muted_until) : null,
+      /* Mirrors can_post_in_conversation(). The database is still the authority
+         — this only decides whether we show a composer or explain its absence. */
+      canPost: !archivedAt && (postPolicy === "everyone" || myRole !== "member"),
+      canManage: kind !== "direct" && myRole !== "member",
+      archivedAt,
     };
+
+    /* One identity per row, whatever the thread is: a person for a DM, the
+       room itself for a group or a channel. */
+    const peer: Person & { id: string } =
+      kind === "direct"
+        ? {
+            id: peerId,
+            name: s(pr?.name, title || "Chat"),
+            role: s(pr?.role),
+            company: s(pr?.company),
+            city: s(pr?.city),
+            verified: pr?.verified === true,
+            trust: n(pr?.trust_score) || undefined,
+            avatarUrl: peerAvatar || undefined,
+          }
+        : {
+            id: "",
+            name: meta.title,
+            role: "",
+            company: "",
+            city: "",
+            verified: false,
+            avatarUrl: meta.avatarUrl || undefined,
+          };
+
     convs.push({
       id,
       peer,
-      businessId: bizId,
-      business: biz,
-      iAmBusiness,
-      last: s(c.last_message, "Start the conversation"),
+      meta,
+      last: s(c.last_message, kind === "direct" ? "Start the conversation" : "No messages yet"),
       time: clockFromIso(s(c.last_message_at)) || "",
       unread: n(r.unread_count),
       lastMessageAt: c.last_message_at ? s(c.last_message_at) : null,
     });
   }
 
+  publishConvMeta(convs.map((c) => c.meta));
+
   /**
-   * Drop threads nobody has ever spoken in.
+   * Drop one-to-one threads nobody has ever spoken in.
    *
-   * Both create paths write the conversation row the moment a chat is opened —
-   * tapping "Message this business" is enough — so an enquiry that was opened
-   * and abandoned sat in the inbox forever showing "Start the conversation".
-   * Next to a real thread with the same person it read as a duplicate of it.
+   * The conversation row is written the moment a chat is opened, so a DM that
+   * was opened and abandoned sat in the inbox forever showing "Start the
+   * conversation" — next to a real thread with the same person it read as a
+   * duplicate of it.
+   *
+   * Groups and channels are exempt: a cohort group you were added to this
+   * morning is a real place even before anyone speaks, and hiding it would
+   * leave the member unable to find the room they were told about.
    *
    * The row is only hidden, never deleted: the first message brings it back,
-   * and the thread stays reachable by id (which is where the opener already is).
+   * and the thread stays reachable by id.
    */
-  const visible = convs.filter((c) => c.lastMessageAt || c.id === opts?.keepId);
+  const visible = convs.filter(
+    (c) => c.meta.kind !== "direct" || c.lastMessageAt || c.id === opts?.keepId,
+  );
 
   visible.sort((a, b) => {
     const ta = a.lastMessageAt ? new Date(a.lastMessageAt).getTime() : 0;
@@ -440,11 +624,290 @@ export async function getPeerLastReadAt(
   const { data: parts } = await supabase
     .from("conversation_participants")
     .select("user_id, last_read_at")
-    .eq("conversation_id", conversationId);
+    .eq("conversation_id", conversationId)
+    .is("left_at", null);
   const peer = (parts ?? []).find((p) => s((p as Row).user_id) !== uid) as
     | Row
     | undefined;
   return peer?.last_read_at ? s(peer.last_read_at) : null;
+}
+
+/* ------------------------------------------------- groups and channels ---- */
+
+export type ConvMember = {
+  userId: string;
+  name: string;
+  handle?: string;
+  role: ConvRole;
+  company?: string;
+  city?: string;
+  avatarUrl?: string;
+  verified?: boolean;
+  joinSource: JoinSource;
+  joinedAt?: string;
+  /** Who put them here, when it was not their own doing. */
+  addedByName?: string;
+  isMe: boolean;
+};
+
+/** Every RPC in 0173 answers with {ok, error?}. One reader for all of them. */
+function rpcResult(data: unknown, error: { message: string } | null): {
+  ok: boolean;
+  error?: string;
+  data?: Row;
+} {
+  if (error) return { ok: false, error: error.message.replace(/^.*?:\s*/, "") };
+  const row = (data && typeof data === "object" ? data : {}) as Row;
+  if (row.ok === true) return { ok: true, data: row };
+  return { ok: false, error: s(row.error) || "That did not work", data: row };
+}
+
+/**
+ * Everyone currently in a group or channel, with the reason each of them is
+ * there.
+ *
+ * `join_source` is the answer to "how did I end up in this group", which is a
+ * question people ask — an unexplained membership reads as a mistake, or worse.
+ */
+export async function loadConversationMembers(
+  conversationId: string,
+  limit = 300,
+): Promise<{ members: ConvMember[]; total: number; error?: string }> {
+  if (!supabase) return { members: [], total: 0, error: "Service unavailable" };
+  if (!/^[0-9a-f-]{36}$/i.test(conversationId)) return { members: [], total: 0 };
+
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id || "";
+
+  const [{ data: rows, error }, { count }] = await Promise.all([
+    supabase
+      .from("conversation_participants")
+      .select("user_id, role, join_source, joined_at, added_by")
+      .eq("conversation_id", conversationId)
+      .is("left_at", null)
+      .order("joined_at", { ascending: true })
+      .limit(limit),
+    supabase
+      .from("conversation_participants")
+      .select("user_id", { count: "exact", head: true })
+      .eq("conversation_id", conversationId)
+      .is("left_at", null),
+  ]);
+  if (error) return { members: [], total: 0, error: error.message };
+
+  const ids = new Set<string>();
+  for (const raw of rows ?? []) {
+    const r = raw as Row;
+    if (s(r.user_id)) ids.add(s(r.user_id));
+    if (s(r.added_by)) ids.add(s(r.added_by));
+  }
+  const { data: profiles } = ids.size
+    ? await supabase
+        .from("profiles")
+        .select("id, name, handle, company, city, avatar_url, verified")
+        .in("id", [...ids])
+    : { data: [] as Row[] };
+  const byId = new Map((profiles ?? []).map((p) => [s((p as Row).id), p as Row]));
+
+  const members: ConvMember[] = (rows ?? []).map((raw) => {
+    const r = raw as Row;
+    const userId = s(r.user_id);
+    const pr = byId.get(userId);
+    const addedBy = s(r.added_by);
+    return {
+      userId,
+      name: s(pr?.name, "Member"),
+      handle: s(pr?.handle) || undefined,
+      role: normaliseRole(r.role),
+      company: s(pr?.company) || undefined,
+      city: s(pr?.city) || undefined,
+      avatarUrl: s(pr?.avatar_url) || undefined,
+      verified: pr?.verified === true,
+      joinSource: (s(r.join_source, "direct") as JoinSource) || "direct",
+      joinedAt: s(r.joined_at) || undefined,
+      addedByName:
+        addedBy && addedBy !== userId ? s(byId.get(addedBy)?.name) || undefined : undefined,
+      isMe: !!uid && userId === uid,
+    };
+  });
+
+  /* Owners, then admins, then everyone else by name — a member looking for who
+     to ask should not have to scan a list ordered by join date. */
+  const rank: Record<ConvRole, number> = { owner: 0, admin: 1, member: 2 };
+  members.sort(
+    (a, b) => rank[a.role] - rank[b.role] || a.name.localeCompare(b.name),
+  );
+
+  return { members, total: count ?? members.length };
+}
+
+/** Human sentence for why someone is in the room. */
+export function joinSourceLabel(source: JoinSource, addedByName?: string): string {
+  switch (source) {
+    case "import":
+    case "programme":
+      return "Added by the Uniklife team";
+    case "community":
+      return "Joined with the community";
+    case "link":
+      return "Joined via a link";
+    case "invite":
+      return addedByName ? `Invited by ${addedByName}` : "Invited";
+    case "admin":
+      return addedByName ? `Added by ${addedByName}` : "Added by an admin";
+    default:
+      return "";
+  }
+}
+
+/**
+ * Start a group.
+ *
+ * Only groups: a channel carries the platform's voice and 0173 refuses to
+ * create one for anybody but staff, so offering the option here would be a
+ * button that always fails.
+ */
+export async function createGroupConversation(input: {
+  title: string;
+  description?: string;
+  memberIds?: string[];
+}): Promise<{ id?: string; error?: string }> {
+  if (!supabase) return { error: "Service unavailable" };
+  const title = input.title.trim();
+  if (!title) return { error: "Give the group a name" };
+
+  const { data, error } = await supabase.rpc("conversation_create", {
+    p_kind: "group",
+    p_title: title,
+    p_description: input.description?.trim() || null,
+    p_post_policy: "everyone",
+    p_join_policy: "invite",
+    p_community: null,
+    p_programme: null,
+    p_slug: null,
+  });
+  const res = rpcResult(data, error);
+  if (!res.ok) return { error: res.error };
+  const id = s(res.data?.id);
+  if (!id) return { error: "Group created but could not be opened" };
+
+  const others = (input.memberIds ?? []).filter(Boolean);
+  if (others.length) {
+    const add = await addConversationMembers(id, others, "invite");
+    if (add.error) return { id, error: add.error };
+  }
+  return { id };
+}
+
+export async function addConversationMembers(
+  conversationId: string,
+  userIds: string[],
+  source: JoinSource = "admin",
+): Promise<{ added?: number; full?: boolean; error?: string }> {
+  if (!supabase) return { error: "Service unavailable" };
+  const ids = userIds.filter((u) => /^[0-9a-f-]{36}$/i.test(u));
+  if (!ids.length) return { error: "Choose someone to add" };
+  const { data, error } = await supabase.rpc("conversation_add_members", {
+    p_conversation: conversationId,
+    p_users: ids,
+    p_source: source,
+  });
+  const res = rpcResult(data, error);
+  if (!res.ok) return { error: res.error };
+  return { added: n(res.data?.added), full: res.data?.full === true };
+}
+
+export async function removeConversationMember(
+  conversationId: string,
+  userId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: "Service unavailable" };
+  const { data, error } = await supabase.rpc("conversation_remove_member", {
+    p_conversation: conversationId,
+    p_user: userId,
+  });
+  const res = rpcResult(data, error);
+  return { ok: res.ok, error: res.error };
+}
+
+export async function leaveConversation(
+  conversationId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: "Service unavailable" };
+  const { data, error } = await supabase.rpc("conversation_leave", {
+    p_conversation: conversationId,
+  });
+  const res = rpcResult(data, error);
+  return { ok: res.ok, error: res.error };
+}
+
+export async function setConversationRole(
+  conversationId: string,
+  userId: string,
+  role: ConvRole,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: "Service unavailable" };
+  const { data, error } = await supabase.rpc("conversation_set_role", {
+    p_conversation: conversationId,
+    p_user: userId,
+    p_role: role,
+  });
+  const res = rpcResult(data, error);
+  return { ok: res.ok, error: res.error };
+}
+
+/**
+ * Mute, or unmute.
+ *
+ * A plain row update rather than an RPC: muting is a change to your own
+ * membership and the p_part_update_peer policy already allows exactly that.
+ */
+export async function setConversationMuted(
+  conversationId: string,
+  mutedUntil: string | null,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: "Service unavailable" };
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) return { ok: false, error: "Sign in first" };
+  const { error } = await supabase
+    .from("conversation_participants")
+    .update({ muted_until: mutedUntil })
+    .eq("conversation_id", conversationId)
+    .eq("user_id", uid);
+  if (error) return { ok: false, error: error.message };
+  patchConvMeta(conversationId, { mutedUntil });
+  return { ok: true };
+}
+
+/** People to invite — the same search the new-message dialog uses. */
+export async function searchPeople(
+  term: string,
+  opts?: { exclude?: string[]; limit?: number },
+): Promise<{ id: string; name: string; handle?: string; company?: string; city?: string; avatarUrl?: string }[]> {
+  if (!supabase) return [];
+  const exclude = new Set(opts?.exclude ?? []);
+  let query = supabase
+    .from("profiles")
+    .select("id, name, handle, company, city, avatar_url")
+    .limit(opts?.limit ?? 20);
+  const t = term.trim().replace(/[,()%]/g, " ").trim();
+  if (t) query = query.or(`name.ilike.%${t}%,handle.ilike.%${t}%`);
+  else query = query.order("trust_score", { ascending: false, nullsFirst: false });
+  const { data } = await query;
+  return (data ?? [])
+    .map((raw) => {
+      const r = raw as Row;
+      return {
+        id: s(r.id),
+        name: s(r.name, "Member"),
+        handle: s(r.handle) || undefined,
+        company: s(r.company) || undefined,
+        city: s(r.city) || undefined,
+        avatarUrl: s(r.avatar_url) || undefined,
+      };
+    })
+    .filter((p) => p.id && !exclude.has(p.id));
 }
 
 /** Subscribe when the other party updates last_read_at (read receipts). */
@@ -539,12 +1002,13 @@ export async function ensureDmConversation(peerUserId: string): Promise<{
   if (myConvIds.length) {
     const { data: peerParts } = await supabase
       .from("conversation_participants")
-      .select("conversation_id, conversations!inner(is_group)")
+      .select("conversation_id, conversations!inner(kind)")
       .eq("user_id", peerUserId)
-      .in("conversation_id", myConvIds);
+      .in("conversation_id", myConvIds)
+      .is("left_at", null);
     const hit = (peerParts ?? []).find((p) => {
       const c = (p as Row).conversations as Row | null;
-      return c && c.is_group !== true;
+      return c && s(c.kind, "direct") === "direct";
     });
     if (hit) return { conversationId: s((hit as Row).conversation_id) };
   }
@@ -562,7 +1026,7 @@ export async function ensureDmConversation(peerUserId: string): Promise<{
 
   const { error: cErr } = await supabase.from("conversations").insert({
     id: cid,
-    is_group: false,
+    kind: "direct",
     last_message: "Start the conversation",
   });
   if (cErr) {
@@ -1099,6 +1563,9 @@ export function resetMessageSubscriptions() {
   hardRemoveChannel(globalConvListChannel);
   globalConvListChannel = null;
   globalConvListHandler = null;
+  /* The room shapes belong to the signed-in member — another account must not
+     inherit "you are an admin here" from the last one. */
+  resetConvMeta();
 }
 
 export function subscribeToConversationList(onChange: () => void): () => void {

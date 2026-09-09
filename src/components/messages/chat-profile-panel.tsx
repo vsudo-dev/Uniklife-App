@@ -295,7 +295,11 @@ type TimelineEvent = { id: string; label: string; time: string };
  *
  * The timeline is deliberately not "every message" — that is the thread itself,
  * sitting right next to it. It carries the things worth finding again later:
- * quotes, invoices, meetings, shared products and attachments, newest first.
+ * meetings, files and shared locations, newest first.
+ *
+ * Quotes, invoices and shared products used to be listed here too. They belonged
+ * to the marketplace (removed in 0151) and are no longer sendable; the handful
+ * that exist now arrive as ordinary text, so there is nothing left to single out.
  */
 function summarise(thread: ChatMessage[]): {
   media: Attachment[];
@@ -314,19 +318,13 @@ function summarise(thread: ChatMessage[]): {
     }
 
     const label =
-      m.kind === "quote"
-        ? `Quote ${m.ref} · ${m.total}`
-        : m.kind === "invoice"
-          ? `Invoice ${m.ref} · ${m.total}`
-          : m.kind === "meeting"
-            ? `Meeting · ${m.title}`
-            : m.kind === "product"
-              ? `Product shared · ${m.title}`
-              : m.kind === "file"
-                ? `File · ${m.fileName || "Attachment"}`
-                : m.kind === "location"
-                  ? `Location · ${m.place}`
-                  : null;
+      m.kind === "meeting"
+        ? `Meeting · ${m.title}`
+        : m.kind === "file"
+          ? `File · ${m.fileName || "Attachment"}`
+          : m.kind === "location"
+            ? `Location · ${m.place}`
+            : null;
     if (label) timeline.push({ id: m.id, label, time: m.time });
   }
 

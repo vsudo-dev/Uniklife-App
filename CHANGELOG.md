@@ -7,6 +7,418 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — Messaging becomes groups and channels
+
+### Changed
+- **There were two messaging systems, and only one of them worked.**
+  `conversations` + `conversation_participants` + `messages` already supported
+  N participants, unread counts, message kinds, soft delete and realtime.
+  `community_channels` + `community_messages` was a stub: 60 channels, all
+  named "general", **two messages in total, ever**, with no unread state, no
+  realtime and no membership of its own. A chat that cannot tell you something
+  was said is a chat nobody uses, and the row count is the evidence.
+
+  Groups and channels are built on the spine that already works, and a
+  community's chat is now a conversation that happens to belong to a community.
+  One inbox, one unread badge, one subscription — instead of a second half-built
+  messenger sitting beside the first.
+
+- **What makes a channel a channel is one column.** Not the name, the icon or
+  the member count: `post_policy`, enforced by `can_post_in_conversation()`.
+  Reading and posting became separate rights, because a broadcast channel is
+  precisely a thread where most people have the first and not the second. Put
+  another way, a channel cannot quietly become a group because one client forgot
+  a check.
+
+- **Every community now has a group chat**, with its members already in it, and
+  the two lists stay in step by trigger: joining a district community joins its
+  chat, leaving leaves it. Two lists of the same people, maintained separately,
+  drift — and the drift shows up as somebody reading a group they left. The two
+  existing community messages were carried across; they are somebody's words.
+
+- **A group and an announcements channel for each programme** — BOSS, UBM, MSGB,
+  SIP, VKM. Two different jobs: members talk to each other in the group, and the
+  team talks to everyone in the channel without fifty replies underneath.
+  Membership follows `profiles.uniklife_journey`, so reaching SIP puts you in
+  the SIP group. One fact, one place, rather than an admin maintaining the stage
+  AND a membership list. Advancing a stage adds the new group and leaves the old
+  one alone: being silently removed from the cohort you came through would be a
+  strange reward.
+
+### Added
+- **The web inbox now has three kinds of thread in it, and says which is which.**
+  The rail splits into **All · Direct · Groups · Channels**, and the switch only
+  appears once the member is actually in a room — someone with nothing but DMs
+  sees the list they always had. A room's row carries a mark on its avatar
+  (megaphone for a channel, people for a group), its programme badge where it
+  has one, and "Group · 24 members" where the company line sits on a person.
+  Unread counts split per tab, muted rooms still count but stop shouting, and
+  the "Online" filter no longer pretends a group can be online.
+
+- **A channel a member cannot post in explains itself instead of looking
+  broken.** Where the composer would be, the thread shows a megaphone and
+  *"Only admins can post — this is an announcement channel, you'll get every
+  update here."* A greyed-out box with no explanation gets reported as a bug;
+  this is the same fact the database enforces in `can_post_in_conversation()`,
+  said in words. An archived thread gets the same treatment with its own
+  wording. The header repeats it in one line, and the details panel again where
+  someone goes looking.
+
+- **Group and channel details**: members with their roles, and next to each of
+  them the reason they are there — "Added by the Uniklife team", "Joined with
+  the community", "Invited by Ravi" — read straight off `join_source`. Admins
+  add people from the member directory, promote to admin or owner, and remove
+  (a soft leave, described as one). Anyone can mute for a week or leave; the
+  leave dialog is honest that what you already posted stays in the group. A
+  room's title opens this panel rather than a member profile that does not
+  exist.
+
+- **Messages in a group say who sent them** — avatar and name on the first
+  message of each run, and a run now breaks when the speaker changes rather than
+  merely when the side of the thread does. In a two-person chat none of it
+  appears, because there is nothing to disambiguate.
+
+- **System notes render as the room narrating itself**: centred grey text, no
+  bubble, no avatar, no author, no delete control. Attributing "Priya left" to
+  Priya would read as something Priya said. They never bump an unread badge
+  either — the database already declines to, since their `sender_id` is null.
+
+- **Members can start a group from the web.** "New" now offers Person or Group;
+  a group takes a name and any number of people, and the creator owns it.
+  Channels are deliberately not offered — 0173 refuses to create one for anybody
+  but staff, so the button would always fail.
+
+- **Admin → Groups & channels: staff can now make a group or a channel and put
+  people in it.** New section in the admin console, sitting under **Platform**
+  directly beneath Communities. It lists every named conversation — kind, who
+  may post, the programme or community it serves, live member count, last
+  activity and archived state — filterable by kind (All / Groups / Channels /
+  Archived), by programme, and by name or short name.
+
+- **Group versus channel is presented as a consequence, not a label.** The
+  create form leads with two cards rather than a dropdown: *Group — everyone can
+  post* against *Channel — only admins post, everyone reads*, each with the
+  familiar comparison (WhatsApp group, Telegram channel) spelled out. Choosing
+  one sets `post_policy` accordingly, and the policy stays editable underneath,
+  with a warning when the two disagree — because `post_policy` is what the
+  database enforces, and an admin picking "channel" from a list has not
+  necessarily understood they are silencing two hundred people.
+
+- **The short name is explained where it is typed.** The form suggests a slug
+  from the name and says plainly that it is what the member importer matches a
+  spreadsheet cell against, so `boss-cohort` in a "groups" column lands everyone
+  on that row in the thread.
+
+- **Members: bulk add from the directory, remove, promote.** Search the member
+  directory by name, @handle or email; pick several; add them in one call. Every
+  member row shows its `join_source` in words — "Added by an import", "Added by
+  their programme stage", "Joined by link" — so an admin can tell who was placed
+  there in bulk from who walked in. Roles are changed inline (member / admin /
+  owner). Removing someone is a **soft leave** and the confirmation says so:
+  the membership row stays with the date on it, nothing they wrote is deleted,
+  and — in a programme group — the next import will not put them back.
+
+- **Archive, and no delete anywhere.** Archiving stops posting and takes the
+  thread out of the working list; the Archived tab brings it back. There is no
+  delete button because there is no delete RPC, and the dialog explains why: the
+  messages in the thread belong to the people in it.
+
+- **The user import can put people straight into groups and channels.** A new
+  optional **Groups / channels** column takes group or channel NAMES, because
+  the person filling the sheet knows "BOSS cohort", not a uuid. One cell may
+  name several — comma, semicolon or pipe separated — so "BOSS cohort,
+  Vijayawada" joins both. Accepted headers: `group`, `groups`, `channel`,
+  `channels`, `group_name(s)`, `channel_name(s)`, `whatsapp_group(s)`,
+  `telegram_channel(s)`, `groups_and_channels`. Names are matched against the
+  slug or the title, case- and whitespace-insensitively
+  (`add_member_to_conversations_by_name`, migration 0174), and someone who
+  previously left a group is not put back.
+
+- **A name that matches nothing is reported, not swallowed.** A typo'd group
+  name never fails the row — the account is more important than one cell — but
+  it would otherwise drop that member out of their group silently, and nobody
+  would find out for weeks. The dialog now shows how many rows named a group
+  that does not exist and the distinct names themselves ("BOSS Chort"), in the
+  **dry run as well as the real run**, so the spelling is fixed before anything
+  is written. The template CSV gained the column, with an example of two names
+  in one cell.
+
+- **The Uniklife journey column now says what it also does.** Setting BOSS /
+  UBM / MSGB / SIP / VKM on the import writes `uniklife_journey`, and the
+  trigger from 0174 puts the member in that programme's cohort group and
+  announcements channel. The importer deliberately does not join those groups
+  itself — one path, no drift — but the dialog now states the side effect,
+  because an import that quietly adds people to two chats should say so.
+
+- **The Expo app got the same inbox, and the same three kinds of thread.** One
+  recency-ordered list with **All · Direct · Groups · Channels** above it and an
+  Unread toggle beside them — a filter that narrows, not tabs that navigate,
+  because someone opening Messages is looking for a conversation and not for a
+  category of one. A room's avatar is a rounded rectangle with a mark on it
+  (megaphone for a channel, people for a group) against a person's circle, and
+  carries its programme pill, because "BOSS cohort" and "BOSS announcements" are
+  otherwise the same row twice. Unread counts split per filter.
+
+- **Swipe on a group says "Leave", not "Delete", and means it.** A direct chat
+  is still deleted for you alone; a group or channel calls `conversation_leave`,
+  which retires the membership rather than removing it, and the confirmation is
+  honest that what you already posted stays and an admin can add you back. The
+  sole owner is refused by the database, and the refusal — "make someone else an
+  owner first, or archive the group" — is repeated verbatim, because the reason
+  is also the next step.
+
+- **A channel a mobile member cannot post in has no composer at all.** In its
+  place, a megaphone and *"Only admins can post here"*. Not a disabled input: a
+  disabled input invites a tap, takes focus on some platforms, raises the
+  keyboard and then refuses the message — three interactions to learn what one
+  line of text says up front. The composer waits for the server to say what the
+  thread is rather than guessing, so a broadcast channel never flashes an input
+  it is about to take away. An RLS refusal on send is translated into the same
+  sentence instead of "new row violates row-level security policy".
+
+- **Group details on mobile**: members with their roles, sorted owners first,
+  each with the reason they are there read off `join_source` ("Added by the
+  Uniklife team"). Admins add people from a searchable picker, promote and
+  demote, and remove. Anyone can mute for eight hours or leave. The panel
+  subscribes to `conversation_participants` for the thread, so a list of people
+  does not go stale while it is open — which is exactly when someone is changing
+  it. Tapping a room's name in the header opens this instead of a member profile
+  that does not exist.
+
+- **Mobile group messages say who sent them** — the name above the first bubble
+  of each run, tappable through to the profile, resolved in one lookup for the
+  whole visible thread rather than one per bubble. Nothing appears in a
+  two-person chat, where there is nothing to disambiguate. **System notes**
+  render as centred grey text with no bubble, no author and no long-press menu,
+  and arrive with no sound and no haptic: they are the record of something that
+  already happened, not something someone said.
+
+- **Read receipts stop lying in a room.** Ticks are a two-person idea — in a
+  group of forty "somebody read it" means nothing — so the peer-read lookup runs
+  only on direct threads and the ticks are simply absent everywhere else.
+
+- **Members can start a group from the app.** Name it, pick people, done; the
+  creator owns it. Channels, programme cohorts and community rooms are not
+  offered, because `conversation_create` refuses them for anyone but staff and a
+  form that offers a choice the server will reject teaches the user their own
+  app is broken.
+
+### Key files
+- `src/lib/chat.ts` — the web data layer, rewritten around `kind` /
+  `post_policy` / `role`. Every participation read filters `left_at is null`.
+  One-to-one threads still resolve a peer; a room is counted with a `head`
+  request instead, because a cohort group can hold thousands of members and the
+  inbox needs a number, not a list. Room shape lives in a small subscribable
+  cache beside the store — the store holds what changes by the second (unread,
+  typing, presence) and re-renders every subscriber; whether a thread is a
+  channel changes when an admin says so. Adds `loadConversationMembers`,
+  `createGroupConversation`, add / remove / leave / set-role / mute and
+  `joinSourceLabel`, each over the 0173 RPCs.
+- `src/components/messages/use-conv-meta.ts`, `room-bits.tsx`,
+  `room-panel.tsx` — **new.** The hook over that cache, the shared badges
+  (programme colour comes from `@/lib/uniklife`, the one place the five stages
+  are defined), and the group/channel details panel with its add-people dialog.
+- `src/components/messages/conversation-list.tsx`, `chat-header.tsx`,
+  `chat-composer.tsx`, `chat-thread.tsx`, `message-bubble.tsx`,
+  `new-message-dialog.tsx`, `messages-screen.tsx`, `chat-popout.tsx` — the IA,
+  the "only admins can post" state, per-sender runs, the system note, group
+  creation, and the details panel wired into both the page and the dock.
+- `src/lib/mock.ts` — a `system` message variant, so a note written by the
+  database has a type that cannot be mistaken for something a person sent.
+- `src/lib/store.ts` — business fields off `ConvState`; system notes take their
+  preview from their own text and never bump an unread count.
+- `src/lib/business-social.ts`, `src/components/business/business-profile.tsx` —
+  the business-chat entry point removed.
+- **Known gap the schema cannot express yet:** `on_message_inserted` (0027)
+  predates the `system` kind, so its `case` falls through to `'New message'` and
+  a membership change writes that as the conversation's `last_message`. Every
+  client renders the note correctly *inside* the thread; only the inbox preview
+  line is wrong, and only until someone speaks. It needs one `when NEW.kind =
+  'system' then NEW.body->>'text'` branch in a migration.
+- `src/lib/messaging-admin.ts` — **new.** The console's whole read in one call,
+  returning an `error` rather than an empty array so a failed query is never
+  rendered as a platform with no groups on it. Wraps the 0173 RPCs
+  (`conversation_create`, `conversation_add_members`, `conversation_remove_member`,
+  `conversation_set_role`), plus archive and the directory search. Member counts
+  are a second query, not an embedded aggregate, because `left_at is null` has to
+  be applied to them.
+- `src/components/admin/messaging-admin.tsx` — **new.** The section itself.
+- `src/components/admin/nav.ts`, `src/components/admin/sections.tsx` — the
+  `groups` slug registered under Platform.
+- `src/lib/platform-rbac.ts` — `groups` maps to `communities.view`; the same
+  people run both, so it shares the permission rather than inventing one no
+  existing role has been granted.
+- **Known gap, surfaced in the UI rather than hidden:** SELECT on
+  `conversations` is still participant-only (`p_conv_read`), so staff can manage
+  any thread but can only *see* the ones they are in. The list says so in plain
+  words. A staff clause on that policy would fix it and belongs in a migration.
+- `src/lib/csv.ts` — the `groups` field and its header aliases; `whatsappgroup`
+  is an exact alias so the strict pass claims it before Phone's loose
+  `whatsapp` alias can.
+- `src/components/admin/user-import.tsx` — column, template, unmatched-name
+  reporting, the note about the programme side effect.
+- `supabase/functions/admin-import/index.ts` — splits the cell, calls
+  `add_member_to_conversations_by_name` per row, and checks names against
+  existing conversations during a dry run using the same comparison the SQL
+  uses. **Needs redeploying.**
+
+- `mobile/lib/chat.ts` — the mobile data layer, rewritten to mirror the web
+  twin: `kind` / `post_policy` / `join_policy` / `role` / `programme`, a
+  `canPostIn` that reproduces `can_post_in_conversation()` exactly so the
+  composer and the database cannot disagree, and every participation read
+  filtered on `left_at is null`. Peers are resolved for **direct threads only** —
+  pulling every participant of every conversation to name the two-person ones
+  would grow with the largest cohort on the platform. Adds
+  `loadConversationDetail`, `loadConversationMembers`, `loadSenderProfiles`,
+  `createConversation`, add / remove / leave / set-role / mute, and
+  `subscribeConversationMembership`.
+- `mobile/app/messages.tsx` — the inbox: kind filter, room rows, leave-versus-
+  delete, new-group entry point.
+- `mobile/app/chat/[id].tsx` — **3,127 lines down to ~1,020.** What stayed is
+  what belongs to the screen: the message list and its ordering, realtime, the
+  recorder and the send path. Splitting a `stop()`/upload across a component
+  boundary is how a cancelled recording gets sent anyway, so the recorder did
+  not move. Gained the detail load, the read-only state, sender names, system
+  notes, and a `conversations` UPDATE subscription — an admin flipping a group
+  to a channel has to take the composer away from everyone in it.
+- `mobile/components/chat/` — **new.** `styles.ts` (the one themed block the
+  screen used to hold inline), `message-bubble.tsx` (every kind, the voice-note
+  player, and the system note), `emoji-panel.tsx`, `chat-header.tsx`,
+  `chat-composer.tsx`, `attach-sheet.tsx`, `conversation-detail-sheet.tsx`,
+  `member-picker.tsx`, `new-group-sheet.tsx`, `badges.tsx`.
+- `mobile/components/swipe-delete-row.tsx` — an `action` of `"delete"` or
+  `"leave"`, so the swipe label matches what the swipe does.
+- `mobile/lib/agent-chat.ts`, `mobile/components/share-choice-sheet.tsx` — the
+  synthetic agent rows take the direct-thread defaults, and a channel nobody can
+  post in is no longer offered as a share target.
+
+### Removed
+- **Business chat is out of the web client entirely.** `src/lib/chat.ts` no
+  longer selects `business_id` or joins `businesses` — it must not, because the
+  column is dropped in a later migration and PostgREST answers 400 for an
+  unknown column, which would empty the whole inbox rather than degrade. The
+  Personal / Business split in the conversation rail is gone with it, replaced
+  by Direct / Groups / Channels. "Message" on a business page now opens a DM
+  with the owner, which is who answered anyway;
+  `openBusinessConversation()` and its RPC call are deleted.
+
+- **Quotations, invoices and shared products stop being message types.** They
+  belonged to the marketplace, removed in 0151, and their cards carried buttons
+  the platform could no longer honour — an "Accept" on a quote nothing can
+  accept, a "Pay via UPI" wired to no payment. A control that pretends is worse
+  than no control. The fifteen that exist in real threads **still read back**:
+  they load as ordinary text ("Quotation Q-114 · 500 units · ₹1,20,000"), so
+  history stays readable rather than becoming a blank.
+
+- **Business chat.** A person could message a business, and
+  `can_access_conversation` granted access to anyone who managed that business —
+  a second, quieter door into a private thread that had nothing to do with
+  participation. That clause is gone; participation is now the only way in. Two
+  threads used it, and both keep their messages and their people and simply
+  become ordinary conversations. Deleting somebody's conversation to tidy a
+  schema is a loss, not a migration.
+
+  The column itself is deliberately still there. Both clients name it in their
+  conversation query, and dropping it would have broken messaging the instant it
+  ran — tying a schema change to a large client rewrite landing in the same
+  second. It goes in a later migration, once nothing selects it.
+
+- **Business chat is out of the Expo app too**, and for the same hard reason:
+  `mobile/lib/chat.ts` no longer names the business column anywhere, because a
+  dropped column makes PostgREST answer 400 for the entire query and would empty
+  the inbox rather than degrade it. The Personal / Business scope switch in the
+  mobile inbox went with it.
+
+- **Quotations, invoices and shared products are no longer composable on
+  mobile.** The attach sheet is now Photo, File, Contact card, Location; the
+  mobile `ChatKind` type no longer admits the marketplace kinds, so the
+  composer cannot offer one by accident. All four still render in the thread,
+  because the messages that exist are somebody's words and history that stops
+  rendering is history that is lost.
+
+### Security
+- **Leaving means something, even against a re-run import.** Members are added
+  to cohort groups in bulk, which is defensible — someone enrolled in BOSS
+  expects to be in the BOSS group — but only while leaving still works. A bulk
+  source now never clears a previous departure, so re-running the same
+  spreadsheet next month cannot silently put back everyone who left, over and
+  over. An admin can still deliberately re-add one person.
+- **How you got into a room is recorded.** `added_by` and `join_source`
+  (direct / invite / link / admin / import / programme / community) are written
+  on every membership, because "why am I in this group" is a question that gets
+  asked, and a system that cannot answer it has to guess.
+- **System messages are written by the database**, not by whichever client
+  performed the change, so a membership change cannot happen without the trace
+  that explains it. `messages.sender_id` became nullable to allow it:
+  attributing "Priya left" to Priya would render as something Priya said.
+
+### Database
+- `0172_messaging_groups_and_channels.sql` — the object model, roles, soft
+  leave, the access split, realtime. **Applied.**
+- `0173_messaging_operations.sql` — create, add, remove, leave, promote, and
+  the system-message trigger. **Applied.**
+- `0174_programme_groups.sql` — ten programme conversations, membership
+  following the profile, and the importer's name matcher. **Applied.**
+- `0175_community_group_chat.sql` — a chat per community, members carried over,
+  triggers keeping the two lists in step. **Applied.**
+- `0176_messaging_staff_read_and_guards.sql` — three gaps found only by building
+  the admin console on top of the schema. **Applied.**
+
+  Staff could **manage** any thread but only **see** the ones they were in, so the
+  console listed a handful of conversations and looked complete. The ten programme
+  threads are owned by one staff row, so a second admin saw none of them. Staff can
+  now read conversation and participant rows — but deliberately **not message
+  bodies**: an admin can see that a group exists, who is in it and who added them,
+  without reading what people said. Verified both ways.
+
+  `conversation_leave` refused to let the only owner walk out; `conversation_set_role`
+  reached the same end state through a dropdown. Closing one door and leaving the
+  other open is a speed bump, not a guard.
+
+  And `conversation_create` had no member-limit parameter, so the console set it in a
+  follow-up update that could fail on its own and leave a half-created group.
+
+### Fixed
+- **Sixty-nine groups were pretending to be direct messages.** 0172 added
+  `conversations.kind` and left the legacy `is_group` boolean in place so the
+  clients could be rewritten without a flag day. Then 0174 and 0175 inserted ten
+  programme threads and 59 community chats setting only `kind` — leaving
+  `is_group` false on every one of them.
+
+  That is precisely the failure a transition period is supposed to prevent:
+  anything still reading the old column saw every group and channel as a
+  one-to-one chat. Nothing would have thrown. It would simply have rendered
+  wrongly, which takes far longer to notice and is found by a member rather than
+  a test. `0177_is_group_stays_in_step.sql` backfills the 69 rows and keeps the
+  two in step by trigger until the old column is dropped, because two columns
+  describing one fact drift the moment a writer forgets one of them. **Applied.**
+
+### Verified
+Against the live database, with every test row removed and the counts checked
+afterwards:
+
+| Rule | Result |
+|---|---|
+| A member can start an ordinary group | yes |
+| A member can create a broadcast channel | refused |
+| A member can create a programme group | refused |
+| A plain member can add people to a group | refused |
+| A promoted admin can | yes |
+| A member can post in a channel | refused |
+| An outsider can read a channel | refused |
+| A re-run import puts back someone who left | no |
+| An admin can still deliberately re-add them | yes |
+| The only owner can abandon a group | refused |
+| Joining a community joins its chat | yes |
+| Leaving a community leaves its chat | yes |
+| Every enrolled member is in their cohort | yes |
+
+One apparent failure turned out to be the test being wrong: a single community
+member is not in "their" chat because their community is soft-deleted and
+correctly has none.
+
+---
+
 ## 2026-09-09 — Joining the programme becomes an application, and Invite Friends comes off
 
 ### Removed

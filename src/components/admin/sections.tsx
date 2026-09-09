@@ -75,6 +75,7 @@ import {
 } from "./data";
 import { UsersAdmin } from "./users-admin";
 import { CommunityAdmin } from "./community-admin";
+import { MessagingAdmin } from "./messaging-admin";
 import { BusinessesAdmin } from "./businesses-admin";
 import { ModerationAdmin } from "./moderation-admin";
 import { MobileConfigSection } from "./mobile-config";
@@ -151,6 +152,7 @@ export function AdminSection({ slug }: { slug: string }) {
     case "users": body = <UsersAdmin />; break;
     case "businesses": body = <BusinessesAdmin />; break;
     case "communities": body = <CommunityAdmin />; break;
+    case "groups": body = <MessagingAdmin />; break;
     case "learning": body = <LmsAdmin />; break;
     case "events": body = <EventsAdmin />; break;
     case "moderation": body = <ModerationAdmin />; break;

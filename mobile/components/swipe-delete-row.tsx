@@ -21,7 +21,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { Trash2 } from "@/components/ui/app-icon";
+import { LogOut, Trash2 } from "@/components/ui/app-icon";
 import { haptic } from "@/lib/haptics";
 
 const ACTION = 76;
@@ -42,10 +42,19 @@ function claimOpen(close: Closer) {
 
 export function SwipeDeleteRow({
   enabled = true,
+  action = "delete",
   onDelete,
   children,
 }: {
   enabled?: boolean;
+  /**
+   * What the swipe actually does.
+   *
+   * A group is LEFT, not deleted — the membership is retired and everything
+   * said in it stays. Labelling that "Delete" would promise something the app
+   * does not do, on the one control where a wrong verb costs the most.
+   */
+  action?: "delete" | "leave";
   /** Return false when the user cancelled the confirm, so the row can spring back. */
   onDelete: () => boolean | void | Promise<boolean | void>;
   children: ReactNode;
@@ -130,6 +139,8 @@ export function SwipeDeleteRow({
     };
   });
 
+  const leaving = action === "leave";
+
   if (!enabled) return <>{children}</>;
 
   return (
@@ -149,10 +160,14 @@ export function SwipeDeleteRow({
           }}
           style={styles.actionHit}
           accessibilityRole="button"
-          accessibilityLabel="Delete conversation"
+          accessibilityLabel={leaving ? "Leave conversation" : "Delete conversation"}
         >
-          <Trash2 size={20} color="#FFFFFF" strokeWidth={2} />
-          <Text style={styles.actionLabel}>Delete</Text>
+          {leaving ? (
+            <LogOut size={20} color="#FFFFFF" strokeWidth={2} />
+          ) : (
+            <Trash2 size={20} color="#FFFFFF" strokeWidth={2} />
+          )}
+          <Text style={styles.actionLabel}>{leaving ? "Leave" : "Delete"}</Text>
         </Pressable>
       </Animated.View>
 

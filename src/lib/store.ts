@@ -332,17 +332,6 @@ export type ConvState = {
   /** Peer's last_read_at ISO — drives blue double-ticks on my messages */
   peerLastReadAt?: string | null;
   /**
-   * Set when this thread belongs to a business (conversations.business_id).
-   *
-   * Splits the rail into Personal and Business: a manager has two distinct inboxes
-   * — their own DMs and enquiries addressed to their company — and mixing them
-   * buries customer enquiries among personal chats.
-   */
-  businessId?: string | null;
-  businessName?: string | null;
-  /** True when I am on the business side of this thread — I manage it. */
-  iAmBusiness?: boolean;
-  /**
    * Held at the top of the rail regardless of recency.
    *
    * Used by the named agents (see @/lib/agent-chat): a mentor you can reach in
@@ -4520,7 +4509,9 @@ export function applyRemoteChatMessage(
     const preview =
       withReceipt.kind === "text" && withReceipt.audioUrl
         ? "🎤 Voice message"
-        : withReceipt.kind === "text" || withReceipt.kind === "ai"
+        : withReceipt.kind === "text" ||
+            withReceipt.kind === "ai" ||
+            withReceipt.kind === "system"
           ? withReceipt.text
           : "New message";
 
@@ -4530,11 +4521,9 @@ export function applyRemoteChatMessage(
       conv: {
         ...s.conv,
         [conversationId]: {
-          // Spread first: this used to rebuild the entry from scratch, which
-          // silently dropped businessId / businessName / iAmBusiness on every
-          // incoming message. A business thread then looked like a plain DM
-          // with the customer until the next full list refresh — and with the
-          // flag gone, the Personal / Business tabs disappeared with it.
+          // Spread first: rebuilding the entry from scratch silently dropped
+          // everything the list had already learned about the thread (pinned,
+          // presence, read receipts) on every incoming message.
           ...s.conv[conversationId],
           unread: focused || withReceipt.from === "me" || !opts?.bumpUnread ? 0 : prevUnread + 1,
           last: preview,
@@ -4621,9 +4610,6 @@ async function refreshConversationListOnly() {
       last: c.last,
       time: c.time || "now",
       online: false,
-      businessId: c.businessId ?? null,
-      businessName: c.business?.name ?? null,
-      iAmBusiness: !!c.iAmBusiness,
     };
     convPerson[c.id] = {
       name: c.peer.name,
@@ -4948,7 +4934,11 @@ export async function hydrateMessaging(): Promise<() => void> {
       myId,
     );
     applyRemoteChatMessage(row.conversation_id, mapped, {
-      bumpUnread: mapped.from === "them",
+      /* A system note ("Priya was added by the Uniklife team") is the room
+         narrating itself, not a message anyone sent. The database agrees — its
+         sender_id is null, so the server-side unread trigger skips it — and
+         bumping the badge here would invent an unread nobody wrote. */
+      bumpUnread: mapped.from === "them" && mapped.kind !== "system",
     });
     // New thread — refresh list only (do NOT re-subscribe Realtime)
     if (!state.conv[row.conversation_id]) {

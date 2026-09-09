@@ -39,7 +39,6 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { OpenInMapsMenu } from "@/components/maps/open-in-maps-menu";
 import {
   fetchFollowState,
-  openBusinessConversation,
   toggleFollowBusiness,
 } from "@/lib/business-social";
 import { hasMapsDestination, type MapsDestination } from "@/lib/maps";
@@ -218,13 +217,21 @@ export function BusinessProfile({ business: initial }: { business: Business }) {
   ];
 
   /**
-   * Open (or reopen) a conversation owned by the business, so any of its managers
-   * can answer. This used to call startChatWith(business.name) — a local store
-   * helper keyed on a NAME — and navigate to /messages, which created nothing on
-   * the server and could not be answered by the business at all.
+   * Message the person behind the business.
+   *
+   * This used to open a conversation owned by the business itself
+   * (conversations.business_id), giving every manager a shared inbox. That
+   * column is gone: messaging is now between people, and in groups and channels
+   * — so the button reaches the owner directly, which is who answered anyway.
    */
   async function chat() {
-    const res = await openBusinessConversation(business.id);
+    const ownerId = business.ownerId;
+    if (!ownerId) {
+      toast("This business hasn’t linked an owner yet", "info");
+      return;
+    }
+    const { ensureDmConversation } = await import("@/lib/chat");
+    const res = await ensureDmConversation(ownerId);
     if (res.error || !res.conversationId) {
       toast(res.error || "Couldn’t open the conversation", "danger");
       return;

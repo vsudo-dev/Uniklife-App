@@ -333,7 +333,13 @@ export type ChatMessage =
       text?: string;
       time: string;
     } & ChatMeta)
-  | ({ id: string; from: "them" | "me"; kind: "ai"; text: string; time: string } & ChatMeta);
+  | ({ id: string; from: "them" | "me"; kind: "ai"; text: string; time: string } & ChatMeta)
+  /**
+   * Written by the database, not by a person — "Priya was added by the Uniklife
+   * team" (migration 0173). `sender_id` is null on these rows, so it renders as
+   * a centred note in the thread and never as a bubble with an author.
+   */
+  | ({ id: string; from: "them" | "me"; kind: "system"; text: string; time: string } & ChatMeta);
 
 export const thread: ChatMessage[] = [];
 

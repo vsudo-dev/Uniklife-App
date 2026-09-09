@@ -13,10 +13,13 @@
  * business-profile.tsx was `useState(false)`, so following persisted nothing and a
  * refresh forgot it. `conversations` had no business concept at all.
  *
- * Migration 0080 added the schema and the two SECURITY DEFINER RPCs called here:
- * toggle_business_follow (one round trip, no window where the flag and the count
- * disagree) and open_business_conversation (has to write participant rows for
- * every manager of the business, which no client-side policy should permit).
+ * Migration 0080 added the schema and the SECURITY DEFINER RPC called here:
+ * toggle_business_follow — one round trip, so there is no window in which the
+ * flag and the count disagree.
+ *
+ * 0080 also added open_business_conversation, which is no longer used: messaging
+ * is between people, and between people in groups and channels (0172). See the
+ * note where it used to be called.
  */
 
 import { supabase } from "@/lib/supabase/client";
@@ -160,31 +163,12 @@ export async function fetchBusinessFollowers(
   });
 }
 
-/**
- * Open (or reopen) a conversation with a business.
- *
- * Idempotent per (caller, business) so a second click returns the same thread
- * rather than splitting the history.
- */
-export async function openBusinessConversation(
-  businessId: string,
-): Promise<{ conversationId?: string; error?: string }> {
-  if (!supabase) return { error: "Service unavailable" };
-  if (!businessId || !isUuid(businessId)) {
-    return { error: "This business isn’t synced yet" };
-  }
-  try {
-    const { data, error } = await supabase.rpc("open_business_conversation", {
-      p_business_id: businessId,
-    });
-    // The RPC raises for "own business" / "sign in" — surface its own wording.
-    if (error) return { error: error.message.replace(/^.*?:\s*/, "") };
-    const id = s(data);
-    return id ? { conversationId: id } : { error: "Couldn’t open the conversation" };
-  } catch {
-    return { error: "Couldn’t open the conversation" };
-  }
-}
+/* `openBusinessConversation` stood here. It called an RPC that wrote
+   `conversations.business_id`, which gave a thread an owner besides its own
+   participants — and with it a second, quieter way into a private conversation
+   for anyone who managed that business. Migration 0172 removed that access
+   clause and a later one drops the column, so the business page now messages
+   the owner like any other member. */
 
 /** Businesses the signed-in user manages — for "Post as" and the business inbox. */
 export async function fetchMyManagedBusinessIds(): Promise<string[]> {

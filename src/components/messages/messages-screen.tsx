@@ -6,6 +6,8 @@ import { ConversationList } from "@/components/messages/conversation-list";
 import { ChatThread } from "@/components/messages/chat-thread";
 import { ChatHeader } from "@/components/messages/chat-header";
 import { ChatProfilePanel } from "@/components/messages/chat-profile-panel";
+import { RoomPanel } from "@/components/messages/room-panel";
+import { useConvMeta } from "@/components/messages/use-conv-meta";
 import { confirmDialog } from "@/lib/confirm";
 import {
   convPerson,
@@ -45,6 +47,11 @@ export function MessagesScreen() {
      An agent has none of that, so the column stays closed for those threads
      rather than rendering a panel full of blanks. */
   const activeIsAgent = isAgentConv(activeId);
+  const convMeta = useConvMeta(activeId);
+  const roomMeta =
+    convMeta && (convMeta.kind === "group" || convMeta.kind === "channel")
+      ? convMeta
+      : null;
 
   // Conversations we've already kicked off a history load for, so the hydration
   // effect below never double-fetches a chat the user opened via a click.
@@ -179,8 +186,20 @@ export function MessagesScreen() {
         )}
       </div>
 
-      {/* ── Column 3: profile rail (xl only) — sibling column, never overlays header */}
-      {activePerson && profileRailOpen && !activeIsAgent && (
+      {/* ── Column 3: details rail (xl only) — sibling column, never overlays header.
+             A room gets its own panel: members, roles and how each of them got
+             here. A trust score and a shared-files list describe a person, and
+             answer none of the questions a group raises. */}
+      {roomMeta && profileRailOpen && (
+        <div className="hidden h-full min-h-0 shrink-0 xl:flex">
+          <RoomPanel meta={roomMeta} mode="rail" onClose={() => setProfileRailOpen(false)} />
+        </div>
+      )}
+      {roomMeta && profileDrawerOpen && (
+        <RoomPanel meta={roomMeta} mode="drawer" onClose={() => setProfileDrawerOpen(false)} />
+      )}
+
+      {!roomMeta && activePerson && profileRailOpen && !activeIsAgent && (
         <div className="hidden h-full min-h-0 shrink-0 xl:flex">
           <ChatProfilePanel
             person={activePerson}
@@ -193,7 +212,7 @@ export function MessagesScreen() {
       )}
 
       {/* ── Profile drawer (< xl) — full-height sheet, not header overlay ── */}
-      {activePerson && profileDrawerOpen && !activeIsAgent && (
+      {!roomMeta && activePerson && profileDrawerOpen && !activeIsAgent && (
         <ChatProfilePanel
           person={activePerson}
           online={!!activeMeta?.online}

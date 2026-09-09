@@ -44,6 +44,9 @@ type Row = {
   city?: string;
   district?: string;
   plan?: string;
+  uniklife_journey?: string;
+  /** One or more group/channel names, comma, semicolon or pipe separated. */
+  groups?: string;
 };
 
 type Outcome = {
@@ -53,6 +56,8 @@ type Outcome = {
   reason?: string;
   /** Set when the row named a district with no community behind it yet. */
   districtUnmatched?: boolean;
+  /** Group/channel names on this row that matched nothing. */
+  unmatchedGroups?: string[];
 };
 
 const clean = (v: unknown) => String(v ?? "").trim();
@@ -76,6 +81,27 @@ function journeyOf(v: unknown): string | null {
   const k = lower(v);
   return JOURNEY_KEYS.includes(k) ? k : null;
 }
+
+/**
+ * Split one spreadsheet cell into group/channel names.
+ *
+ * An admin filling a sheet writes "BOSS cohort, Vijayawada" in a single cell and
+ * expects both. Comma, semicolon and pipe are all accepted because all three turn
+ * up in exports; blanks are dropped so "A,,B" is two names, not three.
+ */
+function groupNamesOf(v: unknown): string[] {
+  return String(v ?? "")
+    .split(/[,;|]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/**
+ * The same comparison `add_member_to_conversations_by_name` uses, so the dry run
+ * cannot say a name matches when the real run would miss it: case-insensitive,
+ * with runs of whitespace collapsed.
+ */
+const normName = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 
 /** A password nobody needs to know: sign-in is by email OTP. */
 function randomPassword(): string {
@@ -245,6 +271,25 @@ Deno.serve(async (req) => {
           if (d && districts.includes(d)) matched.add(d);
         }
       }
+      /* Which named groups and channels actually exist. Checked here rather than
+         only at write time because a typo'd group name does not fail a row — the
+         member simply never lands in the group, and that is discovered weeks
+         later. One query for the whole chunk; conversations are few. */
+      const anyGroups = usable.some((u) => groupNamesOf(u.row.groups).length > 0);
+      const knownNames = new Set<string>();
+      if (anyGroups) {
+        const { data: convs } = await sb
+          .from("conversations")
+          .select("slug, title")
+          .is("archived_at", null);
+        for (const c of convs ?? []) {
+          const s = (c as { slug?: string }).slug;
+          const t = (c as { title?: string }).title;
+          if (s) knownNames.add(normName(s));
+          if (t) knownNames.add(normName(t));
+        }
+      }
+
       for (const u of usable) {
         const plan = lower(u.row.plan) || "free";
         if (!["free", "pro", "max", "-", "none", ""].includes(plan)) {
@@ -269,11 +314,13 @@ Deno.serve(async (req) => {
           continue;
         }
         const d = lower(u.row.district);
+        const missedGroups = groupNamesOf(u.row.groups).filter((n) => !knownNames.has(normName(n)));
         outcomes.push({
           row: u.index,
           email: u.email,
           status: existing.has(u.email) ? "updated" : "created",
           districtUnmatched: joinDistrict && !!d && !matched.has(d),
+          unmatchedGroups: missedGroups.length ? missedGroups : undefined,
         });
       }
       return json({ results: outcomes, counts: tally(outcomes), dryRun: true });
@@ -351,11 +398,42 @@ Deno.serve(async (req) => {
         });
         continue;
       }
+      /* ---- named groups and channels ---------------------------------------
+         Done after the profile exists, one call per row. The function matches by
+         slug or title and returns the names it could not resolve instead of
+         failing, because an unknown group is a typo in one cell and refusing to
+         import the person over it would be the worse trade. The unmatched names
+         are carried back to the dialog so the typo is visible, not swallowed.
+
+         Deliberately NOT done for the programme column: writing
+         `uniklife_journey` fires a trigger on `profiles` that joins the cohort
+         group and announcements channel already (migration 0174). */
+      let unmatchedGroups: string[] | undefined;
+      const wanted = groupNamesOf(c.u.row.groups);
+      if (wanted.length) {
+        const { data: gRes, error: gErr } = await sb.rpc("add_member_to_conversations_by_name", {
+          p_user: c.userId,
+          p_names: wanted,
+          p_source: "import",
+        });
+        if (gErr) {
+          // The account is real and the membership is recoverable by re-running
+          // the same sheet, so this never fails the row — but every name on it is
+          // reported as unresolved, because none of them were joined.
+          console.error("group add failed:", gErr.message);
+          unmatchedGroups = wanted;
+        } else {
+          const miss = (gRes as { unmatched?: unknown } | null)?.unmatched;
+          if (Array.isArray(miss) && miss.length) unmatchedGroups = miss.map((m) => String(m));
+        }
+      }
+
       outcomes.push({
         row: c.u.index,
         email: c.u.email,
         status: c.isNew ? "created" : "updated",
         districtUnmatched: r.district_unmatched === true,
+        unmatchedGroups,
       });
       const stage = journeyOf(c.u.row.uniklife_journey);
       if (stage) journeyWrites.push({ id: c.userId, uniklife_enrolled: true, uniklife_journey: stage });
@@ -453,11 +531,17 @@ Deno.serve(async (req) => {
 });
 
 function tally(outcomes: Outcome[]) {
+  // The distinct bad names, not one per row: 400 rows with the same "BOSS Chort"
+  // is one typo to fix. Capped so a wrecked column cannot bloat the response.
+  const names = new Set<string>();
+  for (const o of outcomes) for (const n of o.unmatchedGroups ?? []) names.add(n);
   return {
     created: outcomes.filter((o) => o.status === "created").length,
     updated: outcomes.filter((o) => o.status === "updated").length,
     skipped: outcomes.filter((o) => o.status === "skipped").length,
     failed: outcomes.filter((o) => o.status === "failed").length,
     districtUnmatched: outcomes.filter((o) => o.districtUnmatched).length,
+    groupsUnmatched: outcomes.filter((o) => (o.unmatchedGroups ?? []).length > 0).length,
+    unmatchedGroupNames: [...names].slice(0, 25),
   };
 }

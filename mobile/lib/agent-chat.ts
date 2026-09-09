@@ -118,9 +118,20 @@ export async function loadAgentConversations(): Promise<LiveConv[]> {
         time: last?.createdAt ? shortTime(last.createdAt) : "",
         unread: 0,
         lastMessageAt: last?.createdAt ?? null,
-        businessId: null,
-        business: null,
-        iAmBusiness: false,
+        /* A synthetic thread with no row in `conversations`: it behaves like a
+           direct chat with one person who always answers, so it takes the
+           direct-thread defaults rather than inventing a fourth kind. */
+        kind: "direct",
+        programme: null,
+        communityId: null,
+        postPolicy: "everyone",
+        joinPolicy: "closed",
+        archived: false,
+        myRole: "member",
+        canPost: true,
+        canManage: false,
+        mutedUntil: null,
+        muted: false,
       };
     }),
   );

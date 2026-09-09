@@ -6,15 +6,18 @@ import {
   Image as ImageIcon,
   Contact,
   Loader2,
+  Lock,
   MapPin,
   Mic,
   Paperclip,
+  Megaphone,
   Send,
   Smile,
   Trash2,
 } from "@/components/ui/icons";
 import { Modal } from "@/components/ui/modal";
 import { RecordingWave } from "@/components/messages/voice-note";
+import { useConvMeta } from "@/components/messages/use-conv-meta";
 import {
   selectConversation,
   sendBusinessCard,
@@ -45,6 +48,7 @@ const EMOJI_PACK = [
  * Recording replaces the field with a live waveform + cancel / send.
  */
 export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
+  const meta = useConvMeta(convId);
   const [draft, setDraft] = useState("");
   const [attach, setAttach] = useState(false);
   const photoInput = useRef<HTMLInputElement>(null);
@@ -322,6 +326,45 @@ export function ChatComposer({ convId, compact, className, autoFocus }: Props) {
 
   const canSend = !!draft.trim() && !recording && !uploadingAudio;
   const showMic = !compact && !canSend && !recording;
+
+  /**
+   * A channel a member may only read.
+   *
+   * `post_policy = 'admins'` is the whole definition of a channel, and the
+   * database refuses the insert regardless of what this renders. What matters
+   * here is that the member is told: a greyed-out box with no explanation reads
+   * as something broken, and people report it as a bug. An archived thread gets
+   * the same treatment for the same reason.
+   */
+  if (meta && !meta.canPost) {
+    const archived = !!meta.archivedAt;
+    return (
+      <div
+        className={cn(
+          "flex shrink-0 items-center gap-2.5 border-t border-line bg-card px-3.5 py-3",
+          className,
+        )}
+      >
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-events/10 text-events">
+          {archived ? (
+            <Lock className="size-4" strokeWidth={1.9} />
+          ) : (
+            <Megaphone className="size-4" strokeWidth={1.9} />
+          )}
+        </span>
+        <span className="min-w-0">
+          <span className="block text-[12.5px] font-semibold text-ink">
+            {archived ? "This conversation is archived" : "Only admins can post"}
+          </span>
+          <span className="block text-[11px] leading-snug text-ink-3">
+            {archived
+              ? "You can still read everything that was said here."
+              : "This is an announcement channel — you’ll get every update here."}
+          </span>
+        </span>
+      </div>
+    );
+  }
 
   return (
     <>

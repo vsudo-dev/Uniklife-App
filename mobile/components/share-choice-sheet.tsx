@@ -63,7 +63,10 @@ ${shareUrl}` : shareText;
     setLoading(true);
     void loadMyConversations().then((res) => {
       if (live) {
-        setConvs(res.convs);
+        /* A broadcast channel a member cannot post in has no business being
+           offered as a share target: the row would look like every other one
+           and then refuse the share. */
+        setConvs(res.convs.filter((conv) => conv.canPost));
         setLoading(false);
       }
     });

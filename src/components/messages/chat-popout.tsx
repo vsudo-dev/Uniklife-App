@@ -10,12 +10,15 @@ import {
   Minus,
   MoreHorizontal,
   UserRound,
+  Users,
   X,
 } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/avatar";
 import { Verified } from "@/components/ui/badge";
 import { ChatThread } from "@/components/messages/chat-thread";
 import { ChatProfilePanel } from "@/components/messages/chat-profile-panel";
+import { RoomPanel } from "@/components/messages/room-panel";
+import { useConvMeta } from "@/components/messages/use-conv-meta";
 import { slugify } from "@/lib/entities";
 import {
   closeChatWindow,
@@ -47,6 +50,8 @@ export function ChatPopout({ convId, minimized }: Props) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
+  const meta = useConvMeta(convId);
+  const roomMeta = meta && meta.kind !== "direct" ? meta : null;
 
   // Ensure history is loaded when this window mounts / expands
   useEffect(() => {
@@ -148,37 +153,58 @@ export function ChatPopout({ convId, minimized }: Props) {
         )}
         onDoubleClick={() => minimizeChatWindow(convId)}
       >
-        <Link
-          href={person ? `/profile/${slugify(person.name)}` : "#"}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-1.5 py-1 transition hover:bg-card-2/70"
-          onClick={(e) => {
-            if (!person) e.preventDefault();
-          }}
-        >
-          <span className="relative shrink-0">
-            <Avatar name={displayName} src={avatarUrl} size={36} />
-            {online && (
-              <span className="absolute right-0 bottom-0 size-2 rounded-full bg-success ring-2 ring-card" />
-            )}
-          </span>
-          <span className="min-w-0">
-            <span className="flex min-w-0 items-center gap-1 text-[13px] font-bold leading-tight">
-              <span className="truncate">{displayName}</span>
-              {verified && <Verified className="size-3 shrink-0" />}
-            </span>
-            <span className="block truncate text-[10.5px] text-ink-3">
-              <span className={online ? "font-semibold text-success" : undefined}>
-                {online ? "Online" : "Active recently"}
+        {/* A room has no member profile behind its name, so the identity block
+            opens its details instead of a dead profile link. */}
+        {roomMeta ? (
+          <button
+            type="button"
+            onClick={() => setProfileOpen((v) => !v)}
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-1.5 py-1 text-left transition hover:bg-card-2/70"
+          >
+            <Avatar name={displayName} src={avatarUrl} size={36} seed={convId} />
+            <span className="min-w-0">
+              <span className="block truncate text-[13px] leading-tight font-bold">
+                {displayName}
               </span>
-              {company ? (
-                <>
-                  <span className="mx-1 text-ink-3/50">·</span>
-                  {company}
-                </>
-              ) : null}
+              <span className="block truncate text-[10.5px] text-ink-3">
+                {roomMeta.kind === "channel" ? "Channel" : "Group"}
+                {roomMeta.memberCount ? ` · ${roomMeta.memberCount} members` : ""}
+              </span>
             </span>
-          </span>
-        </Link>
+          </button>
+        ) : (
+          <Link
+            href={person ? `/profile/${slugify(person.name)}` : "#"}
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-1.5 py-1 transition hover:bg-card-2/70"
+            onClick={(e) => {
+              if (!person) e.preventDefault();
+            }}
+          >
+            <span className="relative shrink-0">
+              <Avatar name={displayName} src={avatarUrl} size={36} />
+              {online && (
+                <span className="absolute right-0 bottom-0 size-2 rounded-full bg-success ring-2 ring-card" />
+              )}
+            </span>
+            <span className="min-w-0">
+              <span className="flex min-w-0 items-center gap-1 text-[13px] font-bold leading-tight">
+                <span className="truncate">{displayName}</span>
+                {verified && <Verified className="size-3 shrink-0" />}
+              </span>
+              <span className="block truncate text-[10.5px] text-ink-3">
+                <span className={online ? "font-semibold text-success" : undefined}>
+                  {online ? "Online" : "Active recently"}
+                </span>
+                {company ? (
+                  <>
+                    <span className="mx-1 text-ink-3/50">·</span>
+                    {company}
+                  </>
+                ) : null}
+              </span>
+            </span>
+          </Link>
+        )}
 
         <div ref={moreRef} className="relative">
           <HeaderBtn
@@ -197,8 +223,16 @@ export function ChatPopout({ convId, minimized }: Props) {
               )}
             >
               <MenuItem
-                icon={UserRound}
-                label={profileOpen ? "Hide contact details" : "Contact details"}
+                icon={roomMeta ? Users : UserRound}
+                label={
+                  profileOpen
+                    ? "Hide details"
+                    : roomMeta
+                      ? roomMeta.kind === "channel"
+                        ? "Channel details"
+                        : "Group details"
+                      : "Contact details"
+                }
                 onClick={() => {
                   setMoreOpen(false);
                   setProfileOpen((v) => !v);
@@ -242,16 +276,20 @@ export function ChatPopout({ convId, minimized }: Props) {
           />
         )}
 
-        {/* Inline profile sheet (same content as Messages panel) */}
+        {/* Inline details sheet (same content as the Messages panel) */}
         {profileOpen && (
           <div className="absolute inset-0 z-20 flex flex-col bg-card">
-            <ChatProfilePanel
-              person={profilePerson}
-              online={online}
-              conversationId={convId}
-              mode="inline"
-              onClose={() => setProfileOpen(false)}
-            />
+            {roomMeta ? (
+              <RoomPanel meta={roomMeta} mode="inline" onClose={() => setProfileOpen(false)} />
+            ) : (
+              <ChatProfilePanel
+                person={profilePerson}
+                online={online}
+                conversationId={convId}
+                mode="inline"
+                onClose={() => setProfileOpen(false)}
+              />
+            )}
           </div>
         )}
       </div>

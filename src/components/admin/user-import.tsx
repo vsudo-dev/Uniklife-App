@@ -38,6 +38,7 @@ import {
   Loader2,
   MapPin,
   Upload,
+  Users,
   X,
 } from "@/components/ui/icons";
 import { Modal } from "@/components/ui/modal";
@@ -55,6 +56,7 @@ type Outcome = {
   status: "created" | "updated" | "skipped" | "failed";
   reason?: string;
   districtUnmatched?: boolean;
+  unmatchedGroups?: string[];
 };
 
 type Counts = {
@@ -63,9 +65,20 @@ type Counts = {
   skipped: number;
   failed: number;
   districtUnmatched: number;
+  /** Rows that named a group or channel nothing matched. */
+  groupsUnmatched: number;
+  /** The distinct names that matched nothing, so the typo is visible. */
+  unmatchedGroupNames?: string[];
 };
 
-const ZERO: Counts = { created: 0, updated: 0, skipped: 0, failed: 0, districtUnmatched: 0 };
+const ZERO: Counts = {
+  created: 0,
+  updated: 0,
+  skipped: 0,
+  failed: 0,
+  districtUnmatched: 0,
+  groupsUnmatched: 0,
+};
 
 const TEMPLATE_HEADER = [
   "name",
@@ -77,15 +90,17 @@ const TEMPLATE_HEADER = [
   "district",
   "plan",
   "uniklife_journey",
+  "groups",
 ];
 
 // The sample rows carry one of each Uniklife stage and one blank, so whoever
 // fills the sheet can see both the accepted values and that the column is
-// optional without reading a separate note.
+// optional without reading a separate note. The groups column shows the same
+// three cases: two names in one cell, one name, and empty.
 const TEMPLATE_ROWS = [
-  ["Ravi Kumar", "ravi@example.com", "9876543210", "Kumar Traders", "Wholesale", "Kochi", "Ernakulam", "pro", "VKM"],
-  ["Asha Nair", "asha@example.com", "9876543211", "", "Retail", "Kollam", "Kollam", "free", "BOSS"],
-  ["Deepak Menon", "deepak@example.com", "9876543212", "Menon Exports, Ltd", "Export", "Kozhikode", "Kozhikode", "max", ""],
+  ["Ravi Kumar", "ravi@example.com", "9876543210", "Kumar Traders", "Wholesale", "Kochi", "Ernakulam", "pro", "VKM", "BOSS cohort, Vijayawada"],
+  ["Asha Nair", "asha@example.com", "9876543211", "", "Retail", "Kollam", "Kollam", "free", "BOSS", "Vijayawada"],
+  ["Deepak Menon", "deepak@example.com", "9876543212", "Menon Exports, Ltd", "Export", "Kozhikode", "Kozhikode", "max", "", ""],
 ];
 
 function download(name: string, body: string, type = "text/csv") {
@@ -248,6 +263,7 @@ export function UserImportModal({
       district: at("district"),
       plan: at("plan"),
       uniklife_journey: at("uniklife_journey"),
+      groups: at("groups"),
     };
   }
 
@@ -293,6 +309,7 @@ export function UserImportModal({
 
     let jobId = "";
     const allFailures: Outcome[] = [];
+    const badGroupNames = new Set<string>();
     const total = { ...ZERO };
 
     try {
@@ -322,6 +339,11 @@ export function UserImportModal({
         total.skipped += c.skipped ?? 0;
         total.failed += c.failed ?? 0;
         total.districtUnmatched += c.districtUnmatched ?? 0;
+        total.groupsUnmatched += c.groupsUnmatched ?? 0;
+        // The names, not one entry per row: the same typo on 400 rows is one
+        // thing to fix, and it is the name the admin needs to see.
+        for (const n of c.unmatchedGroupNames ?? []) badGroupNames.add(n);
+        total.unmatchedGroupNames = [...badGroupNames];
         const results = (res.results ?? []) as Outcome[];
         for (const o of results) if (o.status === "failed") allFailures.push(o);
 
@@ -341,8 +363,10 @@ export function UserImportModal({
         toast(
           total.failed > 0
             ? `Dry run: ${total.failed} row${total.failed === 1 ? "" : "s"} would fail`
-            : `Dry run clean — ${total.created} new, ${total.updated} existing`,
-          total.failed > 0 ? "danger" : "success",
+            : total.groupsUnmatched > 0
+              ? `Dry run: ${total.groupsUnmatched} row${total.groupsUnmatched === 1 ? "" : "s"} name a group that does not exist`
+              : `Dry run clean — ${total.created} new, ${total.updated} existing`,
+          total.failed > 0 ? "danger" : total.groupsUnmatched > 0 ? "info" : "success",
         );
       } else {
         toast(`Imported ${total.created} new and updated ${total.updated}`, "success");
@@ -383,7 +407,7 @@ export function UserImportModal({
         onClose();
       }}
       title="Import users"
-      sub="Creates the account, profile, business page, plan and district community membership for every row."
+      sub="Creates the account, profile, business page, plan, district community and group memberships for every row."
     >
       <div className="space-y-4">
         {/* ---------------------------- pick a file --------------------------- */}
@@ -561,6 +585,15 @@ export function UserImportModal({
                 <MapPin className="size-3.5 text-ink-3" />
                 Add each user to their district&rsquo;s official community
               </label>
+              <p className="flex items-start gap-1.5 text-[11px] text-ink-3">
+                <Users className="mt-0.5 size-3.5 shrink-0" />
+                <span>
+                  A <b>Uniklife journey</b> of BOSS, UBM, MSGB, SIP or VKM also puts the member in
+                  that programme&rsquo;s cohort group and announcements channel. The{" "}
+                  <b>Groups / channels</b> column adds them to any other group or channel by name —
+                  separate several with a comma. Anyone who left a group stays out.
+                </span>
+              </p>
               <p className="text-[11px] text-ink-3">
                 Imported plans do not renew and are not charged. Nobody is emailed — users sign in
                 with the usual email code.
@@ -624,6 +657,29 @@ export function UserImportModal({
                   <Count label="skipped" n={counts.skipped} />
                   <Count label="failed" n={counts.failed} tone="bad" />
                 </div>
+                {counts.groupsUnmatched > 0 && (
+                  <p className="flex items-start gap-1.5 text-[11px] text-warn">
+                    <AlertTriangle className="mt-0.5 size-3 shrink-0" />
+                    <span>
+                      {counts.groupsUnmatched.toLocaleString("en-IN")} row
+                      {counts.groupsUnmatched === 1 ? "" : "s"} named a group or channel that does
+                      not exist
+                      {(counts.unmatchedGroupNames ?? []).length > 0 && (
+                        <>
+                          {": "}
+                          {(counts.unmatchedGroupNames ?? [])
+                            .slice(0, 6)
+                            .map((n) => `“${n}”`)
+                            .join(", ")}
+                          {(counts.unmatchedGroupNames ?? []).length > 6 && ", …"}
+                        </>
+                      )}
+                      . {lastWasDry
+                        ? "Fix the spelling, or create the group, before importing."
+                        : "Those members were imported but not added — fix the name and re-run the same file."}
+                    </span>
+                  </p>
+                )}
                 {counts.districtUnmatched > 0 && (
                   <p className="flex items-start gap-1.5 text-[11px] text-warn">
                     <AlertTriangle className="mt-0.5 size-3 shrink-0" />

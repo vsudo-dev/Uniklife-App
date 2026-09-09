@@ -162,6 +162,16 @@ export const IMPORT_FIELDS = [
   { key: "uniklife_journey", label: "Uniklife journey", required: false,
     aliases: ["uniklifejourney", "journey", "uniklife", "uniklifestage", "stage", "level",
       "program", "programme", "batch", "journeystage", "uniklifelevel", "course"] },
+  // Groups and channels to drop the member into, by name. One cell may hold
+  // several, separated by comma, semicolon or pipe — an admin writing
+  // "BOSS cohort, Vijayawada" means both. The aliases cover what people
+  // actually call these columns; "whatsappgroup" is listed EXACTLY so the
+  // exact-match pass claims it before the looser pass lets Phone's "whatsapp"
+  // alias swallow it.
+  { key: "groups", label: "Groups / channels", required: false,
+    aliases: ["group", "groups", "channel", "channels", "groupname", "groupnames",
+      "channelname", "channelnames", "whatsappgroup", "whatsappgroups", "telegramchannel",
+      "telegramchannels", "groupsandchannels", "groupschannels"] },
 ] as const;
 
 export type ImportFieldKey = (typeof IMPORT_FIELDS)[number]["key"];

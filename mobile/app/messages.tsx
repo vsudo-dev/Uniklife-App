@@ -1,4 +1,24 @@
-import { Plus } from "@/components/ui/app-icon";
+/**
+ * The inbox — direct messages, groups and channels in one list.
+ *
+ * WHY ONE LIST AND NOT THREE TABS
+ *
+ * A person opening Messages is looking for a conversation, not for a category
+ * of conversation. So everything sits in one recency-ordered list and the
+ * filter above it narrows rather than navigates: All, Direct, Groups,
+ * Channels, Unread. The kind is carried on the row itself — a marker on the
+ * avatar and, for a cohort, the programme pill — because a BOSS cohort group
+ * and a BOSS announcements channel have nearly the same name and the list is
+ * useless if it cannot tell them apart.
+ *
+ * WHAT LEFT
+ *
+ * The Personal / Business split went with business chat. It existed to keep a
+ * storefront's threads out of a member's own inbox; there are no storefront
+ * threads any more, and the two conversations that had one are now ordinary
+ * ones with their titles intact.
+ */
+import { Bullhorn, Plus, UsersGroup } from "@/components/ui/app-icon";
 import {
   memo,
   useCallback,
@@ -17,7 +37,11 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { FadeInDown, useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
+import Animated, {
+  FadeInDown,
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from "react-native-reanimated";
 import {
   GlassHeader,
   GlassHeaderAction,
@@ -25,17 +49,23 @@ import {
 } from "@/components/glass-header";
 import { glassTabBarHeight } from "@/components/glass-tab-bar";
 import { NewMessageSheet } from "@/components/new-message-sheet";
+import { NewGroupSheet } from "@/components/chat/new-group-sheet";
+import { ConversationKindMarker, ProgrammeBadge } from "@/components/chat/badges";
 import { SwipeDeleteRow, closeOpenSwipeRow } from "@/components/swipe-delete-row";
 import { SwipeTabPager } from "@/components/swipe-tab-pager";
-import { IdentityLine, ScreenEmpty, ScreenSearch } from "@/components/ui/layout";
+import { Avatar } from "@/components/avatar";
+import { ScreenEmpty, ScreenSearch } from "@/components/ui/layout";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { Touchable } from "@/components/ui/press";
 import {
   deleteConversationRemote,
+  leaveConversation,
   loadMyConversations,
   subscribeMyConversationActivity,
   type LiveConv,
 } from "@/lib/chat";
 import { confirm, toastError, toastSuccess } from "@/lib/feedback";
+import { gradientFor, onColor } from "@/lib/color";
 import { haptic } from "@/lib/haptics";
 import { profilePath } from "@/lib/profiles";
 import { isAgentConv, loadAgentConversations } from "@/lib/agent-chat";
@@ -45,11 +75,17 @@ import { useCached } from "@/lib/use-cached";
 import { useSession } from "@/providers/session-provider";
 import { useTheme } from "@/providers/theme-provider";
 
-type Filter = "all" | "unread";
-type Scope = "personal" | "business";
+type Scope = "all" | "direct" | "group" | "channel";
 type InboxPayload = { convs: LiveConv[] };
 
 const EMPTY_CONVERSATIONS: LiveConv[] = [];
+
+const SCOPES: { id: Scope; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "direct", label: "Direct" },
+  { id: "group", label: "Groups" },
+  { id: "channel", label: "Channels" },
+];
 
 export default function Messages() {
   const { colors } = useTheme();
@@ -63,9 +99,10 @@ export default function Messages() {
 
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
-  const [scope, setScope] = useState<Scope>("personal");
+  const [scope, setScope] = useState<Scope>("all");
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
+  const [groupOpen, setGroupOpen] = useState(false);
 
   const convKey = myId ? key("conversations", myId) : null;
   const {
@@ -83,17 +120,39 @@ export default function Messages() {
 
   const convs = payload?.convs ?? EMPTY_CONVERSATIONS;
 
-  const deleteConv = useCallback(
+  /**
+   * Swipe left does the right thing for the kind of thread it is.
+   *
+   * A direct chat is deleted for me alone. A group or a channel is LEFT — the
+   * membership is retired rather than removed, so what I said stays
+   * attributable and the trail in the thread still explains who was there. They
+   * are different acts with different consequences, and the confirmation says
+   * which one is about to happen.
+   */
+  const removeConv = useCallback(
     async (conv: LiveConv) => {
-      const who = conv.business?.name || conv.peer.name || "this chat";
-      const ok = await confirm({
-        title: `Delete chat with ${who}?`,
-        message:
-          "It disappears from your inbox along with its photos and files. The other person keeps their own copy until they delete it too.",
-        confirmLabel: "Delete",
-        cancelLabel: "Keep",
-        tone: "danger",
-      });
+      const room = conv.kind !== "direct";
+      const who = conv.peer.name || "this chat";
+
+      const ok = await confirm(
+        room
+          ? {
+              title: `Leave ${who}?`,
+              message:
+                "You stop receiving messages here. What you already posted stays, and an admin can add you back.",
+              confirmLabel: "Leave",
+              cancelLabel: "Stay",
+              tone: "danger",
+            }
+          : {
+              title: `Delete chat with ${who}?`,
+              message:
+                "It disappears from your inbox along with its photos and files. The other person keeps their own copy until they delete it too.",
+              confirmLabel: "Delete",
+              cancelLabel: "Keep",
+              tone: "danger",
+            },
+      );
       if (!ok) return false;
 
       if (convKey) {
@@ -107,6 +166,19 @@ export default function Messages() {
         );
       }
       haptic("medium");
+
+      if (room) {
+        const res = await leaveConversation(conv.id);
+        if (!res.ok) {
+          /* The sole owner is refused, with the reason — repeat it verbatim,
+             because the reason is also the next step. */
+          toastError("Could not leave", res.error);
+          void load();
+          return false;
+        }
+        toastSuccess("You left", who);
+        return true;
+      }
 
       const result = await deleteConversationRemote(conv.id);
       if (result.error) {
@@ -125,94 +197,52 @@ export default function Messages() {
     [convKey, load],
   );
 
-  const businessConvs = useMemo(
-    () => convs.filter((conv) => conv.iAmBusiness),
-    [convs],
-  );
-  const personalConvs = useMemo(
-    () => convs.filter((conv) => !conv.iAmBusiness),
-    [convs],
-  );
-  const hasBusinessInbox = businessConvs.length > 0;
-
-  useEffect(() => {
-    if (!hasBusinessInbox && scope === "business") {
-      setScope("personal");
-      return;
-    }
-    if (
-      hasBusinessInbox &&
-      personalConvs.length === 0 &&
-      scope === "personal"
-    ) {
-      setScope("business");
-    }
-  }, [hasBusinessInbox, personalConvs.length, scope]);
-
-  const scoped =
-    scope === "business" && hasBusinessInbox
-      ? businessConvs
-      : personalConvs;
-  const unreadTotal = useMemo(
-    () => scoped.reduce((total, conv) => total + (conv.unread || 0), 0),
-    [scoped],
-  );
-  const businessUnread = useMemo(
-    () =>
-      businessConvs.reduce(
-        (total, conv) => total + (conv.unread || 0),
-        0,
-      ),
-    [businessConvs],
-  );
-  const personalUnread = useMemo(
-    () =>
-      personalConvs.reduce(
-        (total, conv) => total + (conv.unread || 0),
-        0,
-      ),
-    [personalConvs],
-  );
-
-  // `scoped` is deliberately the dependency. The previous implementation used
-  // `convs`, so switching Personal → Business could leave the personal rows on
-  // screen until some unrelated search or network change forced recomputation.
-  /* Named agents (Venu Kalyan today) ride at the top of the personal inbox.
-     They are synthetic rows — see lib/agent-chat — but they are LiveConv, so
-     the row renderer, the search filter and the memo comparator below need no
-     idea that an agent exists. */
+  /* Named agents (Venu Kalyan today) ride at the top of the inbox. They are
+     synthetic rows — see lib/agent-chat — but they are LiveConv, so the row
+     renderer, the search filter and the memo comparator need no idea that an
+     agent exists. */
   const [agentConvs, setAgentConvs] = useState<LiveConv[]>([]);
   const loadAgents = useCallback(() => {
     void loadAgentConversations().then(setAgentConvs);
   }, []);
   useEffect(loadAgents, [loadAgents]);
 
+  const counts = useMemo(() => {
+    const out = { all: 0, direct: 0, group: 0, channel: 0 } as Record<Scope, number>;
+    for (const conv of convs) {
+      if (conv.unread <= 0) continue;
+      out.all += conv.unread;
+      out[conv.kind] += conv.unread;
+    }
+    return out;
+  }, [convs]);
+
   const shown = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     const matches = (conv: LiveConv) => {
-      if (filter === "unread" && conv.unread <= 0) return false;
+      if (scope !== "all" && conv.kind !== scope) return false;
+      if (unreadOnly && conv.unread <= 0) return false;
       if (!normalized) return true;
       return (
         conv.peer.name.toLowerCase().includes(normalized) ||
+        (conv.title || "").toLowerCase().includes(normalized) ||
         (conv.peer.company || "").toLowerCase().includes(normalized) ||
-        (conv.business?.name || "").toLowerCase().includes(normalized) ||
         (conv.last || "").toLowerCase().includes(normalized)
       );
     };
-    /* Pinned to the head of the personal inbox regardless of recency — a
-       mentor one tap away is only useful if it is always in the same place.
-       Search and the Unread filter still apply, so a pinned row that does not
-       match the query does not survive it. */
-    const pinned =
-      scope === "business" && hasBusinessInbox ? [] : agentConvs.filter(matches);
-    return [...pinned, ...scoped.filter(matches)];
-  }, [scoped, query, filter, agentConvs, scope, hasBusinessInbox]);
+    /* Pinned to the head regardless of recency — a mentor one tap away is only
+       useful if it is always in the same place. Search and the filters still
+       apply, so a pinned row that does not match does not survive. */
+    const pinned = agentConvs.filter(matches);
+    return [...pinned, ...convs.filter(matches)];
+  }, [convs, query, scope, unreadOnly, agentConvs]);
 
   const suggested = useMemo(() => {
     const seen = new Set<string>();
     const out: { id: string; name: string; avatarUrl?: string | null; subtitle?: string }[] = [];
-    for (const conv of scoped) {
-      if (isAgentConv(conv.id) || !conv.peer.id || seen.has(conv.peer.id)) continue;
+    for (const conv of convs) {
+      if (conv.kind !== "direct" || isAgentConv(conv.id)) continue;
+      if (!conv.peer.id || seen.has(conv.peer.id)) continue;
       seen.add(conv.peer.id);
       out.push({
         id: conv.peer.id,
@@ -223,7 +253,7 @@ export default function Messages() {
       if (out.length >= 12) break;
     }
     return out;
-  }, [scoped]);
+  }, [convs]);
 
   const onScroll = useAnimatedScrollHandler({
     onScroll: (event) => {
@@ -232,8 +262,7 @@ export default function Messages() {
   });
 
   // Returning from a thread should clear its unread state immediately. Cached
-  // content remains visible while this refresh happens, so focus never produces a
-  // loading flash.
+  // content stays visible while this happens, so focus never flashes a spinner.
   const lastFocusRefresh = useRef(0);
   useFocusEffect(
     useCallback(() => {
@@ -246,20 +275,13 @@ export default function Messages() {
     }, [load, loadAgents]),
   );
 
-  // Incoming messages update this user's participant row. That gives the inbox a
-  // user-scoped realtime signal without remounting or replacing the list.
-  //
   /**
    * Coalesced, not one refetch per event.
    *
-   * conversation_participants updates on every unread_count change, so a burst of
-   * messages — or one thread being read while another arrives — fired load() several
-   * times in a row. Each refetch re-derives the list and the unread focus card, and
-   * that card mounts on `unreadTotal > 0` with a 320ms FadeInDown, so it replayed its
-   * entrance on each pass. That is the flicker.
-   *
-   * 350ms is long enough to fold a burst into one refetch and short enough that the
-   * inbox still feels live.
+   * conversation_participants updates on every unread_count change, so a burst
+   * of messages — or one thread being read while another arrives — fired load()
+   * several times in a row and replayed the list's entrance animation on each
+   * pass. 350ms folds a burst into one refetch and still feels live.
    */
   useEffect(() => {
     if (!myId) return;
@@ -272,8 +294,8 @@ export default function Messages() {
       }, 350);
     });
     return () => {
-      // Clear the pending timer as well as the channel, or a refetch can land after
-      // the screen is gone and set state on an unmounted tree.
+      // Clear the pending timer as well as the channel, or a refetch can land
+      // after the screen is gone and set state on an unmounted tree.
       if (timer) clearTimeout(timer);
       stop();
     };
@@ -288,13 +310,7 @@ export default function Messages() {
   const openProfile = useCallback(
     (peerId: string) => {
       if (!peerId) return;
-      router.push(
-        profilePath({
-          id: peerId,
-          handle: undefined,
-          selfId: myId,
-        }) as never,
-      );
+      router.push(profilePath({ id: peerId, handle: undefined, selfId: myId }) as never);
     },
     [myId],
   );
@@ -305,15 +321,16 @@ export default function Messages() {
         conv={item}
         onOpen={openChat}
         onAvatarPress={openProfile}
-        onDelete={deleteConv}
+        onRemove={removeConv}
       />
     ),
-    [deleteConv, openChat, openProfile],
+    [removeConv, openChat, openProfile],
   );
 
   const clearFilters = useCallback(() => {
     setQuery("");
-    setFilter("all");
+    setScope("all");
+    setUnreadOnly(false);
   }, []);
 
   return (
@@ -329,8 +346,8 @@ export default function Messages() {
         showsVerticalScrollIndicator={false}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        // Android's default clipping detaches image rows inside the animated pager.
-        // Reattaching them re-decodes avatars and looks like a white flicker.
+        // Android's default clipping detaches image rows inside the animated
+        // pager. Reattaching re-decodes avatars and looks like a white flicker.
         removeClippedSubviews={false}
         initialNumToRender={10}
         maxToRenderPerBatch={8}
@@ -357,14 +374,11 @@ export default function Messages() {
             query={query}
             onQueryChange={setQuery}
             onClearQuery={() => setQuery("")}
-            filter={filter}
-            onFilterChange={setFilter}
             scope={scope}
             onScopeChange={setScope}
-            hasBusinessInbox={hasBusinessInbox}
-            personalUnread={personalUnread}
-            businessUnread={businessUnread}
-            unreadTotal={unreadTotal}
+            unreadOnly={unreadOnly}
+            onUnreadOnlyChange={setUnreadOnly}
+            counts={counts}
           />
         }
         ListEmptyComponent={
@@ -372,7 +386,7 @@ export default function Messages() {
             <InboxSkeleton />
           ) : (
             <InboxEmpty
-              filtered={query.length > 0 || filter !== "all"}
+              filtered={query.length > 0 || scope !== "all" || unreadOnly}
               onReset={clearFilters}
               onCompose={() => setComposeOpen(true)}
             />
@@ -391,12 +405,12 @@ export default function Messages() {
           accessibilityLabel="Start a new conversation"
         >
           <LinearGradient
-            colors={["#2563EB", "#4F46E5"]}
+            colors={gradientFor(colors.blue)}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
           />
-          <Plus size={22} color="#FFFFFF" weight="Outline" />
+          <Plus size={22} color={onColor(colors.blue)} weight="Outline" />
         </Touchable>
       </Animated.View>
 
@@ -407,16 +421,30 @@ export default function Messages() {
         suggested={suggested}
       />
 
+      <NewGroupSheet
+        visible={groupOpen}
+        onClose={() => setGroupOpen(false)}
+        selfId={myId}
+        onCreated={() => void load()}
+      />
+
       <GlassHeader
         title="Messages"
         back={false}
         scrollY={scrollY}
         actions={
-          <GlassHeaderAction
-            name="create-outline"
-            onPress={() => setComposeOpen(true)}
-            label="New message"
-          />
+          <View style={s.headerActions}>
+            <GlassHeaderAction
+              name="people-outline"
+              onPress={() => setGroupOpen(true)}
+              label="New group"
+            />
+            <GlassHeaderAction
+              name="create-outline"
+              onPress={() => setComposeOpen(true)}
+              label="New message"
+            />
+          </View>
         }
       />
     </SwipeTabPager>
@@ -427,28 +455,21 @@ function InboxHeader({
   query,
   onQueryChange,
   onClearQuery,
-  filter,
-  onFilterChange,
   scope,
   onScopeChange,
-  hasBusinessInbox,
-  personalUnread,
-  businessUnread,
-  unreadTotal,
+  unreadOnly,
+  onUnreadOnlyChange,
+  counts,
 }: {
   query: string;
   onQueryChange: (value: string) => void;
   onClearQuery: () => void;
-  filter: Filter;
-  onFilterChange: (filter: Filter) => void;
   scope: Scope;
   onScopeChange: (scope: Scope) => void;
-  hasBusinessInbox: boolean;
-  personalUnread: number;
-  businessUnread: number;
-  unreadTotal: number;
+  unreadOnly: boolean;
+  onUnreadOnlyChange: (value: boolean) => void;
+  counts: Record<Scope, number>;
 }) {
-  const { colors } = useTheme();
   const s = useStyles();
 
   return (
@@ -456,82 +477,50 @@ function InboxHeader({
       <ScreenSearch
         value={query}
         onChangeText={onQueryChange}
-        placeholder="Search Direct Messages"
+        placeholder="Search messages, groups and channels"
         onClear={onClearQuery}
       />
 
-      {hasBusinessInbox ? (
-        <View style={s.scopeRow}>
-          {(
-            [
-              {
-                id: "personal" as const,
-                label: "Personal",
-                unread: personalUnread,
-              },
-              {
-                id: "business" as const,
-                label: "Business",
-                unread: businessUnread,
-              },
-            ] as const
-          ).map((item) => {
-            const active = scope === item.id;
-            return (
-              <Touchable
-                key={item.id}
-                onPress={() => {
-                  if (!active) onScopeChange(item.id);
-                }}
-                style={[s.scopeBtn, active && s.scopeBtnOn]}
-                scaleTo={0.98}
-                haptics={active ? null : "segment"}
-                selected={active}
-                accessibilityRole="tab"
-                accessibilityLabel={
-                  item.unread > 0
-                    ? `${item.label}, ${item.unread} unread`
-                    : item.label
-                }
-              >
-                <Text style={[s.scopeText, active && s.scopeTextOn]}>
-                  {item.label}
-                </Text>
-                {item.unread > 0 ? <View style={s.scopePip} /> : null}
-              </Touchable>
-            );
-          })}
-        </View>
-      ) : null}
-
-      <View style={s.filterRow}>
-        {(
-          [
-            { id: "all" as const, label: "All" },
-            {
-              id: "unread" as const,
-              label: unreadTotal > 0 ? `Unread (${unreadTotal})` : "Unread",
-            },
-          ] as const
-        ).map((item) => {
-          const active = filter === item.id;
+      <View style={s.scopeRow}>
+        {SCOPES.map((item) => {
+          const active = scope === item.id;
+          const unread = counts[item.id];
           return (
             <Touchable
               key={item.id}
+              onPress={() => {
+                if (!active) onScopeChange(item.id);
+              }}
+              style={[s.scopeBtn, active && s.scopeBtnOn]}
+              scaleTo={0.98}
               haptics={active ? null : "segment"}
               selected={active}
-              scaleTo={0.97}
               accessibilityRole="tab"
-              accessibilityLabel={item.label}
-              onPress={() => onFilterChange(item.id)}
-              style={[s.filterChip, active && s.filterChipOn]}
+              accessibilityLabel={
+                unread > 0 ? `${item.label}, ${unread} unread` : item.label
+              }
             >
-              <Text style={[s.filterText, active && s.filterTextOn]}>
-                {item.label}
-              </Text>
+              <Text style={[s.scopeText, active && s.scopeTextOn]}>{item.label}</Text>
+              {unread > 0 ? <View style={s.scopePip} /> : null}
             </Touchable>
           );
         })}
+      </View>
+
+      <View style={s.filterRow}>
+        <Touchable
+          haptics="segment"
+          selected={unreadOnly}
+          scaleTo={0.97}
+          accessibilityRole="switch"
+          accessibilityLabel="Show unread only"
+          onPress={() => onUnreadOnlyChange(!unreadOnly)}
+          style={[s.filterChip, unreadOnly && s.filterChipOn]}
+        >
+          <Text style={[s.filterText, unreadOnly && s.filterTextOn]}>
+            {counts.all > 0 ? `Unread (${counts.all})` : "Unread"}
+          </Text>
+        </Touchable>
       </View>
     </View>
   );
@@ -542,64 +531,124 @@ const ConversationRow = memo(
     conv,
     onOpen,
     onAvatarPress,
-    onDelete,
+    onRemove,
   }: {
     conv: LiveConv;
     onOpen: (id: string) => void;
     onAvatarPress: (peerId: string) => void;
-    onDelete: (conv: LiveConv) => boolean | void | Promise<boolean | void>;
+    onRemove: (conv: LiveConv) => boolean | void | Promise<boolean | void>;
   }) {
+    const { colors } = useTheme();
+    const s = useStyles();
     const unread = conv.unread > 0;
-    const isBusinessIdentity = !!conv.businessId && !conv.iAmBusiness;
     const isAgent = isAgentConv(conv.id);
-    const preview =
-      conv.iAmBusiness && conv.business
-        ? `via ${conv.business.name} · ${conv.last || "Start the conversation"}`
-        : conv.last || "Start the conversation";
+    const room = conv.kind !== "direct";
+    const preview = conv.last || "Start the conversation";
 
     return (
-      <SwipeDeleteRow enabled={!isAgent} onDelete={() => onDelete(conv)}>
-        <IdentityLine
-          name={conv.peer.name}
-          preview={preview}
-          time={conv.time}
-          avatarUri={conv.peer.avatarUrl}
-          avatarName={conv.peer.name}
-          rounded={isBusinessIdentity}
-          verified={conv.peer.verified}
-          unread={unread}
+      <SwipeDeleteRow
+        enabled={!isAgent}
+        action={room ? "leave" : "delete"}
+        onDelete={() => onRemove(conv)}
+      >
+        <Touchable
+          style={s.row}
           onPress={() => onOpen(conv.id)}
-          onAvatarPress={
-            isAgent ? undefined : () => onAvatarPress(conv.peer.id)
+          onLongPress={isAgent ? undefined : () => void onRemove(conv)}
+          scaleTo={1}
+          dimTo={0.72}
+          accessibilityLabel={
+            room
+              ? `${conv.kind === "channel" ? "Channel" : "Group"} ${conv.peer.name}`
+              : `Conversation with ${conv.peer.name}`
           }
-          onLongPress={isAgent ? undefined : () => void onDelete(conv)}
-          accessibilityLabel={`Conversation with ${conv.peer.name}`}
           accessibilityHint={
             isAgent
               ? "Double tap to open."
-              : "Double tap to open. Swipe left to delete."
+              : room
+                ? "Double tap to open. Swipe left to leave."
+                : "Double tap to open. Swipe left to delete."
           }
-        />
+        >
+          <Touchable
+            onPress={
+              room || isAgent || !conv.peer.id
+                ? () => onOpen(conv.id)
+                : () => onAvatarPress(conv.peer.id)
+            }
+            hitSlop={4}
+            scaleTo={0.94}
+            accessibilityLabel={room ? conv.peer.name : `${conv.peer.name} profile`}
+          >
+            <View style={[s.avatarHalo, unread && s.avatarHaloUnread]}>
+              <Avatar
+                name={conv.peer.name}
+                uri={conv.peer.avatarUrl}
+                size={52}
+                rounded={room}
+              />
+              <ConversationKindMarker kind={conv.kind} size={20} />
+            </View>
+          </Touchable>
+
+          <View style={s.rowBody}>
+            <View style={s.rowTop}>
+              <View style={s.nameWrap}>
+                <Text style={[s.name, unread && s.nameUnread]} numberOfLines={1}>
+                  {conv.peer.name}
+                </Text>
+                {conv.peer.verified && !room ? <VerifiedBadge size={14} /> : null}
+                <ProgrammeBadge programme={conv.programme} />
+              </View>
+              <Text style={[s.time, unread && s.timeUnread]}>{conv.time}</Text>
+            </View>
+
+            <View style={s.rowBottom}>
+              <View style={s.previewWrap}>
+                {/* The kind, said once in words, for the row that a small
+                    avatar marker is not enough to explain. */}
+                {conv.kind === "channel" && !conv.canPost ? (
+                  <Bullhorn size={12} color={colors.muted3 as string} weight="Outline" />
+                ) : conv.kind === "group" ? (
+                  <UsersGroup size={12} color={colors.muted3 as string} weight="Outline" />
+                ) : null}
+                <Text
+                  style={[s.preview, unread && s.previewUnread]}
+                  numberOfLines={1}
+                >
+                  {preview}
+                </Text>
+              </View>
+              {unread ? (
+                <View style={s.unreadBadge}>
+                  <Text style={s.unreadBadgeText}>
+                    {conv.unread > 99 ? "99+" : conv.unread}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          </View>
+        </Touchable>
       </SwipeDeleteRow>
     );
   },
   (previous, next) =>
     previous.onOpen === next.onOpen &&
     previous.onAvatarPress === next.onAvatarPress &&
-    previous.onDelete === next.onDelete &&
+    previous.onRemove === next.onRemove &&
     sameConversation(previous.conv, next.conv),
 );
 
 function sameConversation(a: LiveConv, b: LiveConv): boolean {
   return (
     a.id === b.id &&
+    a.kind === b.kind &&
     a.last === b.last &&
     a.time === b.time &&
     a.unread === b.unread &&
     a.lastMessageAt === b.lastMessageAt &&
-    a.businessId === b.businessId &&
-    a.iAmBusiness === b.iAmBusiness &&
-    a.business?.name === b.business?.name &&
+    a.canPost === b.canPost &&
+    a.programme === b.programme &&
     a.peer.id === b.peer.id &&
     a.peer.name === b.peer.name &&
     a.peer.avatarUrl === b.peer.avatarUrl &&
@@ -663,82 +712,10 @@ const useStyles = createThemedStyles((c) => ({
     paddingTop: 10,
     paddingBottom: 8,
   },
-  searchWrap: {
-    marginHorizontal: 14,
-    minHeight: 50,
-    paddingHorizontal: 14,
+  headerActions: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
-    gap: 10,
-    borderRadius: 18,
-    borderCurve: "continuous" as const,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-    boxShadow: "0 4px 14px rgba(15,23,42,0.06)",
-  },
-  searchInput: {
-    flex: 1,
-    color: c.text,
-    fontSize: 14,
-    fontWeight: "600" as const,
-    letterSpacing: -0.15,
-    paddingVertical: 12,
-  },
-  clearBtn: {
-    width: 28,
-    height: 28,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  searchHint: {
-    width: 28,
-    height: 28,
-    borderRadius: 10,
-    backgroundColor: c.card2,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  errorBanner: {
-    marginHorizontal: 14,
-    marginTop: 10,
-    minHeight: 54,
-    padding: 9,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 9,
-    borderRadius: 16,
-    backgroundColor: c.softOrange,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: `${c.orange}40`,
-  },
-  errorIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 12,
-    backgroundColor: `${c.orange}18`,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  errorCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  errorTitle: {
-    color: c.text,
-    fontSize: 12,
-    fontWeight: "900" as const,
-  },
-  errorText: {
-    marginTop: 2,
-    color: c.muted,
-    fontSize: 9.5,
-    fontWeight: "600" as const,
-  },
-  retryText: {
-    color: c.orange,
-    fontSize: 11,
-    fontWeight: "900" as const,
+    gap: 6,
   },
   scopeRow: {
     marginHorizontal: 14,
@@ -755,7 +732,7 @@ const useStyles = createThemedStyles((c) => ({
     flexDirection: "row" as const,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    gap: 6,
+    gap: 5,
     borderRadius: 14,
     borderCurve: "continuous" as const,
   },
@@ -767,7 +744,7 @@ const useStyles = createThemedStyles((c) => ({
   },
   scopeText: {
     color: c.muted,
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: "800" as const,
   },
   scopeTextOn: {
@@ -785,268 +762,26 @@ const useStyles = createThemedStyles((c) => ({
     flexDirection: "row" as const,
     gap: 8,
   },
-  scopeDot: {
-    minWidth: 18,
-    minHeight: 18,
-    paddingHorizontal: 5,
-    borderRadius: 9,
-    backgroundColor: c.blue,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  scopeDotText: {
-    color: "#FFFFFF",
-    fontSize: 9,
-    fontWeight: "900" as const,
-  },
-  focusCardTouch: {
-    marginHorizontal: 14,
-    marginTop: 12,
-    borderRadius: 24,
-    boxShadow: "0 10px 24px rgba(30,58,138,0.22)",
-  },
-  focusCard: {
-    minHeight: 154,
-    padding: 16,
-    borderRadius: 24,
-    borderCurve: "continuous" as const,
-    overflow: "hidden" as const,
-  },
-  focusOrb: {
-    position: "absolute" as const,
-    width: 190,
-    height: 190,
-    borderRadius: 999,
-    right: -78,
-    top: -96,
-    backgroundColor: "rgba(129,140,248,0.22)",
-  },
-  focusTop: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "space-between" as const,
-  },
-  focusBadge: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 6,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.1)",
-  },
-  focusLiveDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: "#A5B4FC",
-    boxShadow: "0 0 8px rgba(165,180,252,0.9)",
-  },
-  focusBadgeText: {
-    color: "rgba(255,255,255,0.72)",
-    fontSize: 8,
-    fontWeight: "900" as const,
-    letterSpacing: 1,
-  },
-  focusCountPill: {
-    minWidth: 28,
-    minHeight: 28,
-    paddingHorizontal: 8,
-    borderRadius: 10,
-    backgroundColor: "rgba(255,255,255,0.13)",
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  focusCountPillText: {
-    color: "#FFFFFF",
-    fontSize: 12,
-    fontWeight: "900" as const,
-  },
-  focusTitle: {
-    marginTop: 20,
-    color: "#FFFFFF",
-    fontSize: 21,
-    lineHeight: 25,
-    fontWeight: "900" as const,
-    letterSpacing: -0.6,
-  },
-  focusBottom: {
-    marginTop: 15,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-  },
-  focusAvatars: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-  },
-  focusAvatar: {
-    width: 34,
-    height: 34,
-    padding: 2,
-    borderRadius: 17,
-    backgroundColor: "#FFFFFF",
-  },
-  focusAvatarOverlap: {
-    marginLeft: -10,
-  },
-  focusSub: {
-    flex: 1,
-    marginLeft: 10,
-    color: "rgba(255,255,255,0.64)",
-    fontSize: 11,
-    fontWeight: "700" as const,
-  },
-  focusArrow: {
-    width: 30,
-    height: 30,
+  filterChip: {
+    minHeight: 34,
+    paddingHorizontal: 12,
     borderRadius: 11,
-    backgroundColor: "rgba(255,255,255,0.13)",
     alignItems: "center" as const,
     justifyContent: "center" as const,
-  },
-  recentSection: {
-    marginTop: 24,
-  },
-  recentHead: {
-    paddingHorizontal: 16,
-    flexDirection: "row" as const,
-    alignItems: "flex-end" as const,
-    justifyContent: "space-between" as const,
-  },
-  sectionEyebrow: {
-    color: c.blue,
-    fontSize: 8.5,
-    fontWeight: "900" as const,
-    letterSpacing: 1,
-  },
-  recentTitle: {
-    marginTop: 3,
-    color: c.text,
-    fontSize: 16,
-    fontWeight: "900" as const,
-    letterSpacing: -0.4,
-  },
-  syncChip: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: c.blueSoft,
-  },
-  syncText: {
-    color: c.blue,
-    fontSize: 8.5,
-    fontWeight: "800" as const,
-  },
-  recentRail: {
-    paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 2,
-    gap: 7,
-  },
-  recentPerson: {
-    width: 69,
-    alignItems: "center" as const,
-    gap: 6,
-  },
-  recentAvatarRing: {
-    width: 60,
-    height: 60,
-    borderRadius: 21,
-    padding: 3,
-    borderWidth: 1.5,
-    borderColor: c.border,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  recentAvatarRingUnread: {
-    borderColor: c.blue,
-    backgroundColor: c.blueSoft,
-  },
-  recentUnread: {
-    position: "absolute" as const,
-    top: -4,
-    right: -4,
-    minWidth: 19,
-    minHeight: 19,
-    paddingHorizontal: 4,
-    borderRadius: 10,
-    backgroundColor: c.blue,
-    borderWidth: 2,
-    borderColor: c.bg,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  recentUnreadText: {
-    color: "#FFFFFF",
-    fontSize: 8,
-    fontWeight: "900" as const,
-  },
-  businessMarker: {
-    position: "absolute" as const,
-    right: -3,
-    bottom: -3,
-    width: 20,
-    height: 20,
-    borderRadius: 8,
-    backgroundColor: c.blue,
-    borderWidth: 2,
-    borderColor: c.bg,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  recentName: {
-    width: 66,
-    color: c.muted,
-    fontSize: 11,
-    fontWeight: "700" as const,
-    textAlign: "center" as const,
-  },
-  conversationHead: {
-    marginTop: 25,
-    marginBottom: 11,
-    paddingHorizontal: 16,
-    flexDirection: "row" as const,
-    alignItems: "flex-end" as const,
-    justifyContent: "space-between" as const,
-    gap: 10,
-  },
-  conversationTitle: {
-    marginTop: 3,
-    color: c.text,
-    fontSize: 18,
-    fontWeight: "900" as const,
-    letterSpacing: -0.45,
-  },
-  filters: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 5,
-    padding: 3,
-    borderRadius: 13,
     backgroundColor: c.card2,
   },
-  filterChip: {
-    minHeight: 31,
-    paddingHorizontal: 10,
-    borderRadius: 10,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
   filterChipOn: {
-    backgroundColor: c.card,
+    backgroundColor: c.blueSoft,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.border,
   },
   filterText: {
     color: c.muted3,
-    fontSize: 9.5,
+    fontSize: 10.5,
     fontWeight: "800" as const,
   },
   filterTextOn: {
-    color: c.text,
+    color: c.blue,
   },
   row: {
     minHeight: 74,
@@ -1059,52 +794,16 @@ const useStyles = createThemedStyles((c) => ({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: c.border,
   },
-  rowUnread: {
-    backgroundColor: c.bg,
-  },
   avatarHalo: {
-    width: 59,
-    height: 59,
-    padding: 2,
+    width: 58,
+    height: 58,
+    padding: 3,
     borderRadius: 22,
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
   avatarHaloUnread: {
     backgroundColor: c.blueSoft,
-  },
-  rowBusinessMarker: {
-    position: "absolute" as const,
-    right: -1,
-    bottom: -1,
-    width: 20,
-    height: 20,
-    borderRadius: 8,
-    backgroundColor: c.blue,
-    borderWidth: 2,
-    borderColor: c.card,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  /* Top-left, opposite the storefront marker, so an agent row is legible at a
-     glance without reading the name. */
-  rowAgentMarker: {
-    position: "absolute" as const,
-    left: -1,
-    top: -1,
-    width: 19,
-    height: 19,
-    borderRadius: 10,
-    backgroundColor: c.ai,
-    borderWidth: 2,
-    borderColor: c.card,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  timeWrap: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 3,
   },
   rowBody: {
     flex: 1,
@@ -1142,19 +841,6 @@ const useStyles = createThemedStyles((c) => ({
     color: c.blue,
     fontWeight: "900" as const,
   },
-  viaRow: {
-    alignSelf: "flex-start" as const,
-    maxWidth: "95%",
-    marginTop: 3,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 3,
-  },
-  viaText: {
-    color: c.blue,
-    fontSize: 8.5,
-    fontWeight: "800" as const,
-  },
   rowBottom: {
     marginTop: 5,
     flexDirection: "row" as const,
@@ -1190,7 +876,7 @@ const useStyles = createThemedStyles((c) => ({
     boxShadow: "0 2px 7px rgba(29,78,216,0.3)",
   },
   unreadBadgeText: {
-    color: "#FFFFFF",
+    color: c.white,
     fontSize: 8.5,
     fontWeight: "900" as const,
   },
@@ -1238,70 +924,6 @@ const useStyles = createThemedStyles((c) => ({
     height: 8,
     alignSelf: "flex-start" as const,
     marginTop: 4,
-  },
-  empty: {
-    marginHorizontal: 14,
-    minHeight: 270,
-    paddingHorizontal: 28,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    borderRadius: 24,
-    backgroundColor: c.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  emptyIcon: {
-    width: 72,
-    height: 72,
-    borderRadius: 25,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    marginBottom: 15,
-  },
-  emptySpark: {
-    position: "absolute" as const,
-    right: -4,
-    bottom: -4,
-    width: 27,
-    height: 27,
-    borderRadius: 14,
-    backgroundColor: "#0F172A",
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    borderWidth: 2,
-    borderColor: c.card,
-  },
-  emptyTitle: {
-    color: c.text,
-    fontSize: 16,
-    fontWeight: "900" as const,
-    letterSpacing: -0.35,
-    textAlign: "center" as const,
-  },
-  emptySub: {
-    maxWidth: 285,
-    marginTop: 7,
-    color: c.muted,
-    fontSize: 12,
-    lineHeight: 18,
-    fontWeight: "500" as const,
-    textAlign: "center" as const,
-  },
-  emptyCta: {
-    minHeight: 45,
-    marginTop: 15,
-    paddingHorizontal: 17,
-    borderRadius: 15,
-    backgroundColor: c.blue,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    gap: 7,
-  },
-  emptyCtaText: {
-    color: "#FFFFFF",
-    fontSize: 12,
-    fontWeight: "900" as const,
   },
   composeFabWrap: {
     position: "absolute" as const,
