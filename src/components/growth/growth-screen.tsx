@@ -17,9 +17,10 @@
  *
  * THE STATES IT HAS TO RENDER, in order of how often they are hit:
  *
- *   not joined   the catalogue as a pitch — what each offer would pay — and one
- *                join action. Offers load for signed-out visitors too, so the
- *                case for joining is made with real numbers, not a promise.
+ *   not joined   the catalogue as a pitch — what each offer would pay, with a
+ *                calculator on every card — and one call to action that opens
+ *                the application. Offers load for signed-out visitors too, so
+ *                the case for joining is made with real numbers, not a promise.
  *   pending      said plainly, with the team's note if there is one. No
  *                earnings furniture: zeros next to "your earnings" read as a
  *                broken page, not an empty one.
@@ -32,6 +33,28 @@
  * arithmetic is `estimatedEarning`/`commissionLabel`, which the data layer
  * owns, because a second implementation of the rate maths is a second answer
  * to "what am I owed" and the partner will find the disagreement first.
+ *
+ * JOINING IS AN APPLICATION NOW
+ *
+ * `affiliate_join()` is gone (migration 0169). A person who wants in fills in
+ * who they are, their PAN, where money should be sent and how they will
+ * promote — collected once, at the point of highest intent, rather than chased
+ * later out of a partner who has already gone quiet. That form lives in
+ * `affiliate-application.tsx`; this screen only opens it.
+ *
+ * THE NUMBERS MOVE ON THEIR OWN
+ *
+ * `useAffiliateHome` holds one realtime subscription for the whole page, so a
+ * credited sale, a cleared credit or a settled payout appears here — and in the
+ * rail beside it — without a refresh. The numbers a partner distrusts most are
+ * exactly the ones that only ever change when they reload.
+ *
+ * AND CLICKS ARE SHOWN BESIDE THEM
+ *
+ * Earnings alone cannot separate "nobody opens my link" from "people open it
+ * and do not buy", and those two have opposite answers. Click counts come from
+ * a separate read that is allowed to fail: if it does, the money is still here
+ * and the counts are simply absent.
  */
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
@@ -51,6 +74,7 @@ import {
   Link2,
   Loader2,
   Mail,
+  MousePointerClick,
   RefreshCw,
   Rocket,
   Share2,
@@ -69,11 +93,15 @@ import { Tabs } from "@/components/ui/tabs";
 import { Pill, type Tone } from "@/components/admin/widgets";
 import { FastLink } from "@/components/layout/nav-progress";
 import {
+  AffiliateApplicationWizard,
+  hasApplicationDraft,
+} from "@/components/growth/affiliate-application";
+import { OfferCalculator } from "@/components/growth/offer-calculator";
+import {
   applyToOffer,
   commissionLabel,
   estimatedEarning,
   formatInr,
-  joinAffiliateProgramme,
   offerLink,
   offerPaymentLink,
   requestPayout,
@@ -130,9 +158,32 @@ async function copyWithToast(text: string, label: string): Promise<void> {
   toast(ok ? `${label} copied` : "Could not copy — long-press to copy instead", ok ? "success" : "danger");
 }
 
+/**
+ * The catalogue is empty — and that is a real, ordinary state.
+ *
+ * The platform is free, so both membership offers were retired (0169) and what
+ * remains earnable is what staff open with a payment link: a course, an event,
+ * a cohort. There will be days with one offer on this page and days with none.
+ * An empty grid with no explanation reads as a broken screen and a partner
+ * stops coming back, so this says who adds offers and what happens next.
+ */
+function NoOffers({ joined }: { joined: boolean }) {
+  return (
+    <EmptyState
+      icon={Ticket}
+      title="No offers are open right now"
+      description={
+        joined
+          ? "This is not an error and nothing is wrong with your account. The team opens an offer whenever a course, event or cohort goes on sale, and it appears here on its own — your code and your earnings carry across untouched."
+          : "The team opens an offer whenever a course, event or cohort goes on sale. Applying now means you are already approved when the next one lands, rather than joining the queue behind it."
+      }
+    />
+  );
+}
+
 /* ────────────────────────────────────────────────────────── offer card ── */
 
-function OfferTerms({ offer }: { offer: OfferWithStanding }) {
+function OfferTerms({ offer, clicks }: { offer: OfferWithStanding; clicks: number | null }) {
   const earn = estimatedEarning(offer);
   const recurring =
     (offer.kind === "membership" || offer.kind === "programme") && offer.recurringMonths !== 0;
@@ -164,7 +215,17 @@ function OfferTerms({ offer }: { offer: OfferWithStanding }) {
         )}
         {offer.holdDays > 0 && <Pill tone="muted">Clears after {offer.holdDays} days</Pill>}
         {offer.badgeLabel && <Pill tone="info">{offer.badgeLabel}</Pill>}
+        {/* Zero is worth showing — "nobody has opened this link" is the single
+            most useful thing a partner with no sales can be told. */}
+        {clicks !== null && (
+          <Pill tone={clicks > 0 ? "info" : "muted"}>
+            <MousePointerClick className="size-3" />
+            {clicks === 1 ? "1 link open" : `${clicks.toLocaleString("en-IN")} link opens`}
+          </Pill>
+        )}
       </div>
+
+      <OfferCalculator offer={offer} className="mt-2.5" />
 
       {offer.eligibilityNote && (
         <p className="mt-2 text-[11.5px] leading-relaxed text-ink-3">{offer.eligibilityNote}</p>
@@ -178,6 +239,7 @@ function OfferCard({
   code,
   partnerStatus,
   busy,
+  clicks = null,
   onApply,
   onSwipe,
 }: {
@@ -185,6 +247,8 @@ function OfferCard({
   code: string | null;
   partnerStatus: PartnerStatus | null;
   busy: boolean;
+  /** Link opens on this offer. Null when the stats read has not landed, or failed. */
+  clicks?: number | null;
   onApply: (offer: OfferWithStanding) => void;
   onSwipe: (offer: OfferWithStanding) => void;
 }) {
@@ -220,7 +284,7 @@ function OfferCard({
         <p className="mt-2 line-clamp-2 text-[12.5px] leading-relaxed text-ink-3">{offer.summary}</p>
       )}
 
-      <OfferTerms offer={offer} />
+      <OfferTerms offer={offer} clicks={clicks} />
 
       {/* What this partner can do about it, right now. */}
       <div className="mt-3 border-t border-line pt-3">
@@ -342,17 +406,29 @@ function LedgerTab({
   conversions,
   pendingInr,
   reversedInr,
+  clicksTotal,
 }: {
   conversions: AffiliateConversion[];
   pendingInr: number;
   reversedInr: number;
+  /** Null when the click read has not landed or failed — then say nothing. */
+  clicksTotal: number | null;
 }) {
   if (!conversions.length) {
+    /* With no sales, the useful question is whether anyone even arrived — the
+       fix for "nobody clicks" is more sharing, and the fix for "everybody
+       clicks and nobody buys" is a different pitch or a different offer. */
     return (
       <EmptyState
         icon={TrendingUp}
         title="No credited sales yet"
-        description="Every sale that comes through one of your approved offer links appears here — what it sold for, what you earned on it, and when that money clears."
+        description={
+          clicksTotal === null
+            ? "Every sale that comes through one of your approved offer links appears here — what it sold for, what you earned on it, and when that money clears."
+            : clicksTotal === 0
+              ? "Nothing has been sold, and nobody has opened one of your links yet either. Share a link first — a sale can only be credited to a link somebody actually clicked."
+              : `Your links have been opened ${clicksTotal.toLocaleString("en-IN")} times without a sale. People are arriving, so the gap is the pitch or the price rather than the reach — the swipe copy on each offer is a place to start.`
+        }
       />
     );
   }
@@ -448,9 +524,10 @@ function destinationLine(partner: AffiliatePartner): string | null {
 
 export function GrowthScreen() {
   const authUser = useStore((s) => s.authUser);
-  const { home, reload } = useAffiliateHome();
+  const { home, stats, reload } = useAffiliateHome();
 
-  const [joining, setJoining] = useState(false);
+  const [applyOpen, setApplyOpen] = useState(false);
+  const [hasDraft, setHasDraft] = useState(false);
   const [busyOffer, setBusyOffer] = useState<string | null>(null);
   const [applyFor, setApplyFor] = useState<OfferWithStanding | null>(null);
   const [pitch, setPitch] = useState("");
@@ -489,20 +566,19 @@ export function GrowthScreen() {
     setGstin(partner.gstin ?? "");
   }, [partner]);
 
-  async function handleJoin() {
+  /* Whether there is a half-finished application to come back to. Read once on
+     mount and again whenever the form closes, because the answer only ever
+     changes on this screen. */
+  useEffect(() => {
+    setHasDraft(hasApplicationDraft());
+  }, [applyOpen]);
+
+  function openApplication() {
     if (!authUser?.id) {
-      toast("Sign in to join the programme", "danger");
+      toast("Sign in to apply to the programme", "danger");
       return;
     }
-    setJoining(true);
-    const res = await joinAffiliateProgramme();
-    if (res.ok) {
-      toast("You have joined — the team reviews new partners before links go live", "success");
-      await reload();
-    } else {
-      toast(res.error || "Could not join the programme", "danger");
-    }
-    setJoining(false);
+    setApplyOpen(true);
   }
 
   async function submitApply(offer: OfferWithStanding, note?: string) {
@@ -634,7 +710,7 @@ export function GrowthScreen() {
 
           <ol className="mt-4 grid gap-3 sm:grid-cols-3">
             {[
-              { t: "Join the programme", b: "One application. The team reviews new partners before any link earns." },
+              { t: "Send an application", b: "Four short steps: who you are, your PAN, where money is sent, and where you will promote." },
               { t: "Pick your offers", b: "Apply per offer — some activate instantly, some the team approves." },
               { t: "Share and get paid", b: `Credits clear their refund window, then you draw them once you are past ${formatInr(AFFILIATE_MIN_PAYOUT_INR)}.` },
             ].map((s, i) => (
@@ -650,22 +726,19 @@ export function GrowthScreen() {
 
           <div className="mt-5 flex flex-wrap items-center gap-2">
             {authUser?.id ? (
-              <button
-                type="button"
-                disabled={joining}
-                onClick={() => void handleJoin()}
-                className={btn("primary", "lg")}
-              >
-                {joining ? <Loader2 className="size-4 animate-spin" /> : <Handshake className="size-4" />}
-                Join the partner programme
+              <button type="button" onClick={openApplication} className={btn("primary", "lg")}>
+                <Handshake className="size-4" />
+                {hasDraft ? "Continue your application" : "Join the programme"}
               </button>
             ) : (
               <FastLink href="/login" className={btn("primary", "lg")}>
-                <Handshake className="size-4" /> Sign in to join
+                <Handshake className="size-4" /> Sign in to apply
               </FastLink>
             )}
             <span className="text-[12px] text-ink-3">
-              Free to join · one level only, never a chain of recruits
+              {hasDraft
+                ? "Your answers are saved — you can pick up where you stopped."
+                : "Free to join · one level only, never a chain of recruits"}
             </span>
           </div>
         </Card>
@@ -689,13 +762,17 @@ export function GrowthScreen() {
               ))}
             </div>
           ) : (
-            <EmptyState
-              icon={Ticket}
-              title="No offers are open right now"
-              description="The team opens offers as courses, events and cohorts go on sale. Join anyway and they will appear here the moment they do."
-            />
+            <NoOffers joined={false} />
           )}
         </div>
+
+        <AffiliateApplicationWizard
+          open={applyOpen}
+          onClose={() => setApplyOpen(false)}
+          onApplied={async () => {
+            await reload();
+          }}
+        />
       </div>
     );
   }
@@ -725,6 +802,16 @@ export function GrowthScreen() {
             </div>
           )}
 
+          {/* A rejected application can be sent again — the database keeps the
+              code they may already have shared, so nothing they handed out
+              breaks. A suspension is a staff decision and has no form. */}
+          {partner.status === "rejected" && (
+            <button type="button" onClick={openApplication} className={cn(btn("primary", "md"), "mt-4")}>
+              <Handshake className="size-4" />
+              {hasDraft ? "Continue your application" : "Apply again"}
+            </button>
+          )}
+
           <p className="mt-4 text-[12px] text-ink-3">
             Your partner code is{" "}
             <span className="font-mono font-bold text-ink-2">{partner.code}</span> — it is reserved
@@ -751,13 +838,18 @@ export function GrowthScreen() {
               ))}
             </div>
           ) : (
-            <EmptyState
-              icon={Ticket}
-              title="No offers are open right now"
-              description="Offers appear here as the team opens them."
-            />
+            <NoOffers joined />
           )}
         </div>
+
+        <AffiliateApplicationWizard
+          open={applyOpen}
+          onClose={() => setApplyOpen(false)}
+          onApplied={async () => {
+            await reload();
+          }}
+          partner={partner}
+        />
       </div>
     );
   }
@@ -787,6 +879,21 @@ export function GrowthScreen() {
       sub: `Approved to date ${formatInr(balances?.approvedInr ?? 0)}`,
     },
   ];
+
+  /* Only shown once the stats read has landed. A "0" that is really "we could
+     not ask" would tell a partner their links are dead when they are not. */
+  if (stats) {
+    tiles.push({
+      label: "Link opens",
+      value: stats.clicksTotal.toLocaleString("en-IN"),
+      sub:
+        stats.clicksTotal === 0
+          ? "Nobody has opened one of your links yet"
+          : home.conversions.length === 0
+            ? `${stats.clicks30d.toLocaleString("en-IN")} in the last 30 days — people are looking but not buying`
+            : `${stats.clicks30d.toLocaleString("en-IN")} in the last 30 days`,
+    });
+  }
 
   return (
     <div className="space-y-5">
@@ -832,7 +939,7 @@ export function GrowthScreen() {
           </div>
         </div>
 
-        <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {tiles.map((t) => (
             <div key={t.label} className="rounded-xl bg-card-2 p-3">
               <p className="text-[11px] font-semibold text-ink-3">{t.label}</p>
@@ -866,17 +973,14 @@ export function GrowthScreen() {
                     code={code}
                     partnerStatus={partner.status}
                     busy={busyOffer === offer.id}
+                    clicks={stats && offer.canPromote ? (stats.byOffer[offer.id] ?? 0) : null}
                     onApply={onApply}
                     onSwipe={setSwipeFor}
                   />
                 ))}
               </div>
             ) : (
-              <EmptyState
-                icon={Ticket}
-                title="No offers are open right now"
-                description="The team opens offers as courses, events and cohorts go on sale. This page will show them the moment they do."
-              />
+              <NoOffers joined />
             ),
           },
           {
@@ -888,6 +992,7 @@ export function GrowthScreen() {
                 conversions={home.conversions}
                 pendingInr={balances?.pendingInr ?? 0}
                 reversedInr={balances?.reversedInr ?? 0}
+                clicksTotal={stats?.clicksTotal ?? null}
               />
             ),
           },

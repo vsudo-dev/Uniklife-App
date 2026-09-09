@@ -31,8 +31,23 @@ export type AdminPartnerRow = {
   id: string;
   userId: string;
   code: string;
+  /** The profile name. `fullName` below is what they typed on the application. */
   name: string;
   email: string;
+  /* What the application collected. Staff are approving a person who will be
+     sent money, so the review needs to show what that person actually said. */
+  fullName: string | null;
+  phone: string | null;
+  city: string | null;
+  state: string | null;
+  promoChannels: string[];
+  audienceNote: string | null;
+  agreedTermsAt: string | null;
+  payoutUpi: string | null;
+  payoutBankAcc: string | null;
+  payoutBankIfsc: string | null;
+  payoutBankName: string | null;
+  payoutBeneficiary: string | null;
   status: PartnerStatus;
   tier: string;
   pan: string | null;
@@ -221,6 +236,18 @@ export async function loadAffiliateAdmin(): Promise<AffiliateAdminData> {
         code: str(p.code),
         name: prof?.name ?? "—",
         email: prof?.email ?? "—",
+        fullName: (p.full_name as string) ?? null,
+        phone: (p.phone as string) ?? null,
+        city: (p.city as string) ?? null,
+        state: (p.state as string) ?? null,
+        promoChannels: Array.isArray(p.promo_channels) ? (p.promo_channels as string[]) : [],
+        audienceNote: (p.audience_note as string) ?? null,
+        agreedTermsAt: (p.agreed_terms_at as string) ?? null,
+        payoutUpi: (p.payout_upi as string) ?? null,
+        payoutBankAcc: (p.payout_bank_acc as string) ?? null,
+        payoutBankIfsc: (p.payout_bank_ifsc as string) ?? null,
+        payoutBankName: (p.payout_bank_name as string) ?? null,
+        payoutBeneficiary: (p.payout_beneficiary as string) ?? null,
         status: (str(p.status) || "pending") as PartnerStatus,
         tier: str(p.tier) || "standard",
         pan: (p.pan as string) ?? null,

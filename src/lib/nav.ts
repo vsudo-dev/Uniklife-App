@@ -81,7 +81,7 @@ const LEARNING: NavItem = { href: "/learning", label: "Learning", icon: Graduati
 const UNIK_AI: NavItem = { href: "/ai", label: "Unik AI", icon: Sparkles, accent: "text-ai", tint: "bg-ai/10" };
 
 const LEADERBOARD: NavItem = { href: "/leaderboard", label: "Leaderboard", icon: Trophy, accent: "text-gold", tint: "bg-gold/10" };
-const REFER: NavItem = { href: "/refer", label: "Invite & Earn", icon: Gift, accent: "text-events", tint: "bg-events/10" };
+const REFER: NavItem = { href: "/refer", label: "Affiliate", icon: Gift, accent: "text-events", tint: "bg-events/10" };
 
 const BILLING: NavItem = { href: "/settings/billing", label: "Billing & Plan", icon: CreditCard, accent: "text-gold", tint: "bg-gold/10" };
 const SECURITY: NavItem = { href: "/settings/security", label: "Security", icon: Shield, accent: "text-success", tint: "bg-success/10" };

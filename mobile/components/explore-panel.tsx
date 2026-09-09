@@ -129,8 +129,8 @@ const ALL_DESTINATIONS: Destination[] = [
   {
     id: "refer",
     href: "/refer",
-    title: "Invite",
-    hint: "Invite partners & unlock rewards",
+    title: "Affiliate",
+    hint: "Promote and earn commission",
     illustrationId: "refer",
   },
 ];

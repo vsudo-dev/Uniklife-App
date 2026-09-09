@@ -7,6 +7,90 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-09 — Joining the programme becomes an application, and Invite Friends comes off
+
+### Removed
+- **The two membership offers are retired.** The platform is free (0154), so a
+  20% commission on a membership was 20% of a purchase nobody can make. They are
+  deactivated rather than deleted, because a partner is already enrolled against
+  one and credits reference offers by id — history that quietly loses its
+  subject is worse than history that says "retired". A sale made while an offer
+  was live still pays after it is retired, which is checked.
+- **"Invite Friends" is off the mobile page.** The old invite-and-earn scheme
+  had been sharing the screen with the affiliate programme, with its own
+  milestones, leaderboard and a separate balance sitting under a heading that
+  read like the affiliate one. Two pots of money on one screen is how a partner
+  ends up believing they are owed the sum of both. The scheme itself is left
+  intact — old `/i/<code>` links still resolve and signup still attributes —
+  only this screen stops showing it.
+
+### Added
+- **Joining is now an application.** `affiliate_join()` created a partner from
+  nothing but a session, which is the right friction for a newsletter and the
+  wrong friction for a relationship that ends in a bank transfer: staff were
+  asked to approve someone they knew nothing about, and payout details were
+  collected later from a partner who had already lost interest. The application
+  collects who they are, how they will promote, and where money should be sent,
+  once, at the point of highest intent.
+- **Validated in the database, not only in the form.** PAN, IFSC, UPI and phone
+  are checked by `affiliate_apply` as well as by both clients. A client check is
+  a courtesy to the person typing; the database one decides whether a payout can
+  actually be made, and a malformed IFSC found at settlement is a failed
+  transfer and a support conversation. PAN is required rather than optional
+  because without it s.194H is withheld at 20% instead of 2% — the partner's
+  money, and they would find out at their first payout.
+- **Real-time, and actually live.** The portal subscribes to its own credits,
+  payouts and enrolment decisions. This needed a migration as well as code: a
+  `postgres_changes` subscription against a table outside the
+  `supabase_realtime` publication succeeds, stays open and delivers nothing —
+  the worst shape for this feature, because it looks live and is only wrong when
+  something happens. The three tables are published, with `replica identity
+  full` so a filtered UPDATE carries the column the filter needs; without it a
+  partner would see a sale arrive but never see the credit clear.
+- **A live earnings calculator** on each offer, and per-offer click counts, so a
+  partner can tell "nobody opens my link" from "people open it and do not buy".
+
+### Fixed
+- **Shared links never said what they were selling.** `offerLink` emitted the
+  partner code but not the offer slug, and capture reads the slug to know which
+  commission rate applies. It had been surviving on a fallback that matched a
+  membership offer by plan key — and with membership retired that fallback
+  matches nothing, so every sale would have resolved to `no_offer` and paid
+  nobody. A programme that counts clicks and pays nothing is worse than no
+  programme. The slug now travels on both the share link and the payment link.
+
+### Database
+- `0169_affiliate_application.sql` — application fields, validation helpers,
+  `affiliate_apply`, and the membership offers retired. Drops the old
+  `affiliate_join()` so nothing can bypass the form. **Applied.**
+- `0170_affiliate_realtime.sql` — the three tables published for realtime.
+  **Applied.**
+
+### Verified
+Against the live database, with every test row removed afterwards: a malformed
+PAN, phone, UPI or IFSC is refused with the message the form shows; the terms
+must be accepted; a complete application is stored and starts pending, not
+active; an unmapped promotion channel is dropped; re-applying while pending
+updates rather than duplicating; an approved partner cannot re-apply. And on the
+attribution chain: a sale named against a live offer credits, a sale against a
+retired offer still pays, and an unnamed sale with no live membership offer
+credits nothing.
+
+### Key files
+- `src/components/growth/affiliate-application.tsx` — new. The four-step
+  application, its draft recovery and its per-field validation.
+- `src/components/growth/offer-calculator.tsx` — new. The "sell N and you earn
+  ₹X" slider, multiplying `estimatedEarning` and nothing else.
+- `src/components/growth/growth-screen.tsx` — the portal: the application
+  replaces the one-tap join, click counts land on the cards and in the summary,
+  and the empty catalogue explains itself.
+- `src/lib/use-affiliate-home.ts` — one realtime subscription and one click-stats
+  read for the whole page, shared by the portal and the three rail cards.
+- `src/components/layout/rail-modules.tsx` — the affiliate rail cards pick up the
+  click counts and the new "apply" wording.
+
+---
+
 ## 2026-09-09 — The affiliate programme, rebuilt so it cannot mint money
 
 An affiliate system had been drafted and committed but never applied. Reading

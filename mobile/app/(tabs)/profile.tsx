@@ -30,7 +30,7 @@ import {
   CheckCircle2,
   ShieldCheck,
   Trophy,
-  Gift,
+  TrendingUp,
   LogOut,
   ChevronRight,
   LayoutGrid,
@@ -521,13 +521,13 @@ export default function Profile() {
                 style={s.growthCard}
                 onPress={() => router.push("/refer" as never)}
                 scaleTo={0.96}
-                accessibilityLabel="Invite members — share link and earn"
+                accessibilityLabel="Affiliate programme — earn commission on real sales"
               >
                 <View style={[s.growthIcon, { backgroundColor: colors.softMint }]}>
-                  <Gift size={18} color={colors.events} strokeWidth={2} />
+                  <TrendingUp size={18} color={colors.events} strokeWidth={2} />
                 </View>
-                <Text style={s.growthTitle}>Invite members</Text>
-                <Text style={s.growthSub}>Share link & earn</Text>
+                <Text style={s.growthTitle}>Affiliate</Text>
+                <Text style={s.growthSub}>Earn on real sales</Text>
               </Touchable>
             </View>
 

@@ -663,7 +663,7 @@ function AffiliateStat({ label, value }: { label: string; value: string }) {
 }
 
 export function AffiliatePartnerModule() {
-  const { home } = useAffiliateHome();
+  const { home, stats } = useAffiliateHome();
   const [copied, setCopied] = useState(false);
 
   /* Nothing to say while it loads, and nothing to invent if the read failed —
@@ -682,12 +682,14 @@ export function AffiliatePartnerModule() {
           <h2 className="text-[13px] font-bold tracking-tight text-ink">Partner programme</h2>
         </div>
         <p className="mt-2 text-[12px] leading-relaxed text-ink-3">
-          {home.offers.length
-            ? `${home.offers.length} offers pay a commission when someone buys through your link. Join once, then pick the ones you want to sell.`
-            : "Join once, then pick the offers you want to sell. Each one carries its own rate."}
+          {home.offers.length === 1
+            ? "One offer pays a commission when someone buys through your link. Apply once, and every offer the team opens after this is yours to pick up."
+            : home.offers.length > 1
+              ? `${home.offers.length} offers pay a commission when someone buys through your link. Apply once, then pick the ones you want to sell.`
+              : "Nothing is open to promote this minute. Apply now and you are already approved when the next course or event goes on sale."}
         </p>
         <FastLink href="/refer" className={cn(btn("soft", "sm"), "mt-2.5 w-full")}>
-          See what pays
+          {home.offers.length ? "See what pays" : "About the programme"}
         </FastLink>
       </RailCard>
     );
@@ -755,6 +757,17 @@ export function AffiliatePartnerModule() {
         <AffiliateStat label="Pending" value={formatInr(home.balances.pendingInr)} />
       </div>
 
+      {/* Both numbers above can sit at zero for two opposite reasons. This is
+          the line that tells them apart without opening the portal. Absent
+          rather than zeroed when the stats read did not land. */}
+      {stats && (
+        <p className="mt-2 text-[11px] leading-relaxed text-ink-3">
+          {stats.clicksTotal === 0
+            ? "No one has opened one of your links yet."
+            : `${stats.clicksTotal.toLocaleString("en-IN")} link opens · ${stats.clicks30d.toLocaleString("en-IN")} in the last 30 days.`}
+        </p>
+      )}
+
       <FastLink href="/refer" className={cn(btn("soft", "sm"), "mt-2.5 w-full")}>
         Open the portal
       </FastLink>
@@ -763,7 +776,7 @@ export function AffiliatePartnerModule() {
 }
 
 export function AffiliateOffersModule() {
-  const { home } = useAffiliateHome();
+  const { home, stats } = useAffiliateHome();
   const partner = home?.partner ?? null;
 
   const live = (home?.offers ?? []).filter((o) => o.canPromote);
@@ -790,6 +803,9 @@ export function AffiliateOffersModule() {
               <p className="mt-0.5 text-[11px] text-ink-3">
                 {commissionLabel(offer)}
                 {earn > 0 ? ` · ${formatInr(earn)} a sale` : ""}
+                {stats && offer.canPromote
+                  ? ` · ${(stats.byOffer[offer.id] ?? 0).toLocaleString("en-IN")} opens`
+                  : ""}
               </p>
               {link ? (
                 <div className="mt-1.5 flex gap-1.5">

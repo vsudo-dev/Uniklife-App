@@ -785,11 +785,14 @@ function PartnersTab({
 }) {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<PartnerStatus | "all">("all");
+  /* One open at a time: the point is to read one application before deciding
+     on it, not to compare five. */
+  const [openId, setOpenId] = useState<string | null>(null);
 
   const shown = rows.filter((p) => {
     if (filter !== "all" && p.status !== filter) return false;
     if (!q.trim()) return true;
-    const hay = `${p.name} ${p.email} ${p.code}`.toLowerCase();
+    const hay = `${p.name} ${p.email} ${p.code} ${p.fullName ?? ""} ${p.phone ?? ""} ${p.city ?? ""}`.toLowerCase();
     return hay.includes(q.trim().toLowerCase());
   });
 
@@ -834,9 +837,19 @@ function PartnersTab({
           {shown.map((p) => (
             <tr key={p.id}>
               <td className="px-4 py-3">
-                <p className="text-[13px] font-semibold">{p.name}</p>
+                <p className="text-[13px] font-semibold">{p.fullName || p.name}</p>
                 <p className="text-[11px] text-ink-3">{p.email}</p>
-                <p className="text-[10px] text-ink-3">Joined {when(p.appliedAt)}</p>
+                <p className="text-[10px] text-ink-3">
+                  Applied {when(p.appliedAt)}
+                  {p.city ? ` · ${p.city}` : ""}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setOpenId(openId === p.id ? null : p.id)}
+                  className="mt-1 text-[11px] font-semibold text-brand hover:underline"
+                >
+                  {openId === p.id ? "Hide application" : "View application"}
+                </button>
               </td>
               <td className="px-4 py-3">
                 <CopyValue value={p.code} label="Partner code" />
@@ -893,6 +906,15 @@ function PartnersTab({
               </td>
             </tr>
           ))}
+          {shown.map((p) =>
+            openId === p.id ? (
+              <tr key={`${p.id}-detail`} className="bg-card-2/40">
+                <td colSpan={9} className="px-4 py-4">
+                  <ApplicationDetail row={p} />
+                </td>
+              </tr>
+            ) : null,
+          )}
         </Table>
       )}
     </div>
@@ -1532,3 +1554,82 @@ function SettlePayoutModal({
     </Modal>
   );
 }
+
+/**
+ * What the applicant actually submitted.
+ *
+ * Laid out in the order the decision is made: who they are, how to reach them,
+ * where they will promote, and only then where the money would go. The payout
+ * destination is shown last and deliberately in full — a wrong IFSC is
+ * discovered at settlement otherwise, which is a failed transfer and a support
+ * conversation rather than a rejected application.
+ */
+function ApplicationDetail({ row }: { row: AdminPartnerRow }) {
+  const channels = row.promoChannels.length ? row.promoChannels : null;
+
+  return (
+    <div className="grid gap-4 sm:grid-cols-3">
+      <div className="space-y-1.5">
+        <p className="text-[10.5px] font-bold tracking-wide text-ink-3 uppercase">Who they are</p>
+        <Field2 label="Full name" value={row.fullName} />
+        <Field2 label="Mobile" value={row.phone} />
+        <Field2 label="City" value={[row.city, row.state].filter(Boolean).join(", ") || null} />
+        <Field2
+          label="Terms accepted"
+          value={row.agreedTermsAt ? when(row.agreedTermsAt) : "Not recorded"}
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <p className="text-[10.5px] font-bold tracking-wide text-ink-3 uppercase">How they will promote</p>
+        {channels ? (
+          <span className="flex flex-wrap gap-1">
+            {channels.map((c) => (
+              <Pill key={c} tone="info">
+                {c}
+              </Pill>
+            ))}
+          </span>
+        ) : (
+          <p className="text-[12px] text-ink-3">Not stated</p>
+        )}
+        {row.audienceNote ? (
+          <p className="mt-1.5 rounded-lg bg-card p-2 text-[12px] leading-relaxed text-ink-2">
+            {row.audienceNote}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="space-y-1.5">
+        <p className="text-[10.5px] font-bold tracking-wide text-ink-3 uppercase">Where money would go</p>
+        {row.payoutUpi ? (
+          <Field2 label="UPI" value={row.payoutUpi} />
+        ) : (
+          <>
+            <Field2 label="Account" value={row.payoutBankAcc} />
+            <Field2 label="IFSC" value={row.payoutBankIfsc} />
+            <Field2 label="Bank" value={row.payoutBankName} />
+            <Field2 label="Beneficiary" value={row.payoutBeneficiary} />
+          </>
+        )}
+        <Field2 label="PAN" value={row.pan} />
+        <Field2 label="GSTIN" value={row.gstin ?? "Not registered"} />
+        {!row.pan ? (
+          <p className="text-[11px] font-semibold text-danger">
+            No PAN — tax would be withheld at 20% instead of 2%.
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function Field2({ label, value }: { label: string; value: string | null }) {
+  return (
+    <p className="text-[12px]">
+      <span className="text-ink-3">{label}: </span>
+      <span className={value ? "font-semibold text-ink" : "text-ink-3"}>{value || "—"}</span>
+    </p>
+  );
+}
+

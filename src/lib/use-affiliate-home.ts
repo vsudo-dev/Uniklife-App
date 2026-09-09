@@ -2,7 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 
-import { loadAffiliateHome, type AffiliateHome } from "@/lib/affiliates";
+import {
+  loadAffiliateHome,
+  loadAffiliateStats,
+  subscribeToAffiliate,
+  type AffiliateHome,
+  type AffiliateStats,
+} from "@/lib/affiliates";
 import { useStore } from "@/lib/store";
 
 /**
@@ -25,6 +31,22 @@ import { useStore } from "@/lib/store";
  *
  * The cache is keyed on the signed-in user, because it holds one person's
  * balances and nobody else's may ever be shown from it.
+ *
+ * TWO MORE THINGS LIVE HERE FOR THE SAME REASON
+ *
+ * · CLICK STATS. `loadAffiliateStats` answers a different question from the
+ *   ledger — did anyone even open the link — and it is deliberately allowed to
+ *   fail on its own. It is cached beside the home snapshot rather than inside
+ *   it so a broken stats RPC leaves the portal showing real balances with the
+ *   click counts simply absent, never a blank screen.
+ *
+ * · REALTIME. One channel per partner, opened here rather than in any one
+ *   component: /refer renders the portal and three rail cards, and four
+ *   components each opening their own subscription would be four websockets
+ *   pushing four independent refetches of the same rows. Subscribing once and
+ *   refetching once means a cleared credit or a settled payout lands in the
+ *   portal and the rail together, which is the only version a partner can
+ *   trust — two numbers that disagree for a second read as a bug about money.
  */
 
 /**
@@ -41,10 +63,73 @@ type Listener = () => void;
 let cacheKey: string | null = null;
 let cache: AffiliateHome | null = null;
 let inflight: Promise<AffiliateHome> | null = null;
+let statsCache: AffiliateStats | null = null;
+let statsInflight: Promise<void> | null = null;
 const listeners = new Set<Listener>();
 
 function emit(): void {
   for (const fn of listeners) fn();
+}
+
+/* ------------------------------------------------------- realtime plumbing -- */
+
+let liveFor: string | null = null;
+let liveOff: (() => void) | null = null;
+let liveTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Open, move or close the one subscription, to match what is on screen.
+ *
+ * Called after every fetch and whenever a component mounts or unmounts, so the
+ * channel exists exactly while there is an approved partner *and* somebody
+ * looking at their numbers. It is idempotent — asking for the partner it is
+ * already following is free.
+ */
+function syncRealtime(): void {
+  const want = listeners.size > 0 ? (cache?.partner?.id ?? null) : null;
+  if (want === liveFor) return;
+
+  liveOff?.();
+  liveOff = null;
+  liveFor = want;
+  if (!want) return;
+
+  const uid = cacheKey;
+  liveOff = subscribeToAffiliate(want, () => {
+    /* A payment writes a conversion and can touch a payout in the same breath;
+       coalescing means one refetch for the burst rather than three. */
+    if (liveTimer) clearTimeout(liveTimer);
+    liveTimer = setTimeout(() => {
+      liveTimer = null;
+      if (cacheKey !== uid) return;
+      void loadShared(uid, true);
+    }, 350);
+  });
+}
+
+/** Click counts, refreshed with the rest. Never allowed to fail the portal. */
+function loadStats(uid: string | null): void {
+  if (!uid) {
+    statsCache = null;
+    return;
+  }
+  if (statsInflight) return;
+  const run = loadAffiliateStats().then(
+    (stats) => {
+      if (cacheKey === uid) {
+        statsCache = stats;
+        emit();
+      }
+    },
+    () => {
+      /* The loader swallows its own errors; this only catches a rejected
+         promise. Leaving the previous counts in place is kinder than blanking
+         them — and if there were none, the UI simply shows no click figures. */
+    },
+  );
+  statsInflight = run.finally(() => {
+    if (statsInflight === run) statsInflight = null;
+  });
 }
 
 /** Fetch at most once per user, unless `force` says the answer is stale. */
@@ -54,6 +139,9 @@ function loadShared(uid: string | null, force = false): Promise<AffiliateHome> {
     cacheKey = uid;
     cache = null;
     inflight = null;
+    statsCache = null;
+    statsInflight = null;
+    syncRealtime();
   } else if (!force) {
     if (cache) return Promise.resolve(cache);
     if (inflight) return inflight;
@@ -64,6 +152,10 @@ function loadShared(uid: string | null, force = false): Promise<AffiliateHome> {
       if (cacheKey === uid) {
         cache = home;
         if (inflight === run) inflight = null;
+        /* Do these before the emit so subscribers re-render once, with the
+           channel already following whichever partner the read just found. */
+        syncRealtime();
+        loadStats(uid);
         emit();
       }
       return home;
@@ -89,6 +181,7 @@ function loadShared(uid: string | null, force = false): Promise<AffiliateHome> {
       if (cacheKey === uid) {
         cache = home;
         if (inflight === run) inflight = null;
+        syncRealtime();
         emit();
       }
       return home;
@@ -104,12 +197,21 @@ export function resetAffiliateHome(): void {
   cacheKey = null;
   cache = null;
   inflight = null;
+  statsCache = null;
+  statsInflight = null;
+  syncRealtime();
   emit();
 }
 
 export type UseAffiliateHome = {
   /** Null while the first read is in flight. */
   home: AffiliateHome | null;
+  /**
+   * How the partner's links are performing. Null when it has not landed — or
+   * could not be read at all, which is a state the UI must survive: click
+   * counts are nice to know, balances are not optional.
+   */
+  stats: AffiliateStats | null;
   loading: boolean;
   /** Refetch and update every subscriber, portal and rail alike. */
   reload: () => Promise<AffiliateHome>;
@@ -117,8 +219,12 @@ export type UseAffiliateHome = {
 
 function subscribe(fn: Listener): () => void {
   listeners.add(fn);
+  syncRealtime();
   return () => {
     listeners.delete(fn);
+    /* Last one off the page closes the channel — a websocket held open for a
+       screen nobody is looking at is a cost with no reader. */
+    syncRealtime();
   };
 }
 
@@ -127,9 +233,16 @@ export function useAffiliateHome(): UseAffiliateHome {
 
   /* Snapshot identity only changes when a fetch lands, so this re-renders on
      real news and never on its own. The server snapshot is always null — the
-     portal renders its loading state until the browser has read the ledger. */
-  const getSnapshot = useMemo(() => () => (cacheKey === uid ? cache : null), [uid]);
-  const home = useSyncExternalStore(subscribe, getSnapshot, () => null);
+     portal renders its loading state until the browser has read the ledger.
+
+     Home and stats are read as two separate snapshots rather than one combined
+     object on purpose: a combined `{ home, stats }` would be a fresh object on
+     every call and `useSyncExternalStore` would never stop re-rendering. */
+  const getHome = useMemo(() => () => (cacheKey === uid ? cache : null), [uid]);
+  const home = useSyncExternalStore(subscribe, getHome, () => null);
+
+  const getStats = useMemo(() => () => (cacheKey === uid ? statsCache : null), [uid]);
+  const stats = useSyncExternalStore(subscribe, getStats, () => null);
 
   useEffect(() => {
     void loadShared(uid);
@@ -137,5 +250,5 @@ export function useAffiliateHome(): UseAffiliateHome {
 
   const reload = useCallback(() => loadShared(uid, true), [uid]);
 
-  return { home, loading: home === null, reload };
+  return { home, stats, loading: home === null, reload };
 }

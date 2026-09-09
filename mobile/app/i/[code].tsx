@@ -10,7 +10,7 @@
  * ONE LINK, TWO PROGRAMMES
  *
  * The same string can be both an invite code and an affiliate code —
- * `affiliate_join` deliberately reuses a member's existing referral code so a
+ * `affiliate_apply` deliberately reuses a member's existing referral code so a
  * link they already shared keeps working. So this screen records BOTH, into
  * separate stores that never see each other's ledger:
  *

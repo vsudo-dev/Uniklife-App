@@ -52,9 +52,52 @@ export type AffiliatePartner = {
   payoutBeneficiary: string | null;
   pan: string | null;
   gstin: string | null;
+  fullName: string | null;
+  phone: string | null;
+  city: string | null;
+  state: string | null;
+  promoChannels: string[];
+  audienceNote: string | null;
+  agreedTermsAt: string | null;
   appliedAt: string;
   approvedAt: string | null;
 };
+
+/** What someone fills in to join. Mirrors what `affiliate_apply` validates. */
+export type AffiliateApplication = {
+  fullName: string;
+  phone: string;
+  city: string;
+  state?: string;
+  pan: string;
+  gstin?: string;
+  payoutMethod: "upi" | "bank";
+  payoutUpi?: string;
+  bankAcc?: string;
+  bankIfsc?: string;
+  bankName?: string;
+  beneficiary?: string;
+  promoChannels: string[];
+  audienceNote?: string;
+  agreedTerms: boolean;
+};
+
+/**
+ * Where a partner says they will promote.
+ *
+ * Offered as a fixed list rather than free text so staff reviewing fifty
+ * applications can compare them, and so the value is worth filtering on later.
+ */
+export const PROMO_CHANNELS: { id: string; label: string }[] = [
+  { id: "whatsapp", label: "WhatsApp" },
+  { id: "instagram", label: "Instagram" },
+  { id: "youtube", label: "YouTube" },
+  { id: "facebook", label: "Facebook" },
+  { id: "community", label: "A club or community" },
+  { id: "website", label: "My website or blog" },
+  { id: "offline", label: "In person" },
+  { id: "other", label: "Somewhere else" },
+];
 
 export type AffiliateOffer = {
   id: string;
@@ -202,6 +245,13 @@ function toPartner(r: Record<string, unknown>): AffiliatePartner {
     payoutBeneficiary: (r.payout_beneficiary as string) ?? null,
     pan: (r.pan as string) ?? null,
     gstin: (r.gstin as string) ?? null,
+    fullName: (r.full_name as string) ?? null,
+    phone: (r.phone as string) ?? null,
+    city: (r.city as string) ?? null,
+    state: (r.state as string) ?? null,
+    promoChannels: Array.isArray(r.promo_channels) ? (r.promo_channels as string[]) : [],
+    audienceNote: (r.audience_note as string) ?? null,
+    agreedTermsAt: (r.agreed_terms_at as string) ?? null,
     appliedAt: str(r.applied_at),
     approvedAt: (r.approved_at as string) ?? null,
   };
@@ -409,9 +459,44 @@ async function callRpc(fn: string, args: Record<string, unknown>): Promise<Resul
   return { ok: true, data: row };
 }
 
-/** Join once. Staff approve before any link earns. */
-export async function joinAffiliateProgramme(): Promise<Result> {
-  return callRpc("affiliate_join", {});
+/**
+ * Apply to the programme.
+ *
+ * Everything is validated again in the database, so this is not the gate — but
+ * checking here first means the person hears about a mistyped IFSC while they
+ * are still looking at the field, rather than after a round trip.
+ */
+export async function applyToProgramme(input: AffiliateApplication): Promise<Result> {
+  const local = validateApplication(input);
+  if (local) return { ok: false, error: local };
+  return callRpc("affiliate_apply", { p: input as unknown as Record<string, unknown> });
+}
+
+const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+const UPI_RE = /^[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9.]{1,}$/;
+
+/**
+ * The same rules the database enforces, in the same order, so the first error a
+ * person sees here is the first one they would have hit there. Returns the
+ * message, or null when the form is good.
+ */
+export function validateApplication(a: AffiliateApplication): string | null {
+  if (!a.fullName?.trim()) return "Enter your full name";
+  if (!/^[6-9][0-9]{9}$/.test((a.phone ?? "").replace(/[^0-9]/g, ""))) {
+    return "Enter a valid 10-digit mobile number";
+  }
+  if (!a.city?.trim()) return "Enter your city";
+  if (!PAN_RE.test((a.pan ?? "").trim().toUpperCase())) return "Enter a valid PAN (like ABCDE1234F)";
+  if (a.gstin?.trim() && a.gstin.trim().length !== 15) return "A GSTIN is 15 characters, or leave it blank";
+  if (a.payoutMethod === "upi") {
+    if (!UPI_RE.test((a.payoutUpi ?? "").trim())) return "Enter a valid UPI ID (like name@bank)";
+  } else {
+    if ((a.bankAcc ?? "").replace(/[^0-9]/g, "").length < 6) return "Enter your bank account number";
+    if (!IFSC_RE.test((a.bankIfsc ?? "").trim().toUpperCase())) return "Enter a valid IFSC (like HDFC0001234)";
+  }
+  if (!a.agreedTerms) return "Accept the programme terms to continue";
+  return null;
 }
 
 /**
@@ -532,8 +617,10 @@ export function offerLink(offer: AffiliateOffer, code: string): string {
         return `/i/${ref}`;
     }
   })();
-  const join = path.includes("?") ? "&" : "?";
-  return `${SITE}${path}${join}ref=${ref}`;
+    const join = path.includes("?") ? "&" : "?";
+  /* The offer rides along, because a code alone does not say WHAT was sold —
+     and the rate lives on the offer. Without it a sale cannot be priced. */
+  return `${SITE}${path}${join}ref=${ref}&offer=${encodeURIComponent(offer.slug)}`;
 }
 
 /**
@@ -547,7 +634,10 @@ export function offerLink(offer: AffiliateOffer, code: string): string {
 export function offerPaymentLink(offer: AffiliateOffer, code: string): string {
   if (!offer.paymentLinkUrl) return offerLink(offer, code);
   const join = offer.paymentLinkUrl.includes("?") ? "&" : "?";
-  return `${offer.paymentLinkUrl}${join}ref=${encodeURIComponent(code)}`;
+  /* The offer travels here too. A sale through an external gateway is
+     reconciled by hand, and the person doing it needs to know which offer
+     the payment belongs to in order to pick the right commission. */
+  return `${offer.paymentLinkUrl}${join}ref=${encodeURIComponent(code)}&offer=${encodeURIComponent(offer.slug)}`;
 }
 
 export function commissionLabel(offer: AffiliateOffer): string {
@@ -583,6 +673,45 @@ export function shareCopy(offer: AffiliateOffer, code: string): { whatsapp: stri
     plain,
     whatsapp: `https://wa.me/?text=${encodeURIComponent(plain)}`,
     email: `mailto:?subject=${encodeURIComponent(headline)}&body=${encodeURIComponent(plain)}`,
+  };
+}
+
+/* --------------------------------------------------------------- realtime -- */
+
+/**
+ * Follow this partner's own rows as they change.
+ *
+ * A partner watching for a sale should not have to reload to find out one
+ * happened, and — more importantly — the numbers that move without any action
+ * from them are exactly the ones they distrust when they appear only on
+ * refresh: a credit clearing, staff approving a payout.
+ *
+ * Filtered to their own partner id, so this subscribes to a slice the RLS
+ * policy would have allowed them to read anyway. Returns an unsubscribe.
+ */
+export function subscribeToAffiliate(partnerId: string, onChange: () => void): () => void {
+  if (!supabase || !partnerId) return () => {};
+  const channel = supabase
+    .channel(`aff-${partnerId}`)
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "affiliate_conversions", filter: `partner_id=eq.${partnerId}` },
+      onChange,
+    )
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "affiliate_payouts", filter: `partner_id=eq.${partnerId}` },
+      onChange,
+    )
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "affiliate_enrollments", filter: `partner_id=eq.${partnerId}` },
+      onChange,
+    )
+    .subscribe();
+
+  return () => {
+    void supabase?.removeChannel(channel);
   };
 }
 

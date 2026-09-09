@@ -67,7 +67,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { slug: "communications", label: "Communications", icon: Megaphone },
       { slug: "email-templates", label: "Email templates", icon: MailOpen },
       { slug: "finance", label: "Monetization", icon: Wallet },
-      { slug: "referrals", label: "Invite & earn", icon: Gift },
+      { slug: "referrals", label: "Affiliate", icon: Gift },
       { slug: "notifications", label: "Notifications", icon: Bell },
     ],
   },
