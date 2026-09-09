@@ -4,6 +4,25 @@ India's Business Operating System. Foundation build scaffolded from the V3 produ
 documentation (`UNIKBIZ V3.pdf` — Master Roadmap, Product Vision, Design Principles,
 Brand & Visual Identity, Information Architecture).
 
+## Documentation
+
+| Document | What it answers |
+| --- | --- |
+| [`docs/TECH_STACK.md`](docs/TECH_STACK.md) | What every layer is built from, at what version, and why |
+| [`docs/HOW_IT_WORKS.md`](docs/HOW_IT_WORKS.md) | How sign-in, payments, uploads, realtime and releases actually work — and how to ship a change |
+| [`docs/MOBILE_RELEASE.md`](docs/MOBILE_RELEASE.md) | Getting Android and iOS into the stores: the blockers, in order |
+| [`docs/STORE_REQUIREMENTS_RESEARCH.md`](docs/STORE_REQUIREMENTS_RESEARCH.md) | The store rules themselves — fees, deadlines, target APIs, policy wording, each claim sourced |
+| [`docs/PLATFORM_DOCUMENTATION.md`](docs/PLATFORM_DOCUMENTATION.md) | Every feature, from the member's side |
+| [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) | How to use the product |
+| [`docs/DATABASE.md`](docs/DATABASE.md) · [`docs/BACKEND.md`](docs/BACKEND.md) | Schema and backend notes |
+| [`docs/ADMIN_RBAC.md`](docs/ADMIN_RBAC.md) | Staff roles and permissions |
+| [`CHANGELOG.md`](CHANGELOG.md) | What changed, newest first. The project's memory — if it is not in there, it did not happen |
+
+**Before touching the database or cutting a mobile release**, read
+`docs/TECH_STACK.md` §5 and `docs/HOW_IT_WORKS.md` §6. Both contain a trap that
+looks like it works: `supabase db push` would replay seventy migrations, and a
+mobile version bumped only in `app.json` ships the previous build.
+
 ## Stack
 
 - **Next.js 15** (App Router) · **React 19** · **TypeScript**

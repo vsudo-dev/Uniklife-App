@@ -7,7 +7,95 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
-## 2026-09-10 — Messaging becomes groups and channels
+## 2026-09-10 — Messaging becomes groups and channels, and the platform is documented for the stores
+
+### Added
+- **We now know exactly what stops Uniklife reaching either store.** Primary-source
+  research against `developer.android.com`, Play Console Help, `developer.apple.com`
+  and `docs.expo.dev`, written up as
+  [`docs/STORE_REQUIREMENTS_RESEARCH.md`](docs/STORE_REQUIREMENTS_RESEARCH.md) —
+  hard blockers first, every claim linked, and an explicit list of what could not
+  be confirmed rather than filled in with plausible-sounding numbers.
+
+  The headline finding is that the in-app APK updater is not a rough edge, it is
+  a policy violation. Google Play's Device and Network Abuse policy says an app
+  "may not modify, replace, or update itself using any method other than Google
+  Play's update mechanism", and the only exemption is for interpreted code — a
+  JavaScript bundle, not a downloaded APK. `REQUEST_INSTALL_PACKAGES` compounds
+  it: the permission requires the app to "have a core purpose to enable
+  installation of packages", which a B2B network plainly does not, and the
+  documented penalty runs to account termination rather than a rejection letter.
+  Both have to be cut from the Play build before a first submission, not after.
+
+  The other blockers: no `ios/` directory exists at all; the Play build will be
+  signed by a Google-held key rather than the debug keystore we have been
+  shipping, so every sideloaded install needs an uninstall/reinstall and
+  `assetlinks.json` needs the new fingerprint or deep links break; a personal
+  Play account cannot reach production without 12 testers for 14 continuous
+  days; and both stores want a D-U-N-S number for an organisation account, which
+  is the slowest item and therefore the one to start first.
+
+  Two pieces of good news worth recording: the app already targets API 36, which
+  meets the 31 August 2026 requirement, and mobile sign-in is our own email OTP
+  with no social login, so Sign in with Apple is not required — until someone
+  adds Google Sign-In, at which point it is.
+
+- **The stack, and how it works, are now written down.** Three documents, because
+  the questions are different ones:
+
+  - [`docs/TECH_STACK.md`](docs/TECH_STACK.md) — every layer, its version, and the
+    reason where the reason is not obvious. Undocumented reasons are the ones that
+    get undone by whoever arrives next.
+  - [`docs/HOW_IT_WORKS.md`](docs/HOW_IT_WORKS.md) — the operational half: what
+    happens on sign-in, a payment, an upload, a realtime subscription and a bulk
+    import, and how to ship a change to each of the four deploy targets. It ends
+    with what has no automation at all — no CI, no staging, no error tracking, no
+    iOS build ever — stated plainly rather than left to be discovered.
+  - [`docs/MOBILE_RELEASE.md`](docs/MOBILE_RELEASE.md) — our side of the store
+    problem: the blockers in order, with the two that are architecture rather than
+    paperwork called out as such.
+
+  The README now indexes all of it. Twelve documents sat beside a README that
+  described the web app alone and pointed at none of them.
+
+- **Two things the manifest asks for and the code never uses.**
+  `SYSTEM_ALERT_WINDOW` — permission to draw over other apps, one of the most
+  scrutinised on Play — is declared in our own `AndroidManifest.xml` and has no
+  `canDrawOverlays`, no overlay view, nothing behind it. Delete the line.
+  `expo-contacts` is imported in exactly one file and only opens the system's own
+  "New contact" form, so `WRITE_CONTACTS` is probably reducible or removable —
+  worth confirming, because "why does a business directory want my contacts?" is a
+  question a reviewer asks and a member asks louder.
+
+  Also found: `assetlinks.json` pins exactly one fingerprint, the debug key's, so
+  deep links stop verifying the moment signing changes. It takes an array; under
+  Play App Signing both belong in it during the overlap.
+
+- **The platform being free settles the most expensive App Store question there
+  was.** Apple's guideline 3.1.1 requires in-app purchase for digital content
+  unlocked in an app, and the research had left it open as a product decision.
+  It is not engaged, and production agrees: **zero** priced courses, **zero**
+  plan-gated courses, **zero** priced events, and the only active affiliate offer
+  is ₹0. Entitlement enforcement has been held at `off` since
+  `0154_platform_free.sql`.
+
+  That puts the iOS app on guideline 3.1.3(f) — no purchasing, no purchase
+  call-to-action — which is the lowest-risk position available, reached by not
+  selling anything rather than by arguing an exception.
+
+  Three pieces of residue still contradict it, and Apple reviews the binary
+  rather than the intention:
+  `mobile/app/course/[slug].tsx` still renders "Upgrade to Pro" and opens
+  `unikbiz.com/pricing` on a branch no course can currently reach;
+  `mobile/lib/plans.ts` still quotes ₹499 and ₹799 and is imported by nothing;
+  and `subscription_plans` still marks Pro and Max `active = true`, which is what
+  the web pricing page reads. The first two are dead code. The third is
+  production data and a product call, so it is flagged rather than changed.
+
+### Key files
+- `docs/TECH_STACK.md`, `docs/HOW_IT_WORKS.md`, `docs/MOBILE_RELEASE.md` (new)
+- `docs/STORE_REQUIREMENTS_RESEARCH.md` (new)
+- `README.md` — documentation index
 
 ### Changed
 - **There were two messaging systems, and only one of them worked.**
