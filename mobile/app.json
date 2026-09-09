@@ -1,7 +1,8 @@
 {
   "expo": {
     "name": "Uniklife",
-    "slug": "unikbiz",
+    "slug": "uniklife",
+    "owner": "uniklife01",
     "scheme": "unikbiz",
     "version": "1.2.39",
     "orientation": "default",

@@ -133,6 +133,16 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 - `mobile/app.json` — EAS project id; permission list restored
 - `mobile/eas.json` — `ios-simulator` build profile
 
+### Changed (mobile identity)
+- **The Expo slug is now `uniklife`, matching the platform's name and its EAS
+  project.** The EAS project is registered as `@uniklife01/uniklife` while
+  `app.json` still said `unikbiz`, and EAS refuses to act on a mismatch. Nothing
+  at runtime reads the slug — `expo-updates` is not installed and there is no
+  updates block — and **the bundle identifiers are untouched**: Android stays
+  `com.unikbiz.app` and so does iOS, so this changes no app identity that a store
+  or an installed device can see. `owner` is pinned to `uniklife01` so a build no
+  longer depends on which account happens to be logged in.
+
 ### Changed
 - **There were two messaging systems, and only one of them worked.**
   `conversations` + `conversation_participants` + `messages` already supported
