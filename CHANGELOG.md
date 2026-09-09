@@ -92,10 +92,46 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   the web pricing page reads. The first two are dead code. The third is
   production data and a product call, so it is flagged rather than changed.
 
+- **iOS groundwork, and the discovery that neither native project is in the repo.**
+  `mobile/android/` and `mobile/ios/` are both in `.gitignore`, so the Android
+  project — including every hand edit to its manifest — exists on one laptop and
+  nowhere else. That is worth knowing independently of the store work: the build
+  that ships to members is not reproducible from a clone.
+
+  It also settles how iOS should be built. Since the native projects are
+  generated rather than committed, `app.json` is the source of truth, and it is
+  in good shape: every iOS permission string is present and specific (the vague
+  ones are a routine Apple rejection), and `npx expo config --type prebuild`
+  resolves all ten config plugins without error.
+
+  What was verified rather than assumed:
+
+  - `npx expo prebuild -p ios` **cannot run on Windows.** Expo refuses outright —
+    "Skipping generating the iOS native project files. Run npx expo prebuild
+    again from macOS or Linux." iOS compilation needs EAS's cloud Macs.
+  - `expo-intent-launcher` ships Android-only, but binds its native module
+    lazily and throws just on call, and the one call site in `lib/app-update.ts`
+    is already behind `Platform.OS === "android"`. It will not break an iOS build.
+
+  Added an `ios-simulator` EAS profile: a release build targeting the simulator,
+  which is the only iOS build needing no Apple Developer account, and therefore
+  the cheapest way to answer the question nobody has ever answered here — does
+  this code compile for iOS at all.
+
+- **`eas init` quietly widened the Android permission list, and it was reverted.**
+  Linking the EAS project rewrote `android.permissions` from one entry to twelve,
+  hard-listing `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE` **without**
+  the `maxSdkVersion="32"` cap that the Expo plugins apply when they add those
+  permissions themselves. Unconstrained legacy storage on a modern target is
+  precisely what Play review flags, so the list is back to one entry and the
+  plugins go on doing their job. Only `extra.eas.projectId` was kept.
+
 ### Key files
 - `docs/TECH_STACK.md`, `docs/HOW_IT_WORKS.md`, `docs/MOBILE_RELEASE.md` (new)
 - `docs/STORE_REQUIREMENTS_RESEARCH.md` (new)
 - `README.md` — documentation index
+- `mobile/app.json` — EAS project id; permission list restored
+- `mobile/eas.json` — `ios-simulator` build profile
 
 ### Changed
 - **There were two messaging systems, and only one of them worked.**
