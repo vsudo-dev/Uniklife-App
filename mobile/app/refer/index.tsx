@@ -434,7 +434,9 @@ export default function AffiliateScreen() {
                   <View style={s.codeRow}>
                     <View style={{ flex: 1 }}>
                       <Text style={s.codeLabel}>Your partner code</Text>
-                      <Text style={s.codeValue}>{partner.code}</Text>
+                      <Text style={s.codeValue} numberOfLines={1} adjustsFontSizeToFit>
+                        {partner.code}
+                      </Text>
                       <Text style={s.codeHint}>
                         Every link on this screen already carries it.
                       </Text>

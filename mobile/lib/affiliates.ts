@@ -111,6 +111,8 @@ export type AffiliateOffer = {
   commissionKind: CommissionKind;
   commissionValue: number;
   recurringMonths: number | null;
+  /** Most one sale may pay. Null = uncapped. */
+  maxCommissionInr: number | null;
   cookieDays: number;
   holdDays: number;
   landingPath: string | null;
@@ -192,7 +194,10 @@ export type AffiliateHome = {
 };
 
 /** The database refuses anything smaller (affiliate_request_payout). */
-export const MIN_PAYOUT_INR = 1000;
+export const AFFILIATE_MIN_PAYOUT_INR = 1000;
+
+/** @deprecated Use AFFILIATE_MIN_PAYOUT_INR — kept so the screen keeps building. */
+export const MIN_PAYOUT_INR = AFFILIATE_MIN_PAYOUT_INR;
 
 const ZERO: AffiliateBalances = {
   approvedInr: 0,
@@ -260,6 +265,7 @@ function toOffer(r: Row): AffiliateOffer {
     commissionKind: (str(r.commission_kind) === "flat" ? "flat" : "percent") as CommissionKind,
     commissionValue: num(r.commission_value),
     recurringMonths: r.recurring_months == null ? null : num(r.recurring_months),
+    maxCommissionInr: r.max_commission_inr == null ? null : num(r.max_commission_inr),
     cookieDays: num(r.cookie_days) || 60,
     holdDays: num(r.hold_days),
     landingPath: (r.landing_path as string) ?? null,
@@ -508,6 +514,14 @@ export function subscribeToAffiliate(partnerId: string, onChange: () => void): (
       { event: "*", schema: "public", table: "affiliate_enrollments", filter: `partner_id=eq.${partnerId}` },
       onChange,
     )
+    .on(
+      /* The partner's own row, so being approved arrives while they are looking
+         at the "under review" screen — the one moment they are most likely to
+         be watching, and the one this channel used to miss. */
+      "postgres_changes",
+      { event: "*", schema: "public", table: "affiliate_partners", filter: `id=eq.${partnerId}` },
+      onChange,
+    )
     .subscribe();
 
   return () => {
@@ -693,8 +707,14 @@ export function commissionLabel(offer: AffiliateOffer): string {
 
 /** What a partner earns on one sale at the listed price, when we know it. */
 export function estimatedEarning(offer: AffiliateOffer): number {
-  if (offer.commissionKind === "flat") return offer.commissionValue;
-  return Math.round((offer.priceInr * offer.commissionValue) / 100);
+  const raw =
+    offer.commissionKind === "flat"
+      ? offer.commissionValue
+      : Math.round((offer.priceInr * offer.commissionValue) / 100);
+  /* The offer's ceiling, applied here too. The calculator multiplies this
+     number, so an uncapped figure would be wrong once per sale rather than
+     once. */
+  return offer.maxCommissionInr != null ? Math.min(raw, offer.maxCommissionInr) : raw;
 }
 
 export function shareCopy(

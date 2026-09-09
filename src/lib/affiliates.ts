@@ -708,6 +708,13 @@ export function subscribeToAffiliate(partnerId: string, onChange: () => void): (
       { event: "*", schema: "public", table: "affiliate_enrollments", filter: `partner_id=eq.${partnerId}` },
       onChange,
     )
+    .on(
+      /* The partner row itself, so an approval lands while they are still
+         looking at the "under review" screen. */
+      "postgres_changes",
+      { event: "*", schema: "public", table: "affiliate_partners", filter: `id=eq.${partnerId}` },
+      onChange,
+    )
     .subscribe();
 
   return () => {

@@ -49,6 +49,20 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   partner would see a sale arrive but never see the credit clear.
 - **A live earnings calculator** on each offer, and per-offer click counts, so a
   partner can tell "nobody opens my link" from "people open it and do not buy".
+- **The app's affiliate screen is a portal, not a hybrid.** `mobile/app/refer`
+  was a four-thousand-line screen carrying both programmes behind a switch —
+  two heroes, two tab bars, two totals. It is rewritten around the four states a
+  partner is actually in (not joined · under review · rejected or suspended ·
+  active) and split into `mobile/components/affiliate/`, because a screen nobody
+  can read is a screen nobody can fix. The same five-step application the web
+  now asks for, prefilled from the member's profile, validated field by field
+  against `validateApplication` so the message on screen is the message the
+  database would have returned. The same live calculator, driven by a drag or a
+  typed number, multiplying `estimatedEarning` and never re-deriving a rate. The
+  same realtime subscription, so a credit clearing or a payout settling lands
+  without a pull. And the empty catalogue explains itself: with membership
+  retired there may be one offer or none, and a bare empty list reads as a
+  broken screen rather than as a young programme.
 
 ### Fixed
 - **Shared links never said what they were selling.** `offerLink` emitted the
@@ -58,6 +72,15 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   matches nothing, so every sale would have resolved to `no_offer` and paid
   nobody. A programme that counts clicks and pays nothing is worse than no
   programme. The slug now travels on both the share link and the payment link.
+
+### Released
+- **Release 1.2.38 (140)**, and the web deployed to Cloudflare.
+- Two gaps the mobile rewrite surfaced, both fixed before shipping. The mobile
+  offer had no `maxCommissionInr`, so its calculator would have quoted a figure
+  above a capped offer's real maximum — the exact failure the cap exists to
+  prevent, moved one screen earlier. And `0171` publishes `affiliate_partners`
+  for realtime, because 0170 covered credits, payouts and enrolments but missed
+  the one change a partner actually sits and waits for: their own approval.
 
 ### Database
 - `0169_affiliate_application.sql` — application fields, validation helpers,
@@ -88,6 +111,23 @@ credits nothing.
   read for the whole page, shared by the portal and the three rail cards.
 - `src/components/layout/rail-modules.tsx` — the affiliate rail cards pick up the
   click counts and the new "apply" wording.
+- `mobile/app/refer/index.tsx` — rewritten from ~4,000 lines to ~800. One
+  programme, four states, three tabs, a sticky join action and the realtime
+  subscription. No import from `lib/referrals.ts` remains.
+- `mobile/components/affiliate/kit.tsx` — new. Fields, chips, the bottom sheet
+  and the earnings dial (a tap/drag race so the slider cannot swallow the page
+  scroll). Every colour is a theme token or `alpha()` over one.
+- `mobile/components/affiliate/apply-sheet.tsx` — new. The five-step
+  application, with the data layer's own messages anchored to the field they
+  belong to.
+- `mobile/components/affiliate/offer-card.tsx` — new. One offer, its rate, the
+  calculator, and the single action available right now.
+- `mobile/components/affiliate/ledger.tsx` — new. Credits (a pending one says
+  the date it clears), the payout floor, and history with TDS and net paid.
+- `mobile/components/affiliate/offer-pitch-sheet.tsx` — new. Asking to promote
+  one offer, or activating it where no application is required.
+- `mobile/app/(tabs)/profile.tsx` — the growth shortcut is "Affiliate — earn on
+  real sales", not "Invite members".
 
 ---
 
