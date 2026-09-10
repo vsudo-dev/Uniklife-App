@@ -1,4 +1,4 @@
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { BookOpen, Users, Video } from "lucide-react-native";
 import { LearningPhoto } from "./launch-splash";
 import { alpha } from "@/lib/color";
@@ -16,6 +16,9 @@ import { useTheme } from "@/providers/theme-provider";
 export function BusinessLoginHero({ safeTop }: { safeTop: number }) {
   const styles = useStyles();
   const { colors } = useTheme();
+  const { width } = useWindowDimensions();
+  const tileWidth = Math.min(100, (width - 68) / 4);
+  const tileHeight = tileWidth * 1.12;
   const accent = colors.launchAccent;
 
   return (
@@ -30,9 +33,9 @@ export function BusinessLoginHero({ safeTop }: { safeTop: number }) {
         {[0, 1, 2, 3].map((index) => (
           <View
             key={index}
-            style={[styles.photo, { transform: [{ rotate: `${[-5, 4, -3, 6][index]}deg` }] }]}
+            style={[styles.photo, { width: tileWidth, height: tileHeight, transform: [{ rotate: `${[-5, 4, -3, 6][index]}deg` }] }]}
           >
-            <LearningPhoto index={index} width={100} height={125} />
+            <LearningPhoto index={index} width={tileWidth} height={tileHeight} />
           </View>
         ))}
       </View>
@@ -50,11 +53,11 @@ export function BusinessLoginHero({ safeTop }: { safeTop: number }) {
 }
 
 const useStyles = createThemedStyles((colors) => ({
-  hero: { backgroundColor: colors.launch, paddingBottom: 24, overflow: "hidden" },
+  hero: { backgroundColor: colors.launch, paddingBottom: 22, overflow: "hidden" },
   brand: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 22 },
   name: { color: colors.white, fontWeight: "700", fontSize: 22 },
   badge: { marginLeft: "auto", color: colors.launchAccent, fontSize: 9, letterSpacing: 1 },
-  photos: { flexDirection: "row", justifyContent: "center", gap: 10, marginVertical: 25 },
+  photos: { flexDirection: "row", justifyContent: "center", gap: 10, marginVertical: 18 },
   photo: {
     width: 100,
     height: 125,
@@ -64,6 +67,6 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: alpha(colors.white, 0.22),
     backgroundColor: colors.launchMid,
   },
-  tags: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7 },
+  tags: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, flexWrap: "wrap", paddingHorizontal: 16 },
   tag: { color: alpha(colors.white, 0.8), fontSize: 11, marginRight: 6 },
 }));

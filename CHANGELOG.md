@@ -41,6 +41,32 @@ history says what each commit actually did.
 
 ---
 
+## 2026-09-10 — Released: 1.2.43 (146)
+
+### Released
+- **Release 1.2.43 (146)** — built locally with Gradle, published to R2 at
+  `app/android/unikbiz-1.2.43-146.apk`, 151 MB. Devices below 146 see the
+  update. Carries the blue launch screen, the Uniklife wordmark, the reicon set
+  and the event scanner.
+
+  Built alone rather than alongside a web build, after the 1.2.42 attempt died
+  on dex-merge contention: **1m 52s** against 7m and a failure. And without
+  `-q`, so a failure could not report exit 0 again.
+
+  Verified rather than assumed — source 11:48:00 < bundle 11:50:53 < APK
+  11:51:34, and the bundle grepped for `launchAccent`, `REICON` and the new
+  wordmark, with the old `>Unikbiz<` wordmark confirmed absent.
+
+### Note on provenance
+Five launch-related files were edited outside this session between the recolour
+commit and this build — `launch-splash.tsx`, `business-login-hero.tsx`,
+`login.tsx`, `status-bar-overlay.tsx` and a rewritten `launch-sound.ts`. They
+were taken as the current state rather than reverted. Checked before building:
+both launch files still hold **zero hard-coded colours** and the wordmark is
+still Uniklife in both, so the colour work survived the edits.
+
+---
+
 ## 2026-09-10 — The launch screen joins the rest of the app
 
 ### Changed

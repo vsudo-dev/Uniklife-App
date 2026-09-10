@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { AppState, Platform, StatusBar as NativeStatusBar, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
 import { BlurTargetView, BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
@@ -7,6 +7,8 @@ import { StatusBar } from "expo-status-bar";
 import { BookOpen, Users, Video, ArrowRight } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from "react-native-reanimated";
+import { haptic } from "@/lib/haptics";
+import { useLaunchSound } from "@/lib/launch-sound";
 import { alpha } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
@@ -54,13 +56,26 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const blurTarget = useRef<View>(null);
+  const { playLaunchChime } = useLaunchSound();
+  const cuePlayed = useRef(false);
+  const safeTop = Math.max(insets.top, Platform.OS === "android" ? NativeStatusBar.currentHeight ?? 0 : 0);
   const reduced = useReducedMotion();
   const [settled, setSettled] = useState(reduced);
   const zoom = useSharedValue(reduced ? 1 : 0);
   const flash = useSharedValue(0);
   const drift = useSharedValue(1);
   const ui = useSharedValue(reduced ? 1 : 0);
-  const size = Math.min(width - 24, 420, height * 0.48);
+  const size = Math.max(180, Math.min(width - 56, 360, (height - safeTop - insets.bottom) * 0.39));
+  useEffect(() => {
+    if (reduced) return;
+    const cue = setTimeout(() => {
+      if (cuePlayed.current || AppState.currentState !== "active") return;
+      cuePlayed.current = true;
+      playLaunchChime();
+      haptic("soft");
+    }, INTRO_MOTION.HOLD_MS);
+    return () => clearTimeout(cue);
+  }, [reduced, playLaunchChime]);
   useEffect(() => {
     const ease = Easing.bezier(...INTRO_MOTION.ZOOM_CURVE);
     if (!reduced) {
@@ -79,24 +94,25 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
   return <View style={styles.root}>
     <StatusBar style="light" />
     <BlurTargetView ref={blurTarget} style={StyleSheet.absoluteFill}><LinearGradient colors={[colors.launch, colors.launchMid, colors.launch]} style={StyleSheet.absoluteFill} /></BlurTargetView>
-    <ScrollView bounces={false} contentContainerStyle={[styles.content, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 24, minHeight: height }]}>
+    <ScrollView contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false} bounces={false} contentContainerStyle={[styles.content, { paddingTop: safeTop + 16, paddingBottom: insets.bottom + 24, minHeight: height }]}>
       <View style={styles.brand}><View style={styles.mark}><BookOpen size={22} color={colors.launchAccent} /></View><Text style={styles.brandText}>Uniklife</Text><Text style={styles.member}>MEMBER SPACE</Text></View>
-      <View accessible accessibilityLabel="Learn with courses, workshops and your community" style={[styles.stage, { height: size * 1.24 }]}>
+      <View accessible accessibilityLabel="Learn with courses, workshops and your community" style={[styles.stage, { height: size * 1.34 }]}>
         <Animated.View style={[styles.canvas, { width: size, height: size }, canvas]}>{CARDS.map((_, index) => <CollageCard key={index} index={index} size={size} reduced={reduced} />)}</Animated.View>
       </View>
       <Animated.View style={[styles.copy, uiStyle]} pointerEvents={settled ? "auto" : "none"} accessibilityElementsHidden={!settled} importantForAccessibility={settled ? "auto" : "no-hide-descendants"}>
-        <Text style={styles.eyebrow}>LEARNING. COMMUNITY. POSSIBILITY.</Text>
+        <Text style={styles.eyebrow}>YOUR SPACE TO KEEP GROWING</Text>
         <Text style={styles.title}>A place to learn.{"\n"}A community to grow.</Text>
         <Text style={styles.description}>{userName ? `Welcome back, ${userName.split(" ")[0]}. ` : ""}Your courses, live sessions and community conversations, together in one place.</Text>
         <View style={styles.features}><Text style={styles.feature}>Courses</Text><Text style={styles.feature}>Live sessions</Text><Text style={styles.feature}>Community</Text></View>
-        <Pressable accessibilityRole="button" accessibilityState={{ disabled: !ready || !settled }} disabled={!ready || !settled} onPress={onComplete} style={({ pressed }) => [styles.button, { opacity: !ready ? 0.55 : pressed ? 0.8 : 1 }]}>
-          <BlurView blurTarget={blurTarget} blurMethod="dimezisBlurViewSdk31Plus" tint="light" intensity={35} style={StyleSheet.absoluteFill} />
+        <Pressable accessibilityRole="button" accessibilityState={{ disabled: !ready || !settled }} disabled={!ready || !settled} onPress={() => { haptic("selection"); onComplete(); }} style={({ pressed }) => [styles.button, { opacity: !ready ? 0.55 : pressed ? 0.8 : 1 }]}>
+          <BlurView blurTarget={blurTarget} blurMethod="dimezisBlurViewSdk31Plus" tint="light" intensity={18} style={StyleSheet.absoluteFill} />
           <Text style={styles.buttonText}>{ready ? "Continue" : "Preparing your space…"}</Text><ArrowRight size={20} color={colors.white} />
         </Pressable>
         <Text style={styles.footnote}>Your learning and community space</Text>
       </Animated.View>
     </ScrollView>
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.flash, flashStyle]} />
+    <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: safeTop, backgroundColor: colors.launch, zIndex: 100 }} />
   </View>;
 }
 /**
@@ -127,9 +143,9 @@ const useStyles = createThemedStyles((colors) => ({
   cardText: { color: colors.white, fontSize: 11, fontWeight: "600" },
   copy: { width: "100%", maxWidth: 480, alignSelf: "center" },
   eyebrow: { color: colors.launchAccent, fontSize: 9, letterSpacing: 1.7, fontWeight: "600", marginBottom: 12 },
-  title: { color: colors.white, fontSize: 32, lineHeight: 38, fontWeight: "700", letterSpacing: -1.2 },
+  title: { color: colors.white, fontSize: 29, lineHeight: 35, fontWeight: "700", letterSpacing: -1.2 },
   description: { color: alpha(colors.white, 0.72), fontSize: 14, lineHeight: 22, marginTop: 12 },
-  features: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 20 },
+  features: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 16 },
   feature: { color: alpha(colors.white, 0.84), fontSize: 11, paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: alpha(colors.white, 0.2), borderRadius: 20 },
   button: { minHeight: 58, borderRadius: 18, borderWidth: 1, borderColor: alpha(colors.launchAccent, 0.42), backgroundColor: alpha(colors.launchAccent, 0.18), overflow: "hidden", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 },
   buttonText: { color: colors.white, fontSize: 16, fontWeight: "600" },

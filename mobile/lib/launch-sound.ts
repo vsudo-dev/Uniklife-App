@@ -1,36 +1,29 @@
-/**
- * Premium startup chime for the splash screen using expo-audio.
- * Fail-silent: a muted device or missing audio session must never block opening.
- */
-import { useCallback, useRef } from "react";
-import { useAudioPlayer, type AudioPlayer } from "expo-audio";
+import { useCallback, useEffect, useRef } from "react";
+import { AppState } from "react-native";
+import { useAudioPlayer } from "expo-audio";
 import chimeWav from "@/assets/sounds/launch-chime.wav";
 
-function playChimeSafe(player: AudioPlayer | null, volume = 0.65) {
-  if (!player) return;
-  try {
-    player.volume = volume;
-    void player.seekTo(0).then(() => {
-      try {
-        player.play();
-      } catch {
-        /* ignore muted / simulator errors */
-      }
-    });
-  } catch {
-    /* ignore */
-  }
-}
-
+/** Quiet, one-shot bundled chime; never overrides the app-wide audio mode. */
 export function useLaunchSound() {
-  const chimePlayer = useAudioPlayer(chimeWav);
-  const playedRef = useRef(false);
-
+  const player = useAudioPlayer(chimeWav);
+  const played = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const playLaunchChime = useCallback(() => {
-    if (playedRef.current) return;
-    playedRef.current = true;
-    playChimeSafe(chimePlayer, 0.7);
-  }, [chimePlayer]);
-
+    if (played.current || AppState.currentState !== "active") return;
+    played.current = true;
+    void (async () => {
+      try {
+        player.volume = 0.24;
+        await player.seekTo(0);
+        if (mounted.current && AppState.currentState === "active") player.play();
+      } catch {
+        // Missing audio session or disposed player must never block entry.
+      }
+    })();
+  }, [player]);
   return { playLaunchChime };
 }

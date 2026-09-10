@@ -307,22 +307,22 @@ export default function Login() {
               // stopped short of the padding — leaving a band of page background below a
               // sheet that is supposed to run to the bottom edge. Same scroll room either
               // way; the difference is whether that space is part of the card.
-              paddingBottom: Math.max(insets.bottom + 20, 32) + 120,
+              paddingBottom: Math.max(insets.bottom + 24, 32),
             },
           ]}
         >
-          <View style={[styles.handle, { backgroundColor: colors.borderStrong }]} />
+
 
           <View style={styles.intro}>
             <View style={[styles.eyebrow, { backgroundColor: colors.blueSoft }]}>
               <ShieldCheck size={12} color={colors.blue} strokeWidth={2.2} />
-              <Text style={[styles.eyebrowText, { color: colors.blue }]}>WELCOME BACK</Text>
+              <Text style={[styles.eyebrowText, { color: colors.blue }]}>MEMBER SIGN IN</Text>
             </View>
             <Text style={[styles.title, { color: colors.text }]}>
-              Your learning.{"\n"}Your community.
+              Welcome back.
             </Text>
             <Text style={[styles.subtitle, { color: colors.muted }]}>
-              Sign in to your courses, live sessions and community.
+              Continue learning with your community.
             </Text>
           </View>
 
@@ -712,13 +712,13 @@ const styles = sheet({
   scroll: { flexGrow: 1 },
   surface: {
     flex: 1,
-    marginTop: -28,
+    marginTop: 0,
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: 0,
-    paddingTop: 10,
+    paddingTop: 22,
     paddingHorizontal: 20,
     paddingBottom: 20,
   },

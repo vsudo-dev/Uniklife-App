@@ -85,6 +85,7 @@ export function StatusBarOverlay() {
   // No inset (landscape on some devices) means nothing to cover.
   if (insets.top <= 0) return null;
   // Let a screen that dresses its own status bar do so, undisturbed.
+  if (pathname === "/") return null;
   if (OWN_STATUS_BAR.some((route) => pathname.startsWith(route))) return null;
 
   return (
