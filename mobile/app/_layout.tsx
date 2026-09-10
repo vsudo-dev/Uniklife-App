@@ -1,6 +1,7 @@
 import "react-native-gesture-handler";
 import { useEffect } from "react";
 import { Stack } from "expo-router";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import {
   useFonts,
   Inter_400Regular,
@@ -85,6 +86,60 @@ function ThemedShell() {
     </>
   );
 }
+
+/**
+ * Shown instead of a blank screen when something below throws.
+ *
+ * Expo Router renders this in place of the segment that failed. At the root it
+ * covers the whole app, which is the point: without it, a throw anywhere unwinds
+ * the tree and leaves only the root background — a plain white or black
+ * rectangle with no indication that anything went wrong, let alone what.
+ *
+ * Uses nothing but React Native primitives and literal colours on purpose. A
+ * boundary built from the app's theme, icons or stylesheet helpers can fail for
+ * the very reason it is being rendered, and then there is nothing to report with.
+ */
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  return (
+    <View style={eb.root}>
+      <Text style={eb.title}>Something went wrong</Text>
+      <Text style={eb.message} selectable>
+        {error?.message || "An unexpected error occurred."}
+      </Text>
+      {error?.stack ? (
+        <ScrollView style={eb.stackBox} contentContainerStyle={{ padding: 12 }}>
+          <Text style={eb.stack} selectable>
+            {error.stack}
+          </Text>
+        </ScrollView>
+      ) : null}
+      <Pressable onPress={() => void retry()} style={eb.button}>
+        <Text style={eb.buttonText}>Try again</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const eb = StyleSheet.create({
+  root: { flex: 1, backgroundColor: "#0B0E14", padding: 24, justifyContent: "center" },
+  title: { color: "#F8FAFC", fontSize: 20, fontWeight: "700", marginBottom: 8 },
+  message: { color: "#B5BECC", fontSize: 14, lineHeight: 20, marginBottom: 16 },
+  stackBox: {
+    maxHeight: 260,
+    backgroundColor: "#151B26",
+    borderRadius: 12,
+    marginBottom: 20,
+  },
+  stack: { color: "#8E9DAE", fontSize: 11, lineHeight: 16, fontFamily: "monospace" },
+  button: {
+    alignSelf: "flex-start",
+    backgroundColor: "#3B82F6",
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  buttonText: { color: "#0B0E14", fontSize: 15, fontWeight: "700" },
+});
 
 export default function RootLayout() {
   /**

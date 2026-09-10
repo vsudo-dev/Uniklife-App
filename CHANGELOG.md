@@ -7,6 +7,62 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — A blank screen that explains itself — Release 1.2.57 (160)
+
+### Added
+- **A root error boundary.** Reported: after tapping Continue on the launch
+  screen, a white or black screen. That pairing is the clue — those are exactly
+  `light.bg` and `dark.bg`. When a React render throws and nothing catches it,
+  the tree unwinds and what is left showing is the root View background in
+  `theme-provider`. So the report describes an **uncaught render error**, not a
+  navigation or layout fault.
+
+  There was no error boundary anywhere in the app, which is why it could not be
+  diagnosed: no message, no stack, no screen name — just a coloured rectangle.
+  Expo Router renders an `ErrorBoundary` exported from a layout in place of the
+  segment that failed; at the root it catches everything below. It now shows the
+  message, a scrollable stack and a Try again button.
+
+  Built from React Native primitives and literal colours on purpose — no theme
+  hook, no icon set, no stylesheet helper. A boundary assembled from the app's
+  own machinery can fail for the same reason the app did, and then there is
+  nothing left to report with.
+
+### Investigated, and not the cause
+Checked statically and cleared, so the next report starts from a shorter list:
+
+- The only mobile JS change between the last working release and the one reported
+  is `x-top-bar.tsx`, and that diff is **purely subtractive** — an import, a hook
+  call, a JSX block and two styles removed. Nothing there can throw.
+- **Theme keys:** the dark-theme rewrite removed none (it added `purple` and
+  `teal`), and a scan of every `colors.*` / `palette.*` reference across `app/`,
+  `components/`, `lib/` and `providers/` resolves against the 39 real keys. This
+  mattered specifically: `alpha()` and `shade()` begin with `color.trim()`, so a
+  single missing key is a TypeError and therefore a blank screen.
+- Routes `(tabs)/home`, `learning`, `clubs` and `profile` all exist and
+  `MOBILE_TABS` matches them, so `initialRouteName` cannot point at a missing
+  screen.
+- `AppGate` always returns either children or a GateScreen; live config has
+  `forceUpdate: false` and no maintenance mode.
+- `GlassSurface` handles `intensity: 0` correctly (a solid View in place of the
+  BlurView), and `UpdateSheet` is absolutely positioned at the bottom — neither
+  renders an empty full-screen overlay.
+
+### Note — the dark accent is being overridden remotely
+`system_settings.mobile_app.branding.primaryColor` is `#14406E`, and
+`theme-provider` applies it over the palette:
+`if (HEX.test(brand)) base.blue = brand`. So the new dark theme's `#3B82F6` never
+reaches the app — every `colors.blue` resolves to the old navy no matter what
+`theme.ts` says. Same class as the earlier finding that section colours lived in
+data rather than in code. Changing it is an admin edit rather than a code change,
+so it is flagged here rather than done.
+
+### Released
+**1.2.57 (160) → R2.** Boundary strings verified present in the bundle; published
+file byte-matches the local APK.
+
+---
+
 ## 2026-09-10 — The icon and the first second — Release 1.2.56 (159)
 
 ### Fixed
