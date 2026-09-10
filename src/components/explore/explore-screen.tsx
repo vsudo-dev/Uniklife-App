@@ -12,9 +12,7 @@ import {
   HeartPulse,
   Lamp,
   Landmark,
-  LayoutGrid,
   Loader2,
-  Map as MapIcon,
   Search,
   Shirt,
   ShoppingBasket,
@@ -33,6 +31,7 @@ import type { Person } from "@/lib/mock";
 import { useStore } from "@/lib/store";
 import { refetchNow } from "@/lib/supabase/live";
 import { cn } from "@/lib/utils";
+import { SectionIconTile, type SectionIconId } from "@/components/ui/section-icons";
 
 /** Category chrome only — labels/icons. Counts come from live businesses. */
 const CATEGORY_META: { label: string; icon: LucideIcon; cls: string; match: RegExp }[] = [
@@ -50,30 +49,15 @@ const DESTINATIONS: {
   href: string;
   label: string;
   hint: string;
-  icon: LucideIcon;
-  tone: string;
+  id: SectionIconId;
 }[] = [
-  {
-    href: "/directory",
-    label: "Directory",
-    hint: "Verified businesses",
-    icon: LayoutGrid,
-    tone: "bg-brand/10 text-brand group-hover:bg-brand group-hover:text-white",
-  },
-  {
-    href: "/communities",
-    label: "Communities",
-    hint: "Trade groups",
-    icon: Users,
-    tone: "bg-community/10 text-community group-hover:bg-community group-hover:text-white",
-  },
-  {
-    href: "/directory?view=map",
-    label: "Map",
-    hint: "Near you",
-    icon: MapIcon,
-    tone: "bg-analytics/10 text-analytics group-hover:bg-analytics group-hover:text-white",
-  },
+  { href: "/directory", label: "Directory", hint: "Verified businesses", id: "directory" },
+  { href: "/communities", label: "Community", hint: "Meet industry peers", id: "community" },
+  { href: "/events", label: "Events", hint: "Meetups & expos", id: "events" },
+  { href: "/ai", label: "Unik AI", hint: "Your business assistant", id: "ai" },
+  { href: "/learning", label: "Learning", hint: "Courses for growth", id: "learning" },
+  { href: "/leaderboard", label: "Leaderboard", hint: "Rank and standing", id: "leaderboard" },
+  { href: "/refer", label: "Affiliate", hint: "Share and earn", id: "affiliate" },
 ];
 
 function formatCount(n: number): string {
@@ -404,33 +388,32 @@ export function ExploreScreen() {
           {!isSearching ? (
             <section aria-label="Quick destinations">
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
-                {DESTINATIONS.map((d) => {
-                  const Icon = d.icon;
-                  return (
-                    <Link
-                      key={d.href}
-                      href={d.href}
-                      className="group flex items-center gap-3 rounded-2xl border border-line bg-card p-3 shadow-soft transition hover:border-line-strong hover:shadow-lift sm:flex-col sm:items-start sm:p-3.5"
-                    >
-                      <span
-                        className={cn(
-                          "flex size-9 shrink-0 items-center justify-center rounded-xl transition sm:size-10 sm:rounded-[14px]",
-                          d.tone,
-                        )}
-                      >
-                        <Icon className="size-4 sm:size-[18px]" />
+                {DESTINATIONS.map((d) => (
+                  <Link
+                    key={d.href}
+                    href={d.href}
+                    className="group flex items-center gap-3 rounded-2xl border border-line bg-card p-3 shadow-soft transition hover:border-line-strong hover:shadow-lift sm:flex-col sm:items-start sm:p-3.5"
+                  >
+                    {/* The disc keeps its colour on hover rather than inverting:
+                        the colour IS the identifier, so changing it on hover
+                        makes the thing you are pointing at look like a
+                        different thing. */}
+                    <SectionIconTile
+                      id={d.id}
+                      size={38}
+                      rounded="squircle"
+                      className="transition group-hover:scale-105"
+                    />
+                    <span className="min-w-0">
+                      <span className="block text-[13px] font-extrabold tracking-tight text-ink">
+                        {d.label}
                       </span>
-                      <span className="min-w-0">
-                        <span className="block text-[13px] font-extrabold tracking-tight text-ink">
-                          {d.label}
-                        </span>
-                        <span className="block truncate text-[11px] font-medium text-ink-3">
-                          {d.hint}
-                        </span>
+                      <span className="block truncate text-[11px] font-medium text-ink-3">
+                        {d.hint}
                       </span>
-                    </Link>
-                  );
-                })}
+                    </span>
+                  </Link>
+                ))}
               </div>
             </section>
           ) : null}

@@ -51,6 +51,7 @@ export const light = {
   white: "#FFFFFF",
   /** Feature accents */
   learn: "#4F46E5",
+  community: "#287c68",
   ai: "#7C3AED",
   events: "#0D9488",
   market: "#F59E0B",
@@ -98,6 +99,7 @@ export const dark = {
   inputBg: "#1E293B",
   white: "#FFFFFF",
   learn: "#818CF8",
+  community: "#3f9d84",
   ai: "#A78BFA",
   events: "#2DD4BF",
   market: "#FBBF24",

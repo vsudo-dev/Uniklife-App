@@ -42,6 +42,7 @@ import {
   type ExploreIllustrationId,
 } from "@/components/ui/explore-illustrations";
 import { SpringPress } from "@/components/ui/tint-icon";
+import { SectionIconTile, type SectionIconId } from "@/components/ui/section-icons";
 import { router } from "expo-router";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { FONT, GAP, LIST, TEXT, TYPE } from "@/lib/design";
@@ -81,6 +82,8 @@ type Destination = {
   title: string;
   hint: string;
   illustrationId: ExploreIllustrationId;
+  /** The coloured badge. Each section owns one colour and one concrete object. */
+  iconId: SectionIconId;
 };
 
 const ALL_DESTINATIONS: Destination[] = [
@@ -90,13 +93,15 @@ const ALL_DESTINATIONS: Destination[] = [
     title: "Directory",
     hint: "Find verified suppliers & services",
     illustrationId: "directory",
+    iconId: "directory",
   },
   {
     id: "communities",
     href: "/communities",
-    title: "Clubs",
+    title: "Community",
     hint: "Meet industry peers & grow",
     illustrationId: "communities",
+    iconId: "community",
   },
   {
     id: "events",
@@ -104,6 +109,7 @@ const ALL_DESTINATIONS: Destination[] = [
     title: "Events",
     hint: "Meetups, expos & networking",
     illustrationId: "events",
+    iconId: "events",
   },
   {
     id: "ai",
@@ -111,6 +117,7 @@ const ALL_DESTINATIONS: Destination[] = [
     title: "Unik AI",
     hint: "Smart assistant & business ideas",
     illustrationId: "ai",
+    iconId: "ai",
   },
   {
     id: "learning",
@@ -118,13 +125,15 @@ const ALL_DESTINATIONS: Destination[] = [
     title: "Learning",
     hint: "Practical courses for growth",
     illustrationId: "learning",
+    iconId: "learning",
   },
   {
     id: "leaderboard",
     href: "/leaderboard",
-    title: "Reputation",
-    hint: "Rank, points & community trust",
+    title: "Leaderboard",
+    hint: "Your rank, points and standing",
     illustrationId: "leaderboard",
+    iconId: "leaderboard",
   },
   {
     id: "refer",
@@ -132,6 +141,7 @@ const ALL_DESTINATIONS: Destination[] = [
     title: "Affiliate",
     hint: "Promote and earn commission",
     illustrationId: "refer",
+    iconId: "affiliate",
   },
 ];
 
@@ -217,14 +227,6 @@ type DeskNudge = {
   title: string;
   hint: string;
   href: string;
-};
-
-type Tile = {
-  id: string;
-  href: string;
-  title: string;
-  hint: string;
-  illustrationId: ExploreIllustrationId;
 };
 
 function scoreOverlap(hay: string, city: string, cat: string): number {
@@ -403,7 +405,7 @@ export function ExplorePanel({
     };
   }, [me?.city, selfId]);
 
-  const localizedTiles: Tile[] = useMemo(() => {
+  const localizedTiles: Destination[] = useMemo(() => {
     return ALL_DESTINATIONS.filter((d) => {
       if (d.id === "learning" && !surfaces.learning) return false;
       return true;
@@ -665,7 +667,7 @@ function CategoryTile({
   height,
   onPress,
 }: {
-  tile: Tile;
+  tile: Destination;
   width: number;
   height: number;
   onPress: () => void;
@@ -687,7 +689,7 @@ function CategoryTile({
       accessibilityLabel={`${tile.title}. ${tile.hint}`}
     >
       <View style={s.tileIconWrap}>
-        <SceneIcon id={tile.illustrationId} size={58} />
+        <SectionIconTile id={tile.iconId} colors={colors} size={54} radius={18} />
       </View>
       <Text style={s.tileLabel} numberOfLines={1}>
         {tile.title}
@@ -1062,6 +1064,7 @@ function SearchResultsView({
 
 function DestRow({ dest, last }: { dest: Destination; last?: boolean }) {
   const s = useStyles();
+  const { colors } = useTheme();
   return (
     <SpringPress
       onPress={() => router.push(dest.href as never)}
@@ -1070,7 +1073,7 @@ function DestRow({ dest, last }: { dest: Destination; last?: boolean }) {
       accessibilityLabel={`${dest.title}. ${dest.hint}`}
     >
       <View style={[s.row, !last && s.rowBorder]}>
-        <SceneIcon id={dest.illustrationId} size={46} />
+        <SectionIconTile id={dest.iconId} colors={colors} size={42} />
         <View style={s.rowBody}>
           <Text style={s.rowTitle} numberOfLines={1}>
             {dest.title}

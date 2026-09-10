@@ -128,7 +128,7 @@ export function ReputationDetail({
             tint="bg-community/10"
           />
           <RankTile
-            label="Reputation"
+            label="Score"
             value={<CountUp value={String(reputation)} />}
             suffix="/1000"
             accent="text-analytics"

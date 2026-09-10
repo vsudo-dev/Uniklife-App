@@ -7,6 +7,66 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — Sections you can find by colour
+
+### Changed
+- **The seven doors out of Explore now carry a coloured badge each** — a solid
+  disc in the section's own colour with a white glyph inside, on both web and
+  Android, from the same seven Reicon (Filled) marks.
+
+  | Section | Mark | Colour |
+  | --- | --- | --- |
+  | Directory | office buildings | brand |
+  | Community | people | community |
+  | Events | calendar | events |
+  | Unik AI | sparkles | ai |
+  | Learning | graduation cap | learn |
+  | Leaderboard | trophy | warning / gold |
+  | Affiliate | share network | success |
+
+  Three decisions behind that:
+
+  - **Solid disc, white glyph — not a 10% tint with a coloured glyph.** A tint
+    gives you a pale circle and a low-contrast mark; a solid fill lets the
+    colour carry at 20px and keeps the glyph legible. Scanning a list, people
+    find the row by colour first and shape second.
+  - **Filled weight, not outline.** At 22–26px on a phone, outline icons of
+    this density lose their interior detail and every one collapses into the
+    same grey smudge.
+  - **The disc does not invert on hover.** The colour *is* the identifier, so
+    changing it under the cursor makes the thing you are pointing at look like
+    a different thing. It scales instead.
+
+- **Clubs → Community. Reputation → Leaderboard.** Only the app needed these:
+  web nav already said "Communities" and "Leaderboard", so the two had been
+  disagreeing about the names of their own sections. The one straggler — a
+  "Reputation" tile *inside* the Leaderboard page — is now "Score", because the
+  page is the leaderboard and the number is the score.
+
+- Web Explore listed **three** destinations (Directory, Communities, Map) where
+  the app listed seven. It now lists the same seven, in the same order, with the
+  same colours. Someone who learns the shapes on their phone should not have to
+  learn them again.
+
+### Added
+- **`mobile/components/ui/section-icons.tsx`** and
+  **`src/components/ui/section-icons.tsx`** — the same icons twice, once for
+  `react-native-svg` and once as inline SVG. Both take their colour from a theme
+  token and neither contains a hex value: a section accent is a fact about the
+  product, and a literal in an icon file is a second, competing source of it.
+  That is precisely how Learning ended up with three different oranges.
+- **`colors.community` on mobile**, light and dark. Web has owned
+  `--color-community` for a while and mobile simply never had one. Nothing
+  changes appearance — this fills in the missing half of a token that already
+  existed rather than inventing a colour.
+
+### Fixed
+- `localizedTiles` was annotated `Tile[]` while holding `Destination` values, so
+  the new icon field was silently erased on the way through. The narrower type
+  had no other purpose and is gone.
+
+---
+
 ## 2026-09-10 — Events become an admin-run ticketing system (foundation)
 
 ### Security
