@@ -7,6 +7,54 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — The boot screen stops handing off into nothing — Release 1.2.58 (161)
+
+### Fixed
+- **The white screen after Continue.** `app/index.tsx` ended with
+  `return <Redirect href={...} />` and nothing else. **A bare `Redirect` renders
+  none of its own content** — it asks the router to navigate and leaves an empty
+  screen behind it. Until that navigation lands, the only thing painted is the
+  Stack's `contentStyle` background. If it is slow, or does not land at all, that
+  empty frame is the whole screen: white, with nothing to press and no way back.
+
+  That is the fragility regardless of what triggers it, and it is now unreachable:
+
+  - **The navigation is imperative**, in an effect, rather than a render-time
+    hand-off — a side effect with a known moment instead of something that
+    happens as a by-product of rendering.
+  - **Something is always painted underneath** — `colors.launch`, so the hand-off
+    from the splash is seamless rather than a flash of white.
+  - **If the screen is still mounted four seconds later**, the navigation did not
+    take, and it says so with a Try again button instead of staying blank.
+
+  The fallback is not decoration. A boot screen that cannot navigate is a bug
+  either way, but one that says "Taking longer than expected" and offers a button
+  is a bug that can be reported and worked around. A white rectangle is neither.
+
+### Still unexplained
+The underlying trigger was **not** found, and this release does not claim to have
+fixed it — it removes the blank-screen failure mode. If the reported symptom was
+a stalled navigation, the imperative replace should carry through; if it was
+something throwing, the root error boundary added in 1.2.57 will name it.
+
+Cleared so far, and not the cause: the only mobile JS change since the last
+working build was purely subtractive; no theme key was removed and every
+`colors.*` reference resolves (relevant because `alpha()` opens with
+`color.trim()`, so one missing key is a TypeError and a blank screen); routes and
+`MOBILE_TABS` agree; `AppGate` always renders; `GlassSurface` handles
+`intensity: 0`; `UpdateSheet` is absolutely positioned; and the native
+`values/colors.xml` rewrite dropped no colour the theme references — a missing
+one would have failed the build rather than run.
+
+### Key files
+- `mobile/app/index.tsx`
+
+### Released
+**1.2.58 (161) → R2.** Fallback strings verified in the bundle; published file
+byte-matches the local APK.
+
+---
+
 ## 2026-09-10 — A blank screen that explains itself — Release 1.2.57 (160)
 
 ### Added
