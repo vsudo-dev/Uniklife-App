@@ -87,6 +87,19 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   guideline 3.1.1 prohibits, in the app whose iOS build we just proved compiles.
   The gate itself stays — a locked lesson says so, in the app.
 
+### Released
+- **Release 1.2.40 (143)** — built locally with Gradle (not EAS), published to R2
+  at `app/android/unikbiz-1.2.40-143.apk`, manifest updated. Devices below 143
+  see the update. Signed with the existing debug keystore, so it upgrades current
+  installs in place — unlike the EAS AAB (142), which carries a new key and
+  cannot.
+
+  Build ordering was checked rather than assumed: newest source 09:37:36 <
+  bundle 09:40:34 < APK 09:41:22, and the bundle was grepped to confirm it
+  contains the new `"Mark complete"` string and no longer contains the fake
+  Listen toast `"15s back"`. A correct timestamp alone would not have proved the
+  redesign was actually in the binary.
+
 ### Key files
 - `src/components/learning/course-detail.tsx` (1333 → 1231 lines)
 - `mobile/app/course/[slug].tsx` (1119 → 941 lines)
