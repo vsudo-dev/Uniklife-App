@@ -29,6 +29,7 @@ import { Verified } from "@/components/ui/badge";
 import { btn } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/tabs";
 import { RegisterButton } from "@/components/actions/buttons";
+import { EventTicketPanel } from "./event-ticket-panel";
 import { ShareSheet } from "@/components/feed/share-sheet";
 import { EditEventModal } from "@/components/events/edit-event-modal";
 import { EventAttendeesPanel } from "@/components/events/event-attendees-panel";
@@ -332,6 +333,12 @@ export function EventDetail({
               );
             })}
           </div>
+
+          {!suspended && (
+            <div className="border-t border-line pt-4">
+              <EventTicketPanel eventId={event.id} />
+            </div>
+          )}
 
           {/* Primary actions — stack cleanly on mobile, row on desktop */}
           {!suspended && (

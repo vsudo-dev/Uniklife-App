@@ -252,6 +252,58 @@ Twelve assertions as real users, then cleaned up:
 | 11 | who confirmed it, and against what reference, is recorded |
 | 12 | cleanup left nothing behind |
 
+### Added — registering on the web
+- **`src/components/events/event-ticket-panel.tsx`** and
+  **`src/lib/event-tickets.ts`**, wired into the event page. One branch, and it
+  is the price: a free ticket confirms and renders before the button stops
+  spinning; a paid one **holds** the seat for thirty minutes and sends the buyer
+  to the pasted payment link.
+
+  A held order is not a ticket and the panel never implies it is — it says "your
+  seat is held" and "nothing is issued until the payment is confirmed". Telling
+  someone they are registered before the money lands is how people arrive at a
+  door with nothing to scan.
+
+  Tickets you already hold render **above** the registration form: someone
+  returning to the page is usually looking for their ticket, not buying another.
+  RSVP (`RegisterButton`) stays alongside — "going" and "holding a ticket" are
+  different statements, and an event with no ticket types still wants the first.
+  The panel renders nothing at all when nothing is on sale.
+
+### Fixed — the scanner would have crashed on a real phone
+- **The manifest had no `CAMERA` permission.** `expo-camera`'s config plugin
+  never ran against the hand-maintained `android/` project — the same
+  "native projects are gitignored so plugins never apply" gap flagged earlier,
+  biting for real. The scanner compiled fine and would have thrown the moment
+  someone opened it at a door.
+
+  Added `CAMERA`, plus `<uses-feature android:required="false"/>` for camera and
+  autofocus so Play does not exclude the app from devices without one —
+  everything except the scanner works fine on such a device.
+
+- **`SYSTEM_ALERT_WINDOW` is gone.** Declared, and used by nothing: no
+  `canDrawOverlays`, no overlay view anywhere in `mobile/`. It is among the most
+  scrutinised permissions on Play and was being requested to do nothing.
+  Documented as a deletion in `MOBILE_RELEASE.md`; now actually deleted.
+
+  Both verified in the **built binary** with `aapt2 dump permissions`, not just
+  in the source manifest.
+
+### Released
+- **Release 1.2.41 (144)** — built locally with Gradle, published to R2,
+  manifest updated. **149 MB, up from 126 MB**: `expo-camera` brings CameraX
+  with it, and that is a real cost to anyone on a metered connection.
+
+  Build ordering verified rather than assumed — newest source 10:26:01 < bundle
+  10:42:15 < APK 10:43:59 — and the bundle grepped for the scanner's own
+  strings.
+
+  One note for anyone repeating that check: the bundle is **Hermes bytecode**
+  (magic `c61fbc03…`), and Hermes stores strings containing non-ASCII characters
+  as **UTF-16** while keeping pure-ASCII ones as UTF-8. A plain grep for a
+  string with an em dash in it returns nothing and looks exactly like missing
+  code. Search UTF-16 before concluding anything is absent.
+
 ### Still to build
 Admin composer and event overview, ticket issue + payment, the ticket view on web
 and mobile, and the scanner. The foundation is in; the surfaces are not.
