@@ -495,6 +495,91 @@ export function PostCard({
         />
       )}
 
+      <footer className="relative z-10 mt-2.5 border-t border-line pt-1">
+        {/*
+          One row, not two.
+
+          The reaction tally used to sit on a line of its own above the actions,
+          which cost a full row of height and left an obvious gap in the middle
+          of every card. The tally now leads the same row the buttons are on,
+          and the comment / share totals ride on their own buttons instead of
+          being repeated as sentences — so nothing was lost with the row.
+        */}
+        <div className="flex items-center gap-0.5">
+          <ReactionSummary post={post} className="mr-1 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <ReactionButton post={post} compact />
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowComments((v) => !v)}
+            className="flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink sm:text-xs"
+          >
+            <MessageCircle className="size-3.5 shrink-0 sm:size-4" />
+            <span className="hidden truncate sm:inline">Comment</span>
+            {commentCount > 0 && (
+              <span className="tabular-nums text-ink-3">{commentCount}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShareOpen(true)}
+            className="flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold text-ink-2 transition hover:bg-card-2 hover:text-ink sm:text-xs"
+          >
+            <Share2 className="size-3.5 shrink-0 sm:size-4" />
+            <span className="hidden truncate sm:inline">Share</span>
+            {post.shares > 0 && (
+              <span className="tabular-nums text-ink-3">{post.shares}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => toggleSave(post.id)}
+            className={cn(
+              "flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold transition hover:bg-card-2 sm:text-xs",
+              post.saved ? "text-brand" : "text-ink-2 hover:text-ink",
+            )}
+          >
+            <Bookmark className={cn("size-3.5 shrink-0 sm:size-4", post.saved && "fill-brand")} />
+            <span className="hidden truncate sm:inline">{post.saved ? "Saved" : "Save"}</span>
+          </button>
+        </div>
+
+        {showComments && (
+          <div className="mt-3 space-y-3 border-t border-line pt-3">
+            {post.commentList.map((c) => (
+              <div key={c.id} className="flex items-start gap-2.5">
+                <Avatar name={c.author.name} src={c.author.avatarUrl} size={30} />
+                <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm bg-card-2 px-3 py-2">
+                  <p className="text-xs font-bold">{c.author.name}</p>
+                  <p className="text-[13px] text-ink">{c.text}</p>
+                </div>
+              </div>
+            ))}
+            <div className="flex items-center gap-2.5">
+              <Avatar name={meLabel} src={userProfile.avatarUrl || undefined} size={30} />
+              <div className="relative flex-1">
+                <input
+                  className="input py-2 pr-10"
+                  placeholder="Add a comment…"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && submitComment()}
+                />
+                <button
+                  onClick={submitComment}
+                  aria-label="Send comment"
+                  className="absolute top-1/2 right-2 -translate-y-1/2 text-brand disabled:text-ink-3"
+                  disabled={!draft.trim()}
+                >
+                  <Send className="size-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </footer>
+
       {isOwner && (
         <EditPostModal open={editOpen} onClose={() => setEditOpen(false)} post={post} />
       )}

@@ -7,6 +7,40 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — The feed had no buttons to press
+
+### Fixed
+- **Post reactions on the web.** Reported as "not working"; they were not broken
+  — there was nothing to press. The entire footer of a web post card was
+  missing: react, comment, share, save, and the comments thread with them. The
+  card ended at the post text, which is exactly what the report showed.
+
+  `git log` on the file dates it precisely. Commit `1b0062a`, *"The marketplace
+  comes out, and one icon set goes in"*, took `post-card.tsx` from 941 lines to
+  796 and removed `<ReactionButton>` on the way. That commit was meant to delete
+  a **"Respond with quote"** button which sat immediately above the footer; the
+  cut ran past it and took the footer as well.
+
+  The tell that it was accidental: every dependency the footer needs was still
+  in the file, declared and unused — `showComments`, `submitComment`, `draft`,
+  `commentCount`, `meLabel`, and imports of `ReactionButton`, `ReactionSummary`,
+  `MessageCircle`, `Share2`, `Bookmark`, `Send` and `toggleSave`.
+  `<ShareSheet>` was still mounted at the bottom of the card with nothing left
+  that could open it. Nobody removes a feature and leaves its whole machinery
+  behind.
+
+  Restored verbatim from `0a81005`, the commit before the cut. Nothing
+  marketplace-related came back with it — the footer never contained any. The
+  quote button and its modal, which genuinely were marketplace, stay removed.
+
+  Mobile was checked and is unaffected: `mobile/components/post-card.tsx` still
+  renders its reaction row and its handlers are wired.
+
+### Key files
+- `src/components/feed/post-card.tsx` (796 → 881 lines)
+
+---
+
 ## 2026-09-10 — Nothing is sold, so nothing pretends to be
 
 ### Removed
