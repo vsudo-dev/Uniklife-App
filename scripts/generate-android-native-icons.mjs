@@ -97,12 +97,23 @@ for (const [d, scale] of DENSITIES) {
 }
 
 /* ── 3. splash logo ───────────────────────────────────────────────────────
-   180dp wide at 1×, which is the width app.json's expo-splash-screen block
-   already declares. Drawn from the mark that has real transparency, so the
-   logo sits ON the background colour instead of on a visible square. */
+   THE BRAND MARK, not the learning mark.
+   This was generated from launch-learning-mark.png because the expo-splash-screen
+   block in app.json names it — but that asset is the book/graduation glyph, so the
+   first second of the app showed a book rather than the logo. app.json's own
+   top-level `splash.image` says brand-mark.png, and that is the mark the app
+   itself draws beside the wordmark. It wins.
+
+   brand-mark.png carries an opaque #0A1424 plate rather than transparency, which
+   would normally show as a square. It does not here: measured against both splash
+   grounds the plate sits at 1.04:1 — far under the ~1.10:1 where an edge becomes
+   visible — and it is uniform on all four sides, so it disappears into the
+   background and only the emblem reads.
+
+   180dp wide at 1×, the width app.json already declares. */
 for (const [d, scale] of DENSITIES) {
   const px = Math.round(180 * scale);
-  const logo = await sharp(A('launch-learning-mark.png'))
+  const logo = await sharp(A('brand-mark.png'))
     .resize(px, px, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
     .png()
     .toBuffer();

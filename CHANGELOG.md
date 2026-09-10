@@ -7,6 +7,42 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — The first second shows the logo — Release 1.2.59 (162)
+
+### Fixed
+- **The native splash showed a book, not the brand mark.** When the icons were
+  regenerated in 1.2.56, the splash logo was taken from
+  `assets/launch-learning-mark.png` because that is what the `expo-splash-screen`
+  block in `app.json` names. That asset is the learning/graduation glyph — so the
+  first second of the app opened on a book.
+
+  `app.json` carries **two** splash configurations, and they disagree: the
+  plugin block names the learning mark, while the top-level `splash.image` names
+  `brand-mark.png`. The second one is right — it is the same mark the app draws
+  beside the wordmark — and the generator now uses it.
+
+  `brand-mark.png` has no transparency; it is the emblem on an opaque **#0A1424**
+  plate, which would normally show as a square on the splash. Measured rather
+  than assumed: the plate sits at **1.04:1** against both splash grounds
+  (`#050E21` light, `#0B0E14` night) — well under the ~1.10:1 where an edge
+  becomes visible — and it is uniform on all four sides. So it disappears into
+  the background and only the emblem reads. No masking, no background change, and
+  the seamless hand-off from splash to launch screen is preserved.
+
+  **Verified inside the built APK**, by extracting the compiled resource and
+  comparing pixels: 0.42 mean channel difference from `brand-mark.png`
+  (resampling) against 74.10 from the learning mark.
+
+### Key files
+- `scripts/generate-android-native-icons.mjs`
+- `mobile/android/app/src/main/res/drawable-*/splashscreen_logo.png` (regenerated;
+  gitignored, so local to the build machine — the generator is the committed part)
+
+### Released
+**1.2.59 (162) → R2.** Published file byte-matches the local APK.
+
+---
+
 ## 2026-09-10 — The boot screen stops handing off into nothing — Release 1.2.58 (161)
 
 ### Fixed
