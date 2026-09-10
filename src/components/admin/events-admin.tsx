@@ -17,6 +17,7 @@ import {
   Users,
 } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
+import { EventComposer } from "./event-composer";
 import { confirmDialog } from "@/lib/confirm";
 import {
   eventPath,
@@ -65,6 +66,8 @@ export function EventsAdmin() {
   const [live, setLive] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /* null = closed, "" = creating a new one, otherwise the id being edited. */
+  const [editing, setEditing] = useState<string | null>(null);
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
@@ -142,6 +145,24 @@ export function EventsAdmin() {
   const totalRegs = data?.totalRegistrations ?? 0;
   const totalEvents = data?.totalEvents ?? 0;
 
+  /* The composer takes the whole panel rather than opening in a modal: an
+     event has a dozen fields, several of them long, and a scrolling dialog over
+     a scrolling list is how people lose their place. */
+  if (editing !== null) {
+    return (
+      <EventComposer
+        eventId={editing || undefined}
+        onClose={() => {
+          setEditing(null);
+          void load(true);
+        }}
+        onSaved={() => {
+          void load(true);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="space-y-4">
       <SectionHead
@@ -162,6 +183,13 @@ export function EventsAdmin() {
             >
               {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
               Refresh
+            </button>
+            <button
+              type="button"
+              className={btn("primary", "sm")}
+              onClick={() => setEditing("")}
+            >
+              New event
             </button>
           </div>
         }
@@ -352,6 +380,14 @@ export function EventsAdmin() {
                       >
                         <ExternalLink className="size-3.5" />
                       </Link>
+                      <button
+                        type="button"
+                        className={btn("soft", "sm")}
+                        title="Edit this event, its dates and its tickets"
+                        onClick={() => setEditing(e.id)}
+                      >
+                        Edit
+                      </button>
                       {status !== "active" && (
                         <button
                           type="button"

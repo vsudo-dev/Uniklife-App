@@ -143,6 +143,36 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   functions pin `search_path = public`, so the bare name was invisible at
   runtime. Schema-qualified.
 
+### Added — the admin composer
+- **`src/components/admin/event-composer.tsx` and `src/lib/events-admin.ts`** —
+  the only place an event is created or edited, wired into Admin → Events as a
+  **New event** button and an **Edit** action on every row. It takes the whole
+  panel rather than opening a dialog: an event has a dozen fields, several of
+  them long, and a scrolling modal over a scrolling list is how people lose
+  their place.
+
+  Ordered the way an organiser thinks — what it is, when, where, what it costs,
+  then publish. Publish is last on purpose: an event that appears before its
+  tickets exist is one nobody can register for.
+
+  - **Physical, online or both.** The form asks for a joining link only for an
+    online event and a venue only for a physical one, and validation matches —
+    an online event with no link cannot be saved.
+  - **Recurring events show their dates before you commit.** Choosing "every 2
+    weeks, 6 times" prints the six actual sittings. Capped at 30, following
+    Luma (which gave up on recurrence and clones up to 30) and Cal.com (32): an
+    uncapped series is a promise to materialise rows forever, each of which can
+    be booked.
+  - **Monthly recurrence clamps rather than rolls.** The 31st in a 30-day month
+    becomes the 30th, not the 1st of the next — which is what "monthly on the
+    31st" means to a person.
+  - **Free and paid tickets sit side by side.** Admins type rupees; the column
+    stores integer paise. Price 0 is a free ticket, not a special case.
+  - **Editing a sitting that has people on it warns first, then records it.**
+    The dialog names the number of orders; the trigger stores `moved_from`; the
+    attendee ticket shows "this sitting was rescheduled". The one thing it does
+    not do is claim anyone was notified.
+
 ### Still to build
 Admin composer and event overview, ticket issue + payment, the ticket view on web
 and mobile, and the scanner. The foundation is in; the surfaces are not.
