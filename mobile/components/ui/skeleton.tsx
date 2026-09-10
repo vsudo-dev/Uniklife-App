@@ -128,7 +128,7 @@ export function SkeletonCard({
       importantForAccessibility="no-hide-descendants"
       style={[
         styles.card,
-        { backgroundColor: colors.card, borderColor: colors.border },
+        { backgroundColor: colors.bg, borderColor: colors.hairline },
         style,
       ]}
     >
@@ -166,9 +166,7 @@ export function SkeletonList({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 16,
-    borderCurve: "continuous",
-    borderWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     padding: 14,
     gap: 12,
   },

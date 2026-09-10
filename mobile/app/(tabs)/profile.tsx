@@ -47,7 +47,7 @@ import { JourneyIcon, JourneyRail } from "@/components/journey-rail";
 import { JOURNEY_STAGES } from "@/lib/uniklife";
 import { Touchable } from "@/components/ui/press";
 import { clearUserScopedData } from "@/lib/session-teardown";
-import { alpha, onColor } from "@/lib/color";
+import { alpha, onColor, readableOn } from "@/lib/color";
 import { sharePayload, shareUrls } from "@/lib/share-links";
 import { SwipeTabPager } from "@/components/swipe-tab-pager";
 import {
@@ -95,7 +95,7 @@ const TABS: { id: TabId; label: string; gate?: "learning" }[] = [
 ];
 
 export default function Profile() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const s = useStyles();
 
   const insets = useSafeAreaInsets();
@@ -296,9 +296,11 @@ export default function Profile() {
                   <Image source={{ uri: profile.coverUrl }} style={s.cover} contentFit="cover" />
                 ) : (
                   <LinearGradient
-                    // Navy into the launch ground. The third stop was a cyan,
-                    // so a cover that began on brand ended somewhere else.
-                    colors={["#14406E", "#14406E", "#050F20"]}
+                    colors={
+                      isDark
+                        ? [colors.bg, colors.surface, colors.card2]
+                        : [colors.blue, colors.blue, colors.launch]
+                    }
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
                     style={s.cover}
@@ -946,7 +948,7 @@ function BusinessPanel({
         {primary.coverUrl ? (
           <Image source={{ uri: primary.coverUrl }} style={s.bizCover} contentFit="cover" />
         ) : (
-          <LinearGradient colors={["#E7EDF6", "#EDF1F6"]} style={s.bizCover} />
+          <LinearGradient colors={[colors.blueSoft, colors.card2]} style={s.bizCover} />
         )}
         <View style={s.sectionBody}>
           <View style={s.bizRow}>
@@ -1451,6 +1453,7 @@ function EditProfileModal({
               <View style={s.chipWrap}>
                 {JOURNEY_STAGES.map((stage) => {
                   const on = form.uniklifeJourney === stage.key;
+                  const tone = readableOn(stage.color, colors.bg);
                   return (
                     <Touchable
                       key={stage.key}
@@ -1459,7 +1462,7 @@ function EditProfileModal({
                       style={[
                         s.journeyChip,
                         on
-                          ? { backgroundColor: stage.color, borderColor: stage.color }
+                          ? { backgroundColor: tone, borderColor: tone }
                           : { borderColor: colors.hairline },
                       ]}
                       accessibilityLabel={`Uniklife ${stage.code}`}
@@ -1467,12 +1470,12 @@ function EditProfileModal({
                       <JourneyIcon
                         journey={stage.key}
                         size={13}
-                        color={on ? "#FFFFFF" : stage.color}
+                        color={on ? "#FFFFFF" : tone}
                       />
                       <Text
                         style={[
                           s.journeyChipText,
-                          { color: on ? "#FFFFFF" : stage.color },
+                          { color: on ? "#FFFFFF" : tone },
                         ]}
                       >
                         {stage.code}

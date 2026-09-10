@@ -672,6 +672,8 @@ export function CommunitiesHub({
               refreshing={refreshing}
               onRefresh={() => void refresh()}
               tintColor={colors.blue}
+              colors={[colors.blue]}
+              progressBackgroundColor={colors.surface}
               progressViewOffset={H}
             />
           }

@@ -141,7 +141,7 @@ export function AuthShell({
         >
           <AnimatedView style={[styles.brandMotion, brandStyle]}>
             <LinearGradient
-              colors={[colors.blue, "#14406E"]}
+              colors={[colors.blue, colors.launchMid]}
               style={styles.brandMark}
             >
               <Text style={styles.brandMarkText}>U</Text>

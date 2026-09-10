@@ -55,9 +55,16 @@ const Context = createContext<ThemeContextValue>({
 function initialMode(): ThemeMode {
   try {
     const saved = storage.getString(STORAGE_KEY);
-    if (saved === "dark" || saved === "light") return saved;
-    return Appearance.getColorScheme() === "dark" ? "dark" : "light";
+    const mode: ThemeMode =
+      saved === "dark" || saved === "light"
+        ? saved
+        : Appearance.getColorScheme() === "dark"
+          ? "dark"
+          : "light";
+    applyTheme(mode);
+    return mode;
   } catch {
+    applyTheme("light");
     return "light";
   }
 }

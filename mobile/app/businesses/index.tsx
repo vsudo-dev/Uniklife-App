@@ -112,6 +112,8 @@ export default function BusinessesManage() {
               setRefreshing(false);
             }}
             tintColor={colors.blue}
+            colors={[colors.blue]}
+            progressBackgroundColor={colors.surface}
             progressViewOffset={H}
           />
         }

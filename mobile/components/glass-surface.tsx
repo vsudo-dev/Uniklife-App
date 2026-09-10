@@ -65,7 +65,7 @@ export function GlassSurface({
         pointerEvents="none"
         style={[
           StyleSheet.absoluteFill,
-          { backgroundColor: chromeDark ? "rgba(0,0,0,0.5)" : "rgba(255,255,255,0.65)" },
+          { backgroundColor: chromeDark ? "rgba(0,0,0,0.55)" : "rgba(255,255,255,0.65)" },
           veilStyle,
         ]}
       />

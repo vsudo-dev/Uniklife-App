@@ -74,6 +74,10 @@ export type LmsCourseShell = {
   coverUrl: string;
   status: CourseStatus;
   authorId: string | null;
+  learnPoints?: string[];
+  instructorTitle?: string;
+  instructorBio?: string;
+  instructorAvatarUrl?: string;
 };
 
 export type LmsCourse = LmsCourseShell & {
@@ -104,6 +108,7 @@ const n = (v: unknown) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
  * pale green hairline. Every value here is now a colour that already exists in
  * lib/theme.ts, so Learning cannot drift from the rest of the app again.
  */
+/** @deprecated Use theme `colors.blue` / `colors.blueSoft` / `colors.border`. */
 export const LEARN = {
   solid: "#14406E",
   soft: "#E7EDF6",
@@ -208,6 +213,10 @@ function mapCourseShell(r: Record<string, unknown>): LmsCourseShell {
     coverUrl: s(r.cover_url),
     status: (s(r.status, "draft") as CourseStatus) || "draft",
     authorId: s(r.author_id) || null,
+    learnPoints: Array.isArray(r.learn_points) ? (r.learn_points as string[]) : [],
+    instructorTitle: s(r.instructor_title),
+    instructorBio: s(r.instructor_bio),
+    instructorAvatarUrl: s(r.instructor_avatar_url),
   };
 }
 

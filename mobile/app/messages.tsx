@@ -366,6 +366,8 @@ export default function Messages() {
               setRefreshing(false);
             }}
             tintColor={colors.blue}
+            colors={[colors.blue]}
+            progressBackgroundColor={colors.surface}
             progressViewOffset={headerHeight}
           />
         }

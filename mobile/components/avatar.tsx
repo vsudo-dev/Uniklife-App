@@ -21,7 +21,7 @@ export function Avatar({
    */
   rounded?: boolean;
 }) {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const radius = rounded ? Math.round(size * 0.28) : size / 2;
 
   if (uri) {
@@ -51,7 +51,7 @@ export function Avatar({
         borderCurve: "continuous",
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: isDark ? "#1E3A5F" : "#1e4c86",
+        backgroundColor: colors.blue,
         borderWidth: 1,
         borderColor: colors.blue,
       }}

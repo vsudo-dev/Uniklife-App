@@ -261,6 +261,8 @@ export default function EventsScreen() {
             refreshing={refreshing}
             onRefresh={() => void refresh()}
             tintColor={colors.events}
+            colors={[colors.events]}
+            progressBackgroundColor={colors.surface}
             progressViewOffset={headerHeight}
           />
         }

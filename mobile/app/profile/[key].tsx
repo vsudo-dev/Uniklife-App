@@ -363,6 +363,8 @@ export default function PublicProfileScreen() {
               setRefreshing(false);
             }}
             tintColor={colors.blue}
+            colors={[colors.blue]}
+            progressBackgroundColor={colors.surface}
             progressViewOffset={H}
           />
         }
@@ -377,8 +379,8 @@ export default function PublicProfileScreen() {
                 // Was navy → aubergine → bottle green on dark, and navy → sky
                 // on light. Both now stay inside the palette they start in.
                 isDark
-                  ? ["#050F20", "#172438", "#26364D"]
-                  : ["#14406E", "#14406E", "#050F20"]
+                  ? [colors.bg, colors.surface, colors.card2]
+                  : [colors.blue, colors.blue, colors.launch]
               }
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
@@ -791,7 +793,7 @@ export default function PublicProfileScreen() {
                     <Image source={{ uri: b.coverUrl }} style={s.bizCover} contentFit="cover" />
                   ) : (
                     <LinearGradient
-                      colors={["#E7EDF6", "#EDF1F6"]}
+                      colors={[colors.blueSoft, colors.card2]}
                       style={s.bizCover}
                     />
                   )}

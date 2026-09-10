@@ -20,15 +20,19 @@ export const INTRO_MOTION = {
 };
 const ART = require("../assets/venu-learning-sheet.png");
 const MARK = require("../assets/brand-mark.png");
-/** The three chips under the description. */
-/* The trailing space is deliberate — see the note at the top of this file.
-   These pills are sized by their own text on the one screen that paints before
-   the font finishes loading, so the label carries a character of slack that the
-   measurement can eat instead of the last letter. `name` is what is announced. */
+/**
+ * The three chips under the description.
+ *
+ * Labels used to carry a trailing space as slack for Android's custom-font
+ * measurement (Inter is wider than the system face that paints the first
+ * frame). That was not enough: "Courses" / "Community" still lost their last
+ * letter, and "Continue" / "Uniklife" were never given the same slack. Padding
+ * on the text itself is the real fix — see featureText / brandText / buttonText.
+ */
 const FEATURES = [
-  { name: "Courses", label: "Courses ", Icon: BookOpen },
-  { name: "Live sessions", label: "Live sessions ", Icon: Video },
-  { name: "Community", label: "Community ", Icon: Users },
+  { name: "Courses", Icon: BookOpen },
+  { name: "Live sessions", Icon: Video },
+  { name: "Community", Icon: Users },
 ];
 const CARDS = [
   { label: "Live masterclasses", Icon: BookOpen, x: -0.23, y: -0.26, r: -9 },
@@ -57,7 +61,7 @@ function CollageCard({ index, size, reduced }: { index: number; size: number; re
     <View style={styles.card}>
       <LearningPhoto index={index} width={width} height={height} />
       <LinearGradient colors={["transparent", alpha(colors.launch, 0.88)]} style={StyleSheet.absoluteFill} />
-      <View style={styles.cardLabel}><card.Icon color={colors.launchAccent} size={15} /><Text style={styles.cardText}>{card.label}</Text></View>
+      <View style={styles.cardLabel}><card.Icon color={colors.launchAccent} size={15} /><Text style={styles.cardText} numberOfLines={2}>{card.label}</Text></View>
     </View>
   </Animated.View>;
 }
@@ -109,13 +113,23 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
       <View style={styles.brand}>
         <View style={styles.brandLeft}>
           <Image source={MARK} style={styles.mark} contentFit="cover" accessible={false} />
-          <View style={styles.brandTextWrap}>
-            <Text style={styles.brandText} accessibilityLabel="Uniklife">Uniklife</Text>
-          </View>
+          <Text
+            style={styles.brandText}
+            accessibilityLabel="Uniklife"
+            allowFontScaling={false}
+            numberOfLines={1}
+          >
+            Uniklife
+          </Text>
         </View>
         <View style={styles.memberBadge}>
-          <Text style={styles.member} accessibilityLabel="Member space">
-            {"MEMBER SPACE "}
+          <Text
+            style={styles.member}
+            accessibilityLabel="Member space"
+            allowFontScaling={false}
+            numberOfLines={1}
+          >
+            MEMBER SPACE
           </Text>
         </View>
       </View>
@@ -123,22 +137,38 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
         <Animated.View style={[styles.canvas, { width: size, height: size }, canvas]}>{CARDS.map((_, index) => <CollageCard key={index} index={index} size={size} reduced={reduced} />)}</Animated.View>
       </View>
       <Animated.View style={[styles.copy, uiStyle]} pointerEvents={settled ? "auto" : "none"} accessibilityElementsHidden={!settled} importantForAccessibility={settled ? "auto" : "no-hide-descendants"}>
-        <Text style={styles.eyebrow}>YOUR SPACE TO KEEP GROWING</Text>
+        <Text style={styles.eyebrow} allowFontScaling={false} numberOfLines={1}>
+          YOUR SPACE TO KEEP GROWING
+        </Text>
         <Text style={styles.title}>Learn with guidance.{"\n"}Grow with community.</Text>
         <Text style={styles.description}>{userName ? `Welcome back, ${userName.split(" ")[0]}. ` : ""}Your courses, live sessions and community conversations, together in one place.</Text>
         <View style={styles.features}>
           {FEATURES.map((f) => (
             <View key={f.name} style={styles.feature}>
-              <f.Icon size={12} color={colors.launchAccent} style={{ marginRight: 6 }} />
-              <Text style={styles.featureText} accessibilityLabel={f.name}>
-                {f.label}
+              <f.Icon size={12} color={colors.launchAccent} />
+              <Text
+                style={styles.featureText}
+                accessibilityLabel={f.name}
+                allowFontScaling={false}
+                numberOfLines={1}
+              >
+                {f.name}
               </Text>
             </View>
           ))}
         </View>
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: !ready || !settled }} disabled={!ready || !settled} onPress={() => { haptic("selection"); onComplete(); }} style={({ pressed }) => [styles.button, { opacity: !ready ? 0.55 : pressed ? 0.8 : 1 }]}>
           <BlurView blurTarget={blurTarget} blurMethod="dimezisBlurViewSdk31Plus" tint="light" intensity={18} style={StyleSheet.absoluteFill} />
-          <Text style={styles.buttonText}>{ready ? "Continue" : "Preparing your space…"}</Text><ArrowRight size={20} color={colors.white} />
+          <View style={styles.buttonInner}>
+            <Text
+              style={styles.buttonText}
+              allowFontScaling={false}
+              numberOfLines={1}
+            >
+              {ready ? "Continue" : "Preparing your space…"}
+            </Text>
+            <ArrowRight size={20} color={colors.white} />
+          </View>
         </Pressable>
         <Text style={styles.footnote}>Your learning and community space</Text>
       </Animated.View>
@@ -168,52 +198,106 @@ const useStyles = createThemedStyles((colors) => ({
      down (marginTop: "auto"), so the slack collects in one place and the CTA
      still sits near the bottom. */
   content: { paddingHorizontal: 24, justifyContent: "flex-start" },
-  brand: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", width: "100%" },
-  brandLeft: { flexDirection: "row", alignItems: "center", gap: 10 },
+  brand: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    width: "100%",
+    gap: 12,
+  },
+  brandLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    flexShrink: 0,
+  },
   mark: { width: 38, height: 38, borderRadius: 11 },
-  brandTextWrap: { paddingRight: 6 },
+  /*
+   * Do not set fontFamily here. createThemedStyles → applyInter maps fontWeight
+   * onto the Inter face and then DROPS fontWeight. Naming the face AND the
+   * weight made Android faux-bold Inter_700Bold, so the layout width was short
+   * of the painted glyphs and "Uniklife" rendered as "Uniklif".
+   *
+   * paddingRight covers letter-spacing / first-frame metric slip on both
+   * platforms. overflow visible so a 1px overshoot is not cropped by the root.
+   */
   brandText: {
     color: colors.white,
     fontSize: 22,
+    lineHeight: 28,
     fontWeight: "700",
-    fontFamily: "Inter_700Bold",
-    includeFontPadding: false,
+    paddingRight: 8,
     flexShrink: 0,
   },
   memberBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingLeft: 10,
+    paddingRight: 12,
+    paddingVertical: 5,
     borderRadius: 999,
     backgroundColor: "rgba(255,255,255,0.08)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.12)",
+    flexShrink: 1,
+    maxWidth: "48%",
   },
   member: {
     color: alpha(colors.white, 0.72),
     fontSize: 9,
+    lineHeight: 12,
     fontWeight: "600",
-    fontFamily: "Inter_600SemiBold",
-    letterSpacing: 0.8,
-    includeFontPadding: false,
+    letterSpacing: 0.6,
+    paddingRight: 4,
   },
   stage: { alignItems: "center", justifyContent: "center", marginTop: 8, marginBottom: 4 },
   canvas: { alignItems: "center", justifyContent: "center" },
   cardShadow: { position: "absolute", borderRadius: 16, shadowColor: colors.launch, shadowOpacity: 0.5, shadowRadius: 18, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
   card: { flex: 1, borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: alpha(colors.white, 0.22), backgroundColor: colors.launchMid },
-  cardLabel: { position: "absolute", bottom: 12, left: 10, right: 8, gap: 6 },
-  cardText: { color: colors.white, fontSize: 11, fontWeight: "600", fontFamily: "Inter_600SemiBold", includeFontPadding: false },
+  cardLabel: { position: "absolute", bottom: 12, left: 10, right: 4, gap: 6 },
+  cardText: {
+    color: colors.white,
+    fontSize: 11,
+    lineHeight: 15,
+    fontWeight: "600",
+    paddingRight: 6,
+  },
   copy: { width: "100%", maxWidth: 480, alignSelf: "center", marginTop: "auto" },
-  eyebrow: { color: colors.launchAccent, fontSize: 9.5, letterSpacing: 1.2, fontWeight: "600", fontFamily: "Inter_600SemiBold", includeFontPadding: false, marginBottom: 12 },
-  title: { color: colors.white, fontSize: 29, lineHeight: 35, fontWeight: "700", fontFamily: "Inter_700Bold", letterSpacing: -0.5, includeFontPadding: false },
-  description: { color: alpha(colors.white, 0.75), fontSize: 14, lineHeight: 22, marginTop: 12, fontFamily: "Inter_400Regular", includeFontPadding: false },
-  features: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 16 },
+  eyebrow: {
+    color: colors.launchAccent,
+    fontSize: 9.5,
+    lineHeight: 13,
+    letterSpacing: 1.2,
+    fontWeight: "600",
+    paddingRight: 6,
+    marginBottom: 12,
+  },
+  title: {
+    color: colors.white,
+    fontSize: 29,
+    lineHeight: 36,
+    fontWeight: "700",
+    letterSpacing: -0.4,
+    paddingRight: 4,
+  },
+  description: {
+    color: alpha(colors.white, 0.75),
+    fontSize: 14,
+    lineHeight: 22,
+    marginTop: 12,
+    fontWeight: "400",
+  },
+  features: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginVertical: 16,
+  },
   feature: {
     flexDirection: "row",
     alignItems: "center",
-    // 14 put all three pills within a few points of wrapping, so any
-    // measurement slip landed on the screen edge. 12 leaves visible slack.
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    gap: 6,
+    paddingLeft: 12,
+    paddingRight: 14,
+    paddingVertical: 8,
     borderWidth: 1,
     borderColor: alpha(colors.white, 0.2),
     backgroundColor: "rgba(255,255,255,0.05)",
@@ -223,12 +307,43 @@ const useStyles = createThemedStyles((colors) => ({
   featureText: {
     color: alpha(colors.white, 0.9),
     fontSize: 12,
+    lineHeight: 16,
     fontWeight: "500",
-    fontFamily: "Inter_500Medium",
-    includeFontPadding: false,
+    paddingRight: 4,
+    flexShrink: 0,
   },
-  button: { minHeight: 58, borderRadius: 18, borderWidth: 1, borderColor: alpha(colors.launchAccent, 0.42), backgroundColor: alpha(colors.launchAccent, 0.18), overflow: "hidden", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 },
-  buttonText: { color: colors.white, fontSize: 16, fontWeight: "600", fontFamily: "Inter_600SemiBold", includeFontPadding: false },
-  footnote: { color: alpha(colors.white, 0.55), textAlign: "center", fontSize: 11, marginTop: 14, fontFamily: "Inter_400Regular", includeFontPadding: false },
+  button: {
+    minHeight: 58,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: alpha(colors.launchAccent, 0.42),
+    backgroundColor: alpha(colors.launchAccent, 0.18),
+    overflow: "hidden",
+  },
+  buttonInner: {
+    minHeight: 58,
+    paddingHorizontal: 22,
+    paddingVertical: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+  },
+  buttonText: {
+    color: colors.white,
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: "600",
+    paddingRight: 6,
+    flexShrink: 0,
+  },
+  footnote: {
+    color: alpha(colors.white, 0.55),
+    textAlign: "center",
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 14,
+    fontWeight: "400",
+  },
   flash: { backgroundColor: colors.white, zIndex: 99 },
 }));

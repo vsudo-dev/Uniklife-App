@@ -50,9 +50,10 @@ import {
   relativeUpdated,
   type DirectoryBusiness,
   type MapPinLite,
+  type PinKind,
 } from "@/lib/businesses";
 import { ScreenEmpty } from "@/components/ui/layout";
-import { alpha, onColor } from "@/lib/color";
+import { alpha, onColor, readableOn } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 
@@ -80,8 +81,10 @@ const VIEW_TABS: readonly { id: ViewMode; label: string }[] = [
 const INDIA_CENTER = { lat: 20.5937, lng: 78.9629 };
 
 export default function DirectoryScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const s = useStyles();
+  const kindTone = (kind?: PinKind | null) =>
+    readableOn((kind && KIND_META[kind]?.color) || colors.blue, colors.bg);
 
   const insets = useSafeAreaInsets();
   const [view, setView] = useState<ViewMode>("list");
@@ -249,7 +252,7 @@ export default function DirectoryScreen() {
           lat: b.lat,
           lng: b.lng,
           kind,
-          color: KIND_META[kind]?.color || "#14406E",
+          color: kindTone(kind),
           verified: b.gst || b.verified,
           open: open === null ? true : open,
           logoUrl: b.logoUrl,
@@ -332,6 +335,7 @@ export default function DirectoryScreen() {
                 onChangeText={setQuery}
                 placeholder="Search businesses, category, city…"
                 placeholderTextColor={colors.muted}
+                keyboardAppearance={isDark ? "dark" : "light"}
                 style={s.search}
               />
               {query ? (
@@ -352,7 +356,7 @@ export default function DirectoryScreen() {
               </MapChip>
               {categoryCounts.slice(0, 12).map(([c, count]) => {
                 const kind = kindOf(c);
-                const color = KIND_META[kind]?.color || "#14406E";
+                const color = kindTone(kind);
                 return (
                   <MapChip
                     key={c}
@@ -447,10 +451,10 @@ export default function DirectoryScreen() {
                           <View
                             style={[
                               s.kindPill,
-                              { backgroundColor: KIND_META[selectedKind].color + "1a" },
+                              { backgroundColor: alpha(kindTone(selectedKind), 0.12) },
                             ]}
                           >
-                            <Text style={[s.kindPillText, { color: KIND_META[selectedKind].color }]}>
+                            <Text style={[s.kindPillText, { color: kindTone(selectedKind) }]}>
                               {KIND_META[selectedKind].label}
                             </Text>
                           </View>
@@ -580,6 +584,8 @@ export default function DirectoryScreen() {
               refreshing={refreshing}
               onRefresh={() => void refresh()}
               tintColor={colors.blue}
+              colors={[colors.blue]}
+              progressBackgroundColor={colors.surface}
               progressViewOffset={H}
             />
           }
@@ -619,7 +625,7 @@ export default function DirectoryScreen() {
             {categoryCounts.map(([cat, count]) => {
               const active = category === cat;
               const kind = kindOf(cat);
-              const color = KIND_META[kind]?.color || "#14406E";
+              const color = kindTone(kind);
               return (
                 <Touchable
                   key={cat}

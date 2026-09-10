@@ -649,8 +649,8 @@ function Meta({ icon, text, highlight }: { icon: string; text: string; highlight
 
   return (
     <View style={s.metaItem}>
-      <AppIcon name={icon} size={13} color={highlight ? "#14406E" : colors.muted} strokeWidth={2} />
-      <Text style={[s.metaText, highlight && { color: "#14406E", fontWeight: "800" }]}>{text}</Text>
+      <AppIcon name={icon} size={13} color={highlight ? colors.blue : colors.muted} strokeWidth={2} />
+      <Text style={[s.metaText, highlight && { color: colors.blue, fontWeight: "800" }]}>{text}</Text>
     </View>
   );
 }

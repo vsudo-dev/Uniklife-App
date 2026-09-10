@@ -2,12 +2,16 @@
  * Communities are officially managed by platform admins.
  * Users can browse and join channels, but cannot create their own.
  */
-import { View, Text, StyleSheet } from "react-native";
+import { View, Text } from "react-native";
 import { router } from "expo-router";
 import { CreateSheetScreen } from "@/components/create-sheet";
-import { ShieldCheck, ArrowRight } from "@/components/ui/app-icon";
+import { ShieldCheck } from "@/components/ui/app-icon";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
 
 export default function CommunityScreen() {
+  const { colors } = useTheme();
+  const s = useStyles();
   return (
     <CreateSheetScreen
       title="Official Communities"
@@ -22,7 +26,7 @@ export default function CommunityScreen() {
     >
       <View style={s.noticeCard}>
         <View style={s.iconCircle}>
-          <ShieldCheck size={28} color="#14406E" />
+          <ShieldCheck size={28} color={colors.blue} />
         </View>
         <Text style={s.noticeTitle}>Admin-Curated Channels</Text>
         <Text style={s.noticeText}>
@@ -36,45 +40,45 @@ export default function CommunityScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const useStyles = createThemedStyles((c) => ({
   noticeCard: {
-    alignItems: "center",
+    alignItems: "center" as const,
     padding: 24,
     borderRadius: 20,
-    backgroundColor: "rgba(20, 64, 110,0.06)",
+    backgroundColor: c.blueSoft,
     borderWidth: 1,
-    borderColor: "rgba(20, 64, 110,0.18)",
+    borderColor: c.border,
     marginVertical: 12,
   },
   iconCircle: {
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: "rgba(20, 64, 110,0.12)",
-    alignItems: "center",
-    justifyContent: "center",
+    backgroundColor: c.softBlue,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
     marginBottom: 16,
   },
   noticeTitle: {
     fontSize: 17,
-    fontWeight: "800",
-    color: "#0F172A",
+    fontWeight: "800" as const,
+    color: c.text,
     marginBottom: 8,
-    textAlign: "center",
+    textAlign: "center" as const,
   },
   noticeText: {
     fontSize: 13,
     lineHeight: 20,
-    color: "#475569",
-    textAlign: "center",
+    color: c.muted,
+    textAlign: "center" as const,
     marginBottom: 10,
   },
   noticeSubtext: {
     fontSize: 12,
     lineHeight: 18,
-    color: "#14406E",
-    fontWeight: "600",
-    textAlign: "center",
+    color: c.blue,
+    fontWeight: "600" as const,
+    textAlign: "center" as const,
   },
-});
+}));
 

@@ -779,20 +779,20 @@ function ThemeCard({
         <View
           style={[
             s.themeDot,
-            { backgroundColor: dark ? "#14406E" : "#14406E" },
+            { backgroundColor: colors.blue },
           ]}
         />
         <View
           style={[
             s.themeBar,
-            { backgroundColor: dark ? "#222228" : "#E8E8ED" },
+            { backgroundColor: dark ? "#2F3336" : "#E8E8ED" },
           ]}
         />
       </View>
       <View
         style={[
           s.themeBody,
-          { backgroundColor: dark ? "#0C0C0E" : "#FFFFFF" },
+          { backgroundColor: dark ? "#16181C" : "#FFFFFF" },
         ]}
       >
         <View

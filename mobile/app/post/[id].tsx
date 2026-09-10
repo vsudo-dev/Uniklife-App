@@ -97,6 +97,7 @@ export default function PostDetailScreen() {
             onRefresh={onRefresh}
             tintColor={colors.blue}
             colors={[colors.blue as string]}
+            progressBackgroundColor={colors.surface}
             progressViewOffset={H}
           />
         }

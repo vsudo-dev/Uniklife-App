@@ -216,6 +216,8 @@ export default function LeaderboardScreen() {
               setRefreshing(false);
             }}
             tintColor={colors.gold}
+            colors={[colors.gold]}
+            progressBackgroundColor={colors.surface}
             progressViewOffset={headerHeight}
           />
         }

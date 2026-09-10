@@ -138,6 +138,14 @@ export default function Login() {
     setBusy(false);
     if (result.cancelled) return;
     if (result.error) {
+      if (result.noAccount || result.error.includes("No account found")) {
+        toastWarn(
+          "Account not found",
+          "No account found with this Google email. Please sign up to create your account first.",
+        );
+        router.push("/(auth)/signup");
+        return;
+      }
       toastError("Could not sign in with Google", result.error);
       return;
     }
@@ -515,13 +523,16 @@ export default function Login() {
                 onPress={() => void googleSignIn()}
                 disabled={busy}
                 haptics="medium"
-                accessibilityLabel="Continue with Google"
+                accessibilityLabel="Sign in with Google"
               >
                 <GoogleMark size={19} />
                 <Text style={[styles.googleText, { color: colors.text }]}>
-                  Continue with Google
+                  Sign in with Google
                 </Text>
               </Touchable>
+              <Text style={[styles.googleHint, { color: colors.muted }]}>
+                For existing accounts registered with Google email
+              </Text>
             </>
           ) : null}
 
@@ -915,6 +926,13 @@ const styles = sheet({
     gap: 10,
   },
   googleText: { fontSize: 14, fontWeight: "800" },
+  googleHint: {
+    fontSize: 11,
+    fontWeight: "500",
+    textAlign: "center",
+    marginTop: 6,
+    marginBottom: 4,
+  },
   signupRow: {
     marginTop: 18,
     flexDirection: "row",

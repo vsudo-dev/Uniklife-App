@@ -1,3 +1,5 @@
+import { Appearance } from "react-native";
+
 export type ThemeMode = "light" | "dark";
 
 /**
@@ -30,10 +32,14 @@ export const light = {
   blue: "#14406E",
   /** Brand soft fill */
   blueSoft: "#E7EDF6",
-  green: "#10B981",
+  /* Darkened from #10B981, which was 2.54:1 on white — under even the 3:1
+     minimum for a UI element, let alone body text. Same hue, AA on white. */
+  green: "#008753",
   orange: "#F59E0B",
-  danger: "#EF4444",
-  gold: "#D97706",
+  /* 3.76:1 on white before. */
+  danger: "#DD3035",
+  /* 3.19:1 on white before. */
+  gold: "#BB5B00",
   purple: "#8B5CF6",
   teal: "#0D9488",
   softBlue: "#EFF6FF",
@@ -54,104 +60,86 @@ export const light = {
   launch: "#050E21",
   launchMid: "#0C204B",
   launchAccent: "#9DB9F6",
-  learn: "#4F46E5",
-  community: "#059669",
-  ai: "#D97706",
-  events: "#DB2777",
-  market: "#2563EB",
+  /* One accent, five names — the same collapse dark already has.
+     These were indigo, green, amber, pink and blue, so light mode still read as
+     five separate designs while dark read as one. The vocabulary stays because
+     the app looks these up by name in hundreds of places; only the answer
+     changed. */
+  learn: "#14406E",
+  community: "#14406E",
+  ai: "#14406E",
+  events: "#14406E",
+  market: "#14406E",
 } as const;
 
 /**
- * Dark mode, built on X's structure.
+ * Dark mode — X Lights Out.
  *
- * What makes X's dark mode work is not its exact colours: it is that the card
- * sits clearly above the ground AND the border is a real line rather than a
- * whisper of white at 6% alpha, so neither has to shout. Secondary text is a
- * proper grey at readable contrast — quiet because it is grey, not because it
- * has been dimmed until it is hard to read. And one bright accent carries
- * everything interactive.
+ * X's mobile dark mode is not a navy wash with floating cards. It is a true
+ * black canvas, posts sitting on that canvas with a hairline between them,
+ * elevated surfaces only for sheets and grouped lists, white ink, a grey that
+ * is actually grey, and one blue for anything interactive.
  *
- * Same structure, this product's hue, on a darker ground than X Dim. Every
- * pairing here was checked against WCAG before it was written, including an
- * accent drawn on its own soft tint — the pairing that had made every chip in
- * the app unreadable.
+ * Tokens match X Lights Out, measured:
+ *   bg #000000 · elevated #16181C · nested #202327
+ *   text #E7E9EA · muted #8B98A5 (5.9:1 on elevated) · tertiary #71767B
+ *   hairline #2F3336 (the real line X uses, not a 6% white whisper)
+ *   accent #1D9BF0 (6.3:1 on black)
+ *
+ * Soft tints stay at 0.12 so a chip label on its own wash still clears AA.
  */
 export const dark = {
-  /* ── SURFACES ─────────────────────────────────────────────────────────
-     X's structure, this product's hue.
+  bg: "#000000",
+  surface: "#16181C",
+  card: "#16181C",
+  card2: "#202327",
 
-     What makes X's dark mode work is not the exact colours, it is that the card
-     sits clearly above the ground AND the border is a real line rather than a
-     whisper of white at 6% — X's #38444D reads 1.51:1 on its card. Both are
-     doing work, so neither has to shout.
+  text: "#E7E9EA",
+  muted: "#8B98A5",
+  /* X uses #71767B on pure black, where it is 4.58:1 — already marginal, and
+     this app also puts tertiary ink on cards, where it fell to 3.88:1 and 3.44:1.
+     Same hue and chroma, lifted until it clears AA on the lightest panel. */
+  muted3: "#868B90",
 
-     Here: bg → card 1.17:1, card → card2 1.21:1, border on card 1.56:1. A
-     darker ground than X Dim, which keeps the product's own character. */
-  bg: "#0A1119",
-  surface: "#18212B",
-  card: "#18212B",
-  card2: "#26303B",
+  border: "#2F3336",
+  hairline: "#2F3336",
+  borderStrong: "#3E4144",
 
-  /* ── INK ──────────────────────────────────────────────────────────────
-     Secondary text is a grey at genuine contrast — 7.07:1 on card — the way
-     X's #8B98A5 is. It reads as quiet because it is grey, not because it has
-     been dimmed until it is hard to read. muted3's lightness is not a taste
-     decision: L67.5 is the floor that holds 4.5:1 on card2. */
-  text: "#F3F5F8",
-  muted: "#A3ACB5",
-  muted3: "#8F98A1",
-
-  border: "#35414D",
-  hairline: "#35414D",
-  borderStrong: "#4F5C6A",
-
-  /* ── ACCENTS ──────────────────────────────────────────────────────────
-     Bright enough to be read ON the dark ground, which is the whole point:
-     blue 5.28:1 on card, and 4.58:1 on its own soft tint — the pairing that
-     made every chip in the app unreadable. danger sits at L69 rather than L65
-     for exactly that reason; at L65 it failed its own tint at 4.17:1. */
-  blue: "#2B99E7",
+  blue: "#1D9BF0",
   gold: "#DDB96B",
-  green: "#47B777",
-  danger: "#F26A64",
-  orange: "#E99F50",
+  green: "#00BA7C",
+  /* X’s like-red, lifted from #F4212E: at that value it read 4.32:1 on card and
+     3.96:1 on its own soft tint — the chip pairing that has broken twice now. */
+  danger: "#FF4143",
+  orange: "#FF7A00",
   purple: "#A083EA",
-  teal: "#39BAB4",
+  teal: "#00BA7C",
 
-  /* 0.10, not 0.16. The alpha was chosen by the failing test above: at 0.16 the
-     tint lifts far enough toward its own accent that the text on it drops under
-     AA. This is the number that keeps a chip's label readable. */
-  blueSoft: "rgba(43, 153, 231, 0.12)",
-  softBlue: "rgba(43, 153, 231, 0.1)",
-  softGold: "rgba(221, 185, 107, 0.1)",
-  softMint: "rgba(71, 183, 119, 0.1)",
-  softRed: "rgba(242, 106, 100, 0.1)",
-  softOrange: "rgba(233, 159, 80, 0.1)",
-  softPurple: "rgba(160, 131, 234, 0.1)",
-  softTeal: "rgba(57, 186, 180, 0.1)",
+  blueSoft: "rgba(29, 155, 240, 0.12)",
+  softBlue: "rgba(29, 155, 240, 0.12)",
+  softGold: "rgba(221, 185, 107, 0.12)",
+  softMint: "rgba(0, 186, 124, 0.12)",
+  softRed: "rgba(244, 33, 46, 0.12)",
+  softOrange: "rgba(255, 122, 0, 0.12)",
+  softPurple: "rgba(160, 131, 234, 0.12)",
+  softTeal: "rgba(0, 186, 124, 0.12)",
 
-  /* ── CHROME ───────────────────────────────────────────────────────────
-     Below the content rather than above it, like X's bars. */
-  tabBar: "rgba(15, 23, 31, 0.94)",
-  overlay: "rgba(0, 0, 0, 0.72)",
-  chrome: "#0F171F",
-  chromeVeil: "rgba(15, 23, 31, 0.7)",
-  inputBg: "#26303B",
+  tabBar: "rgba(0, 0, 0, 0.92)",
+  overlay: "rgba(91, 112, 131, 0.4)",
+  chrome: "#000000",
+  chromeVeil: "rgba(0, 0, 0, 0.72)",
+  inputBg: "#202327",
   white: "#FFFFFF",
 
-  /** Launch. Identical to bg so the splash hands off without a step. */
-  launch: "#0A1119",
-  launchMid: "#16202B",
-  launchAccent: "#7CBAF2",
+  launch: "#000000",
+  launchMid: "#16181C",
+  launchAccent: "#1D9BF0",
 
-  /* One accent, five names. X gets its calm from having a single interactive
-     colour; five section colours is the opposite of that. The vocabulary stays
-     because the app reads these by name in hundreds of places. */
-  learn: "#2B99E7",
-  community: "#2B99E7",
-  ai: "#2B99E7",
-  events: "#2B99E7",
-  market: "#2B99E7",
+  learn: "#1D9BF0",
+  community: "#1D9BF0",
+  ai: "#1D9BF0",
+  events: "#1D9BF0",
+  market: "#1D9BF0",
 } as const;
 
 export type AppColors = { -readonly [K in keyof typeof light]: string };
@@ -172,11 +160,20 @@ export function getColors(mode: ThemeMode = currentMode): AppColors {
 export const applyTheme = (mode: ThemeMode) => {
   currentMode = mode;
   Object.assign(colors, mode === "dark" ? dark : light);
+  /* Native keyboard, date pickers, Alert and the system chrome follow the app
+     theme rather than the OS. Without this, a dark-mode user whose phone is
+     still in light mode gets a white keyboard over a black composer — the
+     single most common "dark mode is broken" report on this app. */
+  try {
+    Appearance.setColorScheme(mode);
+  } catch {
+    /* web / older runtimes */
+  }
   return colors;
 };
 
 /** Status-bar / system chrome — seamless transition without background flashes */
 export const THEME_CHROME = {
   light: { background: "#F6F8FB", themeColor: "#FFFFFF" },
-  dark: { background: "#0A1119", themeColor: "#0A1119" },
+  dark: { background: "#000000", themeColor: "#000000" },
 } as const;

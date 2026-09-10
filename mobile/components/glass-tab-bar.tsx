@@ -86,10 +86,9 @@ export function GlassTabBar({ state, navigation, descriptors }: BottomTabBarProp
   const t = useT();
   const g = glassChrome(isDark);
 
-  // Active tab tracks the brand in BOTH themes. It used to go near-white in
-  // dark and brand-blue in light, so the selected tab changed identity with the
-  // theme and ignored any published brand color.
-  const activeColor = colors.blue;
+  // X: selected tab is ink, idle is muted grey. Blue is for links and
+  // compose — not for the tab you are already on.
+  const activeColor = colors.text;
   const idleColor = colors.muted;
   const blurOff = g.intensity === 0;
 
@@ -241,12 +240,6 @@ function TabItem({
         >
           {label}
         </Text>
-        <View
-          style={[
-            styles.activeIndicator,
-            { backgroundColor: focused ? activeColor : "transparent" },
-          ]}
-        />
       </Animated.View>
     </Pressable>
   );
@@ -314,12 +307,6 @@ const styles = sheet({
   },
   labelOn: {
     fontWeight: "700",
-  },
-  activeIndicator: {
-    width: 14,
-    height: 2.5,
-    borderRadius: 2,
-    marginTop: 2,
   },
   createSlot: {
     width: 64,

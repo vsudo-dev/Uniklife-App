@@ -19,6 +19,7 @@
 import { Pressable, Text, View } from "react-native";
 import { Fire, GemSparkle, GraduationCap, Sparkles, User } from "@/components/ui/app-icon";
 import { LinearGradient } from "expo-linear-gradient";
+import { alpha, readableOn } from "@/lib/color";
 import { createThemedStyles } from "@/lib/themed-styles";
 import { useTheme } from "@/providers/theme-provider";
 import {
@@ -65,7 +66,7 @@ export function JourneyRail({
     return (
       <Pressable style={styles.card} onPress={onEnrol} accessibilityRole="button">
         <View style={styles.emptyRow}>
-          <View style={[styles.emptyIcon, { backgroundColor: `${colors.blue}1a` }]}>
+          <View style={[styles.emptyIcon, { backgroundColor: colors.blueSoft }]}>
             <Sparkles size={18} weight="Filled" color={colors.blue} />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -93,6 +94,8 @@ export function JourneyRail({
           const earned = stage.rank <= rank;
           const isCurrent = stage.rank === rank;
           const prev = JOURNEY_STAGES[i - 1];
+          const tone = readableOn(stage.color, colors.bg);
+          const prevTone = prev ? readableOn(prev.color, colors.bg) : null;
           return (
             <View key={stage.key} style={styles.node}>
               {/* Connector into this node, from the previous node's centre.
@@ -100,7 +103,7 @@ export function JourneyRail({
               {prev ? (
                 earned ? (
                   <LinearGradient
-                    colors={[prev.color, stage.color]}
+                    colors={[prevTone ?? tone, tone]}
                     start={{ x: 0, y: 0.5 }}
                     end={{ x: 1, y: 0.5 }}
                     style={styles.connector}
@@ -112,7 +115,7 @@ export function JourneyRail({
 
               {/* YOU marker — own profile only. */}
               {isCurrent && self ? (
-                <View style={[styles.youPill, { backgroundColor: stage.color }]}>
+                <View style={[styles.youPill, { backgroundColor: tone }]}>
                   <Text style={styles.youText}>YOU</Text>
                 </View>
               ) : null}
@@ -124,7 +127,7 @@ export function JourneyRail({
               <View style={styles.slot}>
                 {isCurrent && earned ? (
                   <View
-                    style={[styles.halo, { backgroundColor: `${stage.color}38` }]}
+                    style={[styles.halo, { backgroundColor: alpha(tone, 0.22) }]}
                     pointerEvents="none"
                   />
                 ) : null}
@@ -136,10 +139,10 @@ export function JourneyRail({
                       : { width: 34, height: 34, borderRadius: 17 },
                     earned
                       ? {
-                          backgroundColor: stage.color,
+                          backgroundColor: tone,
                           ...(isCurrent
                             ? {
-                                shadowColor: stage.color,
+                                shadowColor: tone,
                                 shadowOpacity: 0.45,
                                 shadowRadius: 8,
                                 shadowOffset: { width: 0, height: 4 },
@@ -162,7 +165,7 @@ export function JourneyRail({
                 numberOfLines={1}
                 style={[
                   styles.code,
-                  earned ? { color: stage.color } : { color: colors.muted, opacity: 0.6 },
+                  earned ? { color: tone } : { color: colors.muted, opacity: 0.6 },
                 ]}
               >
                 {stage.code}
@@ -205,13 +208,15 @@ export function JourneyIcon({
 /** Compact rank beside a name — lists, search results, chat headers. */
 export function JourneyTag({ journey }: { journey: JourneyKey | null }) {
   const styles = useStyles();
+  const { colors } = useTheme();
   const stage = journeyStage(journey);
   if (!stage) return null;
   const Icon = STAGE_ICON[stage.key];
+  const tone = readableOn(stage.color, colors.bg);
   return (
-    <View style={[styles.tag, { backgroundColor: `${stage.color}1a` }]}>
-      <Icon size={11} weight="Filled" color={stage.color} />
-      <Text style={[styles.tagText, { color: stage.color }]}>{stage.code}</Text>
+    <View style={[styles.tag, { backgroundColor: alpha(tone, 0.12) }]}>
+      <Icon size={11} weight="Filled" color={tone} />
+      <Text style={[styles.tagText, { color: tone }]}>{stage.code}</Text>
     </View>
   );
 }

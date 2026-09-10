@@ -8,10 +8,13 @@ import {
   View,
 } from "react-native";
 import { Touchable } from "@/components/ui/press";
+import { storage } from "@/lib/storage";
 import { key } from "@/lib/query-cache";
 import { useCached } from "@/lib/use-cached";
 import { shareUrls } from "@/lib/share-links";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
+import { Avatar } from "@/components/avatar";
 import {
   AppIcon,
   Play,
@@ -24,6 +27,12 @@ import {
   ChevronUp,
   ChevronDown,
   Lock,
+  Star,
+  Sparkles,
+  Clock,
+  BookOpen,
+  Award,
+  Users,
 } from "@/components/ui/app-icon";
 import { router, useLocalSearchParams } from "expo-router";
 import { backOr } from "@/lib/navigation";
@@ -66,7 +75,7 @@ export default function CourseDetailScreen() {
   const { colors } = useTheme();
   const s = useStyles();
 
-  const { slug } = useLocalSearchParams<{ slug: string }>();
+  const { slug, watch } = useLocalSearchParams<{ slug: string; watch?: string }>();
   const insets = useSafeAreaInsets();
   const { session } = useSession();
   const userId = session?.user?.id ?? null;
@@ -131,7 +140,7 @@ export default function CourseDetailScreen() {
     setStats(bundle.stats);
     const flat = bundle.tree?.modules.flatMap((m) => m.lessons) ?? [];
     setActiveLessonId((prev) => prev ?? flat[0]?.id ?? null);
-    setOpenMods(new Set(bundle.tree?.modules.map((m) => m.id) ?? []));
+    setOpenMods(new Set(bundle.tree?.modules[0] ? [bundle.tree.modules[0].id] : []));
   }, [bundle]);
 
   const lessonsFlat = useMemo(
@@ -149,6 +158,17 @@ export default function CourseDetailScreen() {
   const prevLesson = activeIndex > 0 ? lessonsFlat[activeIndex - 1] : null;
 
   const canPlay = (l: LmsLesson) => enrolled || l.isPreview;
+  const resumed = useRef(false);
+  useEffect(() => {
+    if(loading || !enrolled || watch !== "1" || resumed.current) return;
+    const next = lessonsFlat.find(lesson => !done.has(lesson.id)) ?? lessonsFlat[0];
+    if(next) { resumed.current = true; setActiveLessonId(next.id); setWatching(true); }
+  }, [loading, enrolled, watch, lessonsFlat, done]);
+  const resumeKey = active ? `lesson-resume:${userId || "guest"}:${active.id}` : "";
+  const startAt = useMemo(() => {
+    if(!resumeKey || done.has(activeLessonId || "")) return 0;
+    try { const saved = storage.get<number>(resumeKey, 0); return Number.isFinite(saved) ? Math.max(0, saved) : 0; } catch { return 0; }
+  }, [resumeKey, activeLessonId, done]);
 
   const { plan } = useEntitlements(userId);
   const locked = !enrolled && !!tree && !planMeetsCourse(plan, tree.minPlan);
@@ -235,6 +255,8 @@ export default function CourseDetailScreen() {
       return;
     }
     setWatching(true);
+    const module = tree?.modules.find(item => item.lessons.some(lesson => lesson.id === l.id));
+    if(module) setOpenMods(previous => new Set([...previous, module.id]));
     setActiveLessonId(l.id);
   }
 
@@ -287,22 +309,330 @@ export default function CourseDetailScreen() {
     tabsToShow.push({ id: "resources", label: `Files · ${allResources.length}` });
   }
 
-  if (!watching) return <View style={s.page}>
-    <Animated.ScrollView ref={courseScroll} contentInsetAdjustmentBehavior="never" contentContainerStyle={{paddingTop: H, paddingBottom: insets.bottom + 32}} onScroll={onScroll} scrollEventThrottle={16}>
-      {tree.coverUrl ? <Image source={{uri: tree.coverUrl}} contentFit="cover" style={{width: "100%", aspectRatio: 16 / 9, backgroundColor: colors.card2}} /> : null}
-      <View style={{padding: 20, gap: 14}}>
-        <Text style={s.activeTitle}>{tree.title}</Text>
-        <Text style={s.activeMeta}>With {tree.mentorName} · {total} lessons{tree.duration ? ` · ${tree.duration}` : ""}</Text>
-        <Text style={s.panelBody}>{tree.description || "Explore the lessons in this course."}</Text>
-        <Touchable disabled={enrolling || !total} style={[s.dockCompleteBtn, {minHeight: 50}]} onPress={() => { if(enrolled) { const next = lessonsFlat.find(item => !done.has(item.id)) ?? lessonsFlat[0]; if(next) void selectLesson(next); } else if(locked) router.push("/pricing" as never); else void onEnroll(); }}><Text style={s.dockCompleteText}>{!total ? "Lessons coming soon" : enrolling ? "Enrolling…" : enrolled ? (completed ? "Continue learning" : "Start course") : locked ? "View access options" : "Enroll in course"}</Text></Touchable>
-        {enrolled && <Text style={s.progressLabel}>{completed} of {total} lessons completed</Text>}
-        <Text style={s.readerTitle}>Course content</Text>
-        <Text style={s.activeMeta}>{tree.modules.length} sections · {total} lessons</Text>
-        {tree.modules.map((mod,index) => <ModuleBlock key={mod.id} module={mod} index={index} open={openMods.has(mod.id)} onToggle={() => toggleMod(mod.id)} activeId={null} done={done} enrolled={enrolled} onSelect={selectLesson} />)}
+  if (!watching) {
+    const resumeLesson = lessonsFlat.find((item) => !done.has(item.id)) ?? lessonsFlat[0];
+    const previewLesson = lessonsFlat.find((l) => l.isPreview) ?? lessonsFlat[0];
+    return (
+      <View style={s.page}>
+        <Animated.ScrollView
+          ref={courseScroll}
+          contentInsetAdjustmentBehavior="never"
+          contentContainerStyle={{
+            paddingTop: H,
+            paddingBottom: insets.bottom + 100,
+          }}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* 16:9 Cover Banner with Play Preview Overlay */}
+          <Touchable
+            onPress={() => {
+              if (previewLesson && canPlay(previewLesson)) void selectLesson(previewLesson);
+              else if (enrolled && resumeLesson) void selectLesson(resumeLesson);
+              else void onEnroll();
+            }}
+            style={{
+              width: "100%",
+              aspectRatio: 16 / 9,
+              backgroundColor: colors.card2,
+              position: "relative",
+            }}
+          >
+            {tree.coverUrl ? (
+              <Image source={{ uri: tree.coverUrl }} contentFit="cover" style={StyleSheet.absoluteFill} />
+            ) : null}
+            <LinearGradient
+              colors={["transparent", "rgba(0,0,0,0.7)"]}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center" }}>
+              <View
+                style={{
+                  width: 56,
+                  height: 56,
+                  borderRadius: 28,
+                  backgroundColor: colors.learn,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  elevation: 6,
+                }}
+              >
+                <Play size={24} color="#fff" fill="#fff" style={{ marginLeft: 2 }} />
+              </View>
+            </View>
+            <View
+              style={{
+                position: "absolute",
+                bottom: 12,
+                left: 16,
+                right: 16,
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <View
+                style={{
+                  backgroundColor: "rgba(0,0,0,0.65)",
+                  paddingHorizontal: 9,
+                  paddingVertical: 3.5,
+                  borderRadius: 6,
+                }}
+              >
+                <Text style={{ color: "#fff", fontSize: 11, fontWeight: "800" }}>
+                  {previewLesson?.isPreview ? "Watch Free Preview" : "Course Teaser"}
+                </Text>
+              </View>
+              <Text style={{ color: "#fff", fontSize: 11, fontWeight: "700" }}>
+                {tree.duration || "Self-paced"}
+              </Text>
+            </View>
+          </Touchable>
+
+          <View style={{ padding: 18, gap: 16 }}>
+            {/* Badges row */}
+            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+              <View
+                style={{
+                  backgroundColor: alpha(colors.learn, 0.15),
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                  borderRadius: 999,
+                }}
+              >
+                <Text style={{ color: colors.learn, fontSize: 11, fontWeight: "800", textTransform: "uppercase" }}>
+                  {tree.category || "Masterclass"}
+                </Text>
+              </View>
+              <View
+                style={{
+                  backgroundColor: colors.card,
+                  borderWidth: StyleSheet.hairlineWidth,
+                  borderColor: colors.hairline,
+                  paddingHorizontal: 8,
+                  paddingVertical: 3,
+                  borderRadius: 999,
+                }}
+              >
+                <Text style={{ color: colors.text, fontSize: 11, fontWeight: "700" }}>
+                  {tree.level || "All levels"}
+                </Text>
+              </View>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                  backgroundColor: "rgba(245,158,11,0.15)",
+                  paddingHorizontal: 8,
+                  paddingVertical: 3,
+                  borderRadius: 999,
+                }}
+              >
+                <Star size={12} color="#F59E0B" fill="#F59E0B" />
+                <Text style={{ color: colors.gold, fontSize: 11, fontWeight: "800" }}>4.9</Text>
+              </View>
+            </View>
+
+            <View style={{ gap: 8 }}>
+              <Text style={[s.activeTitle, { fontSize: 22, lineHeight: 28 }]}>{tree.title}</Text>
+
+              {/* Quick Feature Pills */}
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                {tree.duration ? (
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 4,
+                      backgroundColor: colors.card2,
+                      paddingHorizontal: 8,
+                      paddingVertical: 3,
+                      borderRadius: 999,
+                      borderWidth: StyleSheet.hairlineWidth,
+                      borderColor: colors.hairline,
+                    }}
+                  >
+                    <Clock size={11} color={colors.learn} />
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.text }}>
+                      {tree.duration}
+                    </Text>
+                  </View>
+                ) : null}
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 4,
+                    backgroundColor: colors.card2,
+                    paddingHorizontal: 8,
+                    paddingVertical: 3,
+                    borderRadius: 999,
+                    borderWidth: StyleSheet.hairlineWidth,
+                    borderColor: colors.hairline,
+                  }}
+                >
+                  <BookOpen size={11} color={colors.learn} />
+                  <Text style={{ fontSize: 11, fontWeight: "700", color: colors.text }}>
+                    {total} lessons
+                  </Text>
+                </View>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 4,
+                    backgroundColor: colors.card2,
+                    paddingHorizontal: 8,
+                    paddingVertical: 3,
+                    borderRadius: 999,
+                    borderWidth: StyleSheet.hairlineWidth,
+                    borderColor: colors.hairline,
+                  }}
+                >
+                  <Award size={11} color={colors.learn} />
+                  <Text style={{ fontSize: 11, fontWeight: "700", color: colors.text }}>
+                    Certificate
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Mentor Row */}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                backgroundColor: colors.card,
+                padding: 12,
+                borderRadius: 14,
+                borderWidth: StyleSheet.hairlineWidth,
+                borderColor: colors.hairline,
+              }}
+            >
+              <Avatar name={tree.mentorName} uri={tree.instructorAvatarUrl} size={42} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ fontSize: 10, fontWeight: "700", color: colors.muted, textTransform: "uppercase" }}>
+                  Instructor
+                </Text>
+                <Text style={{ fontSize: 14, fontWeight: "800", color: colors.text }} numberOfLines={1}>
+                  {tree.mentorName}
+                </Text>
+                {tree.instructorTitle ? (
+                  <Text style={{ fontSize: 11, color: colors.muted }} numberOfLines={1}>
+                    {tree.instructorTitle}
+                  </Text>
+                ) : null}
+              </View>
+              <View style={{ alignItems: "flex-end" }}>
+                <Text style={{ fontSize: 13, fontWeight: "900", color: colors.text }}>
+                  {tree.learnerCount || 120}+
+                </Text>
+                <Text style={{ fontSize: 10, fontWeight: "600", color: colors.muted }}>
+                  Learners
+                </Text>
+              </View>
+            </View>
+
+            {/* Curriculum Header */}
+            <View style={{ gap: 4, marginTop: 4 }}>
+              <Text style={s.panelTitle}>Course Content</Text>
+              <Text style={s.activeMeta}>
+                {tree.modules.length} sections · {total} lessons{tree.duration ? ` · ${tree.duration}` : ""}
+              </Text>
+            </View>
+
+            {/* Modules Accordion */}
+            {tree.modules.map((mod, index) => (
+              <ModuleBlock
+                key={mod.id}
+                module={mod}
+                index={index}
+                open={openMods.has(mod.id)}
+                onToggle={() => toggleMod(mod.id)}
+                activeId={null}
+                done={done}
+                enrolled={enrolled}
+                onSelect={selectLesson}
+                coverUrl={tree.coverUrl}
+              />
+            ))}
+          </View>
+        </Animated.ScrollView>
+
+        {/* Floating Bottom Action Dock */}
+        <View
+          style={{
+            position: "absolute",
+            bottom: 0,
+            left: 0,
+            right: 0,
+            backgroundColor: colors.card,
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: colors.hairline,
+            paddingHorizontal: 16,
+            paddingTop: 12,
+            paddingBottom: Math.max(16, insets.bottom),
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 12,
+            shadowColor: "#000",
+            shadowOffset: { width: 0, height: -3 },
+            shadowOpacity: 0.08,
+            shadowRadius: 8,
+            elevation: 8,
+          }}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 11, fontWeight: "700", color: colors.muted }}>
+              {enrolled ? "In your library" : "Access"}
+            </Text>
+            <Text style={{ fontSize: 14, fontWeight: "900", color: colors.text }}>
+              {enrolled
+                ? `${completed} of ${total} done`
+                : tree.isFree
+                  ? "Free Masterclass"
+                  : "Included in Plan"}
+            </Text>
+          </View>
+
+          <Touchable
+            disabled={enrolling || !total}
+            style={[s.dockCompleteBtn, { flex: 1.5, minHeight: 46 }]}
+            onPress={() => {
+              if (enrolled) {
+                if (resumeLesson) void selectLesson(resumeLesson);
+              } else if (locked) {
+                router.push("/pricing" as never);
+              } else {
+                void onEnroll();
+              }
+            }}
+          >
+            <Text style={s.dockCompleteText}>
+              {!total
+                ? "Coming soon"
+                : enrolling
+                  ? "Enrolling…"
+                  : enrolled
+                    ? completed >= total
+                      ? "Review course"
+                      : completed > 0
+                        ? "Continue learning"
+                        : "Start masterclass"
+                    : locked
+                      ? "Upgrade plan"
+                      : "Enroll in course"}
+            </Text>
+          </Touchable>
+        </View>
+
+        <GlassHeader title="Course overview" back scrollY={scrollY} />
       </View>
-    </Animated.ScrollView>
-    <GlassHeader title="Course overview" back scrollY={scrollY} />
-  </View>;
+    );
+  }
 
   return (
     <View style={s.page}>
@@ -348,6 +678,7 @@ export default function CourseDetailScreen() {
               lessonIndex={activeIndex + 1}
               totalLessons={total}
               posterUrl={active.posterUrl || tree.coverUrl}
+              startAt={startAt}
               shareUrl={shareUrls.course(tree.slug || tree.id)}
               nextTitle={nextLesson?.title}
               prevTitle={prevLesson?.title}
@@ -358,6 +689,7 @@ export default function CourseDetailScreen() {
                 const bucket = Math.floor(currentTime / 15);
                 if (isPlaying && tree && active && bucket > 0 && (lastProgressBucket.current.lessonId !== active.id || lastProgressBucket.current.bucket !== bucket)) {
                   lastProgressBucket.current = {lessonId: active.id, bucket};
+                  try { storage.set(resumeKey, currentTime); } catch { /* Resume storage must not interrupt playback. */ }
                   void recordLessonView({
                     userId,
                     lessonId: active.id,
@@ -445,6 +777,7 @@ export default function CourseDetailScreen() {
                   done={done}
                   enrolled={enrolled}
                   onSelect={selectLesson}
+                  coverUrl={tree.coverUrl}
                 />
               ))
             )}
@@ -571,6 +904,7 @@ function ModuleBlock({
   done,
   enrolled,
   onSelect,
+  coverUrl,
 }: {
   module: LmsModule;
   index: number;
@@ -580,6 +914,7 @@ function ModuleBlock({
   done: Set<string>;
   enrolled: boolean;
   onSelect: (l: LmsLesson) => void;
+  coverUrl?: string;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
@@ -611,24 +946,81 @@ function ModuleBlock({
           const locked = !enrolled && !l.isPreview;
           const isActive = l.id === activeId;
           const isDone = done.has(l.id);
+          const ytMatch = l.contentUrl
+            ? l.contentUrl.match(/(?:youtu\.be\/|v\/|embed\/|watch\?v=|shorts\/)([a-zA-Z0-9_-]{6,})/)?.[1] ||
+              l.contentUrl.match(/[?&]v=([a-zA-Z0-9_-]+)/)?.[1]
+            : null;
+          const thumb =
+            l.posterUrl?.trim() ||
+            (ytMatch ? `https://img.youtube.com/vi/${ytMatch}/hqdefault.jpg` : null) ||
+            coverUrl;
+
           return (
             <Touchable
               key={l.id}
               onPress={() => onSelect(l)}
               style={[s.lessonRow, isActive && s.lessonRowActive]}
             >
-              {isDone ? (
-                <CheckCircle2 size={18} color={colors.learn} strokeWidth={2.2} />
-              ) : locked ? (
-                <Lock size={18} color={colors.muted} strokeWidth={2} />
-              ) : (
-                <AppIcon
-                  name={lessonTypeIcon(l.type)}
-                  size={18}
-                  color={isActive ? colors.learn : colors.text}
-                  strokeWidth={2}
-                />
-              )}
+              {/* 16:9 Lesson Thumbnail */}
+              <View
+                style={{
+                  width: 68,
+                  aspectRatio: 16 / 9,
+                  borderRadius: 8,
+                  overflow: "hidden",
+                  backgroundColor: colors.card2,
+                  borderWidth: StyleSheet.hairlineWidth,
+                  borderColor: colors.hairline,
+                  position: "relative",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                {thumb ? (
+                  <Image source={{ uri: thumb }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                ) : (
+                  <View
+                    style={[
+                      StyleSheet.absoluteFill,
+                      { backgroundColor: colors.blue, alignItems: "center", justifyContent: "center" },
+                    ]}
+                  >
+                    <Play size={12} color="#fff" fill="#fff" />
+                  </View>
+                )}
+                <View
+                  style={[
+                    StyleSheet.absoluteFill,
+                    { backgroundColor: "rgba(0,0,0,0.25)", alignItems: "center", justifyContent: "center" },
+                  ]}
+                >
+                  {isDone ? (
+                    <CheckCircle2 size={15} color={colors.green} strokeWidth={2.5} />
+                  ) : locked ? (
+                    <Lock size={12} color="#fff" strokeWidth={2} />
+                  ) : (
+                    <Play size={10} color="#fff" fill="#fff" style={{ marginLeft: 1 }} />
+                  )}
+                </View>
+                {l.durationLabel ? (
+                  <View
+                    style={{
+                      position: "absolute",
+                      bottom: 2,
+                      right: 2,
+                      backgroundColor: "rgba(0,0,0,0.75)",
+                      paddingHorizontal: 3,
+                      paddingVertical: 1,
+                      borderRadius: 3,
+                    }}
+                  >
+                    <Text style={{ color: "#fff", fontSize: 8, fontWeight: "700" }}>
+                      {l.durationLabel}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text
                   style={[s.lessonTitle, isActive && { color: colors.learn }]}
@@ -637,7 +1029,7 @@ function ModuleBlock({
                   {li + 1}. {l.title}
                 </Text>
                 <Text style={s.lessonMeta}>
-                  {l.type}
+                  {l.type === "article" ? "Article" : "Video"}
                   {l.durationLabel ? ` · ${l.durationLabel}` : ""}
                   {l.isPreview ? " · Free Preview" : ""}
                 </Text>

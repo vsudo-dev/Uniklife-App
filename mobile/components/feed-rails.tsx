@@ -8,7 +8,7 @@
 --------------------------------------------------------------------------- */
 
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { Touchable } from "@/components/ui/press";
 import { Image } from "expo-image";
 import { AppIcon, Package, UserPlus, Check } from "@/components/ui/app-icon";
@@ -254,13 +254,10 @@ export function PeopleRail() {
 
 const useStyles = createThemedStyles((colors) => ({
   card: {
-    marginHorizontal: 4,
-    marginBottom: 9,
     padding: 14,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
+    backgroundColor: colors.bg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
   },
   head: {
     flexDirection: "row",

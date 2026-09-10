@@ -7,6 +7,117 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — Launch splash was eating the last letter
+
+### Fixed
+- **Uniklife, Continue, Courses, Live sessions and Community were missing their last letter** on the Expo launch screen (and the login hero wordmark). The painted string was "Uniklif", "Continu", "Cours", "Communit".
+
+  Three things stacked:
+
+  1. Those labels set `fontFamily: Inter_700Bold` **and** `fontWeight: "700"`. `applyInter` is supposed to pick the face from the weight and then drop the weight — naming both made Android faux-bold an already-bold file, so the layout width was short of the glyphs.
+  2. The Continue button used `overflow: "hidden"` for its blur, with the label as a direct child and no horizontal padding. One extra pixel of Inter and the "e" was cropped.
+  3. A trailing space on the chips was meant as slack for the first frame (system font, then Inter). It was not enough, and the wordmark / CTA never had any.
+
+  Font faces now come only from `applyInter`. The wordmark, chips and CTA have real padding, and Continue sits in an inner row so the blur can clip the corners without clipping the word.
+
+### Key files
+- `mobile/components/launch-splash.tsx`
+- `mobile/components/business-login-hero.tsx`
+
+---
+
+## 2026-09-10 — Dark mode rebuilt to match X Lights Out
+
+The app's dark mode still looked like a navy website with floating cards: posts sat on `#18212B` tiles, the home switch was a filled blue pill, Learning and Explore painted light-mode navy (`#14406E`) onto black, and the system keyboard followed the phone's theme instead of the app's. That is the opposite of how X works.
+
+### Changed
+- **True black canvas**, the same Lights Out structure X uses: `#000000` page, `#16181C` elevated sheets and grouped lists, `#202327` nested fills, `#E7E9EA` ink, `#8B98A5` secondary, `#2F3336` hairline, `#1D9BF0` accent. One interactive colour, no floating card shadows on the feed.
+- **Feed posts sit on the canvas** with a hairline between them — no rounded card, no drop shadow, no side gutter. Composer, events rail and people/business rails follow the same rule.
+- **Home switch is X's For you / Following**: sliding blue underline, white/grey labels, no filled capsule.
+- **Bottom tabs**: selected is ink, idle is muted grey. Blue is for links and compose, not for the tab you are already on — matching X.
+- Native keyboard, date pickers and alerts now follow the **app** theme (`Appearance.setColorScheme`), so a dark-mode user with a light phone no longer gets a white keyboard over a black composer.
+
+### Fixed
+- Learning hub, Explore tags, directory kind chips, journey stages, community highlights and reaction colours were hardcoded to light-mode navy (`#14406E`). On black that is ~1.5:1 — the same invisibility as the chips in 1.2.60. They now read from the live palette (or `readableOn` where a stored hex has to survive).
+- Android pull-to-refresh spinner sat on a white disc in dark mode. It now uses the elevated surface.
+- Auth, search and directory fields request a dark keyboard as a second line of defence.
+- Icon chips, avatars and settings theme previews were still painting the previous navy dark, so they disagreed with the page they sat on.
+
+### Database
+None.
+
+### Key files
+- `mobile/lib/theme.ts`, `mobile/providers/theme-provider.tsx`, `mobile/components/glass-chrome.ts`
+- `mobile/components/post-card.tsx`, `mobile/app/(tabs)/home.tsx`, `mobile/components/home-segment.tsx`, `mobile/components/glass-tab-bar.tsx`
+- `mobile/components/learning-hub.tsx`, `mobile/components/explore-panel.tsx`, `mobile/components/journey-rail.tsx`
+- `mobile/android/app/src/main/res/values-night/colors.xml` (splash hand-off now `#000000`; not pushed as a store build)
+
+---
+
+## 2026-09-11 — Reviewing the X Lights Out theme — Release 1.2.62 (165)
+
+A dark theme arrived from an outside session: X's **Lights Out** palette, and a
+faithful one — `#000000` / `#16181C` / `#202327` / `#2F3336` / `#1D9BF0` /
+`#E7E9EA` are X's own values. Reviewed, four defects fixed, shipped.
+
+### Fixed
+- **A `ReferenceError` waiting on the home screen.** `home-segment.tsx` was
+  rewritten to X's sliding underline, which removed the pill and its `PAD`
+  constant — but left `const segW = (trackW - PAD * 2) / 2` reading it. TypeScript
+  caught it (`Cannot find name 'PAD'`); Metro would have bundled it happily and
+  thrown at render, taking the feed with it. With no pill, each half is simply
+  half the track.
+
+- **Three pairings under AA.** Copying a palette faithfully copies its weak spots:
+  X's `#71767B` is 4.58:1 on pure black, already marginal, and this app also puts
+  tertiary ink on cards where it fell to **3.88:1** and **3.44:1**. X's like-red
+  `#F4212E` read **4.32:1** on card and **3.96:1** on its own soft tint — the chip
+  pairing that has now broken three times. Both lifted at the same hue and chroma
+  until they clear: `#868B90` and `#FF4143`.
+
+- **Light mode failed worse than dark.** `green` `#10B981` measured **2.54:1** on
+  white — under even the 3:1 floor for a UI element, let alone body text —
+  alongside `gold` at 3.19:1 and `danger` at 3.76:1. Darkened at the same hue to
+  `#008753`, `#BB5B00`, `#DD3035`.
+
+- **Light still had five section accents** — indigo, green, amber, pink, blue —
+  while dark had been collapsed to one. The two themes disagreed about how many
+  colours the product has, and light still read as five designs. Collapsed to the
+  brand, matching dark. Also two hardcoded colours on the course screen that
+  bypassed the theme entirely and failed contrast in light.
+
+### Reviewed and kept — a better fix than the one it replaced
+The wordmark clipping ("Uniklife" → "Uniklif") has a root cause, and it is not
+letter-spacing or padding. From `lib/sheet.ts`:
+
+```ts
+if (!isText || style.fontFamily) continue;   // a style naming a face is SKIPPED
+style.fontFamily = fontFor(style.fontWeight);
+delete style.fontWeight;                      // and the weight is dropped
+```
+
+A style that names **no** `fontFamily` gets the right Inter face and loses its
+`fontWeight` — correct. A style that names one is skipped entirely, so **both**
+the face and the weight reach Android, which applies **synthetic bold on top of an
+already-bold face**. The glyphs paint wider than they were measured and the last
+character is cropped.
+
+That explains why adding an explicit `fontFamily` made it *worse*, and why a
+trailing space was needed as a workaround. The explicit faces are gone and
+`applyInter` owns the face; the trailing-space guard is no longer needed and has
+been dropped. Scanned the whole app: **no style names an Inter face alongside a
+`fontWeight`**, so the class is closed.
+
+Also verified and kept: `readableOn` still guards the admin brand colour, Android
+chrome is still opaque, and the eleven tint families are still collapsed.
+
+### Released
+**1.2.62 (165) → R2.** Build ordering verified, the five light section accents and
+every replaced value confirmed absent from the bundle, published file byte-matches
+the local APK.
+
+---
+
 ## 2026-09-10 — The colour the theme could not reach — Release 1.2.61 (164)
 
 ### Fixed

@@ -1094,20 +1094,17 @@ const vb = StyleSheet.create({
 
 const useStyles = createThemedStyles((colors) => ({
   root: {
-    backgroundColor: colors.card,
+    backgroundColor: colors.bg,
   },
-  /* Dense X / LinkedIn feed — no divider lines, tight vertical rhythm */
+  /* X feed — full-bleed on the canvas, hairline between posts, no card. */
   feedRow: {
-    marginHorizontal: 4,
-    marginBottom: 9,
-    paddingTop: 11,
-    paddingBottom: 4,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    boxShadow: shadow(0, 2, 8, "#000", 0.055),
+    paddingTop: 12,
+    paddingBottom: 2,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
   },
   card: {
+    backgroundColor: colors.card,
     marginHorizontal: 12,
     marginBottom: 10,
     borderRadius: 16,
@@ -1368,7 +1365,10 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: 5,
     gap: 2,
     borderWidth: StyleSheet.hairlineWidth,
-    boxShadow: shadow(0, 6, 16, "#000", 0.16), },
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    boxShadow: shadow(0, 6, 16, "#000", 0.4),
+  },
   pickerItem: {
     width: 40,
     height: 40,

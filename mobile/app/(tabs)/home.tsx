@@ -654,6 +654,8 @@ export default function Home() {
                 setRefreshing(false);
               }}
               tintColor={colors.blue}
+              colors={[colors.blue]}
+              progressBackgroundColor={colors.surface}
               progressViewOffset={headerH}
             />
           ) : undefined
@@ -820,9 +822,9 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: "rgba(128,128,128,0.08)",
   },
 
-  /* Composer — LinkedIn / Facebook card */
+  /* Composer — X: sits on the canvas, hairline under it. */
   composerCard: {
-    backgroundColor: colors.card,
+    backgroundColor: colors.bg,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.hairline,
     paddingBottom: 4,
@@ -841,7 +843,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.hairline,
-    backgroundColor: colors.bg,
+    backgroundColor: colors.inputBg,
     justifyContent: "center",
     paddingHorizontal: 16,
   },
@@ -870,8 +872,7 @@ const useStyles = createThemedStyles((colors) => ({
 
   /* Events rail */
   eventsBlock: {
-    backgroundColor: colors.card,
-    marginTop: 8,
+    backgroundColor: colors.bg,
     paddingBottom: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.hairline,
@@ -894,7 +895,7 @@ const useStyles = createThemedStyles((colors) => ({
   eventRow: { paddingHorizontal: 12, gap: 10 },
   eventCard: {
     width: 200,
-    backgroundColor: colors.bg,
+    backgroundColor: colors.card,
     borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
@@ -930,7 +931,7 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center",
     paddingTop: 48,
     paddingHorizontal: 32,
-    backgroundColor: colors.card,
+    backgroundColor: colors.bg,
     minHeight: 280,
   },
   emptyTitle: {

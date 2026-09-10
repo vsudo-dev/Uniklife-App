@@ -32,7 +32,7 @@ import { supabase } from "@/lib/supabase";
  */
 export const GOOGLE_REDIRECT = "unikbiz://auth-callback";
 
-type Result = { error?: string; cancelled?: boolean };
+type Result = { error?: string; cancelled?: boolean; noAccount?: boolean };
 
 /** Pull the session material out of the URL Google sent us back to. */
 export function parseCallback(url: string): { code?: string; access?: string; refresh?: string } {
@@ -129,24 +129,49 @@ export async function signInWithGoogle(): Promise<Result> {
   }
 
   const providerError = parseError(res.url);
-  if (providerError) return { error: providerError };
+  if (providerError) {
+    if (
+      providerError.includes("Google sign-up is disabled") ||
+      providerError.includes("saving new user") ||
+      providerError.includes("Account not found") ||
+      providerError.includes("Only existing account holders")
+    ) {
+      return {
+        error: "No account found with this Google email. Please sign up to create your account first.",
+        noAccount: true,
+      };
+    }
+    return { error: providerError };
+  }
 
   const { code, access, refresh } = parseCallback(res.url);
 
   if (code) {
     const ex = await supabase.auth.exchangeCodeForSession(code);
     if (ex.error) return { error: ex.error.message };
-    return {};
-  }
-
-  if (access && refresh) {
+  } else if (access && refresh) {
     const st = await supabase.auth.setSession({
       access_token: access,
       refresh_token: refresh,
     });
     if (st.error) return { error: st.error.message };
-    return {};
+  } else {
+    return { error: "Google did not return a session" };
   }
 
-  return { error: "Google did not return a session" };
+  // Guard: Ensure this Google user is an existing account holder, not an unapproved fresh OAuth registration
+  try {
+    const { data: chk } = await supabase.rpc("verify_and_guard_google_session");
+    if (chk && (chk as { ok?: boolean }).ok === false) {
+      await supabase.auth.signOut();
+      return {
+        error: "No account found with this Google email. Please sign up to create your account first.",
+        noAccount: true,
+      };
+    }
+  } catch {
+    /* ignore network error if rpc unavailable */
+  }
+
+  return {};
 }

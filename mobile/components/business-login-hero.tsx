@@ -17,7 +17,9 @@ export function BusinessLoginHero({ safeTop }: { safeTop: number }) {
   return <View style={[styles.hero, { paddingTop: safeTop + 18 }]}>
     <View style={styles.brand}>
       <Image source={MARK} style={styles.mark} contentFit="cover" accessible={false} />
-      <Text style={styles.name}>Uniklife</Text>
+      <Text style={styles.name} allowFontScaling={false} numberOfLines={1}>
+        Uniklife
+      </Text>
     </View>
     <View style={styles.editorial}>
       <View style={styles.copy}>
@@ -34,12 +36,26 @@ export function BusinessLoginHero({ safeTop }: { safeTop: number }) {
 }
 const useStyles = createThemedStyles(colors => ({
   hero: { backgroundColor: colors.launch, paddingHorizontal: 24, paddingBottom: 24 },
-  brand: { flexDirection: "row", alignItems: "center", gap: 10 },
+  brand: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 0 },
   mark: { width: 34, height: 34, borderRadius: 10 },
-  name: { color: colors.white, fontSize: 24, fontWeight: "700", flexShrink: 0, paddingRight: 8, letterSpacing: 0 },
+  name: {
+    color: colors.white,
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: "700",
+    paddingRight: 8,
+    flexShrink: 0,
+  },
   editorial: { flexDirection: "row", alignItems: "center", marginTop: 20, gap: 16 },
   copy: { flex: 1, gap: 10 },
-  kicker: { color: colors.launchAccent, fontSize: 9, letterSpacing: 1.2 },
+  kicker: {
+    color: colors.launchAccent,
+    fontSize: 9,
+    lineHeight: 12,
+    letterSpacing: 1.2,
+    fontWeight: "600",
+    paddingRight: 6,
+  },
   heading: { color: colors.white, fontSize: 23, lineHeight: 29, fontWeight: "700" },
   caption: { color: alpha(colors.white, 0.7), fontSize: 11, lineHeight: 17 },
   photo: { height: 164, borderRadius: 24, overflow: "hidden", backgroundColor: colors.launchMid },

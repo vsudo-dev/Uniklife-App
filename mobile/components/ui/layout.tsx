@@ -330,7 +330,7 @@ export function ScreenSearch({
   onClear?: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const s = useStyles();
   return (
     <View style={[s.searchWrap, style]}>
@@ -340,6 +340,7 @@ export function ScreenSearch({
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor={colors.muted3 as string}
+        keyboardAppearance={isDark ? "dark" : "light"}
         style={s.searchInput}
         returnKeyType="search"
         clearButtonMode="never"

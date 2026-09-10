@@ -74,7 +74,7 @@ import {
 
 const PAD = 16;
 const GRID_GAP = 10;
-const MINT = "#14406E";
+
 
 type Destination = {
   id: string;
@@ -339,7 +339,7 @@ export function ExplorePanel({
   style?: StyleProp<ViewStyle>;
   scrollY?: unknown;
 }) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const t = useT();
   const s = useStyles();
   const { width: winW } = useWindowDimensions();
@@ -475,7 +475,7 @@ export function ExplorePanel({
               }
               style={s.locationRow}
             >
-              <MapPin size={13} color={MINT} strokeWidth={2} />
+              <MapPin size={13} color={colors.blue} strokeWidth={2} />
               <Text style={s.locationText} numberOfLines={1}>
                 {locationLabel || t("Set your location")}
               </Text>
@@ -492,6 +492,7 @@ export function ExplorePanel({
               onChangeText={setQuery}
               placeholder={t("Search businesses, clubs, people or a city...")}
               placeholderTextColor={colors.muted3}
+              keyboardAppearance={isDark ? "dark" : "light"}
               style={s.searchInput}
               returnKeyType="search"
             />
@@ -582,7 +583,7 @@ export function ExplorePanel({
                   hitSlop={8}
                 >
                   <Text style={s.seeAllText}>{t("See All")}</Text>
-                  <ArrowRight size={13} color={MINT} strokeWidth={2.4} />
+                  <ArrowRight size={13} color={colors.blue} strokeWidth={2.4} />
                 </Touchable>
               </View>
 
@@ -613,7 +614,7 @@ export function ExplorePanel({
                   hitSlop={8}
                 >
                   <Text style={s.seeAllText}>{t("See All")}</Text>
-                  <ArrowRight size={13} color={MINT} strokeWidth={2.4} />
+                  <ArrowRight size={13} color={colors.blue} strokeWidth={2.4} />
                 </Touchable>
               </View>
 
@@ -707,8 +708,8 @@ function LeadCard({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
 
   const kindTag =
     item.kind === "business"
-      ? { label: "FEATURED BUSINESS", color: "#14406E", bg: isDark ? "rgba(20, 64, 110,0.18)" : "#E7EDF6", icon: "business" as const }
-      : { label: "UPCOMING EVENT", color: "#8A6A1F", bg: isDark ? "rgba(225,29,72,0.18)" : "#FFF1F2", icon: "calendar" as const };
+      ? { label: "FEATURED BUSINESS", color: colors.blue, bg: colors.blueSoft, icon: "business" as const }
+      : { label: "UPCOMING EVENT", color: colors.gold, bg: colors.softGold, icon: "calendar" as const };
 
   return (
     <SpringPress
@@ -766,7 +767,7 @@ function LeadCard({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
       </View>
 
       <View style={s.leadFooter}>
-        <View style={[s.budgetPill, { backgroundColor: isDark ? "rgba(217, 190, 134, 0.14)" : "#F5EFE0" }]}>
+        <View style={[s.budgetPill, { backgroundColor: colors.softGold }]}>
           <Text style={s.budgetText}>{item.badge}</Text>
         </View>
 
@@ -792,8 +793,8 @@ function LiveRow({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
 
   const kindTag =
     item.kind === "business"
-      ? { label: "BUSINESS", color: "#14406E", bg: isDark ? "rgba(20, 64, 110,0.14)" : "#E7EDF6", icon: "business" as const }
-      : { label: "EVENT", color: "#8A6A1F", bg: isDark ? "rgba(225,29,72,0.14)" : "#FFF1F2", icon: "calendar" as const };
+      ? { label: "BUSINESS", color: colors.blue, bg: colors.blueSoft, icon: "business" as const }
+      : { label: "EVENT", color: colors.gold, bg: colors.softGold, icon: "calendar" as const };
 
   return (
     <SpringPress
@@ -857,7 +858,7 @@ function LiveRow({ item, onOpen }: { item: LiveItem; onOpen: () => void }) {
 
       {/* 3. Footer: Value Metric Badge + Action Button */}
       <View style={s.liveCardFooter}>
-        <View style={[s.liveValueBadge, { backgroundColor: isDark ? "rgba(217, 190, 134, 0.14)" : "#F5EFE0" }]}>
+        <View style={[s.liveValueBadge, { backgroundColor: colors.softGold }]}>
           <Text style={s.liveValueText} numberOfLines={1}>
             {item.badge}
           </Text>
@@ -890,7 +891,7 @@ function CourseCard({
       ? colors.gold
       : course.minPlan === "pro"
         ? colors.blue
-        : MINT;
+        : colors.blue;
   const planLabel =
     course.minPlan === "max"
       ? "MAX"
@@ -917,7 +918,7 @@ function CourseCard({
           />
         ) : (
           <LinearGradient
-            colors={isDark ? ["#26364D", "#050F20"] : ["#E7EDF6", "#EDF1F6"]}
+            colors={isDark ? [colors.card2, colors.bg] : [colors.blueSoft, colors.card2]}
             style={s.courseCoverFallback}
           >
             <GraduationCap size={28} color={colors.blue} strokeWidth={1.8} />
@@ -930,7 +931,7 @@ function CourseCard({
             <Text style={s.courseDurationText}>{course.duration}</Text>
           </View>
         ) : null}
-        <View style={[s.coursePlanBadge, { backgroundColor: isDark ? "rgba(15,23,42,0.85)" : "#FFF" }]}>
+        <View style={[s.coursePlanBadge, { backgroundColor: colors.card }]}>
           <Text style={[s.coursePlanText, { color: planTone }]}>{planLabel}</Text>
         </View>
       </View>
@@ -1082,7 +1083,7 @@ function DestRow({ dest, last }: { dest: Destination; last?: boolean }) {
             {dest.hint}
           </Text>
         </View>
-        <ChevronRight size={16} color="#C5C7CC" strokeWidth={2.2} />
+        <ChevronRight size={16} color={colors.muted3} strokeWidth={2.2} />
       </View>
     </SpringPress>
   );
@@ -1090,6 +1091,7 @@ function DestRow({ dest, last }: { dest: Destination; last?: boolean }) {
 
 function SearchHitRow({ hit, last }: { hit: SearchHit; last?: boolean }) {
   const s = useStyles();
+  const { colors } = useTheme();
   return (
     <SpringPress
       onPress={() => router.push(hit.href as never)}
@@ -1120,7 +1122,7 @@ function SearchHitRow({ hit, last }: { hit: SearchHit; last?: boolean }) {
             </Text>
           ) : null}
         </View>
-        <ChevronRight size={16} color="#C5C7CC" strokeWidth={2.2} />
+        <ChevronRight size={16} color={colors.muted3} strokeWidth={2.2} />
       </View>
     </SpringPress>
   );
@@ -1339,7 +1341,7 @@ const useStyles = createThemedStyles((c) => ({
   budgetText: {
     fontSize: 12.5,
     fontFamily: FONT.bold,
-    color: MINT,
+    color: c.blue,
     letterSpacing: -0.1,
   },
   leadActions: {
@@ -1378,7 +1380,7 @@ const useStyles = createThemedStyles((c) => ({
   seeAllText: {
     fontSize: 12.5,
     fontFamily: FONT.semibold,
-    color: MINT,
+    color: c.blue,
   },
   liveStack: {
     gap: 10,
@@ -1487,7 +1489,7 @@ const useStyles = createThemedStyles((c) => ({
   liveValueText: {
     fontSize: 12,
     fontFamily: FONT.bold,
-    color: MINT,
+    color: c.blue,
   },
   liveCtaBtn: {
     flexDirection: "row" as const,
@@ -1781,7 +1783,7 @@ const useStyles = createThemedStyles((c) => ({
     borderRadius: 17,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    backgroundColor: MINT,
+    backgroundColor: c.blue,
   },
   nudgeTitle: {
     fontSize: 13.5,

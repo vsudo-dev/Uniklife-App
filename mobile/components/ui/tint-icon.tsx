@@ -17,6 +17,7 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import { haptic } from "@/lib/haptics";
+import { useTheme } from "@/providers/theme-provider";
 
 export type ReiconProps = {
   size?: number;
@@ -46,8 +47,6 @@ const LIGHT_CHIP: readonly [string, string, string, string] = [
   "#F6F8FB", // gradient to — light.bg
   "rgba(20, 64, 110, 0.18)",
 ];
-const DARK_CHIP_PAIR: readonly [string, string] = ["#26303B", "#18212B"]; // dark.card2 → dark.card
-const DARK_GLYPH_COLOR = "#2B99E7"; // dark.blue
 
 const TINT_NAMES = [
   "blue", "indigo", "violet", "pink", "rose", "orange",
@@ -60,21 +59,13 @@ export const TINTS = Object.fromEntries(
   TINT_NAMES.map((n) => [n, LIGHT_CHIP]),
 ) as Record<TintName, readonly [string, string, string, string]>;
 
-const DARK_CHIP = Object.fromEntries(
-  TINT_NAMES.map((n) => [n, DARK_CHIP_PAIR]),
-) as Record<TintName, readonly [string, string]>;
-
-const DARK_GLYPH = Object.fromEntries(
-  TINT_NAMES.map((n) => [n, DARK_GLYPH_COLOR]),
-) as Record<TintName, string>;
-
 export function IconChip({
   icon: Icon,
   tint,
   size = 48,
   iconSize,
   weight = "Filled",
-  isDark = false,
+  isDark: isDarkProp,
   glow = true,
   style,
 }: {
@@ -88,11 +79,15 @@ export function IconChip({
   glow?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const [glyph, from, to, shadow] = TINTS[tint];
-  const [dFrom, dTo] = DARK_CHIP[tint];
+  const { colors, isDark: themeDark } = useTheme();
+  const isDark = isDarkProp ?? themeDark;
+  const glyph = colors.blue;
+  const from = isDark ? colors.card2 : colors.softBlue;
+  const to = isDark ? colors.card : colors.bg;
+  const [ , , , shadow] = TINTS[tint];
   return (
     <LinearGradient
-      colors={isDark ? [dFrom, dTo] : [from, to]}
+      colors={[from, to]}
       start={{ x: 0.12, y: 0 }}
       end={{ x: 0.9, y: 1 }}
       style={[
@@ -110,7 +105,7 @@ export function IconChip({
     >
       <Icon
         size={iconSize ?? Math.round(size * 0.5)}
-        color={isDark ? DARK_GLYPH[tint] : glyph}
+        color={glyph}
         weight={weight}
       />
     </LinearGradient>

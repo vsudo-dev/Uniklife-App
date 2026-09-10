@@ -29,7 +29,7 @@ export const AuthField = forwardRef<TextInput, Props>(function AuthField(
   { label, isPassword, icon, style, onFocusField, ...rest },
   forwardedRef,
 ) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const styles = useStyles();
 
   const inputRef = useRef<TextInput>(null);
@@ -77,6 +77,7 @@ export const AuthField = forwardRef<TextInput, Props>(function AuthField(
           secureTextEntry={secure}
           style={[styles.input, style]}
           placeholderTextColor={colors.muted}
+          keyboardAppearance={isDark ? "dark" : "light"}
           onFocus={(e) => {
             setFocused(true);
             focusScale.value = withSpring(1.008, {

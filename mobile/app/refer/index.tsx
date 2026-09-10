@@ -292,6 +292,7 @@ export default function AffiliateScreen() {
             onRefresh={onPull}
             tintColor={colors.blue}
             colors={[colors.blue]}
+            progressBackgroundColor={colors.surface}
             progressViewOffset={headerHeight}
           />
         }

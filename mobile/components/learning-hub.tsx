@@ -50,7 +50,6 @@ import {
   fetchUserEnrollments,
   fetchWishlistCourseIds,
   formatPrice,
-  LEARN,
   toggleCourseWishlist,
   type CourseProgress,
   type LmsCertificate,
@@ -89,7 +88,7 @@ export function LearningHub({
   title?: string;
   inTab?: boolean;
 } = {}) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const s = useStyles();
 
   const insets = useSafeAreaInsets();
@@ -348,7 +347,7 @@ export function LearningHub({
   return (
     <View style={s.page}>
       {loading ? (
-        <ActivityIndicator color={LEARN.solid} style={{ marginTop: H + 48 }} />
+        <ActivityIndicator color={colors.blue} style={{ marginTop: H + 48 }} />
       ) : loadError && !hub ? (
         <View style={{ paddingTop: H + 24, paddingHorizontal: 20 }}><Empty title="Unable to load learning" copy="Check your connection and try again." cta="Try again" onCta={() => void load()} /></View>
       ) : (
@@ -368,7 +367,9 @@ export function LearningHub({
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => void refresh()}
-              tintColor={LEARN.solid}
+              tintColor={colors.blue}
+              colors={[colors.blue]}
+              progressBackgroundColor={colors.surface}
               progressViewOffset={H}
             />
           }
@@ -392,6 +393,7 @@ export function LearningHub({
                   accessibilityLabel="Search courses"
                   placeholder="Search courses, mentors, skills…"
                   placeholderTextColor={colors.muted}
+                  keyboardAppearance={isDark ? "dark" : "light"}
                   style={s.searchInput}
                   returnKeyType="search"
                 />
@@ -693,7 +695,7 @@ export function LearningHub({
                   · {shown.points} pts
                 </Text>
                 <View style={s.youMeta}>
-                  <Flame size={14} color={LEARN.solid} strokeWidth={2} />
+                  <Flame size={14} color={colors.blue} strokeWidth={2} />
                   <Text style={s.youMetaText}>{shown.streak}d streak</Text>
                   <Text style={s.youMetaDot}>·</Text>
                   <Text style={s.youMetaText}>
@@ -783,6 +785,7 @@ function ProgressCard({
   shown: { streak: number; points: number; lessonsCompleted: number; coursesCompleted: number };
   onPress: () => void;
 }) {
+  const { colors } = useTheme();
   const s = useStyles();
   const items: { icon: string; label: string; value: number }[] = [
     { icon: "flame", label: "Streak", value: shown.streak },
@@ -797,14 +800,14 @@ function ProgressCard({
           <Text style={s.progressLabel}>YOUR PROGRESS</Text>
           <View style={s.progressLink}>
             <Text style={s.progressLinkText}>Leaderboard</Text>
-            <ChevronRight size={13} color={LEARN.solid} strokeWidth={2.2} />
+            <ChevronRight size={13} color={colors.blue} strokeWidth={2.2} />
           </View>
         </View>
         <View style={s.progressRow}>
           {items.map((it) => (
             <View key={it.label} style={s.progressStat}>
               <View style={s.progressIcon}>
-                <AppIcon name={it.icon} size={15} color={LEARN.solid} strokeWidth={2} />
+                <AppIcon name={it.icon} size={15} color={colors.blue} strokeWidth={2} />
               </View>
               <Text style={s.progressValue}>
                 {it.value >= 1000 ? `${(it.value / 1000).toFixed(1)}k` : it.value}
@@ -832,6 +835,7 @@ function FeaturedHero({
   onOpen: () => void;
   onEnroll: () => void;
 }) {
+  const { colors } = useTheme();
   const s = useStyles();
   return (
     <Touchable onPress={onOpen} style={s.hero}>
@@ -841,8 +845,8 @@ function FeaturedHero({
       <LinearGradient
         colors={
           course.coverUrl
-            ? ["rgba(15,23,42,0.92)", "rgba(15,23,42,0.55)", "rgba(15,23,42,0.3)"]
-            : [LEARN.solid, "#14406E", "#14406E"]
+            ? ["rgba(14,42,71,0.92)", "rgba(20,64,110,0.75)", "rgba(30,58,95,0.4)"]
+            : [colors.launch, colors.blue, colors.launchMid]
         }
         start={{ x: 0, y: 0.5 }}
         end={{ x: 1, y: 0.5 }}
@@ -866,7 +870,7 @@ function FeaturedHero({
         </View>
         <View style={s.heroActions}>
           <Touchable onPress={onOpen} style={s.heroPrimary}>
-            <Play size={16} color={LEARN.solid} strokeWidth={2} fill={LEARN.solid} />
+            <Play size={16} color={colors.blue} strokeWidth={2} fill={colors.blue} />
             <Text style={s.heroPrimaryText}>
               {enrolled ? "Continue course" : "Start learning"}
             </Text>
@@ -902,6 +906,7 @@ function ContinueCard({
   progress: CourseProgress | null;
   onPress: () => void;
 }) {
+  const { colors } = useTheme();
   const s = useStyles();
   const pct = progress?.pct ?? 0;
   const label =
@@ -918,11 +923,11 @@ function ContinueCard({
           <Image source={{ uri: course.coverUrl }} style={s.continueCover} contentFit="cover" />
         ) : (
           <View style={[s.continueCover, s.continueFallback]}>
-            <GraduationCap size={22} color={LEARN.solid} strokeWidth={2} />
+            <GraduationCap size={22} color={colors.blue} strokeWidth={2} />
           </View>
         )}
         <View style={s.continuePlay}>
-          <Play size={14} color={LEARN.solid} strokeWidth={2} fill={LEARN.solid} />
+          <Play size={14} color={colors.blue} strokeWidth={2} fill={colors.blue} />
         </View>
         {pct > 0 && (
           <View style={s.continuePct}>
@@ -978,8 +983,8 @@ function CourseCard({
         {course.coverUrl ? (
           <Image source={{ uri: course.coverUrl }} style={s.cardCover} contentFit="cover" />
         ) : (
-          <LinearGradient colors={[LEARN.soft, "#EDF1F6"]} style={[s.cardCover, s.cardCoverFallback]}>
-            <GraduationCap size={28} color={LEARN.solid} strokeWidth={2} />
+          <LinearGradient colors={[colors.blueSoft, colors.card2]} style={[s.cardCover, s.cardCoverFallback]}>
+            <GraduationCap size={28} color={colors.blue} strokeWidth={2} />
           </LinearGradient>
         )}
         {enrolled && (
@@ -1064,7 +1069,7 @@ function CourseCard({
               style={[s.cardBtn, s.cardBtnOutline]}
               disabled={enrolling}
             >
-              <Text style={[s.cardBtnText, { color: LEARN.solid }]}>
+              <Text style={[s.cardBtnText, { color: colors.blue }]}>
                 {enrolling ? "…" : "Enroll"}
               </Text>
             </Touchable>
@@ -1082,6 +1087,7 @@ function CertificateCard({
   cert: LmsCertificate;
   onOpen: () => void;
 }) {
+  const { colors } = useTheme();
   const s = useStyles();
   const issued = cert.issuedAt
     ? new Date(cert.issuedAt).toLocaleDateString("en-IN", {
@@ -1102,7 +1108,7 @@ function CertificateCard({
         {cert.coverUrl ? (
           <Image source={{ uri: cert.coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
         ) : (
-          <LinearGradient colors={[LEARN.solid, "#14406E"]} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={[colors.blue, colors.launchMid]} style={StyleSheet.absoluteFill} />
         )}
         <LinearGradient
           colors={["transparent", "rgba(0,0,0,0.65)"]}
@@ -1120,12 +1126,12 @@ function CertificateCard({
         <Text style={s.certIssued}>Issued {issued}</Text>
         <View style={s.certFooter}>
           <Touchable onPress={copyCode} style={s.certCode} hitSlop={6}>
-            <Copy size={12} color={LEARN.text} strokeWidth={2} />
+            <Copy size={12} color={colors.blue} strokeWidth={2} />
             <Text style={s.certCodeText}>{cert.verifyCode}</Text>
           </Touchable>
           <View style={s.certOpen}>
             <Text style={s.certOpenText}>Open course</Text>
-            <ChevronRight size={13} color={LEARN.solid} strokeWidth={2.2} />
+            <ChevronRight size={13} color={colors.blue} strokeWidth={2.2} />
           </View>
         </View>
       </View>
@@ -1166,17 +1172,17 @@ const useStyles = createThemedStyles((colors) => ({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: LEARN.soft,
+    backgroundColor: colors.blueSoft,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 999,
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: LEARN.border,
+    borderColor: colors.border,
     marginRight: 4,
   },
-  statPillText: { fontSize: 12, fontWeight: "800", color: LEARN.text },
-  statPillDot: { color: LEARN.border, fontWeight: "700" },
+  statPillText: { fontSize: 12, fontWeight: "800", color: colors.blue },
+  statPillDot: { color: colors.border, fontWeight: "700" },
 
   searchBlock: { marginTop: 14, gap: 10 },
   search: {
@@ -1200,7 +1206,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.hairline,
   },
-  catOn: { backgroundColor: LEARN.solid, borderColor: LEARN.solid },
+  catOn: { backgroundColor: colors.blue, borderColor: colors.blue },
   catText: { fontSize: 12, fontWeight: "700", color: colors.muted },
   catTextOn: { color: "#fff" },
 
@@ -1212,7 +1218,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderCurve: "continuous",
     padding: 14,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: LEARN.border,
+    borderColor: colors.border,
   },
   progressHead: {
     flexDirection: "row",
@@ -1224,10 +1230,10 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: 11,
     fontWeight: "900",
     letterSpacing: 0.8,
-    color: LEARN.text,
+    color: colors.blue,
   },
   progressLink: { flexDirection: "row", alignItems: "center", gap: 2 },
-  progressLinkText: { fontSize: 12, fontWeight: "800", color: LEARN.solid },
+  progressLinkText: { fontSize: 12, fontWeight: "800", color: colors.blue },
   progressRow: { flexDirection: "row", gap: 8 },
   progressStat: { flex: 1, alignItems: "center", gap: 4 },
   progressIcon: {
@@ -1237,7 +1243,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: LEARN.soft,
+    backgroundColor: colors.blueSoft,
   },
   progressValue: {
     fontSize: 16,
@@ -1263,7 +1269,7 @@ const useStyles = createThemedStyles((colors) => ({
     letterSpacing: -0.3,
   },
   sectionSub: { fontSize: 12, color: colors.muted, marginTop: 2, fontWeight: "500" },
-  sectionAction: { fontSize: 14, fontWeight: "700", color: LEARN.solid, marginTop: 2 },
+  sectionAction: { fontSize: 14, fontWeight: "700", color: colors.blue, marginTop: 2 },
 
   hero: {
     marginTop: 16,
@@ -1271,7 +1277,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderCurve: "continuous",
     overflow: "hidden",
     minHeight: 220,
-    backgroundColor: LEARN.solid,
+    backgroundColor: colors.blue,
   },
   heroInner: { padding: 18 },
   heroChip: {
@@ -1310,7 +1316,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 12,
     borderCurve: "continuous",
   },
-  heroPrimaryText: { color: LEARN.solid, fontWeight: "800", fontSize: 14 },
+  heroPrimaryText: { color: colors.blue, fontWeight: "800", fontSize: 14 },
   heroSecondary: {
     paddingHorizontal: 14,
     paddingVertical: 11,
@@ -1333,7 +1339,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: colors.hairline,
     paddingBottom: 12,
   },
-  continueCover: { height: 96, width: "100%", backgroundColor: LEARN.soft },
+  continueCover: { height: 96, width: "100%", backgroundColor: colors.blueSoft },
   continueFallback: { alignItems: "center", justifyContent: "center" },
   continuePlay: {
     position: "absolute",
@@ -1377,7 +1383,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: 11,
     fontSize: 11,
     fontWeight: "800",
-    color: LEARN.text,
+    color: colors.blue,
   },
 
   /* Shared progress bar */
@@ -1387,7 +1393,7 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.hairline,
     overflow: "hidden",
   },
-  progressFill: { height: "100%", borderRadius: 999, backgroundColor: LEARN.solid },
+  progressFill: { height: "100%", borderRadius: 999, backgroundColor: colors.blue },
 
   /* Course cards */
   grid: { gap: 12 },
@@ -1399,7 +1405,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.hairline,
   },
-  cardCover: { height: 128, width: "100%", backgroundColor: LEARN.soft },
+  cardCover: { height: 128, width: "100%", backgroundColor: colors.blueSoft },
   cardCoverFallback: { alignItems: "center", justifyContent: "center" },
   cardCoverScrim: { position: "absolute", left: 0, right: 0, bottom: 0, height: 64 },
   cardCoverFoot: {
@@ -1465,7 +1471,7 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: "center",
     backgroundColor: "rgba(0,0,0,0.4)",
   },
-  heartOn: { backgroundColor: "#8A6A1F" },
+  heartOn: { backgroundColor: colors.gold },
   cardBody: { padding: 13 },
   cardTitle: {
     fontSize: 16,
@@ -1485,7 +1491,7 @@ const useStyles = createThemedStyles((colors) => ({
   cardProgress: { marginTop: 12, gap: 6 },
   cardProgressHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   cardProgressLabel: { fontSize: 11, fontWeight: "800", color: colors.muted },
-  cardProgressPct: { fontSize: 11, fontWeight: "900", color: LEARN.solid },
+  cardProgressPct: { fontSize: 11, fontWeight: "900", color: colors.blue },
   cardFooter: {
     marginTop: 13,
     flexDirection: "row",
@@ -1498,16 +1504,16 @@ const useStyles = createThemedStyles((colors) => ({
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    backgroundColor: LEARN.solid,
+    backgroundColor: colors.blue,
     paddingHorizontal: 15,
     paddingVertical: 9,
     borderRadius: 11,
     borderCurve: "continuous",
   },
   cardBtnOutline: {
-    backgroundColor: LEARN.soft,
+    backgroundColor: colors.blueSoft,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: LEARN.border,
+    borderColor: colors.border,
   },
   cardBtnText: { color: "#fff", fontWeight: "800", fontSize: 12 },
 
@@ -1518,9 +1524,9 @@ const useStyles = createThemedStyles((colors) => ({
     borderCurve: "continuous",
     overflow: "hidden",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: LEARN.border,
+    borderColor: colors.border,
   },
-  certCoverWrap: { height: 108, width: "100%", backgroundColor: LEARN.soft },
+  certCoverWrap: { height: 108, width: "100%", backgroundColor: colors.blueSoft },
   certBadge: {
     position: "absolute",
     top: 10,
@@ -1554,7 +1560,7 @@ const useStyles = createThemedStyles((colors) => ({
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    backgroundColor: LEARN.soft,
+    backgroundColor: colors.blueSoft,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 9,
@@ -1562,11 +1568,11 @@ const useStyles = createThemedStyles((colors) => ({
   certCodeText: {
     fontSize: 12,
     fontWeight: "800",
-    color: LEARN.text,
+    color: colors.blue,
     fontVariant: ["tabular-nums"],
   },
   certOpen: { flexDirection: "row", alignItems: "center", gap: 2 },
-  certOpenText: { fontSize: 12, fontWeight: "800", color: LEARN.solid },
+  certOpenText: { fontSize: 12, fontWeight: "800", color: colors.blue },
 
   /* Leaderboard */
   youCard: {
@@ -1576,7 +1582,7 @@ const useStyles = createThemedStyles((colors) => ({
     padding: 14,
     marginBottom: 10,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: LEARN.border,
+    borderColor: colors.border,
   },
   youLabel: {
     fontSize: 11,
@@ -1595,7 +1601,7 @@ const useStyles = createThemedStyles((colors) => ({
   youMeta: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6, flexWrap: "wrap" },
   youMetaText: { fontSize: 12, fontWeight: "600", color: colors.muted },
   youMetaDot: { color: colors.hairline },
-  ptsHint: { marginTop: 8, fontSize: 11, fontWeight: "600", color: LEARN.text },
+  ptsHint: { marginTop: 8, fontSize: 11, fontWeight: "600", color: colors.blue },
 
   leaderRow: {
     flexDirection: "row",
@@ -1607,12 +1613,12 @@ const useStyles = createThemedStyles((colors) => ({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.hairline,
   },
-  leaderMe: { backgroundColor: LEARN.soft },
+  leaderMe: { backgroundColor: colors.blueSoft },
   rank: { width: 32, fontSize: 14, fontWeight: "800", color: colors.muted },
   leaderInfo: { flex: 1, minWidth: 0 },
   leaderName: { fontSize: 14, fontWeight: "800", color: colors.text },
   leaderMeta: { fontSize: 12, fontWeight: "600", color: colors.muted, marginTop: 2 },
-  leaderPts: { fontSize: 14, fontWeight: "800", color: LEARN.solid },
+  leaderPts: { fontSize: 14, fontWeight: "800", color: colors.blue },
 
   empty: {
     alignItems: "center",
@@ -1632,7 +1638,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   emptyBtn: {
     marginTop: 14,
-    backgroundColor: LEARN.solid,
+    backgroundColor: colors.blue,
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 12,

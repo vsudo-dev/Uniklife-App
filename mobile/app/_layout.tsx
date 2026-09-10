@@ -121,24 +121,24 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
 }
 
 const eb = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#0A1119", padding: 24, justifyContent: "center" },
-  title: { color: "#F3F5F8", fontSize: 20, fontWeight: "700", marginBottom: 8 },
-  message: { color: "#A3ACB5", fontSize: 14, lineHeight: 20, marginBottom: 16 },
+  root: { flex: 1, backgroundColor: "#000000", padding: 24, justifyContent: "center" },
+  title: { color: "#E7E9EA", fontSize: 20, fontWeight: "700", marginBottom: 8 },
+  message: { color: "#8B98A5", fontSize: 14, lineHeight: 20, marginBottom: 16 },
   stackBox: {
     maxHeight: 260,
-    backgroundColor: "#18212B",
+    backgroundColor: "#16181C",
     borderRadius: 12,
     marginBottom: 20,
   },
-  stack: { color: "#8F98A1", fontSize: 11, lineHeight: 16, fontFamily: "monospace" },
+  stack: { color: "#868B90", fontSize: 11, lineHeight: 16, fontFamily: "monospace" },
   button: {
     alignSelf: "flex-start",
-    backgroundColor: "#2B99E7",
+    backgroundColor: "#1D9BF0",
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 12,
   },
-  buttonText: { color: "#0A1119", fontSize: 15, fontWeight: "700" },
+  buttonText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
 });
 
 export default function RootLayout() {
