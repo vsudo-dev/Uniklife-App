@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Keyboard,
-  KeyboardAvoidingView,
   ScrollView,
   StyleSheet,
   Text,
@@ -21,7 +20,12 @@ import {
 import { Link, router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  useAnimatedKeyboard,
+  useAnimatedStyle,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sheet } from "@/lib/sheet";
 import { shadow } from "@/lib/shadow";
@@ -52,7 +56,6 @@ import { useTheme } from "@/providers/theme-provider";
  * shades out and there is a visible seam directly under the clock, which is the first
  * thing anyone sees on the screen.
  */
-const HERO_TOP = "#08152B";
 
 const REMEMBER_KEY = "ub-login-email";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -265,20 +268,23 @@ export default function Login() {
         ? "Verify & continue"
         : "Continue with email";
 
+  /* Measured on the UI thread, so a keyboard opening costs no React render. */
+  const keyboard = useAnimatedKeyboard();
+  const keyboardPad = useAnimatedStyle(() => ({ paddingBottom: keyboard.height.value }));
+
   return (
-    <KeyboardAvoidingView
-      style={[styles.page, { backgroundColor: colors.bg }]}
-      behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
-    >
+    <View style={[styles.page, { backgroundColor: colors.bg }]}>
       {/* This screen is dark in BOTH themes, so the icons cannot follow the colour
           scheme — they are always light here. */}
       <StatusBar style="light" />
+      {/* Opens on the hero's exact colour, so the band, the hero and the
+          backdrop are one surface instead of three shades of nearly-the-same. */}
       <LinearGradient
-        colors={["#07111F", colors.bg, colors.bg]}
+        colors={[colors.launch, colors.bg, colors.bg]}
         locations={[0, 0.43, 1]}
         style={StyleSheet.absoluteFill}
       />
-      <ScrollView
+      <Animated.ScrollView
         contentInsetAdjustmentBehavior="never"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -286,7 +292,10 @@ export default function Login() {
         // underneath it. Android does the same thing natively now that the activity
         // resizes instead of panning.
         automaticallyAdjustKeyboardInsets
-        contentContainerStyle={styles.scroll}
+        /* The real IME height as bottom padding. Without it the password field
+           and the Continue button sit under the keyboard with no way to reach
+           them, because the window does not resize under edge-to-edge. */
+        contentContainerStyle={[styles.scroll, keyboardPad]}
       >
         <BusinessLoginHero safeTop={insets.top} />
 
@@ -524,7 +533,7 @@ export default function Login() {
             </Text>
           </View>
         </Animated.View>
-      </ScrollView>
+      </Animated.ScrollView>
 
       {/*
         Status bar backdrop, in the hero's own opening colour.
@@ -537,7 +546,7 @@ export default function Login() {
       */}
       <View
         pointerEvents="none"
-        style={[styles.statusScrim, { height: insets.top, backgroundColor: HERO_TOP }]}
+        style={[styles.statusScrim, { height: insets.top, backgroundColor: colors.launch }]}
       />
 
       {busy ? (
@@ -570,7 +579,7 @@ export default function Login() {
           </View>
         </Animated.View>
       ) : null}
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

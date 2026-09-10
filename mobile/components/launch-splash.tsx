@@ -95,7 +95,7 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
     <StatusBar style="light" />
     <BlurTargetView ref={blurTarget} style={StyleSheet.absoluteFill}><LinearGradient colors={[colors.launch, colors.launchMid, colors.launch]} style={StyleSheet.absoluteFill} /></BlurTargetView>
     <ScrollView contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false} bounces={false} contentContainerStyle={[styles.content, { paddingTop: safeTop + 16, paddingBottom: insets.bottom + 24, minHeight: height }]}>
-      <View style={styles.brand}><View style={styles.mark}><BookOpen size={22} color={colors.launchAccent} /></View><Text style={styles.brandText}>Uniklife</Text><Text style={styles.member}>MEMBER SPACE</Text></View>
+      <View style={styles.brand}><View style={styles.mark}><BookOpen size={22} color={colors.launchAccent} /></View><Text style={styles.brandText}>Uniklife</Text><Text style={styles.member} numberOfLines={1}>MEMBER SPACE</Text></View>
       <View accessible accessibilityLabel="Learn with courses, workshops and your community" style={[styles.stage, { height: size * 1.34 }]}>
         <Animated.View style={[styles.canvas, { width: size, height: size }, canvas]}>{CARDS.map((_, index) => <CollageCard key={index} index={index} size={size} reduced={reduced} />)}</Animated.View>
       </View>
@@ -133,8 +133,12 @@ const useStyles = createThemedStyles((colors) => ({
   content: { paddingHorizontal: 24, justifyContent: "space-between" },
   brand: { flexDirection: "row", alignItems: "center", gap: 10 },
   mark: { width: 38, height: 38, borderRadius: 12, backgroundColor: alpha(colors.launchAccent, 0.16), alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: alpha(colors.launchAccent, 0.34) },
-  brandText: { color: colors.white, fontSize: 22, fontWeight: "700", letterSpacing: -0.8 },
-  member: { marginLeft: "auto", color: alpha(colors.white, 0.66), fontSize: 9, letterSpacing: 1.5 },
+  /* flexShrink 0: the product's own name must never be the thing that gives
+     way in a tight row. Android clips rather than ellipsising, so a shrunk
+     wordmark simply loses its last letter — which is how this read "Uniklif". */
+  brandText: { color: colors.white, fontSize: 22, fontWeight: "700", letterSpacing: -0.4, flexShrink: 0 },
+  /* This may shrink, and ellipsises when it does. */
+  member: { marginLeft: "auto", color: alpha(colors.white, 0.66), fontSize: 9, letterSpacing: 1.5, flexShrink: 1 },
   stage: { alignItems: "center", justifyContent: "center", marginVertical: 12 },
   canvas: { alignItems: "center", justifyContent: "center" },
   cardShadow: { position: "absolute", borderRadius: 16, shadowColor: colors.launch, shadowOpacity: 0.5, shadowRadius: 18, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
@@ -146,7 +150,9 @@ const useStyles = createThemedStyles((colors) => ({
   title: { color: colors.white, fontSize: 29, lineHeight: 35, fontWeight: "700", letterSpacing: -1.2 },
   description: { color: alpha(colors.white, 0.72), fontSize: 14, lineHeight: 22, marginTop: 12 },
   features: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 16 },
-  feature: { color: alpha(colors.white, 0.84), fontSize: 11, paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: alpha(colors.white, 0.2), borderRadius: 20 },
+  /* The row already wraps; letting a chip shrink as well meant "Live sessions"
+     was clipped to "Live" instead of moving to the next line. */
+  feature: { color: alpha(colors.white, 0.84), fontSize: 11, paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: alpha(colors.white, 0.2), borderRadius: 20, flexShrink: 0 },
   button: { minHeight: 58, borderRadius: 18, borderWidth: 1, borderColor: alpha(colors.launchAccent, 0.42), backgroundColor: alpha(colors.launchAccent, 0.18), overflow: "hidden", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 },
   buttonText: { color: colors.white, fontSize: 16, fontWeight: "600" },
   footnote: { color: alpha(colors.white, 0.55), textAlign: "center", fontSize: 11, marginTop: 14 },

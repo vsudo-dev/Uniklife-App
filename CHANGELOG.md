@@ -41,6 +41,51 @@ history says what each commit actually did.
 
 ---
 
+## 2026-09-10 — Three sign-in bugs, and Release 1.2.44 (147)
+
+### Fixed
+- **The keyboard covered the password field and the Continue button.** With no
+  way to scroll to either, password sign-in was effectively unusable on Android.
+
+  This looked like it should already work: the manifest says `adjustResize` and
+  app.json says `softwareKeyboardLayoutMode: "resize"`. It does not, because
+  **Expo enables edge-to-edge by default, and under edge-to-edge the window no
+  longer resizes for the IME** — the app has to read the inset itself. On top of
+  that, `KeyboardAvoidingView` was explicitly disabled on Android
+  (`behavior: undefined`) and `automaticallyAdjustKeyboardInsets` is iOS-only,
+  so on Android nothing was compensating at all.
+
+  The real IME height now comes from Reanimated `useAnimatedKeyboard()`, applied
+  as bottom padding. It works under edge-to-edge, is already a dependency, and
+  is measured on the UI thread so opening the keyboard costs no React render.
+  The scroll became `Animated.ScrollView`, which an animated
+  `contentContainerStyle` requires.
+
+- **A seam across the top of the sign-in screen.** Three different dark blues in
+  the same 40 pixels — `#08152B` for the status band, `#07111F` for the backdrop
+  gradient, `colors.launch` (`#050E21`) for the hero. The first two were **the
+  old navy palette**, missed when the launch screen moved onto the brand blue: I
+  recoloured the splash and the hero and never grepped the login screen for the
+  old values. Both now read the token.
+
+- **The wordmark rendered as "Uniklif".** Not truncation — text being *shrunk
+  and then clipped*. In a row, RN lets `Text` shrink below its measured width
+  and Android clips the overflow with no ellipsis, so the name lost its last
+  letter, "MEMBER SPACE" lost a word, and "Live sessions" became "Live".
+  Nothing was too long; it was simply allowed to be squeezed.
+
+  Fixed by saying which items may shrink and which may not: the product name and
+  the chips never shrink; the secondary label does, and now ellipsises rather
+  than clipping.
+
+### Released
+- **Release 1.2.44 (147)** — published to R2, 151 MB. Ordering verified (source
+  11:59:04 < bundle 12:01:10 < APK 12:01:47) and the bundle checked for all
+  three fixes: `MEMBER SPACE` and `Live sessions` present in full, and the old
+  navy literals `08152B` / `07111F` absent.
+
+---
+
 ## 2026-09-10 — Released: 1.2.43 (146)
 
 ### Released

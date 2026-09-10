@@ -26,7 +26,7 @@ export function BusinessLoginHero({ safeTop }: { safeTop: number }) {
       <View style={styles.brand}>
         <BookOpen size={22} color={accent} />
         <Text style={styles.name}>Uniklife</Text>
-        <Text style={styles.badge}>LEARN &amp; BELONG</Text>
+        <Text style={styles.badge} numberOfLines={1}>LEARN &amp; BELONG</Text>
       </View>
 
       <View style={styles.photos}>
@@ -55,8 +55,9 @@ export function BusinessLoginHero({ safeTop }: { safeTop: number }) {
 const useStyles = createThemedStyles((colors) => ({
   hero: { backgroundColor: colors.launch, paddingBottom: 22, overflow: "hidden" },
   brand: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 22 },
-  name: { color: colors.white, fontWeight: "700", fontSize: 22 },
-  badge: { marginLeft: "auto", color: colors.launchAccent, fontSize: 9, letterSpacing: 1 },
+  /* See launch-splash: the name never shrinks, the badge does. */
+  name: { color: colors.white, fontWeight: "700", fontSize: 22, flexShrink: 0 },
+  badge: { marginLeft: "auto", color: colors.launchAccent, fontSize: 9, letterSpacing: 1, flexShrink: 1 },
   photos: { flexDirection: "row", justifyContent: "center", gap: 10, marginVertical: 18 },
   photo: {
     width: 100,
@@ -68,5 +69,5 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.launchMid,
   },
   tags: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, flexWrap: "wrap", paddingHorizontal: 16 },
-  tag: { color: alpha(colors.white, 0.8), fontSize: 11, marginRight: 6 },
+  tag: { color: alpha(colors.white, 0.8), fontSize: 11, marginRight: 6, flexShrink: 0 },
 }));
