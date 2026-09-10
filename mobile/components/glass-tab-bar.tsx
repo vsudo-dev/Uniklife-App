@@ -86,9 +86,9 @@ export function GlassTabBar({ state, navigation, descriptors }: BottomTabBarProp
   const t = useT();
   const g = glassChrome(isDark);
 
-  // X: selected tab is ink, idle is muted grey. Blue is for links and
-  // compose — not for the tab you are already on.
-  const activeColor = colors.text;
+  // Selected tab is brand blue + a bar under the label, so Feed / Learning /
+  // Communities / Profile are obvious at a glance. Ink-on-muted was too quiet.
+  const activeColor = colors.blue;
   const idleColor = colors.muted;
   const blurOff = g.intensity === 0;
 
@@ -240,6 +240,12 @@ function TabItem({
         >
           {label}
         </Text>
+        <View
+          style={[
+            styles.indicator,
+            { backgroundColor: focused ? activeColor : "transparent" },
+          ]}
+        />
       </Animated.View>
     </Pressable>
   );
@@ -307,6 +313,13 @@ const styles = sheet({
   },
   labelOn: {
     fontWeight: "700",
+  },
+  indicator: {
+    position: "absolute",
+    bottom: -2,
+    width: 22,
+    height: 3,
+    borderRadius: 2,
   },
   createSlot: {
     width: 64,

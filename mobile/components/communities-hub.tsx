@@ -1,12 +1,9 @@
 /**
- * Communities Hub — Telegram Channels Style Directory
+ * Communities hub — the directory of clubs.
  *
- * Designed with a clean, distraction-free interface inspired by Telegram channels:
- * - Circular Display Pictures (DPs) with verification badges
- * - Categorized by Industry (Manufacturing, Tech & IT, Trade & Retail, Services)
- * - District-wise channels (Coimbatore, Chennai, Bengaluru, Mumbai, Hyderabad, etc.)
- * - Instant 1-tap Join / Joined buttons with haptic feedback
- * - Fast real-time search & horizontal filter pills
+ * Hairline rows on the page (not a stack of Telegram channel cards), real
+ * icons instead of emoji chips, and a cover card for your district. Join is
+ * a quiet pill so the name of the community is what you read first.
  */
 import { useMemo, useRef, useState } from "react";
 import {
@@ -26,16 +23,18 @@ import {
   Plus,
   Search,
   XCircle,
-  MessageSquare,
   CheckCircle2,
-  Users,
   Check,
   MapPin,
   ArrowRight,
-  UserPlus,
   Layers,
-  Sparkles,
+  Briefcase,
+  Cpu,
+  Wrench,
+  Laptop,
 } from "@/components/ui/app-icon";
+import type { ComponentType } from "react";
+import type { ReiconProps } from "@/components/ui/tint-icon";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardInset } from "@/lib/use-keyboard-inset";
@@ -45,7 +44,9 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
 } from "react-native-reanimated";
+import { Image } from "expo-image";
 import { Avatar } from "@/components/avatar";
+import { LinearGradient } from "expo-linear-gradient";
 import {
   GlassHeader,
   GlassHeaderAction,
@@ -78,14 +79,14 @@ type FilterTab =
   | "services"
   | "joined";
 
-const FILTER_TABS: { id: FilterTab; label: string; icon: string }[] = [
-  { id: "all", label: "All Channels", icon: "🌐" },
-  { id: "districts", label: "Districts", icon: "📍" },
-  { id: "manufacturing", label: "Manufacturing", icon: "🏭" },
-  { id: "tech", label: "Tech & IT", icon: "💻" },
-  { id: "trade", label: "Trade & Retail", icon: "🛍️" },
-  { id: "services", label: "Services", icon: "🚚" },
-  { id: "joined", label: "Joined", icon: "✅" },
+const FILTER_TABS: { id: FilterTab; label: string; Icon: ComponentType<ReiconProps> }[] = [
+  { id: "all", label: "All", Icon: Layers },
+  { id: "districts", label: "Districts", Icon: MapPin },
+  { id: "manufacturing", label: "Manufacturing", Icon: Wrench },
+  { id: "tech", label: "Tech", Icon: Cpu },
+  { id: "trade", label: "Trade", Icon: Laptop },
+  { id: "services", label: "Services", Icon: Briefcase },
+  { id: "joined", label: "Joined", Icon: Check },
 ];
 
 /**
@@ -717,6 +718,7 @@ export function CommunitiesHub({
             >
               {FILTER_TABS.map((tab) => {
                 const active = activeTab === tab.id;
+                const Icon = tab.Icon;
                 return (
                   <Touchable
                     key={tab.id}
@@ -725,8 +727,14 @@ export function CommunitiesHub({
                       setActiveTab(tab.id);
                     }}
                     style={[s.filterPill, active && s.filterPillActive]}
+                    accessibilityRole="button"
+                    accessibilityLabel={tab.label}
                   >
-                    <Text style={s.filterPillEmoji}>{tab.icon}</Text>
+                    <Icon
+                      size={14}
+                      color={active ? colors.white : colors.muted}
+                      strokeWidth={2.2}
+                    />
                     <Text style={[s.filterPillText, active && s.filterPillTextActive]}>
                       {tab.label}
                     </Text>
@@ -763,15 +771,15 @@ export function CommunitiesHub({
                     : "Joined Communities"}
                 </Text>
                 <Text style={s.sectionSubCount}>
-                  {filteredList.length} {filteredList.length === 1 ? "channel" : "channels"}
+                  {filteredList.length} {filteredList.length === 1 ? "community" : "communities"}
                 </Text>
               </View>
 
               {filteredList.length === 0 ? (
                 <Empty
                   title="No communities found"
-                  copy="Try another keyword or filter to find official district and industry channels."
-                  actionLabel="View All Channels"
+                  copy="Try another keyword or filter to find official district and industry communities."
+                  actionLabel="View all"
                   onAction={() => {
                     setActiveTab("all");
                     setQuery("");
@@ -783,7 +791,7 @@ export function CommunitiesHub({
                     key={c.id}
                     entering={reduceMotion ? undefined : FadeInDown.delay(Math.min(i, 8) * 25).duration(180)}
                   >
-                    <TelegramChannelRow
+                    <CommunityRow
                       community={c}
                       onOpen={() => openCommunity(c)}
                       onToggleJoin={() => void onToggleJoin(c)}
@@ -797,31 +805,22 @@ export function CommunitiesHub({
             <View style={s.listWrapper}>
               {/* 1. Member's Own District Channel (if detected) */}
               {myOfficial ? (
-                <View style={s.featuredBox}>
-                  <View style={s.sectionHeaderRow}>
-                    <View style={s.sectionBadgeWrap}>
-                      <MapPin size={13} color={colors.blue} strokeWidth={2.4} />
-                      <Text style={s.sectionBadgeLabel}>YOUR DISTRICT</Text>
-                    </View>
-                  </View>
-                  <TelegramChannelRow
-                    community={myOfficial}
-                    featured
-                    onOpen={() => openCommunity(myOfficial)}
-                    onToggleJoin={() => void onToggleJoin(myOfficial)}
-                  />
-                </View>
+                <DistrictFeature
+                  community={myOfficial}
+                  onOpen={() => openCommunity(myOfficial)}
+                  onToggleJoin={() => void onToggleJoin(myOfficial)}
+                />
               ) : null}
 
               {/* 2. My Joined Channels (Quick Access) */}
               {myJoinedChannels.length > 0 ? (
                 <View style={s.sectionGroup}>
                   <View style={s.sectionHeaderRow}>
-                    <Text style={s.sectionTitle}>My Channels</Text>
+                    <Text style={s.sectionTitle}>Yours</Text>
                     <Text style={s.sectionSubCount}>{myJoinedChannels.length} joined</Text>
                   </View>
                   {myJoinedChannels.map((c) => (
-                    <TelegramChannelRow
+                    <CommunityRow
                       key={c.id}
                       community={c}
                       onOpen={() => openCommunity(c)}
@@ -835,10 +834,8 @@ export function CommunitiesHub({
               <View style={s.sectionGroup}>
                 <View style={s.sectionHeaderRow}>
                   <View>
-                    <Text style={s.sectionTitle}>District Communities</Text>
-                    <Text style={s.sectionSubtitle}>
-                      Connect with local business owners in your industrial cluster
-                    </Text>
+                    <Text style={s.sectionTitle}>Near you</Text>
+                    <Text style={s.sectionSubtitle}>District communities</Text>
                   </View>
                   <Touchable
                     onPress={() => setActiveTab("districts")}
@@ -850,7 +847,7 @@ export function CommunitiesHub({
                   </Touchable>
                 </View>
                 {districtChannels.map((c) => (
-                  <TelegramChannelRow
+                  <CommunityRow
                     key={c.id}
                     community={c}
                     onOpen={() => openCommunity(c)}
@@ -863,10 +860,8 @@ export function CommunitiesHub({
               <View style={s.sectionGroup}>
                 <View style={s.sectionHeaderRow}>
                   <View>
-                    <Text style={s.sectionTitle}>Manufacturing Communities</Text>
-                    <Text style={s.sectionSubtitle}>
-                      Machining, fabrication, casting, injection moulding & tooling
-                    </Text>
+                    <Text style={s.sectionTitle}>Manufacturing</Text>
+                    <Text style={s.sectionSubtitle}>Machining, fabrication, tooling</Text>
                   </View>
                   <Touchable
                     onPress={() => setActiveTab("manufacturing")}
@@ -878,7 +873,7 @@ export function CommunitiesHub({
                   </Touchable>
                 </View>
                 {mfgChannels.map((c) => (
-                  <TelegramChannelRow
+                  <CommunityRow
                     key={c.id}
                     community={c}
                     onOpen={() => openCommunity(c)}
@@ -891,10 +886,8 @@ export function CommunitiesHub({
               <View style={s.sectionGroup}>
                 <View style={s.sectionHeaderRow}>
                   <View>
-                    <Text style={s.sectionTitle}>Tech & Software Communities</Text>
-                    <Text style={s.sectionSubtitle}>
-                      B2B SaaS, enterprise AI, smart factory IoT & cloud systems
-                    </Text>
+                    <Text style={s.sectionTitle}>Tech</Text>
+                    <Text style={s.sectionSubtitle}>SaaS, AI, factory software</Text>
                   </View>
                   <Touchable
                     onPress={() => setActiveTab("tech")}
@@ -906,7 +899,7 @@ export function CommunitiesHub({
                   </Touchable>
                 </View>
                 {techChannels.map((c) => (
-                  <TelegramChannelRow
+                  <CommunityRow
                     key={c.id}
                     community={c}
                     onOpen={() => openCommunity(c)}
@@ -919,10 +912,8 @@ export function CommunitiesHub({
               <View style={s.sectionGroup}>
                 <View style={s.sectionHeaderRow}>
                   <View>
-                    <Text style={s.sectionTitle}>Trade & Distribution Channels</Text>
-                    <Text style={s.sectionSubtitle}>
-                      Wholesalers, D2C brands, C&F stockists & merchants
-                    </Text>
+                    <Text style={s.sectionTitle}>Trade</Text>
+                    <Text style={s.sectionSubtitle}>Wholesale, D2C, distribution</Text>
                   </View>
                   <Touchable
                     onPress={() => setActiveTab("trade")}
@@ -934,7 +925,7 @@ export function CommunitiesHub({
                   </Touchable>
                 </View>
                 {tradeChannels.map((c) => (
-                  <TelegramChannelRow
+                  <CommunityRow
                     key={c.id}
                     community={c}
                     onOpen={() => openCommunity(c)}
@@ -961,14 +952,8 @@ function openCommunity(c: Community) {
   router.push(`/community/${communityPathSlug(c)}` as never);
 }
 
-/**
- * Telegram Channel Row Component
- * Features a circular Display Picture (DP), verified badge, category/district tag,
- * member count, and a 1-tap Join button.
- */
-function TelegramChannelRow({
+function CommunityRow({
   community: c,
-  featured = false,
   onOpen,
   onToggleJoin,
 }: {
@@ -979,89 +964,116 @@ function TelegramChannelRow({
 }) {
   const { colors } = useTheme();
   const s = useStyles();
-  const isDistrict =
-    c.category === "District" ||
-    (c.type || "").toLowerCase() === "district" ||
-    !!c.district;
+  const place =
+    c.district ||
+    c.location ||
+    c.category ||
+    ((c.type || "").toLowerCase() === "district" ? "District" : "Community");
 
   return (
     <Touchable
       onPress={onOpen}
-      style={[s.channelRow, featured && s.channelRowFeatured]}
+      style={s.row}
       accessibilityLabel={`Open ${c.name}`}
     >
-      {/* Telegram Channel Circular Display Picture (DP) */}
-      <View style={s.dpWrapper}>
-        <Avatar name={c.name} uri={c.avatarUrl} size={50} />
-        {c.verified && (
-          <View style={s.dpVerifiedBadge}>
-            <CheckCircle2 size={13} color="#FFFFFF" strokeWidth={2.6} />
-          </View>
+      <View style={s.thumb}>
+        {c.coverUrl || c.avatarUrl ? (
+          <Image
+            source={{ uri: c.coverUrl || c.avatarUrl }}
+            style={s.thumbImg}
+            contentFit="cover"
+            transition={120}
+          />
+        ) : (
+          <Avatar name={c.name} uri={c.avatarUrl} size={52} />
         )}
       </View>
 
-      {/* Middle Channel Info */}
-      <View style={s.channelInfo}>
-        <View style={s.channelTitleRow}>
-          <Text style={s.channelName} numberOfLines={1}>
+      <View style={s.rowBody}>
+        <View style={s.rowTitle}>
+          <Text style={s.rowName} numberOfLines={1}>
             {c.name}
           </Text>
-          {c.verified && (
-            <CheckCircle2 size={15} color={colors.blue} strokeWidth={2.4} />
-          )}
+          {c.verified ? (
+            <CheckCircle2 size={14} color={colors.blue} strokeWidth={2.4} />
+          ) : null}
         </View>
-
-        {/* Tags Row: Category / District & Member Count */}
-        <View style={s.channelTagRow}>
-          {isDistrict ? (
-            <View style={s.districtTag}>
-              <MapPin size={10} color={colors.blue} strokeWidth={2.4} />
-              <Text style={s.districtTagText} numberOfLines={1}>
-                {c.district || c.location || "District"}
-              </Text>
-            </View>
-          ) : (
-            <View style={s.categoryTag}>
-              <Text style={s.categoryTagText} numberOfLines={1}>
-                {c.category || "Business"}
-              </Text>
-            </View>
-          )}
-
-          <Text style={s.dotDivider}>•</Text>
-
-          <Text style={s.memberCountText}>
-            {c.members} members
-          </Text>
-        </View>
-
-        {/* Short Activity or Blurb Snippet */}
-        <Text style={s.channelBlurb} numberOfLines={1}>
-          {c.activity || c.blurb || "Active discussions and business networking"}
+        <Text style={s.rowMeta} numberOfLines={1}>
+          {place} · {c.members} members
         </Text>
       </View>
 
-      {/* Right Column: Prominent Telegram Style Join / Joined Button */}
-      <View style={s.actionWrap}>
-        <Touchable
-          onPress={onToggleJoin}
-          style={[s.joinBtn, c.joined ? s.joinBtnJoined : s.joinBtnPrimary]}
-          scaleTo={0.92}
-          accessibilityLabel={c.joined ? "Joined community" : "Join community"}
-        >
-          {c.joined ? (
-            <View style={s.joinBtnContent}>
-              <Check size={14} color={colors.muted} strokeWidth={2.6} />
-              <Text style={[s.joinBtnText, { color: colors.muted }]}>Joined</Text>
-            </View>
-          ) : (
-            <View style={s.joinBtnContent}>
-              <Plus size={14} color={colors.blue} strokeWidth={2.6} />
-              <Text style={[s.joinBtnText, { color: colors.blue }]}>Join</Text>
-            </View>
-          )}
-        </Touchable>
+      <Touchable
+        onPress={onToggleJoin}
+        style={[s.joinBtn, c.joined ? s.joinBtnJoined : s.joinBtnPrimary]}
+        scaleTo={0.92}
+        hitSlop={6}
+        accessibilityLabel={c.joined ? "Leave community" : "Join community"}
+      >
+        {c.joined ? (
+          <Check size={13} color={colors.muted} strokeWidth={2.6} />
+        ) : (
+          <Plus size={13} color={colors.white} strokeWidth={2.6} />
+        )}
+        <Text style={[s.joinBtnText, { color: c.joined ? colors.muted : colors.white }]}>
+          {c.joined ? "Joined" : "Join"}
+        </Text>
+      </Touchable>
+    </Touchable>
+  );
+}
+
+function DistrictFeature({
+  community: c,
+  onOpen,
+  onToggleJoin,
+}: {
+  community: Community;
+  onOpen: () => void;
+  onToggleJoin: () => void;
+}) {
+  const { colors } = useTheme();
+  const s = useStyles();
+  return (
+    <Touchable onPress={onOpen} style={s.feature} accessibilityLabel={`Open ${c.name}`}>
+      {c.coverUrl ? (
+        <Image source={{ uri: c.coverUrl }} style={s.featureCover} contentFit="cover" />
+      ) : (
+        <LinearGradient
+          colors={[colors.blue, colors.launchMid]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={s.featureCover}
+        />
+      )}
+      <LinearGradient
+        colors={["transparent", "rgba(0,0,0,0.72)"]}
+        style={s.featureFade}
+        pointerEvents="none"
+      />
+      <View style={s.featureBody}>
+        <View style={s.featureKicker}>
+          <MapPin size={11} color="#fff" strokeWidth={2.4} />
+          <Text style={s.featureKickerText}>Your district</Text>
+        </View>
+        <Text style={s.featureName} numberOfLines={2}>
+          {c.name}
+        </Text>
+        <Text style={s.featureMeta} numberOfLines={1}>
+          {c.members} members
+          {c.location ? ` · ${c.location}` : ""}
+        </Text>
       </View>
+      <Touchable
+        onPress={onToggleJoin}
+        style={[s.featureJoin, c.joined && s.featureJoinOn]}
+        scaleTo={0.94}
+        accessibilityLabel={c.joined ? "Joined" : "Join"}
+      >
+        <Text style={[s.featureJoinText, c.joined && { color: "#fff" }]}>
+          {c.joined ? "Joined" : "Join"}
+        </Text>
+      </Touchable>
     </Touchable>
   );
 }
@@ -1123,56 +1135,46 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: "center",
   },
 
-  /* Search Bar */
   searchContainer: {
     paddingHorizontal: 16,
-    marginBottom: 8,
+    marginBottom: 10,
   },
   searchBar: {
-    minHeight: 44,
+    minHeight: 42,
     flexDirection: "row",
     alignItems: "center",
     gap: 9,
-    paddingHorizontal: 13,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: colors.inputBg,
   },
   searchInput: {
     flex: 1,
     paddingVertical: 10,
     color: colors.text,
-    fontSize: 14,
-    fontWeight: "600",
+    fontSize: 15,
+    fontWeight: "500",
   },
 
-  /* Horizontal Filter Rail */
   filterRailContainer: {
-    marginBottom: 12,
+    marginBottom: 8,
   },
   filterRailContent: {
     paddingHorizontal: 16,
-    gap: 7,
+    gap: 8,
     alignItems: "center",
   },
   filterPill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingHorizontal: 13,
-    paddingVertical: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderRadius: 999,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: colors.card2,
   },
   filterPillActive: {
-    backgroundColor: colors.text,
-    borderColor: colors.text,
-  },
-  filterPillEmoji: {
-    fontSize: 13,
+    backgroundColor: colors.blue,
   },
   filterPillText: {
     color: colors.muted,
@@ -1180,31 +1182,30 @@ const useStyles = createThemedStyles((colors) => ({
     fontWeight: "600",
   },
   filterPillTextActive: {
-    color: colors.card,
-    fontWeight: "800",
+    color: colors.white,
+    fontWeight: "700",
   },
   pillBadge: {
     paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: 10,
-    backgroundColor: colors.card2,
+    backgroundColor: colors.bg,
   },
   pillBadgeActive: {
-    backgroundColor: colors.card,
+    backgroundColor: "rgba(255,255,255,0.22)",
   },
   pillBadgeText: {
     color: colors.text,
     fontSize: 10,
-    fontWeight: "800",
+    fontWeight: "700",
   },
   pillBadgeTextActive: {
-    color: colors.text,
+    color: colors.white,
   },
 
-  /* List & Groupings */
   listWrapper: {
     paddingHorizontal: 16,
-    gap: 16,
+    gap: 22,
   },
   sectionGroup: {
     gap: 6,
@@ -1245,164 +1246,120 @@ const useStyles = createThemedStyles((colors) => ({
     fontWeight: "700",
   },
 
-  featuredBox: {
-    backgroundColor: colors.surface,
-    padding: 10,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  sectionBadgeWrap: {
+  row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    backgroundColor: colors.softBlue,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-  },
-  sectionBadgeLabel: {
-    color: colors.blue,
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.6,
-  },
-
-  /* Telegram Channel Row */
-  channelRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.surface,
-    paddingHorizontal: 13,
-    paddingVertical: 12,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
     gap: 12,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
   },
-  channelRowFeatured: {
-    backgroundColor: "transparent",
-    borderWidth: 0,
-    paddingHorizontal: 4,
-    paddingVertical: 6,
+  thumb: {
+    width: 52,
+    height: 52,
+    borderRadius: 16,
+    overflow: "hidden",
+    backgroundColor: colors.card2,
   },
-  dpWrapper: {
-    position: "relative",
-  },
-  dpVerifiedBadge: {
-    position: "absolute",
-    bottom: -2,
-    right: -2,
-    backgroundColor: colors.blue,
-    width: 17,
-    height: 17,
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.5,
-    borderColor: colors.surface,
-  },
-  channelInfo: {
-    flex: 1,
-    minWidth: 0,
-    gap: 3,
-  },
-  channelTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
-  channelName: {
+  thumbImg: { width: 52, height: 52 },
+  rowBody: { flex: 1, minWidth: 0, gap: 3 },
+  rowTitle: { flexDirection: "row", alignItems: "center", gap: 5 },
+  rowName: {
     color: colors.text,
-    fontSize: 14.5,
-    fontWeight: "700",
+    fontSize: 16,
+    fontWeight: "600",
     letterSpacing: -0.2,
     flexShrink: 1,
   },
-  channelTagRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    flexWrap: "nowrap",
-  },
-  districtTag: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    backgroundColor: colors.softBlue,
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
-    borderRadius: 6,
-  },
-  districtTagText: {
-    color: colors.blue,
-    fontSize: 10.5,
-    fontWeight: "700",
-  },
-  categoryTag: {
-    backgroundColor: colors.card2,
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
-    borderRadius: 6,
-  },
-  categoryTagText: {
+  rowMeta: {
     color: colors.muted,
-    fontSize: 10.5,
-    fontWeight: "700",
-  },
-  dotDivider: {
-    color: colors.muted,
-    fontSize: 9,
-    opacity: 0.6,
-  },
-  memberCountText: {
-    color: colors.muted,
-    fontSize: 11,
-    fontWeight: "600",
-  },
-  channelBlurb: {
-    color: colors.muted,
-    fontSize: 11.5,
+    fontSize: 13,
     fontWeight: "500",
-    lineHeight: 15,
-  },
-
-  /* 1-Tap Join Button (Telegram Style) */
-  actionWrap: {
-    justifyContent: "center",
   },
   joinBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 999,
-    minWidth: 68,
-    alignItems: "center",
-    justifyContent: "center",
   },
-  /* Outline, not a fill.
-
-     A solid fill means "this is THE thing to press on this screen". Twelve of
-     them down a list means none of them are, and the eye has nowhere to land.
-     Brand text on a hairline reads as an action just as clearly and lets the
-     community's own name and city come first, which is the right order. */
   joinBtnPrimary: {
-    backgroundColor: "transparent",
-    borderWidth: 1,
-    borderColor: colors.blue,
+    backgroundColor: colors.blue,
   },
-  /* Joined is a status, not an action, so it is quieter still. */
   joinBtnJoined: {
     backgroundColor: colors.card2,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
-  joinBtnContent: {
+  joinBtnText: {
+    fontSize: 13,
+    fontWeight: "600",
+  },
+
+  feature: {
+    height: 168,
+    borderRadius: 20,
+    overflow: "hidden",
+    backgroundColor: colors.card2,
+    justifyContent: "flex-end",
+  },
+  featureCover: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  featureFade: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  featureBody: {
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    paddingRight: 108,
+    gap: 4,
+  },
+  featureKicker: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
   },
-  joinBtnText: {
-    fontSize: 12,
+  featureKickerText: {
+    color: "rgba(255,255,255,0.82)",
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.4,
+    textTransform: "uppercase",
+  },
+  featureName: {
+    color: "#fff",
+    fontSize: 18,
+    fontWeight: "700",
+    letterSpacing: -0.3,
+  },
+  featureMeta: {
+    color: "rgba(255,255,255,0.78)",
+    fontSize: 13,
+    fontWeight: "500",
+  },
+  featureJoin: {
+    position: "absolute",
+    right: 14,
+    bottom: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: "#fff",
+  },
+  featureJoinOn: {
+    backgroundColor: "rgba(255,255,255,0.22)",
+  },
+  featureJoinText: {
+    color: colors.blue,
+    fontSize: 13,
     fontWeight: "700",
   },
 

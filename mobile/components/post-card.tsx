@@ -1096,12 +1096,13 @@ const useStyles = createThemedStyles((colors) => ({
   root: {
     backgroundColor: colors.bg,
   },
-  /* X feed — full-bleed on the canvas, hairline between posts, no card. */
+  /* Full-bleed on the canvas. A 1px rule (not a hairline) so posts don't run
+     into each other — hairlineWidth vanished on some Android densities. */
   feedRow: {
-    paddingTop: 12,
-    paddingBottom: 2,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
+    paddingTop: 14,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
   card: {
     backgroundColor: colors.card,

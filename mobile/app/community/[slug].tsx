@@ -745,39 +745,29 @@ function HomeTab({
 
   return (
     <View style={s.panel}>
-      <View style={s.roomBanner}>
-        <Text style={s.roomKicker}>{t("What happens here")}</Text>
-        <Text style={s.roomTitle}>
-          {isMember
-            ? t("Ask a question, chat with members, or see the next meeting.")
-            : t("Join this club to ask questions and chat with other owners.")}
-        </Text>
-        <View style={s.roomStats}>
-          {openQs > 0 ? (
-            <Text style={s.roomStat}>
-              {openQs === 1 ? t("1 open question") : t("{n} open questions").replace("{n}", String(openQs))}
-            </Text>
-          ) : (
-            <Text style={s.roomStat}>{t("Be the first to ask")}</Text>
-          )}
-          {nextEvent ? (
-            <Text style={s.roomStat} numberOfLines={1}>
-              {t("Next: {title}").replace("{title}", nextEvent.title)}
-            </Text>
-          ) : null}
-        </View>
+      <View style={s.shortcutRow}>
         <Touchable
           onPress={isMember ? onChat : onJoin}
+          style={s.shortcut}
           haptics={isMember ? "medium" : "success"}
-          style={s.roomCta}
           accessibilityLabel={isMember ? t("Open chat") : t("Join club")}
         >
-          {isMember ? (
-            <MessageSquare size={16} color="#fff" strokeWidth={2} />
-          ) : (
-            <UserPlus size={16} color="#fff" strokeWidth={2} />
-          )}
-          <Text style={s.roomCtaText}>{isMember ? t("Open chat") : t("Join club")}</Text>
+          <View style={[s.shortcutIcon, { backgroundColor: colors.softBlue }]}>
+            <MessageSquare size={18} color={colors.blue} strokeWidth={2.1} />
+          </View>
+          <Text style={s.shortcutLabel}>{isMember ? t("Chat") : t("Join")}</Text>
+        </Touchable>
+        <Touchable onPress={isMember ? onAsk : onJoin} style={s.shortcut} accessibilityLabel={t("Ask")}>
+          <View style={[s.shortcutIcon, { backgroundColor: colors.softMint }]}>
+            <HelpCircle size={18} color={colors.green} strokeWidth={2.1} />
+          </View>
+          <Text style={s.shortcutLabel}>{t("Ask")}</Text>
+        </Touchable>
+        <Touchable onPress={onEvents} style={s.shortcut} accessibilityLabel={t("Events")}>
+          <View style={[s.shortcutIcon, { backgroundColor: colors.softGold }]}>
+            <Calendar size={18} color={colors.gold} strokeWidth={2.1} />
+          </View>
+          <Text style={s.shortcutLabel}>{t("Events")}</Text>
         </Touchable>
       </View>
 
@@ -787,35 +777,47 @@ function HomeTab({
           <Text style={s.composerText}>
             {t("Share an update with {name}…").replace("{name}", community.name)}
           </Text>
-          <ImageIcon size={20} color={colors.green} strokeWidth={2} />
+          <ImageIcon size={18} color={colors.muted} strokeWidth={2} />
         </Touchable>
       ) : null}
 
       <View style={s.panelHead}>
-        <Text style={s.panelTitle}>{t("Latest questions")}</Text>
+        <View>
+          <Text style={s.panelTitle}>{t("Latest questions")}</Text>
+          {openQs > 0 ? (
+            <Text style={s.discMeta}>
+              {openQs === 1 ? t("1 open") : t("{n} open").replace("{n}", String(openQs))}
+            </Text>
+          ) : null}
+        </View>
         <Touchable onPress={onAsk} hitSlop={8}>
           <Text style={s.linkText}>{t("See all")}</Text>
         </Touchable>
       </View>
       {latest.length === 0 ? (
-        <Touchable onPress={isMember ? onAsk : onJoin} style={s.emptyPanel}>
-          <HelpCircle size={26} color={colors.muted} strokeWidth={1.8} />
-          <Text style={s.emptyPanelTitle}>{t("No threads yet")}</Text>
-          <Text style={s.emptyPanelCopy}>{t("Ask a practical question the group can answer today.")}</Text>
+        <Touchable onPress={isMember ? onAsk : onJoin} style={s.emptyInline}>
+          <HelpCircle size={18} color={colors.muted} strokeWidth={1.8} />
+          <View style={{ flex: 1 }}>
+            <Text style={s.emptyPanelTitle}>{t("No threads yet")}</Text>
+            <Text style={s.emptyPanelCopy}>{t("Ask a practical question the group can answer today.")}</Text>
+          </View>
         </Touchable>
       ) : (
         latest.map((d) => (
           <Touchable
             key={d.id}
             onPress={() => router.push(`/community/thread/${d.id}` as never)}
-            style={s.discRow}
+            style={s.qRow}
           >
-            <Text style={s.discTitle} numberOfLines={2}>
-              {d.title}
-            </Text>
-            <Text style={s.discMeta}>
-              {d.authorName} · {d.replyCount === 1 ? t("1 reply") : t("{n} replies").replace("{n}", String(d.replyCount))}
-            </Text>
+            <View style={{ flex: 1 }}>
+              <Text style={s.discTitle} numberOfLines={2}>
+                {d.title}
+              </Text>
+              <Text style={s.discMeta}>
+                {d.authorName} · {d.replyCount === 1 ? t("1 reply") : t("{n} replies").replace("{n}", String(d.replyCount))}
+              </Text>
+            </View>
+            <ChevronRight size={16} color={colors.muted} strokeWidth={2} />
           </Touchable>
         ))
       )}
@@ -1915,31 +1917,47 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  roomBanner: {
-    padding: 16,
-    borderRadius: 18,
-    borderCurve: "continuous",
-    backgroundColor: colors.softTeal,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.events + "33",
-    marginBottom: 14,
-    boxShadow: shadow(0, 8, 20, colors.events, 0.14),
-  },
-  roomKicker: { color: colors.events, fontSize: 10, fontWeight: "900", letterSpacing: 1 },
-  roomTitle: { color: colors.text, fontSize: 18, fontWeight: "900", marginTop: 6, letterSpacing: -0.4 },
-  roomStats: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
-  roomStat: { color: colors.muted, fontSize: 12, fontWeight: "700" },
-  roomCta: {
-    marginTop: 14,
-    minHeight: 44,
+  shortcutRow: {
     flexDirection: "row",
+    gap: 8,
+    marginBottom: 16,
+  },
+  shortcut: {
+    flex: 1,
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: 16,
+    backgroundColor: colors.card2,
+  },
+  shortcutIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    gap: 7,
-    borderRadius: 13,
-    backgroundColor: colors.events,
   },
-  roomCtaText: { color: "#fff", fontWeight: "800", fontSize: 13.5 },
+  shortcutLabel: {
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  emptyInline: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+  },
+  qRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
+  },
   linkText: { color: colors.blue, fontWeight: "800", fontSize: 12 },
   aboutLink: {
     marginTop: 8,
@@ -1984,12 +2002,11 @@ const useStyles = createThemedStyles((colors) => ({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 12,
-    marginBottom: 12,
+    backgroundColor: colors.card2,
+    borderRadius: 999,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    marginBottom: 18,
   },
   composerText: { flex: 1, color: colors.muted, fontSize: 14 },
   emptyPanel: {
@@ -2000,13 +2017,12 @@ const useStyles = createThemedStyles((colors) => ({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  emptyPanelTitle: { color: colors.text, fontWeight: "800", marginTop: 10, fontSize: 14 },
+  emptyPanelTitle: { color: colors.text, fontWeight: "600", fontSize: 14 },
   emptyPanelCopy: {
     color: colors.muted,
-    textAlign: "center",
-    marginTop: 6,
+    marginTop: 2,
     lineHeight: 18,
-    fontSize: 14,
+    fontSize: 13,
   },
   primaryBtn: {
     marginTop: 14,
@@ -2093,12 +2109,9 @@ const useStyles = createThemedStyles((colors) => ({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 12,
-    marginBottom: 10,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.hairline,
   },
   eventDate: {
     width: 46,

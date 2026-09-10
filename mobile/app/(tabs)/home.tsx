@@ -682,7 +682,7 @@ export default function Home() {
             </View>
           )
         }
-        ItemSeparatorComponent={null}
+        ItemSeparatorComponent={() => <View style={styles.postGap} />}
       />
 
       <ExplorePanel
@@ -805,6 +805,7 @@ function EventChip({ event }: { event: FeedEvent }) {
 const useStyles = createThemedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   paneFill: { flex: 1 },
+  postGap: { height: 8, backgroundColor: colors.bg },
   logo: {
     fontWeight: "900",
     fontSize: 22,

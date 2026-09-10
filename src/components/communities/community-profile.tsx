@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -34,7 +35,6 @@ import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field, Modal } from "@/components/ui/modal";
 import { PhotoSlot } from "@/components/media/photo-slot";
-import { StatTile } from "@/components/ui/stat-tile";
 import { Tabs } from "@/components/ui/tabs";
 import { EventCard } from "@/components/events/event-card";
 import { PostCard } from "@/components/feed/post-card";
@@ -65,7 +65,8 @@ import {
   type ProfileHit,
 } from "@/lib/community-ops";
 import { OfficialBadge } from "@/components/communities/official-badge";
-import type { Community } from "@/lib/mock";
+import { eventPath } from "@/lib/events";
+import type { Community, EventItem } from "@/lib/mock";
 import { communityPathSlug, slugify } from "@/lib/entities";
 import { supabase } from "@/lib/supabase/client";
 import {
@@ -234,13 +235,6 @@ export function CommunityProfile({ community: initial }: { community: Community 
     );
   }, [posts, community.name]);
 
-  const stats = [
-    { label: "Members", value: String(memberCount || community.members || "0") },
-    { label: "Category", value: community.category || "—" },
-    { label: "Location", value: community.location || community.district || "Online" },
-    { label: "Access", value: membership },
-  ];
-
   return (
     <div className="space-y-4">
       <button
@@ -252,15 +246,15 @@ export function CommunityProfile({ community: initial }: { community: Community 
       </button>
 
       {/* Hero */}
-      <div className="card overflow-hidden">
-        <div className="relative h-32 sm:h-44">
+      <div className="overflow-hidden rounded-2xl bg-card">
+        <div className="relative h-40 sm:h-52">
           {community.coverUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={community.coverUrl} alt="" className="absolute inset-0 size-full object-cover" />
           ) : (
-            <div className={cn("absolute inset-0 bg-gradient-to-br", community.grad)} />
+            <div className={cn("absolute inset-0 bg-gradient-to-br", community.grad || "from-brand/80 to-ink")} />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-black/10 to-black/20" />
           {isOwner ? (
             <PhotoSlot
               slot="community_cover"
@@ -443,12 +437,6 @@ export function CommunityProfile({ community: initial }: { community: Community 
               onJoin={() => toggleJoin(community.id)}
             />
           ) : null}
-
-          <div className="mt-4 grid grid-cols-2 gap-y-3 border-t border-line pt-4 sm:grid-cols-4">
-            {stats.map((s) => (
-              <StatTile key={s.label} value={s.value} label={s.label} />
-            ))}
-          </div>
         </div>
       </div>
 
@@ -461,10 +449,14 @@ export function CommunityProfile({ community: initial }: { community: Community 
             label: "Overview",
             badge: feed.length || undefined,
             content: (
-              <FeedTab
+              <OverviewTab
                 feed={feed}
                 communityName={community.name}
                 canPost={participating}
+                memberCount={memberCount}
+                location={community.location || community.district}
+                category={community.category}
+                nextEvent={communityEvents[0] ?? null}
                 onJoin={() => toggleJoin(community.id)}
               />
             ),
@@ -582,7 +574,7 @@ function JoinCommunityPanel({
   return (
     <section
       aria-label="Why join this community"
-      className="mt-4 rounded-2xl border border-community/20 bg-gradient-to-br from-community/10 via-card to-brand/5 p-3.5 sm:p-4"
+      className="mt-4 rounded-2xl bg-card-2 p-4"
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
@@ -1348,7 +1340,82 @@ function MembersTab({
   );
 }
 
-/* --------------------------------- Feed ----------------------------------- */
+/* --------------------------------- Overview -------------------------------- */
+
+function OverviewTab({
+  feed,
+  communityName,
+  canPost,
+  memberCount,
+  location,
+  category,
+  nextEvent,
+  onJoin,
+}: {
+  feed: FeedPost[];
+  communityName: string;
+  canPost: boolean;
+  memberCount: number;
+  location?: string;
+  category?: string;
+  nextEvent: EventItem | null;
+  onJoin: () => void;
+}) {
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-3 gap-2">
+        <Link
+          href="?tab=chat"
+          className="flex flex-col items-center gap-2 rounded-2xl bg-card-2 px-2 py-3.5 text-center transition hover:bg-card-2/80"
+        >
+          <span className="grid size-10 place-items-center rounded-2xl bg-brand/10 text-brand">
+            <MessageSquare className="size-4.5" />
+          </span>
+          <span className="text-[13px] font-semibold text-ink">Chat</span>
+        </Link>
+        <Link
+          href="?tab=discussions"
+          className="flex flex-col items-center gap-2 rounded-2xl bg-card-2 px-2 py-3.5 text-center transition hover:bg-card-2/80"
+        >
+          <span className="grid size-10 place-items-center rounded-2xl bg-success/10 text-success">
+            <MessagesSquare className="size-4.5" />
+          </span>
+          <span className="text-[13px] font-semibold text-ink">Ask</span>
+        </Link>
+        <Link
+          href="?tab=events"
+          className="flex flex-col items-center gap-2 rounded-2xl bg-card-2 px-2 py-3.5 text-center transition hover:bg-card-2/80"
+        >
+          <span className="grid size-10 place-items-center rounded-2xl bg-gold/15 text-gold">
+            <CalendarPlus className="size-4.5" />
+          </span>
+          <span className="text-[13px] font-semibold text-ink">Events</span>
+        </Link>
+      </div>
+
+      <p className="text-[13px] text-ink-3">
+        {memberCount.toLocaleString("en-IN")} members
+        {category ? ` · ${category}` : ""}
+        {location ? ` · ${location}` : ""}
+      </p>
+
+      {nextEvent ? (
+        <Link
+          href={eventPath(nextEvent)}
+          className="flex items-center justify-between gap-3 rounded-2xl bg-card-2 px-3.5 py-3 transition hover:bg-card-2/80"
+        >
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold tracking-wider text-ink-3 uppercase">Upcoming</p>
+            <p className="mt-0.5 truncate text-[14px] font-semibold text-ink">{nextEvent.title}</p>
+          </div>
+          <ArrowLeft className="size-4 rotate-180 text-ink-3" />
+        </Link>
+      ) : null}
+
+      <FeedTab feed={feed} communityName={communityName} canPost={canPost} onJoin={onJoin} />
+    </div>
+  );
+}
 
 function FeedTab({
   feed,

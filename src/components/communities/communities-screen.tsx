@@ -5,20 +5,22 @@ import Link from "next/link";
 import {
   ArrowRight,
   BadgeCheck,
+  Briefcase,
   Check,
-  CheckCircle2,
   Factory,
+  Laptop,
+  Layers,
   Loader2,
   MapPin,
-  MessageCircle,
   MessagesSquare,
   Plus,
   RefreshCw,
   Search,
-  Sparkles,
+  Store,
   Users,
   X,
 } from "@/components/ui/icons";
+import type { LucideIcon } from "@/components/ui/icons";
 import { btn } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Avatar } from "@/components/ui/avatar";
@@ -38,14 +40,14 @@ type FilterTab =
   | "services"
   | "joined";
 
-const FILTER_TABS: { id: FilterTab; label: string; icon: string }[] = [
-  { id: "all", label: "All Channels", icon: "🌐" },
-  { id: "districts", label: "Districts", icon: "📍" },
-  { id: "manufacturing", label: "Manufacturing", icon: "🏭" },
-  { id: "tech", label: "Tech & IT", icon: "💻" },
-  { id: "trade", label: "Trade & Retail", icon: "🛍️" },
-  { id: "services", label: "Services", icon: "🚚" },
-  { id: "joined", label: "Joined", icon: "✅" },
+const FILTER_TABS: { id: FilterTab; label: string; Icon: LucideIcon }[] = [
+  { id: "all", label: "All", Icon: Layers },
+  { id: "districts", label: "Districts", Icon: MapPin },
+  { id: "manufacturing", label: "Manufacturing", Icon: Factory },
+  { id: "tech", label: "Tech", Icon: Laptop },
+  { id: "trade", label: "Trade", Icon: Store },
+  { id: "services", label: "Services", Icon: Briefcase },
+  { id: "joined", label: "Joined", Icon: Check },
 ];
 
 /**
@@ -548,13 +550,12 @@ export function CommunitiesScreen() {
   );
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5 pb-16">
-      {/* Clean Minimalist Telegram Channels Header */}
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
+    <div className="mx-auto max-w-3xl space-y-6 pb-16">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-ink">Communities</h1>
+          <h1 className="text-[22px] font-bold tracking-tight text-ink">Communities</h1>
           <p className="mt-1 text-[13px] text-ink-3">
-            Join business channels across Indian industrial clusters and districts
+            Districts and industries — join the ones that match your work
           </p>
         </div>
 
@@ -584,16 +585,15 @@ export function CommunitiesScreen() {
         </div>
       </header>
 
-      {/* Telegram Channel Search Bar */}
       <div className="relative">
-        <div className="flex items-center gap-2.5 rounded-2xl border border-line bg-card px-3.5 py-2.5 shadow-sm transition-focus-within focus-within:border-community/60 focus-within:ring-2 focus-within:ring-community/20">
+        <div className="flex items-center gap-2.5 rounded-full bg-card-2 px-4 py-2.5 ring-0 transition focus-within:bg-card focus-within:ring-2 focus-within:ring-brand/25">
           <Search className="size-4 shrink-0 text-ink-3" aria-hidden />
           <input
             ref={searchRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search communities, industries, districts…"
-            className="min-w-0 flex-1 bg-transparent text-[14px] font-medium text-ink outline-none placeholder:text-ink-3"
+            className="min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-3"
             autoComplete="off"
             spellCheck={false}
           />
@@ -613,29 +613,29 @@ export function CommunitiesScreen() {
         </div>
       </div>
 
-      {/* Telegram-Style Horizontal Filter Rail */}
-      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1">
+      <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
         {FILTER_TABS.map((tab) => {
           const active = activeTab === tab.id;
+          const Icon = tab.Icon;
           return (
             <button
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
               className={cn(
-                "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold transition-all",
+                "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition",
                 active
-                  ? "bg-ink text-card shadow-sm"
-                  : "bg-card border border-line/80 text-ink-2 hover:bg-card-2 hover:text-ink",
+                  ? "bg-brand text-white"
+                  : "bg-card-2 text-ink-2 hover:bg-card-2/80 hover:text-ink",
               )}
             >
-              <span>{tab.icon}</span>
+              <Icon className="size-3.5" />
               <span>{tab.label}</span>
               {tab.id === "joined" && myJoinedChannels.length > 0 ? (
                 <span
                   className={cn(
-                    "ml-0.5 rounded-full px-1.5 py-0.2 text-[10px] font-bold",
-                    active ? "bg-card text-ink" : "bg-card-2 text-ink-3",
+                    "rounded-full px-1.5 text-[10px] font-bold",
+                    active ? "bg-white/20 text-white" : "bg-card text-ink-3",
                   )}
                 >
                   {myJoinedChannels.length}
@@ -666,7 +666,7 @@ export function CommunitiesScreen() {
                 : "Joined Communities"}
             </h2>
             <span className="text-[12px] font-semibold text-ink-3">
-              {filteredList.length} {filteredList.length === 1 ? "channel" : "channels"}
+              {filteredList.length} {filteredList.length === 1 ? "community" : "communities"}
             </span>
           </div>
 
@@ -674,7 +674,7 @@ export function CommunitiesScreen() {
             <EmptyState
               icon={Users}
               title="No communities found"
-              description="Try another keyword or filter to discover official district and industry channels."
+              description="Try another keyword or filter to discover official district and industry communities."
               action={
                 <button
                   type="button"
@@ -684,14 +684,14 @@ export function CommunitiesScreen() {
                     setQuery("");
                   }}
                 >
-                  View All Channels
+                  View all
                 </button>
               }
             />
           ) : (
-            <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card shadow-sm">
+            <div className="divide-y divide-line">
               {filteredList.map((c) => (
-                <TelegramChannelRow
+                <CommunityListRow
                   key={c.id}
                   community={c}
                   joined={isJoined(c)}
@@ -706,34 +706,25 @@ export function CommunitiesScreen() {
         <div className="space-y-6">
           {/* 1. Member's Own District Channel */}
           {myOfficial ? (
-            <section className="space-y-2">
-              <div className="flex items-center gap-1.5 px-1 text-[11px] font-bold tracking-wider text-community uppercase">
-                <MapPin className="size-3.5" />
-                <span>Your District Channel</span>
-              </div>
-              <div className="overflow-hidden rounded-2xl border border-community/30 bg-community/5 p-1">
-                <TelegramChannelRow
-                  community={myOfficial}
-                  joined={isJoined(myOfficial)}
-                  onToggleJoin={() => toggleJoin(myOfficial.id)}
-                  featured
-                />
-              </div>
-            </section>
+            <DistrictFeature
+              community={myOfficial}
+              joined={isJoined(myOfficial)}
+              onToggleJoin={() => toggleJoin(myOfficial.id)}
+            />
           ) : null}
 
           {/* 2. My Joined Channels */}
           {myJoinedChannels.length > 0 ? (
             <section className="space-y-2.5">
               <div className="flex items-center justify-between px-1">
-                <h2 className="text-sm font-bold tracking-tight text-ink">My Channels</h2>
+                <h2 className="text-[15px] font-bold tracking-tight text-ink">Yours</h2>
                 <span className="text-[11.5px] font-semibold text-ink-3">
                   {myJoinedChannels.length} joined
                 </span>
               </div>
-              <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card shadow-sm">
+              <div className="divide-y divide-line">
                 {myJoinedChannels.slice(0, 4).map((c) => (
-                  <TelegramChannelRow
+                  <CommunityListRow
                     key={c.id}
                     community={c}
                     joined={true}
@@ -748,24 +739,20 @@ export function CommunitiesScreen() {
           <section className="space-y-2.5">
             <div className="flex items-end justify-between px-1">
               <div>
-                <h2 className="text-sm font-bold tracking-tight text-ink">
-                  District Communities
-                </h2>
-                <p className="mt-0.5 text-[12px] text-ink-3">
-                  Connect with business owners in your local industrial cluster
-                </p>
+                <h2 className="text-[15px] font-bold tracking-tight text-ink">Near you</h2>
+                <p className="mt-0.5 text-[12px] text-ink-3">District communities</p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveTab("districts")}
-                className="inline-flex items-center gap-1 text-[12px] font-bold text-community hover:underline"
+                className="inline-flex items-center gap-1 text-[12px] font-semibold text-brand hover:underline"
               >
                 See all <ArrowRight className="size-3.5" />
               </button>
             </div>
             <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card shadow-sm">
               {districtChannels.map((c) => (
-                <TelegramChannelRow
+                <CommunityListRow
                   key={c.id}
                   community={c}
                   joined={isJoined(c)}
@@ -779,24 +766,20 @@ export function CommunitiesScreen() {
           <section className="space-y-2.5">
             <div className="flex items-end justify-between px-1">
               <div>
-                <h2 className="text-sm font-bold tracking-tight text-ink">
-                  Manufacturing Communities
-                </h2>
-                <p className="mt-0.5 text-[12px] text-ink-3">
-                  Precision machining, fabrication, casting, injection moulding & tooling
-                </p>
+                <h2 className="text-[15px] font-bold tracking-tight text-ink">Manufacturing</h2>
+                <p className="mt-0.5 text-[12px] text-ink-3">Machining, fabrication, tooling</p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveTab("manufacturing")}
-                className="inline-flex items-center gap-1 text-[12px] font-bold text-community hover:underline"
+                className="inline-flex items-center gap-1 text-[12px] font-semibold text-brand hover:underline"
               >
                 See all <ArrowRight className="size-3.5" />
               </button>
             </div>
             <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card shadow-sm">
               {mfgChannels.map((c) => (
-                <TelegramChannelRow
+                <CommunityListRow
                   key={c.id}
                   community={c}
                   joined={isJoined(c)}
@@ -810,24 +793,20 @@ export function CommunitiesScreen() {
           <section className="space-y-2.5">
             <div className="flex items-end justify-between px-1">
               <div>
-                <h2 className="text-sm font-bold tracking-tight text-ink">
-                  Tech & Software Communities
-                </h2>
-                <p className="mt-0.5 text-[12px] text-ink-3">
-                  B2B SaaS, enterprise AI, smart factory IoT & software systems
-                </p>
+                <h2 className="text-[15px] font-bold tracking-tight text-ink">Tech</h2>
+                <p className="mt-0.5 text-[12px] text-ink-3">SaaS, AI, factory software</p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveTab("tech")}
-                className="inline-flex items-center gap-1 text-[12px] font-bold text-community hover:underline"
+                className="inline-flex items-center gap-1 text-[12px] font-semibold text-brand hover:underline"
               >
                 See all <ArrowRight className="size-3.5" />
               </button>
             </div>
             <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card shadow-sm">
               {techChannels.map((c) => (
-                <TelegramChannelRow
+                <CommunityListRow
                   key={c.id}
                   community={c}
                   joined={isJoined(c)}
@@ -841,24 +820,20 @@ export function CommunitiesScreen() {
           <section className="space-y-2.5">
             <div className="flex items-end justify-between px-1">
               <div>
-                <h2 className="text-sm font-bold tracking-tight text-ink">
-                  Trade & Distribution Communities
-                </h2>
-                <p className="mt-0.5 text-[12px] text-ink-3">
-                  Wholesalers, D2C brands, C&F stockists & merchant exporters
-                </p>
+                <h2 className="text-[15px] font-bold tracking-tight text-ink">Trade</h2>
+                <p className="mt-0.5 text-[12px] text-ink-3">Wholesale, D2C, distribution</p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveTab("trade")}
-                className="inline-flex items-center gap-1 text-[12px] font-bold text-community hover:underline"
+                className="inline-flex items-center gap-1 text-[12px] font-semibold text-brand hover:underline"
               >
                 See all <ArrowRight className="size-3.5" />
               </button>
             </div>
             <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card shadow-sm">
               {tradeChannels.map((c) => (
-                <TelegramChannelRow
+                <CommunityListRow
                   key={c.id}
                   community={c}
                   joined={isJoined(c)}
@@ -873,15 +848,9 @@ export function CommunitiesScreen() {
   );
 }
 
-/**
- * Telegram Channel Row Component (Web)
- * Features a round Display Picture (DP), verified badge, category/district pill,
- * member count, and a 1-tap Join button.
- */
-function TelegramChannelRow({
+function CommunityListRow({
   community: c,
   joined = false,
-  featured = false,
   onToggleJoin,
 }: {
   community: Community;
@@ -889,109 +858,98 @@ function TelegramChannelRow({
   featured?: boolean;
   onToggleJoin: () => void;
 }) {
-  const isDistrict =
-    c.category === "District" ||
-    (c.type || "").toLowerCase() === "district" ||
-    !!c.district;
   const href = `/community/${communityPathSlug(c)}`;
+  const place =
+    c.district ||
+    c.location ||
+    c.category ||
+    ((c.type || "").toLowerCase() === "district" ? "District" : "Community");
 
   return (
-    <div
-      className={cn(
-        "group flex items-center justify-between gap-3.5 p-3.5 transition-colors hover:bg-card-2/50",
-        featured && "bg-card",
-      )}
-    >
-      {/* Left: Circular DP Avatar */}
-      <Link href={href} className="relative shrink-0">
-        <Avatar
-          name={c.name}
-          src={c.avatarUrl}
-          size={48}
-          shape="circle"
-          className="ring-2 ring-line/50 transition-transform group-hover:scale-105"
-        />
-        {c.verified && (
-          <span
-            className="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-community text-white ring-2 ring-card"
-            title="Official community"
-          >
-            <Check className="size-2.5 stroke-[3]" />
-          </span>
+    <div className="group flex items-center gap-3 py-3">
+      <Link href={href} className="relative size-[52px] shrink-0 overflow-hidden rounded-2xl bg-card-2">
+        {c.coverUrl || c.avatarUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={c.coverUrl || c.avatarUrl}
+            alt=""
+            className="size-full object-cover"
+          />
+        ) : (
+          <Avatar name={c.name} src={c.avatarUrl} size={52} shape="squircle" />
         )}
       </Link>
-
-      {/* Center: Channel Details */}
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          <Link
-            href={href}
-            className="truncate text-[14.5px] font-bold text-ink transition group-hover:text-community"
-          >
+          <Link href={href} className="truncate text-[15px] font-semibold tracking-tight text-ink hover:text-brand">
             {c.name}
           </Link>
-          {c.verified && (
-            <BadgeCheck
-              className="size-4 shrink-0 text-community fill-community/15"
-              aria-label="Verified community"
-            />
-          )}
+          {c.verified ? (
+            <BadgeCheck className="size-4 shrink-0 text-brand" aria-label="Official" />
+          ) : null}
         </div>
-
-        {/* Tag & Member Info Row */}
-        <div className="mt-1 flex flex-wrap items-center gap-2 text-[11.5px] text-ink-3">
-          {isDistrict ? (
-            <span className="inline-flex items-center gap-1 rounded-md bg-community/10 px-1.5 py-0.5 font-bold text-community">
-              <MapPin className="size-3" />
-              {c.district || c.location || "District"}
-            </span>
-          ) : (
-            <span className="inline-flex items-center rounded-md bg-card-2 px-1.5 py-0.5 font-bold text-ink-2">
-              {c.category || "Industry"}
-            </span>
-          )}
-
-          <span className="text-ink-4">•</span>
-
-          <span className="font-semibold text-ink-2">
-            {c.members} members
-          </span>
-        </div>
-
-        {/* Channel Activity / Blurb Snippet */}
-        <p className="mt-1 line-clamp-1 text-[12px] text-ink-3">
-          {c.activity || c.blurb || "Active discussions & business networking"}
+        <p className="mt-0.5 truncate text-[13px] text-ink-3">
+          {place} · {c.members} members
         </p>
       </div>
-
-      {/* Right: 1-Tap Join / Joined Button */}
-      <div className="shrink-0 pl-2">
-        {joined ? (
-          <button
-            type="button"
-            onClick={onToggleJoin}
-            className={cn(
-              btn("soft", "sm"),
-              "min-w-[82px] justify-center text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/15 border-emerald-500/20 font-bold",
-            )}
-          >
-            <Check className="size-3.5 stroke-[2.5]" />
-            <span>Joined</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onToggleJoin}
-            className={cn(
-              btn("community", "sm"),
-              "min-w-[76px] justify-center font-bold shadow-sm",
-            )}
-          >
-            <Plus className="size-3.5 stroke-[2.5]" />
-            <span>Join</span>
-          </button>
+      <button
+        type="button"
+        onClick={onToggleJoin}
+        className={cn(
+          "inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-[13px] font-semibold transition",
+          joined
+            ? "bg-card-2 text-ink-3 hover:bg-card-2/80"
+            : "bg-brand text-white hover:opacity-90",
         )}
-      </div>
+      >
+        {joined ? <Check className="size-3.5" /> : <Plus className="size-3.5" />}
+        {joined ? "Joined" : "Join"}
+      </button>
     </div>
+  );
+}
+
+function DistrictFeature({
+  community: c,
+  joined,
+  onToggleJoin,
+}: {
+  community: Community;
+  joined: boolean;
+  onToggleJoin: () => void;
+}) {
+  const href = `/community/${communityPathSlug(c)}`;
+  return (
+    <section className="relative overflow-hidden rounded-2xl bg-card-2">
+      <Link href={href} className="block h-44">
+        {c.coverUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={c.coverUrl} alt="" className="absolute inset-0 size-full object-cover" />
+        ) : (
+          <div className={cn("absolute inset-0 bg-gradient-to-br", c.grad || "from-brand to-ink")} />
+        )}
+        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 p-4 pr-28">
+          <p className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wider text-white/80 uppercase">
+            <MapPin className="size-3" /> Your district
+          </p>
+          <h2 className="mt-1 text-[18px] font-bold tracking-tight text-white">{c.name}</h2>
+          <p className="mt-0.5 text-[13px] text-white/75">
+            {c.members} members
+            {c.location ? ` · ${c.location}` : ""}
+          </p>
+        </div>
+      </Link>
+      <button
+        type="button"
+        onClick={onToggleJoin}
+        className={cn(
+          "absolute right-4 bottom-4 inline-flex h-8 items-center rounded-full px-3.5 text-[13px] font-semibold",
+          joined ? "bg-white/20 text-white" : "bg-white text-brand",
+        )}
+      >
+        {joined ? "Joined" : "Join"}
+      </button>
+    </section>
   );
 }

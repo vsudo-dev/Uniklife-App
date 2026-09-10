@@ -7,6 +7,32 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-11 — Feed dividers and a clear current tab
+
+### Changed
+- **Feed posts are separated.** Each post has a 1px rule and an 8px gap under it. The old hairline sat flush against the next post and vanished on some Android screens, so the feed read as one block.
+- **Bottom tabs show where you are.** Feed, Learning, Communities and Profile use brand blue and a filled icon when selected, plus a short bar under the label. Ink-on-grey was too close to the idle state to tell which tab was current.
+
+### Key files
+- `mobile/components/post-card.tsx`, `mobile/app/(tabs)/home.tsx`
+- `mobile/components/glass-tab-bar.tsx`
+
+---
+
+## 2026-09-11 — Communities list and overview, modernised
+
+The Communities directory and the community overview were still a Telegram-style channel list: emoji filter chips, floating cards, “channel” language, and a marketing banner on the overview. Both the Expo app and the website now match the rest of Uniklife — hairline rows, real icons, a cover card for your district.
+
+### Changed
+- **Directory.** Search is a quiet pill. Filters are icon + label (All, Districts, Manufacturing, Tech, Trade, Services, Joined) with a brand fill when selected — no emoji. Rows sit on the page with a squircle cover thumb, name, place · members, and a small Join pill. Your district is a cover card, not another list row.
+- **Community overview.** The teal “What happens here” block is gone. Overview is three shortcuts (Chat, Ask, Events), a composer, latest questions as hairline rows, and the next event. Web overview matches, with a taller hero and the same shortcuts above the feed.
+
+### Key files
+- `mobile/components/communities-hub.tsx`, `mobile/app/community/[slug].tsx`
+- `src/components/communities/communities-screen.tsx`, `src/components/communities/community-profile.tsx`
+
+---
+
 ## 2026-09-11 — Lesson player looks like YouTube / Netflix
 
 The lesson video player on the web and in the Expo app now uses the same chrome and the same icons as a streaming player, not a generic toolbar of undo/expand marks.
@@ -113,6 +139,35 @@ None.
 - `mobile/components/post-card.tsx`, `mobile/app/(tabs)/home.tsx`, `mobile/components/home-segment.tsx`, `mobile/components/glass-tab-bar.tsx`
 - `mobile/components/learning-hub.tsx`, `mobile/components/explore-panel.tsx`, `mobile/components/journey-rail.tsx`
 - `mobile/android/app/src/main/res/values-night/colors.xml` (splash hand-off now `#000000`; not pushed as a store build)
+
+---
+
+## 2026-09-11 — Communities rebuilt, both platforms — Release 1.2.65 (168)
+
+Communities reworked on web and app from an outside session:
+`communities-hub.tsx` largely rewritten, the community profile reworked on both
+platforms, plus tab bar and launch-screen polish. Reviewed and shipped — **no
+defects found**.
+
+### Checked
+- `tsc --noEmit` clean on both projects.
+- **Every `colors.*` reference resolves** against the 39 palette keys —
+  `alpha()` opens with `color.trim()`, so one missing key is a TypeError and a
+  blank screen.
+- **No style names an Inter face alongside a `fontWeight`**, so the faux-bold
+  clipping class stays closed.
+- `theme.ts`, `theme-provider.tsx`, `glass-chrome.ts` and `color.ts` untouched,
+  so `readableOn`, the opaque Android chrome and the AA corrections are intact —
+  confirmed present in the built bundle.
+- `post-card.tsx`, `glass-tab-bar.tsx` and `launch-splash.tsx` carry **zero hex
+  literals**. The four in the communities files are the seed-community `accent`
+  values already collapsed to navy and gold — data, not drift.
+
+### Deployed
+- **Web → Cloudflare**, verified live: `/`, `/communities`, `/home` and `/terms`
+  all 200.
+- **1.2.65 (168) → R2**, build ordering verified (newest source < build start <
+  bundle < APK); published file byte-matches the local APK.
 
 ---
 

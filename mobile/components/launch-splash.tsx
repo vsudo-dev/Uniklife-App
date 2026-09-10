@@ -20,6 +20,8 @@ export const INTRO_MOTION = {
 };
 const ART = require("../assets/venu-learning-sheet.png");
 const MARK = require("../assets/brand-mark.png");
+// Boot UI uses a native face: its metrics are available before Expo loads fonts.
+const LAUNCH_FONT = Platform.OS === "ios" ? "System" : "sans-serif";
 // Keep labels complete; spacing belongs to their containers, not Text.
 const FEATURES = [
   { name: "Courses", Icon: BookOpen },
@@ -57,7 +59,7 @@ function CollageCard({ index, size, reduced }: { index: number; size: number; re
     </View>
   </Animated.View>;
 }
-export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; userName?: string | null; onComplete: () => void }) {
+export function LaunchSplash({ ready, onComplete }: { ready: boolean; userName?: string | null; onComplete: () => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const { width, height } = useWindowDimensions();
@@ -128,14 +130,14 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
       </View>
       <Animated.View style={[styles.copy, uiStyle]} pointerEvents={settled ? "auto" : "none"} accessibilityElementsHidden={!settled} importantForAccessibility={settled ? "auto" : "no-hide-descendants"}>
         <Text style={styles.eyebrow} allowFontScaling={false}>
-          YOUR SPACE TO KEEP GROWING
+          YOUR SPACE FOR FULFILMENT
         </Text>
-        <Text style={styles.title}>Learn with guidance.{"\n"}Grow with community.</Text>
-        <Text style={styles.description}>{userName ? `Welcome back, ${userName.split(" ")[0]}. ` : ""}Your courses, live sessions and community conversations, together in one place.</Text>
+        <Text style={styles.title}>Learn. Grow.{"\n"}<Text style={styles.titleAccent}>Live fulfilled.</Text></Text>
+        <Text style={styles.description}>Practical courses, live guidance from Venu Kalyan, and a community to help you move forward.</Text>
         <View style={styles.features}>
           {FEATURES.map((f) => (
             <View key={f.name} style={styles.feature}>
-              <f.Icon size={12} color={colors.launchAccent} />
+              <f.Icon size={18} color={colors.launchAccent} />
               <Text
                 style={styles.featureText}
                 accessibilityLabel={f.name}
@@ -153,12 +155,12 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
               style={styles.buttonText}
               allowFontScaling={false}
             >
-              {ready ? "Continue" : "Preparing your space…"}
+              {ready ? "Continue" : "Preparing your space"}
             </Text>
             <ArrowRight size={20} color={colors.white} />
           </View>
         </Pressable>
-        <Text style={styles.footnote}>Your learning and community space</Text>
+        <Text style={styles.footnote}>A little progress. Every day.</Text>
       </Animated.View>
     </ScrollView>
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.flash, flashStyle]} />
@@ -192,21 +194,22 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: "space-between",
     width: "100%",
     flexWrap: "wrap",
-    gap: 12,
+    gap: 4,
   },
   brandLeft: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    flexShrink: 0,
+    width: "100%",
   },
   mark: { width: 38, height: 38, borderRadius: 11 },
   brandText: {
     color: colors.white,
+    fontFamily: LAUNCH_FONT,
     fontSize: 22,
     lineHeight: 28,
     fontWeight: "700",
-    flexShrink: 0,
+    flex: 1,
   },
   memberBadge: {
     paddingLeft: 10,
@@ -216,14 +219,17 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: "rgba(255,255,255,0.08)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.12)",
-    flexShrink: 0,
+    alignSelf: "flex-start",
+    marginLeft: 48,
   },
   member: {
     color: alpha(colors.white, 0.72),
+    fontFamily: LAUNCH_FONT,
     fontSize: 9,
     lineHeight: 12,
     fontWeight: "600",
     letterSpacing: 0.6,
+    minWidth: 110,
   },
   stage: { alignItems: "center", justifyContent: "center", marginTop: 8, marginBottom: 4 },
   canvas: { alignItems: "center", justifyContent: "center" },
@@ -232,6 +238,7 @@ const useStyles = createThemedStyles((colors) => ({
   cardLabel: { position: "absolute", bottom: 12, left: 10, right: 10, gap: 6 },
   cardText: {
     color: colors.white,
+    fontFamily: LAUNCH_FONT,
     fontSize: 11,
     lineHeight: 15,
     fontWeight: "600",
@@ -239,21 +246,25 @@ const useStyles = createThemedStyles((colors) => ({
   copy: { width: "100%", maxWidth: 480, alignSelf: "center", marginTop: "auto" },
   eyebrow: {
     color: colors.launchAccent,
+    fontFamily: LAUNCH_FONT,
     fontSize: 9.5,
     lineHeight: 13,
     letterSpacing: 1.2,
     fontWeight: "600",
     marginBottom: 12,
   },
+  titleAccent: { color: colors.launchAccent },
   title: {
     color: colors.white,
-    fontSize: 29,
-    lineHeight: 36,
+    fontFamily: LAUNCH_FONT,
+    fontSize: 34,
+    lineHeight: 40,
     fontWeight: "700",
     letterSpacing: -0.4,
   },
   description: {
     color: alpha(colors.white, 0.75),
+    fontFamily: LAUNCH_FONT,
     fontSize: 14,
     lineHeight: 22,
     marginTop: 12,
@@ -261,29 +272,30 @@ const useStyles = createThemedStyles((colors) => ({
   },
   features: {
     flexDirection: "row",
-    flexWrap: "wrap",
     gap: 8,
     marginVertical: 16,
   },
   feature: {
-    flexDirection: "row",
+    flex: 1,
+    minWidth: 0,
     alignItems: "center",
-    gap: 6,
-    paddingLeft: 12,
-    paddingRight: 14,
-    paddingVertical: 8,
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 4,
+    paddingVertical: 12,
     borderWidth: 1,
     borderColor: alpha(colors.white, 0.2),
     backgroundColor: "rgba(255,255,255,0.05)",
-    borderRadius: 999,
-    flexShrink: 0,
+    borderRadius: 14,
   },
   featureText: {
     color: alpha(colors.white, 0.9),
+    fontFamily: LAUNCH_FONT,
     fontSize: 12,
     lineHeight: 16,
     fontWeight: "500",
-    flexShrink: 0,
+    width: "100%",
+    textAlign: "center",
   },
   button: {
     minHeight: 58,
@@ -304,6 +316,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   buttonText: {
     color: colors.white,
+    fontFamily: LAUNCH_FONT,
     fontSize: 16,
     lineHeight: 22,
     fontWeight: "600",
@@ -313,6 +326,7 @@ const useStyles = createThemedStyles((colors) => ({
   footnote: {
     color: alpha(colors.white, 0.55),
     textAlign: "center",
+    fontFamily: LAUNCH_FONT,
     fontSize: 11,
     lineHeight: 16,
     marginTop: 14,
