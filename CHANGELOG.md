@@ -76,6 +76,73 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
   people together" card, the events header button) and `app/create/event.tsx`.
   With the API closed they would open a composer that cannot save.
 
+### Added — ordering, tickets and the door (mobile)
+- **`0184_event_ordering.sql`** — applied. Everything that mints a ticket lives
+  server-side as `security definer`, because a ticket is the thing being sold and
+  a browser must never be able to create one. `event_tickets` is readable by its
+  owner and the event’s scanners, and writable by nobody.
+
+  - `event_register` — locks the ticket type row **before** counting seats, so
+    two people taking the last seat is a wait rather than an oversell. Free
+    tickets confirm and issue immediately; paid ones return a ten-minute hold,
+    because Razorpay has no equivalent of Stripe’s `checkout.session.expired`
+    to hand inventory back. Holds are reclaimed lazily inside the same lock, so
+    there is no background job to deploy and watch.
+  - `event_confirm_order` — **not** granted to `authenticated`. A client that
+    could call it could confirm its own unpaid order. Re-checks capacity under
+    the lock and reports `sold_out_after_payment` with `refund_required` rather
+    than pretending money in hand is a seat.
+  - `event_issue_tickets` — idempotent on the order, so a webhook delivered
+    twice does not double-issue.
+  - `my_event_tickets`, `event_admin_overview`.
+
+- **Verified end to end against production, as real users, then cleaned up.**
+  Nine assertions, all passing:
+
+  | | |
+  | --- | --- |
+  | 1 | free register → confirmed |
+  | 2 | exactly one ticket issued |
+  | 3 | QR is 128 bits of hex and carries no PII |
+  | 4 | capacity enforced (`sold_out`) |
+  | 5 | non-scanner refused check-in |
+  | 6 | scanner checked the ticket in |
+  | 7 | second scan rejected as `already_checked_in` |
+  | 8 | `anon` cannot execute `event_register` |
+  | 9 | cleanup left nothing behind |
+
+- **`mobile/app/tickets/index.tsx`** — the ticket. Event image on top, QR in the
+  middle, holder underneath, with a real perforation between them. The QR is
+  always drawn on white regardless of theme, because a code on a tinted surface
+  is the commonest reason a venue scanner has to try twice. A used ticket veils
+  its own QR rather than hiding it, so staff can still see there was one.
+
+- **`mobile/app/events/scan.tsx`** — the door. Built for someone with a queue in
+  front of them: the verdict is a full-screen colour rather than a toast, the
+  feedback is haptic so it can be felt while looking at the guest, there is a
+  torch because venue doors are dark, and there is manual code entry because
+  screens crack. Validate-only mode reports standing without consuming a ticket.
+
+  The important detail is a `useRef` latch on the first line of the scan
+  handler: `onBarcodeScanned` fires repeatedly while a code sits in frame, so
+  without it one ticket is submitted a dozen times and submissions two through
+  twelve come back "already checked in" — indistinguishable from a real
+  duplicate. A `useState` guard would not have worked; the callback fires faster
+  than React re-renders.
+
+### Dependencies
+- `expo-camera` (native — needs a rebuild, included in the next APK),
+  `react-native-qrcode-svg` (JS only, rides on the `react-native-svg` already
+  installed), and `qrcode` on web. The camera plugin declares a specific
+  rationale — "so event staff can scan ticket QR codes at the door" — because
+  vague permission strings are a routine store rejection. `CAMERA` was already
+  declared via `expo-image-picker`, so no new permission class is introduced.
+
+### Fixed while building
+- `gen_random_bytes` lives in the `extensions` schema on Supabase, and these
+  functions pin `search_path = public`, so the bare name was invisible at
+  runtime. Schema-qualified.
+
 ### Still to build
 Admin composer and event overview, ticket issue + payment, the ticket view on web
 and mobile, and the scanner. The foundation is in; the surfaces are not.

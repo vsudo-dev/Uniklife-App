@@ -105,7 +105,15 @@
           "isAndroidForegroundServiceEnabled": false
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Uniklife uses the camera so event staff can scan ticket QR codes at the door.",
+          "microphonePermission": "Uniklife needs microphone access when you record video for posts.",
+          "recordAudioAndroid": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
