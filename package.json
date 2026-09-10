@@ -22,7 +22,7 @@
     "db:diff": "supabase db diff",
     "db:link": "supabase link --project-ref tbajavepfxxgncnfunvz",
     "db:push": "supabase db push",
-    "fn:deploy": "supabase functions deploy ai-gateway verify-gst send-notification payments-webhook storage comm-gateway admin-ops auth-otp checkout verify-payment integrations integrations-dispatch api-gateway",
+    "fn:deploy": "supabase functions deploy ai-gateway verify-gst send-notification payments-webhook storage comm-gateway admin-ops auth-otp checkout verify-payment integrations integrations-dispatch api-gateway admin-import events-payment-webhook",
     "landing:check": "node --experimental-strip-types scripts/landing-check.mts",
     "apk:check": "node scripts/check-app-version.mjs"
   },

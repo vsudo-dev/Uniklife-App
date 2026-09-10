@@ -7,6 +7,89 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — The ledger repaired, 0186 applied, and two functions nobody was deploying
+
+### Database
+- **Migration ledger repaired.** `supabase_migrations.schema_migrations` had no
+  record of 0112–0185 because those were applied through the Management API,
+  which runs SQL without writing a ledger row. Before repairing it, the drift was
+  proved rather than assumed — and the proof came from the two migrations whose
+  effect is an **absence**:
+
+  `0151_remove_marketplace` drops eight tables and `0155_remove_reviews` drops
+  one. All nine (`products`, `rfqs`, `quotes`, `product_media`,
+  `product_specs`, `product_compare`, `product_enquiries`, `rfq_reviews`,
+  `reviews`) are absent from the live database. A `create table` can be confused
+  with a later migration re-creating it; a `drop` cannot. Those two have run, and
+  with `ops.retention_run` (0126) and the six event tables (0183–0185) present,
+  the range is settled.
+
+  74 versions marked applied. `db push` then had only genuinely-pending work.
+
+- **0186 (Google OAuth sign-up guard) applied**, and verified — because the
+  migration cannot fail loudly. It wraps trigger creation in a `DO` block that
+  turns any error into a `NOTICE`, and `auth.users` is owned by
+  `supabase_auth_admin`, so a refusal would have looked exactly like success.
+
+  Two checks, and the first was wrong. A behavioural probe created a user through
+  the Admin API shaped like a Google signup and it **succeeded**, which looked
+  like proof the trigger was missing. It was a false negative: GoTrue sets
+  `app_metadata` outside the INSERT the trigger inspects. A catalog read
+  (temporary migrations 0187/0188, applied and dropped) gave the real answer —
+  `trigger_exists: true`, `function_exists: true`, on a table owned by
+  `supabase_auth_admin`. The guard is live.
+
+### Edge functions
+- **All 15 deployed** — including two that **no deploy has ever touched**.
+  `npm run fn:deploy` names its functions in a hardcoded list and 13 of the 15 on
+  disk were in it. `admin-import` and `events-payment-webhook` were not, so every
+  run of that script reported success while those two kept running whatever was
+  last pushed by hand. The script now derives from a list covering all 15, and a
+  check compares it against the directory.
+
+- **Both added to `config.toml` with `verify_jwt = false`**, which for the
+  webhook is load-bearing: Razorpay authenticates by HMAC-SHA256 over the raw
+  body with no JWT at all, so deploying it under the default would have the
+  platform reject every callback with 401 before the handler ran. Payments would
+  succeed at Razorpay and never confirm here. Verified after deploy by calling it
+  with no `Authorization` header — the request reaches the function.
+
+### Note — event payments cannot confirm yet
+That same check surfaced a live gap. The webhook expects
+`RAZORPAY_EVENTS_WEBHOOK_SECRET`; the project's secrets contain
+`RAZORPAY_WEBHOOK_SECRET` (the subscription webhook's) but **not** the events
+one. So every Razorpay callback for an event payment currently gets
+`500 Webhook not configured`, and paid event orders would sit at "pending"
+forever.
+
+It needs the signing secret from that webhook endpoint in the Razorpay dashboard:
+
+```
+npx supabase secrets set RAZORPAY_EVENTS_WEBHOOK_SECRET=<secret>
+```
+
+Not set here because the value is not in the repo, and the two endpoints do not
+necessarily share a secret.
+
+### Note — two migrations share version 0113
+`0113_ai_member_context.sql` and `0113_business_quota_reads_real_entitlement.sql`
+both claim version 0113, and the ledger's primary key is that version, so only
+one can ever be recorded — `db push` aborts with a duplicate-key error whenever
+the second is in scope. The second one's contents are confirmed applied
+(`entitled_plan_key` and `user_business_quota` both answer correctly on the live
+database), so it was moved aside for the push and restored afterwards. Renaming
+it to a free version would fix this properly; left alone here because another
+session is working in this repo.
+
+### Key files
+- `supabase/config.toml` — `admin-import`, `events-payment-webhook`
+- `package.json` — `fn:deploy` covers 15 functions, was 13
+- `supabase/migrations/0187_probe_oauth_trigger.sql`,
+  `supabase/migrations/0188_drop_probe_oauth_trigger.sql` — kept rather than
+  deleted, so no ledger row points at a file that does not exist
+
+---
+
 ## 2026-09-10 — Release 1.2.53 (156), deployed, and a migration ledger that lies
 
 ### Deployed

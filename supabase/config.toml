@@ -454,3 +454,16 @@ verify_jwt = false
 [functions.admin-ops]
 # Caller JWT required — function validates staff permissions itself
 verify_jwt = false
+
+# Bulk user import. Same shape as admin-ops: the function checks the caller with
+# callerUser + hasStaffPermission, so the platform gate would only duplicate a
+# check that has to happen inside anyway.
+[functions.admin-import]
+verify_jwt = false
+
+# Razorpay calls this one. It authenticates by HMAC-SHA256 over the raw body via
+# x-razorpay-signature and carries no JWT at all, so platform JWT verification
+# would reject every callback with 401 before the handler ran — payments would
+# confirm on Razorpay's side and never on ours.
+[functions.events-payment-webhook]
+verify_jwt = false
