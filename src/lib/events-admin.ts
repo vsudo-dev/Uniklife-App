@@ -58,7 +58,33 @@ export type AdminTicketType = {
   salesEnd: string | null;
   sortOrder: number;
   active: boolean;
+  /**
+   * A Razorpay payment link, pasted by an admin. One link is shared by every
+   * buyer, so its webhook cannot say which order was paid — which is why
+   * `markOrderPaid` exists. See supabase/functions/events-payment-webhook.
+   */
+  paymentLinkUrl: string | null;
+  /** Chosen per ticket, snapshot onto the order at purchase. */
+  gstRate: number;
+  /** Indian ticket prices are normally tax-inclusive; that is the default. */
+  gstInclusive: boolean;
 };
+
+/** The rates a GST-registered organiser can actually pick. */
+export const GST_RATES = [0, 5, 12, 18, 28] as const;
+
+/**
+ * The tax inside (or on top of) a price, in paise. Mirrors
+ * `event_gst_component` in 0185 exactly — if one changes, change both, because
+ * a one-paisa disagreement between the preview and the receipt is a support
+ * ticket.
+ */
+export function gstComponent(amount: number, rate: number, inclusive: boolean): number {
+  if (!rate || rate <= 0 || amount <= 0) return 0;
+  return inclusive
+    ? amount - Math.round(amount / (1 + rate / 100))
+    : Math.round((amount * rate) / 100);
+}
 
 export type Recurrence = {
   frequency: "weekly" | "monthly";
@@ -229,6 +255,9 @@ export async function createEvent(
         sales_end: t.salesEnd,
         sort_order: t.sortOrder || i,
         active: t.active,
+        payment_link_url: t.paymentLinkUrl || null,
+        gst_rate: t.gstRate ?? 18,
+        gst_inclusive: t.gstInclusive !== false,
       })),
     );
     if (ttErr) return { id: eventId, error: `Event saved, but tickets failed: ${ttErr.message}` };
@@ -372,7 +401,9 @@ export async function fetchTicketTypes(eventId: string): Promise<AdminTicketType
   if (!supabase) return [];
   const { data, error } = await supabase
     .from("event_ticket_types")
-    .select("id, name, description, price_amount, quantity_total, max_per_order, sales_end, sort_order, active")
+    .select(
+      "id, name, description, price_amount, quantity_total, max_per_order, sales_end, sort_order, active, payment_link_url, gst_rate, gst_inclusive",
+    )
     .eq("event_id", eventId)
     .order("sort_order", { ascending: true });
   if (error || !data) return [];
@@ -388,6 +419,9 @@ export async function fetchTicketTypes(eventId: string): Promise<AdminTicketType
       salesEnd: sn(row.sales_end),
       sortOrder: typeof row.sort_order === "number" ? row.sort_order : 0,
       active: row.active !== false,
+      paymentLinkUrl: sn(row.payment_link_url),
+      gstRate: typeof row.gst_rate === "number" ? row.gst_rate : Number(row.gst_rate ?? 18),
+      gstInclusive: row.gst_inclusive !== false,
     };
   });
 }
@@ -407,6 +441,9 @@ export async function saveTicketType(
     sales_end: t.salesEnd ?? null,
     sort_order: t.sortOrder ?? 0,
     active: t.active !== false,
+    payment_link_url: t.paymentLinkUrl || null,
+    gst_rate: t.gstRate ?? 18,
+    gst_inclusive: t.gstInclusive !== false,
   };
   const { error } = t.id
     ? await supabase.from("event_ticket_types").update(row).eq("id", t.id)
@@ -550,4 +587,33 @@ export async function fetchEventAttendees(eventId: string): Promise<
       checkedIn: checked.get(id) ?? 0,
     };
   });
+}
+
+/* ── Money that arrived outside the app ────────────────────────────────────
+   With a hand-pasted payment link, Razorpay cannot tell us which order was
+   paid — one link serves every buyer. So an admin reconciles: they see the
+   payment in Razorpay and tick the order off here. The database records who
+   did it and against what reference, because this is the one action where a
+   human asserts that money exists. */
+
+export async function markOrderPaid(
+  orderId: string,
+  reference?: string,
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Offline" };
+  const { data, error } = await supabase.rpc("event_mark_order_paid", {
+    p_order: orderId,
+    p_reference: reference ?? null,
+  });
+  if (error) return { error: error.message };
+  const r = (data ?? {}) as Record<string, unknown>;
+  return r.ok === true ? {} : { error: s(r.reason) || "Could not confirm" };
+}
+
+export async function cancelOrder(orderId: string): Promise<{ error?: string }> {
+  if (!supabase) return { error: "Offline" };
+  const { data, error } = await supabase.rpc("event_cancel_order", { p_order: orderId });
+  if (error) return { error: error.message };
+  const r = (data ?? {}) as Record<string, unknown>;
+  return r.ok === true ? {} : { error: s(r.reason) || "Could not cancel" };
 }

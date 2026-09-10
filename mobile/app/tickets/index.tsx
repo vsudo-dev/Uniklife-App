@@ -223,7 +223,9 @@ const useStyles = createThemedStyles((colors) => ({
   },
   cardDead: { opacity: 0.62 },
 
-  cover: { width: "100%", height: 132 },
+  /* 16:9, matching what the composer asks admins to upload (1600×900). A fixed
+     height here would crop the banner differently from every other surface. */
+  cover: { width: "100%", aspectRatio: 16 / 9 },
   coverFallback: { backgroundColor: colors.card2 },
 
   cardBody: { padding: 14, gap: 5 },

@@ -30,15 +30,21 @@ import { btn } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/store";
 import { confirmDialog } from "@/lib/confirm";
+import { uploadCmsImage } from "@/lib/cms";
 import {
+  GST_RATES,
   MAX_OCCURRENCES,
+  gstComponent,
   addOccurrence,
   cancelOccurrence,
   createEvent,
   deleteTicketType,
   expandRecurrence,
+  cancelOrder,
+  fetchEventAttendees,
   fetchEventOverview,
   fetchOccurrences,
+  markOrderPaid,
   fetchTicketTypes,
   formatPaise,
   paiseToRupees,
@@ -144,7 +150,40 @@ const blankTicket = (sort: number): DraftTicket => ({
   salesEnd: null,
   sortOrder: sort,
   active: true,
+  paymentLinkUrl: null,
+  gstRate: 18,
+  gstInclusive: true,
 });
+
+/* The banner.
+
+   1600×900 is the smallest 16:9 that still looks sharp on a desktop hero, and
+   it is the same image the ticket carries — so a picture that reads well only
+   at full width fails on a phone-sized stub. Anything under 1200 wide is
+   rejected rather than quietly upscaled and blurred. */
+const BANNER = {
+  ideal: "1600 × 900",
+  minWidth: 1200,
+  minHeight: 630,
+  ratio: "16:9",
+  maxMb: 4,
+};
+
+async function readImageSize(file: File): Promise<{ w: number; h: number }> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new window.Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve({ w: img.naturalWidth, h: img.naturalHeight });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve({ w: 0, h: 0 });
+    };
+    img.src = url;
+  });
+}
 
 export function EventComposer({
   eventId,
@@ -193,7 +232,11 @@ export function EventComposer({
 
   const [occurrences, setOccurrences] = useState<AdminOccurrence[]>([]);
   const [overview, setOverview] = useState<EventOverview | null>(null);
+  const [attendees, setAttendees] = useState<
+    Awaited<ReturnType<typeof fetchEventAttendees>>
+  >([]);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   const set = <K extends keyof AdminEventInput>(k: K, v: AdminEventInput[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
@@ -201,13 +244,15 @@ export function EventComposer({
   /* Editing: load what already exists. */
   const reload = useCallback(async () => {
     if (!eventId) return;
-    const [occ, tt, ov] = await Promise.all([
+    const [occ, tt, ov, att] = await Promise.all([
       fetchOccurrences(eventId),
       fetchTicketTypes(eventId),
       fetchEventOverview(eventId),
+      fetchEventAttendees(eventId),
     ]);
     setOccurrences(occ);
     setOverview(ov);
+    setAttendees(att);
     if (tt.length) {
       setTickets(tt.map((t) => ({ ...t, rupees: String(paiseToRupees(t.priceAmount)) })));
     }
@@ -237,6 +282,11 @@ export function EventComposer({
       return "A physical event needs a venue or an address.";
     if (!tickets.some((t) => t.name.trim()))
       return "Add at least one ticket — a free one is fine.";
+    const unpayable = tickets.find(
+      (t) => t.name.trim() && rupeesToPaise(t.rupees) > 0 && !t.paymentLinkUrl?.trim(),
+    );
+    if (unpayable)
+      return `"${unpayable.name}" costs money but has no payment link — buyers would have no way to pay.`;
     if (
       form.endsAt &&
       new Date(form.endsAt).getTime() <= new Date(form.startsAt).getTime()
@@ -273,6 +323,9 @@ export function EventComposer({
         salesEnd: t.salesEnd,
         sortOrder: i,
         active: t.active,
+        paymentLinkUrl: t.paymentLinkUrl,
+        gstRate: t.gstRate,
+        gstInclusive: t.gstInclusive,
       }));
 
     if (editing && eventId) {
@@ -289,6 +342,9 @@ export function EventComposer({
             salesEnd: t.salesEnd,
             sortOrder: t.sortOrder,
             active: t.active,
+            paymentLinkUrl: t.paymentLinkUrl,
+            gstRate: t.gstRate,
+            gstInclusive: t.gstInclusive,
           });
         }
       }
@@ -380,13 +436,84 @@ export function EventComposer({
             placeholder="What happens, who it is for, what to bring."
           />
         </Field>
-        <Field label="Banner image URL" hint="Shown on the event page and on every ticket.">
-          <input
-            className={inputCls}
-            value={form.coverUrl ?? ""}
-            onChange={(e) => set("coverUrl", e.target.value)}
-            placeholder="https://storage.unikbiz.com/…"
-          />
+        <Field
+          label="Banner image"
+          hint={`${BANNER.ideal} (${BANNER.ratio}) works best — it is the same picture the ticket carries, so it has to read at stub size too. Minimum ${BANNER.minWidth}×${BANNER.minHeight}, under ${BANNER.maxMb} MB.`}
+        >
+          <div className="space-y-2">
+            {form.coverUrl ? (
+              <div className="relative overflow-hidden rounded-xl border border-line">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={form.coverUrl}
+                  alt="Event banner"
+                  className="aspect-[16/9] w-full object-cover"
+                />
+                <button
+                  type="button"
+                  onClick={() => set("coverUrl", "")}
+                  className="absolute right-2 top-2 grid size-8 place-items-center rounded-lg bg-black/60 text-white backdrop-blur"
+                  aria-label="Remove banner"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+            ) : (
+              <label
+                className={cn(
+                  "flex aspect-[16/9] w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-line bg-card-2 text-center transition hover:border-events/50",
+                  uploading && "pointer-events-none opacity-60",
+                )}
+              >
+                {uploading ? (
+                  <Loader2 className="size-5 animate-spin text-ink-3" />
+                ) : (
+                  <>
+                    <Plus className="size-5 text-ink-3" />
+                    <span className="text-xs font-bold text-ink">Upload a banner</span>
+                    <span className="text-[11px] text-ink-3">{BANNER.ideal} · JPG or PNG</span>
+                  </>
+                )}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+
+                    // Check the pixels before spending an upload on them.
+                    const { w, h } = await readImageSize(file);
+                    if (w && (w < BANNER.minWidth || h < BANNER.minHeight)) {
+                      toast(
+                        `That image is ${w}×${h}. It needs to be at least ${BANNER.minWidth}×${BANNER.minHeight} or it will look soft on the event page.`,
+                        "danger",
+                      );
+                      return;
+                    }
+
+                    setUploading(true);
+                    const { url, error } = await uploadCmsImage(file);
+                    setUploading(false);
+                    if (error || !url) {
+                      toast(error || "Upload failed", "danger");
+                      return;
+                    }
+                    set("coverUrl", url);
+                    toast("Banner uploaded", "success");
+                  }}
+                />
+              </label>
+            )}
+
+            <input
+              className={cn(inputCls, "text-xs")}
+              value={form.coverUrl ?? ""}
+              onChange={(e) => set("coverUrl", e.target.value)}
+              placeholder="…or paste an image URL"
+            />
+          </div>
         </Field>
       </Section>
 
@@ -680,6 +807,89 @@ export function EventComposer({
                 </Field>
               </div>
 
+              {/* Money and tax only matter once there is a price. A free
+                  ticket showing a GST selector is a question nobody asked. */}
+              {rupeesToPaise(t.rupees) > 0 && (
+                <div className="mt-2.5 space-y-2.5 border-t border-line pt-2.5">
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <Field label="GST rate">
+                      <select
+                        className={inputCls}
+                        value={t.gstRate}
+                        onChange={(e) =>
+                          setTickets((ts) =>
+                            ts.map((x, j) =>
+                              j === i ? { ...x, gstRate: Number(e.target.value) } : x,
+                            ),
+                          )
+                        }
+                      >
+                        {GST_RATES.map((r) => (
+                          <option key={r} value={r}>
+                            {r === 0 ? "No GST" : `${r}%`}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="Price is">
+                      <select
+                        className={inputCls}
+                        value={t.gstInclusive ? "inc" : "exc"}
+                        onChange={(e) =>
+                          setTickets((ts) =>
+                            ts.map((x, j) =>
+                              j === i ? { ...x, gstInclusive: e.target.value === "inc" } : x,
+                            ),
+                          )
+                        }
+                      >
+                        <option value="inc">GST included</option>
+                        <option value="exc">plus GST</option>
+                      </select>
+                    </Field>
+                  </div>
+
+                  {/* What the buyer is actually charged, spelled out. Getting
+                      inclusive and exclusive the wrong way round is a mistake
+                      you only find out about from an accountant. */}
+                  {t.gstRate > 0 && (
+                    <p className="rounded-lg bg-card px-2.5 py-2 text-[11px] leading-relaxed text-ink-2">
+                      {(() => {
+                        const net = rupeesToPaise(t.rupees);
+                        const gross = t.gstInclusive
+                          ? net
+                          : net + gstComponent(net, t.gstRate, false);
+                        const tax = gstComponent(gross, t.gstRate, true);
+                        return (
+                          <>
+                            Buyer pays <strong className="text-ink">{formatPaise(gross)}</strong>,
+                            of which {formatPaise(tax)} is GST at {t.gstRate}%.
+                          </>
+                        );
+                      })()}
+                    </p>
+                  )}
+
+                  <Field
+                    label="Razorpay payment link"
+                    hint="Paste the link from your Razorpay dashboard. One link is shared by every buyer, so Razorpay cannot tell us which order was paid — confirm each one from the Attendees list, or set notes.uniklife_order_id on a per-order link to have the webhook do it."
+                  >
+                    <input
+                      className={inputCls}
+                      value={t.paymentLinkUrl ?? ""}
+                      onChange={(e) =>
+                        setTickets((ts) =>
+                          ts.map((x, j) =>
+                            j === i ? { ...x, paymentLinkUrl: e.target.value } : x,
+                          ),
+                        )
+                      }
+                      placeholder="https://rzp.io/l/…"
+                    />
+                  </Field>
+                </div>
+              )}
+
               <div className="mt-2 flex items-center justify-between">
                 <span className="text-[11px] font-bold text-ink-3">
                   {rupeesToPaise(t.rupees) === 0
@@ -829,6 +1039,129 @@ export function EventComposer({
           >
             <Plus className="size-3.5" /> Add a sitting at the date above
           </button>
+        </Section>
+      )}
+
+      {/* ── Attendees ──────────────────────────────────────────────────────
+          Also the reconciliation desk. A pasted Razorpay link is the same link
+          for every buyer, so its webhook cannot say which order was paid — the
+          admin sees the payment in Razorpay and ticks it off here. Anything
+          still "Awaiting payment" is someone who registered and has not been
+          matched, which is exactly the list that needs looking at. */}
+      {editing && attendees.length > 0 && (
+        <Section
+          icon={Ticket}
+          title={`Attendees · ${attendees.length}`}
+          desc="Confirm a payment you can see in Razorpay, and the ticket is issued straight away."
+        >
+          <div className="-mx-1 overflow-x-auto">
+            <table className="w-full min-w-[42rem] text-left text-xs">
+              <thead>
+                <tr className="border-b border-line text-[10px] uppercase tracking-wide text-ink-3">
+                  <th className="px-1 py-2 font-black">Who</th>
+                  <th className="px-1 py-2 font-black">Contact</th>
+                  <th className="px-1 py-2 font-black">Seats</th>
+                  <th className="px-1 py-2 font-black">Paid</th>
+                  <th className="px-1 py-2 font-black">Status</th>
+                  <th className="px-1 py-2 text-right font-black">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {attendees.map((a) => {
+                  const held = a.state === "held";
+                  const confirmed = a.state === "confirmed";
+                  return (
+                    <tr key={a.orderId} className="border-b border-line/60">
+                      <td className="px-1 py-2">
+                        <p className="font-bold text-ink">{a.name}</p>
+                        {a.business && <p className="text-[11px] text-ink-3">{a.business}</p>}
+                      </td>
+                      <td className="px-1 py-2 text-ink-2">{a.mobile ?? "—"}</td>
+                      <td className="px-1 py-2 tabular-nums text-ink-2">{a.quantity}</td>
+                      <td className="px-1 py-2 tabular-nums text-ink-2">
+                        {formatPaise(a.amountPaid)}
+                      </td>
+                      <td className="px-1 py-2">
+                        <span
+                          className={cn(
+                            "inline-flex rounded-full px-2 py-0.5 text-[10px] font-black",
+                            confirmed && "bg-success/10 text-success",
+                            held && "bg-warning/10 text-warning",
+                            !confirmed && !held && "bg-card-2 text-ink-3",
+                          )}
+                        >
+                          {confirmed
+                            ? a.checkedIn > 0
+                              ? `Checked in ${a.checkedIn}/${a.quantity}`
+                              : "Confirmed"
+                            : held
+                              ? "Awaiting payment"
+                              : a.state}
+                        </span>
+                      </td>
+                      <td className="px-1 py-2 text-right">
+                        {held ? (
+                          <div className="flex justify-end gap-1.5">
+                            <button
+                              type="button"
+                              className={btn("primary", "sm")}
+                              onClick={async () => {
+                                const ok = await confirmDialog({
+                                  title: "Confirm this payment?",
+                                  description:
+                                    "Only do this once you can see the money in Razorpay. It issues the tickets immediately, and records that you were the one who confirmed it.",
+                                  detail: `${a.name} · ${formatPaise(a.amountPaid)}`,
+                                  confirmLabel: "Mark as paid",
+                                });
+                                if (!ok) return;
+                                const ref = window.prompt(
+                                  "Razorpay payment id or reference (optional, but it is what makes this auditable later):",
+                                  "",
+                                );
+                                const { error } = await markOrderPaid(a.orderId, ref ?? undefined);
+                                if (error) toast(error, "danger");
+                                else {
+                                  toast("Tickets issued", "success");
+                                  await reload();
+                                }
+                              }}
+                            >
+                              Mark as paid
+                            </button>
+                            <button
+                              type="button"
+                              className={btn("soft", "sm")}
+                              onClick={async () => {
+                                const ok = await confirmDialog({
+                                  title: "Release this hold?",
+                                  description:
+                                    "The seats go back on sale. Do this when someone registered and never paid.",
+                                  detail: a.name,
+                                  confirmLabel: "Release",
+                                  tone: "danger",
+                                });
+                                if (!ok) return;
+                                const { error } = await cancelOrder(a.orderId);
+                                if (error) toast(error, "danger");
+                                else {
+                                  toast("Hold released", "success");
+                                  await reload();
+                                }
+                              }}
+                            >
+                              Release
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-ink-3">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </Section>
       )}
 

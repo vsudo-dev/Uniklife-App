@@ -173,6 +173,85 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
     attendee ticket shows "this sitting was rescheduled". The one thing it does
     not do is claim anyone was notified.
 
+### Added — payment links, GST, banner upload
+
+- **`0185_event_payments_and_gst.sql`** and the
+  **`events-payment-webhook`** edge function (deployed).
+
+  Paste this into Razorpay → Settings → Webhooks, subscribed to
+  `payment.captured` and `payment_link.paid`:
+
+  ```
+  https://tbajavepfxxgncnfunvz.supabase.co/functions/v1/events-payment-webhook
+  ```
+
+  Set a webhook secret there and store it as `RAZORPAY_EVENTS_WEBHOOK_SECRET`.
+  Without it the function refuses every request rather than accepting unverified
+  money events. Signature is HMAC-SHA256 over the **raw** body — parsing and
+  re-serialising changes the bytes and would never match — compared in constant
+  time, and every accepted event is deduped on Razorpay’s own
+  `x-razorpay-event-id` so a redelivery cannot issue a second set of tickets.
+
+- **The limitation of a pasted link, stated plainly.** A payment link created by
+  hand in the Razorpay dashboard is **the same link for every buyer**. Its
+  webhook says "someone paid ₹500 on link X" and nothing more — there is no
+  field naming our order, because nothing put one there. So there are two paths:
+
+  1. **Automatic** — when the payment carries `notes.uniklife_order_id` or a
+     `reference_id`. Failing that the webhook falls back to matching amount plus
+     the last ten digits of the payer’s phone against a live hold, and records
+     that it was a guess (`matched: "heuristic"`).
+  2. **Manual** — `event_mark_order_paid`, admin/staff only, from the new
+     **Attendees** panel. The admin sees the money in Razorpay and ticks the
+     order off. This is the path that always works with a shared link.
+
+  A verified payment the webhook cannot place is **stored and returned 200**,
+  not dropped and not errored — an error would make Razorpay redeliver it
+  forever, and dropping it would lose a real payment. It surfaces in the
+  attendee list for a human.
+
+  Every manual confirmation records `confirmed_by`, `confirmed_at` and
+  `paid_reference`. This is the one action in the system where a human asserts
+  that money exists, so it is never anonymous.
+
+- **GST is chosen, not assumed.** Per ticket type: rate from 0/5/12/18/28, and
+  whether the price includes it or sits under it. Both the rate and the computed
+  tax are **snapshot onto the order**, so changing the rate next month cannot
+  restate what someone already paid. The composer spells out the result in
+  words — "Buyer pays ₹1,000, of which ₹152.54 is GST at 18%" — because getting
+  inclusive and exclusive the wrong way round is a mistake you find out about
+  from an accountant.
+
+  All arithmetic is integer paise. A one-paisa rounding difference is a
+  reconciliation mismatch, and floats produce them eventually.
+
+- **Banner upload, with the size stated and enforced.** 1600×900 (16:9) is asked
+  for, under 4 MB, and anything below 1200×630 is **rejected before the upload
+  runs** rather than quietly upscaled into something soft. It goes to R2 through
+  the storage gateway like every other upload. The same image is the ticket
+  image, which is why the minimum matters: a picture that only reads at full
+  desktop width fails at stub size. The mobile ticket now renders it at 16:9 to
+  match, instead of cropping to a fixed height.
+
+- **A paid ticket with no payment link cannot be published.** Validation catches
+  it: buyers would otherwise reach a price with no way to pay it.
+
+### Verified against production
+Twelve assertions as real users, then cleaned up:
+
+| | |
+| --- | --- |
+| 1–2 | GST maths both ways — ₹1,000 inclusive of 18% is ₹152.54 tax; exclusive is ₹180 |
+| 3 | a paid ticket returns a **hold**, not a confirmation |
+| 4 | the pasted payment link reaches the buyer |
+| 5 | GST snapshot onto the order |
+| 6 | **no ticket is issued before payment** |
+| 7 | a member cannot mark their own order paid |
+| 8 | `event_confirm_order` is service-role only |
+| 9–10 | staff confirmation issues the ticket |
+| 11 | who confirmed it, and against what reference, is recorded |
+| 12 | cleanup left nothing behind |
+
 ### Still to build
 Admin composer and event overview, ticket issue + payment, the ticket view on web
 and mobile, and the scanner. The foundation is in; the surfaces are not.
