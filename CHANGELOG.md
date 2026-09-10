@@ -7,7 +7,138 @@ its entry at the top — see [`CLAUDE.md`](CLAUDE.md) for the rule.
 
 ---
 
+## 2026-09-10 — Events become an admin-run ticketing system (foundation)
+
+### Security
+- **Anyone could create an event, and the policy meant to stop them never could.**
+  `p_event_write` authorised on `host_id = auth.uid()` — but the caller supplies
+  `host_id`, so the rule reduced to "you may write a row that says you wrote it".
+  Mobile shipped a Create Event screen on the back of it.
+
+  Creation, editing and deletion are now admin/staff only, enforced in RLS rather
+  than by hiding buttons — hiding the button leaves the API open.
+
+  **Verified rather than assumed**: ran `insert into events` as a real non-staff
+  member (role `Business Owner`) with RLS enforced. Result: *new row violates
+  row-level security policy for table "events"*, with zero leftover rows asserted
+  afterwards.
+
+- **`anon` held `TRUNCATE` on `events`, `event_registrations`, `profiles` and
+  `payments`** — Supabase default `grant all`, and RLS does not filter TRUNCATE.
+  Being exact about severity: PostgREST exposes no TRUNCATE verb, so there is no
+  route to it with the anon key today. It is still a privilege nothing should
+  hold; revoked here for the events tables. **`profiles` and `payments` are still
+  open and want their own migration.**
+
+### Added
+- **`0183_events_ticketing.sql`** — applied to production.
+
+  | Table | What it is |
+  | --- | --- |
+  | `event_occurrences` | one row per actual sitting; the truth for recurrence |
+  | `event_ticket_types` | typed money and inventory; `price_amount` in **integer paise** |
+  | `event_orders` | a registration for one sitting, with payment state and holds |
+  | `event_tickets` | one per seat: ticket code, QR token, check-in record |
+  | `event_staff` | who may scan, per event |
+
+  Plus `ends_at`, `online_url`, `address`, lat/lng, registration windows,
+  `recurrence_rule` and `is_published` on `events`.
+
+- **`docs/EVENTS_RESEARCH.md`** — primary-source research behind the design, with
+  a 13-item "could not confirm" list rather than plausible guesses.
+
+### Design decisions worth keeping
+- **The QR holds an opaque 128-bit token and nothing else.** The brief asks for
+  name, mobile and business on the ticket — those are *rendered beside* the QR
+  from the database, never encoded into it. A QR is photographable and
+  forwardable; signing the payload would prove authenticity but would not stop a
+  screenshot. Only single-use redemption stops double entry.
+- **Check-in is one conditional `update … where checked_in_at is null returning`.**
+  Zero rows back means "already used", which turns the duplicate-scan race into
+  an ordinary result instead of a lock.
+- **Orders are a separate table from `event_registrations`, deliberately.** That
+  table is an RSVP: its primary key is `(event_id, user_id)`, so it holds exactly
+  one row per person per event — fatal for a recurring event where the same
+  person attends several sittings — its status check allows only
+  `interested`/`going`, and both clients upsert against that composite key.
+  Bending it into an order table would have broken the RSVP flow and kept the
+  ceiling. I tried it first; the foreign key is what caught it.
+- **Money is integer paise.** `price`, `capacity` and `seats_left` were all
+  `text`, so nothing could sum revenue or decrement seats safely. Those columns
+  stay for display and are now commented as legacy.
+- **Editing a posted event is allowed, including dates** — that is the brief. But
+  rescheduling a sitting that already has live orders records `moved_from`,
+  `moved_at` and `moved_by` via a trigger, because a date changing silently under
+  people holding tickets is what becomes a refund dispute.
+
+### Removed
+- The three mobile entry points into event creation (home composer, the "Bring
+  people together" card, the events header button) and `app/create/event.tsx`.
+  With the API closed they would open a composer that cannot save.
+
+### Still to build
+Admin composer and event overview, ticket issue + payment, the ticket view on web
+and mobile, and the scanner. The foundation is in; the surfaces are not.
+
+### Key files
+- `supabase/migrations/0183_events_ticketing.sql` (applied)
+- `docs/EVENTS_RESEARCH.md` (new)
+- `mobile/app/events/index.tsx`, `mobile/app/(tabs)/home.tsx`
+- `mobile/app/create/event.tsx` (deleted)
+
+---
+
 ## 2026-09-10 — The course player stops competing with the course
+
+### Added
+- **Research groundwork for the events module** — [`docs/EVENTS_RESEARCH.md`](docs/EVENTS_RESEARCH.md).
+  Before writing a line of the events feature we needed answers to the questions
+  that are expensive to get wrong later: how QR tickets actually resist sharing
+  and double entry, how to model a recurring event that people have already paid
+  to attend, and what Indian tax law requires on a ticket. The document covers
+  six areas with primary sources — QR ticket security, recurrence modelling,
+  India GST/Razorpay/refunds, venue check-in UX, capacity and waitlists, and free
+  vs paid ticket tiers — and ends each with a recommended design for our stack
+  (Supabase + RLS + edge functions, Next.js, Expo).
+
+  The conclusions that will shape the build:
+
+  - **Opaque random token in the QR, never a JWT and never PII.** Signing a
+    payload proves a ticket is genuine; it does nothing about screenshot sharing.
+    What actually prevents duplicate entry is single-use server-side redemption,
+    so the QR only ever needs to be an unguessable pointer. Ticketmaster's
+    rotating 15-second barcode is the alternative, and it is wrong for us: it
+    kills printed tickets and kills forwarding a ticket to a colleague, which for
+    a B2B community is normal behaviour, not fraud. The attendee name, mobile and
+    business name the brief asks for are *rendered beside* the code, never
+    encoded into it.
+  - **Recurrence must be a hybrid, not a pure RRULE.** You cannot foreign-key a
+    paid registration to a computed date. The rule expresses authoring intent;
+    materialised occurrence rows carry the money and the people. Google Calendar
+    can stay pure because a calendar entry has no inventory; Luma, which does
+    have registrations, gave up on recurrence entirely and just clones events.
+  - **Ticket price and GST rate get snapshotted onto the order at purchase.**
+    Rates change and organisers edit events; issued tickets must not move.
+  - **Two documents, not one.** The Rule 54(4A) "ticket is the tax invoice"
+    relief is written for cinema multiplexes, so we issue a QR ticket *and* a
+    separate Rule 46-complete GST invoice rather than hoping one artefact does
+    both. GST treatment for a B2B meetup and for online events still needs a CA
+    to sign off — flagged, not guessed.
+  - **Razorpay has no inventory or session-expiry concept**, unlike Stripe, so
+    capacity holds during checkout are ours to build. Postgres handles the race
+    correctly on its own with a single conditional UPDATE; no Redis needed at our
+    volumes.
+
+  Also noted for the implementer: `0025_events_live.sql` currently grants
+  `insert, update, delete on events to authenticated`, which contradicts the
+  admin-and-staff-only requirement, and the host-can-manage RLS policies in
+  `0038` assume hosts are an authorisation principal. Under the new design the
+  host is a display field. Both need rewriting when the module is built.
+
+  Research and documentation only — no code, no schema, no migration.
+
+### Key files
+- `docs/EVENTS_RESEARCH.md` (new)
 
 ### Changed
 - **The lesson screen has one job again, on both platforms.** A learner on a

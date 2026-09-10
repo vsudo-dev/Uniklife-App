@@ -24,8 +24,6 @@ import {
   Sparkles,
   Navigation,
   RotateCw,
-  Mic,
-  Plus,
   Calendar,
   Video,
   MapPin,
@@ -39,7 +37,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
   GlassHeader,
-  GlassHeaderAction,
   glassHeaderHeight,
 } from "@/components/glass-header";
 import { Touchable } from "@/components/ui/press";
@@ -456,51 +453,9 @@ export default function EventsScreen() {
           </>
         )}
 
-        <Animated.View entering={FadeInUp.delay(160).duration(360)}>
-          <Touchable
-            style={s.hostCta}
-            onPress={() => router.push("/create/event" as never)}
-            haptics="medium"
-            accessibilityLabel="Host a new event"
-          >
-            <LinearGradient
-              colors={
-                isDark
-                  ? [alpha(colors.events, 0.18), colors.card]
-                  : [colors.softTeal, colors.card]
-              }
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={s.hostIcon}>
-              <Mic size={21} color={colors.events} strokeWidth={2} />
-            </View>
-            <View style={s.hostCopy}>
-              <Text style={s.hostEyebrow}>CREATE A MOMENT</Text>
-              <Text style={s.hostTitle}>Bring people together</Text>
-              <Text style={s.hostSub}>
-                Publish a meetup, webinar, expo, or community session.
-              </Text>
-            </View>
-            <View style={s.hostArrow}>
-              <Plus size={20} color={colors.text} strokeWidth={2.2} />
-            </View>
-          </Touchable>
-        </Animated.View>
       </Animated.ScrollView>
 
-      <GlassHeader
-        title="Events"
-        scrollY={scrollY}
-        actions={
-          <GlassHeaderAction
-            name="add"
-            label="Host an event"
-            onPress={() => router.push("/create/event" as never)}
-          />
-        }
-      />
+      <GlassHeader title="Events" scrollY={scrollY} />
     </View>
   );
 }
@@ -1530,58 +1485,5 @@ const useStyles = createThemedStyles((c) => ({
     color: onColor(c.events),
     fontSize: 12,
     fontWeight: "800" as const,
-  },
-  hostCta: {
-    marginHorizontal: 14,
-    marginTop: 28,
-    minHeight: 124,
-    padding: 16,
-    borderRadius: 24,
-    borderCurve: "continuous" as const,
-    overflow: "hidden" as const,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.border,
-  },
-  hostIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 18,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: alpha(c.events, 0.12),
-  },
-  hostCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  hostEyebrow: {
-    color: c.events,
-    fontSize: 8.5,
-    fontWeight: "900" as const,
-    letterSpacing: 1,
-  },
-  hostTitle: {
-    marginTop: 3,
-    color: c.text,
-    fontSize: 14,
-    fontWeight: "900" as const,
-  },
-  hostSub: {
-    marginTop: 4,
-    color: c.muted,
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: "600" as const,
-  },
-  hostArrow: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: alpha(c.card, 0.76),
   },
 }));

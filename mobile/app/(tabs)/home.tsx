@@ -15,9 +15,7 @@ import {
   Calendar,
   Image as Image2,
   VideoPlay,
-  ChartBar,
-  CalendarAdd,
-} from "@/components/ui/app-icon";
+  ChartBar,} from "@/components/ui/app-icon";
 import { SpringPress, TINTS, type ReiconProps, type TintName } from "@/components/ui/tint-icon";
 import { ScreenEmpty } from "@/components/ui/layout";
 import { Touchable } from "@/components/ui/press";
@@ -599,12 +597,6 @@ export default function Home() {
                     <ComposerAction icon={Image2} tint="emerald" label="Photo" onPress={() => openCreate({ media: "image" })} />
                     <ComposerAction icon={VideoPlay} tint="indigo" label="Video" onPress={() => openCreate({ media: "video" })} />
                     <ComposerAction icon={ChartBar} tint="cyan" label="Poll" onPress={() => openCreate({ kind: "poll" })} />
-                    <ComposerAction
-                      icon={CalendarAdd}
-                      tint="amber"
-                      label="Event"
-                      onPress={() => router.push("/create/event" as never)}
-                    />
                   </View>
                 </View>
               ) : null}
