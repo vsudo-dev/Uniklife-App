@@ -9,6 +9,7 @@ import React, { ComponentType } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { REICON, hasReicon } from "./reicon-glyphs";
 import * as Lucide from "lucide-react-native";
 
 /** The installed Ionicons set, so an unknown name falls through instead of
@@ -448,6 +449,23 @@ export function AppIcon({
      * Colour is whatever the caller passed, which is where the theme lives.
      */
     const ionName = isFilled ? cleanName.replace(/-outline$/, "") : cleanName;
+
+    /* Reicon first, then Ionicons. The generated map carries both the exact
+       name and its variant-stripped form, so "school-outline" and "school"
+       both land. */
+    const reiconKey = hasReicon(cleanName)
+      ? cleanName
+      : hasReicon(ionName)
+        ? ionName
+        : null;
+    if (reiconKey) {
+      return (
+        <View style={[styles.wrap, { width: numericSize, height: numericSize }, style]}>
+          <Glyph name={reiconKey} size={numericSize} color={color} />
+        </View>
+      );
+    }
+
     if (ionName in IONICON_GLYPHS) {
       return (
         <View style={[styles.wrap, { width: numericSize, height: numericSize }, style]}>
@@ -679,6 +697,23 @@ const GLYPH: Record<string, { base: string; outline: string }> = {
 };
 
 /** One wrapper shape for every named icon. */
+/**
+ * Renders a reicon glyph at a given size and colour.
+ *
+ * Reicon paths are authored on a 24×24 canvas and fill with the colour passed
+ * in — there is no stroke to widen, which is why `strokeWidth` is accepted and
+ * ignored throughout this file.
+ */
+function Glyph({ name, size, color }: { name: string; size: number; color: string }) {
+  const draw = REICON[name];
+  if (!draw) return null;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      {draw(color)}
+    </Svg>
+  );
+}
+
 function ionic(key: string) {
   const entry = GLYPH[key];
   function IonIcon({
@@ -701,10 +736,23 @@ function ionic(key: string) {
       weight === "filled" ||
       weight === "Filled" ||
       (!!fill && fill !== "none");
+    const px = resolveIconSize(size);
+
+    /* Reicon first. Ionicons remains only for the handful of names reicon has
+       no equivalent for — a mixed row is better than an empty box, and the
+       fallback list is short enough to read (see scripts/generate-icons.mjs). */
+    if (hasReicon(key)) {
+      return (
+        <View style={[styles.wrap, { width: px, height: px }, style]}>
+          <Glyph name={key} size={px} color={color} />
+        </View>
+      );
+    }
+
     return (
       <Ionicons
         name={(solid ? entry.base : entry.outline) as never}
-        size={resolveIconSize(size)}
+        size={px}
         color={color}
         style={style as never}
       />
