@@ -1,3 +1,4 @@
+import { LearningLoginShell } from "@/components/auth/learning-login-shell";
 import { AuthBackdrop } from "@/components/auth/backdrop";
 import {
   ExperiencePanel,
@@ -17,6 +18,7 @@ import { AuthSplash } from "@/components/auth/auth-splash";
 */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
+    <LearningLoginShell loginContent={children}>
     <div className="ub-auth-root relative flex min-h-dvh flex-col lg:flex-row lg:overflow-hidden">
       <AuthSplash />
       <StoreHydrator />
@@ -48,5 +50,6 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <Toaster />
       <ConfirmHost />
     </div>
+    </LearningLoginShell>
   );
 }

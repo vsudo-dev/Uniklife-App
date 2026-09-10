@@ -56,7 +56,7 @@ import { cn } from "@/lib/utils";
 
 type CourseShell = Omit<LmsCourse, "modules" | "resources">;
 
-type HubTab = "home" | "catalog" | "mine" | "wishlist" | "certificates" | "board";
+type HubTab = "catalog" | "mine" | "wishlist" | "certificates" | "board";
 
 /**
  * TagMango-style Learning hub (desktop-first).
@@ -335,12 +335,10 @@ export function LearningScreen() {
           >
             {(
               [
-                { id: "home" as const, label: "Home" },
-                { id: "catalog" as const, label: "Browse" },
                 { id: "mine" as const, label: "My learning" },
+                { id: "catalog" as const, label: "Browse" },
                 { id: "wishlist" as const, label: "Saved" },
                 { id: "certificates" as const, label: "Progress" },
-                { id: "board" as const, label: "Leaders" },
               ] as const
             ).map((t) => {
               const badge =
@@ -355,10 +353,11 @@ export function LearningScreen() {
               <button
                 key={t.id}
                 type="button"
+                aria-pressed={tab === t.id || (t.id === "certificates" && tab === "board")}
                 onClick={() => setTab(t.id)}
                 className={cn(
                   "shrink-0 rounded-full px-3.5 py-1.5 text-[12.5px] font-bold transition",
-                  tab === t.id
+                  (tab === t.id || (t.id === "certificates" && tab === "board"))
                     ? "bg-learn text-white shadow-soft"
                     : "text-ink-2 hover:bg-card-2 hover:text-ink",
                 )}
@@ -368,7 +367,7 @@ export function LearningScreen() {
                   <span
                     className={cn(
                       "ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums",
-                      tab === t.id ? "bg-white/20" : "bg-card-2 text-ink-3",
+                      (tab === t.id || (t.id === "certificates" && tab === "board")) ? "bg-white/20" : "bg-card-2 text-ink-3",
                     )}
                   >
                     {badge}
@@ -379,23 +378,19 @@ export function LearningScreen() {
             })}
           </nav>
 
-          <div className="hidden shrink-0 items-center gap-2 sm:flex">
-            <div className="hidden items-center gap-1.5 rounded-full border border-learn/20 bg-learn/[0.06] px-2.5 py-1 text-[11px] font-bold text-learn sm:inline-flex">
-              <Flame className="size-3.5 text-learn" />
-              {shown.streak}d
-              <span className="text-learn/30">·</span>
-              <Zap className="size-3.5" />
-              {shown.points} pts
-            </div>
-          </div>
+
         </div>
       </div>
 
-      {/* ── Desktop: main + optional insight rail ───────────────── */}
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_17.5rem] xl:items-start">
+      {(tab === "certificates" || tab === "board") && <section className="space-y-4">
+        <h2 className="text-lg font-semibold">Your progress</h2>
+        <p className="text-sm text-ink-2">{shown.lessonsCompleted} lessons completed · {shown.streak} day streak · {shown.points} points</p>
+        <div className="flex gap-3">{([{id: "certificates", label: "Certificates"}, {id: "board", label: "Leaderboard"}] as const).map(item => <button key={item.id} aria-pressed={tab === item.id} onClick={() => setTab(item.id)} className={cn("rounded-lg border px-4 py-2 text-sm", tab === item.id ? "border-learn text-learn" : "border-line text-ink-2")}>{item.label}</button>)}</div>
+      </section>}
+      <div className="grid gap-5">
         <div className="min-w-0 space-y-5 sm:space-y-6">
           {/* Search + categories */}
-          <div className="space-y-3">
+          {tab === "catalog" && <div className="space-y-3">
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-3" />
               <input
@@ -412,7 +407,7 @@ export function LearningScreen() {
                   type="button"
                   onClick={() => {
                     setCategory(cat);
-                    if (tab === "home") setTab("catalog");
+
                   }}
                   className={cn(
                     "shrink-0 rounded-full border px-3.5 py-1.5 text-[12px] font-bold transition",
@@ -425,170 +420,8 @@ export function LearningScreen() {
                 </button>
               ))}
             </div>
-          </div>
+          </div>}
 
-          {/* HOME */}
-          {tab === "home" && (
-            <>
-              {/* Continue learning */}
-              {mine.length > 0 && (
-                <section className="space-y-3">
-                  <SectionHead
-                    title="Continue learning"
-                    sub="Pick up where you left off"
-                    action={
-                      <button
-                        type="button"
-                        onClick={() => setTab("mine")}
-                        className="inline-flex items-center gap-0.5 text-[12px] font-bold text-learn hover:underline"
-                      >
-                        See all <ChevronRight className="size-3.5" />
-                      </button>
-                    }
-                  />
-                  <div className="flex gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                    {mine.slice(0, 6).map((c) => (
-                      <ContinueCard
-                        key={c.id}
-                        course={c}
-                        progress={progressMap[c.id] ?? loadCourseProgress(authUser?.id, c.id)}
-                      />
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {/* Featured hero */}
-              {featured && (
-                <section className="ub-lms-hero relative overflow-hidden rounded-[1.35rem] border border-line shadow-lift">
-                  <div
-                    className="absolute inset-0 bg-card-2"
-                    style={
-                      featured.coverUrl
-                        ? {
-                            backgroundImage: `linear-gradient(105deg, rgb(15 23 42 / 0.92) 0%, rgb(15 23 42 / 0.55) 48%, rgb(15 23 42 / 0.25) 100%), url(${featured.coverUrl})`,
-                            backgroundSize: "cover",
-                            backgroundPosition: "center",
-                          }
-                        : undefined
-                    }
-                  />
-                  {!featured.coverUrl && (
-                    <div className="absolute inset-0 bg-gradient-to-br from-learn via-brand to-ai opacity-90" />
-                  )}
-                  <div className="relative grid gap-6 p-5 sm:grid-cols-[1.2fr_0.8fr] sm:p-7 lg:p-8">
-                    <div className="min-w-0 text-white">
-                      <Chip className="border-0 bg-white/15 font-bold text-white backdrop-blur-md">
-                        Featured course
-                      </Chip>
-                      <h1 className="mt-3 max-w-xl text-[1.55rem] leading-[1.15] font-extrabold tracking-[-0.03em] sm:text-[1.85rem] lg:text-[2rem]">
-                        {featured.title}
-                      </h1>
-                      <p className="mt-2 max-w-lg text-[13px] leading-relaxed text-white/80 sm:text-[14px]">
-                        {featured.description ||
-                          "A practical course for Uniklife operators and founders — watch, practice, earn points."}
-                      </p>
-                      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] font-semibold text-white/85">
-                        <span>{featured.mentorName}</span>
-                        {featured.duration ? (
-                          <span className="inline-flex items-center gap-1">
-                            <Clock3 className="size-3.5 opacity-80" /> {featured.duration}
-                          </span>
-                        ) : null}
-                        <span className="inline-flex items-center gap-1">
-                          <Users className="size-3.5 opacity-80" /> {featured.learnerCount} learners
-                        </span>
-                        <span className="rounded-full bg-white/15 px-2 py-0.5 font-bold">
-                          {featured.isFree ? "Free" : `₹${featured.price}`}
-                        </span>
-                      </div>
-                      <div className="mt-5 flex flex-wrap gap-2">
-                        <Link
-                          href={`/course/${featured.slug}`}
-                          /*
-                            The hero CTA sits on a learn → brand → ai gradient, so its
-                            contrast must not depend on a utility class surviving
-                            whatever else is on the page. Set inline, which no class or
-                            descendant rule can outrank, with a ring so the white pill
-                            still separates from a light stretch of the gradient.
-                          */
-                          style={{ backgroundColor: "#ffffff", color: "#0f172a" }}
-                          className="inline-flex h-11 items-center justify-center gap-2 rounded-xl px-5 text-[13.5px] font-bold shadow-md ring-1 ring-black/10 transition hover:opacity-95 active:scale-[0.97]"
-                        >
-                          <Play className="size-4" style={{ fill: "#0f172a", color: "#0f172a" }} />
-                          {enrolledSet.has(featured.id) ? "Continue course" : "Start learning"}
-                        </Link>
-                        {!enrolledSet.has(featured.id) &&
-                          (courseLocked(featured.minPlan) ? (
-                            <Link
-                              href="/pricing"
-                              className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 text-[13px] font-bold text-white backdrop-blur-md transition hover:bg-white/15"
-                            >
-                              Upgrade to {coursePlanLabel(featured.minPlan)}
-                            </Link>
-                          ) : (
-                            <button
-                              type="button"
-                              className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 text-[13px] font-bold text-white backdrop-blur-md transition hover:bg-white/15"
-                              onClick={() => void enroll(featured.id)}
-                            >
-                              Enroll free access
-                            </button>
-                          ))}
-                      </div>
-                    </div>
-                    <div className="hidden sm:flex sm:items-end sm:justify-end">
-                      <div className="w-full max-w-[16rem] rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-md">
-                        <p className="text-[11px] font-bold tracking-wide text-white/70 uppercase">
-                          What you get
-                        </p>
-                        <ul className="mt-2.5 space-y-2 text-[12.5px] font-semibold text-white">
-                          {[
-                            "HD lesson player",
-                            "Progress & streak points",
-                            "Resources & downloads",
-                            "Certificate on completion",
-                          ].map((t) => (
-                            <li key={t} className="flex items-start gap-2">
-                              <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-emerald-300" />
-                              {t}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    </div>
-                  </div>
-                </section>
-              )}
-
-              {/* Popular */}
-              <section className="space-y-3">
-                <SectionHead
-                  title="Popular courses"
-                  sub={`${courses.length} published on Uniklife`}
-                  action={
-                    <button
-                      type="button"
-                      onClick={() => setTab("catalog")}
-                      className="inline-flex items-center gap-0.5 text-[12px] font-bold text-learn hover:underline"
-                    >
-                      Browse all <ChevronRight className="size-3.5" />
-                    </button>
-                  }
-                />
-                <CourseGrid
-                  courses={popular.length ? popular : filtered}
-                  enrolledIds={enrolledSet}
-                  onEnroll={(id) => void enroll(id)}
-                  courseLocked={courseLocked}
-                  wishlistIds={wishlistSet}
-                  onToggleWishlist={(id) => void onToggleWishlist(id)}
-                />
-              </section>
-            </>
-          )}
-
-          {/* CATALOG */}
           {tab === "catalog" && (
             <section className="space-y-3">
               <SectionHead
@@ -617,7 +450,7 @@ export function LearningScreen() {
                 title="My learning"
                 sub={
                   mine.length
-                    ? `${mine.length} enrolled · keep your streak alive`
+                    ? `${mine.length} courses · pick up where you left off`
                     : "Enroll to build your library"
                 }
               />
@@ -625,7 +458,7 @@ export function LearningScreen() {
                 <EmptyState
                   icon={BookOpen}
                   title="No enrollments yet"
-                  description="Browse the catalog and enroll — your streak starts with the first completed lesson."
+                  description="Find a course you want to learn. Your enrolled courses will appear here."
                   action={
                     <button
                       type="button"
@@ -654,7 +487,7 @@ export function LearningScreen() {
           {tab === "wishlist" && (
             <section className="space-y-3">
               <SectionHead
-                title="Wishlist"
+                title="Saved courses"
                 sub={
                   wishlistCourses.length
                     ? `${wishlistCourses.length} saved course${wishlistCourses.length === 1 ? "" : "s"}`
@@ -664,7 +497,7 @@ export function LearningScreen() {
               {wishlistCourses.length === 0 ? (
                 <EmptyState
                   icon={Heart}
-                  title="Your wishlist is empty"
+                  title="No saved courses yet"
                   description="Tap the heart on any course to save it here for later."
                   action={
                     <button type="button" className={btn("primary", "sm")} onClick={() => setTab("catalog")}>
@@ -727,76 +560,7 @@ export function LearningScreen() {
           )}
         </div>
 
-        {/* ── Right insight rail (desktop) — learning-only leaderboard ─ */}
-        <aside className="hidden space-y-3 xl:sticky xl:top-[calc(var(--topbar-h,3.5rem)+4.25rem)] xl:block">
-          <div className="overflow-hidden rounded-2xl border border-learn/15 bg-card p-4 shadow-soft">
-            <p className="text-[11px] font-bold tracking-[0.08em] text-learn uppercase">
-              Your progress
-            </p>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <MiniStat
-                icon={Flame}
-                iconCls="text-learn bg-learn/10"
-                label="Streak"
-                value={`${shown.streak}d`}
-              />
-              <MiniStat
-                icon={Zap}
-                iconCls="text-learn bg-learn/10"
-                label="Points"
-                value={String(shown.points)}
-              />
-              <MiniStat
-                icon={CheckCircle2}
-                iconCls="text-learn bg-learn/10"
-                label="Lessons"
-                value={String(shown.lessonsCompleted)}
-              />
-              <MiniStat
-                icon={GraduationCap}
-                iconCls="text-learn bg-learn/10"
-                label="Courses"
-                value={String(stats.coursesCompleted)}
-              />
-            </div>
-            <p className="mt-3 text-[11px] leading-snug text-ink-3">
-              +{pts.lesson} pts / lesson · +{pts.course} pts / course · Best {stats.longestStreak}d
-            </p>
-          </div>
 
-          <LearningLeaderboard compact limit={8} />
-
-          {mine[0] && (
-            <div className="overflow-hidden rounded-2xl border border-learn/15 bg-card shadow-soft">
-              <div
-                className="h-20 bg-card-2"
-                style={
-                  mine[0].coverUrl
-                    ? {
-                        backgroundImage: `linear-gradient(to top, rgb(0 0 0 / 0.5), transparent), url(${mine[0].coverUrl})`,
-                        backgroundSize: "cover",
-                        backgroundPosition: "center",
-                      }
-                    : undefined
-                }
-              />
-              <div className="p-3.5">
-                <p className="text-[10px] font-bold tracking-wide text-learn uppercase">
-                  Keep going
-                </p>
-                <p className="mt-0.5 line-clamp-2 text-[13px] font-extrabold text-ink">
-                  {mine[0].title}
-                </p>
-                <Link
-                  href={`/course/${mine[0].slug}`}
-                  className={btn("primary", "sm", "mt-3 w-full")}
-                >
-                  <Play className="size-3.5" /> Resume
-                </Link>
-              </div>
-            </div>
-          )}
-        </aside>
       </div>
     </div>
   );
@@ -1087,7 +851,7 @@ function CourseGrid({
                   className={cn(btn("primary", "sm", "flex-1"))}
                 >
                   <Play className="size-3.5" />{" "}
-                  {enrolled || continueMode ? (pct >= 100 ? "Review" : "Continue") : "View course"}
+                  {enrolled || continueMode ? (pct >= 100 ? "Review" : pct > 0 ? "Continue" : "Start course") : "View course"}
                 </Link>
                 {!enrolled &&
                   (courseLocked(c.minPlan) ? (

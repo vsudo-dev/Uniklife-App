@@ -251,7 +251,7 @@ export function VoiceNotePlayer({ src, durationSec, mine, className }: Props) {
           "relative flex size-10 shrink-0 items-center justify-center rounded-full transition active:scale-[0.96]",
           mine
             ? "bg-white/22 text-white hover:bg-white/30"
-            : "bg-brand text-white shadow-[0_2px_10px_rgba(29,78,216,0.28)] hover:brightness-110",
+            : "bg-brand text-white shadow-[0_2px_10px_rgba(20,64,110,0.28)] hover:brightness-110",
           playing && "ub-voice-btn-playing",
         )}
       >

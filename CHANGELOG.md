@@ -41,6 +41,49 @@ history says what each commit actually did.
 
 ---
 
+## 2026-09-10 — Navy and gold, actually everywhere, and deployed
+
+### Fixed
+- **The repaint was invisible, for three separate reasons.** The app still
+  looked purple and indigo after the palette changed. All three found and
+  fixed:
+
+  1. **It was never deployed.** Cloudflare was serving `318ce0e9`, built before
+     the repaint. This was the largest cause and the simplest: the tokens had
+     changed in the repository and nowhere else.
+  2. **The marketing CSS carried its own frozen palette** — the old brand blue
+     49 times as `#1d4ed8` and 33 more as `rgba(29,78,216,…)`, plus a violet 23
+     times as `#7c3aed` and 15 more as `rgba(124,58,237,…)`. All now resolve to
+     the tokens.
+  3. **The Discover rail's colours are DATA, not code.** Five ad-hoc hexes —
+     amber, green, violet, indigo, pink — stored per card in
+     `system_settings.feed_promo`. No amount of CSS could have changed them.
+     Each card now takes its own section's colour, so the rail follows the
+     platform instead of being a sixth opinion about colour.
+
+### The lesson worth keeping
+**The same colour was written three ways, and each pass reported success while
+missing the others.** `#7c3aed`, then `rgba(124,58,237,…)`, then
+`rgb(79 70 229 / 0.45)` — a hex search cannot see the second, and neither search
+can see the third. The minifier converts them all back to hex on the way out,
+so the deployed stylesheet kept showing a violet that no longer existed in any
+file I had searched.
+
+Verification is now done against **the stylesheet the site actually serves**,
+not the source: fetch the deployed CSS and grep it for every legacy value in
+every spelling. All ten are zero.
+
+### Also
+- The auth splash background became a `--launch` token shared with the mobile
+  launch screen, rather than a hard-coded `#09111f`.
+- One Tailwind arbitrary class was carrying the old blue inside a shadow
+  (`shadow-[0_2px_10px_rgba(29,78,216,0.28)]`), which no CSS change could reach.
+
+### Deployed
+- Cloudflare version `4c82faf4`. Verified live on `unikbiz.com`.
+
+---
+
 ## 2026-09-10 — Navy and gold, everywhere
 
 ### Changed

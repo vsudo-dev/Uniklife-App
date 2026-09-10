@@ -392,7 +392,7 @@ export function LoginCard() {
     return {
       eyebrow: "Sign in",
       title: "Welcome back",
-      sub: "Sign in to your workspace — network, deals and messages in one place.",
+      sub: "Continue to your courses, live sessions and community.",
     };
   }, [mode, otpSent, id, phoneChannelLabel]);
 
@@ -786,7 +786,7 @@ export function LoginCard() {
 
           <p className="ub-login-trust">
             <ShieldCheck className="size-3.5 shrink-0 text-success" strokeWidth={2.2} />
-            Encrypted · Business-only · India
+            Encrypted · Your learning community
           </p>
         </div>
         {loading ? <LoginProgress mode={mode} otpSent={otpSent} /> : null}
