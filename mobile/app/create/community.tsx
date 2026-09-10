@@ -11,7 +11,7 @@ export default function CommunityScreen() {
   return (
     <CreateSheetScreen
       title="Official Communities"
-      subtitle="Curated by Unikbiz platform administrators"
+      subtitle="Curated by Uniklife platform administrators"
       actionLabel="Explore Communities"
       actionIcon="arrow-forward"
       canSubmit={true}
@@ -26,7 +26,7 @@ export default function CommunityScreen() {
         </View>
         <Text style={s.noticeTitle}>Admin-Curated Channels</Text>
         <Text style={s.noticeText}>
-          To maintain high trust, verified directory quality, and fraud prevention across Indian business clusters, community channels are exclusively created and verified by Unikbiz administrators.
+          To maintain high trust, verified directory quality, and fraud prevention across Indian business clusters, community channels are exclusively created and verified by Uniklife administrators.
         </Text>
         <Text style={s.noticeSubtext}>
           You can freely browse, search, and 1-tap join any official district or industry channel.

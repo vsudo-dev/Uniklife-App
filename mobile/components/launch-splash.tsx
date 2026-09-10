@@ -7,6 +7,9 @@ import { StatusBar } from "expo-status-bar";
 import { BookOpen, Users, Video, ArrowRight } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from "react-native-reanimated";
+import { alpha } from "@/lib/color";
+import { createThemedStyles } from "@/lib/themed-styles";
+import { useTheme } from "@/providers/theme-provider";
 
 export const INTRO_MOTION = {
   HOLD_MS: 200, FLASH_DURATION: 200, FLASH_ATTACK_MS: 60,
@@ -27,6 +30,8 @@ export function LearningPhoto({ index, width, height }: { index: number; width: 
   return <Image source={ART} contentFit="fill" accessible={false} style={{ position: "absolute", width: cell * 2, height: cell * 2, left: -(index % 2) * cell - (cell - width) / 2, top: -Math.floor(index / 2) * cell - (cell - height) / 2 }} />;
 }
 function CollageCard({ index, size, reduced }: { index: number; size: number; reduced: boolean }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const spread = useSharedValue(reduced ? 1 : 0);
   const card = CARDS[index];
   useEffect(() => {
@@ -38,12 +43,14 @@ function CollageCard({ index, size, reduced }: { index: number; size: number; re
   return <Animated.View style={[styles.cardShadow, { width, height, zIndex: index === 0 ? 4 : 3 - index }, motion]}>
     <View style={styles.card}>
       <LearningPhoto index={index} width={width} height={height} />
-      <LinearGradient colors={["transparent", "rgba(4,8,20,0.88)"]} style={StyleSheet.absoluteFill} />
-      <View style={styles.cardLabel}><card.Icon color="#E3C492" size={15} /><Text style={styles.cardText}>{card.label}</Text></View>
+      <LinearGradient colors={["transparent", alpha(colors.launch, 0.88)]} style={StyleSheet.absoluteFill} />
+      <View style={styles.cardLabel}><card.Icon color={colors.launchAccent} size={15} /><Text style={styles.cardText}>{card.label}</Text></View>
     </View>
   </Animated.View>;
 }
 export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; userName?: string | null; onComplete: () => void }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const blurTarget = useRef<View>(null);
@@ -71,9 +78,9 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
   const uiStyle = useAnimatedStyle(() => ({ opacity: ui.value, transform: [{ translateY: 18 * (1 - ui.value) }] }));
   return <View style={styles.root}>
     <StatusBar style="light" />
-    <BlurTargetView ref={blurTarget} style={StyleSheet.absoluteFill}><LinearGradient colors={["#040814", "#122139", "#040814"]} style={StyleSheet.absoluteFill} /></BlurTargetView>
+    <BlurTargetView ref={blurTarget} style={StyleSheet.absoluteFill}><LinearGradient colors={[colors.launch, colors.launchMid, colors.launch]} style={StyleSheet.absoluteFill} /></BlurTargetView>
     <ScrollView bounces={false} contentContainerStyle={[styles.content, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 24, minHeight: height }]}>
-      <View style={styles.brand}><View style={styles.mark}><BookOpen size={22} color="#E3C492" /></View><Text style={styles.brandText}>Unikbiz</Text><Text style={styles.member}>MEMBER SPACE</Text></View>
+      <View style={styles.brand}><View style={styles.mark}><BookOpen size={22} color={colors.launchAccent} /></View><Text style={styles.brandText}>Uniklife</Text><Text style={styles.member}>MEMBER SPACE</Text></View>
       <View accessible accessibilityLabel="Learn with courses, workshops and your community" style={[styles.stage, { height: size * 1.24 }]}>
         <Animated.View style={[styles.canvas, { width: size, height: size }, canvas]}>{CARDS.map((_, index) => <CollageCard key={index} index={index} size={size} reduced={reduced} />)}</Animated.View>
       </View>
@@ -84,7 +91,7 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
         <View style={styles.features}><Text style={styles.feature}>Courses</Text><Text style={styles.feature}>Live sessions</Text><Text style={styles.feature}>Community</Text></View>
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: !ready || !settled }} disabled={!ready || !settled} onPress={onComplete} style={({ pressed }) => [styles.button, { opacity: !ready ? 0.55 : pressed ? 0.8 : 1 }]}>
           <BlurView blurTarget={blurTarget} blurMethod="dimezisBlurViewSdk31Plus" tint="light" intensity={35} style={StyleSheet.absoluteFill} />
-          <Text style={styles.buttonText}>{ready ? "Continue" : "Preparing your space…"}</Text><ArrowRight size={20} color="#FFF" />
+          <Text style={styles.buttonText}>{ready ? "Continue" : "Preparing your space…"}</Text><ArrowRight size={20} color={colors.white} />
         </Pressable>
         <Text style={styles.footnote}>Your learning and community space</Text>
       </Animated.View>
@@ -92,27 +99,40 @@ export function LaunchSplash({ ready, userName, onComplete }: { ready: boolean; 
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.flash, flashStyle]} />
   </View>;
 }
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#040814", overflow: "hidden" },
+/**
+ * The launch palette.
+ *
+ * Three tokens carry the blue — `launch`, `launchMid`, `launchAccent` — all
+ * derived from the brand blue in `lib/theme.ts`. Everything else is white at an
+ * alpha, which is what keeps a screen that sits over photography legible without
+ * inventing a second set of greys.
+ *
+ * The values are identical in light and dark by design: this is one fixed
+ * composition, and `launch` must equal `expo.splash.backgroundColor` in
+ * app.json or the native splash hands over to a different colour and the seam
+ * shows.
+ */
+const useStyles = createThemedStyles((colors) => ({
+  root: { flex: 1, backgroundColor: colors.launch, overflow: "hidden" },
   content: { paddingHorizontal: 24, justifyContent: "space-between" },
   brand: { flexDirection: "row", alignItems: "center", gap: 10 },
-  mark: { width: 38, height: 38, borderRadius: 12, backgroundColor: "#1A2940", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#43506A" },
-  brandText: { color: "#FFF", fontSize: 22, fontWeight: "700", letterSpacing: -0.8 },
-  member: { marginLeft: "auto", color: "#B7C3D5", fontSize: 9, letterSpacing: 1.5 },
+  mark: { width: 38, height: 38, borderRadius: 12, backgroundColor: alpha(colors.launchAccent, 0.16), alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: alpha(colors.launchAccent, 0.34) },
+  brandText: { color: colors.white, fontSize: 22, fontWeight: "700", letterSpacing: -0.8 },
+  member: { marginLeft: "auto", color: alpha(colors.white, 0.66), fontSize: 9, letterSpacing: 1.5 },
   stage: { alignItems: "center", justifyContent: "center", marginVertical: 12 },
   canvas: { alignItems: "center", justifyContent: "center" },
-  cardShadow: { position: "absolute", borderRadius: 16, shadowColor: "#000", shadowOpacity: 0.5, shadowRadius: 18, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
-  card: { flex: 1, borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: "#526075", backgroundColor: "#203149" },
+  cardShadow: { position: "absolute", borderRadius: 16, shadowColor: colors.launch, shadowOpacity: 0.5, shadowRadius: 18, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
+  card: { flex: 1, borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: alpha(colors.white, 0.22), backgroundColor: colors.launchMid },
   cardLabel: { position: "absolute", bottom: 12, left: 10, right: 8, gap: 6 },
-  cardText: { color: "#FFF", fontSize: 11, fontWeight: "600" },
+  cardText: { color: colors.white, fontSize: 11, fontWeight: "600" },
   copy: { width: "100%", maxWidth: 480, alignSelf: "center" },
-  eyebrow: { color: "#E3C492", fontSize: 9, letterSpacing: 1.7, fontWeight: "600", marginBottom: 12 },
-  title: { color: "#FFF", fontSize: 32, lineHeight: 38, fontWeight: "700", letterSpacing: -1.2 },
-  description: { color: "#B7C3D5", fontSize: 14, lineHeight: 22, marginTop: 12 },
+  eyebrow: { color: colors.launchAccent, fontSize: 9, letterSpacing: 1.7, fontWeight: "600", marginBottom: 12 },
+  title: { color: colors.white, fontSize: 32, lineHeight: 38, fontWeight: "700", letterSpacing: -1.2 },
+  description: { color: alpha(colors.white, 0.72), fontSize: 14, lineHeight: 22, marginTop: 12 },
   features: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 20 },
-  feature: { color: "#D7DFEA", fontSize: 11, paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: "#334158", borderRadius: 20 },
-  button: { minHeight: 58, borderRadius: 18, borderWidth: 1, borderColor: "#69758A", backgroundColor: "rgba(220,231,255,0.16)", overflow: "hidden", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 },
-  buttonText: { color: "#FFF", fontSize: 16, fontWeight: "600" },
-  footnote: { color: "#8C9BB0", textAlign: "center", fontSize: 11, marginTop: 14 },
-  flash: { backgroundColor: "#FFF", zIndex: 99 },
-});
+  feature: { color: alpha(colors.white, 0.84), fontSize: 11, paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: alpha(colors.white, 0.2), borderRadius: 20 },
+  button: { minHeight: 58, borderRadius: 18, borderWidth: 1, borderColor: alpha(colors.launchAccent, 0.42), backgroundColor: alpha(colors.launchAccent, 0.18), overflow: "hidden", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 },
+  buttonText: { color: colors.white, fontSize: 16, fontWeight: "600" },
+  footnote: { color: alpha(colors.white, 0.55), textAlign: "center", fontSize: 11, marginTop: 14 },
+  flash: { backgroundColor: colors.white, zIndex: 99 },
+}));

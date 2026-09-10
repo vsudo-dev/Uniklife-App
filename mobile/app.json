@@ -8,7 +8,7 @@
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "splash": {
-      "backgroundColor": "#040814",
+      "backgroundColor": "#050E21",
       "image": "./assets/launch-learning-mark.png",
       "resizeMode": "contain"
     },
@@ -32,7 +32,7 @@
       "package": "com.unikbiz.app",
       "versionCode": 145,
       "adaptiveIcon": {
-        "backgroundColor": "#040814"
+        "backgroundColor": "#050E21"
       },
       "softwareKeyboardLayoutMode": "resize",
       "permissions": [

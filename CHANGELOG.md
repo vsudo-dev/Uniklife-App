@@ -41,6 +41,48 @@ history says what each commit actually did.
 
 ---
 
+## 2026-09-10 — The launch screen joins the rest of the app
+
+### Changed
+- **The launch screen was navy and gold — a palette that appeared nowhere else
+  in the product.** The very first thing a member saw therefore did not look
+  like the app it was opening. It is now built from the brand blue.
+
+  Three tokens carry it, added to `lib/theme.ts` and **derived from `blue`
+  (#2563EB) rather than picked by eye**:
+
+  | Token | Value | How |
+  | --- | --- | --- |
+  | `launch` | `#050E21` | blue mixed 86% into black — the deep base |
+  | `launchMid` | `#0C204B` | blue mixed 68% into black — the gradient centre |
+  | `launchAccent` | `#9DB9F6` | blue mixed 55% into white — legible on the base |
+
+  Everything else is white at an alpha, which is what keeps a screen sitting
+  over photography readable without inventing a second set of greys.
+
+  **The launch screen now contains zero hard-coded colours** — down from 19 —
+  and reads 20 token references instead. The login hero got the same treatment:
+  signing in is the second screen a member sees, and it arriving in a different
+  colour than the first is the kind of seam people notice without being able to
+  say why.
+
+- **The wordmark said "Unikbiz".** The platform is Uniklife, so the first screen
+  was the one place still carrying the old name. Fixed on the splash, the login
+  hero, and two lines of copy in the community screen.
+
+  **Not touched, deliberately**: `com.unikbiz.app` and `unikbiz.com`. Those are
+  identifiers, not names — renaming the package would break signing, and
+  renaming the domain would break every deep link.
+
+### Why the tokens are identical in light and dark
+This is one fixed composition over photography; it does not flip with the theme.
+More importantly `launch` **must equal `expo.splash.backgroundColor` in
+app.json** (both are now `#050E21`), or the native splash hands over to a
+different colour and the seam is visible on every cold start. The token carries
+a comment saying so, because the two files cannot import from each other.
+
+---
+
 ## 2026-09-10 — Released: 1.2.42 (145) and the web
 
 ### Released

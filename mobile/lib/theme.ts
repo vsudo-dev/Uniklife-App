@@ -50,6 +50,10 @@ export const light = {
   inputBg: "#F1F5F9",
   white: "#FFFFFF",
   /** Feature accents */
+  /** Launch screen. Derived from `blue`; must mirror app.json splash.backgroundColor. */
+  launch: "#050E21",
+  launchMid: "#0C204B",
+  launchAccent: "#9DB9F6",
   learn: "#4F46E5",
   community: "#287c68",
   ai: "#7C3AED",
@@ -98,6 +102,10 @@ export const dark = {
   chromeVeil: "rgba(17, 24, 39, 0.65)",
   inputBg: "#1E293B",
   white: "#FFFFFF",
+  /** Launch screen. Derived from `blue`; must mirror app.json splash.backgroundColor. */
+  launch: "#050E21",
+  launchMid: "#0C204B",
+  launchAccent: "#9DB9F6",
   learn: "#818CF8",
   community: "#3f9d84",
   ai: "#A78BFA",
